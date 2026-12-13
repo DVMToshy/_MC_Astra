@@ -126,6 +126,10 @@
   dialog ol b { color: var(--text); font-weight: 500; }
   dialog a { color: var(--text); }
   .dlg-actions { display: flex; gap: 10px; margin-top: 18px; }
+  dialog label.lbl { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 5px; }
+  .mode { width: auto; background-color: var(--glass2); border-radius: 999px; padding: 6px 30px 6px 14px; border-color: var(--line); }
+  .locked { color: var(--muted); font-size: 13px; }
+  .locked b { color: var(--text); font-weight: 500; }
   @media (max-width: 960px) { main, .grid { grid-template-columns: 1fr; } aside, .preview { position: static; } .effect { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -134,6 +138,10 @@
 <div class="app">
   <header>
     <div class="logo">PandoraMC<small>plateforme</small></div>
+    <select class="mode" id="mode" title="Type de contenu">
+      <option value="items" selected>Items</option>
+      <option value="blocks" disabled>Blocs (bientôt)</option>
+    </select>
     <div class="spacer"></div>
     <div class="status" id="conn"><span class="dot"></span>Non connecté</div>
     <button class="btn" id="btnSettings">Connexion GitHub</button>
@@ -141,7 +149,7 @@
 
   <main>
     <aside class="glass">
-      <div class="side-head"><h2>Items</h2><div class="spacer"></div><button class="btn ghost" id="btnNewFolder">+ Dossier</button></div>
+      <div class="side-head"><h2>Items</h2><div class="spacer"></div><button class="btn ghost" id="btnPacks">Packs</button><button class="btn ghost" id="btnNewFolder">+ Dossier</button></div>
       <div id="folders"></div>
       <div class="side-hint">Chaque dossier devient un onglet de l'inventaire créatif. Glisse des images sur un dossier pour créer des items, ou glisse un item d'un dossier à l'autre.</div>
     </aside>
@@ -157,6 +165,29 @@
 </div>
 
 <input type="file" id="file" accept="image/*" hidden>
+
+<dialog id="packsDlg">
+  <h2>Packs prêts à importer</h2>
+  <p style="color:var(--muted);margin:0 0 6px">Un pack crée des dossiers et des items déjà réglés. Rien n'est publié tant que tu ne cliques pas sur « Publier dans le jeu » : tu peux tout relire et modifier avant.</p>
+  <div id="packList"></div>
+  <div class="dlg-actions"><div class="spacer"></div><button class="btn ghost" id="packsClose">Fermer</button></div>
+</dialog>
+
+<dialog id="folderDlg">
+  <h2>Modifier le dossier</h2>
+  <p style="color:var(--muted);margin:0">Le dossier devient un onglet de l'inventaire créatif.</p>
+  <label class="lbl" for="fdName">Nom</label>
+  <input type="text" id="fdName" maxlength="40">
+  <label class="lbl" for="fdType">Type des items du dossier</label>
+  <select id="fdType"></select>
+  <div style="font-size:12px;color:var(--faint);margin-top:6px">Avec un type choisi, tous les items du dossier (et ceux que tu y glisses) prennent ce type : plus besoin de le choisir item par item.</div>
+  <div class="dlg-actions">
+    <button class="btn white" id="fdSave">Enregistrer</button>
+    <button class="btn ghost" id="fdCancel">Annuler</button>
+    <div class="spacer"></div>
+    <button class="btn danger" id="fdDelete">Supprimer le dossier</button>
+  </div>
+</dialog>
 
 <dialog id="settings">
   <h2>Connexion à GitHub</h2>
@@ -178,6 +209,7 @@
   </div>
 </dialog>
 
+<script src="packs.js"></script>
 <script>
 "use strict";
 // ======================================================================
@@ -328,9 +360,9 @@ async function loadAll() {
   const props = await gh(`contents/gradle.properties?ref=${BRANCH}`);
   modVersion = (b64ToText(props.content).match(/^mod_version=(.+)$/m) || [])[1]?.trim() || "?";
   const tabsRes = await gh(`contents/${TABS_FILE}?ref=${BRANCH}`, { allow404: true });
-  tabs = tabsRes ? JSON.parse(b64ToText(tabsRes.content)).map((t) => ({ id: t.id, name: t.name || t.id, isNew: false })) : [];
+  tabs = tabsRes ? JSON.parse(b64ToText(tabsRes.content)).map((t) => ({ id: t.id, name: t.name || t.id, type: t.type || "", isNew: false })) : [];
   tabsDirty = false;
-  if (!tabs.length) { tabs = [{ id: "pandoramc", name: "PandoraMC", isNew: false }]; tabsDirty = true; }
+  if (!tabs.length) { tabs = [{ id: "pandoramc", name: "PandoraMC", type: "", isNew: false }]; tabsDirty = true; }
 
   const listing = (await gh(`contents/${ITEMS_DIR}?ref=${BRANCH}`, { allow404: true })) || [];
   const names = new Set(listing.map((f) => f.name));
@@ -374,10 +406,9 @@ function renderSide() {
     f.innerHTML = `<div class="f-head">
         <span class="chev">${open ? "▼" : "▶"}</span>
         <span class="fname" title="Double-clic pour renommer"></span>
-        <span class="count">${alive}</span>
+        <span class="count">${tab.type ? esc(typeLabel(tab.type)) + " · " : ""}${alive}</span>
         <button class="icon" data-act="add" title="Nouvel item dans ce dossier">＋</button>
-        <button class="icon" data-act="rename" title="Renommer">✎</button>
-        ${alive ? "" : '<button class="icon" data-act="remove" title="Supprimer le dossier">✕</button>'}
+        <button class="icon" data-act="edit" title="Modifier le dossier">✎</button>
       </div>
       <div class="f-items"${open ? "" : " hidden"}></div>`;
     f.querySelector(".fname").textContent = tab.name;
@@ -398,9 +429,8 @@ function renderSide() {
     f.querySelector(".chev").onclick = toggle;
     f.querySelector(".fname").onclick = toggle;
     f.querySelector(".fname").ondblclick = () => startRename(f, tab);
-    f.querySelector('[data-act="rename"]').onclick = () => startRename(f, tab);
+    f.querySelector('[data-act="edit"]').onclick = () => editTab(tab);
     f.querySelector('[data-act="add"]').onclick = () => newItem(tab.id);
-    f.querySelector('[data-act="remove"]')?.addEventListener("click", () => removeTab(tab));
     // Glisser-déposer : images de l'ordinateur, ou item venant d'un autre dossier.
     f.ondragover = (e) => { e.preventDefault(); f.classList.add("drop"); };
     f.ondragleave = (e) => { if (!f.contains(e.relatedTarget)) f.classList.remove("drop"); };
@@ -442,7 +472,7 @@ function startRename(folderEl, tab) {
 
 function addTab() {
   if (!connected) return $("settings").showModal();
-  const tab = { id: uniqueTabId("nouveau_dossier"), name: "Nouveau dossier", isNew: true };
+  const tab = { id: uniqueTabId("nouveau_dossier"), name: "Nouveau dossier", type: "", isNew: true };
   tabs.push(tab); tabsDirty = true;
   renderSide();
   const el = [...document.querySelectorAll(".folder")].find((f) => f.dataset.tab === tab.id);
@@ -460,7 +490,7 @@ function removeTab(tab) {
 
 function moveItem(id, tabId) {
   const it = items.get(id); if (!it || it.tab === tabId) return;
-  it.tab = tabId; touch(it);
+  it.tab = tabId; applyTabType(it); touch(it);
   collapsed.delete(tabId);
   renderSide(); if (selectedId === id) renderEditor();
 }
@@ -473,13 +503,98 @@ function renderPending() {
 
 function touch(it) { if (it.status === "saved") it.status = "modified"; renderPending(); }
 
+const typeLabel = (t) => (TYPES.find(([k]) => k === t) || [t, t])[1];
+const tabOf = (it) => tabs.find((t) => t.id === it.tab);
+
+// Change le type d'un item (les outils reprennent des valeurs typiques s'il n'y a pas encore de réglage).
+function setItemType(it, type) {
+  if (it.type === type) return false;
+  const prev = it.type; it.type = type;
+  if (TOOL_TYPES.includes(type) && (!TOOL_TYPES.includes(prev) || it.tool.fresh !== false)) it.tool = { ...clone(TOOL_DEFAULTS[type]) };
+  return true;
+}
+// Un dossier qui a un type l'impose à ses items.
+function applyTabType(it) { const t = tabOf(it); return t && t.type ? setItemType(it, t.type) : false; }
+
+// ---------- Packs ----------
+function openPacks() {
+  if (!connected) return $("settings").showModal();
+  const packs = window.PANDORA_PACKS || [];
+  $("packList").innerHTML = packs.length ? packs.map((p, i) => {
+    const already = p.items.filter((it) => items.has(it.id)).length;
+    return `<div style="display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px">
+      <div style="flex:1"><b style="font-weight:500">${esc(p.name)}</b><div style="color:var(--muted);font-size:12px">${esc(p.description)}${already ? ` · ${already} déjà présent(s)` : ""}</div></div>
+      <button class="btn white" data-pack="${i}"${already === p.items.length ? " disabled" : ""}>Importer</button></div>`;
+  }).join("") : '<div class="f-empty">Aucun pack disponible.</div>';
+  $("packList").querySelectorAll("[data-pack]").forEach((b) => b.onclick = () => { $("packsDlg").close(); importPack(packs[+b.dataset.pack]); });
+  $("packsDlg").showModal();
+}
+
+async function importPack(pack) {
+  for (const f of pack.folders) {
+    if (!tabs.some((t) => t.id === f.id)) { tabs.push({ id: f.id, name: f.name, type: f.type || "", isNew: true }); tabsDirty = true; }
+  }
+  const todo = pack.items.filter((p) => !items.has(p.id));
+  let done = 0, failed = 0;
+  for (const p of todo) {
+    setMsg(`Import du pack « ${esc(pack.name)} » : ${done + failed + 1} / ${todo.length}…`);
+    const it = blankItem(p.folder, p.name);
+    it.id = p.id; it.description = p.description || ""; it.type = p.type || "simple"; it.stack = p.stack || 64;
+    if (p.food) it.food = { ...clone(FOOD_DEFAULT), ...clone(p.food) };
+    if (p.tool) it.tool = { ...clone(TOOL_DEFAULTS[it.type] || TOOL_DEFAULTS.sword), ...clone(p.tool), fresh: false };
+    try {
+      const res = await fetch(p.url);
+      if (!res.ok) throw new Error(res.status);
+      await applyImage(it, await res.blob(), "32");
+      items.set(it.id, it); done++;
+    } catch (e) { console.warn("Image introuvable", p.url, e); failed++; }
+    if ((done + failed) % 5 === 0) renderSide();
+  }
+  pack.folders.forEach((f) => collapsed.delete(f.id));
+  renderSide(); renderEditor();
+  setMsg(`Pack « ${esc(pack.name)} » importé : ${done} item(s)${failed ? `, ${failed} image(s) introuvable(s)` : ""}. Relis-les puis clique sur « Publier dans le jeu ».`, failed ? "err" : "ok");
+}
+
+let editingTab = null;
+function editTab(tab) {
+  editingTab = tab;
+  $("fdName").value = tab.name;
+  $("fdType").innerHTML = `<option value="">Libre (chaque item choisit son type)</option>` + TYPES.map(([k, l]) => `<option value="${k}"${k === tab.type ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const used = [...items.values()].some((i) => i.tab === tab.id && i.status !== "deleted");
+  $("fdDelete").hidden = used || tabs.length === 1;
+  $("folderDlg").showModal();
+  $("fdName").focus();
+}
+function saveTab() {
+  const tab = editingTab; if (!tab) return;
+  const name = $("fdName").value.trim() || tab.name;
+  const type = $("fdType").value;
+  if (name !== tab.name) {
+    tab.name = name;
+    if (tab.isNew) {
+      const old = tab.id; tab.id = uniqueTabId(slugify(name, 30), tab);
+      for (const it of items.values()) if (it.tab === old) it.tab = tab.id;
+      if (collapsed.delete(old)) collapsed.add(tab.id);
+    }
+  }
+  tab.type = type;
+  let changed = 0;
+  if (type) for (const it of items.values()) if (it.tab === tab.id && it.status !== "deleted" && setItemType(it, type)) { touch(it); changed++; }
+  tabsDirty = true;
+  $("folderDlg").close();
+  renderSide(); renderEditor();
+  setMsg(type ? `Dossier « ${esc(name)} » : tous ses items sont maintenant de type ${esc(typeLabel(type))}${changed ? ` (${changed} item(s) modifié(s))` : ""}.` : `Dossier « ${esc(name)} » enregistré.`, "ok");
+}
+
 // ======================================================================
 //  Création d'items
 // ======================================================================
 function blankItem(tabId, name = "") {
   const id = uniqueItemId(slugify(name || "nouvel_item"));
-  return { id, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false,
-           food: clone(FOOD_DEFAULT), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
+  const it = { id, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false,
+               food: clone(FOOD_DEFAULT), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
+  applyTabType(it);
+  return it;
 }
 
 function newItem(tabId) {
@@ -557,9 +672,10 @@ function renderEditor() {
       ${isTool ? "" : `<div class="field"><label>Taille de pile</label><input type="number" data-f="stack" min="1" max="99" value="${it.stack}"></div>`}
     </div></div>
 
-    <div class="group"><div class="group-title">Type</div><div class="types">
-      ${TYPES.map(([k, l]) => `<label class="chip"><input type="radio" name="type" value="${k}"${k === it.type ? " checked" : ""}>${l}</label>`).join("")}
-    </div></div>`;
+    <div class="group"><div class="group-title">Type</div>${tabOf(it)?.type
+      ? `<div class="locked"><b>${esc(typeLabel(it.type))}</b> · défini par le dossier « ${esc(tabOf(it).name)} » (✎ sur le dossier pour changer)</div>`
+      : `<div class="types">${TYPES.map(([k, l]) => `<label class="chip"><input type="radio" name="type" value="${k}"${k === it.type ? " checked" : ""}>${l}</label>`).join("")}</div>`}
+    </div>`;
 
   if (it.type === "food") {
     const f = it.food;
@@ -630,15 +746,12 @@ function bindEditor(it) {
       if (el.type === "number") v = num(v, target[key]);
       target[key] = v;
       if (path[0] === "tool") it.tool.fresh = false;
-      if (key === "tab") collapsed.delete(v);
+      if (key === "tab") { collapsed.delete(v); applyTabType(it); touch(it); renderSide(); renderEditor(); return; }
       touch(it); renderSide(); renderPreview(it);
     });
   });
   ed.querySelectorAll('input[name="type"]').forEach((el) => el.addEventListener("change", () => {
-    const prev = it.type; it.type = el.value;
-    // Passer d'un outil à un autre remet les valeurs typiques, sauf si on les a déjà réglées.
-    if (TOOL_TYPES.includes(it.type) && (!TOOL_TYPES.includes(prev) || it.tool.fresh !== false)) it.tool = { ...clone(TOOL_DEFAULTS[it.type]) };
-    touch(it); renderEditor(); renderSide();
+    setItemType(it, el.value); touch(it); renderEditor(); renderSide();
   }));
   ed.querySelectorAll("[data-eff]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
     const e = it.food.effects[+el.dataset.eff];
@@ -761,7 +874,7 @@ async function publish() {
         if (it.newPngB64) await file(`${base}.png`, it.newPngB64, "base64");
       }
     }
-    if (tabsDirty) await file(TABS_FILE, JSON.stringify(tabs.map(({ id, name }) => ({ id, name })), null, 2) + "\n");
+    if (tabsDirty) await file(TABS_FILE, JSON.stringify(tabs.map(({ id, name, type }) => (type ? { id, name, type } : { id, name })), null, 2) + "\n");
     // Nouvelle version du mod : GitHub publie une Release (mod + installeur).
     const props = b64ToText((await gh(`contents/gradle.properties?ref=${head}`)).content);
     const v = props.match(/^mod_version=(\d+)\.(\d+)\.(\d+)\s*$/m);
@@ -802,6 +915,12 @@ $("btnClose").onclick = () => $("settings").close();
 $("btnConnect").onclick = connect;
 $("btnForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); $("token").value = ""; connected = false; updateConn(); renderSide(); renderEditor(); };
 $("btnNewFolder").onclick = addTab;
+$("btnPacks").onclick = openPacks;
+$("packsClose").onclick = () => $("packsDlg").close();
+$("fdSave").onclick = saveTab;
+$("fdCancel").onclick = () => $("folderDlg").close();
+$("fdName").onkeydown = (e) => { if (e.key === "Enter") saveTab(); };
+$("fdDelete").onclick = () => { $("folderDlg").close(); removeTab(editingTab); };
 $("btnPublish").onclick = publish;
 $("file").onchange = (e) => { const it = items.get(selectedId); if (it && e.target.files[0]) setImage(it, e.target.files[0]); e.target.value = ""; };
 // Empêche le navigateur d'ouvrir une image lâchée à côté d'une zone de dépôt.

@@ -9,9 +9,11 @@ Chaque dossier devient un onglet de l'inventaire créatif, dans cet ordre :
 ```json
 [
   { "id": "divers", "name": "Divers" },
-  { "id": "armes", "name": "Armes" }
+  { "id": "armes", "name": "Armes", "type": "sword" }
 ]
 ```
+
+`type` (facultatif) : la plateforme l'impose à tous les items du dossier.
 
 ## Items : `content/items/`
 
