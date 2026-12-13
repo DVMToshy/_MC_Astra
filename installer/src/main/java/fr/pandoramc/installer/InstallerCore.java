@@ -32,7 +32,8 @@ import java.util.TimeZone;
  *  1. vérifier que le launcher Minecraft a déjà été lancé une fois ;
  *  2. télécharger et lancer l'installeur officiel de NeoForge (sans fenêtre) ;
  *  3. créer le dossier de jeu séparé .minecraft/pandoramc et y copier les mods ;
- *  4. ajouter (ou mettre à jour) le profil "PandoraMC" dans le launcher.
+ *  4. installer la mise à jour automatique (agent Java lancé avant le jeu) ;
+ *  5. ajouter (ou mettre à jour) le profil "PandoraMC" dans le launcher.
  */
 public final class InstallerCore {
 
@@ -52,6 +53,10 @@ public final class InstallerCore {
     public static final String PROFILE_KEY = "pandoramc";
     public static final String PROFILE_NAME = "PandoraMC";
     public static final String GAME_DIR_NAME = "pandoramc";
+    /** Version "PandoraMC" du launcher : NeoForge + la mise à jour automatique. */
+    public static final String VERSION_ID = "pandoramc";
+    /** Emplacement de l'agent de mise à jour, relatif au dossier libraries. */
+    public static final String UPDATER_PATH = "fr/pandoramc/updater/pandoramc-updater.jar";
     /** Mémoire allouée au jeu par défaut. */
     public static final String JAVA_ARGS = "-Xmx4G -XX:+UseG1GC";
 
@@ -109,8 +114,11 @@ public final class InstallerCore {
         }
         installMods(modsDir, log);
 
+        log.progress(90, "Installation de la mise à jour automatique...");
+        String versionId = installUpdater(mcDir, modsDir, log);
+
         log.progress(95, "Création du profil PandoraMC...");
-        writeProfile(profiles, gameDir, log);
+        writeProfile(profiles, gameDir, versionId, log);
         log.progress(100, "Installation terminée !");
         log.info("");
         log.info("Installation terminée !");
@@ -186,7 +194,63 @@ public final class InstallerCore {
         }
     }
 
-    private void writeProfile(File profilesFile, File gameDir, Log log) throws IOException {
+    /**
+     * Copie l'agent de mise à jour dans .minecraft/libraries et crée la version "pandoramc" :
+     * une copie de la version NeoForge avec en plus l'argument -javaagent. Chaque argument du
+     * fichier de version est passé tel quel à Java, donc un chemin avec des espaces ne pose pas
+     * de problème (contrairement aux "arguments JVM" du profil).
+     *
+     * @return l'identifiant de version à utiliser dans le profil
+     */
+    private String installUpdater(File mcDir, File modsDir, Log log) throws IOException {
+        File neoJson = new File(mcDir, "versions/" + neoVersionId() + "/" + neoVersionId() + ".json");
+        if (!neoJson.isFile()) {
+            log.info("NeoForge introuvable : mise à jour automatique non installée.");
+            return neoVersionId();
+        }
+
+        File agent = new File(mcDir, "libraries/" + UPDATER_PATH);
+        if (!agent.getParentFile().isDirectory() && !agent.getParentFile().mkdirs()) {
+            throw new IOException("Impossible de créer " + agent.getParentFile());
+        }
+        try (InputStream in = InstallerCore.class.getResourceAsStream("/updater/pandoramc-updater.jar")) {
+            if (in == null) throw new IOException("La mise à jour automatique n'est pas incluse dans cet installeur");
+            Files.copy(in, agent.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        Properties cfg = new Properties();
+        cfg.setProperty("modsDir", modsDir.getAbsolutePath());
+        cfg.setProperty("repo", props.getProperty("repo", "DVMToshy/_MC_Astra"));
+        try (Writer w = new java.io.OutputStreamWriter(new FileOutputStream(new File(agent.getParentFile(), "updater.properties")), StandardCharsets.UTF_8)) {
+            cfg.store(w, "PandoraMC : mise a jour automatique du mod");
+        }
+
+        JsonObject version;
+        try (Reader r = new InputStreamReader(Files.newInputStream(neoJson.toPath()), StandardCharsets.UTF_8)) {
+            version = JsonParser.parseReader(r).getAsJsonObject();
+        }
+        version.addProperty("id", VERSION_ID);
+        JsonObject arguments = version.getAsJsonObject("arguments");
+        if (arguments == null) {
+            arguments = new JsonObject();
+            version.add("arguments", arguments);
+        }
+        com.google.gson.JsonArray jvm = arguments.getAsJsonArray("jvm");
+        if (jvm == null) {
+            jvm = new com.google.gson.JsonArray();
+            arguments.add("jvm", jvm);
+        }
+        jvm.add("-javaagent:${library_directory}/" + UPDATER_PATH);
+
+        File dir = new File(mcDir, "versions/" + VERSION_ID);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Impossible de créer " + dir);
+        try (Writer w = new java.io.OutputStreamWriter(Files.newOutputStream(new File(dir, VERSION_ID + ".json").toPath()), StandardCharsets.UTF_8)) {
+            GSON.toJson(version, w);
+        }
+        log.info("Mise à jour automatique installée : le mod se mettra à jour à chaque lancement du jeu.");
+        return VERSION_ID;
+    }
+
+    private void writeProfile(File profilesFile, File gameDir, String versionId, Log log) throws IOException {
         // Sauvegarde au cas où.
         Files.copy(profilesFile.toPath(), new File(profilesFile.getParentFile(), "launcher_profiles.json.pandoramc-backup").toPath(),
                 StandardCopyOption.REPLACE_EXISTING);
@@ -211,7 +275,7 @@ public final class InstallerCore {
         profile.addProperty("name", PROFILE_NAME);
         profile.addProperty("type", "custom");
         profile.addProperty("icon", "Enchanting_Table");
-        profile.addProperty("lastVersionId", neoVersionId());
+        profile.addProperty("lastVersionId", versionId);
         profile.addProperty("gameDir", gameDir.getAbsolutePath());
         // Le launcher sélectionne le profil utilisé le plus récemment.
         profile.addProperty("lastUsed", now);

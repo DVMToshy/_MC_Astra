@@ -15,7 +15,7 @@ Le mod charge les items du dossier `content/` (image, nom, description, nourritu
 3. Crée un dossier avec **+ Dossier**, puis glisse des images dessus : chaque image devient un item. Choisis son type (item simple, nourriture, épée, outil) et règle ses options.
 4. Clique **Publier dans le jeu**. La plateforme enregistre les items dans `content/`, passe le mod à la version suivante, et GitHub crée une nouvelle Release (mod + installeur) en environ 5 minutes.
 
-Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur : c'est pour ça qu'elles sont rangées dans le mod lui-même. Après une publication, les joueurs relancent l'installeur de la nouvelle version, et le serveur prend le nouveau `pandoramc-X.Y.Z.jar`. Détails du format : [content/README.md](content/README.md).
+Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur : c'est pour ça qu'elles sont rangées dans le mod lui-même. Après une publication, le jeu des joueurs se met à jour tout seul au lancement suivant (voir plus bas), et le serveur prend le nouveau `pandoramc-X.Y.Z.jar`. Détails du format : [content/README.md](content/README.md).
 
 ## Installer PandoraMC (pour jouer)
 
@@ -25,6 +25,8 @@ Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur 
 4. Ouvre le launcher, choisis le profil **PandoraMC** et clique sur **Jouer**.
 
 Le jeu PandoraMC a son propre dossier (`.minecraft/pandoramc`) : tes mondes et mods habituels ne sont pas touchés.
+
+**Mise à jour automatique** : à chaque lancement du profil PandoraMC, le jeu vérifie la dernière Release sur GitHub et télécharge la nouvelle version du mod s'il y en a une, avant de démarrer. Sans internet, le jeu démarre avec la version déjà installée. Il suffit donc de lancer l'installeur une seule fois (version 0.1.6 ou plus récente).
 
 Il faut Java installé sur l'ordinateur pour ouvrir l'installeur (n'importe quelle version à partir de Java 8, par exemple [Temurin](https://adoptium.net/)). Si le double-clic ne fait rien, ouvre un terminal dans le dossier du fichier et tape `java -jar PandoraMC-Installer-X.Y.Z.jar`.
 
@@ -65,4 +67,5 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - `plateforme/index.html` : la plateforme de contenu (page web, sans serveur)
 - `buildSrc/` : transforme `content/` en textures et modèles Minecraft au moment du build
 - `installer/` : l'installeur (fenêtre Java simple)
+- `updater/` : la mise à jour automatique (agent Java lancé par le launcher juste avant le jeu)
 - `gradle.properties` : versions et infos du mod
