@@ -7,6 +7,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -86,6 +87,12 @@ public final class Installer {
         logArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         logArea.setText("Clique sur Installer. Le launcher Minecraft doit être fermé.\n");
 
+        JProgressBar bar = new JProgressBar(0, 100);
+        bar.setStringPainted(true);
+        bar.setString("Prêt");
+        bar.setPreferredSize(new Dimension(100, 26));
+        JLabel stageLabel = new JLabel(" ");
+
         JButton install = new JButton("Installer");
         install.setFont(install.getFont().deriveFont(Font.BOLD, 16f));
         install.addActionListener(e -> {
@@ -93,10 +100,24 @@ public final class Installer {
             browse.setEnabled(false);
             logArea.setText("");
             final File dir = new File(dirField.getText().trim());
-            InstallerCore.Log log = msg -> SwingUtilities.invokeLater(() -> {
-                logArea.append(msg + "\n");
-                logArea.setCaretPosition(logArea.getDocument().getLength());
-            });
+            InstallerCore.Log log = new InstallerCore.Log() {
+                @Override
+                public void info(String msg) {
+                    SwingUtilities.invokeLater(() -> {
+                        logArea.append(msg + "\n");
+                        logArea.setCaretPosition(logArea.getDocument().getLength());
+                    });
+                }
+
+                @Override
+                public void progress(int percent, String stage) {
+                    SwingUtilities.invokeLater(() -> {
+                        bar.setValue(percent);
+                        bar.setString(percent + " %");
+                        stageLabel.setText(stage);
+                    });
+                }
+            };
             Thread worker = new Thread(() -> {
                 try {
                     core.install(dir, false, log);
@@ -105,6 +126,10 @@ public final class Installer {
                             "PandoraMC", JOptionPane.INFORMATION_MESSAGE));
                 } catch (Exception ex) {
                     log.info("ERREUR : " + ex.getMessage());
+                    SwingUtilities.invokeLater(() -> {
+                        bar.setString("Échec");
+                        stageLabel.setText("L'installation a échoué. Détails dans la fenêtre ci-dessus.");
+                    });
                     SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(frame, ex.getMessage(),
                             "Erreur d'installation", JOptionPane.ERROR_MESSAGE));
                 } finally {
@@ -135,10 +160,16 @@ public final class Installer {
         content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         content.add(top, BorderLayout.NORTH);
         content.add(new JScrollPane(logArea), BorderLayout.CENTER);
-        content.add(install, BorderLayout.SOUTH);
+        JPanel progressPanel = new JPanel(new BorderLayout(0, 6));
+        progressPanel.add(stageLabel, BorderLayout.NORTH);
+        progressPanel.add(bar, BorderLayout.CENTER);
+        JPanel bottom = new JPanel(new BorderLayout(0, 10));
+        bottom.add(progressPanel, BorderLayout.NORTH);
+        bottom.add(install, BorderLayout.SOUTH);
+        content.add(bottom, BorderLayout.SOUTH);
 
         frame.setContentPane(content);
-        frame.setMinimumSize(new Dimension(620, 440));
+        frame.setMinimumSize(new Dimension(620, 500));
         frame.pack();
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
