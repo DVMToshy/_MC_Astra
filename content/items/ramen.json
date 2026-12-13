@@ -1,0 +1,19 @@
+{
+  "name": "Ramen",
+  "description": "Un bol bien chaud.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 9,
+    "saturation": 0.7,
+    "effects": [
+      {
+        "effect": "minecraft:regeneration",
+        "level": 1,
+        "duration": 8,
+        "chance": 100
+      }
+    ]
+  }
+}

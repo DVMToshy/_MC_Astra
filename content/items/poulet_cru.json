@@ -1,0 +1,19 @@
+{
+  "name": "Poulet cru",
+  "description": "À cuire avant de manger.",
+  "tab": "ingredients",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 30,
+        "chance": 30
+      }
+    ]
+  }
+}
