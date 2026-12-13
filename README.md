@@ -10,7 +10,7 @@ Le mod charge les items du dossier `content/` (image, nom, description, nourritu
 
 ## Ajouter des items avec la plateforme
 
-1. Ouvre `plateforme/index.html` dans ton navigateur (double-clic sur le fichier).
+1. Ouvre **https://dvmtoshy.github.io/_MC_Astra/** (la plateforme en ligne, toujours à jour : il suffit d'actualiser la page). Tu peux aussi ouvrir `plateforme/index.html` en local.
 2. La première fois, colle un jeton GitHub (la page explique comment le créer en 1 minute).
 3. Crée un dossier avec **+ Dossier**, puis glisse des images dessus : chaque image devient un item. Choisis son type (item simple, nourriture, épée, outil) et règle ses options.
 4. Clique **Publier dans le jeu**. La plateforme enregistre les items dans `content/`, passe le mod à la version suivante, et GitHub crée une nouvelle Release (mod + installeur) en environ 5 minutes.
