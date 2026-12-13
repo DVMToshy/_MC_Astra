@@ -71,8 +71,9 @@ public class StationBlock extends BaseEntityBlock {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof StationBlockEntity station) {
-            // Rend les items laissés dans la machine.
+            // Rend les items laissés dans la machine, et la retire de la plateforme.
             Containers.dropContents(level, pos, station.inventory);
+            if (!level.isClientSide) fr.pandoramc.sync.GameDataSync.deleted(station);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }

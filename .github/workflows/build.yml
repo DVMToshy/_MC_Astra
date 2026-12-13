@@ -1,6 +1,10 @@
 name: Build
 
-on: [push, pull_request]
+on:
+  push:
+    # La branche donnees-jeu ne contient que les stations/PNJ synchronisés : rien à compiler.
+    branches-ignore: [donnees-jeu]
+  pull_request:
 
 permissions:
   contents: write

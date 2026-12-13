@@ -1,5 +1,6 @@
 package fr.pandoramc.station;
 
+import fr.pandoramc.sync.GameDataSync;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -32,6 +33,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.INT);
 
     private final StationConfig config = new StationConfig("Marchand");
+    private final SyncState sync = new SyncState();
 
     public MerchantNpc(EntityType<? extends MerchantNpc> type, Level level) {
         super(type, level);
@@ -103,7 +105,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     @Override
     public void markChanged() {
-        // Les entités sont sauvegardées avec leur tronçon de monde : rien à signaler.
+        // L'entité est sauvegardée avec son tronçon de monde ; on prévient seulement la plateforme.
+        if (!level().isClientSide) GameDataSync.changed(this);
     }
 
     @Override
@@ -120,6 +123,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void rename(String name) {
         config.name = StationConfig.cleanName(name, "Marchand");
         setCustomName(Component.literal(config.name));
+        markChanged();
     }
 
     @Override
@@ -135,6 +139,39 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     public void cycleSkin(int delta) {
         entityData.set(SKIN, MerchantSkins.wrap(skin() + delta));
+        markChanged();
+    }
+
+    // --- Synchronisation avec la plateforme ---------------------------------------------
+
+    @Override
+    public SyncState sync() {
+        return sync;
+    }
+
+    @Override
+    public String syncType() {
+        return "merchant";
+    }
+
+    @Override
+    public String where() {
+        return level().dimension().location() + " " + getBlockX() + " " + getBlockY() + " " + getBlockZ();
+    }
+
+    @Override
+    public void applyRemote(StationConfig remote, int skin) {
+        config.name = remote.name;
+        config.recipes.clear();
+        config.recipes.addAll(remote.recipes);
+        setCustomName(Component.literal(config.name));
+        entityData.set(SKIN, MerchantSkins.wrap(skin));
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide && reason.shouldDestroy()) GameDataSync.deleted(this);
+        super.remove(reason);
     }
 
     // --- Sauvegarde ---------------------------------------------------------------------
@@ -144,6 +181,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.addAdditionalSaveData(tag);
         tag.put("Station", config.save(registryAccess()));
         tag.putInt("Skin", skin());
+        tag.put("Sync", sync.save());
     }
 
     @Override
@@ -151,5 +189,6 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.readAdditionalSaveData(tag);
         config.load(tag.getCompound("Station"), registryAccess());
         entityData.set(SKIN, MerchantSkins.wrap(tag.getInt("Skin")));
+        sync.load(tag.getCompound("Sync"));
     }
 }
