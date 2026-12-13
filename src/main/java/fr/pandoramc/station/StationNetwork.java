@@ -1,20 +1,26 @@
 package fr.pandoramc.station;
 
+import java.util.OptionalInt;
+
 import fr.pandoramc.PandoraMC;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.MenuProvider;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/** Paquets réseau des stations (client → serveur). */
+/** Paquets réseau des stations et PNJ. */
 public final class StationNetwork {
     private StationNetwork() {}
 
-    /** Nouveau nom tapé par l'admin dans le menu de configuration. */
+    /** Client → serveur : nouveau nom tapé par l'admin dans le menu de configuration. */
     public record RenamePayload(String name) implements CustomPacketPayload {
         public static final Type<RenamePayload> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "station_rename"));
@@ -27,15 +33,50 @@ public final class StationNetwork {
         }
     }
 
+    /** Serveur → client : toutes les recettes du menu qui vient de s'ouvrir (aucune limite de nombre). */
+    public record RecipesPayload(int containerId, StationConfig config) implements CustomPacketPayload {
+        public static final Type<RecipesPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "station_recipes"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, RecipesPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> {
+                    buf.writeVarInt(payload.containerId());
+                    payload.config().write(buf);
+                },
+                buf -> new RecipesPayload(buf.readVarInt(), StationConfig.read(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
+        registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
+    }
+
+    /** Ouvre un menu puis envoie ses recettes au joueur. */
+    public static void open(ServerPlayer player, MenuProvider provider, StationConfig config) {
+        OptionalInt id = player.openMenu(provider);
+        if (id.isPresent()) {
+            PacketDistributor.sendToPlayer(player, new RecipesPayload(id.getAsInt(), config));
+        }
     }
 
     private static void handleRename(RenamePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player().hasPermissions(2) && context.player().containerMenu instanceof StationEditMenu menu) {
+            if (context.player().hasPermissions(2) && context.player().containerMenu instanceof EditMenu menu) {
                 menu.rename(payload.name());
+            }
+        });
+    }
+
+    private static void handleRecipes(RecipesPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player().containerMenu.containerId == payload.containerId()
+                    && context.player().containerMenu instanceof ConfigMenu menu) {
+                menu.receiveConfig(payload.config());
             }
         });
     }

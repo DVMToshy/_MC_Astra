@@ -7,21 +7,25 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * Données d'une station posée dans le monde : sa configuration et, en mode Machine,
- * ses 3 emplacements d'entrée + 1 de sortie. Tout est sauvegardé avec le monde.
+ * Une station posée dans le monde : ses recettes et ses emplacements
+ * (4 entrées + 4 sorties). Elle transforme les items même menu fermé.
+ * Tout est sauvegardé avec le monde.
  */
-public class StationBlockEntity extends BlockEntity {
-    public static final int OUTPUT_SLOT = StationRecipe.INPUTS;
+public class StationBlockEntity extends BlockEntity implements RecipeHost {
+    public static final int FIRST_OUTPUT = StationRecipe.INPUTS;
+    public static final int SLOTS = StationRecipe.INPUTS + StationRecipe.OUTPUTS;
 
-    public final StationConfig config = new StationConfig();
-    public final SimpleContainer inventory = new SimpleContainer(StationRecipe.INPUTS + 1) {
+    public final StationConfig config = new StationConfig("Station");
+    public final SimpleContainer inventory = new SimpleContainer(SLOTS) {
         @Override
         public void setChanged() {
             super.setChanged();
@@ -29,16 +33,16 @@ public class StationBlockEntity extends BlockEntity {
         }
     };
 
-    /** Recette en cours de transformation (-1 = aucune) et avancement en ticks. */
+    /** Recette en cours (-1 = aucune) et avancement en ticks. */
     private int activeRecipe = -1;
     private int progress = 0;
 
-    /** Valeurs envoyées au menu pour afficher la barre de progression. */
+    /** Valeurs envoyées au menu : avancement (0-100) et recette en cours (+1). */
     public final ContainerData dataAccess = new ContainerData() {
         @Override
         public int get(int index) {
             if (index == 0) {
-                if (activeRecipe < 0) return 0;
+                if (activeRecipe < 0 || activeRecipe >= config.recipes.size()) return 0;
                 return progress * 100 / config.recipes.get(activeRecipe).ticks();
             }
             return activeRecipe + 1;
@@ -57,12 +61,44 @@ public class StationBlockEntity extends BlockEntity {
         super(StationRegistry.STATION_BE.get(), pos, state);
     }
 
+    // --- RecipeHost -------------------------------------------------------------------
+
+    @Override
+    public StationConfig config() {
+        return config;
+    }
+
+    @Override
+    public void markChanged() {
+        activeRecipe = -1;
+        progress = 0;
+        setChanged();
+    }
+
+    @Override
+    public boolean isMachine() {
+        return true;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return !isRemoved() && player.distanceToSqr(Vec3.atCenterOf(worldPosition)) <= 64.0;
+    }
+
+    @Override
+    public void rename(String name) {
+        config.name = StationConfig.cleanName(name, "Station");
+        setChanged();
+    }
+
+    // --- Fonctionnement de la machine ---------------------------------------------------
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, StationBlockEntity station) {
         station.tick();
     }
 
     private void tick() {
-        if (!config.isMachine()) {
+        if (inputs().stream().allMatch(ItemStack::isEmpty)) {
             activeRecipe = -1;
             progress = 0;
             return;
@@ -76,12 +112,7 @@ public class StationBlockEntity extends BlockEntity {
         progress++;
         if (progress >= recipe.ticks()) {
             StationRecipe.consume(recipe.inputList(), inputs());
-            ItemStack out = inventory.getItem(OUTPUT_SLOT);
-            if (out.isEmpty()) {
-                inventory.setItem(OUTPUT_SLOT, recipe.output.copy());
-            } else {
-                out.grow(recipe.output.getCount());
-            }
+            StationRecipe.insertAll(recipe.outputList(), outputs(), false);
             inventory.setChanged();
             activeRecipe = -1;
             progress = 0;
@@ -89,7 +120,11 @@ public class StationBlockEntity extends BlockEntity {
     }
 
     private List<ItemStack> inputs() {
-        return inventory.getItems().subList(0, StationRecipe.INPUTS);
+        return inventory.getItems().subList(0, FIRST_OUTPUT);
+    }
+
+    private List<ItemStack> outputs() {
+        return inventory.getItems().subList(FIRST_OUTPUT, SLOTS);
     }
 
     private int findRecipe() {
@@ -100,11 +135,11 @@ public class StationBlockEntity extends BlockEntity {
     }
 
     private boolean canRun(int index) {
+        if (index >= config.recipes.size()) return false;
         StationRecipe recipe = config.recipes.get(index);
-        if (!recipe.isUsableByMachine() || !StationRecipe.canAfford(recipe.inputList(), inputs())) return false;
-        ItemStack out = inventory.getItem(OUTPUT_SLOT);
-        return out.isEmpty() || (ItemStack.isSameItemSameComponents(out, recipe.output)
-                && out.getCount() + recipe.output.getCount() <= out.getMaxStackSize());
+        return recipe.isUsableByMachine()
+                && StationRecipe.canAfford(recipe.inputList(), inputs())
+                && StationRecipe.insertAll(recipe.outputList(), outputs(), true);
     }
 
     @Override

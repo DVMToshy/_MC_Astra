@@ -9,7 +9,6 @@ import fr.pandoramc.station.StationRegistry;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
@@ -17,7 +16,6 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -46,9 +44,8 @@ public class PandoraMC {
         // Objets créés depuis la plateforme (dossier content/).
         ContentItems.register();
 
-        // Stations configurables en jeu (échanges, machines).
+        // Stations (machines) et PNJ marchands configurables en jeu.
         StationRegistry.register(modEventBus);
-        modEventBus.addListener(this::addCreative);
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
@@ -63,12 +60,6 @@ public class PandoraMC {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         LOGGER.info("PandoraMC chargé (version {})", modContainer.getModInfo().getVersion());
-    }
-
-    private void addCreative(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-            event.accept(StationRegistry.STATION_ITEM.get());
-        }
     }
 
     @SubscribeEvent

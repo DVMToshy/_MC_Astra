@@ -8,12 +8,15 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
 import fr.pandoramc.station.StationRegistry;
-import fr.pandoramc.station.client.StationEditScreen;
-import fr.pandoramc.station.client.StationScreen;
+import fr.pandoramc.station.client.EditScreen;
+import fr.pandoramc.station.client.MachineScreen;
+import fr.pandoramc.station.client.MerchantRenderer;
+import fr.pandoramc.station.client.TradeScreen;
 
 /**
  * Code uniquement côté client (affichage, menus...). Cette classe n'est jamais chargée sur un serveur dédié.
@@ -25,12 +28,19 @@ public class PandoraMCClient {
         // Ajoute un bouton "Config" dans le menu Mods du jeu.
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modEventBus.addListener(PandoraMCClient::registerScreens);
+        modEventBus.addListener(PandoraMCClient::registerRenderers);
     }
 
-    /** Relie chaque menu de station à son écran. */
+    /** Relie chaque menu (station, PNJ, configuration) à son écran. */
     private static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(StationRegistry.STATION_MENU.get(), StationScreen::new);
-        event.register(StationRegistry.STATION_EDIT_MENU.get(), StationEditScreen::new);
+        event.register(StationRegistry.MACHINE_MENU.get(), MachineScreen::new);
+        event.register(StationRegistry.TRADE_MENU.get(), TradeScreen::new);
+        event.register(StationRegistry.EDIT_MENU.get(), EditScreen::new);
+    }
+
+    /** Apparence du PNJ marchand (modèle de joueur). */
+    private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
     }
 
     @SubscribeEvent

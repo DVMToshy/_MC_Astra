@@ -17,21 +17,21 @@ Le mod charge les items du dossier `content/` (image, nom, description, nourritu
 
 Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur : c'est pour ça qu'elles sont rangées dans le mod lui-même. Après une publication, le jeu des joueurs se met à jour tout seul au lancement suivant (voir plus bas), et le serveur prend le nouveau `pandoramc-X.Y.Z.jar`. Détails du format : [content/README.md](content/README.md).
 
-## Stations : échanges et machines configurables en jeu
+## Stations (machines) et PNJ marchands configurables en jeu
 
-La **Station** (onglet créatif « Blocs fonctionnels », ou `/give @s pandoramc:station`) se règle entièrement dans le jeu, sans coder.
+Onglet créatif **« PandoraMC : Stations & PNJ »** : la **Station** (machine) et l'**Œuf de PNJ marchand** (échanges).
+Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
 
-- **Configurer** (admin/OP) : accroupi + clic droit, main vide.
-  - Champ du haut : le nom affiché aux joueurs (enregistré à la fermeture du menu).
-  - Bouton **Échange / Machine** : le mode de la station.
-  - `<` `>` : choisir la recette (8 par station). Une recette = jusqu'à 3 entrées → 1 sortie.
-  - Emplacements : clic gauche avec un item = le copie (il n'est pas consommé), clic droit avec un item = +1, clic gauche main vide = vider, clic droit main vide = −1, Maj + clic sur un item de l'inventaire = copie dans une entrée libre.
-  - **Durée** (machine) : −10 / −1 / +1 / +10 secondes. 0 = instantané.
+- **Configurer** (admin/OP) : accroupi + clic droit, main vide, sur la station ou le PNJ.
+  - Champ du haut : le nom (affiché au-dessus du PNJ). Enregistré à la fermeture (Échap).
+  - PNJ : **Skin** `<` `>` parmi les 9 skins Minecraft par défaut (larges ou fins).
+  - Station : **Durée** de la transformation (−60 / −10 / −1 / +1 / +10 / +60 s, 0 = instantané).
+  - `<` `>` : parcourir les recettes ; après la dernière, « Nouvelle recette » se crée dès qu'on y pose un item. **Supprimer** retire la recette affichée.
+  - Une recette = jusqu'à **4 items donnés → 4 items reçus**. Clic avec un item = le copie (pas consommé), clic droit avec un item = +1, clic droit main vide = −1, clic main vide = vider, Maj + clic sur un item de l'inventaire = copie dans une entrée libre.
 - **Utiliser** (joueurs) : clic droit.
-  - **Échange** : clique une offre ; les items sont pris dans l'inventaire et l'item obtenu est donné tout de suite. Vert = tu as ce qu'il faut.
-  - **Machine** : pose les items d'une recette dans les 3 cases ; après la durée, le résultat apparaît à droite. La machine continue de tourner menu fermé.
-- La station est incassable en survie (seul un joueur en créatif peut la retirer). Tout est sauvegardé avec le monde, côté serveur.
-- Astuce : en créatif, **Ctrl + clic molette** sur une station donne une copie avec ses recettes, à reposer ailleurs.
+  - **PNJ** : liste d'offres (molette pour défiler), clic = échange. Vert = tu as les items.
+  - **Station** : pose les items dans les 4 cases de gauche ; après la durée, le résultat apparaît à droite. Elle tourne même menu fermé.
+- Station incassable et PNJ invincible en survie (un joueur en créatif peut les retirer d'un coup). Tout est sauvegardé avec le monde.
 
 ## Installer PandoraMC (pour jouer)
 
