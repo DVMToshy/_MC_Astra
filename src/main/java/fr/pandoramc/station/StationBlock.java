@@ -19,8 +19,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Bloc « Station » configurable en jeu.
- * Clic droit : ouvre la station (échange ou machine).
+ * Bloc « Station » : une machine configurable en jeu (craft, transformation).
+ * Clic droit : ouvre la machine.
  * Accroupi + clic droit main vide, en étant OP : ouvre le menu de configuration.
  */
 public class StationBlock extends BaseEntityBlock {
@@ -58,23 +58,12 @@ public class StationBlock extends BaseEntityBlock {
                 || !(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.PASS;
         }
-
         if (player.isShiftKeyDown() && player.hasPermissions(2)) {
-            serverPlayer.openMenu(new SimpleMenuProvider(
-                            (id, inventory, p) -> new StationEditMenu(id, inventory, station),
-                            Component.literal("Configurer : " + station.config.name)),
-                    buf -> {
-                        buf.writeBlockPos(pos);
-                        station.config.write(buf);
-                    });
+            EditMenu.open(serverPlayer, station);
         } else {
-            serverPlayer.openMenu(new SimpleMenuProvider(
-                            (id, inventory, p) -> new StationMenu(id, inventory, station),
-                            Component.literal(station.config.name)),
-                    buf -> {
-                        buf.writeBlockPos(pos);
-                        station.config.write(buf);
-                    });
+            StationNetwork.open(serverPlayer, new SimpleMenuProvider(
+                    (id, inventory, p) -> new MachineMenu(id, inventory, station),
+                    Component.literal(station.config.name)), station.config);
         }
         return InteractionResult.CONSUME;
     }
