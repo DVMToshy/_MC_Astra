@@ -9,7 +9,7 @@ import net.minecraft.world.entity.player.Inventory;
 /** Écran joueur d'une station : 4 entrées → 4 sorties, avancement, liste des recettes possibles. */
 public class MachineScreen extends RecipeListScreen<MachineMenu> {
     public MachineScreen(MachineMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 64, 3, MachineMenu.INV_Y);
+        super(menu, inventory, title, 230, MachineMenu.INV_Y + 82, 8, 64, 3, 198, 22, MachineMenu.INV_X, MachineMenu.INV_Y);
     }
 
     @Override
@@ -24,8 +24,9 @@ public class MachineScreen extends RecipeListScreen<MachineMenu> {
     }
 
     @Override
-    String emptyText() {
-        return "Cette station n'a pas de recette.";
+    String[] emptyText() {
+        return new String[] {"Cette station n'a pas de recette.", "Un admin peut la configurer :",
+                "accroupi + clic droit, main vide."};
     }
 
     @Override

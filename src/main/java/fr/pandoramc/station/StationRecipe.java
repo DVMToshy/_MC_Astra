@@ -30,6 +30,14 @@ public class StationRecipe {
         Arrays.fill(outputs, ItemStack.EMPTY);
     }
 
+    public StationRecipe copy() {
+        StationRecipe copy = new StationRecipe();
+        for (int i = 0; i < INPUTS; i++) copy.inputs[i] = inputs[i].copy();
+        for (int i = 0; i < OUTPUTS; i++) copy.outputs[i] = outputs[i].copy();
+        copy.seconds = seconds;
+        return copy;
+    }
+
     public List<ItemStack> inputList() {
         return Arrays.asList(inputs);
     }

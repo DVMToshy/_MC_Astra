@@ -50,9 +50,28 @@ public final class StationNetwork {
         }
     }
 
+    /**
+     * Client → serveur : clic sur un bouton d'un menu (achat, recette choisie...).
+     * Remplace le paquet de Minecraft, dont le numéro de bouton est trop petit pour des listes sans limite.
+     */
+    public record MenuActionPayload(int containerId, int action) implements CustomPacketPayload {
+        public static final Type<MenuActionPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "menu_action"));
+        public static final StreamCodec<ByteBuf, MenuActionPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, MenuActionPayload::containerId,
+                ByteBufCodecs.VAR_INT, MenuActionPayload::action,
+                MenuActionPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("2");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
+        registrar.playToServer(MenuActionPayload.TYPE, MenuActionPayload.STREAM_CODEC, StationNetwork::handleAction);
         registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
     }
 
@@ -60,14 +79,30 @@ public final class StationNetwork {
     public static void open(ServerPlayer player, MenuProvider provider, StationConfig config) {
         OptionalInt id = player.openMenu(provider);
         if (id.isPresent()) {
-            PacketDistributor.sendToPlayer(player, new RecipesPayload(id.getAsInt(), config));
+            sendRecipes(player, id.getAsInt(), config);
         }
+    }
+
+    /** Envoie une copie des recettes au menu ouvert du joueur. */
+    public static void sendRecipes(ServerPlayer player, int containerId, StationConfig config) {
+        PacketDistributor.sendToPlayer(player, new RecipesPayload(containerId, config.copy()));
     }
 
     private static void handleRename(RenamePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player().hasPermissions(2) && context.player().containerMenu instanceof EditMenu menu) {
                 menu.rename(payload.name());
+            }
+        });
+    }
+
+    private static void handleAction(MenuActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            var player = context.player();
+            var menu = player.containerMenu;
+            if (menu.containerId == payload.containerId() && menu instanceof ConfigMenu
+                    && !player.isSpectator() && menu.stillValid(player)) {
+                if (menu.clickMenuButton(player, payload.action())) menu.broadcastChanges();
             }
         });
     }

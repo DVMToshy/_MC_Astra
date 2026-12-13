@@ -13,7 +13,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
 
     // Positions dans l'écran (partagées avec TradeScreen).
     public static final int INV_X = 34;
-    public static final int INV_Y = 146;
+    public static final int INV_Y = 154;
 
     private StationConfig config;
     public final Inventory playerInventory;
@@ -47,23 +47,35 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         return StationRecipe.canAfford(recipe.inputList(), playerInventory.items);
     }
 
-    /** Appelé quand le joueur clique une offre. Exécuté côté serveur. */
+    /** Identifiant de bouton envoyé au serveur : offre n, achat simple ou par 10. */
+    public static int buttonId(int recipeIndex, boolean bulk) {
+        return recipeIndex * 2 + (bulk ? 1 : 0);
+    }
+
+    /** Appelé quand le joueur clique « Acheter ». Exécuté côté serveur. */
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (id < 0 || id >= config.recipes.size()) return false;
-        StationRecipe recipe = config.recipes.get(id);
+        int index = id / 2;
+        int times = id % 2 == 1 ? 10 : 1;
+        if (id < 0 || index >= config.recipes.size()) return false;
+        StationRecipe recipe = config.recipes.get(index);
         if (!recipe.isUsable()) return false;
-        if (!canAfford(recipe)) {
-            player.displayClientMessage(Component.literal("Il te manque des items pour cet échange."), true);
+        int bought = 0;
+        while (bought < times && canAfford(recipe)) {
+            StationRecipe.consume(recipe.inputList(), playerInventory.items);
+            for (ItemStack output : recipe.outputs) {
+                if (output.isEmpty()) continue;
+                ItemStack reward = output.copy();
+                if (!playerInventory.add(reward)) player.drop(reward, false);
+            }
+            bought++;
+        }
+        if (bought == 0) {
+            player.displayClientMessage(Component.literal("Il te manque des items pour cet achat."), true);
             return false;
         }
-        StationRecipe.consume(recipe.inputList(), playerInventory.items);
-        for (ItemStack output : recipe.outputs) {
-            if (output.isEmpty()) continue;
-            ItemStack reward = output.copy();
-            if (!playerInventory.add(reward)) player.drop(reward, false);
-        }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
+        if (bought > 1) player.displayClientMessage(Component.literal("Acheté " + bought + " fois."), true);
         return true;
     }
 
