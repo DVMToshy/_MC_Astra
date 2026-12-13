@@ -6,7 +6,16 @@ Mod principal du futur serveur Minecraft roleplay **PandoraMC**.
 - NeoForge **21.1.268**
 - Java **21**
 
-Pour l'instant c'est un squelette vide : le mod se charge, écrit un message dans les logs et crée un fichier de configuration. Les fonctionnalités RP viendront ensuite.
+Le mod charge les objets du dossier `content/` (image, nom, description, rareté), qu'on gère avec la plateforme de contenu.
+
+## Ajouter des objets avec la plateforme
+
+1. Ouvre `plateforme/index.html` dans ton navigateur (double-clic sur le fichier).
+2. La première fois, colle un jeton GitHub (la page explique comment le créer en 1 minute).
+3. Clique **+ Nouvel objet**, glisse une image, donne un nom, une description et une rareté, puis **Enregistrer**.
+4. Clique **Publier dans le jeu**. La plateforme enregistre l'objet dans `content/items/`, passe le mod à la version suivante, et GitHub crée une nouvelle Release (mod + installeur) en environ 5 minutes.
+
+Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur : c'est pour ça qu'elles sont rangées dans le mod lui-même. Après une publication, les joueurs relancent l'installeur de la nouvelle version, et le serveur prend le nouveau `pandoramc-X.Y.Z.jar`. Détails du format : [content/README.md](content/README.md).
 
 ## Installer PandoraMC (pour jouer)
 
@@ -51,5 +60,9 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - `src/main/java/fr/pandoramc/PandoraMCClient.java` : code uniquement côté client
 - `src/main/java/fr/pandoramc/Config.java` : réglages (`config/pandoramc-common.toml`)
 - `src/main/resources/assets/pandoramc/lang/` : traductions
+- `src/main/java/fr/pandoramc/content/` : chargement des objets du dossier `content/`
+- `content/` : les objets (JSON + images), gérés par la plateforme
+- `plateforme/index.html` : la plateforme de contenu (page web, sans serveur)
+- `buildSrc/` : transforme `content/` en textures et modèles Minecraft au moment du build
 - `installer/` : l'installeur (fenêtre Java simple)
 - `gradle.properties` : versions et infos du mod

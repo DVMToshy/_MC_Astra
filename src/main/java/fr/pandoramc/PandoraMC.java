@@ -4,6 +4,8 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
+import fr.pandoramc.content.ContentItems;
+
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.CreativeModeTab;
 import net.neoforged.bus.api.IEventBus;
@@ -37,6 +39,9 @@ public class PandoraMC {
     public PandoraMC(IEventBus modEventBus, ModContainer modContainer) {
         this.modContainer = modContainer;
         modEventBus.addListener(this::commonSetup);
+
+        // Objets créés depuis la plateforme (dossier content/).
+        ContentItems.register();
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);

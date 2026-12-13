@@ -163,6 +163,16 @@ sourceSets.main.resources.srcDir generateModMetadata
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 neoForge.ideSyncTask generateModMetadata
 
+// Contenu PandoraMC : transforme content/items/*.json + *.png en objets du mod
+// (textures, modèles et index lu au démarrage). Voir content/README.md.
+var generateContent = tasks.register("generateContent", fr.pandoramc.build.GenerateContentTask) {
+    contentDir = layout.projectDirectory.dir("content")
+    modId = mod_id
+    outputDir = layout.buildDirectory.dir("generated/content")
+}
+sourceSets.main.resources.srcDir generateContent
+neoForge.ideSyncTask generateContent
+
 // Example configuration to allow publishing using the maven-publish plugin
 publishing {
     publications {
