@@ -17,6 +17,22 @@ Le mod charge les items du dossier `content/` (image, nom, description, nourritu
 
 Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur : c'est pour ça qu'elles sont rangées dans le mod lui-même. Après une publication, le jeu des joueurs se met à jour tout seul au lancement suivant (voir plus bas), et le serveur prend le nouveau `pandoramc-X.Y.Z.jar`. Détails du format : [content/README.md](content/README.md).
 
+## Stations : échanges et machines configurables en jeu
+
+La **Station** (onglet créatif « Blocs fonctionnels », ou `/give @s pandoramc:station`) se règle entièrement dans le jeu, sans coder.
+
+- **Configurer** (admin/OP) : accroupi + clic droit, main vide.
+  - Champ du haut : le nom affiché aux joueurs (enregistré à la fermeture du menu).
+  - Bouton **Échange / Machine** : le mode de la station.
+  - `<` `>` : choisir la recette (8 par station). Une recette = jusqu'à 3 entrées → 1 sortie.
+  - Emplacements : clic gauche avec un item = le copie (il n'est pas consommé), clic droit avec un item = +1, clic gauche main vide = vider, clic droit main vide = −1, Maj + clic sur un item de l'inventaire = copie dans une entrée libre.
+  - **Durée** (machine) : −10 / −1 / +1 / +10 secondes. 0 = instantané.
+- **Utiliser** (joueurs) : clic droit.
+  - **Échange** : clique une offre ; les items sont pris dans l'inventaire et l'item obtenu est donné tout de suite. Vert = tu as ce qu'il faut.
+  - **Machine** : pose les items d'une recette dans les 3 cases ; après la durée, le résultat apparaît à droite. La machine continue de tourner menu fermé.
+- La station est incassable en survie (seul un joueur en créatif peut la retirer). Tout est sauvegardé avec le monde, côté serveur.
+- Astuce : en créatif, **Ctrl + clic molette** sur une station donne une copie avec ses recettes, à reposer ailleurs.
+
 ## Installer PandoraMC (pour jouer)
 
 1. Lance une fois le **launcher Minecraft officiel** et connecte-toi, puis ferme-le.
