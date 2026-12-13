@@ -1,0 +1,24 @@
+// Mise à jour automatique du mod PandoraMC.
+// Petit "agent Java" lancé par le launcher Minecraft juste avant le jeu :
+// il regarde la dernière Release GitHub et remplace le mod s'il est plus ancien.
+plugins {
+    id 'java'
+}
+
+base.archivesName = 'pandoramc-updater'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 8
+}
+
+jar {
+    manifest {
+        attributes 'Premain-Class': 'fr.pandoramc.updater.Updater',
+                'Main-Class': 'fr.pandoramc.updater.Updater'
+    }
+}
