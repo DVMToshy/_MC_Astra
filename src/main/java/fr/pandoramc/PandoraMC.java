@@ -32,7 +32,10 @@ public class PandoraMC {
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
 
+    private final ModContainer modContainer;
+
     public PandoraMC(IEventBus modEventBus, ModContainer modContainer) {
+        this.modContainer = modContainer;
         modEventBus.addListener(this::commonSetup);
 
         BLOCKS.register(modEventBus);
@@ -47,7 +50,7 @@ public class PandoraMC {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
-        LOGGER.info("PandoraMC chargé (version {})", event.getContainer().getModInfo().getVersion());
+        LOGGER.info("PandoraMC chargé (version {})", modContainer.getModInfo().getVersion());
     }
 
     @SubscribeEvent
