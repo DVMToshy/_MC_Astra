@@ -3,221 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PandoraMC · Plateforme de contenu</title>
+<title>PandoraMC · Plateforme</title>
 <style>
   :root {
-    --bg: #15121c; --panel: #1f1a2a; --panel2: #2a2338; --line: #3a3150;
-    --text: #ece8f4; --muted: #a49cb8; --accent: #b46cf0; --accent2: #8b45d0;
-    --ok: #5fd38d; --warn: #f0b44c; --err: #f06a6a;
-    --r-common: #ffffff; --r-uncommon: #ffff55; --r-rare: #55ffff; --r-epic: #ff55ff;
+    --text: #ececef; --muted: #8b8b95; --faint: #55555d;
+    --glass: rgba(255, 255, 255, .035); --glass2: rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .09); --line2: rgba(255, 255, 255, .18);
+    --ok: #7fe0a8; --warn: #f2c66d; --err: #ff8080;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
-  header h1 span { color: var(--accent); }
-  nav { display: flex; gap: 4px; margin-left: 12px; }
-  nav button { background: none; border: 0; color: var(--muted); padding: 8px 12px; border-radius: 6px; font: inherit; cursor: pointer; }
-  nav button.active { background: var(--panel2); color: var(--text); }
-  nav button:disabled { cursor: default; opacity: .55; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #000; color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  #sky { position: fixed; inset: 0; z-index: 0; display: block; }
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100%; }
+
+  header { display: flex; align-items: center; gap: 18px; padding: 18px 28px; }
+  .logo { font-size: 15px; font-weight: 600; letter-spacing: 4px; text-transform: uppercase; }
+  .logo small { font-weight: 400; color: var(--muted); letter-spacing: 1px; text-transform: none; margin-left: 10px; }
   .spacer { flex: 1; }
-  .status { font-size: 13px; color: var(--muted); }
-  .status b { color: var(--text); }
-  button.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
-  button.btn:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
-  button.primary:hover { background: var(--accent); }
-  button.danger { color: var(--err); }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  main { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 20px 24px 100px; max-width: 1200px; margin: 0 auto; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .panel h2 { font-size: 15px; margin: 0 0 12px; }
-  .list { display: flex; flex-direction: column; gap: 6px; }
-  .card { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
-  .card:hover { background: var(--panel2); }
-  .card.selected { background: var(--panel2); border-color: var(--accent2); }
-  .card.deleted { opacity: .45; text-decoration: line-through; }
-  .card .name { flex: 1; font-weight: 600; font-size: 14px; }
-  .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--line); color: var(--muted); }
-  .tag.new { background: #234d35; color: var(--ok); }
-  .tag.modified { background: #4d3d1f; color: var(--warn); }
-  .tag.deleted { background: #4d2323; color: var(--err); }
-  .slot { width: 44px; height: 44px; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; display: grid; place-items: center; flex: none; position: relative; }
+  .status { color: var(--muted); font-size: 13px; }
+  .status b { color: var(--text); font-weight: 500; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); margin-right: 7px; vertical-align: 1px; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .btn { background: var(--glass2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; transition: border-color .15s, background .15s; }
+  .btn:hover { border-color: var(--line2); background: rgba(255,255,255,.09); }
+  .btn.white { background: #f4f4f6; color: #0a0a0c; border-color: #f4f4f6; font-weight: 600; }
+  .btn.white:hover { background: #fff; }
+  .btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); background: var(--glass2); }
+  .btn.danger:hover { color: var(--err); border-color: rgba(255,128,128,.4); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .icon { background: none; border: 0; color: var(--faint); padding: 2px 5px; border-radius: 6px; font-size: 13px; }
+  .icon:hover { color: var(--text); background: var(--glass2); }
+
+  main { flex: 1; display: grid; grid-template-columns: 300px 1fr; gap: 22px; padding: 4px 28px 96px; width: 100%; max-width: 1280px; margin: 0 auto; }
+  .glass { background: var(--glass); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  aside { padding: 16px 12px; align-self: start; position: sticky; top: 12px; max-height: calc(100vh - 120px); overflow: auto; }
+  .side-head { display: flex; align-items: center; padding: 0 6px 12px; }
+  .side-head h2 { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .folder { border-radius: 12px; margin-bottom: 4px; border: 1px dashed transparent; transition: border-color .15s, background .15s; }
+  .folder.drop { border-color: var(--line2); background: var(--glass2); }
+  .f-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 10px; }
+  .f-head:hover { background: var(--glass); }
+  .f-head .chev { width: 14px; color: var(--faint); font-size: 10px; cursor: pointer; user-select: none; }
+  .f-head .fname { flex: 1; font-weight: 500; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .f-head .count { color: var(--faint); font-size: 12px; }
+  .f-head input { flex: 1; min-width: 0; background: #000; border: 1px solid var(--line2); border-radius: 6px; color: var(--text); padding: 3px 6px; font: inherit; }
+  .f-items { padding: 0 0 6px 14px; }
+  .f-empty { color: var(--faint); font-size: 12px; padding: 4px 8px 6px; }
+  .it { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 9px; cursor: pointer; }
+  .it:hover { background: var(--glass2); }
+  .it.sel { background: rgba(255,255,255,.1); }
+  .it.del { opacity: .4; text-decoration: line-through; }
+  .it img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+  .it .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .it .st { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .st.new { background: var(--ok); } .st.modified { background: var(--warn); } .st.deleted { background: var(--err); }
+  .side-hint { color: var(--faint); font-size: 12px; padding: 10px 8px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+
+  section.editor { padding: 26px 28px; min-height: 480px; }
+  .empty-state { height: 100%; min-height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); gap: 8px; }
+  .empty-state .big { font-size: 22px; color: var(--text); font-weight: 300; letter-spacing: .5px; }
+  .grid { display: grid; grid-template-columns: 1fr 280px; gap: 32px; }
+  .title-row { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+  .imgbox { width: 84px; height: 84px; border-radius: 14px; border: 1px dashed var(--line2); display: grid; place-items: center; cursor: pointer; flex: none; background: rgba(255,255,255,.02); transition: border-color .15s; overflow: hidden; }
+  .imgbox:hover, .imgbox.drop { border-color: #fff; }
+  .imgbox img { width: 64px; height: 64px; image-rendering: pixelated; }
+  .imgbox span { color: var(--faint); font-size: 11px; text-align: center; padding: 6px; }
+  .name-input { flex: 1; min-width: 0; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font-family: inherit; font-size: 26px; font-weight: 300; padding: 6px 0; }
+  .name-input:focus { outline: none; border-color: var(--line2); }
+  .group { margin-bottom: 22px; }
+  .group-title { font-size: 11px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin: 0 0 10px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .field .hint { font-size: 11px; color: var(--faint); margin-top: 4px; }
+  .wide { grid-column: 1 / -1; }
+  input[type=text], input[type=number], input[type=password], textarea, select {
+    width: 100%; background: rgba(0,0,0,.55); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: inherit; }
+  select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 28px; }
+  select option { background: #111; }
+  textarea { min-height: 70px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--line2); }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; user-select: none; color: var(--muted); transition: all .15s; }
+  .chip:hover { border-color: var(--line2); color: var(--text); }
+  .chip input { display: none; }
+  .chip:has(input:checked) { color: #0a0a0c; background: #f4f4f6; border-color: #f4f4f6; }
+  .types { display: flex; flex-wrap: wrap; gap: 8px; }
+  .types .chip { padding: 7px 14px; }
+  .effects { display: flex; flex-direction: column; gap: 8px; }
+  .effect { display: grid; grid-template-columns: 1fr 80px 90px 80px 30px; gap: 8px; align-items: end; }
+  .effect label { font-size: 11px; color: var(--faint); display: block; margin-bottom: 3px; }
+  .bottom-actions { display: flex; gap: 10px; margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
+
+  .preview { position: sticky; top: 12px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 26px 18px; border-radius: 14px; background: radial-gradient(ellipse at center, rgba(255,255,255,.05), transparent 70%); border: 1px solid var(--line); }
+  .preview .big { width: 112px; height: 112px; image-rendering: pixelated; filter: drop-shadow(0 6px 18px rgba(255,255,255,.08)); }
+  .slot { width: 40px; height: 40px; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; display: grid; place-items: center; position: relative; }
   .slot img { width: 32px; height: 32px; image-rendering: pixelated; }
-  .slot .count { position: absolute; right: 2px; bottom: 0; font: bold 13px monospace; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
-  .empty { color: var(--muted); font-size: 14px; padding: 12px 4px; }
-  .form { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
-  label:first-child { margin-top: 0; }
-  input[type=text], input[type=number], input[type=password], textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; }
-  textarea { min-height: 80px; resize: vertical; }
-  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; font-size: 14px; }
-  .drop.over, .drop:hover { border-color: var(--accent); color: var(--text); }
-  .row { display: flex; gap: 10px; }
-  .row > * { flex: 1; }
-  .check { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--text); }
-  .preview { background: #6f6f6f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='8' height='8' fill='%23777'/%3E%3Crect x='8' y='8' width='8' height='8' fill='%23777'/%3E%3C/svg%3E"); border-radius: 10px; padding: 18px; min-height: 260px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-  .big-icon { width: 128px; height: 128px; image-rendering: pixelated; }
-  .tooltip { background: rgba(16, 0, 16, .94); border: 2px solid #25015b; outline: 2px solid rgba(16,0,16,.94); padding: 6px 8px; font-family: "Courier New", monospace; font-size: 14px; line-height: 1.35; max-width: 100%; word-break: break-word; }
-  .tooltip .t-name { font-weight: bold; }
-  .tooltip .t-desc { color: #aaaaaa; white-space: pre-wrap; }
-  .tooltip .t-id { color: #555555; }
-  .actions { display: flex; gap: 10px; margin-top: 18px; }
-  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
-  #msg { font-size: 14px; }
-  #msg.ok { color: var(--ok); } #msg.err { color: var(--err); } #msg.warn { color: var(--warn); }
-  #msg a { color: var(--accent); }
-  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; max-width: 560px; padding: 22px; }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog h2 { margin-top: 0; font-size: 17px; }
-  dialog ol { padding-left: 20px; font-size: 14px; line-height: 1.6; }
-  dialog a { color: var(--accent); }
-  .soon { text-align: center; color: var(--muted); padding: 40px; }
-  @media (max-width: 900px) { main, .form { grid-template-columns: 1fr; } }
+  .slot .n { position: absolute; right: 1px; bottom: -2px; font: bold 13px monospace; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
+  .slot .bar { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 2px; background: #000; }
+  .slot .bar i { display: block; height: 100%; width: 100%; background: #55ff55; }
+  .mc { background: rgba(16, 0, 16, .94); border: 2px solid #2a0f4a; outline: 2px solid rgba(16,0,16,.94); padding: 5px 8px; font: 13px/1.4 "Courier New", monospace; width: 100%; word-break: break-word; }
+  .mc div { white-space: pre-wrap; }
+  .c-white { color: #fff; } .c-gray { color: #aaa; } .c-dgray { color: #555; } .c-green { color: #00aa00; }
+  .summary { width: 100%; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .summary div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .summary b { color: var(--text); font-weight: 500; text-align: right; }
+
+  footer { position: fixed; z-index: 2; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 22px; border-radius: 999px; background: rgba(12,12,14,.85); border: 1px solid var(--line); backdrop-filter: blur(10px); max-width: calc(100% - 40px); }
+  #msg { font-size: 13px; color: var(--muted); }
+  #msg.ok { color: var(--ok); } #msg.err { color: var(--err); }
+  #msg a { color: var(--text); }
+  #pending { font-size: 13px; color: var(--warn); white-space: nowrap; }
+  #btnPublish { white-space: nowrap; }
+
+  dialog { background: #0b0b0d; color: var(--text); border: 1px solid var(--line); border-radius: 18px; max-width: 560px; padding: 26px; }
+  dialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(3px); }
+  dialog h2 { margin: 0 0 8px; font-weight: 400; font-size: 20px; }
+  dialog ol { padding-left: 20px; line-height: 1.75; color: var(--muted); }
+  dialog ol b { color: var(--text); font-weight: 500; }
+  dialog a { color: var(--text); }
+  .dlg-actions { display: flex; gap: 10px; margin-top: 18px; }
+  @media (max-width: 960px) { main, .grid { grid-template-columns: 1fr; } aside, .preview { position: static; } .effect { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
+<canvas id="sky"></canvas>
+<div class="app">
+  <header>
+    <div class="logo">PandoraMC<small>plateforme</small></div>
+    <div class="spacer"></div>
+    <div class="status" id="conn"><span class="dot"></span>Non connecté</div>
+    <button class="btn" id="btnSettings">Connexion GitHub</button>
+  </header>
 
-<header>
-  <h1><span>Pandora</span>MC · Plateforme</h1>
-  <nav>
-    <button class="active">Objets</button>
-    <button disabled title="Prochaine étape">Loot et rareté (bientôt)</button>
-    <button disabled title="Prochaine étape">Modèles 3D (bientôt)</button>
-  </nav>
-  <div class="spacer"></div>
-  <div class="status" id="conn">Non connecté</div>
-  <button class="btn" id="btnSettings">Connexion GitHub</button>
-</header>
+  <main>
+    <aside class="glass">
+      <div class="side-head"><h2>Items</h2><div class="spacer"></div><button class="btn ghost" id="btnNewFolder">+ Dossier</button></div>
+      <div id="folders"></div>
+      <div class="side-hint">Chaque dossier devient un onglet de l'inventaire créatif. Glisse des images sur un dossier pour créer des items, ou glisse un item d'un dossier à l'autre.</div>
+    </aside>
 
-<main>
-  <section class="panel">
-    <div class="row" style="align-items:center;margin-bottom:12px">
-      <h2 style="margin:0">Objets du mod</h2>
-      <button class="btn" id="btnNew" style="flex:none">+ Nouvel objet</button>
-    </div>
-    <div class="list" id="list"><div class="empty">Connecte-toi à GitHub pour charger les objets.</div></div>
-  </section>
+    <section class="editor glass" id="editor"></section>
+  </main>
 
-  <section class="panel" id="editor">
-    <div class="soon" id="noSel">Choisis un objet à gauche, ou clique sur <b>+ Nouvel objet</b>.</div>
-    <div class="form" id="form" hidden>
-      <div>
-        <label>Image (PNG, JPG…)</label>
-        <div class="drop" id="drop">Glisse une image ici ou clique pour choisir un fichier</div>
-        <input type="file" id="file" accept="image/*" hidden>
-        <div class="hint" id="imgInfo"></div>
+  <footer>
+    <div id="msg">Connecte-toi à GitHub pour commencer.</div>
+    <span id="pending"></span>
+    <button class="btn white" id="btnPublish" disabled>Publier dans le jeu</button>
+  </footer>
+</div>
 
-        <label for="size">Taille dans le jeu</label>
-        <select id="size">
-          <option value="auto">Automatique (recommandé)</option>
-          <option value="16">16×16 (style Minecraft classique)</option>
-          <option value="32">32×32</option>
-          <option value="64">64×64</option>
-        </select>
-
-        <label for="name">Nom affiché</label>
-        <input type="text" id="name" maxlength="60" placeholder="ex. Fragment de Pandora">
-
-        <label for="desc">Description (une ligne par ligne d'infobulle)</label>
-        <textarea id="desc" maxlength="400" placeholder="ex. Un éclat de cristal qui vibre doucement."></textarea>
-
-        <div class="row">
-          <div>
-            <label for="rarity">Rareté</label>
-            <select id="rarity">
-              <option value="common">Commun (blanc)</option>
-              <option value="uncommon">Peu commun (jaune)</option>
-              <option value="rare">Rare (cyan)</option>
-              <option value="epic">Épique (violet)</option>
-            </select>
-          </div>
-          <div>
-            <label for="stack">Taille de pile</label>
-            <input type="number" id="stack" min="1" max="99" value="64">
-          </div>
-        </div>
-        <label class="check"><input type="checkbox" id="handheld"> Se tient comme une arme ou un outil</label>
-
-        <label>Identifiant technique</label>
-        <input type="text" id="itemId" readonly>
-        <div class="hint" id="idHint">Créé à partir du nom. Il ne change plus après la première publication, pour ne pas faire disparaître l'objet des inventaires.</div>
-
-        <div class="actions">
-          <button class="btn primary" id="btnSave">Enregistrer</button>
-          <button class="btn danger" id="btnDelete">Supprimer</button>
-        </div>
-      </div>
-      <div>
-        <label>Aperçu en jeu</label>
-        <div class="preview">
-          <img class="big-icon" id="pvImg" alt="">
-          <div class="slot"><img id="pvSlot" alt=""><span class="count" id="pvCount"></span></div>
-          <div class="tooltip"><div class="t-name" id="pvName"></div><div class="t-desc" id="pvDesc"></div><div class="t-id" id="pvId"></div></div>
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <div id="msg">Les changements restent ici jusqu'à ce que tu cliques sur « Publier ».</div>
-  <div class="spacer"></div>
-  <span class="status" id="pending"></span>
-  <button class="btn primary" id="btnPublish" disabled>Publier dans le jeu</button>
-</footer>
+<input type="file" id="file" accept="image/*" hidden>
 
 <dialog id="settings">
   <h2>Connexion à GitHub</h2>
-  <p style="font-size:14px;color:var(--muted)">La plateforme enregistre tes objets directement dans le dépôt du mod. Il lui faut un « jeton » GitHub (une clé d'accès limitée à ce dépôt). À faire une seule fois :</p>
+  <p style="color:var(--muted)">La plateforme enregistre tes items dans le dépôt du mod. Il lui faut un jeton GitHub, une clé d'accès limitée à ce dépôt. À faire une seule fois :</p>
   <ol>
     <li>Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>.</li>
-    <li><b>Token name</b> : <i>Plateforme PandoraMC</i>. <b>Expiration</b> : ce que tu veux (ex. 90 jours).</li>
-    <li><b>Repository access</b> : <i>Only select repositories</i>, puis choisis <b>_MC_Astra</b>.</li>
-    <li><b>Permissions</b> &gt; <b>Repository permissions</b> &gt; <b>Contents</b> : <i>Read and write</i>.</li>
-    <li>Clique <b>Generate token</b>, copie le jeton (il commence par <code>github_pat_</code>) et colle-le ici.</li>
+    <li><b>Token name</b> : Plateforme PandoraMC. <b>Expiration</b> : au choix (ex. 90 jours).</li>
+    <li><b>Repository access</b> : Only select repositories, puis <b>_MC_Astra</b>.</li>
+    <li><b>Permissions</b> › <b>Repository permissions</b> › <b>Contents</b> : Read and write.</li>
+    <li><b>Generate token</b>, copie le jeton (il commence par <code>github_pat_</code>) et colle-le ici.</li>
   </ol>
-  <label for="token">Jeton GitHub</label>
   <input type="password" id="token" placeholder="github_pat_…" autocomplete="off">
-  <div class="hint">Il reste enregistré seulement dans ce navigateur, sur cet ordinateur.</div>
-  <div class="actions">
-    <button class="btn primary" id="btnConnect">Se connecter</button>
-    <button class="btn" id="btnForget">Oublier le jeton</button>
+  <div style="font-size:12px;color:var(--faint);margin-top:6px">Il reste enregistré seulement dans ce navigateur.</div>
+  <div class="dlg-actions">
+    <button class="btn white" id="btnConnect">Se connecter</button>
+    <button class="btn ghost" id="btnForget">Oublier le jeton</button>
     <div class="spacer"></div>
-    <button class="btn" id="btnClose">Fermer</button>
+    <button class="btn ghost" id="btnClose">Fermer</button>
   </div>
 </dialog>
 
 <script>
 "use strict";
+// ======================================================================
+//  Ciel étoilé
+// ======================================================================
+(function sky() {
+  const canvas = document.getElementById("sky"), ctx = canvas.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let w, h, stars = [], shooting = null, nextShoot = performance.now() + 4000;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.width = w + "px"; canvas.style.height = h + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(w * h / 4200);
+    stars = Array.from({ length: n }, () => {
+      const depth = Math.random();
+      return { x: Math.random() * w, y: Math.random() * h, r: 0.25 + depth * depth * 1.3, a: 0.25 + depth * 0.6,
+               tw: 0.4 + Math.random() * 1.6, ph: Math.random() * Math.PI * 2, vx: (0.6 + depth) * 0.02, vy: (0.6 + depth) * 0.006 };
+    });
+  }
+  function frame(t) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#fff";
+    for (const s of stars) {
+      if (!still) { s.x += s.vx; s.y += s.vy; if (s.x > w + 2) s.x = -2; if (s.y > h + 2) s.y = -2; }
+      const a = s.a * (0.65 + 0.35 * Math.sin(t / 1000 * s.tw + s.ph));
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      if (s.r > 1.2) { ctx.globalAlpha = a * 0.15; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 3.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (!still) {
+      if (!shooting && t > nextShoot) {
+        const ang = Math.PI / 5 + Math.random() * 0.3;
+        shooting = { x: Math.random() * w * 0.8, y: Math.random() * h * 0.4, vx: Math.cos(ang) * 9, vy: Math.sin(ang) * 9, life: 1 };
+        nextShoot = t + 6000 + Math.random() * 9000;
+      }
+      if (shooting) {
+        const s = shooting, grad = ctx.createLinearGradient(s.x, s.y, s.x - s.vx * 12, s.y - s.vy * 12);
+        grad.addColorStop(0, `rgba(255,255,255,${0.8 * s.life})`); grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.globalAlpha = 1; ctx.strokeStyle = grad; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 12, s.y - s.vy * 12); ctx.stroke();
+        s.x += s.vx; s.y += s.vy; s.life -= 0.018;
+        if (s.life <= 0 || s.x > w || s.y > h) shooting = null;
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (!still) requestAnimationFrame(frame);
+  }
+  addEventListener("resize", () => { resize(); if (still) frame(0); });
+  resize(); requestAnimationFrame(frame);
+})();
+
+// ======================================================================
+//  Données
+// ======================================================================
 const OWNER = "DVMToshy", REPO = "_MC_Astra", BRANCH = "main";
-const ITEMS_DIR = "content/items";
+const ITEMS_DIR = "content/items", TABS_FILE = "content/tabs.json";
 const API = "https://api.github.com";
-const RARITY_COLORS = { common: "#ffffff", uncommon: "#ffff55", rare: "#55ffff", epic: "#ff55ff" };
 const TOKEN_KEY = "pandoramc.token";
 
+const TYPES = [
+  ["simple", "Item simple"], ["food", "Nourriture"], ["sword", "Épée"],
+  ["pickaxe", "Pioche"], ["axe", "Hache"], ["shovel", "Pelle"], ["hoe", "Houe"],
+];
+const TOOL_TYPES = ["sword", "pickaxe", "axe", "shovel", "hoe"];
+// Valeurs de départ proches des outils en fer de Minecraft.
+const TOOL_DEFAULTS = {
+  sword:   { durability: 250, damage: 6,   attackSpeed: 1.6, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
+  pickaxe: { durability: 250, damage: 4,   attackSpeed: 1.2, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
+  axe:     { durability: 250, damage: 9,   attackSpeed: 0.9, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
+  shovel:  { durability: 250, damage: 4.5, attackSpeed: 1.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
+  hoe:     { durability: 250, damage: 1,   attackSpeed: 3.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
+};
+const FOOD_DEFAULT = { nutrition: 4, saturation: 0.6, alwaysEdible: false, fast: false, drink: false, effects: [] };
+const LEVELS = [["wood", "Bois"], ["stone", "Pierre"], ["iron", "Fer"], ["diamond", "Diamant"], ["netherite", "Netherite"]];
+const EFFECTS = [
+  ["speed", "Vitesse"], ["slowness", "Lenteur"], ["haste", "Célérité"], ["mining_fatigue", "Fatigue"],
+  ["strength", "Force"], ["instant_health", "Soin instantané"], ["instant_damage", "Dégâts instantanés"],
+  ["jump_boost", "Saut amélioré"], ["nausea", "Nausée"], ["regeneration", "Régénération"], ["resistance", "Résistance"],
+  ["fire_resistance", "Résistance au feu"], ["water_breathing", "Respiration aquatique"], ["invisibility", "Invisibilité"],
+  ["blindness", "Cécité"], ["night_vision", "Vision nocturne"], ["hunger", "Faim"], ["weakness", "Faiblesse"],
+  ["poison", "Poison"], ["wither", "Wither"], ["health_boost", "Bonus de vie"], ["absorption", "Absorption"],
+  ["saturation", "Saturation"], ["glowing", "Surbrillance"], ["levitation", "Lévitation"], ["luck", "Chance"],
+  ["unluck", "Malchance"], ["slow_falling", "Chute lente"], ["conduit_power", "Force du conduit"],
+  ["dolphins_grace", "Grâce du dauphin"], ["darkness", "Obscurité"],
+].map(([id, fr]) => ["minecraft:" + id, fr]);
+const EFFECT_NAMES = Object.fromEntries(EFFECTS);
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+
 const $ = (id) => document.getElementById(id);
-let items = new Map();      // id -> objet
+let tabs = [];              // [{ id, name, isNew }]
+let tabsDirty = false;
+let items = new Map();      // id -> item
 let selectedId = null;
-let draft = null;           // objet en cours d'édition
+let collapsed = new Set();
+let connected = false;
 let modVersion = null;
 
 // ---------- Utilitaires ----------
 function b64ToBytes(b64) { const bin = atob(b64.replace(/\s/g, "")); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
-function bytesToB64(bytes) { let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
 const b64ToText = (b64) => new TextDecoder().decode(b64ToBytes(b64));
-const textToB64 = (text) => bytesToB64(new TextEncoder().encode(text));
-
-function slugify(name) {
-  let s = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36);
-  return s || "objet";
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function slugify(name, max = 36) {
+  const s = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
+  return s || "item";
 }
-function uniqueId(base) { let id = base, n = 2; while (items.has(id)) id = `${base}_${n++}`; return id; }
-
+function uniqueItemId(base) { let id = base, n = 2; while (items.has(id)) id = `${base}_${n++}`; return id; }
+function uniqueTabId(base, except) { let id = base, n = 2; while (tabs.some((t) => t.id === id && t !== except)) id = `${base}_${n++}`; return id; }
 function setMsg(html, kind = "") { const m = $("msg"); m.innerHTML = html; m.className = kind; }
-function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const num = (v, d) => (v === "" || v == null || isNaN(+v) ? d : +v);
+const fmt = (n) => (Math.round(n * 100) / 100).toString().replace(".", ",");
+const tabName = (id) => (tabs.find((t) => t.id === id) || {}).name || "?";
 
 async function gh(path, options = {}) {
   const token = localStorage.getItem(TOKEN_KEY);
@@ -230,170 +304,435 @@ async function gh(path, options = {}) {
   if (!res.ok) {
     let detail = ""; try { detail = (await res.json()).message || ""; } catch (e) {}
     if (res.status === 401) throw new Error("Jeton refusé par GitHub (invalide ou expiré). Recrée-en un dans « Connexion GitHub ».");
-    if (res.status === 403 || res.status === 404) throw new Error(`GitHub refuse l'accès au dépôt (${res.status}). Vérifie que le jeton vise _MC_Astra avec Contents : Read and write. ${escapeHtml(detail)}`);
-    throw new Error(`Erreur GitHub ${res.status} : ${escapeHtml(detail)}`);
+    if (res.status === 403 || res.status === 404) throw new Error(`GitHub refuse l'accès au dépôt (${res.status}). Vérifie que le jeton vise _MC_Astra avec Contents : Read and write. ${esc(detail)}`);
+    throw new Error(`Erreur GitHub ${res.status} : ${esc(detail)}`);
   }
   return res.status === 204 ? null : res.json();
 }
 
-// ---------- Chargement depuis GitHub ----------
+function normalizeItem(id, d, defaultTab) {
+  const type = TYPES.some(([t]) => t === d.type) ? d.type : "simple";
+  const it = { id, name: d.name || id, description: d.description || "", tab: d.tab || defaultTab, type,
+               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld,
+               food: { ...clone(FOOD_DEFAULT), ...(d.food || {}) },
+               tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
+               image: "", newPngB64: null, status: "saved" };
+  if (d.tool) it.tool.fresh = false;
+  it.food.effects = (it.food.effects || []).map((e) => ({ effect: e.effect, duration: e.duration ?? 10, level: e.level ?? 1, chance: e.chance ?? 100 }));
+  return it;
+}
+
+// ---------- Chargement ----------
 async function loadAll() {
-  setMsg("Chargement des objets depuis GitHub…");
+  setMsg("Chargement depuis GitHub…");
   const props = await gh(`contents/gradle.properties?ref=${BRANCH}`);
   modVersion = (b64ToText(props.content).match(/^mod_version=(.+)$/m) || [])[1]?.trim() || "?";
-  $("conn").innerHTML = `Connecté · <b>${OWNER}/${REPO}</b> · version <b>${escapeHtml(modVersion)}</b>`;
+  const tabsRes = await gh(`contents/${TABS_FILE}?ref=${BRANCH}`, { allow404: true });
+  tabs = tabsRes ? JSON.parse(b64ToText(tabsRes.content)).map((t) => ({ id: t.id, name: t.name || t.id, isNew: false })) : [];
+  tabsDirty = false;
+  if (!tabs.length) { tabs = [{ id: "pandoramc", name: "PandoraMC", isNew: false }]; tabsDirty = true; }
 
   const listing = (await gh(`contents/${ITEMS_DIR}?ref=${BRANCH}`, { allow404: true })) || [];
-  const files = new Map(listing.map((f) => [f.name, f]));
+  const names = new Set(listing.map((f) => f.name));
   const loaded = new Map();
   for (const f of listing) {
     if (!f.name.endsWith(".json")) continue;
     const id = f.name.slice(0, -5);
     try {
       const data = JSON.parse(b64ToText((await gh(`contents/${f.path}?ref=${BRANCH}`)).content));
-      let image = "";
-      if (files.has(`${id}.png`)) image = "data:image/png;base64," + (await gh(`contents/${ITEMS_DIR}/${id}.png?ref=${BRANCH}`)).content.replace(/\s/g, "");
-      loaded.set(id, { id, name: data.name || id, description: data.description || "", rarity: data.rarity || "common", stack: data.stack || 64, handheld: !!data.handheld, image, newPngB64: null, status: "saved" });
-    } catch (e) { console.warn("Objet illisible", f.path, e); }
+      const it = normalizeItem(id, data, tabs[0].id);
+      if (!tabs.some((t) => t.id === it.tab)) it.tab = tabs[0].id;
+      if (names.has(`${id}.png`)) it.image = "data:image/png;base64," + (await gh(`contents/${ITEMS_DIR}/${id}.png?ref=${BRANCH}`)).content.replace(/\s/g, "");
+      loaded.set(id, it);
+    } catch (e) { console.warn("Item illisible", f.path, e); }
   }
-  items = loaded;
-  selectedId = null; draft = null;
-  render();
-  setMsg(`${items.size} objet(s) chargé(s). Ajoute ou modifie des objets, puis clique sur « Publier dans le jeu ».`, "ok");
+  items = loaded; selectedId = null; connected = true;
+  updateConn();
+  renderSide(); renderEditor();
+  setMsg(`${items.size} item(s) chargé(s).`, "ok");
 }
 
-// ---------- Affichage ----------
-function render() {
-  const list = $("list");
-  list.innerHTML = "";
-  if (!items.size) list.innerHTML = '<div class="empty">Aucun objet pour l\'instant. Clique sur « + Nouvel objet ».</div>';
-  for (const it of [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"))) {
-    const card = document.createElement("div");
-    card.className = "card" + (it.id === selectedId ? " selected" : "") + (it.status === "deleted" ? " deleted" : "");
-    const tag = { new: "nouveau", modified: "modifié", deleted: "supprimé" }[it.status];
-    card.innerHTML = `<div class="slot"><img alt=""></div><div class="name"></div>${tag ? `<span class="tag ${it.status}">${tag}</span>` : ""}`;
-    card.querySelector("img").src = it.image || "";
-    const n = card.querySelector(".name"); n.textContent = it.name; n.style.color = it.rarity === "common" ? "var(--text)" : RARITY_COLORS[it.rarity];
-    card.onclick = () => select(it.id);
-    list.appendChild(card);
+function updateConn() {
+  $("conn").innerHTML = connected
+    ? `<span class="dot on"></span>${OWNER}/${REPO} · version <b>${esc(modVersion)}</b>`
+    : `<span class="dot"></span>Non connecté`;
+}
+
+// ======================================================================
+//  Barre latérale : dossiers et items
+// ======================================================================
+function renderSide() {
+  const box = $("folders");
+  box.innerHTML = "";
+  if (!connected) { box.innerHTML = '<div class="f-empty">Connecte-toi pour voir tes items.</div>'; renderPending(); return; }
+  for (const tab of tabs) {
+    const list = [...items.values()].filter((i) => i.tab === tab.id).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    const alive = list.filter((i) => i.status !== "deleted").length;
+    const open = !collapsed.has(tab.id);
+    const f = document.createElement("div");
+    f.className = "folder"; f.dataset.tab = tab.id;
+    f.innerHTML = `<div class="f-head">
+        <span class="chev">${open ? "▼" : "▶"}</span>
+        <span class="fname" title="Double-clic pour renommer"></span>
+        <span class="count">${alive}</span>
+        <button class="icon" data-act="add" title="Nouvel item dans ce dossier">＋</button>
+        <button class="icon" data-act="rename" title="Renommer">✎</button>
+        ${alive ? "" : '<button class="icon" data-act="remove" title="Supprimer le dossier">✕</button>'}
+      </div>
+      <div class="f-items"${open ? "" : " hidden"}></div>`;
+    f.querySelector(".fname").textContent = tab.name;
+    const itemsBox = f.querySelector(".f-items");
+    if (!list.length) itemsBox.innerHTML = '<div class="f-empty">Glisse des images ici</div>';
+    for (const it of list) {
+      const row = document.createElement("div");
+      row.className = "it" + (it.id === selectedId ? " sel" : "") + (it.status === "deleted" ? " del" : "");
+      row.draggable = true;
+      row.innerHTML = `<img alt=""><span class="nm"></span>${it.status !== "saved" ? `<span class="st ${it.status}"></span>` : ""}`;
+      if (it.image) row.querySelector("img").src = it.image; else row.querySelector("img").style.visibility = "hidden";
+      row.querySelector(".nm").textContent = it.name || "Sans nom";
+      row.onclick = () => select(it.id);
+      row.ondragstart = (e) => { e.dataTransfer.setData("text/pandora-item", it.id); e.dataTransfer.effectAllowed = "move"; };
+      itemsBox.appendChild(row);
+    }
+    const toggle = () => { open ? collapsed.add(tab.id) : collapsed.delete(tab.id); renderSide(); };
+    f.querySelector(".chev").onclick = toggle;
+    f.querySelector(".fname").onclick = toggle;
+    f.querySelector(".fname").ondblclick = () => startRename(f, tab);
+    f.querySelector('[data-act="rename"]').onclick = () => startRename(f, tab);
+    f.querySelector('[data-act="add"]').onclick = () => newItem(tab.id);
+    f.querySelector('[data-act="remove"]')?.addEventListener("click", () => removeTab(tab));
+    // Glisser-déposer : images de l'ordinateur, ou item venant d'un autre dossier.
+    f.ondragover = (e) => { e.preventDefault(); f.classList.add("drop"); };
+    f.ondragleave = (e) => { if (!f.contains(e.relatedTarget)) f.classList.remove("drop"); };
+    f.ondrop = (e) => {
+      e.preventDefault(); f.classList.remove("drop");
+      const moved = e.dataTransfer.getData("text/pandora-item");
+      if (moved) return moveItem(moved, tab.id);
+      const files = [...e.dataTransfer.files].filter((x) => x.type.startsWith("image/"));
+      if (files.length) createFromFiles(files, tab.id);
+    };
+    box.appendChild(f);
   }
-  const changes = [...items.values()].filter((i) => i.status !== "saved").length;
-  $("pending").textContent = changes ? `${changes} changement(s) en attente` : "";
-  $("btnPublish").disabled = !changes;
+  renderPending();
 }
 
-function select(id) {
-  selectedId = id;
-  const it = items.get(id);
-  draft = { ...it, sourceImage: null };
-  fillForm();
-  render();
+function startRename(folderEl, tab) {
+  const span = folderEl.querySelector(".fname");
+  if (!span) return;
+  const input = document.createElement("input");
+  input.value = tab.name; input.maxLength = 40;
+  span.replaceWith(input); input.focus(); input.select();
+  let done = false;
+  const commit = (save) => {
+    if (done) return; done = true;
+    const name = input.value.trim();
+    if (save && name && name !== tab.name) {
+      tab.name = name; tabsDirty = true;
+      if (tab.isNew) {           // pas encore publié : l'identifiant suit le nom
+        const old = tab.id; tab.id = uniqueTabId(slugify(name, 30), tab);
+        for (const it of items.values()) if (it.tab === old) it.tab = tab.id;
+        if (collapsed.delete(old)) collapsed.add(tab.id);
+      }
+    }
+    renderSide(); renderEditor();
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") commit(true); if (e.key === "Escape") commit(false); };
+  input.onblur = () => commit(true);
 }
 
-function newItem() {
-  if (!localStorage.getItem(TOKEN_KEY)) { $("settings").showModal(); return; }
-  selectedId = null;
-  draft = { id: "", name: "", description: "", rarity: "common", stack: 64, handheld: false, image: "", newPngB64: null, status: "new", sourceImage: null };
-  fillForm();
-  render();
-  $("name").focus();
+function addTab() {
+  if (!connected) return $("settings").showModal();
+  const tab = { id: uniqueTabId("nouveau_dossier"), name: "Nouveau dossier", isNew: true };
+  tabs.push(tab); tabsDirty = true;
+  renderSide();
+  const el = [...document.querySelectorAll(".folder")].find((f) => f.dataset.tab === tab.id);
+  if (el) startRename(el, tab);
 }
 
-function fillForm() {
-  $("noSel").hidden = true; $("form").hidden = false;
-  $("name").value = draft.name; $("desc").value = draft.description; $("rarity").value = draft.rarity;
-  $("stack").value = draft.stack; $("handheld").checked = draft.handheld; $("size").value = "auto";
-  $("itemId").value = draft.id || slugify(draft.name);
-  $("imgInfo").textContent = draft.image ? "" : "Aucune image pour l'instant.";
-  $("btnDelete").hidden = !items.has(draft.id);
-  $("btnDelete").textContent = draft.status === "deleted" ? "Annuler la suppression" : "Supprimer";
-  updatePreview();
+function removeTab(tab) {
+  if ([...items.values()].some((i) => i.tab === tab.id && i.status !== "deleted")) return;
+  if (tabs.length === 1) { setMsg("Il faut garder au moins un dossier.", "err"); return; }
+  const other = tabs.find((t) => t !== tab);
+  for (const it of items.values()) if (it.tab === tab.id) it.tab = other.id;
+  tabs = tabs.filter((t) => t !== tab); tabsDirty = true;
+  renderSide(); renderEditor();
 }
 
-function readForm() {
-  draft.name = $("name").value.trim();
-  draft.description = $("desc").value.replace(/\r/g, "").replace(/\s+$/, "");
-  draft.rarity = $("rarity").value;
-  draft.stack = Math.max(1, Math.min(99, parseInt($("stack").value, 10) || 1));
-  draft.handheld = $("handheld").checked;
-  if (!items.has(draft.id)) $("itemId").value = uniqueId(slugify(draft.name));
+function moveItem(id, tabId) {
+  const it = items.get(id); if (!it || it.tab === tabId) return;
+  it.tab = tabId; touch(it);
+  collapsed.delete(tabId);
+  renderSide(); if (selectedId === id) renderEditor();
 }
 
-function updatePreview() {
-  readForm();
-  $("pvImg").src = draft.image || ""; $("pvSlot").src = draft.image || "";
-  $("pvImg").style.visibility = $("pvSlot").style.visibility = draft.image ? "visible" : "hidden";
-  $("pvCount").textContent = draft.stack > 1 ? String(draft.stack) : "";
-  $("pvName").textContent = draft.name || "(sans nom)"; $("pvName").style.color = RARITY_COLORS[draft.rarity];
-  $("pvDesc").textContent = draft.description; $("pvDesc").hidden = !draft.description;
-  $("pvId").textContent = `pandoramc:${$("itemId").value}`;
+function renderPending() {
+  const n = [...items.values()].filter((i) => i.status !== "saved").length + (tabsDirty ? 1 : 0);
+  $("pending").textContent = n ? `${n} changement(s) à publier` : "";
+  $("btnPublish").disabled = !n;
 }
 
-// ---------- Images ----------
-function loadImage(file) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Image illisible"));
-    img.src = URL.createObjectURL(file);
+function touch(it) { if (it.status === "saved") it.status = "modified"; renderPending(); }
+
+// ======================================================================
+//  Création d'items
+// ======================================================================
+function blankItem(tabId, name = "") {
+  const id = uniqueItemId(slugify(name || "nouvel_item"));
+  return { id, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false,
+           food: clone(FOOD_DEFAULT), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
+}
+
+function newItem(tabId) {
+  if (!connected) return $("settings").showModal();
+  const it = blankItem(tabId || tabs[0].id);
+  items.set(it.id, it);
+  collapsed.delete(it.tab);
+  select(it.id);
+  document.querySelector(".name-input")?.focus();
+}
+
+async function createFromFiles(files, tabId) {
+  if (!connected) return $("settings").showModal();
+  let last = null, made = 0;
+  for (const file of files) {
+    const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+    const name = base ? base.charAt(0).toUpperCase() + base.slice(1) : "Nouvel item";
+    const it = blankItem(tabId, name);
+    try { await applyImage(it, file); } catch (e) { setMsg(`Impossible de lire ${esc(file.name)}.`, "err"); continue; }
+    items.set(it.id, it); last = it; made++;
+  }
+  collapsed.delete(tabId);
+  if (last) { select(last.id); setMsg(`${made} item(s) créé(s) dans « ${esc(tabName(tabId))} ». Complète-les puis publie.`, "ok"); }
+}
+
+// Met l'image au carré (16, 32 ou 64 px, ou garde sa taille si elle convient déjà).
+async function applyImage(it, file, size = "auto") {
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = URL.createObjectURL(file);
   });
-}
-
-function renderImage() {
-  const img = draft.sourceImage; if (!img) return;
   const w = img.naturalWidth, h = img.naturalHeight, side = Math.max(w, h);
-  const isPow2 = (n) => (n & (n - 1)) === 0;
-  let target = $("size").value === "auto" ? (w === h && isPow2(w) && w <= 256 ? w : 32) : parseInt($("size").value, 10);
-  const canvas = document.createElement("canvas"); canvas.width = canvas.height = target;
-  const ctx = canvas.getContext("2d");
+  const pow2 = (n) => (n & (n - 1)) === 0;
+  const target = size === "auto" ? (w === h && pow2(w) && w <= 256 ? w : 32) : +size;
+  const c = document.createElement("canvas"); c.width = c.height = target;
+  const ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = target < side; ctx.imageSmoothingQuality = "high";
-  const scale = target / side, dw = Math.round(w * scale), dh = Math.round(h * scale);
+  const k = target / side, dw = Math.round(w * k), dh = Math.round(h * k);
   ctx.drawImage(img, Math.floor((target - dw) / 2), Math.floor((target - dh) / 2), dw, dh);
-  draft.image = canvas.toDataURL("image/png");
-  draft.newPngB64 = draft.image.split(",")[1];
-  $("imgInfo").textContent = `Image d'origine ${w}×${h} → ${target}×${target} dans le jeu.`;
-  updatePreview();
+  it.image = c.toDataURL("image/png");
+  it.newPngB64 = it.image.split(",")[1];
+  it.imageInfo = `${w}×${h} → ${target}×${target}`;
+  it.sourceFile = file;
 }
 
-async function pickFile(file) {
-  if (!file || !draft) return;
-  try { draft.sourceImage = await loadImage(file); renderImage(); }
-  catch (e) { setMsg("Impossible de lire cette image.", "err"); }
+function select(id) { selectedId = id; renderSide(); renderEditor(); }
+
+// ======================================================================
+//  Éditeur
+// ======================================================================
+function renderEditor() {
+  const ed = $("editor");
+  const it = items.get(selectedId);
+  if (!it) {
+    ed.innerHTML = `<div class="empty-state"><div class="big">${connected ? "Choisis un item" : "Bienvenue"}</div>
+      <div>${connected ? "ou glisse des images sur un dossier à gauche pour en créer." : "Connecte-toi à GitHub pour charger tes items."}</div>
+      ${connected ? '<div style="margin-top:14px"><button class="btn" id="emptyNew">+ Nouvel item</button></div>' : ""}</div>`;
+    $("emptyNew")?.addEventListener("click", () => newItem());
+    return;
+  }
+  const isTool = TOOL_TYPES.includes(it.type);
+  const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const chip = (field, label, checked) => `<label class="chip"><input type="checkbox" data-f="${field}"${checked ? " checked" : ""}>${label}</label>`;
+
+  let html = `<div class="grid"><div>
+    <div class="title-row">
+      <div class="imgbox" id="imgbox" title="Clique ou glisse une image">${it.image ? `<img src="${it.image}" alt="">` : "<span>Glisse une image</span>"}</div>
+      <input class="name-input" data-f="name" placeholder="Nom de l'item" maxlength="60" value="${esc(it.name)}">
+    </div>
+
+    <div class="group"><div class="fields">
+      <div class="field wide"><label>Description (texte gris sous le nom)</label><textarea data-f="description" maxlength="400">${esc(it.description)}</textarea></div>
+      <div class="field"><label>Dossier</label><select data-f="tab">${opt(tabs.map((t) => [t.id, t.name]), it.tab)}</select></div>
+      <div class="field"><label>Taille de l'image</label><select id="imgSize"><option value="auto">Automatique</option><option value="16">16 × 16</option><option value="32">32 × 32</option><option value="64">64 × 64</option></select>
+        <div class="hint">${it.imageInfo ? esc(it.imageInfo) : "Choisis une nouvelle image pour changer la taille."}</div></div>
+      ${isTool ? "" : `<div class="field"><label>Taille de pile</label><input type="number" data-f="stack" min="1" max="99" value="${it.stack}"></div>`}
+    </div></div>
+
+    <div class="group"><div class="group-title">Type</div><div class="types">
+      ${TYPES.map(([k, l]) => `<label class="chip"><input type="radio" name="type" value="${k}"${k === it.type ? " checked" : ""}>${l}</label>`).join("")}
+    </div></div>`;
+
+  if (it.type === "food") {
+    const f = it.food;
+    html += `<div class="group"><div class="group-title">Nourriture</div><div class="fields">
+      <div class="field"><label>Faim rendue</label><input type="number" data-f="food.nutrition" min="0" max="20" value="${f.nutrition}"><div class="hint">En demi-cuisses : pomme 4, steak 8</div></div>
+      <div class="field"><label>Saturation</label><input type="number" data-f="food.saturation" min="0" max="5" step="0.1" value="${f.saturation}"><div class="hint">Pomme 0,3 · steak 0,8 · pomme dorée 1,2</div></div>
+      <div class="field wide"><div class="checks">
+        ${chip("food.alwaysEdible", "Mangeable même rassasié", f.alwaysEdible)}
+        ${chip("food.fast", "Se mange vite", f.fast)}
+        ${chip("food.drink", "C'est une boisson", f.drink)}
+      </div></div>
+    </div></div>
+    <div class="group"><div class="group-title">Effets quand on le consomme</div><div class="effects">
+      ${f.effects.map((e, i) => `<div class="effect">
+        <div><label>Effet</label><select data-eff="${i}" data-k="effect">${opt(EFFECTS, e.effect)}</select></div>
+        <div><label>Niveau</label><input type="number" data-eff="${i}" data-k="level" min="1" max="10" value="${e.level}"></div>
+        <div><label>Durée (s)</label><input type="number" data-eff="${i}" data-k="duration" min="1" max="3600" value="${e.duration}"></div>
+        <div><label>Chance (%)</label><input type="number" data-eff="${i}" data-k="chance" min="0" max="100" value="${e.chance}"></div>
+        <button class="icon" data-effdel="${i}" title="Retirer">✕</button></div>`).join("")}
+      <div><button class="btn ghost" id="addEffect">+ Ajouter un effet</button></div>
+    </div></div>`;
+  }
+
+  if (isTool) {
+    const t = it.tool, sword = it.type === "sword";
+    html += `<div class="group"><div class="group-title">${sword ? "Arme" : "Outil"}</div><div class="fields">
+      <div class="field"><label>Solidité (utilisations)</label><input type="number" data-f="tool.durability" min="1" max="100000" value="${t.durability}"><div class="hint">Fer 250 · diamant 1561</div></div>
+      <div class="field"><label>Dégâts d'attaque</label><input type="number" data-f="tool.damage" min="1" max="1000" step="${sword ? 1 : 0.5}" value="${t.damage}"><div class="hint">Épée en fer 6 · en diamant 7</div></div>
+      <div class="field"><label>Vitesse d'attaque</label><input type="number" data-f="tool.attackSpeed" min="0.1" max="20" step="0.1" value="${t.attackSpeed}"><div class="hint">Coups par seconde (épée 1,6)</div></div>
+      ${sword ? "" : `<div class="field"><label>Vitesse de minage</label><input type="number" data-f="tool.miningSpeed" min="0" max="100" step="0.5" value="${t.miningSpeed}"><div class="hint">Fer 6 · diamant 8 · or 12</div></div>`}
+      <div class="field"><label>${sword ? "Niveau du matériau" : "Peut récolter les blocs de niveau"}</label><select data-f="tool.miningLevel">${opt(LEVELS, t.miningLevel)}</select></div>
+      <div class="field"><label>Enchantabilité</label><input type="number" data-f="tool.enchantability" min="0" max="50" value="${t.enchantability}"><div class="hint">Fer 14 · diamant 10 · or 22</div></div>
+    </div></div>`;
+  }
+
+  html += `<div class="group"><div class="group-title">Options</div><div class="checks">
+      ${chip("fireproof", "Résiste à la lave et au feu", it.fireproof)}
+      ${it.type === "simple" ? chip("handheld", "Tenu comme un outil", it.handheld) : ""}
+    </div></div>
+    <div class="bottom-actions">
+      <span style="color:var(--faint);font-size:12px;align-self:center">Identifiant en jeu : pandoramc:${esc(it.id)}</span>
+      <div class="spacer"></div>
+      <button class="btn danger" id="btnDelete">${it.status === "deleted" ? "Annuler la suppression" : "Supprimer l'item"}</button>
+    </div>
+  </div>
+  <div><div class="preview" id="preview"></div></div></div>`;
+  ed.innerHTML = html;
+  bindEditor(it);
+  renderPreview(it);
 }
 
-// ---------- Enregistrer / supprimer (localement) ----------
-function saveDraft() {
-  readForm();
-  if (!draft.name) { setMsg("Donne un nom à l'objet.", "err"); return; }
-  if (!draft.image) { setMsg("Ajoute une image à l'objet.", "err"); return; }
-  const existing = items.get(draft.id);
-  if (!existing) { draft.id = $("itemId").value; draft.status = "new"; }
-  else if (existing.status !== "new") draft.status = "modified";
-  const { sourceImage, ...clean } = draft;
-  items.set(draft.id, clean);
-  selectedId = draft.id;
-  render(); fillForm();
-  setMsg(`« ${escapeHtml(draft.name)} » est prêt. Clique sur « Publier dans le jeu » quand tu as fini.`, "ok");
+function bindEditor(it) {
+  const ed = $("editor");
+  const imgbox = $("imgbox");
+  imgbox.onclick = () => $("file").click();
+  imgbox.ondragover = (e) => { e.preventDefault(); imgbox.classList.add("drop"); };
+  imgbox.ondragleave = () => imgbox.classList.remove("drop");
+  imgbox.ondrop = (e) => { e.preventDefault(); imgbox.classList.remove("drop"); const f = e.dataTransfer.files[0]; if (f) setImage(it, f); };
+  $("imgSize").onchange = (e) => { if (it.sourceFile) setImage(it, it.sourceFile, e.target.value); else setMsg("Choisis d'abord une nouvelle image pour changer sa taille."); };
+
+  ed.querySelectorAll("[data-f]").forEach((el) => {
+    const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
+    el.addEventListener(ev, () => {
+      const path = el.dataset.f.split(".");
+      let target = it; for (const p of path.slice(0, -1)) target = target[p];
+      const key = path[path.length - 1];
+      let v = el.type === "checkbox" ? el.checked : el.value;
+      if (el.type === "number") v = num(v, target[key]);
+      target[key] = v;
+      if (path[0] === "tool") it.tool.fresh = false;
+      if (key === "tab") collapsed.delete(v);
+      touch(it); renderSide(); renderPreview(it);
+    });
+  });
+  ed.querySelectorAll('input[name="type"]').forEach((el) => el.addEventListener("change", () => {
+    const prev = it.type; it.type = el.value;
+    // Passer d'un outil à un autre remet les valeurs typiques, sauf si on les a déjà réglées.
+    if (TOOL_TYPES.includes(it.type) && (!TOOL_TYPES.includes(prev) || it.tool.fresh !== false)) it.tool = { ...clone(TOOL_DEFAULTS[it.type]) };
+    touch(it); renderEditor(); renderSide();
+  }));
+  ed.querySelectorAll("[data-eff]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
+    const e = it.food.effects[+el.dataset.eff];
+    e[el.dataset.k] = el.dataset.k === "effect" ? el.value : num(el.value, e[el.dataset.k]);
+    touch(it); renderPreview(it);
+  }));
+  ed.querySelectorAll("[data-effdel]").forEach((el) => el.onclick = () => { it.food.effects.splice(+el.dataset.effdel, 1); touch(it); renderEditor(); });
+  $("addEffect")?.addEventListener("click", () => { it.food.effects.push({ effect: "minecraft:regeneration", level: 1, duration: 10, chance: 100 }); touch(it); renderEditor(); });
+  $("btnDelete").onclick = () => toggleDelete(it);
 }
 
-function toggleDelete() {
-  const it = items.get(draft.id); if (!it) return;
-  if (it.status === "new") { items.delete(it.id); selectedId = null; draft = null; $("form").hidden = true; $("noSel").hidden = false; render(); return; }
-  if (it.status === "deleted") { it.status = it.wasModified ? "modified" : "saved"; }
+async function setImage(it, file, size = "auto") {
+  try {
+    await applyImage(it, file, size); touch(it); renderEditor(); renderSide();
+    const s = $("imgSize"); if (s) s.value = size;
+  } catch (e) { setMsg("Impossible de lire cette image.", "err"); }
+}
+
+function renderPreview(it) {
+  const p = $("preview"); if (!p) return;
+  const isTool = TOOL_TYPES.includes(it.type);
+  const lines = [`<div class="c-white">${esc(it.name || "Sans nom")}</div>`];
+  if (it.description) lines.push(`<div class="c-gray">${esc(it.description)}</div>`);
+  if (isTool) {
+    lines.push(`<div>&nbsp;</div><div class="c-gray">En main principale :</div>`);
+    lines.push(`<div class="c-green"> ${fmt(it.type === "sword" ? Math.round(it.tool.damage) : it.tool.damage)} Dégâts d'attaque</div>`);
+    lines.push(`<div class="c-green"> ${fmt(it.tool.attackSpeed)} Vitesse d'attaque</div>`);
+  }
+  lines.push(`<div class="c-dgray">pandoramc:${esc(it.id)}</div>`);
+
+  const sum = [];
+  if (it.type === "food") {
+    const f = it.food;
+    sum.push(["Faim rendue", `${fmt(f.nutrition / 2)} cuisse(s)`], ["Saturation", fmt(f.saturation)]);
+    for (const e of f.effects) sum.push([`${EFFECT_NAMES[e.effect] || e.effect} ${ROMAN[e.level] || e.level}`, `${e.duration} s${e.chance < 100 ? ` · ${e.chance} %` : ""}`]);
+  }
+  if (isTool) {
+    sum.push(["Solidité", `${it.tool.durability} utilisations`]);
+    if (it.type !== "sword") sum.push(["Vitesse de minage", fmt(it.tool.miningSpeed)]);
+    sum.push(["Niveau", (LEVELS.find(([k]) => k === it.tool.miningLevel) || [0, "?"])[1]]);
+  } else sum.push(["Pile", `${it.stack}`]);
+  if (it.fireproof) sum.push(["Résiste au feu", "oui"]);
+  sum.push(["Onglet", tabName(it.tab)]);
+
+  p.innerHTML = `${it.image ? `<img class="big" src="${it.image}" alt="">` : '<div class="big"></div>'}
+    <div class="slot">${it.image ? `<img src="${it.image}" alt="">` : ""}${!isTool && it.stack > 1 ? `<span class="n">${it.stack}</span>` : ""}${isTool ? '<span class="bar"><i></i></span>' : ""}</div>
+    <div class="mc">${lines.join("")}</div>
+    <div class="summary">${sum.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+}
+
+function toggleDelete(it) {
+  if (it.status === "new") { items.delete(it.id); selectedId = null; renderSide(); renderEditor(); return; }
+  if (it.status === "deleted") it.status = it.wasModified ? "modified" : "saved";
   else {
     if (!confirm(`Supprimer « ${it.name} » ? Les joueurs qui l'ont dans leur inventaire le perdront.`)) return;
     it.wasModified = it.status === "modified"; it.status = "deleted";
   }
-  select(it.id);
+  renderSide(); renderEditor();
 }
 
-// ---------- Publication ----------
+// ======================================================================
+//  Publication
+// ======================================================================
 function itemJson(it) {
-  const data = { name: it.name };
-  if (it.description) data.description = it.description;
-  data.rarity = it.rarity; data.stack = it.stack;
-  if (it.handheld) data.handheld = true;
-  return JSON.stringify(data, null, 2) + "\n";
+  const d = { name: it.name.trim() };
+  if (it.description.trim()) d.description = it.description.replace(/\r/g, "").replace(/\s+$/, "");
+  d.tab = it.tab; d.type = it.type;
+  if (!TOOL_TYPES.includes(it.type)) d.stack = Math.max(1, Math.min(99, Math.round(it.stack)));
+  if (it.fireproof) d.fireproof = true;
+  if (it.type === "simple" && it.handheld) d.handheld = true;
+  if (it.type === "food") {
+    const f = it.food;
+    d.food = { nutrition: Math.round(f.nutrition), saturation: f.saturation };
+    if (f.alwaysEdible) d.food.alwaysEdible = true;
+    if (f.fast) d.food.fast = true;
+    if (f.drink) d.food.drink = true;
+    if (f.effects.length) d.food.effects = f.effects.map((e) => ({ effect: e.effect, level: Math.round(e.level), duration: Math.round(e.duration), chance: e.chance }));
+  }
+  if (TOOL_TYPES.includes(it.type)) {
+    const t = it.tool;
+    d.tool = { durability: Math.round(t.durability), damage: it.type === "sword" ? Math.round(t.damage) : t.damage,
+               attackSpeed: t.attackSpeed, miningLevel: t.miningLevel, enchantability: Math.round(t.enchantability) };
+    if (it.type !== "sword") d.tool.miningSpeed = t.miningSpeed;
+  }
+  return JSON.stringify(d, null, 2) + "\n";
+}
+
+function validate(changes) {
+  for (const it of changes) {
+    if (it.status === "deleted") continue;
+    if (!it.name.trim()) return `Un item du dossier « ${esc(tabName(it.tab))} » n'a pas de nom.`;
+    if (!it.image) return `« ${esc(it.name)} » n'a pas d'image.`;
+  }
+  return null;
 }
 
 async function blob(content, encoding) {
@@ -402,78 +741,77 @@ async function blob(content, encoding) {
 
 async function publish() {
   const changes = [...items.values()].filter((i) => i.status !== "saved");
-  if (!changes.length) return;
+  if (!changes.length && !tabsDirty) return;
+  const problem = validate(changes);
+  if (problem) { setMsg(problem, "err"); return; }
   $("btnPublish").disabled = true;
   try {
     setMsg("Publication en cours…");
     const head = (await gh(`git/ref/heads/${BRANCH}`)).object.sha;
     const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
     const tree = [];
+    const file = async (path, content, encoding = "utf-8") => tree.push({ path, mode: "100644", type: "blob", sha: await blob(content, encoding) });
     for (const it of changes) {
       const base = `${ITEMS_DIR}/${it.id}`;
       if (it.status === "deleted") {
         tree.push({ path: `${base}.json`, mode: "100644", type: "blob", sha: null });
         tree.push({ path: `${base}.png`, mode: "100644", type: "blob", sha: null });
-        continue;
+      } else {
+        await file(`${base}.json`, itemJson(it));
+        if (it.newPngB64) await file(`${base}.png`, it.newPngB64, "base64");
       }
-      tree.push({ path: `${base}.json`, mode: "100644", type: "blob", sha: await blob(itemJson(it), "utf-8") });
-      if (it.newPngB64) tree.push({ path: `${base}.png`, mode: "100644", type: "blob", sha: await blob(it.newPngB64, "base64") });
     }
-    // Nouvelle version du mod => GitHub crée une Release (mod + installeur).
+    if (tabsDirty) await file(TABS_FILE, JSON.stringify(tabs.map(({ id, name }) => ({ id, name })), null, 2) + "\n");
+    // Nouvelle version du mod : GitHub publie une Release (mod + installeur).
     const props = b64ToText((await gh(`contents/gradle.properties?ref=${head}`)).content);
-    const current = (props.match(/^mod_version=(\d+)\.(\d+)\.(\d+)\s*$/m) || []);
-    if (!current.length) throw new Error("mod_version introuvable dans gradle.properties.");
-    const next = `${current[1]}.${current[2]}.${parseInt(current[3], 10) + 1}`;
-    tree.push({ path: "gradle.properties", mode: "100644", type: "blob", sha: await blob(props.replace(/^mod_version=.*$/m, `mod_version=${next}`), "utf-8") });
+    const v = props.match(/^mod_version=(\d+)\.(\d+)\.(\d+)\s*$/m);
+    if (!v) throw new Error("mod_version introuvable dans gradle.properties.");
+    const next = `${v[1]}.${v[2]}.${+v[3] + 1}`;
+    await file("gradle.properties", props.replace(/^mod_version=.*$/m, `mod_version=${next}`));
 
     const verbs = { new: "ajoute", modified: "modifie", deleted: "supprime" };
-    const summary = changes.map((i) => `${verbs[i.status]} ${i.name}`).join(", ");
+    const summary = changes.map((i) => `${verbs[i.status]} ${i.name}`).join(", ") || "met à jour les dossiers";
     const newTree = (await gh("git/trees", { method: "POST", body: JSON.stringify({ base_tree: baseTree, tree }) })).sha;
     const commit = (await gh("git/commits", { method: "POST", body: JSON.stringify({ message: `Plateforme : ${summary} (version ${next})`, tree: newTree, parents: [head] }) })).sha;
     await gh(`git/refs/heads/${BRANCH}`, { method: "PATCH", body: JSON.stringify({ sha: commit }) });
 
     for (const it of changes) {
-      if (it.status === "deleted") items.delete(it.id);
+      if (it.status === "deleted") { items.delete(it.id); if (selectedId === it.id) selectedId = null; }
       else { it.status = "saved"; it.newPngB64 = null; }
     }
-    modVersion = next;
-    $("conn").innerHTML = `Connecté · <b>${OWNER}/${REPO}</b> · version <b>${escapeHtml(modVersion)}</b>`;
-    if (draft && items.has(draft.id)) select(draft.id); else render();
-    setMsg(`Publié ! GitHub prépare la version <b>${next}</b> (environ 5 minutes) : <a href="https://github.com/${OWNER}/${REPO}/actions" target="_blank" rel="noopener">suivre la compilation</a> · <a href="https://github.com/${OWNER}/${REPO}/releases" target="_blank" rel="noopener">voir les Releases</a>.`, "ok");
+    tabs.forEach((t) => (t.isNew = false)); tabsDirty = false;
+    modVersion = next; updateConn();
+    renderSide(); renderEditor();
+    setMsg(`Publié. GitHub prépare la version <b>${next}</b> (environ 5 min) · <a href="https://github.com/${OWNER}/${REPO}/actions" target="_blank" rel="noopener">compilation</a> · <a href="https://github.com/${OWNER}/${REPO}/releases" target="_blank" rel="noopener">Releases</a>`, "ok");
   } catch (e) {
     setMsg(`Échec de la publication : ${e.message}`, "err");
-  } finally {
-    render();
-  }
+  } finally { renderPending(); }
 }
 
-// ---------- Connexion ----------
+// ======================================================================
+//  Connexion et événements
+// ======================================================================
 async function connect() {
   const t = $("token").value.trim();
   if (t) localStorage.setItem(TOKEN_KEY, t);
   $("settings").close();
-  try { await loadAll(); } catch (e) { setMsg(e.message, "err"); $("conn").textContent = "Non connecté"; }
+  try { await loadAll(); } catch (e) { connected = false; updateConn(); setMsg(e.message, "err"); }
 }
-
-// ---------- Événements ----------
 $("btnSettings").onclick = () => { $("token").value = localStorage.getItem(TOKEN_KEY) || ""; $("settings").showModal(); };
 $("btnClose").onclick = () => $("settings").close();
 $("btnConnect").onclick = connect;
-$("btnForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); $("token").value = ""; $("conn").textContent = "Non connecté"; };
-$("btnNew").onclick = newItem;
-$("btnSave").onclick = saveDraft;
-$("btnDelete").onclick = toggleDelete;
+$("btnForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); $("token").value = ""; connected = false; updateConn(); renderSide(); renderEditor(); };
+$("btnNewFolder").onclick = addTab;
 $("btnPublish").onclick = publish;
-for (const id of ["name", "desc", "rarity", "stack", "handheld"]) $(id).addEventListener("input", updatePreview);
-$("size").onchange = () => { if (draft?.sourceImage) renderImage(); else $("imgInfo").textContent = "Choisis d'abord une nouvelle image pour changer sa taille."; };
-const drop = $("drop");
-drop.onclick = () => $("file").click();
-$("file").onchange = (e) => { pickFile(e.target.files[0]); e.target.value = ""; };
-drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
-drop.ondragleave = () => drop.classList.remove("over");
-drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); pickFile(e.dataTransfer.files[0]); };
-window.addEventListener("beforeunload", (e) => { if ([...items.values()].some((i) => i.status !== "saved")) { e.preventDefault(); e.returnValue = ""; } });
+$("file").onchange = (e) => { const it = items.get(selectedId); if (it && e.target.files[0]) setImage(it, e.target.files[0]); e.target.value = ""; };
+// Empêche le navigateur d'ouvrir une image lâchée à côté d'une zone de dépôt.
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => e.preventDefault());
+addEventListener("beforeunload", (e) => {
+  if (tabsDirty || [...items.values()].some((i) => i.status !== "saved")) { e.preventDefault(); e.returnValue = ""; }
+});
 
+renderSide(); renderEditor();
 if (localStorage.getItem(TOKEN_KEY)) loadAll().catch((e) => setMsg(e.message, "err"));
 else $("settings").showModal();
 </script>
