@@ -39,6 +39,14 @@ public final class InstallerCore {
     /** Reçoit les messages de progression. */
     public interface Log {
         void info(String message);
+
+        /**
+         * Avancement global de l'installation.
+         * @param percent de 0 à 100
+         * @param stage   texte court affiché sous la barre
+         */
+        default void progress(int percent, String stage) {
+        }
     }
 
     public static final String PROFILE_KEY = "pandoramc";
@@ -77,6 +85,7 @@ public final class InstallerCore {
     }
 
     public void install(File mcDir, boolean skipNeoForge, Log log) throws Exception {
+        log.progress(0, "Vérification du dossier Minecraft...");
         log.info("Dossier Minecraft : " + mcDir.getAbsolutePath());
         File profiles = new File(mcDir, "launcher_profiles.json");
         if (!profiles.isFile()) {
@@ -92,6 +101,7 @@ public final class InstallerCore {
             installNeoForge(mcDir, log);
         }
 
+        log.progress(85, "Copie du mod PandoraMC...");
         File gameDir = new File(mcDir, GAME_DIR_NAME);
         File modsDir = new File(gameDir, "mods");
         if (!modsDir.isDirectory() && !modsDir.mkdirs()) {
@@ -99,7 +109,9 @@ public final class InstallerCore {
         }
         installMods(modsDir, log);
 
+        log.progress(95, "Création du profil PandoraMC...");
         writeProfile(profiles, gameDir, log);
+        log.progress(100, "Installation terminée !");
         log.info("");
         log.info("Installation terminée !");
         log.info("Ouvre le launcher Minecraft, choisis le profil \"" + PROFILE_NAME + "\" et clique sur Jouer.");
@@ -112,9 +124,15 @@ public final class InstallerCore {
         File tmp = File.createTempFile("neoforge-installer-", ".jar");
         tmp.deleteOnExit();
         log.info("Téléchargement de NeoForge " + v + "...");
-        download(url, tmp);
+        // Le téléchargement occupe la barre de 5 % à 30 %.
+        try {
+            downloadNeoForge(url, tmp, log);
+        } catch (IOException e) {
+            throw new IOException("Impossible de télécharger NeoForge. Vérifie ta connexion internet.\n(" + e.getMessage() + ")", e);
+        }
 
         log.info("Installation de NeoForge (peut prendre quelques minutes)...");
+        log.progress(30, "Installation de NeoForge...");
         String java = new File(System.getProperty("java.home"), "bin/java").getAbsolutePath();
         ProcessBuilder pb = new ProcessBuilder(java, "-jar", tmp.getAbsolutePath(),
                 "--install-client", mcDir.getAbsolutePath());
@@ -123,8 +141,14 @@ public final class InstallerCore {
         Process p = pb.start();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
+            int lines = 0;
             while ((line = r.readLine()) != null) {
                 log.info("  [NeoForge] " + line);
+                // On ne connaît pas le nombre total d'étapes de NeoForge : la barre avance
+                // de 30 % vers 84 % en ralentissant, puis saute à la suite quand c'est fini.
+                lines++;
+                int pct = 30 + (int) (54 * (1 - Math.exp(-lines / 120.0)));
+                log.progress(pct, "Installation de NeoForge...");
             }
         }
         int code = p.waitFor();
@@ -132,6 +156,18 @@ public final class InstallerCore {
             throw new IOException("L'installeur NeoForge a échoué (code " + code + "). Regarde les lignes [NeoForge] ci-dessus.");
         }
         log.info("NeoForge installé.");
+    }
+
+    private static void downloadNeoForge(String url, File tmp, Log log) throws IOException {
+        download(url, tmp, (done, total) -> {
+            if (total > 0) {
+                int pct = (int) (done * 100 / total);
+                log.progress(5 + pct / 4, "Téléchargement de NeoForge... " + pct + " % ("
+                        + (done / 1024 / 1024) + " / " + (total / 1024 / 1024) + " Mo)");
+            } else {
+                log.progress(15, "Téléchargement de NeoForge... " + (done / 1024 / 1024) + " Mo");
+            }
+        });
     }
 
     private void installMods(File modsDir, Log log) throws IOException {
@@ -192,7 +228,11 @@ public final class InstallerCore {
         return f.format(new Date());
     }
 
-    private static void download(String url, File target) throws IOException {
+    private interface DownloadProgress {
+        void update(long done, long total);
+    }
+
+    private static void download(String url, File target, DownloadProgress progress) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestProperty("User-Agent", "PandoraMC-Installer");
         c.setConnectTimeout(15000);
@@ -203,9 +243,20 @@ public final class InstallerCore {
             throw new IOException("Téléchargement impossible (" + code + ") : " + url);
         }
         try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(target)) {
+            long total = c.getContentLengthLong();
+            long done = 0;
+            long lastReport = 0;
             byte[] buf = new byte[16384];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                done += n;
+                if (done - lastReport > 64 * 1024) {
+                    progress.update(done, total);
+                    lastReport = done;
+                }
+            }
+            progress.update(done, total);
         }
     }
 }
