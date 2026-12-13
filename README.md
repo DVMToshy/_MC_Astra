@@ -22,11 +22,11 @@ Les images doivent aussi arriver chez les joueurs, pas seulement sur le serveur 
 1. Lance une fois le **launcher Minecraft officiel** et connecte-toi, puis ferme-le.
 2. Va dans l'onglet **Releases** du dépôt (à droite sur la page GitHub) et télécharge `PandoraMC-Installer-X.Y.Z.jar`.
 3. Double-clique sur le fichier, puis clique sur **Installer**. L'installeur télécharge NeoForge, copie le mod et crée un profil **PandoraMC** dans le launcher.
-
-**Mise à jour automatique** : à chaque lancement du profil PandoraMC, le jeu vérifie la dernière Release sur GitHub et télécharge la nouvelle version du mod s'il y en a une, avant de démarrer. Sans internet, le jeu démarre avec la version déjà installée. Il suffit donc de lancer l'installeur une seule fois (version 0.1.6 ou plus récente).
 4. Ouvre le launcher, choisis le profil **PandoraMC** et clique sur **Jouer**.
 
 Le jeu PandoraMC a son propre dossier (`.minecraft/pandoramc`) : tes mondes et mods habituels ne sont pas touchés.
+
+**Mise à jour automatique** : à chaque lancement du profil PandoraMC, le jeu vérifie la dernière Release sur GitHub et télécharge la nouvelle version du mod s'il y en a une, avant de démarrer. Sans internet, le jeu démarre avec la version déjà installée. Il suffit donc de lancer l'installeur une seule fois (version 0.1.6 ou plus récente).
 
 Il faut Java installé sur l'ordinateur pour ouvrir l'installeur (n'importe quelle version à partir de Java 8, par exemple [Temurin](https://adoptium.net/)). Si le double-clic ne fait rien, ouvre un terminal dans le dossier du fichier et tape `java -jar PandoraMC-Installer-X.Y.Z.jar`.
 
