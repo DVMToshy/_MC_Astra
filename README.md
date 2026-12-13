@@ -33,6 +33,14 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
   - **Station** : pose les items dans les 4 cases de gauche ; après la durée, le résultat apparaît à droite. Elle tourne même menu fermé.
 - Station incassable et PNJ invincible en survie (un joueur en créatif peut les retirer d'un coup). Tout est sauvegardé avec le monde.
 
+### Modifier les stations et PNJ depuis la plateforme
+
+Chaque station et PNJ créé en jeu apparaît sur la plateforme (menu **Stations & PNJ**) et s'y modifie : nom, skin, recettes, items, quantités, durées. Le jeu applique les changements en ~15 secondes ; une station cassée ou un PNJ retiré disparaît de la plateforme.
+
+À faire une fois : mettre un jeton GitHub (le même que pour la plateforme, *Contents : Read and write* sur `_MC_Astra`) dans `config/pandoramc-common.toml`, ligne `githubToken` (ou Mods › PandoraMC › Config), puis relancer le monde. Le jeton reste sur ton ordinateur (ou sur le serveur) : ne le partage pas.
+
+Les données sont rangées dans la branche `donnees-jeu`, dossier `game-data/` (un fichier par station/PNJ), sans toucher au code du mod.
+
 ## Installer PandoraMC (pour jouer)
 
 1. Lance une fois le **launcher Minecraft officiel** et connecte-toi, puis ferme-le.

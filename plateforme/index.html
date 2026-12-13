@@ -140,6 +140,7 @@
     <div class="logo">PandoraMC<small>plateforme</small></div>
     <select class="mode" id="mode" title="Type de contenu">
       <option value="items" selected>Items</option>
+      <option value="stations">Stations &amp; PNJ</option>
       <option value="blocks" disabled>Blocs (bientôt)</option>
     </select>
     <div class="spacer"></div>
@@ -947,6 +948,7 @@ $("fdCancel").onclick = () => $("folderDlg").close();
 $("fdName").onkeydown = (e) => { if (e.key === "Enter") saveTab(); };
 $("fdDelete").onclick = () => { $("folderDlg").close(); removeTab(editingTab); };
 $("btnPublish").onclick = publish;
+$("mode").onchange = (e) => { if (e.target.value === "stations") location.href = "stations.html"; };
 $("file").onchange = (e) => { const it = items.get(selectedId); if (it && e.target.files[0]) setImage(it, e.target.files[0]); e.target.value = ""; };
 // Empêche le navigateur d'ouvrir une image lâchée à côté d'une zone de dépôt.
 addEventListener("dragover", (e) => e.preventDefault());

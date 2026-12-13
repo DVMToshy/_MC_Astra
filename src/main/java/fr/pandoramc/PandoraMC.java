@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 
 import fr.pandoramc.content.ContentItems;
 import fr.pandoramc.station.StationRegistry;
+import fr.pandoramc.sync.GameDataSync;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.CreativeModeTab;
@@ -53,6 +54,8 @@ public class PandoraMC {
 
         // Écoute les événements du jeu (ex. démarrage du serveur) définis dans cette classe.
         NeoForge.EVENT_BUS.register(this);
+        // Synchronisation des stations et PNJ avec la plateforme (via GitHub).
+        NeoForge.EVENT_BUS.register(GameDataSync.class);
 
         // Fichier de configuration : config/pandoramc-common.toml
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);

@@ -27,4 +27,17 @@ public interface RecipeHost {
     }
 
     default void cycleSkin(int delta) {}
+
+    // --- Synchronisation avec la plateforme ---
+
+    SyncState sync();
+
+    /** « machine » ou « merchant » (préfixe des fichiers sur GitHub). */
+    String syncType();
+
+    /** Position lisible (dimension x y z), pour s'y retrouver sur la plateforme. */
+    String where();
+
+    /** Applique une configuration modifiée depuis la plateforme. */
+    void applyRemote(StationConfig remote, int skin);
 }

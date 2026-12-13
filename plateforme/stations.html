@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PandoraMC · Stations & PNJ</title>
+<style>
+  :root {
+    --text: #ececef; --muted: #8b8b95; --faint: #55555d;
+    --glass: rgba(255, 255, 255, .035); --glass2: rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .09); --line2: rgba(255, 255, 255, .18);
+    --ok: #7fe0a8; --warn: #f2c66d; --err: #ff8080;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #000; color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  #sky { position: fixed; inset: 0; z-index: 0; display: block; }
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100%; }
+
+  header { display: flex; align-items: center; gap: 18px; padding: 18px 28px; }
+  .logo { font-size: 15px; font-weight: 600; letter-spacing: 4px; text-transform: uppercase; }
+  .logo small { font-weight: 400; color: var(--muted); letter-spacing: 1px; text-transform: none; margin-left: 10px; }
+  .spacer { flex: 1; }
+  .status { color: var(--muted); font-size: 13px; }
+  .status b { color: var(--text); font-weight: 500; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); margin-right: 7px; vertical-align: 1px; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .btn { background: var(--glass2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; transition: border-color .15s, background .15s; }
+  .btn:hover { border-color: var(--line2); background: rgba(255,255,255,.09); }
+  .btn.white { background: #f4f4f6; color: #0a0a0c; border-color: #f4f4f6; font-weight: 600; }
+  .btn.white:hover { background: #fff; }
+  .btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); background: var(--glass2); }
+  .btn.danger:hover { color: var(--err); border-color: rgba(255,128,128,.4); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .icon { background: none; border: 0; color: var(--faint); padding: 2px 5px; border-radius: 6px; font-size: 13px; }
+  .icon:hover { color: var(--text); background: var(--glass2); }
+
+  main { flex: 1; display: grid; grid-template-columns: 300px 1fr; gap: 22px; padding: 4px 28px 96px; width: 100%; max-width: 1280px; margin: 0 auto; }
+  .glass { background: var(--glass); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  aside { padding: 16px 12px; align-self: start; position: sticky; top: 12px; max-height: calc(100vh - 120px); overflow: auto; }
+  .side-head { display: flex; align-items: center; padding: 0 6px 12px; }
+  .side-head h2 { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .folder { border-radius: 12px; margin-bottom: 4px; border: 1px dashed transparent; transition: border-color .15s, background .15s; }
+  .folder.drop { border-color: var(--line2); background: var(--glass2); }
+  .f-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 10px; }
+  .f-head:hover { background: var(--glass); }
+  .f-head .chev { width: 14px; color: var(--faint); font-size: 10px; cursor: pointer; user-select: none; }
+  .f-head .fname { flex: 1; font-weight: 500; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .f-head .count { color: var(--faint); font-size: 12px; }
+  .f-head input { flex: 1; min-width: 0; background: #000; border: 1px solid var(--line2); border-radius: 6px; color: var(--text); padding: 3px 6px; font: inherit; }
+  .f-items { padding: 0 0 6px 14px; }
+  .f-empty { color: var(--faint); font-size: 12px; padding: 4px 8px 6px; }
+  .it { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 9px; cursor: pointer; }
+  .it:hover { background: var(--glass2); }
+  .it.sel { background: rgba(255,255,255,.1); }
+  .it.del { opacity: .4; text-decoration: line-through; }
+  .it img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+  .it .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .it .st { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .st.new { background: var(--ok); } .st.modified { background: var(--warn); } .st.deleted { background: var(--err); }
+  .side-hint { color: var(--faint); font-size: 12px; padding: 10px 8px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+
+  section.editor { padding: 26px 28px; min-height: 480px; }
+  .empty-state { height: 100%; min-height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); gap: 8px; }
+  .empty-state .big { font-size: 22px; color: var(--text); font-weight: 300; letter-spacing: .5px; }
+  .grid { display: grid; grid-template-columns: 1fr 280px; gap: 32px; }
+  .title-row { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+  .imgbox { width: 84px; height: 84px; border-radius: 14px; border: 1px dashed var(--line2); display: grid; place-items: center; cursor: pointer; flex: none; background: rgba(255,255,255,.02); transition: border-color .15s; overflow: hidden; }
+  .imgbox:hover, .imgbox.drop { border-color: #fff; }
+  .imgbox img { width: 64px; height: 64px; image-rendering: pixelated; }
+  .imgbox span { color: var(--faint); font-size: 11px; text-align: center; padding: 6px; }
+  .name-input { flex: 1; min-width: 0; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font-family: inherit; font-size: 26px; font-weight: 300; padding: 6px 0; }
+  .name-input:focus { outline: none; border-color: var(--line2); }
+  .group { margin-bottom: 22px; }
+  .group-title { font-size: 11px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin: 0 0 10px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .field .hint { font-size: 11px; color: var(--faint); margin-top: 4px; }
+  .wide { grid-column: 1 / -1; }
+  input[type=text], input[type=number], input[type=password], textarea, select {
+    width: 100%; background: rgba(0,0,0,.55); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: inherit; }
+  select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 28px; }
+  select option { background: #111; }
+  textarea { min-height: 70px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--line2); }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; user-select: none; color: var(--muted); transition: all .15s; }
+  .chip:hover { border-color: var(--line2); color: var(--text); }
+  .chip input { display: none; }
+  .chip:has(input:checked) { color: #0a0a0c; background: #f4f4f6; border-color: #f4f4f6; }
+  .types { display: flex; flex-wrap: wrap; gap: 8px; }
+  .types .chip { padding: 7px 14px; }
+  .effects { display: flex; flex-direction: column; gap: 8px; }
+  .effect { display: grid; grid-template-columns: 1fr 80px 90px 80px 30px; gap: 8px; align-items: end; }
+  .effect label { font-size: 11px; color: var(--faint); display: block; margin-bottom: 3px; }
+  .bottom-actions { display: flex; gap: 10px; margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
+
+  .preview { position: sticky; top: 12px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 26px 18px; border-radius: 14px; background: radial-gradient(ellipse at center, rgba(255,255,255,.05), transparent 70%); border: 1px solid var(--line); }
+  .preview .big { width: 112px; height: 112px; image-rendering: pixelated; filter: drop-shadow(0 6px 18px rgba(255,255,255,.08)); }
+  .slot { width: 40px; height: 40px; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; display: grid; place-items: center; position: relative; }
+  .slot img { width: 32px; height: 32px; image-rendering: pixelated; }
+  .slot .n { position: absolute; right: 1px; bottom: -2px; font: bold 13px monospace; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
+  .slot .bar { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 2px; background: #000; }
+  .slot .bar i { display: block; height: 100%; width: 100%; background: #55ff55; }
+  .mc { background: rgba(16, 0, 16, .94); border: 2px solid #2a0f4a; outline: 2px solid rgba(16,0,16,.94); padding: 5px 8px; font: 13px/1.4 "Courier New", monospace; width: 100%; word-break: break-word; }
+  .mc div { white-space: pre-wrap; }
+  .c-white { color: #fff; } .c-gray { color: #aaa; } .c-dgray { color: #555; } .c-green { color: #00aa00; }
+  .summary { width: 100%; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .summary div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .summary b { color: var(--text); font-weight: 500; text-align: right; }
+
+  footer { position: fixed; z-index: 2; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 22px; border-radius: 999px; background: rgba(12,12,14,.85); border: 1px solid var(--line); backdrop-filter: blur(10px); max-width: calc(100% - 40px); }
+  #msg { font-size: 13px; color: var(--muted); }
+  #msg.ok { color: var(--ok); } #msg.err { color: var(--err); }
+  #msg a { color: var(--text); }
+  #pending { font-size: 13px; color: var(--warn); white-space: nowrap; }
+  #btnPublish { white-space: nowrap; }
+
+  dialog { background: #0b0b0d; color: var(--text); border: 1px solid var(--line); border-radius: 18px; max-width: 560px; padding: 26px; }
+  dialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(3px); }
+  dialog h2 { margin: 0 0 8px; font-weight: 400; font-size: 20px; }
+  dialog ol { padding-left: 20px; line-height: 1.75; color: var(--muted); }
+  dialog ol b { color: var(--text); font-weight: 500; }
+  dialog a { color: var(--text); }
+  .dlg-actions { display: flex; gap: 10px; margin-top: 18px; }
+  dialog label.lbl { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 5px; }
+  .mode { width: auto; background-color: var(--glass2); border-radius: 999px; padding: 6px 30px 6px 14px; border-color: var(--line); }
+  .locked { color: var(--muted); font-size: 13px; }
+  .locked b { color: var(--text); font-weight: 500; }
+  @media (max-width: 960px) { main, .grid { grid-template-columns: 1fr; } aside, .preview { position: static; } .effect { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+  <style>
+  .group-head { font-size: 11px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; padding: 10px 8px 6px; }
+  .it .where { color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .recipe { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; background: rgba(255,255,255,.02); }
+  .recipe-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: var(--muted); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .col-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .irow { display: grid; grid-template-columns: 26px 1fr 64px 28px; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .irow input { padding: 6px 8px; }
+  .ico { width: 24px; height: 24px; border-radius: 6px; background: rgba(255,255,255,.06); display: grid; place-items: center; font-size: 11px; color: var(--muted); overflow: hidden; }
+  .ico img { width: 24px; height: 24px; image-rendering: pixelated; }
+  .custom { font-size: 11px; color: var(--warn); margin: -2px 0 6px 32px; }
+  .add-item { font-size: 12px; padding: 4px 10px; }
+  .meta { color: var(--muted); font-size: 13px; margin: -10px 0 20px; }
+  .meta b { color: var(--text); font-weight: 500; }
+  @media (max-width: 960px) { .cols { grid-template-columns: 1fr; } }
+  </style>
+<canvas id="sky"></canvas>
+<div class="app">
+  <header>
+    <div class="logo">PandoraMC<small>plateforme</small></div>
+    <select class="mode" id="mode" title="Type de contenu">
+      <option value="items">Items</option>
+      <option value="stations" selected>Stations &amp; PNJ</option>
+    </select>
+    <div class="spacer"></div>
+    <div class="status" id="conn"><span class="dot"></span>Non connecté</div>
+    <button class="btn" id="btnSettings">Connexion GitHub</button>
+  </header>
+
+  <main>
+    <aside class="glass">
+      <div class="side-head"><h2>Créés en jeu</h2><div class="spacer"></div><button class="btn ghost" id="btnReload">Actualiser</button></div>
+      <div id="list"></div>
+      <div class="side-hint">Chaque station et chaque PNJ marchand posé en jeu apparaît ici tout seul. Tes modifications sont appliquées dans le jeu en quelques secondes.</div>
+    </aside>
+    <section class="editor glass" id="editor"></section>
+  </main>
+
+  <footer>
+    <div id="msg">Connecte-toi à GitHub pour commencer.</div>
+    <span id="pending"></span>
+    <button class="btn white" id="btnSave" disabled>Enregistrer dans le jeu</button>
+  </footer>
+</div>
+
+<datalist id="itemIds"></datalist>
+
+<dialog id="settings">
+  <h2>Connexion à GitHub</h2>
+  <p style="color:var(--muted)">Même jeton que pour les items (Contents : Read and write sur <b>_MC_Astra</b>). Crée-le sur <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> si besoin.</p>
+  <input type="password" id="token" placeholder="github_pat_…" autocomplete="off">
+  <div style="font-size:12px;color:var(--faint);margin-top:6px">Il reste enregistré seulement dans ce navigateur.</div>
+  <div class="dlg-actions">
+    <button class="btn white" id="btnConnect">Se connecter</button>
+    <button class="btn ghost" id="btnForget">Oublier le jeton</button>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="btnClose">Fermer</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+(function sky() {
+  const canvas = document.getElementById("sky"), ctx = canvas.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let w, h, stars = [], shooting = null, nextShoot = performance.now() + 4000;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.width = w + "px"; canvas.style.height = h + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(w * h / 4200);
+    stars = Array.from({ length: n }, () => {
+      const depth = Math.random();
+      return { x: Math.random() * w, y: Math.random() * h, r: 0.25 + depth * depth * 1.3, a: 0.25 + depth * 0.6,
+               tw: 0.4 + Math.random() * 1.6, ph: Math.random() * Math.PI * 2, vx: (0.6 + depth) * 0.02, vy: (0.6 + depth) * 0.006 };
+    });
+  }
+  function frame(t) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#fff";
+    for (const s of stars) {
+      if (!still) { s.x += s.vx; s.y += s.vy; if (s.x > w + 2) s.x = -2; if (s.y > h + 2) s.y = -2; }
+      const a = s.a * (0.65 + 0.35 * Math.sin(t / 1000 * s.tw + s.ph));
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      if (s.r > 1.2) { ctx.globalAlpha = a * 0.15; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 3.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (!still) {
+      if (!shooting && t > nextShoot) {
+        const ang = Math.PI / 5 + Math.random() * 0.3;
+        shooting = { x: Math.random() * w * 0.8, y: Math.random() * h * 0.4, vx: Math.cos(ang) * 9, vy: Math.sin(ang) * 9, life: 1 };
+        nextShoot = t + 6000 + Math.random() * 9000;
+      }
+      if (shooting) {
+        const s = shooting, grad = ctx.createLinearGradient(s.x, s.y, s.x - s.vx * 12, s.y - s.vy * 12);
+        grad.addColorStop(0, `rgba(255,255,255,${0.8 * s.life})`); grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.globalAlpha = 1; ctx.strokeStyle = grad; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 12, s.y - s.vy * 12); ctx.stroke();
+        s.x += s.vx; s.y += s.vy; s.life -= 0.018;
+        if (s.life <= 0 || s.x > w || s.y > h) shooting = null;
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (!still) requestAnimationFrame(frame);
+  }
+  addEventListener("resize", () => { resize(); if (still) frame(0); });
+  resize(); requestAnimationFrame(frame);
+})();
+
+// ======================================================================
+//  Stations et PNJ créés en jeu (branche « donnees-jeu », dossier game-data/)
+// ======================================================================
+const OWNER = "DVMToshy", REPO = "_MC_Astra", DATA_BRANCH = "donnees-jeu", DIR = "game-data";
+const API = "https://api.github.com";
+const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/main/content/items/`;
+const TOKEN_KEY = "pandoramc.token";
+const SKINS = ["Steve", "Alex", "Ari", "Efe", "Kai", "Makena", "Noor", "Sunny", "Zuri"];
+const SKIN_LABELS = [...SKINS, ...SKINS.map((s) => s + " (fin)")];
+const MAX_ITEMS = 4;
+const VANILLA = ["diamond", "emerald", "gold_ingot", "iron_ingot", "copper_ingot", "netherite_ingot", "coal", "charcoal",
+  "redstone", "lapis_lazuli", "quartz", "amethyst_shard", "gold_nugget", "iron_nugget", "stick", "oak_planks", "oak_log",
+  "cobblestone", "stone", "glass", "sand", "gravel", "dirt", "clay_ball", "brick", "string", "leather", "feather",
+  "paper", "book", "bone", "gunpowder", "slime_ball", "ender_pearl", "blaze_rod", "wheat", "wheat_seeds", "bread",
+  "apple", "golden_apple", "carrot", "potato", "baked_potato", "beef", "cooked_beef", "porkchop", "cooked_porkchop",
+  "chicken", "cooked_chicken", "cod", "cooked_cod", "salmon", "egg", "sugar", "milk_bucket", "water_bucket", "bucket",
+  "experience_bottle", "torch", "chest", "crafting_table", "furnace", "iron_sword", "iron_pickaxe", "diamond_sword",
+  "diamond_pickaxe", "bow", "arrow", "shield", "name_tag", "saddle", "map", "compass", "clock"].map((i) => "minecraft:" + i);
+
+const $ = (id) => document.getElementById(id);
+let entries = new Map();   // id -> { data, sha, path, dirty }
+let selectedId = null;
+let connected = false;
+let pandoraItems = new Map(); // "pandoramc:xxx" -> { name, image }
+
+function b64ToText(b64) { const bin = atob(b64.replace(/\s/g, "")); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new TextDecoder().decode(bytes); }
+function textToB64(text) { const bytes = new TextEncoder().encode(text); let bin = ""; for (const b of bytes) bin += String.fromCharCode(b); return btoa(bin); }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function setMsg(html, kind = "") { const m = $("msg"); m.innerHTML = html; m.className = kind; }
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+async function gh(path, options = {}) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Pas connecté : clique sur « Connexion GitHub ».");
+  const res = await fetch(`${API}/repos/${OWNER}/${REPO}/${path}`, {
+    ...options, cache: "no-store",
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28", ...(options.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  if (res.status === 404 && options.allow404) return null;
+  if (!res.ok) {
+    let detail = ""; try { detail = (await res.json()).message || ""; } catch (e) {}
+    if (res.status === 401) throw new Error("Jeton refusé par GitHub (invalide ou expiré).");
+    const err = new Error(`Erreur GitHub ${res.status} : ${esc(detail)}`); err.status = res.status; throw err;
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+// ---------- Chargement ----------
+async function loadAll() {
+  setMsg("Chargement depuis GitHub…");
+  await loadPandoraItems();
+  const listing = await gh(`contents/${DIR}?ref=${DATA_BRANCH}`, { allow404: true });
+  const loaded = new Map();
+  for (const f of listing || []) {
+    if (!f.name.endsWith(".json")) continue;
+    try {
+      const file = await gh(`contents/${f.path}?ref=${DATA_BRANCH}`);
+      const data = JSON.parse(b64ToText(file.content));
+      loaded.set(f.name.slice(0, -5), { data, sha: file.sha, path: f.path, dirty: false });
+    } catch (e) { console.warn("Fichier illisible", f.path, e); }
+  }
+  entries = loaded; connected = true;
+  if (!entries.has(selectedId)) selectedId = null;
+  updateConn(); renderList(); renderEditor(); renderPending();
+  setMsg(listing ? `${entries.size} station(s) / PNJ chargé(s).` : "Rien pour l'instant : la synchronisation n'a pas encore tourné dans le jeu.", listing ? "ok" : "");
+}
+
+async function loadPandoraItems() {
+  pandoraItems = new Map();
+  const listing = (await gh(`contents/content/items?ref=main`, { allow404: true })) || [];
+  const pngs = new Set(listing.filter((f) => f.name.endsWith(".png")).map((f) => f.name.slice(0, -4)));
+  for (const f of listing) {
+    if (!f.name.endsWith(".json")) continue;
+    const id = f.name.slice(0, -5);
+    pandoraItems.set("pandoramc:" + id, { name: id, image: pngs.has(id) ? RAW + id + ".png" : "" });
+  }
+  // Noms lisibles des items PandoraMC (un seul fichier par item, chargé en arrière-plan).
+  for (const f of listing) {
+    if (!f.name.endsWith(".json")) continue;
+    fetch(RAW + f.name).then((r) => r.ok ? r.json() : null).then((d) => {
+      const it = pandoraItems.get("pandoramc:" + f.name.slice(0, -5));
+      if (d && it) { it.name = d.name || it.name; fillDatalist(); }
+    }).catch(() => {});
+  }
+  fillDatalist();
+}
+
+function fillDatalist() {
+  const opts = [...[...pandoraItems.entries()].map(([id, it]) => `<option value="${esc(id)}">${esc(it.name)}</option>`),
+                ...VANILLA.map((id) => `<option value="${id}"></option>`)];
+  $("itemIds").innerHTML = opts.join("");
+}
+
+function updateConn() {
+  $("conn").innerHTML = connected ? `<span class="dot on"></span>${OWNER}/${REPO} · branche <b>${DATA_BRANCH}</b>` : `<span class="dot"></span>Non connecté`;
+}
+
+// ---------- Liste ----------
+function renderList() {
+  const box = $("list");
+  if (!connected) { box.innerHTML = '<div class="f-empty">Connecte-toi pour voir les stations et PNJ.</div>'; return; }
+  const groups = [["merchant", "PNJ marchands"], ["machine", "Stations (machines)"]];
+  let html = "";
+  for (const [type, label] of groups) {
+    const list = [...entries.entries()].filter(([, e]) => e.data.type === type).sort((a, b) => (a[1].data.name || "").localeCompare(b[1].data.name || ""));
+    html += `<div class="group-head">${label} · ${list.length}</div>`;
+    if (!list.length) html += `<div class="f-empty">Aucun pour l'instant.</div>`;
+    for (const [id, e] of list) {
+      const n = (e.data.recipes || []).length;
+      html += `<div class="it ${id === selectedId ? "sel" : ""}" data-id="${esc(id)}">
+        <span class="nm">${esc(e.data.name || id)}</span><span class="where">${n} recette${n > 1 ? "s" : ""}</span>
+        ${e.dirty ? '<span class="st modified"></span>' : ""}</div>`;
+    }
+  }
+  box.innerHTML = html;
+  box.querySelectorAll(".it").forEach((el) => (el.onclick = () => { selectedId = el.dataset.id; renderList(); renderEditor(); }));
+}
+
+function renderPending() {
+  const n = [...entries.values()].filter((e) => e.dirty).length;
+  $("pending").textContent = n ? `${n} modification${n > 1 ? "s" : ""} à enregistrer` : "";
+  $("btnSave").disabled = !n;
+}
+
+// ---------- Éditeur ----------
+function itemLabel(id) {
+  const p = pandoraItems.get(id);
+  if (p) return p.name;
+  return (id.split(":")[1] || id).replace(/_/g, " ");
+}
+
+function iconHtml(id) {
+  const p = pandoraItems.get(id);
+  if (p && p.image) return `<img src="${esc(p.image)}" alt="" onerror="this.style.display='none'">`;
+  return esc((id.split(":")[1] || "?").slice(0, 2).toUpperCase());
+}
+
+function itemRows(list, side, ri) {
+  let html = "";
+  list.forEach((st, ii) => {
+    html += `<div class="irow">
+      <div class="ico" title="${esc(itemLabel(st.id))}">${iconHtml(st.id)}</div>
+      <input type="text" list="itemIds" value="${esc(st.id)}" data-r="${ri}" data-s="${side}" data-i="${ii}" data-f="id" placeholder="minecraft:diamond">
+      <input type="number" min="1" max="99" value="${st.count || 1}" data-r="${ri}" data-s="${side}" data-i="${ii}" data-f="count">
+      <button class="icon" title="Retirer" data-del-item="${ri}:${side}:${ii}">✕</button></div>`;
+    if (st.components && Object.keys(st.components).length) html += `<div class="custom">Item personnalisé en jeu (nom, enchantements…) : conservé tant que l'id ne change pas.</div>`;
+  });
+  if (list.length < MAX_ITEMS) html += `<button class="btn ghost add-item" data-add-item="${ri}:${side}">+ item</button>`;
+  return html;
+}
+
+function renderEditor() {
+  const box = $("editor");
+  const e = entries.get(selectedId);
+  if (!connected || !e) {
+    box.innerHTML = `<div class="empty-state"><div class="big">Stations &amp; PNJ</div>
+      <div>Choisis une station ou un PNJ à gauche pour modifier ses recettes.</div>
+      <div style="max-width:460px;color:var(--faint);font-size:13px;margin-top:8px">Pour que le jeu envoie ses stations et PNJ ici, mets ton jeton GitHub dans <b>config/pandoramc-common.toml</b> (ligne <code>githubToken</code>) ou dans Mods › PandoraMC › Config.</div></div>`;
+    return;
+  }
+  const d = e.data;
+  const machine = d.type === "machine";
+  let html = `<div class="title-row"><input class="name-input" id="fName" maxlength="48" value="${esc(d.name || "")}"></div>
+    <div class="meta">${machine ? "Station (machine)" : "PNJ marchand"} · position <b>${esc(d.where || "?")}</b></div>`;
+  if (!machine) {
+    html += `<div class="group"><div class="group-title">Apparence</div><div class="fields"><div class="field"><label>Skin</label>
+      <select id="fSkin">${SKIN_LABELS.map((s, i) => `<option value="${i}" ${i === (d.skin || 0) ? "selected" : ""}>${s}</option>`).join("")}</select></div></div></div>`;
+  }
+  html += `<div class="group"><div class="group-title">${machine ? "Recettes" : "Articles en vente"} · ${(d.recipes || []).length}</div>`;
+  (d.recipes || []).forEach((r, ri) => {
+    html += `<div class="recipe"><div class="recipe-head">${machine ? "Recette" : "Article"} ${ri + 1}<div class="spacer"></div>
+      ${machine ? `<label style="text-transform:none;letter-spacing:0">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : ""}
+      <button class="btn ghost danger" data-del-recipe="${ri}">Supprimer</button></div>
+      <div class="cols"><div><div class="col-title">${machine ? "Entrées" : "Prix (le joueur donne)"}</div>${itemRows(r.inputs || [], "inputs", ri)}</div>
+      <div><div class="col-title">${machine ? "Sorties" : "Le joueur reçoit"}</div>${itemRows(r.outputs || [], "outputs", ri)}</div></div></div>`;
+  });
+  html += `<button class="btn" id="btnAddRecipe">+ ${machine ? "Recette" : "Article"}</button></div>`;
+  box.innerHTML = html;
+  bindEditor(e);
+}
+
+function touch(e) { e.dirty = true; renderPending(); }
+
+function bindEditor(e) {
+  const d = e.data;
+  $("fName").oninput = (ev) => { d.name = ev.target.value; touch(e); renderList(); };
+  if ($("fSkin")) $("fSkin").onchange = (ev) => { d.skin = +ev.target.value; touch(e); };
+  $("btnAddRecipe").onclick = () => { (d.recipes = d.recipes || []).push({ inputs: [], outputs: [], ...(d.type === "machine" ? { seconds: 0 } : {}) }); touch(e); renderEditor(); renderList(); };
+  const box = $("editor");
+  box.querySelectorAll("[data-del-recipe]").forEach((b) => (b.onclick = () => { d.recipes.splice(+b.dataset.delRecipe, 1); touch(e); renderEditor(); renderList(); }));
+  box.querySelectorAll("[data-add-item]").forEach((b) => (b.onclick = () => {
+    const [ri, side] = b.dataset.addItem.split(":");
+    (d.recipes[ri][side] = d.recipes[ri][side] || []).push({ id: "minecraft:diamond", count: 1 });
+    touch(e); renderEditor();
+  }));
+  box.querySelectorAll("[data-del-item]").forEach((b) => (b.onclick = () => {
+    const [ri, side, ii] = b.dataset.delItem.split(":");
+    d.recipes[ri][side].splice(+ii, 1); touch(e); renderEditor();
+  }));
+  box.querySelectorAll("input[data-f]").forEach((inp) => (inp.onchange = () => {
+    const r = d.recipes[+inp.dataset.r];
+    if (inp.dataset.f === "seconds") { r.seconds = Math.max(0, Math.min(32000, Math.round(+inp.value || 0))); touch(e); return; }
+    const st = r[inp.dataset.s][+inp.dataset.i];
+    if (inp.dataset.f === "count") st.count = Math.max(1, Math.min(99, Math.round(+inp.value || 1)));
+    else {
+      let id = inp.value.trim().toLowerCase();
+      if (id && !id.includes(":")) id = "minecraft:" + id;
+      if (id !== st.id) { st.id = id; delete st.components; }
+    }
+    touch(e); renderEditor();
+  }));
+}
+
+// ---------- Enregistrement ----------
+function validate(e) {
+  for (const r of e.data.recipes || []) for (const side of ["inputs", "outputs"]) for (const st of r[side] || []) {
+    if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(st.id || "")) return `« ${esc(e.data.name)} » : id d'item invalide « ${esc(st.id || "")} » (ex. minecraft:diamond).`;
+  }
+  return null;
+}
+
+async function save() {
+  const dirty = [...entries.entries()].filter(([, e]) => e.dirty);
+  for (const [, e] of dirty) { const err = validate(e); if (err) { setMsg(err, "err"); return; } }
+  $("btnSave").disabled = true;
+  try {
+    for (const [id, e] of dirty) {
+      setMsg(`Enregistrement de « ${esc(e.data.name)} »…`);
+      e.data.recipes = (e.data.recipes || []).filter((r) => (r.inputs || []).length || (r.outputs || []).length);
+      const body = { message: `Plateforme : ${e.data.name}`, branch: DATA_BRANCH, content: textToB64(JSON.stringify(e.data, null, 2) + "\n"), sha: e.sha };
+      try {
+        const res = await gh(`contents/${e.path}`, { method: "PUT", body: JSON.stringify(body) });
+        e.sha = res.content.sha;
+      } catch (err) {
+        if (err.status === 409 || err.status === 422) throw new Error(`« ${esc(e.data.name)} » a été modifié en jeu entre-temps. Clique sur « Actualiser » puis refais ta modification.`);
+        if (err.status === 404) throw new Error(`« ${esc(e.data.name)} » n'existe plus (station cassée ou PNJ retiré en jeu). Clique sur « Actualiser ».`);
+        throw err;
+      }
+      e.dirty = false;
+    }
+    renderList(); renderEditor();
+    setMsg("Enregistré. Le jeu applique les changements dans environ 15 secondes.", "ok");
+  } catch (err) {
+    setMsg(`Échec : ${err.message}`, "err");
+  } finally { renderPending(); }
+}
+
+// ---------- Connexion et événements ----------
+async function connect() {
+  const t = $("token").value.trim();
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  $("settings").close();
+  try { await loadAll(); } catch (e) { connected = false; updateConn(); setMsg(e.message, "err"); }
+}
+$("btnSettings").onclick = () => { $("token").value = localStorage.getItem(TOKEN_KEY) || ""; $("settings").showModal(); };
+$("btnClose").onclick = () => $("settings").close();
+$("btnConnect").onclick = connect;
+$("btnForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); $("token").value = ""; connected = false; updateConn(); renderList(); renderEditor(); };
+$("btnReload").onclick = () => {
+  if ([...entries.values()].some((e) => e.dirty) && !confirm("Abandonner les modifications non enregistrées ?")) return;
+  loadAll().catch((e) => setMsg(e.message, "err"));
+};
+$("btnSave").onclick = save;
+$("mode").onchange = (e) => { if (e.target.value === "items") location.href = "index.html"; };
+addEventListener("beforeunload", (e) => { if ([...entries.values()].some((x) => x.dirty)) { e.preventDefault(); e.returnValue = ""; } });
+
+renderList(); renderEditor();
+if (localStorage.getItem(TOKEN_KEY)) loadAll().catch((e) => setMsg(e.message, "err"));
+else $("settings").showModal();
+</script>
+</body>
+</html>

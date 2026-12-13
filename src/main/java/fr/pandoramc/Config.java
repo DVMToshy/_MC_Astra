@@ -13,5 +13,25 @@ public class Config {
             .comment("Message affiché dans les logs au démarrage du serveur")
             .define("welcomeMessage", "Bienvenue sur PandoraMC !");
 
+    // --- Synchronisation des stations et PNJ avec la plateforme (via GitHub) ---
+
+    public static final ModConfigSpec.ConfigValue<String> SYNC_TOKEN = BUILDER
+            .comment("Jeton GitHub (Contents : Read and write sur le dépôt) pour synchroniser",
+                    "les stations et PNJ avec la plateforme. Vide = synchronisation désactivée.",
+                    "Ne le partage jamais : il donne accès au dépôt.")
+            .define("sync.githubToken", "");
+
+    public static final ModConfigSpec.ConfigValue<String> SYNC_REPO = BUILDER
+            .comment("Dépôt GitHub qui stocke les données (propriétaire/nom)")
+            .define("sync.repository", "DVMToshy/_MC_Astra");
+
+    public static final ModConfigSpec.ConfigValue<String> SYNC_BRANCH = BUILDER
+            .comment("Branche où sont rangées les stations et PNJ (créée automatiquement)")
+            .define("sync.branch", "donnees-jeu");
+
+    public static final ModConfigSpec.IntValue SYNC_SECONDS = BUILDER
+            .comment("Toutes les combien de secondes le jeu regarde les changements faits sur la plateforme")
+            .defineInRange("sync.intervalSeconds", 15, 5, 3600);
+
     static final ModConfigSpec SPEC = BUILDER.build();
 }

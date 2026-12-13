@@ -2,6 +2,8 @@ package fr.pandoramc.station;
 
 import java.util.List;
 
+import fr.pandoramc.sync.GameDataSync;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -25,6 +27,7 @@ public class StationBlockEntity extends BlockEntity implements RecipeHost {
     public static final int SLOTS = StationRecipe.INPUTS + StationRecipe.OUTPUTS;
 
     public final StationConfig config = new StationConfig("Station");
+    private final SyncState sync = new SyncState();
     public final SimpleContainer inventory = new SimpleContainer(SLOTS) {
         @Override
         public void setChanged() {
@@ -73,6 +76,7 @@ public class StationBlockEntity extends BlockEntity implements RecipeHost {
         activeRecipe = -1;
         progress = 0;
         setChanged();
+        GameDataSync.changed(this);
     }
 
     @Override
@@ -89,6 +93,53 @@ public class StationBlockEntity extends BlockEntity implements RecipeHost {
     public void rename(String name) {
         config.name = StationConfig.cleanName(name, "Station");
         setChanged();
+        GameDataSync.changed(this);
+    }
+
+    // --- Synchronisation avec la plateforme ---------------------------------------------
+
+    @Override
+    public SyncState sync() {
+        return sync;
+    }
+
+    @Override
+    public String syncType() {
+        return "machine";
+    }
+
+    @Override
+    public String where() {
+        String dim = level != null ? level.dimension().location().toString() : "?";
+        return dim + " " + worldPosition.getX() + " " + worldPosition.getY() + " " + worldPosition.getZ();
+    }
+
+    @Override
+    public void applyRemote(StationConfig remote, int skin) {
+        config.name = remote.name;
+        config.recipes.clear();
+        config.recipes.addAll(remote.recipes);
+        activeRecipe = -1;
+        progress = 0;
+        setChanged();
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide) GameDataSync.register(this);
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        if (level != null && !level.isClientSide) GameDataSync.unregister(this);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (level != null && !level.isClientSide) GameDataSync.unregister(this);
     }
 
     // --- Fonctionnement de la machine ---------------------------------------------------
@@ -151,6 +202,7 @@ public class StationBlockEntity extends BlockEntity implements RecipeHost {
         tag.put("Inventory", items);
         tag.putInt("Active", activeRecipe);
         tag.putInt("Progress", progress);
+        tag.put("Sync", sync.save());
     }
 
     @Override
@@ -162,5 +214,6 @@ public class StationBlockEntity extends BlockEntity implements RecipeHost {
         activeRecipe = tag.contains("Active") ? tag.getInt("Active") : -1;
         if (activeRecipe >= config.recipes.size()) activeRecipe = -1;
         progress = tag.getInt("Progress");
+        sync.load(tag.getCompound("Sync"));
     }
 }
