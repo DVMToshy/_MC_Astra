@@ -1,0 +1,211 @@
+package fr.pandoramc.installer;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.Reader;
+import java.io.Writer;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.TimeZone;
+
+/**
+ * Logique d'installation, utilisée par la fenêtre et par le mode ligne de commande.
+ *
+ * Étapes :
+ *  1. vérifier que le launcher Minecraft a déjà été lancé une fois ;
+ *  2. télécharger et lancer l'installeur officiel de NeoForge (sans fenêtre) ;
+ *  3. créer le dossier de jeu séparé .minecraft/pandoramc et y copier les mods ;
+ *  4. ajouter (ou mettre à jour) le profil "PandoraMC" dans le launcher.
+ */
+public final class InstallerCore {
+
+    /** Reçoit les messages de progression. */
+    public interface Log {
+        void info(String message);
+    }
+
+    public static final String PROFILE_KEY = "pandoramc";
+    public static final String PROFILE_NAME = "PandoraMC";
+    public static final String GAME_DIR_NAME = "pandoramc";
+    /** Mémoire allouée au jeu par défaut. */
+    public static final String JAVA_ARGS = "-Xmx4G -XX:+UseG1GC";
+
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+    private final Properties props = new Properties();
+
+    public InstallerCore() throws IOException {
+        try (InputStream in = InstallerCore.class.getResourceAsStream("/installer.properties")) {
+            if (in == null) throw new IOException("installer.properties introuvable dans l'installeur");
+            props.load(in);
+        }
+    }
+
+    public String modVersion() { return props.getProperty("mod_version"); }
+    public String minecraftVersion() { return props.getProperty("minecraft_version"); }
+    public String neoVersion() { return props.getProperty("neo_version"); }
+    /** Nom de la version NeoForge telle qu'elle apparaît dans .minecraft/versions. */
+    public String neoVersionId() { return "neoforge-" + neoVersion(); }
+
+    /** Dossier .minecraft par défaut selon le système. */
+    public static File defaultMinecraftDir() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ENGLISH);
+        String home = System.getProperty("user.home", ".");
+        if (os.contains("win") && System.getenv("APPDATA") != null) {
+            return new File(System.getenv("APPDATA"), ".minecraft");
+        } else if (os.contains("mac")) {
+            return new File(home, "Library/Application Support/minecraft");
+        }
+        return new File(home, ".minecraft");
+    }
+
+    public void install(File mcDir, boolean skipNeoForge, Log log) throws Exception {
+        log.info("Dossier Minecraft : " + mcDir.getAbsolutePath());
+        File profiles = new File(mcDir, "launcher_profiles.json");
+        if (!profiles.isFile()) {
+            throw new IOException("Fichier launcher_profiles.json introuvable dans ce dossier.\n"
+                    + "Lance le launcher Minecraft officiel une fois (et connecte-toi), puis relance l'installeur.");
+        }
+
+        if (skipNeoForge) {
+            log.info("Installation de NeoForge ignorée (--skip-neoforge).");
+        } else if (new File(mcDir, "versions/" + neoVersionId() + "/" + neoVersionId() + ".json").isFile()) {
+            log.info("NeoForge " + neoVersion() + " est déjà installé.");
+        } else {
+            installNeoForge(mcDir, log);
+        }
+
+        File gameDir = new File(mcDir, GAME_DIR_NAME);
+        File modsDir = new File(gameDir, "mods");
+        if (!modsDir.isDirectory() && !modsDir.mkdirs()) {
+            throw new IOException("Impossible de créer " + modsDir);
+        }
+        installMods(modsDir, log);
+
+        writeProfile(profiles, gameDir, log);
+        log.info("");
+        log.info("Installation terminée !");
+        log.info("Ouvre le launcher Minecraft, choisis le profil \"" + PROFILE_NAME + "\" et clique sur Jouer.");
+    }
+
+    private void installNeoForge(File mcDir, Log log) throws Exception {
+        String v = neoVersion();
+        String url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/" + v
+                + "/neoforge-" + v + "-installer.jar";
+        File tmp = File.createTempFile("neoforge-installer-", ".jar");
+        tmp.deleteOnExit();
+        log.info("Téléchargement de NeoForge " + v + "...");
+        download(url, tmp);
+
+        log.info("Installation de NeoForge (peut prendre quelques minutes)...");
+        String java = new File(System.getProperty("java.home"), "bin/java").getAbsolutePath();
+        ProcessBuilder pb = new ProcessBuilder(java, "-jar", tmp.getAbsolutePath(),
+                "--install-client", mcDir.getAbsolutePath());
+        pb.redirectErrorStream(true);
+        pb.directory(tmp.getParentFile());
+        Process p = pb.start();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                log.info("  [NeoForge] " + line);
+            }
+        }
+        int code = p.waitFor();
+        if (code != 0) {
+            throw new IOException("L'installeur NeoForge a échoué (code " + code + "). Regarde les lignes [NeoForge] ci-dessus.");
+        }
+        log.info("NeoForge installé.");
+    }
+
+    private void installMods(File modsDir, Log log) throws IOException {
+        // Retire les anciennes versions du mod PandoraMC.
+        File[] old = modsDir.listFiles((dir, name) -> name.toLowerCase(Locale.ENGLISH).startsWith("pandoramc") && name.endsWith(".jar"));
+        if (old != null) {
+            for (File f : old) {
+                Files.delete(f.toPath());
+            }
+        }
+        try (InputStream in = InstallerCore.class.getResourceAsStream("/mods/pandoramc.jar")) {
+            if (in == null) throw new IOException("Le mod PandoraMC n'est pas inclus dans cet installeur");
+            File target = new File(modsDir, "pandoramc-" + modVersion() + ".jar");
+            Files.copy(in, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            log.info("Mod copié : " + target.getAbsolutePath());
+        }
+    }
+
+    private void writeProfile(File profilesFile, File gameDir, Log log) throws IOException {
+        // Sauvegarde au cas où.
+        Files.copy(profilesFile.toPath(), new File(profilesFile.getParentFile(), "launcher_profiles.json.pandoramc-backup").toPath(),
+                StandardCopyOption.REPLACE_EXISTING);
+
+        JsonObject root;
+        try (Reader r = new InputStreamReader(Files.newInputStream(profilesFile.toPath()), StandardCharsets.UTF_8)) {
+            root = JsonParser.parseReader(r).getAsJsonObject();
+        }
+        JsonObject profiles = root.getAsJsonObject("profiles");
+        if (profiles == null) {
+            profiles = new JsonObject();
+            root.add("profiles", profiles);
+        }
+        JsonObject profile = profiles.getAsJsonObject(PROFILE_KEY);
+        String now = isoNow();
+        if (profile == null) {
+            profile = new JsonObject();
+            profile.addProperty("created", now);
+            profile.addProperty("javaArgs", JAVA_ARGS);
+            profiles.add(PROFILE_KEY, profile);
+        }
+        profile.addProperty("name", PROFILE_NAME);
+        profile.addProperty("type", "custom");
+        profile.addProperty("icon", "Enchanting_Table");
+        profile.addProperty("lastVersionId", neoVersionId());
+        profile.addProperty("gameDir", gameDir.getAbsolutePath());
+        // Le launcher sélectionne le profil utilisé le plus récemment.
+        profile.addProperty("lastUsed", now);
+
+        try (Writer w = new java.io.OutputStreamWriter(Files.newOutputStream(profilesFile.toPath()), StandardCharsets.UTF_8)) {
+            GSON.toJson(root, w);
+        }
+        log.info("Profil \"" + PROFILE_NAME + "\" ajouté au launcher (dossier de jeu : " + gameDir.getAbsolutePath() + ").");
+    }
+
+    private static String isoNow() {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return f.format(new Date());
+    }
+
+    private static void download(String url, File target) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestProperty("User-Agent", "PandoraMC-Installer");
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        c.setInstanceFollowRedirects(true);
+        int code = c.getResponseCode();
+        if (code != 200) {
+            throw new IOException("Téléchargement impossible (" + code + ") : " + url);
+        }
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(target)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+    }
+}

@@ -188,3 +188,14 @@ idea {
         downloadJavadoc = true
     }
 }
+
+// Expose le .jar du mod pour que le sous-projet "installer" puisse l'embarquer.
+configurations {
+    modJar {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+}
+artifacts {
+    modJar(tasks.named('jar'))
+}
