@@ -8,7 +8,24 @@ Mod principal du futur serveur Minecraft roleplay **PandoraMC**.
 
 Pour l'instant c'est un squelette vide : le mod se charge, écrit un message dans les logs et crée un fichier de configuration. Les fonctionnalités RP viendront ensuite.
 
-## Tester le mod en jeu (le plus simple)
+## Installer PandoraMC (pour jouer)
+
+1. Lance une fois le **launcher Minecraft officiel** et connecte-toi, puis ferme-le.
+2. Va dans l'onglet **Releases** du dépôt (à droite sur la page GitHub) et télécharge `PandoraMC-Installer-X.Y.Z.jar`.
+3. Double-clique sur le fichier, puis clique sur **Installer**. L'installeur télécharge NeoForge, copie le mod et crée un profil **PandoraMC** dans le launcher.
+4. Ouvre le launcher, choisis le profil **PandoraMC** et clique sur **Jouer**.
+
+Le jeu PandoraMC a son propre dossier (`.minecraft/pandoramc`) : tes mondes et mods habituels ne sont pas touchés.
+
+Il faut Java installé sur l'ordinateur pour ouvrir l'installeur (n'importe quelle version à partir de Java 8, par exemple [Temurin](https://adoptium.net/)). Si le double-clic ne fait rien, ouvre un terminal dans le dossier du fichier et tape `java -jar PandoraMC-Installer-X.Y.Z.jar`.
+
+Tu peux aussi prendre juste `pandoramc-X.Y.Z.jar` dans la Release et le glisser dans le dossier `mods` d'une installation NeoForge 1.21.1 existante.
+
+## Publier une nouvelle version
+
+Change `mod_version` dans `gradle.properties` puis fusionne sur `main` : GitHub compile tout et crée automatiquement une Release avec le mod et l'installeur. Chaque build est aussi téléchargeable dans l'onglet **Actions** (section *Artifacts*).
+
+## Tester le mod en développement
 
 1. Installe **Java 21** (par exemple [Temurin 21](https://adoptium.net/temurin/releases/?version=21)).
 2. Télécharge ce dépôt (bouton vert **Code** > **Download ZIP**, ou `git clone`).
@@ -34,4 +51,5 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - `src/main/java/fr/pandoramc/PandoraMCClient.java` : code uniquement côté client
 - `src/main/java/fr/pandoramc/Config.java` : réglages (`config/pandoramc-common.toml`)
 - `src/main/resources/assets/pandoramc/lang/` : traductions
+- `installer/` : l'installeur (fenêtre Java simple)
 - `gradle.properties` : versions et infos du mod

@@ -1,0 +1,61 @@
+// Installeur PandoraMC : un .jar autonome qui installe NeoForge, le mod et un profil
+// "PandoraMC" dans le launcher Minecraft officiel.
+plugins {
+    id 'java'
+}
+
+version = rootProject.mod_version
+base.archivesName = 'PandoraMC-Installer'
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    bundledMod
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    // Le .jar du mod PandoraMC, embarqué dans l'installeur.
+    bundledMod project(path: ':', configuration: 'modJar')
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // Java 8 minimum : l'installeur doit tourner avec n'importe quel Java installé chez le joueur.
+    options.release = 8
+}
+
+processResources {
+    def props = [
+            mod_version      : rootProject.mod_version,
+            minecraft_version: rootProject.minecraft_version,
+            neo_version      : rootProject.neo_version
+    ]
+    inputs.properties props
+    filesMatching('installer.properties') {
+        expand props
+    }
+    from(configurations.bundledMod) {
+        into 'mods'
+        rename { 'pandoramc.jar' }
+    }
+}
+
+jar {
+    manifest {
+        attributes 'Main-Class': 'fr.pandoramc.installer.Installer'
+    }
+    // Inclut Gson dans le .jar pour qu'il fonctionne seul.
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/versions/**', 'module-info.class'
+    }
+}

@@ -2,6 +2,9 @@ name: Build
 
 on: [push, pull_request]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,3 +26,35 @@ jobs:
 
       - name: Build with Gradle
         run: ./gradlew build
+
+      - name: Préparer les fichiers à télécharger
+        run: |
+          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p dist
+          cp build/libs/pandoramc-$VERSION.jar dist/
+          cp installer/build/libs/PandoraMC-Installer-$VERSION.jar dist/
+
+      # Disponible sur chaque build, dans l'onglet Actions (section "Artifacts").
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: PandoraMC-${{ env.VERSION }}
+          path: dist/*
+
+      # Sur main : publie une Release "vX.Y.Z" si cette version n'existe pas encore.
+      # Pour publier une nouvelle version, change mod_version dans gradle.properties.
+      - name: Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "La release v$VERSION existe déjà : rien à publier."
+          else
+            gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" \
+              --title "PandoraMC $VERSION" \
+              --notes "**Installeur** : télécharge PandoraMC-Installer-$VERSION.jar, double-clique dessus, puis Installer. Ouvre ensuite le launcher Minecraft et choisis le profil PandoraMC.
+
+          **Mod seul** : pandoramc-$VERSION.jar, à mettre dans le dossier mods d'une installation NeoForge 1.21.1."
+          fi
