@@ -26,10 +26,10 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
   - Champ du haut : le nom (affiché au-dessus du PNJ). Enregistré à la fermeture (Échap).
   - PNJ : **Skin** `<` `>` parmi les 9 skins Minecraft par défaut (larges ou fins).
   - Station : **Durée** de la transformation (−60 / −10 / −1 / +1 / +10 / +60 s, 0 = instantané).
-  - `<` `>` : parcourir les recettes ; après la dernière, « Nouvelle recette » se crée dès qu'on y pose un item. **Supprimer** retire la recette affichée.
+  - À gauche : la liste de **toutes** les recettes (molette pour défiler). Clique une recette pour la modifier, **+** pour en ajouter une. **Supprimer** retire la recette choisie.
   - Une recette = jusqu'à **4 items donnés → 4 items reçus**. Clic avec un item = le copie (pas consommé), clic droit avec un item = +1, clic droit main vide = −1, clic main vide = vider, Maj + clic sur un item de l'inventaire = copie dans une entrée libre.
 - **Utiliser** (joueurs) : clic droit.
-  - **PNJ** : liste d'offres (molette pour défiler), clic = échange. Vert = tu as les items.
+  - **PNJ** : une boutique. Chaque ligne = l'article, son prix et un bouton **Acheter** (vert si tu peux payer). Maj + clic = acheter 10 fois.
   - **Station** : pose les items dans les 4 cases de gauche ; après la durée, le résultat apparaît à droite. Elle tourne même menu fermé.
 - Station incassable et PNJ invincible en survie (un joueur en créatif peut les retirer d'un coup). Tout est sauvegardé avec le monde.
 

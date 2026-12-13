@@ -23,6 +23,13 @@ public class StationConfig {
         this.name = name;
     }
 
+    /** Copie indépendante (les items sont copiés), pour l'envoyer au client sans partage. */
+    public StationConfig copy() {
+        StationConfig copy = new StationConfig(name);
+        for (StationRecipe recipe : recipes) copy.recipes.add(recipe.copy());
+        return copy;
+    }
+
     public CompoundTag save(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         tag.putString("Name", name);

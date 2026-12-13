@@ -28,21 +28,28 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_DELETE = 2;
     public static final int BUTTON_SKIN_PREVIOUS = 3;
     public static final int BUTTON_SKIN_NEXT = 4;
+    public static final int BUTTON_ADD = 5;
+    /** 1000 + n : sélectionne la recette n dans la liste. */
+    public static final int BUTTON_SELECT = 1000;
     /** 10 à 15 : -60, -10, -1, +1, +10, +60 secondes. */
     public static final int BUTTON_TIME = 10;
     public static final int[] TIME_STEPS = {-60, -10, -1, 1, 10, 60};
 
-    // Positions dans l'écran (partagées avec EditScreen).
-    public static final int INPUT_X = 16;
-    public static final int OUTPUT_X = 142;
+    // Positions dans l'écran (partagées avec EditScreen) : liste à gauche, éditeur à droite.
+    public static final int EDITOR_X = 182;
+    public static final int INPUT_X = EDITOR_X + 16;
+    public static final int OUTPUT_X = EDITOR_X + 142;
     public static final int GHOST_Y = 80;
-    public static final int INV_X = 34;
+    public static final int INV_X = EDITOR_X + 34;
     public static final int INV_Y = 146;
 
     private static final int FLAG_MACHINE = 1;
     private static final int FLAG_SKIN = 2;
 
     private final RecipeHost host; // null côté client
+    private final ServerPlayer viewer; // null côté client
+    /** Les recettes ont changé : à renvoyer au client pour mettre la liste à jour. */
+    private boolean dirty = false;
     private final ContainerData data;
     private StationConfig clientConfig = new StationConfig("");
     private int page = 0;
@@ -68,6 +75,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     private EditMenu(int id, Inventory inventory, RecipeHost host, Container ghost, ContainerData data) {
         super(StationRegistry.EDIT_MENU.get(), id);
         this.host = host;
+        this.viewer = host != null && inventory.player instanceof ServerPlayer serverPlayer ? serverPlayer : null;
         Container slotsContainer = ghost != null ? ghost : new RecipeView();
         this.data = data != null ? data : new ContainerData() {
             @Override
@@ -166,6 +174,11 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             page = page == 0 ? count : page - 1;
         } else if (id == BUTTON_NEXT) {
             page = page >= count ? 0 : page + 1;
+        } else if (id == BUTTON_ADD) {
+            host.config().recipes.add(new StationRecipe());
+            page = recipes() - 1;
+        } else if (id >= BUTTON_SELECT) {
+            page = Math.min(id - BUTTON_SELECT, count);
         } else if (id == BUTTON_DELETE) {
             if (page < count) host.config().recipes.remove(page);
             page = Math.min(page, recipes());
@@ -177,8 +190,23 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         } else {
             return false;
         }
-        host.markChanged();
+        changed();
         return true;
+    }
+
+    private void changed() {
+        host.markChanged();
+        dirty = true;
+    }
+
+    /** Appelé à chaque tick côté serveur : renvoie la liste des recettes si elle a changé. */
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (dirty && viewer != null) {
+            dirty = false;
+            StationNetwork.sendRecipes(viewer, containerId, host.config());
+        }
     }
 
     /** À la fermeture : on retire les recettes restées vides. */
@@ -312,7 +340,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
         @Override
         public void setChanged() {
-            host.markChanged();
+            changed();
         }
 
         @Override
