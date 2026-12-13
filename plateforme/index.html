@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PandoraMC · Plateforme de contenu</title>
+<style>
+  :root {
+    --bg: #15121c; --panel: #1f1a2a; --panel2: #2a2338; --line: #3a3150;
+    --text: #ece8f4; --muted: #a49cb8; --accent: #b46cf0; --accent2: #8b45d0;
+    --ok: #5fd38d; --warn: #f0b44c; --err: #f06a6a;
+    --r-common: #ffffff; --r-uncommon: #ffff55; --r-rare: #55ffff; --r-epic: #ff55ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
+  header h1 span { color: var(--accent); }
+  nav { display: flex; gap: 4px; margin-left: 12px; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 12px; border-radius: 6px; font: inherit; cursor: pointer; }
+  nav button.active { background: var(--panel2); color: var(--text); }
+  nav button:disabled { cursor: default; opacity: .55; }
+  .spacer { flex: 1; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status b { color: var(--text); }
+  button.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  button.btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--accent); }
+  button.danger { color: var(--err); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 20px 24px 100px; max-width: 1200px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .card { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .card:hover { background: var(--panel2); }
+  .card.selected { background: var(--panel2); border-color: var(--accent2); }
+  .card.deleted { opacity: .45; text-decoration: line-through; }
+  .card .name { flex: 1; font-weight: 600; font-size: 14px; }
+  .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--line); color: var(--muted); }
+  .tag.new { background: #234d35; color: var(--ok); }
+  .tag.modified { background: #4d3d1f; color: var(--warn); }
+  .tag.deleted { background: #4d2323; color: var(--err); }
+  .slot { width: 44px; height: 44px; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; display: grid; place-items: center; flex: none; position: relative; }
+  .slot img { width: 32px; height: 32px; image-rendering: pixelated; }
+  .slot .count { position: absolute; right: 2px; bottom: 0; font: bold 13px monospace; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
+  .empty { color: var(--muted); font-size: 14px; padding: 12px 4px; }
+  .form { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input[type=text], input[type=number], input[type=password], textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; }
+  textarea { min-height: 80px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .drop.over, .drop:hover { border-color: var(--accent); color: var(--text); }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--text); }
+  .preview { background: #6f6f6f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='8' height='8' fill='%23777'/%3E%3Crect x='8' y='8' width='8' height='8' fill='%23777'/%3E%3C/svg%3E"); border-radius: 10px; padding: 18px; min-height: 260px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .big-icon { width: 128px; height: 128px; image-rendering: pixelated; }
+  .tooltip { background: rgba(16, 0, 16, .94); border: 2px solid #25015b; outline: 2px solid rgba(16,0,16,.94); padding: 6px 8px; font-family: "Courier New", monospace; font-size: 14px; line-height: 1.35; max-width: 100%; word-break: break-word; }
+  .tooltip .t-name { font-weight: bold; }
+  .tooltip .t-desc { color: #aaaaaa; white-space: pre-wrap; }
+  .tooltip .t-id { color: #555555; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+  #msg { font-size: 14px; }
+  #msg.ok { color: var(--ok); } #msg.err { color: var(--err); } #msg.warn { color: var(--warn); }
+  #msg a { color: var(--accent); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; max-width: 560px; padding: 22px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { margin-top: 0; font-size: 17px; }
+  dialog ol { padding-left: 20px; font-size: 14px; line-height: 1.6; }
+  dialog a { color: var(--accent); }
+  .soon { text-align: center; color: var(--muted); padding: 40px; }
+  @media (max-width: 900px) { main, .form { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>Pandora</span>MC · Plateforme</h1>
+  <nav>
+    <button class="active">Objets</button>
+    <button disabled title="Prochaine étape">Loot et rareté (bientôt)</button>
+    <button disabled title="Prochaine étape">Modèles 3D (bientôt)</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="status" id="conn">Non connecté</div>
+  <button class="btn" id="btnSettings">Connexion GitHub</button>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="row" style="align-items:center;margin-bottom:12px">
+      <h2 style="margin:0">Objets du mod</h2>
+      <button class="btn" id="btnNew" style="flex:none">+ Nouvel objet</button>
+    </div>
+    <div class="list" id="list"><div class="empty">Connecte-toi à GitHub pour charger les objets.</div></div>
+  </section>
+
+  <section class="panel" id="editor">
+    <div class="soon" id="noSel">Choisis un objet à gauche, ou clique sur <b>+ Nouvel objet</b>.</div>
+    <div class="form" id="form" hidden>
+      <div>
+        <label>Image (PNG, JPG…)</label>
+        <div class="drop" id="drop">Glisse une image ici ou clique pour choisir un fichier</div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <div class="hint" id="imgInfo"></div>
+
+        <label for="size">Taille dans le jeu</label>
+        <select id="size">
+          <option value="auto">Automatique (recommandé)</option>
+          <option value="16">16×16 (style Minecraft classique)</option>
+          <option value="32">32×32</option>
+          <option value="64">64×64</option>
+        </select>
+
+        <label for="name">Nom affiché</label>
+        <input type="text" id="name" maxlength="60" placeholder="ex. Fragment de Pandora">
+
+        <label for="desc">Description (une ligne par ligne d'infobulle)</label>
+        <textarea id="desc" maxlength="400" placeholder="ex. Un éclat de cristal qui vibre doucement."></textarea>
+
+        <div class="row">
+          <div>
+            <label for="rarity">Rareté</label>
+            <select id="rarity">
+              <option value="common">Commun (blanc)</option>
+              <option value="uncommon">Peu commun (jaune)</option>
+              <option value="rare">Rare (cyan)</option>
+              <option value="epic">Épique (violet)</option>
+            </select>
+          </div>
+          <div>
+            <label for="stack">Taille de pile</label>
+            <input type="number" id="stack" min="1" max="99" value="64">
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="handheld"> Se tient comme une arme ou un outil</label>
+
+        <label>Identifiant technique</label>
+        <input type="text" id="itemId" readonly>
+        <div class="hint" id="idHint">Créé à partir du nom. Il ne change plus après la première publication, pour ne pas faire disparaître l'objet des inventaires.</div>
+
+        <div class="actions">
+          <button class="btn primary" id="btnSave">Enregistrer</button>
+          <button class="btn danger" id="btnDelete">Supprimer</button>
+        </div>
+      </div>
+      <div>
+        <label>Aperçu en jeu</label>
+        <div class="preview">
+          <img class="big-icon" id="pvImg" alt="">
+          <div class="slot"><img id="pvSlot" alt=""><span class="count" id="pvCount"></span></div>
+          <div class="tooltip"><div class="t-name" id="pvName"></div><div class="t-desc" id="pvDesc"></div><div class="t-id" id="pvId"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="msg">Les changements restent ici jusqu'à ce que tu cliques sur « Publier ».</div>
+  <div class="spacer"></div>
+  <span class="status" id="pending"></span>
+  <button class="btn primary" id="btnPublish" disabled>Publier dans le jeu</button>
+</footer>
+
+<dialog id="settings">
+  <h2>Connexion à GitHub</h2>
+  <p style="font-size:14px;color:var(--muted)">La plateforme enregistre tes objets directement dans le dépôt du mod. Il lui faut un « jeton » GitHub (une clé d'accès limitée à ce dépôt). À faire une seule fois :</p>
+  <ol>
+    <li>Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>.</li>
+    <li><b>Token name</b> : <i>Plateforme PandoraMC</i>. <b>Expiration</b> : ce que tu veux (ex. 90 jours).</li>
+    <li><b>Repository access</b> : <i>Only select repositories</i>, puis choisis <b>_MC_Astra</b>.</li>
+    <li><b>Permissions</b> &gt; <b>Repository permissions</b> &gt; <b>Contents</b> : <i>Read and write</i>.</li>
+    <li>Clique <b>Generate token</b>, copie le jeton (il commence par <code>github_pat_</code>) et colle-le ici.</li>
+  </ol>
+  <label for="token">Jeton GitHub</label>
+  <input type="password" id="token" placeholder="github_pat_…" autocomplete="off">
+  <div class="hint">Il reste enregistré seulement dans ce navigateur, sur cet ordinateur.</div>
+  <div class="actions">
+    <button class="btn primary" id="btnConnect">Se connecter</button>
+    <button class="btn" id="btnForget">Oublier le jeton</button>
+    <div class="spacer"></div>
+    <button class="btn" id="btnClose">Fermer</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const OWNER = "DVMToshy", REPO = "_MC_Astra", BRANCH = "main";
+const ITEMS_DIR = "content/items";
+const API = "https://api.github.com";
+const RARITY_COLORS = { common: "#ffffff", uncommon: "#ffff55", rare: "#55ffff", epic: "#ff55ff" };
+const TOKEN_KEY = "pandoramc.token";
+
+const $ = (id) => document.getElementById(id);
+let items = new Map();      // id -> objet
+let selectedId = null;
+let draft = null;           // objet en cours d'édition
+let modVersion = null;
+
+// ---------- Utilitaires ----------
+function b64ToBytes(b64) { const bin = atob(b64.replace(/\s/g, "")); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+function bytesToB64(bytes) { let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+const b64ToText = (b64) => new TextDecoder().decode(b64ToBytes(b64));
+const textToB64 = (text) => bytesToB64(new TextEncoder().encode(text));
+
+function slugify(name) {
+  let s = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36);
+  return s || "objet";
+}
+function uniqueId(base) { let id = base, n = 2; while (items.has(id)) id = `${base}_${n++}`; return id; }
+
+function setMsg(html, kind = "") { const m = $("msg"); m.innerHTML = html; m.className = kind; }
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function gh(path, options = {}) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Pas connecté : clique sur « Connexion GitHub ».");
+  const res = await fetch(`${API}/repos/${OWNER}/${REPO}/${path}`, {
+    ...options,
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28", ...(options.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  if (res.status === 404 && options.allow404) return null;
+  if (!res.ok) {
+    let detail = ""; try { detail = (await res.json()).message || ""; } catch (e) {}
+    if (res.status === 401) throw new Error("Jeton refusé par GitHub (invalide ou expiré). Recrée-en un dans « Connexion GitHub ».");
+    if (res.status === 403 || res.status === 404) throw new Error(`GitHub refuse l'accès au dépôt (${res.status}). Vérifie que le jeton vise _MC_Astra avec Contents : Read and write. ${escapeHtml(detail)}`);
+    throw new Error(`Erreur GitHub ${res.status} : ${escapeHtml(detail)}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+// ---------- Chargement depuis GitHub ----------
+async function loadAll() {
+  setMsg("Chargement des objets depuis GitHub…");
+  const props = await gh(`contents/gradle.properties?ref=${BRANCH}`);
+  modVersion = (b64ToText(props.content).match(/^mod_version=(.+)$/m) || [])[1]?.trim() || "?";
+  $("conn").innerHTML = `Connecté · <b>${OWNER}/${REPO}</b> · version <b>${escapeHtml(modVersion)}</b>`;
+
+  const listing = (await gh(`contents/${ITEMS_DIR}?ref=${BRANCH}`, { allow404: true })) || [];
+  const files = new Map(listing.map((f) => [f.name, f]));
+  const loaded = new Map();
+  for (const f of listing) {
+    if (!f.name.endsWith(".json")) continue;
+    const id = f.name.slice(0, -5);
+    try {
+      const data = JSON.parse(b64ToText((await gh(`contents/${f.path}?ref=${BRANCH}`)).content));
+      let image = "";
+      if (files.has(`${id}.png`)) image = "data:image/png;base64," + (await gh(`contents/${ITEMS_DIR}/${id}.png?ref=${BRANCH}`)).content.replace(/\s/g, "");
+      loaded.set(id, { id, name: data.name || id, description: data.description || "", rarity: data.rarity || "common", stack: data.stack || 64, handheld: !!data.handheld, image, newPngB64: null, status: "saved" });
+    } catch (e) { console.warn("Objet illisible", f.path, e); }
+  }
+  items = loaded;
+  selectedId = null; draft = null;
+  render();
+  setMsg(`${items.size} objet(s) chargé(s). Ajoute ou modifie des objets, puis clique sur « Publier dans le jeu ».`, "ok");
+}
+
+// ---------- Affichage ----------
+function render() {
+  const list = $("list");
+  list.innerHTML = "";
+  if (!items.size) list.innerHTML = '<div class="empty">Aucun objet pour l\'instant. Clique sur « + Nouvel objet ».</div>';
+  for (const it of [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"))) {
+    const card = document.createElement("div");
+    card.className = "card" + (it.id === selectedId ? " selected" : "") + (it.status === "deleted" ? " deleted" : "");
+    const tag = { new: "nouveau", modified: "modifié", deleted: "supprimé" }[it.status];
+    card.innerHTML = `<div class="slot"><img alt=""></div><div class="name"></div>${tag ? `<span class="tag ${it.status}">${tag}</span>` : ""}`;
+    card.querySelector("img").src = it.image || "";
+    const n = card.querySelector(".name"); n.textContent = it.name; n.style.color = it.rarity === "common" ? "var(--text)" : RARITY_COLORS[it.rarity];
+    card.onclick = () => select(it.id);
+    list.appendChild(card);
+  }
+  const changes = [...items.values()].filter((i) => i.status !== "saved").length;
+  $("pending").textContent = changes ? `${changes} changement(s) en attente` : "";
+  $("btnPublish").disabled = !changes;
+}
+
+function select(id) {
+  selectedId = id;
+  const it = items.get(id);
+  draft = { ...it, sourceImage: null };
+  fillForm();
+  render();
+}
+
+function newItem() {
+  if (!localStorage.getItem(TOKEN_KEY)) { $("settings").showModal(); return; }
+  selectedId = null;
+  draft = { id: "", name: "", description: "", rarity: "common", stack: 64, handheld: false, image: "", newPngB64: null, status: "new", sourceImage: null };
+  fillForm();
+  render();
+  $("name").focus();
+}
+
+function fillForm() {
+  $("noSel").hidden = true; $("form").hidden = false;
+  $("name").value = draft.name; $("desc").value = draft.description; $("rarity").value = draft.rarity;
+  $("stack").value = draft.stack; $("handheld").checked = draft.handheld; $("size").value = "auto";
+  $("itemId").value = draft.id || slugify(draft.name);
+  $("imgInfo").textContent = draft.image ? "" : "Aucune image pour l'instant.";
+  $("btnDelete").hidden = !items.has(draft.id);
+  $("btnDelete").textContent = draft.status === "deleted" ? "Annuler la suppression" : "Supprimer";
+  updatePreview();
+}
+
+function readForm() {
+  draft.name = $("name").value.trim();
+  draft.description = $("desc").value.replace(/\r/g, "").replace(/\s+$/, "");
+  draft.rarity = $("rarity").value;
+  draft.stack = Math.max(1, Math.min(99, parseInt($("stack").value, 10) || 1));
+  draft.handheld = $("handheld").checked;
+  if (!items.has(draft.id)) $("itemId").value = uniqueId(slugify(draft.name));
+}
+
+function updatePreview() {
+  readForm();
+  $("pvImg").src = draft.image || ""; $("pvSlot").src = draft.image || "";
+  $("pvImg").style.visibility = $("pvSlot").style.visibility = draft.image ? "visible" : "hidden";
+  $("pvCount").textContent = draft.stack > 1 ? String(draft.stack) : "";
+  $("pvName").textContent = draft.name || "(sans nom)"; $("pvName").style.color = RARITY_COLORS[draft.rarity];
+  $("pvDesc").textContent = draft.description; $("pvDesc").hidden = !draft.description;
+  $("pvId").textContent = `pandoramc:${$("itemId").value}`;
+}
+
+// ---------- Images ----------
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Image illisible"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function renderImage() {
+  const img = draft.sourceImage; if (!img) return;
+  const w = img.naturalWidth, h = img.naturalHeight, side = Math.max(w, h);
+  const isPow2 = (n) => (n & (n - 1)) === 0;
+  let target = $("size").value === "auto" ? (w === h && isPow2(w) && w <= 256 ? w : 32) : parseInt($("size").value, 10);
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = target;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = target < side; ctx.imageSmoothingQuality = "high";
+  const scale = target / side, dw = Math.round(w * scale), dh = Math.round(h * scale);
+  ctx.drawImage(img, Math.floor((target - dw) / 2), Math.floor((target - dh) / 2), dw, dh);
+  draft.image = canvas.toDataURL("image/png");
+  draft.newPngB64 = draft.image.split(",")[1];
+  $("imgInfo").textContent = `Image d'origine ${w}×${h} → ${target}×${target} dans le jeu.`;
+  updatePreview();
+}
+
+async function pickFile(file) {
+  if (!file || !draft) return;
+  try { draft.sourceImage = await loadImage(file); renderImage(); }
+  catch (e) { setMsg("Impossible de lire cette image.", "err"); }
+}
+
+// ---------- Enregistrer / supprimer (localement) ----------
+function saveDraft() {
+  readForm();
+  if (!draft.name) { setMsg("Donne un nom à l'objet.", "err"); return; }
+  if (!draft.image) { setMsg("Ajoute une image à l'objet.", "err"); return; }
+  const existing = items.get(draft.id);
+  if (!existing) { draft.id = $("itemId").value; draft.status = "new"; }
+  else if (existing.status !== "new") draft.status = "modified";
+  const { sourceImage, ...clean } = draft;
+  items.set(draft.id, clean);
+  selectedId = draft.id;
+  render(); fillForm();
+  setMsg(`« ${escapeHtml(draft.name)} » est prêt. Clique sur « Publier dans le jeu » quand tu as fini.`, "ok");
+}
+
+function toggleDelete() {
+  const it = items.get(draft.id); if (!it) return;
+  if (it.status === "new") { items.delete(it.id); selectedId = null; draft = null; $("form").hidden = true; $("noSel").hidden = false; render(); return; }
+  if (it.status === "deleted") { it.status = it.wasModified ? "modified" : "saved"; }
+  else {
+    if (!confirm(`Supprimer « ${it.name} » ? Les joueurs qui l'ont dans leur inventaire le perdront.`)) return;
+    it.wasModified = it.status === "modified"; it.status = "deleted";
+  }
+  select(it.id);
+}
+
+// ---------- Publication ----------
+function itemJson(it) {
+  const data = { name: it.name };
+  if (it.description) data.description = it.description;
+  data.rarity = it.rarity; data.stack = it.stack;
+  if (it.handheld) data.handheld = true;
+  return JSON.stringify(data, null, 2) + "\n";
+}
+
+async function blob(content, encoding) {
+  return (await gh("git/blobs", { method: "POST", body: JSON.stringify({ content, encoding }) })).sha;
+}
+
+async function publish() {
+  const changes = [...items.values()].filter((i) => i.status !== "saved");
+  if (!changes.length) return;
+  $("btnPublish").disabled = true;
+  try {
+    setMsg("Publication en cours…");
+    const head = (await gh(`git/ref/heads/${BRANCH}`)).object.sha;
+    const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
+    const tree = [];
+    for (const it of changes) {
+      const base = `${ITEMS_DIR}/${it.id}`;
+      if (it.status === "deleted") {
+        tree.push({ path: `${base}.json`, mode: "100644", type: "blob", sha: null });
+        tree.push({ path: `${base}.png`, mode: "100644", type: "blob", sha: null });
+        continue;
+      }
+      tree.push({ path: `${base}.json`, mode: "100644", type: "blob", sha: await blob(itemJson(it), "utf-8") });
+      if (it.newPngB64) tree.push({ path: `${base}.png`, mode: "100644", type: "blob", sha: await blob(it.newPngB64, "base64") });
+    }
+    // Nouvelle version du mod => GitHub crée une Release (mod + installeur).
+    const props = b64ToText((await gh(`contents/gradle.properties?ref=${head}`)).content);
+    const current = (props.match(/^mod_version=(\d+)\.(\d+)\.(\d+)\s*$/m) || []);
+    if (!current.length) throw new Error("mod_version introuvable dans gradle.properties.");
+    const next = `${current[1]}.${current[2]}.${parseInt(current[3], 10) + 1}`;
+    tree.push({ path: "gradle.properties", mode: "100644", type: "blob", sha: await blob(props.replace(/^mod_version=.*$/m, `mod_version=${next}`), "utf-8") });
+
+    const verbs = { new: "ajoute", modified: "modifie", deleted: "supprime" };
+    const summary = changes.map((i) => `${verbs[i.status]} ${i.name}`).join(", ");
+    const newTree = (await gh("git/trees", { method: "POST", body: JSON.stringify({ base_tree: baseTree, tree }) })).sha;
+    const commit = (await gh("git/commits", { method: "POST", body: JSON.stringify({ message: `Plateforme : ${summary} (version ${next})`, tree: newTree, parents: [head] }) })).sha;
+    await gh(`git/refs/heads/${BRANCH}`, { method: "PATCH", body: JSON.stringify({ sha: commit }) });
+
+    for (const it of changes) {
+      if (it.status === "deleted") items.delete(it.id);
+      else { it.status = "saved"; it.newPngB64 = null; }
+    }
+    modVersion = next;
+    $("conn").innerHTML = `Connecté · <b>${OWNER}/${REPO}</b> · version <b>${escapeHtml(modVersion)}</b>`;
+    if (draft && items.has(draft.id)) select(draft.id); else render();
+    setMsg(`Publié ! GitHub prépare la version <b>${next}</b> (environ 5 minutes) : <a href="https://github.com/${OWNER}/${REPO}/actions" target="_blank" rel="noopener">suivre la compilation</a> · <a href="https://github.com/${OWNER}/${REPO}/releases" target="_blank" rel="noopener">voir les Releases</a>.`, "ok");
+  } catch (e) {
+    setMsg(`Échec de la publication : ${e.message}`, "err");
+  } finally {
+    render();
+  }
+}
+
+// ---------- Connexion ----------
+async function connect() {
+  const t = $("token").value.trim();
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  $("settings").close();
+  try { await loadAll(); } catch (e) { setMsg(e.message, "err"); $("conn").textContent = "Non connecté"; }
+}
+
+// ---------- Événements ----------
+$("btnSettings").onclick = () => { $("token").value = localStorage.getItem(TOKEN_KEY) || ""; $("settings").showModal(); };
+$("btnClose").onclick = () => $("settings").close();
+$("btnConnect").onclick = connect;
+$("btnForget").onclick = () => { localStorage.removeItem(TOKEN_KEY); $("token").value = ""; $("conn").textContent = "Non connecté"; };
+$("btnNew").onclick = newItem;
+$("btnSave").onclick = saveDraft;
+$("btnDelete").onclick = toggleDelete;
+$("btnPublish").onclick = publish;
+for (const id of ["name", "desc", "rarity", "stack", "handheld"]) $(id).addEventListener("input", updatePreview);
+$("size").onchange = () => { if (draft?.sourceImage) renderImage(); else $("imgInfo").textContent = "Choisis d'abord une nouvelle image pour changer sa taille."; };
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+$("file").onchange = (e) => { pickFile(e.target.files[0]); e.target.value = ""; };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); pickFile(e.dataTransfer.files[0]); };
+window.addEventListener("beforeunload", (e) => { if ([...items.values()].some((i) => i.status !== "saved")) { e.preventDefault(); e.returnValue = ""; } });
+
+if (localStorage.getItem(TOKEN_KEY)) loadAll().catch((e) => setMsg(e.message, "err"));
+else $("settings").showModal();
+</script>
+</body>
+</html>
