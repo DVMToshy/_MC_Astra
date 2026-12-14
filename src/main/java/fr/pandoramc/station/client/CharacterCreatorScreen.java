@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.station.CharacterLook;
 import fr.pandoramc.station.SkinLibrary;
+import fr.pandoramc.station.SkinPng;
 import fr.pandoramc.station.StationNetwork;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -107,6 +108,8 @@ public class CharacterCreatorScreen extends Screen {
     private DynamicTexture texture;
     private final ResourceLocation textureId = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "character_preview");
     private SkinEditor editor;
+    /** Derniers pixels dessinés (ARGB), pour un PNG compact. */
+    private int[] pixels;
     private Ui.FlatButton armsButton;
     private Ui.FlatButton applyButton;
     private int x0;
@@ -123,7 +126,7 @@ public class CharacterCreatorScreen extends Screen {
         x0 = (width - W) / 2;
         y0 = (height - H) / 2;
         if (texture == null) {
-            image = new NativeImage(64, 64, true);
+            image = new NativeImage(CharacterLook.RES, CharacterLook.RES, true);
             texture = new DynamicTexture(image);
             minecraft.getTextureManager().register(textureId, texture);
             refresh();
@@ -163,10 +166,11 @@ public class CharacterCreatorScreen extends Screen {
     /** Refait l'image du skin après un changement. */
     private void refresh() {
         int[] px = look.paint();
+        pixels = px;
         for (int i = 0; i < px.length; i++) {
             int c = px[i];
             int abgr = (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF);
-            image.setPixelRGBA(i % 64, i / 64, abgr);
+            image.setPixelRGBA(i % CharacterLook.RES, i / CharacterLook.RES, abgr);
         }
         texture.upload();
         last = look.copy();
@@ -179,7 +183,7 @@ public class CharacterCreatorScreen extends Screen {
     }
 
     private NativeImage copyImage() {
-        NativeImage copy = new NativeImage(64, 64, true);
+        NativeImage copy = new NativeImage(CharacterLook.RES, CharacterLook.RES, true);
         copy.copyFrom(image);
         return copy;
     }
@@ -198,7 +202,7 @@ public class CharacterCreatorScreen extends Screen {
     private void apply() {
         if (!target.available()) return;
         try {
-            byte[] png = image.asByteArray();
+            byte[] png = SkinPng.encode(pixels, CharacterLook.RES, CharacterLook.RES);
             if (png.length > SkinLibrary.MAX_BYTES) return;
             target.apply(png, copyImage(), look.slim);
             onClose();

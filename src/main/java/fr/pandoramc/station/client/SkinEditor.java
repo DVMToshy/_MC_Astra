@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.station.SkinLibrary;
+import fr.pandoramc.station.SkinPng;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -17,7 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * Prototype d'éditeur de skin, affiché par-dessus le menu de configuration d'un PNJ.
- * On peint directement sur l'image du skin (64×64, agrandie), avec un aperçu de face et de dos.
+ * On peint directement sur l'image du skin (64×64 ou HD 128×128, agrandie), avec un aperçu de face et de dos.
  * « Enregistrer » envoie l'image au serveur, qui la garde et la met sur le PNJ.
  */
 final class SkinEditor {
@@ -46,6 +47,8 @@ final class SkinEditor {
     }
 
     private final NativeImage image;
+    /** Taille de l'image en pixels (64, ou 128 pour un skin HD). */
+    private final int res;
     private final DynamicTexture texture;
     private final ResourceLocation textureId;
     private final Listener listener;
@@ -63,6 +66,7 @@ final class SkinEditor {
 
     SkinEditor(NativeImage start, boolean slim, Listener listener, Saver saver) {
         this.image = start != null ? start : template();
+        this.res = image.getWidth();
         this.slim = slim;
         this.listener = listener;
         this.saver = saver;
@@ -138,7 +142,12 @@ final class SkinEditor {
         }
         int[] px = pixelAt(mouseX, mouseY);
         if (px != null) {
-            Ui.outline(g, cx + px[0] * SCALE - 1, cy + px[1] * SCALE - 1, SCALE + 2, SCALE + 2, 0xC0FFFFFF);
+            int canvas = 64 * SCALE;
+            int x0 = cx + px[0] * canvas / res;
+            int y0 = cy + px[1] * canvas / res;
+            int x1 = cx + (px[0] + 1) * canvas / res;
+            int y1 = cy + (px[1] + 1) * canvas / res;
+            Ui.outline(g, x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2, 0xC0FFFFFF);
         }
         g.drawString(font, "Clic : peindre · Clic droit : pipette · Ctrl+Z", cx, cy + 64 * SCALE + 6, Ui.MUTED, false);
 
@@ -218,9 +227,9 @@ final class SkinEditor {
     // --- Entrées --------------------------------------------------------------------------
 
     private int[] pixelAt(double mouseX, double mouseY) {
-        int px = (int) Math.floor((mouseX - x - CANVAS_X) / SCALE);
-        int py = (int) Math.floor((mouseY - y - CANVAS_Y) / SCALE);
-        return px >= 0 && px < 64 && py >= 0 && py < 64 ? new int[] {px, py} : null;
+        int px = (int) Math.floor((mouseX - x - CANVAS_X) * res / (64.0 * SCALE));
+        int py = (int) Math.floor((mouseY - y - CANVAS_Y) * res / (64.0 * SCALE));
+        return px >= 0 && px < res && py >= 0 && py < res ? new int[] {px, py} : null;
     }
 
     boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -297,26 +306,28 @@ final class SkinEditor {
     }
 
     private void pushUndo() {
-        int[] copy = new int[64 * 64];
-        for (int i = 0; i < copy.length; i++) copy[i] = image.getPixelRGBA(i % 64, i / 64);
+        int[] copy = new int[res * res];
+        for (int i = 0; i < copy.length; i++) copy[i] = image.getPixelRGBA(i % res, i / res);
         undo.push(copy);
         while (undo.size() > 40) undo.removeLast();
     }
 
     private void restore(int[] pixels) {
-        for (int i = 0; i < pixels.length; i++) image.setPixelRGBA(i % 64, i / 64, pixels[i]);
+        for (int i = 0; i < pixels.length; i++) image.setPixelRGBA(i % res, i / res, pixels[i]);
         texture.upload();
     }
 
     private void save() {
         try {
-            byte[] png = image.asByteArray();
+            int[] argb = new int[res * res];
+            for (int i = 0; i < argb.length; i++) argb[i] = argb(image.getPixelRGBA(i % res, i / res));
+            byte[] png = SkinPng.encode(argb, res, res);
             if (png.length > SkinLibrary.MAX_BYTES) {
                 message = "Image trop lourde.";
                 messageAt = Util.getMillis();
                 return;
             }
-            NativeImage copy = new NativeImage(64, 64, true);
+            NativeImage copy = new NativeImage(res, res, true);
             copy.copyFrom(image);
             saver.save(png, copy, slim);
             close();

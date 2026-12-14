@@ -7,7 +7,7 @@ import net.minecraft.resources.ResourceLocation;
  * <ul>
  *   <li>{@code default:steve} … : un des 9 skins de Minecraft ;</li>
  *   <li>un pseudo Minecraft (ex. {@code Notch}) : le skin de ce joueur ;</li>
- *   <li>un lien {@code https://…png} : une image de skin 64×64 trouvée sur internet ;</li>
+ *   <li>un lien {@code https://…png} : une image de skin 64×64 (ou HD 128×128) trouvée sur internet ;</li>
  *   <li>{@code custom:<16 hex>} : un skin dessiné dans le jeu, gardé par le serveur ({@link SkinLibrary}).</li>
  * </ul>
  */
