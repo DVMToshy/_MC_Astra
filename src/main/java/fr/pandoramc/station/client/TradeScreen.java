@@ -232,9 +232,14 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
 
     // --- Dessin ---------------------------------------------------------------------------
 
-    /** Pas de voile noir ni de flou : on voit le monde derrière la boutique. */
+    /**
+     * Pas de voile noir ni de flou : on voit le monde derrière la boutique.
+     * (Minecraft dessine le fond du menu, renderBg, depuis cette méthode : on le garde.)
+     */
     @Override
-    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {}
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBg(g, partialTick, mouseX, mouseY);
+    }
 
     @Override
     protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
