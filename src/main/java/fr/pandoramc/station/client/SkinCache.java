@@ -29,7 +29,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Télécharge et garde en mémoire les skins des PNJ :
- * le skin d'un joueur Minecraft (via l'API de Mojang), une image 64×64 trouvée sur internet,
+ * le skin d'un joueur Minecraft (via l'API de Mojang), une image 64×64 (ou HD) trouvée sur internet,
  * ou un skin dessiné dans le jeu (demandé au serveur).
  * Pendant le téléchargement (ou en cas d'erreur), le PNJ garde le skin de Steve.
  */
@@ -133,8 +133,9 @@ public final class SkinCache {
             ResourceLocation texture = texture(source, slim);
             if (Minecraft.getInstance().getTextureManager().getTexture(texture) instanceof DynamicTexture dynamic
                     && dynamic.getPixels() != null) {
-                NativeImage copy = new NativeImage(64, 64, true);
-                copy.copyFrom(dynamic.getPixels());
+                NativeImage pixels = dynamic.getPixels();
+                NativeImage copy = new NativeImage(pixels.getWidth(), pixels.getHeight(), true);
+                copy.copyFrom(pixels);
                 return copy;
             }
             try (InputStream in = Minecraft.getInstance().getResourceManager().open(texture)) {
@@ -189,14 +190,15 @@ public final class SkinCache {
         }
     }
 
-    /** Accepte les skins 64×64 et convertit les anciens skins 64×32. */
+    /** Accepte les skins 64×64 et HD (128×128, 256×256…) et convertit les anciens skins 64×32. */
     private static NativeImage toModern(NativeImage image) {
-        if (image.getWidth() == 64 && image.getHeight() == 64) return image;
+        int size = image.getWidth();
+        if (size == image.getHeight() && size % 64 == 0 && size <= 512) return image;
         if (image.getWidth() != 64 || image.getHeight() != 32) {
             int w = image.getWidth();
             int h = image.getHeight();
             image.close();
-            throw new IllegalStateException("taille " + w + "×" + h + " (attendu : 64×64)");
+            throw new IllegalStateException("taille " + w + "×" + h + " (attendu : 64×64 ou 128×128)");
         }
         NativeImage modern = new NativeImage(64, 64, true);
         for (int x = 0; x < 64; x++) {
