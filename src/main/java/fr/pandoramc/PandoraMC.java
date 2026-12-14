@@ -67,6 +67,8 @@ public class PandoraMC {
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
+        // Pavé numérique des blocs à code (coffre-fort).
+        modEventBus.addListener(fr.pandoramc.content.Keypad::register);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 

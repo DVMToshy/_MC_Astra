@@ -1,8 +1,11 @@
 package fr.pandoramc.content;
 
+import java.util.UUID;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -14,6 +17,12 @@ import net.minecraft.world.level.block.state.BlockState;
 public class DoorBlockEntity extends BlockEntity {
     /** Serveur : pas de nouveau clic avant ce moment (temps du monde). */
     long busyUntil;
+    /** Serveur : après un mauvais code, pas de nouvel essai avant ce moment (contre les essais en rafale). */
+    long lockedUntil;
+
+    // Serveur, enregistrés avec le monde (jamais envoyés aux joueurs) : propriétaire et code du pavé numérique.
+    private UUID owner;
+    private String code = "";
 
     // Client : animation en cours (de animFrom à animTo degrés, à partir de animStart).
     private boolean loaded;
@@ -26,6 +35,44 @@ public class DoorBlockEntity extends BlockEntity {
 
     boolean busy(Level level) {
         return level.getGameTime() < busyUntil;
+    }
+
+    boolean hasCode() {
+        return !code.isEmpty();
+    }
+
+    boolean checkCode(String typed) {
+        return hasCode() && code.equals(typed);
+    }
+
+    /** Le propriétaire (celui qui l'a posé) et les admins peuvent choisir le code ; sans propriétaire, le premier venu. */
+    boolean canManage(Player player) {
+        return owner == null || owner.equals(player.getUUID()) || player.hasPermissions(2);
+    }
+
+    void setOwner(UUID owner) {
+        this.owner = owner;
+        setChanged();
+    }
+
+    void setCode(String code, Player by) {
+        this.code = code;
+        if (owner == null) owner = by.getUUID();
+        setChanged();
+    }
+
+    /** Reprend le propriétaire et le code de l'autre version du bloc (ouvert ↔ fermé). */
+    void copyLock(DoorBlockEntity from) {
+        owner = from.owner;
+        code = from.code;
+        setChanged();
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        if (owner != null) tag.putUUID("Proprietaire", owner);
+        if (!code.isEmpty()) tag.putString("Code", code);
     }
 
     @Override
@@ -41,12 +88,14 @@ public class DoorBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        owner = tag.hasUUID("Proprietaire") ? tag.getUUID("Proprietaire") : null;
+        code = tag.getString("Code");
         // Chargé avec le monde : la porte est déjà à sa place.
         loaded = true;
         animStart = Long.MIN_VALUE;
     }
 
-    /** Envoyé avec le chunk : sert seulement à savoir que le bloc vient du chargement du monde. */
+    /** Envoyé avec le chunk : sert seulement à savoir que le bloc vient du chargement du monde (pas le code !). */
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
