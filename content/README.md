@@ -58,7 +58,7 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 
 ## Items en 3D
 
-Un item peut avoir un modèle Blockbench à la place de l'image : `mon_item.bbmodel` à côté de `mon_item.json` (la texture doit être enregistrée dans le fichier, ce que fait Blockbench par défaut). Le build le convertit pour Minecraft : les formes libres (« mesh ») sont ignorées, les rotations arrondies à 22,5° près, et un modèle de plus de 3 blocs est réduit.
+Un item peut avoir un modèle Blockbench à la place de l'image : `mon_item.bbmodel` à côté de `mon_item.json` (la texture doit être enregistrée dans le fichier, ce que fait Blockbench par défaut). Le build le convertit pour Minecraft : les formes libres (« mesh ») sont ignorées, les rotations arrondies à 22,5° près, et un modèle de plus de 3 blocs est réduit. Le cadrage est automatique : l'item est recentré et agrandi pour remplir sa case d'inventaire, avec une taille adaptée en main. Pour garder l'affichage réglé dans Blockbench à la place (armes par exemple), ajoute `"keepDisplay": true` dans le .json.
 
 ## Blocs : `content/blocks/`
 

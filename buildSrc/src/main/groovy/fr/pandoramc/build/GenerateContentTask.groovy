@@ -122,7 +122,8 @@ abstract class GenerateContentTask extends DefaultTask {
             Map item = readItem(id, data as Map, where, tabIds, defaultTab)
             File bbmodel = new File(itemsDir, "${id}.bbmodel")
             if (bbmodel.isFile()) {
-                BbModel model = readModel(bbmodel, "content/items/${id}.bbmodel", false)
+                // keepDisplay : garder l'affichage réglé dans Blockbench (armes) au lieu du cadrage automatique.
+                BbModel model = readModel(bbmodel, "content/items/${id}.bbmodel", false, (data as Map).keepDisplay == true)
                 if (model == null || item == null) return
                 writeTextures(model, out, modId, 'item', id)
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:item/${id}", null))
@@ -237,11 +238,11 @@ abstract class GenerateContentTask extends DefaultTask {
         return errors.size() == before ? block : null
     }
 
-    protected BbModel readModel(File file, String where, boolean block) {
+    protected BbModel readModel(File file, String where, boolean block, boolean keepDisplay = true) {
         def data = parse(file, where)
         if (data == null) return null
         try {
-            BbModel model = BbModel.read(data as Map, block)
+            BbModel model = BbModel.read(data as Map, block, keepDisplay)
             model.notes.unique().each { logger.lifecycle("${where} : ${it}") }
             return model
         } catch (Exception e) {
