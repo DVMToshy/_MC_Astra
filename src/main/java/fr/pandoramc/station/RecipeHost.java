@@ -22,11 +22,8 @@ public interface RecipeHost {
         return false;
     }
 
-    default int skin() {
-        return 0;
-    }
-
-    default void cycleSkin(int delta) {}
+    /** Change le skin (source déjà nettoyée par {@link MerchantSkins#normalize}). */
+    default void setSkin(String source, boolean slim) {}
 
     // --- Synchronisation avec la plateforme ---
 
@@ -39,5 +36,5 @@ public interface RecipeHost {
     String where();
 
     /** Applique une configuration modifiée depuis la plateforme. */
-    void applyRemote(StationConfig remote, int skin);
+    void applyRemote(StationConfig remote);
 }

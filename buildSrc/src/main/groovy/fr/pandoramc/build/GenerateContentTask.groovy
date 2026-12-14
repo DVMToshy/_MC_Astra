@@ -160,6 +160,7 @@ abstract class GenerateContentTask extends DefaultTask {
                          alwaysEdible: f.alwaysEdible == true,
                          fast        : f.fast == true,
                          drink       : f.drink == true,
+                         expiryDays  : number(f.expiryDays, 3, 0, 3650, false, "${where} : \"food.expiryDays\" (jours de jeu)"),
                          effects     : effects]
         }
 

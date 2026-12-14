@@ -15,11 +15,25 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class TradeScreen extends RecipeListScreen<TradeMenu> {
     private static final int BUY_X = 154;
     private static final int BUY_W = 42;
-    private static final int ROW_H = 24;
 
     public TradeScreen(TradeMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 230, TradeMenu.INV_Y + 82, 8, 42, 4, 198, ROW_H,
+        super(menu, inventory, title, 230, TradeMenu.INV_Y + 82, 8, 44, 198, 96,
                 TradeMenu.INV_X, TradeMenu.INV_Y);
+    }
+
+    @Override
+    int titleX() {
+        return 26;
+    }
+
+    @Override
+    int titleY() {
+        return 19;
+    }
+
+    @Override
+    int minRowH() {
+        return 24;
     }
 
     @Override
@@ -44,38 +58,33 @@ public class TradeScreen extends RecipeListScreen<TradeMenu> {
 
     @Override
     int rowColor(int index, StationRecipe recipe, boolean hovered) {
-        if (menu.canAfford(recipe)) return hovered ? 0x2CFFFFFF : 0x18FFFFFF;
-        return hovered ? 0x14FFFFFF : 0x0AFFFFFF;
+        if (menu.canAfford(recipe)) return hovered ? 0x24FFFFFF : 0x12FFFFFF;
+        return hovered ? 0x10FFFFFF : 0x08FFFFFF;
     }
 
     @Override
-    void drawRowExtra(GuiGraphics g, int index, StationRecipe recipe, int x, int y, boolean hovered,
+    void drawRowExtra(GuiGraphics g, int index, StationRecipe recipe, int x, int y, int h, boolean hovered,
                       int mouseX, int mouseY) {
         // Séparateur entre l'article et le prix.
-        g.fill(x + 76, y + 4, x + 77, y + ROW_H - 5, 0x30FFFFFF);
+        g.fill(x + 76, y + 5, x + 77, y + h - 5, 0x20FFFFFF);
 
         boolean affordable = menu.canAfford(recipe);
         int bx = x + BUY_X;
-        int by = y + 4;
+        int by = y + (h - 15) / 2;
         boolean overButton = mouseX >= bx && mouseX < bx + BUY_W && mouseY >= by && mouseY < by + 15;
-        int color = affordable ? (overButton ? 0xE04CAF50 : 0xB0388E3C) : 0x28FFFFFF;
+        int color = affordable ? (overButton ? 0xD05FBF6E : 0x904CAF50) : 0x1CFFFFFF;
         g.fill(bx, by, bx + BUY_W, by + 15, color);
         g.drawCenteredString(font, "Acheter", bx + BUY_W / 2, by + 4, affordable ? 0xFFFFFFFF : Ui.MUTED);
     }
 
     @Override
-    boolean onRowClicked(int index, int relX, int relY, boolean shift) {
-        if (relX < BUY_X || relX >= BUY_X + BUY_W || relY < 4 || relY >= 19) return false;
+    boolean onRowClicked(int index, int relX, int relY, int rowH, boolean shift) {
+        int by = (rowH - 15) / 2;
+        if (relX < BUY_X || relX >= BUY_X + BUY_W || relY < by || relY >= by + 15) return false;
         if (minecraft == null || minecraft.gameMode == null) return false;
         clickSound();
         PacketDistributor.sendToServer(new StationNetwork.MenuActionPayload(menu.containerId, TradeMenu.buttonId(index, shift)));
         return true;
-    }
-
-    @Override
-    String[] emptyText() {
-        return new String[] {"Ce marchand n'a rien à vendre.", "Un admin peut le configurer :",
-                "accroupi + clic droit, main vide."};
     }
 
     @Override
@@ -90,7 +99,7 @@ public class TradeScreen extends RecipeListScreen<TradeMenu> {
         int stripe = 14;
         for (int sx = 0; sx < width; sx += stripe) {
             int w = Math.min(stripe, width - sx);
-            int color = (sx / stripe) % 2 == 0 ? 0x70FFFFFF : 0x22FFFFFF;
+            int color = (sx / stripe) % 2 == 0 ? 0x48FFFFFF : 0x16FFFFFF;
             g.fill(x + sx, y, x + sx + w, y + 9, color);
             // Festons arrondis sous chaque rayure.
             g.fill(x + sx + 1, y + 9, x + sx + w - 1, y + 10, color);
@@ -114,18 +123,15 @@ public class TradeScreen extends RecipeListScreen<TradeMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
-        g.drawString(font, title, 26, 19, Ui.TEXT, false);
+        g.drawString(font, title, titleX(), titleY(), Ui.TEXT, false);
         g.drawString(font, "Boutique", imageWidth - 8 - font.width("Boutique"), 19, Ui.MUTED, false);
         g.drawString(font, "Article", listX + 3, listY - 10, Ui.MUTED, false);
         g.drawString(font, "Prix", listX + 80, listY - 10, Ui.MUTED, false);
         String hint = "Maj+clic : x10";
-        g.drawString(font, hint, listX + rowW - font.width(hint), listY - 10, Ui.MUTED, false);
+        g.drawString(font, hint, listX + listW - font.width(hint), listY - 10, Ui.MUTED, false);
         g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, Ui.MUTED, false);
         if (visible().isEmpty()) {
-            String[] lines = emptyText();
-            for (int i = 0; i < lines.length; i++) {
-                g.drawString(font, lines[i], listX + 6, listY + 6 + i * 11, Ui.MUTED, false);
-            }
+            g.drawString(font, "Rien à vendre pour le moment.", listX + 3, listY + 6, Ui.MUTED, false);
         }
     }
 }

@@ -33,5 +33,12 @@ public class Config {
             .comment("Toutes les combien de secondes le jeu regarde les changements faits sur la plateforme")
             .defineInRange("sync.intervalSeconds", 15, 5, 3600);
 
-    static final ModConfigSpec SPEC = BUILDER.build();
+    // --- Péremption des aliments ---
+
+    public static final ModConfigSpec.DoubleValue FOOD_DEFAULT_EXPIRY_DAYS = BUILDER
+            .comment("Durée de conservation des aliments de Minecraft, en jours de jeu (1 jour = 20 minutes).",
+                    "Les aliments de la plateforme ont leur propre réglage. 0 = ne se périment pas.")
+            .defineInRange("food.defaultExpiryDays", 3.0, 0.0, 3650.0);
+
+    public static final ModConfigSpec SPEC = BUILDER.build();
 }

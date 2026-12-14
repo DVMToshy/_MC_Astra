@@ -24,22 +24,31 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
 
 - **Configurer** (admin/OP) : accroupi + clic droit, main vide, sur la station ou le PNJ.
   - Champ du haut : le nom (affiché au-dessus du PNJ). Enregistré à la fermeture (Échap).
-  - PNJ : **Skin** `<` `>` parmi les 9 skins Minecraft par défaut (larges ou fins).
-  - Station : **Durée** de la transformation (−60 / −10 / −1 / +1 / +10 / +60 s, 0 = instantané).
+  - PNJ : **Skin** = n'importe quel **pseudo Minecraft** (il prend le skin de ce joueur) ou un **lien vers une image de skin** 64×64 (`https://…png`), puis **OK**. `<` `>` parcourt les 9 skins de base ; **Bras fins / larges** pour les skins de base et les liens. Aperçu à droite.
+  - Station : **Durée** de la transformation (−60 / −10 / −1 / +1 / +10 / +60 s, 0 = instantané) et **Mini-jeu** (voir plus bas).
   - À gauche : la liste de **toutes** les recettes (molette pour défiler). Clique une recette pour la modifier, **+** pour en ajouter une. **Supprimer** retire la recette choisie.
-  - Une recette = jusqu'à **4 items donnés → 4 items reçus**. Clic avec un item = le copie (pas consommé), clic droit avec un item = +1, clic droit main vide = −1, clic main vide = vider, Maj + clic sur un item de l'inventaire = copie dans une entrée libre.
+  - Une recette = **autant d'items donnés et reçus que tu veux** : une case **+** apparaît toujours après le dernier item. Clic avec un item = le pose (pas consommé), clic droit avec un item = +1, clic main vide = retirer, clic droit main vide = −1, molette sur un item = quantité, Maj + clic sur un item de l'inventaire = l'ajoute aux items donnés.
+- **Mini-jeux (QTE) des stations** : une recette avec mini-jeu attend qu'un joueur clique **Fabriquer** et réussisse. Raté (ou menu fermé pendant le jeu) = ingrédients perdus.
+  - **Frappe** (forge, métal) : un curseur va et vient, Espace ou clic quand il est dans la zone claire. 3 réussites, 2 ratés max.
+  - **Séquence** (assemblage, cuisine) : taper 6 flèches dans l'ordre en 7 s (flèches, ZQSD ou WASD), 2 erreurs max.
+  - **Équilibre** (alchimie, distillation) : maintenir Espace (ou le clic) fait monter la jauge ; la garder 3,5 s dans la zone qui bouge, en 12 s.
 - **Utiliser** (joueurs) : clic droit.
   - **PNJ** : une boutique. Chaque ligne = l'article, son prix et un bouton **Acheter** (vert si tu peux payer). Maj + clic = acheter 10 fois.
-  - **Station** : pose les items dans les 4 cases de gauche ; après la durée, le résultat apparaît à droite. Elle tourne même menu fermé.
+  - **Station** : pose les items dans les 9 cases de gauche ; après la durée, le résultat apparaît dans les 9 cases de droite (la flèche s'anime pendant la fabrication). Elle tourne même menu fermé.
 - Station incassable et PNJ invincible en survie (un joueur en créatif peut les retirer d'un coup). Tout est sauvegardé avec le monde.
 
 ### Modifier les stations et PNJ depuis la plateforme
 
-Chaque station et PNJ créé en jeu apparaît sur la plateforme (menu **Stations & PNJ**) et s'y modifie : nom, skin, recettes, items, quantités, durées. Le jeu applique les changements en ~15 secondes ; une station cassée ou un PNJ retiré disparaît de la plateforme.
+Chaque station et PNJ créé en jeu apparaît sur la plateforme (menu **Stations & PNJ**) et s'y modifie : nom, skin (pseudo ou lien), recettes, items (sans limite), quantités, durées, mini-jeux. Le jeu applique les changements en ~15 secondes ; une station cassée ou un PNJ retiré disparaît de la plateforme.
 
 À faire une fois : mettre un jeton GitHub (le même que pour la plateforme, *Contents : Read and write* sur `_MC_Astra`) dans `config/pandoramc-common.toml`, ligne `githubToken` (ou Mods › PandoraMC › Config), puis relancer le monde. Le jeton reste sur ton ordinateur (ou sur le serveur) : ne le partage pas.
 
 Les données sont rangées dans la branche `donnees-jeu`, dossier `game-data/` (un fichier par station/PNJ), sans toucher au code du mod.
+
+## Péremption des aliments
+
+Tout ce qui se mange reçoit une date limite dès qu'il arrive dans l'inventaire d'un joueur (infobulle : « Se périme dans 2 j 5 h »). Passé cette date, il devient de la **Nourriture avariée**.
+Par défaut : **3 jours de jeu** (1 jour de jeu = 20 minutes). Réglable pour chaque aliment de la plateforme (champ **Péremption**, 0 = jamais) et, pour les aliments de Minecraft, dans `config/pandoramc-common.toml` (`defaultExpiryDays`).
 
 ## Installer PandoraMC (pour jouer)
 

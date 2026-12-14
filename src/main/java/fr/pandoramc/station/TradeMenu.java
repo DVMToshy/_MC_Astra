@@ -13,7 +13,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
 
     // Positions dans l'écran (partagées avec TradeScreen).
     public static final int INV_X = 34;
-    public static final int INV_Y = 154;
+    public static final int INV_Y = 160;
 
     private StationConfig config;
     public final Inventory playerInventory;
@@ -44,7 +44,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
     }
 
     public boolean canAfford(StationRecipe recipe) {
-        return StationRecipe.canAfford(recipe.inputList(), playerInventory.items);
+        return StationRecipe.canAfford(recipe.inputs, playerInventory.items);
     }
 
     /** Identifiant de bouton envoyé au serveur : offre n, achat simple ou par 10. */
@@ -62,7 +62,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         if (!recipe.isUsable()) return false;
         int bought = 0;
         while (bought < times && canAfford(recipe)) {
-            StationRecipe.consume(recipe.inputList(), playerInventory.items);
+            StationRecipe.consume(recipe.inputs, playerInventory.items);
             for (ItemStack output : recipe.outputs) {
                 if (output.isEmpty()) continue;
                 ItemStack reward = output.copy();

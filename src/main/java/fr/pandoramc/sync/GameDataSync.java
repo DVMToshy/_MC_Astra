@@ -13,6 +13,7 @@ import fr.pandoramc.Config;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.station.MerchantNpc;
 import fr.pandoramc.station.RecipeHost;
+import fr.pandoramc.station.StationConfig;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -273,8 +274,8 @@ public final class GameDataSync {
         RecipeHost host = LOADED.get(id);
         if (host == null || server == null || DIRTY.containsKey(id) || file.sha().equals(host.sync().sha)) return;
         try {
-            StationJson.Parsed parsed = StationJson.read(file.text(), host.config().name, server.registryAccess());
-            host.applyRemote(parsed.config(), parsed.skin());
+            StationConfig parsed = StationJson.read(file.text(), host.config().name, server.registryAccess());
+            host.applyRemote(parsed);
             host.sync().sha = file.sha();
             markSaved(host);
             PandoraMC.LOGGER.info("PandoraMC : « {} » mis à jour depuis la plateforme", host.config().name);

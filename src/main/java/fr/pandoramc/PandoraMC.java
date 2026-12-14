@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 
 import fr.pandoramc.content.ContentItems;
+import fr.pandoramc.food.Expiry;
 import fr.pandoramc.station.StationRegistry;
 import fr.pandoramc.sync.GameDataSync;
 
@@ -47,6 +48,10 @@ public class PandoraMC {
 
         // Stations (machines) et PNJ marchands configurables en jeu.
         StationRegistry.register(modEventBus);
+
+        // Péremption des aliments.
+        Expiry.register(modEventBus);
+        NeoForge.EVENT_BUS.register(Expiry.class);
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);

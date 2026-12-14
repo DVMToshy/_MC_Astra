@@ -3,7 +3,6 @@ package fr.pandoramc.station.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import fr.pandoramc.station.MerchantNpc;
-import fr.pandoramc.station.MerchantSkins;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -12,8 +11,8 @@ import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Dessine le PNJ marchand avec le modèle d'un joueur (bras larges ou fins selon le skin).
- * Le modèle de joueur balance légèrement les bras et tourne la tête vers les joueurs proches.
+ * Dessine le PNJ marchand avec le modèle d'un joueur (bras larges ou fins).
+ * Le skin peut être un skin de base, celui d'un joueur ou une image trouvée sur internet.
  */
 public class MerchantRenderer extends HumanoidMobRenderer<MerchantNpc, PlayerModel<MerchantNpc>> {
     private final PlayerModel<MerchantNpc> wide;
@@ -28,12 +27,12 @@ public class MerchantRenderer extends HumanoidMobRenderer<MerchantNpc, PlayerMod
     @Override
     public void render(MerchantNpc entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight) {
-        model = MerchantSkins.slim(entity.skin()) ? slim : wide;
+        model = SkinCache.slim(entity.skinSource(), entity.slimArms()) ? slim : wide;
         super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
     }
 
     @Override
     public ResourceLocation getTextureLocation(MerchantNpc entity) {
-        return MerchantSkins.texture(entity.skin());
+        return SkinCache.texture(entity.skinSource(), entity.slimArms());
     }
 }

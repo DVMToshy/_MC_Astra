@@ -11,7 +11,9 @@ import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.common.NeoForge;
 
+import fr.pandoramc.food.ExpiryTooltip;
 import fr.pandoramc.station.StationRegistry;
 import fr.pandoramc.station.client.EditScreen;
 import fr.pandoramc.station.client.MachineScreen;
@@ -29,6 +31,8 @@ public class PandoraMCClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modEventBus.addListener(PandoraMCClient::registerScreens);
         modEventBus.addListener(PandoraMCClient::registerRenderers);
+        // Date de péremption dans l'infobulle des aliments.
+        NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
     }
 
     /** Relie chaque menu (station, PNJ, configuration) à son écran. */
