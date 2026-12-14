@@ -49,6 +49,24 @@ public final class StationNetwork {
         }
     }
 
+    /**
+     * Client → serveur : habille le PNJ du menu admin. {@code slot} : 0 tête, 1 haut, 2 bas, 3 chaussures ;
+     * {@code item} = minecraft:air pour retirer la pièce.
+     */
+    public record AdminOutfitPayload(int slot, ResourceLocation item) implements CustomPacketPayload {
+        public static final Type<AdminOutfitPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "admin_outfit"));
+        public static final StreamCodec<ByteBuf, AdminOutfitPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, AdminOutfitPayload::slot,
+                ResourceLocation.STREAM_CODEC, AdminOutfitPayload::item,
+                AdminOutfitPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** Client → serveur : skin tapé par l'admin (pseudo Minecraft ou lien vers une image). */
     public record SkinPayload(String source, boolean slim) implements CustomPacketPayload {
         public static final Type<SkinPayload> TYPE =
@@ -165,7 +183,7 @@ public final class StationNetwork {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("8");
+        PayloadRegistrar registrar = event.registrar("9");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
         registrar.playToServer(SkinPayload.TYPE, SkinPayload.STREAM_CODEC, StationNetwork::handleSkin);
         registrar.playToServer(SkinUploadPayload.TYPE, SkinUploadPayload.STREAM_CODEC, StationNetwork::handleUpload);
@@ -174,6 +192,7 @@ public final class StationNetwork {
         registrar.playToClient(SkinDataPayload.TYPE, SkinDataPayload.STREAM_CODEC, StationNetwork::handleSkinData);
         registrar.playToServer(MenuActionPayload.TYPE, MenuActionPayload.STREAM_CODEC, StationNetwork::handleAction);
         registrar.playToServer(AdminItemPayload.TYPE, AdminItemPayload.STREAM_CODEC, StationNetwork::handleAdminItem);
+        registrar.playToServer(AdminOutfitPayload.TYPE, AdminOutfitPayload.STREAM_CODEC, StationNetwork::handleAdminOutfit);
         registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
         registrar.playToClient(fr.pandoramc.money.BalancePayload.TYPE, fr.pandoramc.money.BalancePayload.STREAM_CODEC,
                 fr.pandoramc.money.BalancePayload::handle);
@@ -200,6 +219,16 @@ public final class StationNetwork {
             if (player.hasPermissions(2) && player.containerMenu instanceof EditMenu menu && menu.stillValid(player)) {
                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(payload.item())
                         .ifPresent(item -> menu.addItem(player, payload.output(), item));
+            }
+        });
+    }
+
+    private static void handleAdminOutfit(AdminOutfitPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            var player = context.player();
+            if (player.hasPermissions(2) && player.containerMenu instanceof EditMenu menu && menu.stillValid(player)
+                    && menu.host() instanceof MerchantNpc npc) {
+                npc.dress(payload.slot(), payload.item());
             }
         });
     }

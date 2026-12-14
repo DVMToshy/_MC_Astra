@@ -30,6 +30,12 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import fr.pandoramc.outfit.OutfitItem;
+import fr.pandoramc.station.MerchantNpc;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -88,6 +94,10 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
     // Recherche : null = fermée, sinon true = item vendu, false = item demandé.
     private Boolean picking = null;
+    /** Onglet Tenue affiché (sinon : Articles). */
+    private boolean outfitTab = false;
+    /** Recherche ouverte pour habiller le PNJ : index d'emplacement (0 tête … 3 chaussures), sinon -1. */
+    private int outfitSlot = -1;
     private int category = 0;
     private boolean dropdownOpen = false;
     private float dropdownScroll = 0;
@@ -173,7 +183,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
     private void refreshResults() {
         String query = normalize(searchField.value().strip());
-        List<Item> source = categories.get(Math.clamp(category, 0, categories.size() - 1)).items();
+        List<Item> source = outfitSlot >= 0 ? outfitItems(outfitSlot)
+                : categories.get(Math.clamp(category, 0, categories.size() - 1)).items();
         if (query.isEmpty()) {
             results = source;
         } else {
@@ -182,6 +193,25 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             results = found;
         }
         gridScroll = 0;
+    }
+
+    /** Vêtements (et armures) qui vont à l'emplacement de tenue {@code slot}, les tenues PandoraMC d'abord. */
+    private static List<Item> outfitItems(int slot) {
+        EquipmentSlot target = MerchantNpc.OUTFIT_SLOTS[slot];
+        List<Item> items = new ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item instanceof OutfitItem outfit ? outfit.piece().slot() == target
+                    : item instanceof ArmorItem armor && armor.getEquipmentSlot() == target) {
+                items.add(item);
+            }
+        }
+        items.sort((a, b) -> Boolean.compare(!(a instanceof OutfitItem), !(b instanceof OutfitItem)));
+        return items;
+    }
+
+    private void openOutfitPicker(int slot) {
+        outfitSlot = slot;
+        openPicker(true);
     }
 
     private void openPicker(boolean output) {
@@ -198,6 +228,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
     private void closePicker() {
         picking = null;
+        outfitSlot = -1;
         searchField.focused = false;
         dropdownOpen = false;
     }
@@ -298,8 +329,12 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int mx = picking != null ? -1000 : mouseX;
         int my = picking != null ? -1000 : mouseY;
         drawHeader(g, mx, my);
-        drawList(g, mx, my);
-        drawEditor(g, mx, my);
+        if (outfitTab) {
+            drawOutfit(g, mouseX, mouseY, mx, my);
+        } else {
+            drawList(g, mx, my);
+            drawEditor(g, mx, my);
+        }
         if (picking != null) drawPicker(g, mouseX, mouseY);
     }
 
@@ -314,17 +349,84 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         Ui.smoothRound(g, fx + 1, fy + 1, 168, 16, 5, 0xFF1B1D22);
         nameField.render(g, font, fx + 7, fy + 4, 156, Ui.TEXT, true);
         hit(fx, fy, 170, 18, () -> focus(nameField));
-        // Onglets : Articles | Apparence et vie.
-        int tx = x0 + W - 14 - 150;
+        // Onglets : Articles | Tenue | Apparence et vie.
+        int tx = x0 + W - 12 - 196;
         int ty = y0 + 14;
-        Ui.smoothRound(g, tx, ty, 150, 20, 7, 0x16FFFFFF);
-        Ui.smoothRound(g, tx + 2, ty + 2, 73, 16, 6, 0x3AFFFFFF);
-        Component articles = Ui.modernBold("Articles");
-        Component look = Ui.modern("Apparence et vie");
-        g.drawString(font, articles, tx + 2 + (73 - font.width(articles)) / 2, ty + 5, Ui.TEXT, false);
-        boolean overLook = over(mx, my, tx + 76, ty, 74, 20);
-        g.drawString(font, look, tx + 76 + (72 - font.width(look)) / 2, ty + 5, overLook ? Ui.TEXT : SOFT, false);
-        hit(tx + 76, ty, 74, 20, this::openAppearance);
+        Ui.smoothRound(g, tx, ty, 196, 20, 7, 0x16FFFFFF);
+        tab(g, "Articles", tx + 2, ty, 56, !outfitTab, mx, my, () -> {
+            outfitTab = false;
+            clickSound();
+        });
+        tab(g, "Tenue", tx + 58, ty, 50, outfitTab, mx, my, () -> {
+            applyPrice();
+            outfitTab = true;
+            clickSound();
+        });
+        tab(g, "Apparence et vie", tx + 108, ty, 86, false, mx, my, this::openAppearance);
+    }
+
+    private void tab(GuiGraphics g, String label, int x, int y, int w, boolean selected, int mx, int my, Runnable action) {
+        if (selected) Ui.smoothRound(g, x, y + 2, w, 16, 6, 0x3AFFFFFF);
+        Component text = selected ? Ui.modernBold(label) : Ui.modern(label);
+        boolean hovered = over(mx, my, x, y, w, 20);
+        g.drawString(font, text, x + (w - font.width(text)) / 2, y + 5, selected || hovered ? Ui.TEXT : SOFT, false);
+        if (!selected) hit(x, y, w, 20, action);
+    }
+
+    // --- Onglet Tenue ---------------------------------------------------------------------
+
+    private static final String[] OUTFIT_NAMES = {"Tête", "Haut", "Bas", "Chaussures"};
+
+    private LivingEntity npc() {
+        if (minecraft == null || minecraft.level == null) return null;
+        return minecraft.level.getEntity(menu.entityId()) instanceof LivingEntity living ? living : null;
+    }
+
+    private void drawOutfit(GuiGraphics g, int mouseX, int mouseY, int mx, int my) {
+        int x0 = leftPos;
+        int y0 = topPos;
+        LivingEntity npc = npc();
+        // Aperçu du PNJ à gauche (il suit la souris).
+        if (npc != null) {
+            InventoryScreen.renderEntityInInventoryFollowsMouse(g, x0 + 14, y0 + 50, x0 + SIDE_W - 6, y0 + H - 10,
+                    70, 0.0625F, mouseX, mouseY, npc);
+        } else {
+            g.drawString(font, Ui.modern("PNJ trop loin"), x0 + 14, y0 + 56, SOFT, false);
+        }
+        int x = x0 + EX;
+        int y = y0 + EY;
+        g.drawString(font, Ui.modernBold("Ce que porte le PNJ"), x, y + 2, Ui.TEXT, false);
+        y += 16;
+        for (int i = 0; i < OUTFIT_NAMES.length; i++) {
+            ItemStack worn = npc != null ? npc.getItemBySlot(MerchantNpc.OUTFIT_SLOTS[i]) : ItemStack.EMPTY;
+            Ui.smoothRound(g, x, y, EW, 30, 7, 0x12FFFFFF);
+            g.drawString(font, Ui.modern(OUTFIT_NAMES[i]), x + 8, y + 4, SOFT, false);
+            if (worn.isEmpty()) {
+                Ui.dashed(g, x + 8, y + 13, 14, 14, 0x40FFFFFF);
+                g.drawString(font, Ui.modern("Rien"), x + 28, y + 16, SOFT, false);
+            } else {
+                g.renderItem(worn, x + 7, y + 12);
+                g.drawString(font, fit(worn.getHoverName().getString(), EW - 120), x + 28, y + 16, Ui.TEXT, false);
+            }
+            int index = i;
+            Component choose = Ui.modernBold(worn.isEmpty() ? "Choisir" : "Changer");
+            int cw = font.width(choose) + 14;
+            int cx = x + EW - 26 - cw;
+            boolean overChoose = over(mx, my, cx, y + 8, cw, 14);
+            Ui.smoothRound(g, cx, y + 8, cw, 14, 5, overChoose ? 0x48FFFFFF : 0x24FFFFFF);
+            g.drawString(font, choose, cx + 7, y + 11, Ui.TEXT, false);
+            hit(cx, y + 8, cw, 14, () -> openOutfitPicker(index));
+            if (!worn.isEmpty()) {
+                boolean overRemove = over(mx, my, x + EW - 18, y + 9, 12, 12);
+                g.drawString(font, Ui.modernBig("×"), x + EW - 15, y + 10, overRemove ? RED : SOFT, false);
+                hit(x + EW - 18, y + 9, 12, 12, () -> {
+                    PacketDistributor.sendToServer(new StationNetwork.AdminOutfitPayload(index,
+                            BuiltInRegistries.ITEM.getKey(Items.AIR)));
+                    clickSound();
+                });
+            }
+            y += 34;
+        }
     }
 
     private void drawList(GuiGraphics g, int mx, int my) {
@@ -539,7 +641,9 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             dropdownOpen = false;
             searchField.focused = false;
         });
-        g.drawString(font, Ui.modernBig(picking ? "Choisir l'item vendu" : "Choisir un item demandé"),
+        String pickTitle = outfitSlot >= 0 ? "Habiller : " + OUTFIT_NAMES[outfitSlot].toLowerCase(Locale.ROOT)
+                : picking ? "Choisir l'item vendu" : "Choisir un item demandé";
+        g.drawString(font, Ui.modernBig(pickTitle),
                 px + 12, py + 10, Ui.TEXT, false);
         // Fermer.
         int cx = px + PW - 24;
@@ -560,18 +664,20 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             focus(searchField);
         });
 
-        // Catégorie (menu déroulant).
+        // Catégorie (menu déroulant), pas pour les tenues.
         int dx = px + 190;
         int dw = PW - 202;
-        boolean overDrop = over(mx, my, dx, sy, dw, 18);
-        Ui.smoothRound(g, dx, sy, dw, 18, 6, overDrop || dropdownOpen ? 0x30FFFFFF : 0x1CFFFFFF);
-        g.drawString(font, fit(categories.get(category).name(), dw - 18), dx + 6, sy + 5, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("▾"), dx + dw - 10, sy + 5, SOFT, false);
-        hit(dx, sy, dw, 18, () -> {
-            dropdownOpen = !dropdownOpen;
-            dropdownScroll = 0;
-            clickSound();
-        });
+        if (outfitSlot < 0) {
+            boolean overDrop = over(mx, my, dx, sy, dw, 18);
+            Ui.smoothRound(g, dx, sy, dw, 18, 6, overDrop || dropdownOpen ? 0x30FFFFFF : 0x1CFFFFFF);
+            g.drawString(font, fit(categories.get(category).name(), dw - 18), dx + 6, sy + 5, Ui.TEXT, false);
+            g.drawString(font, Ui.modern("▾"), dx + dw - 10, sy + 5, SOFT, false);
+            hit(dx, sy, dw, 18, () -> {
+                dropdownOpen = !dropdownOpen;
+                dropdownScroll = 0;
+                clickSound();
+            });
+        }
 
         // Grille d'items.
         int gx = px + 12;
@@ -600,15 +706,19 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             int top = Math.max(cyi, gy);
             int bottom = Math.min(cyi + CELL_H - 1, gy + gh);
             boolean output = picking;
+            int dressing = outfitSlot;
             if (bottom > top) hit(cxi, top, CELL_W - 1, bottom - top, () -> {
-                PacketDistributor.sendToServer(new StationNetwork.AdminItemPayload(output, BuiltInRegistries.ITEM.getKey(item)));
+                ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
+                if (dressing >= 0) PacketDistributor.sendToServer(new StationNetwork.AdminOutfitPayload(dressing, key));
+                else PacketDistributor.sendToServer(new StationNetwork.AdminItemPayload(output, key));
                 clickSound();
                 closePicker();
             });
         }
         g.disableScissor();
         if (results.isEmpty()) {
-            g.drawString(font, Ui.modern("Aucun item ne correspond."), gx + 2, gy + 6, SOFT, false);
+            g.drawString(font, Ui.modern(outfitSlot >= 0 && searchField.value().isBlank()
+                    ? "Aucun vêtement pour cet emplacement." : "Aucun item ne correspond."), gx + 2, gy + 6, SOFT, false);
         }
         if (total > gh) {
             int barH = Math.max(12, gh * gh / total);
@@ -680,7 +790,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             g.pose().popPose();
             return;
         }
-        if (picking == null) {
+        if (picking == null && !outfitTab) {
             ItemStack stack = hoveredEditorStack(mouseX, mouseY);
             if (stack != null) g.renderTooltip(font, stack, mouseX, mouseY);
         }
@@ -752,6 +862,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             else gridScroll -= (float) scrollY * CELL_H;
             return true;
         }
+        if (outfitTab) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (over(mx, my, leftPos + LIST_X, topPos + LIST_Y, LIST_W + 6, LIST_H)) {
             listScroll -= (float) scrollY * 20F;
             return true;
