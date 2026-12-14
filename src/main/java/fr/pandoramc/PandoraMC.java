@@ -50,6 +50,10 @@ public class PandoraMC {
         // Stations (machines) et PNJ marchands configurables en jeu.
         StationRegistry.register(modEventBus);
 
+        // Argent des joueurs (en poche et en banque).
+        fr.pandoramc.money.Money.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.money.Money.class);
+
         // Péremption des aliments.
         Expiry.register(modEventBus);
         NeoForge.EVENT_BUS.register(Expiry.class);

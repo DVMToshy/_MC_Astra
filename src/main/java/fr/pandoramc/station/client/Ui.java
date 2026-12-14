@@ -5,6 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 
 /** Style épuré des menus PandoraMC : fonds gris transparents, sans texture, petites animations. */
 final class Ui {
@@ -13,7 +15,41 @@ final class Ui {
     static final int GOOD = 0xFF7BD88F;
     static final int BAD = 0xFFE57373;
 
+    /** Police moderne (Inter) pour les écrans épurés comme la boutique. */
+    static final ResourceLocation MODERN = ResourceLocation.fromNamespaceAndPath("pandoramc", "ui_medium");
+    static final ResourceLocation MODERN_BOLD = ResourceLocation.fromNamespaceAndPath("pandoramc", "ui_semibold");
+
     private Ui() {}
+
+    /** Texte dans la police moderne. */
+    static Component modern(String text) {
+        return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN));
+    }
+
+    /** Texte dans la police moderne, en demi-gras. */
+    static Component modernBold(String text) {
+        return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_BOLD));
+    }
+
+    /** Rectangle aux coins arrondis (rayon {@code r} en pixels). */
+    static void round(GuiGraphics g, int x, int y, int w, int h, int r, int color) {
+        r = Math.min(r, Math.min(w, h) / 2);
+        if (r <= 0) {
+            g.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        g.fill(x + r, y, x + w - r, y + h, color);
+        g.fill(x, y + r, x + r, y + h - r, color);
+        g.fill(x + w - r, y + r, x + w, y + h - r, color);
+        for (int i = 0; i < r; i++) {
+            double d = r - i - 0.5;
+            int inset = r - (int) Math.round(Math.sqrt(r * r - d * d));
+            g.fill(x + inset, y + i, x + r, y + i + 1, color);
+            g.fill(x + w - r, y + i, x + w - inset, y + i + 1, color);
+            g.fill(x + inset, y + h - 1 - i, x + r, y + h - i, color);
+            g.fill(x + w - r, y + h - 1 - i, x + w - inset, y + h - i, color);
+        }
+    }
 
     /** Fond principal : gris foncé transparent, liseré très discret. */
     static void panel(GuiGraphics g, int x, int y, int w, int h) {

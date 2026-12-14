@@ -19,6 +19,8 @@ import net.minecraft.world.item.ItemStack;
 public class StationRecipe {
     /** Durée maximale, en secondes (limite technique de l'affichage : ~9 h). */
     public static final int MAX_SECONDS = 32000;
+    /** Prix maximal d'un article : 1 million de dollars (en centimes). */
+    public static final long MAX_PRICE = 100_000_000L;
 
     /** Mini-jeux possibles pour une station. */
     public static final int QTE_NONE = 0;
@@ -34,6 +36,8 @@ public class StationRecipe {
     public final List<ItemStack> outputs = new ArrayList<>();
     public int seconds = 0;
     public int qte = QTE_NONE;
+    /** Prix en centimes de dollar (PNJ marchand). 0 = pas d'argent demandé. */
+    public long price = 0;
 
     public StationRecipe copy() {
         StationRecipe copy = new StationRecipe();
@@ -41,6 +45,7 @@ public class StationRecipe {
         for (ItemStack stack : outputs) copy.outputs.add(stack.copy());
         copy.seconds = seconds;
         copy.qte = qte;
+        copy.price = price;
         return copy;
     }
 
@@ -60,7 +65,7 @@ public class StationRecipe {
 
     /** Recette totalement vide (supprimée à la fermeture du menu de configuration). */
     public boolean isBlank() {
-        return inputs.isEmpty() && outputs.isEmpty();
+        return inputs.isEmpty() && outputs.isEmpty() && price == 0;
     }
 
     /** Durée en ticks (20 par seconde), au moins 1. */
@@ -85,6 +90,7 @@ public class StationRecipe {
         tag.put("Outputs", saveList(outputs, registries));
         tag.putInt("Seconds", seconds);
         tag.putInt("Qte", qte);
+        if (price > 0) tag.putLong("Price", price);
         return tag;
     }
 
@@ -111,6 +117,7 @@ public class StationRecipe {
         }
         recipe.seconds = Math.clamp(tag.getInt("Seconds"), 0, MAX_SECONDS);
         recipe.qte = Math.clamp(tag.getInt("Qte"), 0, QTE_COUNT - 1);
+        recipe.price = Math.clamp(tag.getLong("Price"), 0L, MAX_PRICE);
         return recipe;
     }
 
@@ -121,6 +128,7 @@ public class StationRecipe {
         for (ItemStack stack : outputs) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, stack);
         buf.writeVarInt(seconds);
         buf.writeVarInt(qte);
+        buf.writeVarLong(price);
     }
 
     public static StationRecipe read(RegistryFriendlyByteBuf buf) {
@@ -131,6 +139,7 @@ public class StationRecipe {
         for (int i = 0; i < out; i++) recipe.outputs.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
         recipe.seconds = buf.readVarInt();
         recipe.qte = buf.readVarInt();
+        recipe.price = buf.readVarLong();
         return recipe;
     }
 

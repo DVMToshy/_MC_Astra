@@ -1,137 +1,611 @@
 package fr.pandoramc.station.client;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import fr.pandoramc.money.ClientMoney;
+import fr.pandoramc.money.Money;
 import fr.pandoramc.station.StationNetwork;
 import fr.pandoramc.station.StationRecipe;
 import fr.pandoramc.station.TradeMenu;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Boutique d'un PNJ : chaque ligne = un article (à gauche), son prix (au milieu)
- * et un bouton « Acheter ». Maj + clic achète 10 fois.
+ * Boutique d'un PNJ, façon catalogue : les articles en cartes à gauche, la liste de
+ * courses du joueur à droite, le choix Espèces (argent en poche) ou Carte bancaire
+ * (argent en banque), le total, puis « Valider l'achat ». Écran épuré et transparent,
+ * en police moderne, sans l'inventaire du joueur.
  */
-public class TradeScreen extends RecipeListScreen<TradeMenu> {
-    private static final int BUY_X = 154;
-    private static final int BUY_W = 42;
+public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
+    private static final int W = 340;
+    private static final int H = 196;
+
+    // Catalogue : cartes de 62×68 sur 3 colonnes.
+    private static final int CAT_X = 10;
+    private static final int CAT_Y = 42;
+    private static final int CAT_W = 196;
+    private static final int CAT_H = H - CAT_Y - 8;
+    private static final int COLS = 3;
+    private static final int CARD_W = 62;
+    private static final int CARD_H = 68;
+    private static final int GAP = 5;
+
+    // Liste de courses.
+    private static final int CART_X = 220;
+    private static final int CART_W = W - CART_X - 10;
+    private static final int LINES_Y = 56;
+    private static final int LINE_H = 20;
+    private static final int ITEMS_Y = 110;   // items demandés en plus (rare)
+    private static final int PAY_Y = 128;     // Espèces | Carte bancaire
+    private static final int TOTAL_Y = 147;
+    private static final int LEFT_Y = 160;
+    private static final int BUY_Y = 174;
+    private static final int BUY_H = 16;
+
+    private static final int GREEN = 0xFF34C759;
+    private static final int BLUE = 0xFF5AC8FA;
+    private static final int RED = 0xFFFF6B6B;
+    private static final int SOFT = 0xFFA0A4AB;
+
+    /** Moyen de paiement choisi, gardé d'une ouverture à l'autre. */
+    private static boolean payBank = false;
+
+    /** Liste de courses : index de l'offre → quantité, dans l'ordre d'ajout. */
+    private final Map<Integer, Integer> cart = new LinkedHashMap<>();
+    private final Map<Integer, Long> addedAt = new HashMap<>();
+    private final Map<Integer, Float> hoverAnim = new HashMap<>();
+    private float scroll = 0;
+    private float shownScroll = 0;
+    private float cartScroll = 0;
+    private float paySlide = payBank ? 1F : 0F;
+    private long openedAt;
+    private long boughtAt = -10_000;
 
     public TradeScreen(TradeMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 230, TradeMenu.INV_Y + 82, 8, 44, 198, 96,
-                TradeMenu.INV_X, TradeMenu.INV_Y);
+        super(menu, inventory, title);
+        imageWidth = W;
+        imageHeight = H;
     }
 
     @Override
-    int titleX() {
-        return 26;
+    protected void init() {
+        super.init();
+        if (openedAt == 0) openedAt = Util.getMillis();
     }
 
-    @Override
-    int titleY() {
-        return 19;
+    // --- Données ---------------------------------------------------------------------
+
+    private List<Integer> offers() {
+        List<Integer> list = new ArrayList<>();
+        var recipes = menu.config().recipes;
+        for (int i = 0; i < recipes.size(); i++) if (recipes.get(i).isUsable()) list.add(i);
+        return list;
     }
 
-    @Override
-    int minRowH() {
-        return 24;
+    private StationRecipe recipe(int index) {
+        var recipes = menu.config().recipes;
+        return index >= 0 && index < recipes.size() ? recipes.get(index) : null;
     }
 
-    @Override
-    boolean shows(StationRecipe recipe) {
-        return recipe.isUsable();
+    /** Retire de la liste les offres qui n'existent plus (l'admin a pu les modifier). */
+    private void pruneCart() {
+        cart.keySet().removeIf(index -> recipe(index) == null || !recipe(index).isUsable());
     }
 
-    @Override
-    int outputsX() {
-        return 3;
+    private void add(int index, int qty) {
+        int now = cart.getOrDefault(index, 0);
+        int next = Math.clamp(now + qty, 0, TradeMenu.MAX_QTY);
+        if (next <= 0) {
+            cart.remove(index);
+            addedAt.remove(index);
+        } else {
+            if (now == 0) addedAt.put(index, Util.getMillis());
+            cart.put(index, next);
+        }
+        boughtAt = -10_000;
     }
 
-    @Override
-    int inputsX() {
-        return 80;
+    private static long balance() {
+        return payBank ? ClientMoney.bank : ClientMoney.cash;
     }
 
-    @Override
-    int arrowX() {
-        return -1;
+    private long totalPrice() {
+        long total = 0;
+        for (var entry : cart.entrySet()) {
+            StationRecipe recipe = recipe(entry.getKey());
+            if (recipe != null) total += recipe.price * entry.getValue();
+        }
+        return total;
     }
 
-    @Override
-    int rowColor(int index, StationRecipe recipe, boolean hovered) {
-        if (menu.canAfford(recipe)) return hovered ? 0x24FFFFFF : 0x12FFFFFF;
-        return hovered ? 0x10FFFFFF : 0x08FFFFFF;
-    }
-
-    @Override
-    void drawRowExtra(GuiGraphics g, int index, StationRecipe recipe, int x, int y, int h, boolean hovered,
-                      int mouseX, int mouseY) {
-        // Séparateur entre l'article et le prix.
-        g.fill(x + 76, y + 5, x + 77, y + h - 5, 0x20FFFFFF);
-
-        boolean affordable = menu.canAfford(recipe);
-        int bx = x + BUY_X;
-        int by = y + (h - 15) / 2;
-        boolean overButton = mouseX >= bx && mouseX < bx + BUY_W && mouseY >= by && mouseY < by + 15;
-        int color = affordable ? (overButton ? 0xD05FBF6E : 0x904CAF50) : 0x1CFFFFFF;
-        g.fill(bx, by, bx + BUY_W, by + 15, color);
-        g.drawCenteredString(font, "Acheter", bx + BUY_W / 2, by + 4, affordable ? 0xFFFFFFFF : Ui.MUTED);
-    }
-
-    @Override
-    boolean onRowClicked(int index, int relX, int relY, int rowH, boolean shift) {
-        int by = (rowH - 15) / 2;
-        if (relX < BUY_X || relX >= BUY_X + BUY_W || relY < by || relY >= by + 15) return false;
-        if (minecraft == null || minecraft.gameMode == null) return false;
-        clickSound();
-        PacketDistributor.sendToServer(new StationNetwork.MenuActionPayload(menu.containerId, TradeMenu.buttonId(index, shift)));
-        return true;
-    }
-
-    @Override
-    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
-        super.renderBg(g, partialTick, mouseX, mouseY);
-        drawAwning(g, leftPos + 1, topPos + 1, imageWidth - 2);
-        drawCart(g, leftPos + 8, topPos + 17);
-    }
-
-    /** Store à rayures en haut de la boutique. */
-    private static void drawAwning(GuiGraphics g, int x, int y, int width) {
-        int stripe = 14;
-        for (int sx = 0; sx < width; sx += stripe) {
-            int w = Math.min(stripe, width - sx);
-            int color = (sx / stripe) % 2 == 0 ? 0x48FFFFFF : 0x16FFFFFF;
-            g.fill(x + sx, y, x + sx + w, y + 9, color);
-            // Festons arrondis sous chaque rayure.
-            g.fill(x + sx + 1, y + 9, x + sx + w - 1, y + 10, color);
-            g.fill(x + sx + 2, y + 10, x + sx + w - 2, y + 11, color);
-            g.fill(x + sx + 4, y + 11, x + sx + w - 4, y + 12, color);
+    /** Items demandés en plus de l'argent (rare) : l'item, la quantité et ce que le joueur a. */
+    private record Cost(ItemStack item, int need, int have) {
+        boolean missing() {
+            return have < need;
         }
     }
 
-    /** Petit chariot de courses (logo boutique). */
-    private static void drawCart(GuiGraphics g, int x, int y) {
-        int c = 0xFFEDEDED;
-        g.fill(x, y, x + 3, y + 1, c);              // poignée
-        g.fill(x + 2, y + 1, x + 3, y + 7, c);      // montant
-        g.fill(x + 3, y + 2, x + 13, y + 3, c);     // haut du panier
-        g.fill(x + 3, y + 3, x + 12, y + 5, c);     // panier
-        g.fill(x + 4, y + 5, x + 11, y + 7, c);
-        g.fill(x + 3, y + 7, x + 12, y + 8, c);     // bas
-        g.fill(x + 4, y + 9, x + 6, y + 11, c);     // roues
-        g.fill(x + 9, y + 9, x + 11, y + 11, c);
+    private List<Cost> itemCosts() {
+        List<ItemStack> kinds = new ArrayList<>();
+        List<Integer> needs = new ArrayList<>();
+        for (var entry : cart.entrySet()) {
+            StationRecipe recipe = recipe(entry.getKey());
+            if (recipe == null) continue;
+            for (ItemStack input : recipe.inputs) {
+                if (input.isEmpty()) continue;
+                int found = -1;
+                for (int k = 0; k < kinds.size(); k++) if (StationRecipe.same(kinds.get(k), input)) found = k;
+                int amount = input.getCount() * entry.getValue();
+                if (found < 0) {
+                    kinds.add(input);
+                    needs.add(amount);
+                } else {
+                    needs.set(found, needs.get(found) + amount);
+                }
+            }
+        }
+        List<Cost> costs = new ArrayList<>();
+        for (int k = 0; k < kinds.size(); k++) {
+            int have = 0;
+            for (ItemStack stack : menu.playerInventory.items) {
+                if (!stack.isEmpty() && StationRecipe.same(stack, kinds.get(k))) have += stack.getCount();
+            }
+            costs.add(new Cost(kinds.get(k), needs.get(k), have));
+        }
+        return costs;
+    }
+
+    private boolean canValidate(long total, List<Cost> costs) {
+        if (cart.isEmpty() || total > balance()) return false;
+        for (Cost cost : costs) if (cost.missing()) return false;
+        return true;
+    }
+
+    private void validate() {
+        if (!canValidate(totalPrice(), itemCosts())) return;
+        for (var entry : cart.entrySet()) {
+            PacketDistributor.sendToServer(new StationNetwork.MenuActionPayload(menu.containerId,
+                    TradeMenu.buttonId(entry.getKey(), entry.getValue(), payBank)));
+        }
+        cart.clear();
+        addedAt.clear();
+        cartScroll = 0;
+        boughtAt = Util.getMillis();
+        clickSound();
+    }
+
+    // --- Disposition ----------------------------------------------------------------------
+
+    private int rows(int count) {
+        return (count + COLS - 1) / COLS;
+    }
+
+    private int maxScroll(int count) {
+        return Math.max(0, rows(count) * (CARD_H + GAP) - GAP - CAT_H);
+    }
+
+    /** Carte sous la souris : position dans la liste des offres, ou -1. */
+    private int hoveredCard(double mouseX, double mouseY, List<Integer> offers) {
+        int x = (int) mouseX - leftPos - CAT_X;
+        int y = (int) mouseY - topPos - CAT_Y;
+        if (x < 0 || x >= CAT_W || y < 0 || y >= CAT_H) return -1;
+        y += Math.round(shownScroll);
+        int col = x / (CARD_W + GAP);
+        int row = y / (CARD_H + GAP);
+        if (x % (CARD_W + GAP) >= CARD_W || y % (CARD_H + GAP) >= CARD_H || col >= COLS) return -1;
+        int i = row * COLS + col;
+        return i < offers.size() ? i : -1;
+    }
+
+    private int linesBottom() {
+        return itemCosts().isEmpty() ? PAY_Y - 6 : ITEMS_Y - 4;
+    }
+
+    /** Ligne de la liste de courses sous la souris, ou -1. */
+    private int hoveredLine(double mouseX, double mouseY) {
+        int x = (int) mouseX - leftPos - CART_X;
+        int y = (int) mouseY - topPos - LINES_Y;
+        if (x < 0 || x >= CART_W || y < 0 || y >= linesBottom() - LINES_Y) return -1;
+        int i = (y + Math.round(cartScroll)) / (LINE_H + 2);
+        return i < cart.size() ? i : -1;
+    }
+
+    private boolean isOver(double mouseX, double mouseY, int x, int y, int w, int h) {
+        double rx = mouseX - leftPos - x;
+        double ry = mouseY - topPos - y;
+        return rx >= 0 && rx < w && ry >= 0 && ry < h;
+    }
+
+    // --- Dessin ---------------------------------------------------------------------------
+
+    @Override
+    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
+        pruneCart();
+        int x0 = leftPos;
+        int y0 = topPos;
+        // Fond transparent aux coins arrondis, liseré très discret.
+        Ui.round(g, x0 - 1, y0 - 1, W + 2, H + 2, 6, 0x22FFFFFF);
+        Ui.round(g, x0, y0, W, H, 5, 0x9A121418);
+        g.fill(x0 + 1, y0 + 35, x0 + W - 1, y0 + 36, 0x14FFFFFF);
+        g.fill(x0 + CART_X - 7, y0 + 36, x0 + CART_X - 6, y0 + H - 6, 0x14FFFFFF);
+        drawHeader(g);
+        drawCatalogue(g, mouseX, mouseY);
+        drawCart(g, mouseX, mouseY);
+    }
+
+    private void drawHeader(GuiGraphics g) {
+        int x0 = leftPos;
+        int y0 = topPos;
+        g.drawString(font, Ui.modernBold(title.getString()), x0 + 12, y0 + 8, Ui.TEXT, false);
+        int count = offers().size();
+        g.drawString(font, Ui.modern("Catalogue · " + count + (count > 1 ? " articles" : " article")),
+                x0 + 12, y0 + 20, SOFT, false);
+        // Soldes : en banque (à droite) puis en poche.
+        int right = x0 + W - 10;
+        right = drawBalance(g, right, y0 + 6, "En banque", ClientMoney.bank, true) - 5;
+        drawBalance(g, right, y0 + 6, "En poche", ClientMoney.cash, false);
+    }
+
+    /** Pastille de solde finissant en {@code right}. Renvoie son bord gauche. */
+    private int drawBalance(GuiGraphics g, int right, int y, String label, long cents, boolean bank) {
+        Component name = Ui.modern(label);
+        Component amount = Ui.modernBold(Money.format(cents));
+        int w = 22 + Math.max(font.width(name), font.width(amount)) + 7;
+        int x = right - w;
+        Ui.round(g, x, y, w, 24, 4, 0x1AFFFFFF);
+        if (bank) drawBankIcon(g, x + 6, y + 7);
+        else drawWalletIcon(g, x + 6, y + 7);
+        g.drawString(font, name, x + 22, y + 3, SOFT, false);
+        g.drawString(font, amount, x + 22, y + 13, Ui.TEXT, false);
+        return x;
+    }
+
+    private static void drawWalletIcon(GuiGraphics g, int x, int y) {
+        Ui.outline(g, x, y + 1, 11, 9, GREEN);
+        g.fill(x + 6, y + 4, x + 11, y + 7, GREEN);
+        g.fill(x + 2, y - 1, x + 8, y, GREEN);
+    }
+
+    private static void drawBankIcon(GuiGraphics g, int x, int y) {
+        g.fill(x + 4, y - 1, x + 7, y, BLUE);
+        g.fill(x + 2, y, x + 9, y + 1, BLUE);
+        g.fill(x, y + 1, x + 11, y + 2, BLUE);
+        for (int c = 0; c < 4; c++) g.fill(x + 1 + c * 3, y + 3, x + 2 + c * 3, y + 8, BLUE);
+        g.fill(x, y + 9, x + 11, y + 10, BLUE);
+    }
+
+    /** Pièce verte avec un « $ » (9×9). */
+    private void drawCoin(GuiGraphics g, int x, int y) {
+        Ui.round(g, x, y, 9, 9, 4, GREEN);
+        g.drawString(font, "$", x + 2, y + 1, 0xFFFFFFFF, false);
+    }
+
+    private void drawCatalogue(GuiGraphics g, int mouseX, int mouseY) {
+        List<Integer> offers = offers();
+        int max = maxScroll(offers.size());
+        scroll = Math.clamp(scroll, 0, max);
+        shownScroll += (scroll - shownScroll) * 0.4F;
+        if (Math.abs(scroll - shownScroll) < 0.5F) shownScroll = scroll;
+
+        int ax = leftPos + CAT_X;
+        int ay = topPos + CAT_Y;
+        if (offers.isEmpty()) {
+            g.drawString(font, Ui.modern("Rien à vendre pour le moment."), ax + 2, ay + 4, SOFT, false);
+            return;
+        }
+        int hovered = hoveredCard(mouseX, mouseY, offers);
+        g.enableScissor(ax, ay - 3, ax + CAT_W, ay + CAT_H);
+        for (int i = 0; i < offers.size(); i++) {
+            int index = offers.get(i);
+            // Petite apparition en cascade à l'ouverture, léger soulèvement au survol.
+            float appear = Math.clamp((Util.getMillis() - openedAt - i * 35L) / 220F, 0F, 1F);
+            float h = hoverAnim.getOrDefault(index, 0F);
+            h += ((i == hovered ? 1F : 0F) - h) * 0.3F;
+            hoverAnim.put(index, h);
+            int lift = Math.round(h * 2 + (1F - appear) * 6);
+            int cx = ax + (i % COLS) * (CARD_W + GAP);
+            int cy = ay + (i / COLS) * (CARD_H + GAP) - Math.round(shownScroll) - lift;
+            if (cy + CARD_H < ay - 4 || cy > ay + CAT_H) continue;
+            drawCard(g, index, recipe(index), cx, cy, h, appear);
+        }
+        g.disableScissor();
+
+        if (max > 0) {
+            int total = rows(offers.size()) * (CARD_H + GAP) - GAP;
+            int barH = Math.max(12, CAT_H * CAT_H / total);
+            int barY = ay + Math.round((CAT_H - barH) * shownScroll / max);
+            Ui.round(g, ax + CAT_W + 2, barY, 2, barH, 1, 0x70FFFFFF);
+        }
+    }
+
+    private void drawCard(GuiGraphics g, int index, StationRecipe recipe, int x, int y, float hover, float appear) {
+        Ui.round(g, x, y, CARD_W, CARD_H, 4, Ui.alpha(0xFFFFFF, (0.07F + 0.09F * hover) * appear));
+        Integer inCart = cart.get(index);
+        if (inCart != null) {
+            Component badge = Ui.modernBold("×" + inCart);
+            int bw = font.width(badge) + 6;
+            Ui.round(g, x + CARD_W - bw - 3, y + 3, bw, 11, 5, GREEN);
+            g.drawString(font, badge, x + CARD_W - bw, y + 5, 0xFFFFFFFF, false);
+        }
+        // Article vendu, un peu agrandi (le premier, + indicateur s'il y en a plusieurs).
+        ItemStack shown = recipe.outputs.get(0);
+        int ix = x + (CARD_W - 24) / 2;
+        g.pose().pushPose();
+        g.pose().translate(ix, y + 6, 0);
+        g.pose().scale(1.5F, 1.5F, 1.5F);
+        g.renderItem(shown, 0, 0);
+        g.renderItemDecorations(font, shown, 0, 0);
+        g.pose().popPose();
+        if (recipe.outputs.size() > 1) {
+            g.drawString(font, Ui.modern("+" + (recipe.outputs.size() - 1)), ix + 26, y + 8, SOFT, false);
+        }
+        // Nom sur deux lignes au plus.
+        List<FormattedCharSequence> lines = font.split(Ui.modern(shown.getHoverName().getString()), CARD_W - 6);
+        for (int k = 0; k < Math.min(2, lines.size()); k++) {
+            FormattedCharSequence line = lines.get(k);
+            g.drawString(font, line, x + (CARD_W - font.width(line)) / 2, y + 34 + k * 9, Ui.TEXT, false);
+        }
+        // Prix.
+        int py = y + CARD_H - 12;
+        Component price = Ui.modernBold(recipe.price > 0 ? Money.format(recipe.price) : "Gratuit");
+        boolean items = !recipe.inputs.isEmpty();
+        if (recipe.price == 0 && items) price = Component.empty();
+        int pw = (recipe.price > 0 ? 12 : 0) + font.width(price) + (items ? 4 + Math.min(2, recipe.inputs.size()) * 11 : 0);
+        int px = x + (CARD_W - pw) / 2;
+        if (recipe.price > 0) {
+            drawCoin(g, px, py);
+            px += 12;
+        }
+        g.drawString(font, price, px, py + 1, recipe.price > 0 || items ? Ui.TEXT : GREEN, false);
+        px += font.width(price) + (recipe.price > 0 ? 4 : 0);
+        for (int k = 0; k < Math.min(2, recipe.inputs.size()); k++) {
+            g.pose().pushPose();
+            g.pose().translate(px + k * 11, py - 1, 0);
+            g.pose().scale(0.65F, 0.65F, 0.65F);
+            g.renderItem(recipe.inputs.get(k), 0, 0);
+            g.pose().popPose();
+        }
+    }
+
+    private void drawCart(GuiGraphics g, int mouseX, int mouseY) {
+        int x = leftPos + CART_X;
+        int top = topPos + LINES_Y;
+        int bottom = topPos + linesBottom();
+        g.drawString(font, Ui.modernBold("Liste de courses"), x, topPos + 42, Ui.TEXT, false);
+        if (!cart.isEmpty()) {
+            Component clear = Ui.modern("Vider");
+            boolean over = isOver(mouseX, mouseY, CART_X + CART_W - font.width(clear) - 2, 40, font.width(clear) + 4, 12);
+            g.drawString(font, clear, x + CART_W - font.width(clear), topPos + 42, over ? Ui.TEXT : SOFT, false);
+        }
+
+        int maxCart = Math.max(0, cart.size() * (LINE_H + 2) - 2 - (bottom - top));
+        cartScroll = Math.clamp(cartScroll, 0, maxCart);
+        int hovered = hoveredLine(mouseX, mouseY);
+        g.enableScissor(x, top, x + CART_W, bottom);
+        int i = 0;
+        for (var entry : cart.entrySet()) {
+            int index = entry.getKey();
+            StationRecipe recipe = recipe(index);
+            int ly = top + i * (LINE_H + 2) - Math.round(cartScroll);
+            float slide = Math.clamp((Util.getMillis() - addedAt.getOrDefault(index, 0L)) / 180F, 0F, 1F);
+            int lx = x + Math.round((1F - slide) * 12);
+            Ui.round(g, lx, ly, CART_W, LINE_H, 3, Ui.alpha(0xFFFFFF, (i == hovered ? 0.11F : 0.07F) * slide));
+            ItemStack shown = recipe.outputs.get(0);
+            g.renderItem(shown, lx + 2, ly + 2);
+            Component qty = Ui.modernBold(Integer.toString(entry.getValue()));
+            int plusX = lx + CART_W - 13;
+            int qtyW = Math.max(12, font.width(qty) + 4);
+            int minusX = plusX - qtyW - 11;
+            int textW = minusX - lx - 24;
+            g.drawString(font, fit(shown.getHoverName().getString(), textW), lx + 21, ly + 2, Ui.TEXT, false);
+            long sub = recipe.price * entry.getValue();
+            g.drawString(font, Ui.modern(sub > 0 ? Money.format(sub) : "Gratuit"), lx + 21, ly + 11, SOFT, false);
+            roundButton(g, minusX, ly + 5, "−", mouseX, mouseY);
+            g.drawString(font, qty, minusX + 11 + (qtyW - font.width(qty)) / 2, ly + 6, Ui.TEXT, false);
+            roundButton(g, plusX, ly + 5, "+", mouseX, mouseY);
+            i++;
+        }
+        g.disableScissor();
+        if (cart.isEmpty()) {
+            List<FormattedCharSequence> lines = font.split(
+                    Ui.modern("Ta liste est vide. Choisis des articles dans le catalogue."), CART_W - 2);
+            for (int k = 0; k < lines.size(); k++) g.drawString(font, lines.get(k), x, top + 4 + k * 10, SOFT, false);
+        }
+        if (maxCart > 0) {
+            int areaH = bottom - top;
+            int barH = Math.max(10, areaH * areaH / (cart.size() * (LINE_H + 2)));
+            int barY = top + Math.round((areaH - barH) * cartScroll / maxCart);
+            g.fill(x + CART_W + 2, barY, x + CART_W + 3, barY + barH, 0x80FFFFFF);
+        }
+
+        // Items demandés en plus de l'argent (si une offre en demande).
+        List<Cost> costs = itemCosts();
+        if (!costs.isEmpty()) {
+            g.drawString(font, Ui.modern("Items"), x, topPos + ITEMS_Y + 4, SOFT, false);
+            int tx = x + CART_W;
+            for (int k = costs.size() - 1; k >= 0; k--) {
+                Cost cost = costs.get(k);
+                Component label = Ui.modern(cost.need() + "/" + cost.have());
+                int w = 14 + font.width(label) + 5;
+                if (tx - w < x + 28) {
+                    g.drawString(font, "…", tx - 6, topPos + ITEMS_Y + 4, SOFT, false);
+                    break;
+                }
+                tx -= w;
+                g.pose().pushPose();
+                g.pose().translate(tx, topPos + ITEMS_Y + 1, 0);
+                g.pose().scale(0.75F, 0.75F, 0.75F);
+                g.renderItem(cost.item().copyWithCount(1), 0, 0);
+                g.pose().popPose();
+                g.drawString(font, label, tx + 14, topPos + ITEMS_Y + 4, cost.missing() ? RED : Ui.TEXT, false);
+            }
+        }
+
+        // Moyen de paiement : Espèces | Carte bancaire (pastille qui glisse).
+        int py = topPos + PAY_Y;
+        Ui.round(g, x, py, CART_W, 15, 4, 0x18FFFFFF);
+        paySlide += ((payBank ? 1F : 0F) - paySlide) * 0.35F;
+        int half = (CART_W - 4) / 2;
+        Ui.round(g, x + 2 + Math.round(paySlide * half), py + 2, half, 11, 3, 0x38FFFFFF);
+        Component cash = Ui.modern("Espèces");
+        Component card = Ui.modern("Carte bancaire");
+        g.drawString(font, cash, x + 2 + (half - font.width(cash)) / 2, py + 4, payBank ? SOFT : Ui.TEXT, false);
+        g.drawString(font, card, x + 2 + half + (half - font.width(card)) / 2, py + 4, payBank ? Ui.TEXT : SOFT, false);
+
+        // Total et reste.
+        long total = totalPrice();
+        long balance = balance();
+        boolean short_ = total > balance;
+        g.drawString(font, Ui.modern("Total"), x, topPos + TOTAL_Y, SOFT, false);
+        Component totalText = Ui.modernBold(Money.format(total));
+        g.drawString(font, totalText, x + CART_W - font.width(totalText), topPos + TOTAL_Y, short_ ? RED : Ui.TEXT, false);
+        g.drawString(font, Ui.modern(payBank ? "Reste en banque" : "Reste en poche"), x, topPos + LEFT_Y, SOFT, false);
+        Component left = Ui.modern(Money.format(balance - total));
+        g.drawString(font, left, x + CART_W - font.width(left), topPos + LEFT_Y, short_ ? RED : SOFT, false);
+
+        // Bouton « Valider l'achat ».
+        boolean ok = canValidate(total, costs);
+        boolean justBought = Util.getMillis() - boughtAt < 1500;
+        boolean over = isOver(mouseX, mouseY, CART_X, BUY_Y, CART_W, BUY_H);
+        int color = justBought ? 0x6034C759 : ok ? (over ? 0xFF46D36A : GREEN) : 0x18FFFFFF;
+        int by = topPos + BUY_Y;
+        Ui.round(g, x, by, CART_W, BUY_H, 4, color);
+        String label;
+        if (justBought) label = "Achat effectué";
+        else if (short_) label = payBank ? "Pas assez en banque" : "Pas assez en poche";
+        else label = "Valider l'achat";
+        Component buy = Ui.modernBold(label);
+        g.drawString(font, buy, x + (CART_W - font.width(buy)) / 2, by + 4,
+                ok || justBought ? 0xFFFFFFFF : SOFT, false);
+    }
+
+    private void roundButton(GuiGraphics g, int x, int y, String text, int mouseX, int mouseY) {
+        boolean over = mouseX >= x && mouseX < x + 10 && mouseY >= y && mouseY < y + 10;
+        Ui.round(g, x, y, 10, 10, 5, over ? 0x48FFFFFF : 0x22FFFFFF);
+        Component c = Ui.modernBold(text);
+        g.drawString(font, c, x + 5 - font.width(c) / 2, y + 1, Ui.TEXT, false);
+    }
+
+    /** Coupe un texte trop long avec « … » (police moderne). */
+    private Component fit(String text, int width) {
+        if (font.width(Ui.modern(text)) <= width) return Ui.modern(text);
+        String cut = text;
+        while (!cut.isEmpty() && font.width(Ui.modern(cut + "…")) > width) cut = cut.substring(0, cut.length() - 1);
+        return Ui.modern(cut.stripTrailing() + "…");
     }
 
     @Override
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
-        g.drawString(font, title, titleX(), titleY(), Ui.TEXT, false);
-        g.drawString(font, "Boutique", imageWidth - 8 - font.width("Boutique"), 19, Ui.MUTED, false);
-        g.drawString(font, "Article", listX + 3, listY - 10, Ui.MUTED, false);
-        g.drawString(font, "Prix", listX + 80, listY - 10, Ui.MUTED, false);
-        String hint = "Maj+clic : x10";
-        g.drawString(font, hint, listX + listW - font.width(hint), listY - 10, Ui.MUTED, false);
-        g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, Ui.MUTED, false);
-        if (visible().isEmpty()) {
-            g.drawString(font, "Rien à vendre pour le moment.", listX + 3, listY + 6, Ui.MUTED, false);
+        // Tout est dessiné dans renderBg (police moderne).
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        ItemStack tip = hoveredStack(mouseX, mouseY);
+        if (tip != null) g.renderTooltip(font, tip, mouseX, mouseY);
+    }
+
+    /** Item sous la souris dans le catalogue ou la liste (pour l'infobulle). */
+    private ItemStack hoveredStack(int mouseX, int mouseY) {
+        List<Integer> offers = offers();
+        int card = hoveredCard(mouseX, mouseY, offers);
+        if (card >= 0) {
+            int cy = topPos + CAT_Y + (card / COLS) * (CARD_H + GAP) - Math.round(shownScroll);
+            if (mouseY < cy + 32) return recipe(offers.get(card)).outputs.get(0);
+            return null;
+        }
+        int line = hoveredLine(mouseX, mouseY);
+        if (line >= 0 && mouseX - leftPos - CART_X < 20) {
+            StationRecipe recipe = recipe(new ArrayList<>(cart.keySet()).get(line));
+            return recipe != null ? recipe.outputs.get(0) : null;
+        }
+        return null;
+    }
+
+    // --- Clics --------------------------------------------------------------------------
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            List<Integer> offers = offers();
+            int card = hoveredCard(mouseX, mouseY, offers);
+            if (card >= 0) {
+                add(offers.get(card), Screen.hasShiftDown() ? 10 : 1);
+                clickSound();
+                return true;
+            }
+            int line = hoveredLine(mouseX, mouseY);
+            if (line >= 0) {
+                int index = new ArrayList<>(cart.keySet()).get(line);
+                int rx = (int) mouseX - leftPos - CART_X;
+                Component qty = Ui.modernBold(Integer.toString(cart.get(index)));
+                int plusX = CART_W - 13;
+                int minusX = plusX - Math.max(12, font.width(qty) + 4) - 11;
+                int step = Screen.hasShiftDown() ? 10 : 1;
+                if (rx >= plusX && rx < plusX + 10) {
+                    add(index, step);
+                    clickSound();
+                    return true;
+                }
+                if (rx >= minusX && rx < minusX + 10) {
+                    add(index, -step);
+                    clickSound();
+                    return true;
+                }
+            }
+            if (!cart.isEmpty() && isOver(mouseX, mouseY, CART_X + CART_W - 30, 40, 32, 12)) {
+                cart.clear();
+                addedAt.clear();
+                clickSound();
+                return true;
+            }
+            if (isOver(mouseX, mouseY, CART_X, PAY_Y, CART_W, 15)) {
+                boolean bank = mouseX - leftPos - CART_X >= CART_W / 2;
+                if (bank != payBank) {
+                    payBank = bank;
+                    boughtAt = -10_000;
+                    clickSound();
+                }
+                return true;
+            }
+            if (isOver(mouseX, mouseY, CART_X, BUY_Y, CART_W, BUY_H)) {
+                validate();
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY != 0 && isOver(mouseX, mouseY, CAT_X, CAT_Y, CAT_W + 6, CAT_H)) {
+            scroll = Math.clamp(scroll - (float) scrollY * 20F, 0F, maxScroll(offers().size()));
+            return true;
+        }
+        if (scrollY != 0 && isOver(mouseX, mouseY, CART_X, LINES_Y, CART_W, linesBottom() - LINES_Y)) {
+            cartScroll = Math.max(0, cartScroll - (float) scrollY * (LINE_H + 2));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    private void clickSound() {
+        if (minecraft != null) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         }
     }
 }
