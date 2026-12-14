@@ -59,21 +59,41 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        goalSelector.addGoal(2, new RandomLookAroundGoal(this));
+        // Les deux regards sont coupés quand le PNJ est figé (option « Immobile »).
+        goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F) {
+            @Override
+            public boolean canUse() {
+                return !config.frozen && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return !config.frozen && super.canContinueToUse();
+            }
+        });
+        goalSelector.addGoal(2, new RandomLookAroundGoal(this) {
+            @Override
+            public boolean canUse() {
+                return !config.frozen && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return !config.frozen && super.canContinueToUse();
+            }
+        });
     }
 
-    /** Figé : plus d'IA (il ne regarde plus les joueurs), tête et corps gardent l'orientation choisie. */
+    /** Figé : il ne regarde plus les joueurs, tête et corps gardent l'orientation choisie. */
     @Override
-    protected void serverAiStep() {
-        if (config.frozen) {
+    public void tick() {
+        super.tick();
+        if (config.frozen && !level().isClientSide) {
             float yaw = getYRot();
             setYHeadRot(yaw);
             setYBodyRot(yaw);
             setXRot(0F);
-            return;
         }
-        super.serverAiStep();
     }
 
     @Override
