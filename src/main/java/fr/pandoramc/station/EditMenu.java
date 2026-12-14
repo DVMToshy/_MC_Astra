@@ -29,6 +29,13 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_SLIM = 6;
     public static final int BUTTON_QTE_NEXT = 7;
     public static final int BUTTON_QTE_PREVIOUS = 8;
+    public static final int BUTTON_IMMORTAL = 9;
+    /** 20 à 23 : -10, -1, +1, +10 points de vie. */
+    public static final int BUTTON_HEALTH = 20;
+    public static final int[] HEALTH_STEPS = {-10, -1, 1, 10};
+    /** 30 à 35 : -300, -60, -10, +10, +60, +300 secondes avant réapparition. */
+    public static final int BUTTON_RESPAWN = 30;
+    public static final int[] RESPAWN_STEPS = {-300, -60, -10, 10, 60, 300};
     /** 10 à 15 : -60, -10, -1, +1, +10, +60 secondes. */
     public static final int BUTTON_TIME = 10;
     public static final int[] TIME_STEPS = {-60, -10, -1, 1, 10, 60};
@@ -221,6 +228,20 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             if (!host.isMachine()) return false;
             StationRecipe recipe = recipe(true);
             recipe.qte = Math.floorMod(recipe.qte + (id == BUTTON_QTE_NEXT ? 1 : -1), StationRecipe.QTE_COUNT);
+        } else if (id == BUTTON_IMMORTAL) {
+            if (!host.hasSkin()) return false;
+            host.config().immortal = !host.config().immortal;
+            host.lifeChanged();
+        } else if (id >= BUTTON_HEALTH && id < BUTTON_HEALTH + HEALTH_STEPS.length) {
+            if (!host.hasSkin()) return false;
+            StationConfig config = host.config();
+            config.health = Math.clamp(config.health + HEALTH_STEPS[id - BUTTON_HEALTH], 1, StationConfig.MAX_HEALTH);
+            host.lifeChanged();
+        } else if (id >= BUTTON_RESPAWN && id < BUTTON_RESPAWN + RESPAWN_STEPS.length) {
+            if (!host.hasSkin()) return false;
+            StationConfig config = host.config();
+            config.respawnSeconds = Math.clamp(config.respawnSeconds + RESPAWN_STEPS[id - BUTTON_RESPAWN], 0,
+                    StationConfig.MAX_RESPAWN);
         } else if (id >= BUTTON_TIME && id < BUTTON_TIME + TIME_STEPS.length) {
             StationRecipe recipe = recipe(true);
             recipe.seconds = Math.clamp(recipe.seconds + TIME_STEPS[id - BUTTON_TIME], 0, StationRecipe.MAX_SECONDS);

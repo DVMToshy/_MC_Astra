@@ -22,7 +22,8 @@ import net.minecraft.world.item.ItemStack;
  * Format des fichiers game-data/&lt;id&gt;.json partagés avec la plateforme :
  * <pre>
  * { "id": "...", "type": "machine" | "merchant", "name": "...", "where": "...",
- *   "skin": "default:steve" | "Pseudo" | "https://…png", "slim": false,          (PNJ)
+ *   "skin": "default:steve" | "Pseudo" | "https://…png" | "custom:…", "slim": false,   (PNJ)
+ *   "immortal": true, "health": 20, "respawnSeconds": 30,                          (PNJ)
  *   "recipes": [ { "inputs": [ {"id":"minecraft:diamond","count":2} ], "outputs": [...],
  *                  "seconds": 5, "qte": "none" | "frappe" | "sequence" | "equilibre" } ] }
  * </pre>
@@ -40,6 +41,9 @@ public final class StationJson {
         if (host.hasSkin()) {
             json.addProperty("skin", host.config().skin);
             json.addProperty("slim", host.config().slim);
+            json.addProperty("immortal", host.config().immortal);
+            json.addProperty("health", host.config().health);
+            json.addProperty("respawnSeconds", host.config().respawnSeconds);
         }
         json.addProperty("where", host.where());
         JsonArray recipes = new JsonArray();
@@ -84,6 +88,11 @@ public final class StationJson {
             }
         }
         if (json.has("slim")) config.slim = json.get("slim").getAsBoolean();
+        if (json.has("immortal")) config.immortal = json.get("immortal").getAsBoolean();
+        if (json.has("health")) config.health = Math.clamp(json.get("health").getAsInt(), 1, StationConfig.MAX_HEALTH);
+        if (json.has("respawnSeconds")) {
+            config.respawnSeconds = Math.clamp(json.get("respawnSeconds").getAsInt(), 0, StationConfig.MAX_RESPAWN);
+        }
         if (json.has("recipes")) {
             for (JsonElement element : json.getAsJsonArray("recipes")) {
                 JsonObject r = element.getAsJsonObject();

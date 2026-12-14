@@ -21,9 +21,16 @@ public class StationConfig {
     public String skin = "";
     /** Bras fins (modèle « Alex »). Ignoré pour un pseudo : Minecraft le sait déjà. */
     public boolean slim = false;
+    /** PNJ : invincible (sauf joueur en créatif), sinon points de vie et réapparition après sa mort. */
+    public boolean immortal = true;
+    public int health = 20;
+    /** Secondes avant de réapparaître à sa place (0 = ne revient pas). */
+    public int respawnSeconds = 30;
     public final List<StationRecipe> recipes = new ArrayList<>();
 
     public static final int MAX_SKIN_LENGTH = 256;
+    public static final int MAX_HEALTH = 1024;
+    public static final int MAX_RESPAWN = 86400;
 
     public StationConfig(String name) {
         this.name = name;
@@ -34,6 +41,9 @@ public class StationConfig {
         StationConfig copy = new StationConfig(name);
         copy.skin = skin;
         copy.slim = slim;
+        copy.immortal = immortal;
+        copy.health = health;
+        copy.respawnSeconds = respawnSeconds;
         for (StationRecipe recipe : recipes) copy.recipes.add(recipe.copy());
         return copy;
     }
@@ -43,6 +53,9 @@ public class StationConfig {
         tag.putString("Name", name);
         tag.putString("Skin", skin);
         tag.putBoolean("Slim", slim);
+        tag.putBoolean("Immortal", immortal);
+        tag.putInt("Health", health);
+        tag.putInt("Respawn", respawnSeconds);
         ListTag list = new ListTag();
         for (StationRecipe recipe : recipes) list.add(recipe.save(registries));
         tag.put("Recipes", list);
@@ -53,6 +66,9 @@ public class StationConfig {
         if (tag.contains("Name")) name = tag.getString("Name");
         skin = tag.getString("Skin");
         slim = tag.getBoolean("Slim");
+        immortal = !tag.contains("Immortal") || tag.getBoolean("Immortal");
+        if (tag.contains("Health")) health = Math.clamp(tag.getInt("Health"), 1, MAX_HEALTH);
+        if (tag.contains("Respawn")) respawnSeconds = Math.clamp(tag.getInt("Respawn"), 0, MAX_RESPAWN);
         recipes.clear();
         ListTag list = tag.getList("Recipes", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
@@ -65,6 +81,9 @@ public class StationConfig {
         buf.writeUtf(name, MAX_NAME_LENGTH * 4);
         buf.writeUtf(skin, MAX_SKIN_LENGTH * 4);
         buf.writeBoolean(slim);
+        buf.writeBoolean(immortal);
+        buf.writeVarInt(health);
+        buf.writeVarInt(respawnSeconds);
         buf.writeVarInt(recipes.size());
         for (StationRecipe recipe : recipes) recipe.write(buf);
     }
@@ -73,6 +92,9 @@ public class StationConfig {
         StationConfig config = new StationConfig(buf.readUtf(MAX_NAME_LENGTH * 4));
         config.skin = buf.readUtf(MAX_SKIN_LENGTH * 4);
         config.slim = buf.readBoolean();
+        config.immortal = buf.readBoolean();
+        config.health = buf.readVarInt();
+        config.respawnSeconds = buf.readVarInt();
         int count = buf.readVarInt();
         for (int i = 0; i < count; i++) config.recipes.add(StationRecipe.read(buf));
         return config;

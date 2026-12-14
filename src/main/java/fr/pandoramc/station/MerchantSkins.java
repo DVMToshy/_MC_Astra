@@ -7,7 +7,8 @@ import net.minecraft.resources.ResourceLocation;
  * <ul>
  *   <li>{@code default:steve} … : un des 9 skins de Minecraft ;</li>
  *   <li>un pseudo Minecraft (ex. {@code Notch}) : le skin de ce joueur ;</li>
- *   <li>un lien {@code https://…png} : une image de skin 64×64 trouvée sur internet.</li>
+ *   <li>un lien {@code https://…png} : une image de skin 64×64 trouvée sur internet ;</li>
+ *   <li>{@code custom:<16 hex>} : un skin dessiné dans le jeu, gardé par le serveur ({@link SkinLibrary}).</li>
  * </ul>
  */
 public final class MerchantSkins {
@@ -15,10 +16,11 @@ public final class MerchantSkins {
 
     private MerchantSkins() {}
 
-    public enum Kind { PRESET, PLAYER, URL }
+    public enum Kind { PRESET, PLAYER, URL, CUSTOM }
 
     public static Kind kind(String source) {
         if (source.startsWith("http://") || source.startsWith("https://")) return Kind.URL;
+        if (source.startsWith("custom:")) return Kind.CUSTOM;
         if (source.isEmpty() || source.startsWith("default:")) return Kind.PRESET;
         return Kind.PLAYER;
     }
@@ -30,6 +32,7 @@ public final class MerchantSkins {
         if (s.startsWith("http://") || s.startsWith("https://")) {
             return s.length() <= StationConfig.MAX_SKIN_LENGTH && !s.contains(" ") ? s : null;
         }
+        if (s.startsWith("custom:")) return s.matches("custom:[0-9a-f]{16}") ? s : null;
         String lower = s.toLowerCase();
         if (lower.startsWith("default:")) lower = lower.substring(8);
         for (String preset : PRESETS) if (preset.equals(lower)) return "default:" + preset;
@@ -61,6 +64,7 @@ public final class MerchantSkins {
             }
             case PLAYER -> "Joueur " + source;
             case URL -> "Image en ligne";
+            case CUSTOM -> "Skin créé en jeu";
         };
     }
 }

@@ -24,6 +24,9 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
 
 - **Configurer** (admin/OP) : accroupi + clic droit, main vide, sur la station ou le PNJ.
   - Champ du haut : le nom (affiché au-dessus du PNJ). Enregistré à la fermeture (Échap).
+  - PNJ : deux onglets, **Articles** (ses échanges) et **Apparence et vie**.
+  - PNJ, **Vie** : **Immortel** oui/non. S'il est mortel : ses **points de vie** (20 = un joueur) et son délai de **retour** (il réapparaît à sa place avec ses articles, son nom et son skin ; 0 = jamais). Un joueur en créatif, ou `/kill`, le retire pour de bon.
+  - PNJ, **Dessiner un skin…** (prototype) : on peint directement sur l'image du skin (clic = peindre, clic droit = pipette, Ctrl+Z = annuler, gomme, palette, plus clair / plus foncé), avec un aperçu de face et de dos. **Enregistrer** l'envoie au serveur, qui le garde avec le monde et le met sur le PNJ.
   - PNJ : **Skin** = n'importe quel **pseudo Minecraft** (il prend le skin de ce joueur) ou un **lien vers une image de skin** 64×64 (`https://…png`), puis **OK**. `<` `>` parcourt les 9 skins de base ; **Bras fins / larges** pour les skins de base et les liens. Aperçu à droite.
   - Station : **Durée** de la transformation (−60 / −10 / −1 / +1 / +10 / +60 s, 0 = instantané) et **Mini-jeu** (voir plus bas).
   - À gauche : la liste de **toutes** les recettes (molette pour défiler). Clique une recette pour la modifier, **+** pour en ajouter une. **Supprimer** retire la recette choisie.
@@ -39,7 +42,7 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
 
 ### Modifier les stations et PNJ depuis la plateforme
 
-Chaque station et PNJ créé en jeu apparaît sur la plateforme (menu **Stations & PNJ**) et s'y modifie : nom, skin (pseudo ou lien), recettes, items (sans limite), quantités, durées, mini-jeux. Le jeu applique les changements en ~15 secondes ; une station cassée ou un PNJ retiré disparaît de la plateforme.
+Chaque station et PNJ créé en jeu apparaît sur la plateforme (menu **Stations & PNJ**) et s'y modifie : nom, skin (pseudo ou lien), vie (immortel, points de vie, réapparition), recettes, items (sans limite), quantités, durées, mini-jeux. Le jeu applique les changements en ~15 secondes ; une station cassée ou un PNJ retiré disparaît de la plateforme.
 
 À faire une fois : mettre un jeton GitHub (le même que pour la plateforme, *Contents : Read and write* sur `_MC_Astra`) dans `config/pandoramc-common.toml`, ligne `githubToken` (ou Mods › PandoraMC › Config), puis relancer le monde. Le jeton reste sur ton ordinateur (ou sur le serveur) : ne le partage pas.
 
