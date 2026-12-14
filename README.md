@@ -38,7 +38,8 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
   - **Équilibre** (alchimie, distillation) : maintenir Espace (ou le clic) fait monter la jauge ; la garder 3,5 s dans la zone qui bouge, en 12 s.
 - **Utiliser** (joueurs) : clic droit.
   - **PNJ** : une boutique façon catalogue. Clic sur un article = il va dans la **liste de courses** (− / + pour les quantités, Maj = ×10). On choisit **Espèces** (argent en poche) ou **Carte bancaire** (argent en banque), puis **Valider l'achat** paie tout d'un coup. Les deux soldes sont affichés en haut.
-  - **Prix en dollars** : réglé dans le menu admin du PNJ (champ **Prix**, ex. `12` ou `2,50`, 0 = gratuit) ou sur la plateforme. Des items peuvent aussi être demandés en plus. Pour l'instant les joueurs commencent à 0 $ et il n'y a pas encore de moyen d'en gagner.
+  - **Argent** (OP) : `/argent donner <montant> [joueurs] [banque|poche]` (en banque par défaut, sur soi-même sans joueur). Aussi `/argent retirer`, `/argent definir` et `/argent voir [joueur]`.
+  - **Prix en dollars** : réglé dans le menu admin du PNJ (champ **Prix**, ex. `12` ou `2,50`, 0 = gratuit) ou sur la plateforme. Des items peuvent aussi être demandés en plus. Les joueurs commencent à 0 $.
   - **Station** : pose les items dans les 9 cases de gauche ; après la durée, le résultat apparaît dans les 9 cases de droite (la flèche s'anime pendant la fabrication). Elle tourne même menu fermé.
 - Station incassable et PNJ invincible en survie (un joueur en créatif peut les retirer d'un coup). Tout est sauvegardé avec le monde.
 
