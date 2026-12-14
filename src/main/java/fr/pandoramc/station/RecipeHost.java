@@ -25,6 +25,9 @@ public interface RecipeHost {
     /** Immortalité, points de vie ou réapparition modifiés (PNJ uniquement). */
     default void lifeChanged() {}
 
+    /** Tourne le PNJ de {@code degrees} degrés (PNJ uniquement). */
+    default void turn(float degrees) {}
+
     /** Change le skin (source déjà nettoyée par {@link MerchantSkins#normalize}). */
     default void setSkin(String source, boolean slim) {}
 

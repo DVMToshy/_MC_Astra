@@ -38,6 +38,10 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int[] HEALTH_STEPS = {-10, -1, 1, 10};
     /** 30 à 35 : -300, -60, -10, +10, +60, +300 secondes avant réapparition. */
     public static final int BUTTON_RESPAWN = 30;
+    /** PNJ : figer / libérer, puis le tourner (TURN_STEPS degrés). */
+    public static final int BUTTON_FROZEN = 40;
+    public static final int BUTTON_TURN = 41;
+    public static final int[] TURN_STEPS = {-45, -15, 15, 45};
     public static final int[] RESPAWN_STEPS = {-300, -60, -10, 10, 60, 300};
     /** 10 à 15 : -60, -10, -1, +1, +10, +60 secondes. */
     public static final int BUTTON_TIME = 10;
@@ -264,6 +268,12 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             StationConfig config = host.config();
             config.health = Math.clamp(config.health + HEALTH_STEPS[id - BUTTON_HEALTH], 1, StationConfig.MAX_HEALTH);
             host.lifeChanged();
+        } else if (id == BUTTON_FROZEN) {
+            if (!host.hasSkin()) return false;
+            host.config().frozen = !host.config().frozen;
+        } else if (id >= BUTTON_TURN && id < BUTTON_TURN + TURN_STEPS.length) {
+            if (!host.hasSkin()) return false;
+            host.turn(TURN_STEPS[id - BUTTON_TURN]);
         } else if (id >= BUTTON_RESPAWN && id < BUTTON_RESPAWN + RESPAWN_STEPS.length) {
             if (!host.hasSkin()) return false;
             StationConfig config = host.config();

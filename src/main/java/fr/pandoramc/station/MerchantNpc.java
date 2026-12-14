@@ -63,6 +63,28 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         goalSelector.addGoal(2, new RandomLookAroundGoal(this));
     }
 
+    /** Figé : plus d'IA (il ne regarde plus les joueurs), tête et corps gardent l'orientation choisie. */
+    @Override
+    protected void serverAiStep() {
+        if (config.frozen) {
+            float yaw = getYRot();
+            setYHeadRot(yaw);
+            setYBodyRot(yaw);
+            setXRot(0F);
+            return;
+        }
+        super.serverAiStep();
+    }
+
+    @Override
+    public void turn(float degrees) {
+        float yaw = net.minecraft.util.Mth.wrapDegrees(getYRot() + degrees);
+        setYRot(yaw);
+        setYHeadRot(yaw);
+        setYBodyRot(yaw);
+        markChanged();
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
