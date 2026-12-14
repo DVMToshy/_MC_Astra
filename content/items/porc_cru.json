@@ -1,0 +1,19 @@
+{
+  "name": "Viande de porc crue",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 3,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 30
+      }
+    ]
+  },
+  "loot": "nourriture"
+}
