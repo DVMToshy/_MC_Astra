@@ -1,54 +1,69 @@
 package fr.pandoramc.station;
 
+import java.util.List;
+
+import fr.pandoramc.food.Expiry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /**
  * Menu de configuration (réservé aux OP) d'une station ou d'un PNJ marchand.
- * Les 8 emplacements « fantômes » (4 entrées + 4 sorties) copient l'item qu'on y pose
- * sans le consommer. Le nombre de recettes n'est pas limité : « > » après la dernière
- * ouvre une recette vide, qui est créée dès qu'on y pose un item.
+ * Pas de limite : ni sur le nombre de recettes, ni sur le nombre d'items donnés ou reçus.
+ * Les items de la recette sont des cases dessinées par l'écran ; chaque clic dessus est
+ * envoyé au serveur (action « item »), qui copie l'item tenu en main sans le consommer.
  */
 public class EditMenu extends BaseMenu implements ConfigMenu {
-    public static final int GHOST_SLOTS = StationRecipe.INPUTS + StationRecipe.OUTPUTS;
-
-    // Boutons (envoyés au serveur par clickMenuButton).
+    // Boutons (envoyés au serveur par MenuActionPayload).
     public static final int BUTTON_PREVIOUS = 0;
     public static final int BUTTON_NEXT = 1;
     public static final int BUTTON_DELETE = 2;
     public static final int BUTTON_SKIN_PREVIOUS = 3;
     public static final int BUTTON_SKIN_NEXT = 4;
     public static final int BUTTON_ADD = 5;
-    /** 1000 + n : sélectionne la recette n dans la liste. */
-    public static final int BUTTON_SELECT = 1000;
+    public static final int BUTTON_SLIM = 6;
+    public static final int BUTTON_QTE_NEXT = 7;
+    public static final int BUTTON_QTE_PREVIOUS = 8;
     /** 10 à 15 : -60, -10, -1, +1, +10, +60 secondes. */
     public static final int BUTTON_TIME = 10;
     public static final int[] TIME_STEPS = {-60, -10, -1, 1, 10, 60};
+    /** 1000 + n : sélectionne la recette n dans la liste. */
+    public static final int BUTTON_SELECT = 1000;
 
-    // Positions dans l'écran (partagées avec EditScreen) : liste à gauche, éditeur à droite.
+    /**
+     * Clic sur une case d'item : ITEM | (OUTPUT si côté « reçoit ») | (op &lt;&lt; 20) | index.
+     * index = taille de la liste pour la case « + ».
+     */
+    public static final int ITEM = 1 << 26;
+    public static final int OUTPUT = 1 << 25;
+    private static final int INDEX_MASK = (1 << 20) - 1;
+    public static final int OP_LEFT = 0;   // poser l'item tenu / main vide : retirer
+    public static final int OP_RIGHT = 1;  // +1 avec le même item / main vide : -1
+    public static final int OP_PLUS = 2;   // molette : +1
+    public static final int OP_MINUS = 3;  // molette : -1
+    public static final int MAX_COUNT = 99;
+
+    public static int itemAction(boolean output, int op, int index) {
+        return ITEM | (output ? OUTPUT : 0) | (op << 20) | (index & INDEX_MASK);
+    }
+
+    // Positions dans l'écran (partagées avec EditScreen).
     public static final int EDITOR_X = 182;
-    public static final int INPUT_X = EDITOR_X + 16;
-    public static final int OUTPUT_X = EDITOR_X + 142;
-    public static final int GHOST_Y = 80;
-    public static final int INV_X = EDITOR_X + 34;
-    public static final int INV_Y = 146;
+    public static final int INV_X = 10;
+    public static final int INV_Y = 166;
+    public static final int HEIGHT = INV_Y + 82;
 
     private static final int FLAG_MACHINE = 1;
     private static final int FLAG_SKIN = 2;
 
     private final RecipeHost host; // null côté client
     private final ServerPlayer viewer; // null côté client
-    /** Les recettes ont changé : à renvoyer au client pour mettre la liste à jour. */
+    /** Les recettes ont changé : à renvoyer au client pour mettre l'écran à jour. */
     private boolean dirty = false;
     private final ContainerData data;
     private StationConfig clientConfig = new StationConfig("");
@@ -64,29 +79,29 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     /** Côté client. */
     public EditMenu(int id, Inventory inventory) {
-        this(id, inventory, null, new SimpleContainer(GHOST_SLOTS), new SimpleContainerData(5));
+        this(id, inventory, null, new SimpleContainerData(5));
     }
 
     /** Côté serveur. */
     public EditMenu(int id, Inventory inventory, RecipeHost host) {
-        this(id, inventory, host, null, null);
+        this(id, inventory, host, null);
     }
 
-    private EditMenu(int id, Inventory inventory, RecipeHost host, Container ghost, ContainerData data) {
+    private EditMenu(int id, Inventory inventory, RecipeHost host, ContainerData data) {
         super(StationRegistry.EDIT_MENU.get(), id);
         this.host = host;
         this.viewer = host != null && inventory.player instanceof ServerPlayer serverPlayer ? serverPlayer : null;
-        Container slotsContainer = ghost != null ? ghost : new RecipeView();
         this.data = data != null ? data : new ContainerData() {
             @Override
             public int get(int index) {
+                StationRecipe current = page < recipes() ? EditMenu.this.host.config().recipes.get(page) : null;
                 return switch (index) {
                     case 0 -> page;
-                    case 1 -> page < recipes() ? EditMenu.this.host.config().recipes.get(page).seconds : 0;
+                    case 1 -> current != null ? current.seconds : 0;
                     case 2 -> recipes();
                     case 3 -> (EditMenu.this.host.isMachine() ? FLAG_MACHINE : 0)
                             | (EditMenu.this.host.hasSkin() ? FLAG_SKIN : 0);
-                    default -> EditMenu.this.host.skin();
+                    default -> current != null ? current.qte : 0;
                 };
             }
 
@@ -98,13 +113,6 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
                 return 5;
             }
         };
-
-        for (int i = 0; i < StationRecipe.INPUTS; i++) {
-            addSlot(new GhostSlot(slotsContainer, i, INPUT_X + i * 18, GHOST_Y));
-        }
-        for (int i = 0; i < StationRecipe.OUTPUTS; i++) {
-            addSlot(new GhostSlot(slotsContainer, StationRecipe.INPUTS + i, OUTPUT_X + i * 18, GHOST_Y));
-        }
         addPlayerInventory(inventory, INV_X, INV_Y);
         addDataSlots(this.data);
     }
@@ -131,8 +139,15 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         return (data.get(3) & FLAG_SKIN) != 0;
     }
 
-    public int skin() {
+    public int qte() {
         return data.get(4);
+    }
+
+    /** Recette affichée dans l'éditeur (côté client : d'après la dernière liste reçue). */
+    public StationRecipe shownRecipe() {
+        List<StationRecipe> list = config().recipes;
+        int index = page();
+        return index >= 0 && index < list.size() ? list.get(index) : null;
     }
 
     @Override
@@ -166,24 +181,46 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         if (host != null) host.rename(name);
     }
 
+    /** Skin tapé par l'admin (pseudo ou lien). */
+    public void setSkin(String source, boolean slim) {
+        if (host == null || !host.hasSkin()) return;
+        String clean = MerchantSkins.normalize(source);
+        if (clean == null) return;
+        host.setSkin(clean, slim);
+        dirty = true;
+    }
+
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (host == null || !player.hasPermissions(2)) return false;
+        if (host == null || !player.hasPermissions(2) || id < 0) return false;
         int count = recipes();
-        if (id == BUTTON_PREVIOUS) {
+        if ((id & ITEM) != 0) {
+            if (!clickItem(id)) return false;
+        } else if (id >= BUTTON_SELECT) {
+            page = Math.min(id - BUTTON_SELECT, count);
+        } else if (id == BUTTON_PREVIOUS) {
             page = page == 0 ? count : page - 1;
         } else if (id == BUTTON_NEXT) {
             page = page >= count ? 0 : page + 1;
         } else if (id == BUTTON_ADD) {
             host.config().recipes.add(new StationRecipe());
             page = recipes() - 1;
-        } else if (id >= BUTTON_SELECT) {
-            page = Math.min(id - BUTTON_SELECT, count);
         } else if (id == BUTTON_DELETE) {
             if (page < count) host.config().recipes.remove(page);
             page = Math.min(page, recipes());
         } else if (id == BUTTON_SKIN_PREVIOUS || id == BUTTON_SKIN_NEXT) {
-            host.cycleSkin(id == BUTTON_SKIN_NEXT ? 1 : -1);
+            if (!host.hasSkin()) return false;
+            int current = MerchantSkins.presetIndex(host.config().skin);
+            boolean onPreset = MerchantSkins.kind(host.config().skin) == MerchantSkins.Kind.PRESET;
+            int next = !onPreset ? 0 : current + (id == BUTTON_SKIN_NEXT ? 1 : -1);
+            host.setSkin(MerchantSkins.preset(next), host.config().slim);
+        } else if (id == BUTTON_SLIM) {
+            if (!host.hasSkin()) return false;
+            host.setSkin(host.config().skin, !host.config().slim);
+        } else if (id == BUTTON_QTE_NEXT || id == BUTTON_QTE_PREVIOUS) {
+            if (!host.isMachine()) return false;
+            StationRecipe recipe = recipe(true);
+            recipe.qte = Math.floorMod(recipe.qte + (id == BUTTON_QTE_NEXT ? 1 : -1), StationRecipe.QTE_COUNT);
         } else if (id >= BUTTON_TIME && id < BUTTON_TIME + TIME_STEPS.length) {
             StationRecipe recipe = recipe(true);
             recipe.seconds = Math.clamp(recipe.seconds + TIME_STEPS[id - BUTTON_TIME], 0, StationRecipe.MAX_SECONDS);
@@ -192,6 +229,52 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         }
         changed();
         return true;
+    }
+
+    /**
+     * Clic sur une case d'item de la recette :
+     * clic gauche avec un item = le pose (copie), clic droit avec le même item = +1,
+     * clic gauche main vide = retire la case, clic droit main vide = -1, molette = ±1.
+     */
+    private boolean clickItem(int id) {
+        boolean output = (id & OUTPUT) != 0;
+        int op = (id >> 20) & 0x3;
+        int index = id & INDEX_MASK;
+        ItemStack carried = getCarried().isEmpty() ? ItemStack.EMPTY : Expiry.withoutExpiry(getCarried());
+        StationRecipe existing = recipe(false);
+        List<ItemStack> side = existing != null ? existing.side(output) : List.of();
+        if (index > side.size()) return false;
+
+        if (index == side.size()) { // case « + »
+            if (carried.isEmpty() || op == OP_MINUS) return false;
+            ItemStack added = op == OP_LEFT ? carried.copyWithCount(Math.min(carried.getCount(), MAX_COUNT))
+                    : carried.copyWithCount(1);
+            recipe(true).side(output).add(added);
+            return true;
+        }
+
+        ItemStack current = side.get(index);
+        switch (op) {
+            case OP_LEFT -> {
+                if (carried.isEmpty()) side.remove(index);
+                else side.set(index, carried.copyWithCount(Math.min(carried.getCount(), MAX_COUNT)));
+            }
+            case OP_RIGHT -> {
+                if (carried.isEmpty()) addCount(side, index, -1);
+                else if (StationRecipe.same(current, carried)) addCount(side, index, 1);
+                else side.set(index, carried.copyWithCount(1));
+            }
+            case OP_PLUS -> addCount(side, index, 1);
+            default -> addCount(side, index, -1);
+        }
+        return true;
+    }
+
+    private static void addCount(List<ItemStack> side, int index, int delta) {
+        ItemStack stack = side.get(index);
+        int count = stack.getCount() + delta;
+        if (count <= 0) side.remove(index);
+        else side.set(index, stack.copyWithCount(Math.min(count, MAX_COUNT)));
     }
 
     private void changed() {
@@ -216,139 +299,19 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         if (host != null && host.config().recipes.removeIf(StationRecipe::isBlank)) host.markChanged();
     }
 
-    /**
-     * Clic sur un emplacement fantôme :
-     * clic gauche avec un item = copie la pile, clic droit avec un item = +1,
-     * clic gauche main vide = vide l'emplacement, clic droit main vide = -1.
-     */
-    @Override
-    public void clicked(int slotId, int button, ClickType clickType, Player player) {
-        if (slotId < 0 || slotId >= GHOST_SLOTS) {
-            super.clicked(slotId, button, clickType, player);
-            return;
-        }
-        if (!player.hasPermissions(2)) return;
-        Slot slot = slots.get(slotId);
-        ItemStack current = slot.getItem();
-        ItemStack carried = getCarried();
-        if (clickType == ClickType.QUICK_MOVE) {
-            slot.set(ItemStack.EMPTY);
-        } else if (clickType == ClickType.PICKUP) {
-            if (!carried.isEmpty()) {
-                if (button == 0) {
-                    slot.set(carried.copy());
-                } else if (ItemStack.isSameItemSameComponents(current, carried)) {
-                    slot.set(current.copyWithCount(Math.min(current.getCount() + 1, 99)));
-                } else {
-                    slot.set(carried.copyWithCount(1));
-                }
-            } else if (button == 0) {
-                slot.set(ItemStack.EMPTY);
-            } else if (!current.isEmpty()) {
-                slot.set(current.getCount() > 1 ? current.copyWithCount(current.getCount() - 1) : ItemStack.EMPTY);
-            }
-        }
-    }
-
-    /** Maj + clic sur un item de l'inventaire : le copie dans la première entrée libre. */
+    /** Maj + clic sur un item de l'inventaire : l'ajoute aux items donnés de la recette affichée. */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (index < GHOST_SLOTS || !player.hasPermissions(2)) return ItemStack.EMPTY;
+        if (host == null || !player.hasPermissions(2)) return ItemStack.EMPTY;
         ItemStack stack = slots.get(index).getItem();
         if (stack.isEmpty()) return ItemStack.EMPTY;
-        for (int i = 0; i < StationRecipe.INPUTS; i++) {
-            if (!slots.get(i).hasItem()) {
-                slots.get(i).set(stack.copy());
-                break;
-            }
-        }
+        recipe(true).inputs.add(Expiry.withoutExpiry(stack).copyWithCount(Math.min(stack.getCount(), MAX_COUNT)));
+        changed();
         return ItemStack.EMPTY;
-    }
-
-    @Override
-    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        return !(slot instanceof GhostSlot);
-    }
-
-    @Override
-    public boolean canDragTo(Slot slot) {
-        return !(slot instanceof GhostSlot);
     }
 
     @Override
     public boolean stillValid(Player player) {
         return player.hasPermissions(2) && (host == null || host.stillValid(player));
-    }
-
-    private static class GhostSlot extends Slot {
-        GhostSlot(Container container, int index, int x, int y) {
-            super(container, index, x, y);
-        }
-
-        @Override
-        public boolean mayPlace(ItemStack stack) {
-            return false;
-        }
-
-        @Override
-        public boolean mayPickup(Player player) {
-            return false;
-        }
-
-        @Override
-        public int getMaxStackSize() {
-            return 99;
-        }
-    }
-
-    /** Côté serveur : les 8 emplacements fantômes lisent et écrivent la recette affichée. */
-    private class RecipeView implements Container {
-        @Override
-        public int getContainerSize() {
-            return GHOST_SLOTS;
-        }
-
-        @Override
-        public boolean isEmpty() {
-            return false;
-        }
-
-        @Override
-        public ItemStack getItem(int slot) {
-            StationRecipe recipe = recipe(false);
-            if (recipe == null) return ItemStack.EMPTY;
-            return slot < StationRecipe.INPUTS ? recipe.inputs[slot] : recipe.outputs[slot - StationRecipe.INPUTS];
-        }
-
-        @Override
-        public ItemStack removeItem(int slot, int amount) {
-            return ItemStack.EMPTY;
-        }
-
-        @Override
-        public ItemStack removeItemNoUpdate(int slot) {
-            return ItemStack.EMPTY;
-        }
-
-        @Override
-        public void setItem(int slot, ItemStack stack) {
-            StationRecipe recipe = recipe(!stack.isEmpty());
-            if (recipe == null) return;
-            if (slot < StationRecipe.INPUTS) recipe.inputs[slot] = stack;
-            else recipe.outputs[slot - StationRecipe.INPUTS] = stack;
-        }
-
-        @Override
-        public void setChanged() {
-            changed();
-        }
-
-        @Override
-        public boolean stillValid(Player player) {
-            return true;
-        }
-
-        @Override
-        public void clearContent() {}
     }
 }

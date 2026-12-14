@@ -1,0 +1,168 @@
+package fr.pandoramc.station.client;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.NativeImage;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.station.MerchantSkins;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Télécharge et garde en mémoire les skins des PNJ :
+ * le skin d'un joueur Minecraft (via l'API de Mojang) ou une image 64×64 trouvée sur internet.
+ * Pendant le téléchargement (ou en cas d'erreur), le PNJ garde le skin de Steve.
+ */
+public final class SkinCache {
+    private static final int MAX_BYTES = 1 << 20;
+
+    private record Entry(ResourceLocation texture, Boolean slim, boolean failed) {}
+
+    private static final Map<String, Entry> CACHE = new ConcurrentHashMap<>();
+    private static final ExecutorService DOWNLOADS = Executors.newFixedThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "PandoraMC skins");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(8))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+    private static int counter = 0;
+
+    private SkinCache() {}
+
+    /** Texture à utiliser pour cette source de skin (Steve tant qu'elle n'est pas prête). */
+    public static ResourceLocation texture(String source, boolean slim) {
+        if (MerchantSkins.kind(source) == MerchantSkins.Kind.PRESET) return MerchantSkins.presetTexture(source, slim);
+        Entry entry = load(source);
+        if (entry.texture() == null) return MerchantSkins.presetTexture("default:steve", false);
+        return entry.texture();
+    }
+
+    /** Bras fins ? Pour un joueur, Minecraft le sait ; sinon c'est le réglage de l'admin. */
+    public static boolean slim(String source, boolean slim) {
+        if (MerchantSkins.kind(source) != MerchantSkins.Kind.PLAYER) return slim;
+        Entry entry = load(source);
+        if (entry.texture() == null) return false;
+        return entry.slim() != null ? entry.slim() : slim;
+    }
+
+    /** « chargement », « erreur » ou null si prêt. */
+    public static String status(String source) {
+        if (MerchantSkins.kind(source) == MerchantSkins.Kind.PRESET) return null;
+        Entry entry = load(source);
+        if (entry.failed()) return "introuvable";
+        return entry.texture() == null ? "chargement…" : null;
+    }
+
+    /** Oublie un skin raté, pour réessayer de le télécharger. */
+    public static void retry(String source) {
+        String key = key(source);
+        Entry entry = CACHE.get(key);
+        if (entry != null && entry.failed()) CACHE.remove(key);
+    }
+
+    private static String key(String source) {
+        return MerchantSkins.kind(source) == MerchantSkins.Kind.PLAYER ? source.toLowerCase(Locale.ROOT) : source;
+    }
+
+    /** Entrée du cache ; lance le téléchargement la première fois (texture null = en cours). */
+    private static Entry load(String source) {
+        String key = key(source);
+        Entry loading = new Entry(null, null, false);
+        Entry entry = CACHE.putIfAbsent(key, loading);
+        if (entry != null) return entry;
+        DOWNLOADS.execute(() -> download(key, source));
+        return loading;
+    }
+
+    private static void download(String key, String source) {
+        try {
+            String url = source;
+            Boolean slim = null;
+            if (MerchantSkins.kind(source) == MerchantSkins.Kind.PLAYER) {
+                JsonObject profile = json("https://api.mojang.com/users/profiles/minecraft/" + source);
+                String id = profile.get("id").getAsString();
+                JsonObject session = json("https://sessionserver.mojang.com/session/minecraft/profile/" + id);
+                String encoded = session.getAsJsonArray("properties").get(0).getAsJsonObject().get("value").getAsString();
+                JsonObject textures = JsonParser.parseString(new String(Base64.getDecoder().decode(encoded),
+                        StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("textures");
+                JsonObject skin = textures.getAsJsonObject("SKIN");
+                url = skin.get("url").getAsString();
+                slim = skin.has("metadata") && "slim".equals(
+                        skin.getAsJsonObject("metadata").get("model").getAsString());
+            }
+            byte[] bytes = bytes(url);
+            NativeImage image = toModern(NativeImage.read(new ByteArrayInputStream(bytes)));
+            Boolean finalSlim = slim;
+            Minecraft.getInstance().execute(() -> {
+                ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "merchant_skin/" + counter++);
+                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
+                CACHE.put(key, new Entry(id, finalSlim, false));
+            });
+        } catch (Exception e) {
+            PandoraMC.LOGGER.warn("PandoraMC : skin « {} » impossible à charger : {}", source, e.toString());
+            CACHE.put(key, new Entry(null, null, true));
+        }
+    }
+
+    private static JsonObject json(String url) throws Exception {
+        return JsonParser.parseString(new String(bytes(url), StandardCharsets.UTF_8)).getAsJsonObject();
+    }
+
+    private static byte[] bytes(String url) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
+                .header("User-Agent", "PandoraMC")
+                .GET().build();
+        HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() != 200) throw new IllegalStateException("HTTP " + response.statusCode());
+        try (InputStream in = response.body()) {
+            byte[] data = in.readNBytes(MAX_BYTES + 1);
+            if (data.length > MAX_BYTES) throw new IllegalStateException("image trop lourde");
+            return data;
+        }
+    }
+
+    /** Accepte les skins 64×64 et convertit les anciens skins 64×32. */
+    private static NativeImage toModern(NativeImage image) {
+        if (image.getWidth() == 64 && image.getHeight() == 64) return image;
+        if (image.getWidth() != 64 || image.getHeight() != 32) {
+            int w = image.getWidth();
+            int h = image.getHeight();
+            image.close();
+            throw new IllegalStateException("taille " + w + "×" + h + " (attendu : 64×64)");
+        }
+        NativeImage modern = new NativeImage(64, 64, true);
+        for (int x = 0; x < 64; x++) {
+            for (int y = 0; y < 32; y++) modern.setPixelRGBA(x, y, image.getPixelRGBA(x, y));
+        }
+        // Jambe et bras gauches = copies de la jambe et du bras droits.
+        for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 16; y++) {
+                modern.setPixelRGBA(16 + x, 48 + y, image.getPixelRGBA(x, 16 + y));
+                modern.setPixelRGBA(32 + x, 48 + y, image.getPixelRGBA(40 + x, 16 + y));
+            }
+        }
+        image.close();
+        return modern;
+    }
+}

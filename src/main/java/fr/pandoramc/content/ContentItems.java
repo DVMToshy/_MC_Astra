@@ -15,6 +15,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.food.Expiry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
@@ -67,6 +68,9 @@ public final class ContentItems {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
             DeferredItem<Item> item = PandoraMC.ITEMS.register(id, () -> create(json));
+            if (json.has("food") && json.getAsJsonObject("food").has("expiryDays")) {
+                Expiry.setContentDays(id, json.getAsJsonObject("food").get("expiryDays").getAsDouble());
+            }
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             count++;
         }

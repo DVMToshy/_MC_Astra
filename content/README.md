@@ -35,13 +35,13 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 
 ```json
 "food": {
-  "nutrition": 6, "saturation": 0.8,
+  "nutrition": 6, "saturation": 0.8, "expiryDays": 3,
   "alwaysEdible": false, "fast": false, "drink": false,
   "effects": [ { "effect": "minecraft:speed", "level": 2, "duration": 30, "chance": 100 } ]
 }
 ```
 
-`nutrition` en demi-cuisses (0 à 20), `duration` en secondes, `chance` en %.
+`nutrition` en demi-cuisses (0 à 20), `expiryDays` = péremption en jours de jeu (20 min chacun, 0 = jamais, 3 par défaut), `duration` en secondes, `chance` en %.
 
 **Armes et outils** (`sword`, `pickaxe`, `axe`, `shovel`, `hoe`) :
 

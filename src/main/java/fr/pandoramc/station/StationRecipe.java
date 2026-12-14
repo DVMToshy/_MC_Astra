@@ -1,9 +1,9 @@
 package fr.pandoramc.station;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
+import fr.pandoramc.food.Expiry;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -12,58 +12,55 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Une recette : jusqu'à 4 items donnés → jusqu'à 4 items obtenus, et une durée (machines).
- * Pour un PNJ marchand, la durée est ignorée : l'échange est immédiat.
+ * Une recette : autant d'items donnés que voulu → autant d'items obtenus que voulu,
+ * une durée et, pour une station, un mini-jeu (QTE) à réussir.
+ * Pour un PNJ marchand, la durée et le QTE sont ignorés : l'achat est immédiat.
  */
 public class StationRecipe {
-    public static final int INPUTS = 4;
-    public static final int OUTPUTS = 4;
     /** Durée maximale, en secondes (limite technique de l'affichage : ~9 h). */
     public static final int MAX_SECONDS = 32000;
 
-    public final ItemStack[] inputs = new ItemStack[INPUTS];
-    public final ItemStack[] outputs = new ItemStack[OUTPUTS];
-    public int seconds = 0;
+    /** Mini-jeux possibles pour une station. */
+    public static final int QTE_NONE = 0;
+    public static final int QTE_STRIKE = 1;   // Frappe : arrêter le curseur dans la zone
+    public static final int QTE_SEQUENCE = 2; // Séquence : taper les touches dans l'ordre
+    public static final int QTE_BALANCE = 3;  // Équilibre : garder la jauge dans la zone
+    public static final int QTE_COUNT = 4;
+    public static final String[] QTE_IDS = {"none", "frappe", "sequence", "equilibre"};
+    public static final String[] QTE_NAMES = {"Aucun", "Frappe", "Séquence", "Équilibre"};
 
-    public StationRecipe() {
-        Arrays.fill(inputs, ItemStack.EMPTY);
-        Arrays.fill(outputs, ItemStack.EMPTY);
-    }
+    /** Items non vides, dans l'ordre. */
+    public final List<ItemStack> inputs = new ArrayList<>();
+    public final List<ItemStack> outputs = new ArrayList<>();
+    public int seconds = 0;
+    public int qte = QTE_NONE;
 
     public StationRecipe copy() {
         StationRecipe copy = new StationRecipe();
-        for (int i = 0; i < INPUTS; i++) copy.inputs[i] = inputs[i].copy();
-        for (int i = 0; i < OUTPUTS; i++) copy.outputs[i] = outputs[i].copy();
+        for (ItemStack stack : inputs) copy.inputs.add(stack.copy());
+        for (ItemStack stack : outputs) copy.outputs.add(stack.copy());
         copy.seconds = seconds;
+        copy.qte = qte;
         return copy;
     }
 
-    public List<ItemStack> inputList() {
-        return Arrays.asList(inputs);
-    }
-
-    public List<ItemStack> outputList() {
-        return Arrays.asList(outputs);
-    }
-
-    private static boolean any(ItemStack[] stacks) {
-        for (ItemStack stack : stacks) if (!stack.isEmpty()) return true;
-        return false;
+    public List<ItemStack> side(boolean output) {
+        return output ? outputs : inputs;
     }
 
     /** Une recette est proposée dès qu'elle donne au moins un item. */
     public boolean isUsable() {
-        return any(outputs);
+        return !outputs.isEmpty();
     }
 
     /** Une machine a besoin d'au moins une entrée, sinon elle produirait à l'infini. */
     public boolean isUsableByMachine() {
-        return isUsable() && any(inputs);
+        return isUsable() && !inputs.isEmpty();
     }
 
     /** Recette totalement vide (supprimée à la fermeture du menu de configuration). */
     public boolean isBlank() {
-        return !any(inputs) && !any(outputs);
+        return inputs.isEmpty() && outputs.isEmpty();
     }
 
     /** Durée en ticks (20 par seconde), au moins 1. */
@@ -71,23 +68,36 @@ public class StationRecipe {
         return Math.max(1, seconds * 20);
     }
 
+    public static String qteId(int qte) {
+        return QTE_IDS[Math.floorMod(qte, QTE_COUNT)];
+    }
+
+    public static int qteFromId(String id) {
+        for (int i = 0; i < QTE_COUNT; i++) if (QTE_IDS[i].equals(id)) return i;
+        return QTE_NONE;
+    }
+
+    // --- Sauvegarde et réseau -----------------------------------------------------------
+
     public CompoundTag save(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         tag.put("Inputs", saveList(inputs, registries));
         tag.put("Outputs", saveList(outputs, registries));
         tag.putInt("Seconds", seconds);
+        tag.putInt("Qte", qte);
         return tag;
     }
 
-    private static ListTag saveList(ItemStack[] stacks, HolderLookup.Provider registries) {
+    private static ListTag saveList(List<ItemStack> stacks, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
-        for (ItemStack stack : stacks) list.add(stack.saveOptional(registries));
+        for (ItemStack stack : stacks) if (!stack.isEmpty()) list.add(stack.save(registries));
         return list;
     }
 
-    private static void loadList(ListTag list, ItemStack[] into, HolderLookup.Provider registries) {
-        for (int i = 0; i < into.length && i < list.size(); i++) {
-            into[i] = ItemStack.parseOptional(registries, list.getCompound(i));
+    private static void loadList(ListTag list, List<ItemStack> into, HolderLookup.Provider registries) {
+        for (int i = 0; i < list.size(); i++) {
+            ItemStack stack = ItemStack.parseOptional(registries, list.getCompound(i));
+            if (!stack.isEmpty()) into.add(stack);
         }
     }
 
@@ -96,27 +106,40 @@ public class StationRecipe {
         loadList(tag.getList("Inputs", Tag.TAG_COMPOUND), recipe.inputs, registries);
         loadList(tag.getList("Outputs", Tag.TAG_COMPOUND), recipe.outputs, registries);
         if (tag.contains("Output")) { // ancien format (v0.1.8) : une seule sortie
-            recipe.outputs[0] = ItemStack.parseOptional(registries, tag.getCompound("Output"));
+            ItemStack old = ItemStack.parseOptional(registries, tag.getCompound("Output"));
+            if (!old.isEmpty()) recipe.outputs.add(old);
         }
         recipe.seconds = Math.clamp(tag.getInt("Seconds"), 0, MAX_SECONDS);
+        recipe.qte = Math.clamp(tag.getInt("Qte"), 0, QTE_COUNT - 1);
         return recipe;
     }
 
     public void write(RegistryFriendlyByteBuf buf) {
+        buf.writeVarInt(inputs.size());
         for (ItemStack stack : inputs) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, stack);
+        buf.writeVarInt(outputs.size());
         for (ItemStack stack : outputs) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, stack);
         buf.writeVarInt(seconds);
+        buf.writeVarInt(qte);
     }
 
     public static StationRecipe read(RegistryFriendlyByteBuf buf) {
         StationRecipe recipe = new StationRecipe();
-        for (int i = 0; i < INPUTS; i++) recipe.inputs[i] = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
-        for (int i = 0; i < OUTPUTS; i++) recipe.outputs[i] = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
+        int in = buf.readVarInt();
+        for (int i = 0; i < in; i++) recipe.inputs.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
+        int out = buf.readVarInt();
+        for (int i = 0; i < out; i++) recipe.outputs.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
         recipe.seconds = buf.readVarInt();
+        recipe.qte = buf.readVarInt();
         return recipe;
     }
 
     // --- Vérification, retrait et ajout d'items ------------------------------------------
+
+    /** Même item, en ignorant la date de péremption (un pain reste un pain). */
+    public static boolean same(ItemStack a, ItemStack b) {
+        return Expiry.sameIgnoringExpiry(a, b);
+    }
 
     /** Vrai si {@code pool} contient tous les items demandés (en additionnant les piles). */
     public static boolean canAfford(List<ItemStack> required, List<ItemStack> pool) {
@@ -124,11 +147,11 @@ public class StationRecipe {
             if (wanted.isEmpty()) continue;
             int need = 0;
             for (ItemStack other : required) {
-                if (!other.isEmpty() && ItemStack.isSameItemSameComponents(other, wanted)) need += other.getCount();
+                if (!other.isEmpty() && same(other, wanted)) need += other.getCount();
             }
             int have = 0;
             for (ItemStack stack : pool) {
-                if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, wanted)) have += stack.getCount();
+                if (!stack.isEmpty() && same(stack, wanted)) have += stack.getCount();
             }
             if (have < need) return false;
         }
@@ -142,7 +165,7 @@ public class StationRecipe {
             int left = wanted.getCount();
             for (ItemStack stack : pool) {
                 if (left <= 0) break;
-                if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, wanted)) {
+                if (!stack.isEmpty() && same(stack, wanted)) {
                     int taken = Math.min(left, stack.getCount());
                     stack.shrink(taken);
                     left -= taken;

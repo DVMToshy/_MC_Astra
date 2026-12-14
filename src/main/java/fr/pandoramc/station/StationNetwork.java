@@ -33,6 +33,21 @@ public final class StationNetwork {
         }
     }
 
+    /** Client → serveur : skin tapé par l'admin (pseudo Minecraft ou lien vers une image). */
+    public record SkinPayload(String source, boolean slim) implements CustomPacketPayload {
+        public static final Type<SkinPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "merchant_skin"));
+        public static final StreamCodec<ByteBuf, SkinPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(StationConfig.MAX_SKIN_LENGTH * 4), SkinPayload::source,
+                ByteBufCodecs.BOOL, SkinPayload::slim,
+                SkinPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** Serveur → client : toutes les recettes du menu qui vient de s'ouvrir (aucune limite de nombre). */
     public record RecipesPayload(int containerId, StationConfig config) implements CustomPacketPayload {
         public static final Type<RecipesPayload> TYPE =
@@ -69,8 +84,9 @@ public final class StationNetwork {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
+        registrar.playToServer(SkinPayload.TYPE, SkinPayload.STREAM_CODEC, StationNetwork::handleSkin);
         registrar.playToServer(MenuActionPayload.TYPE, MenuActionPayload.STREAM_CODEC, StationNetwork::handleAction);
         registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
     }
@@ -92,6 +108,14 @@ public final class StationNetwork {
         context.enqueueWork(() -> {
             if (context.player().hasPermissions(2) && context.player().containerMenu instanceof EditMenu menu) {
                 menu.rename(payload.name());
+            }
+        });
+    }
+
+    private static void handleSkin(SkinPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player().hasPermissions(2) && context.player().containerMenu instanceof EditMenu menu) {
+                menu.setSkin(payload.source(), payload.slim());
             }
         });
     }

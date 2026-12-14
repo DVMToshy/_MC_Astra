@@ -253,8 +253,23 @@ const API = "https://api.github.com";
 const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/main/content/items/`;
 const TOKEN_KEY = "pandoramc.token";
 const SKINS = ["Steve", "Alex", "Ari", "Efe", "Kai", "Makena", "Noor", "Sunny", "Zuri"];
-const SKIN_LABELS = [...SKINS, ...SKINS.map((s) => s + " (fin)")];
-const MAX_ITEMS = 4;
+const QTES = [["none", "Aucun (démarre tout seul)"], ["frappe", "Frappe (forge)"], ["sequence", "Séquence (assemblage)"], ["equilibre", "Équilibre (alchimie)"]];
+
+// Skin d'un PNJ : « default:steve », un pseudo Minecraft ou un lien https://…png.
+function skinSource(d) {
+  if (typeof d.skin === "number") { // ancien format : 0 à 17
+    const i = ((d.skin % 18) + 18) % 18;
+    d.slim = i >= 9; d.skin = "default:" + SKINS[i % 9].toLowerCase();
+  }
+  return d.skin || "default:steve";
+}
+function skinKind(src) { return /^https?:\/\//.test(src) ? "url" : src.startsWith("default:") ? "preset" : "player"; }
+function skinPreview(src) {
+  const kind = skinKind(src);
+  if (kind === "player") return `https://mc-heads.net/body/${encodeURIComponent(src)}/90`;
+  if (kind === "url") return src;
+  return "";
+}
 const VANILLA = ["diamond", "emerald", "gold_ingot", "iron_ingot", "copper_ingot", "netherite_ingot", "coal", "charcoal",
   "redstone", "lapis_lazuli", "quartz", "amethyst_shard", "gold_nugget", "iron_nugget", "stick", "oak_planks", "oak_log",
   "cobblestone", "stone", "glass", "sand", "gravel", "dirt", "clay_ball", "brick", "string", "leather", "feather",
@@ -392,7 +407,7 @@ function itemRows(list, side, ri) {
       <button class="icon" title="Retirer" data-del-item="${ri}:${side}:${ii}">✕</button></div>`;
     if (st.components && Object.keys(st.components).length) html += `<div class="custom">Item personnalisé en jeu (nom, enchantements…) : conservé tant que l'id ne change pas.</div>`;
   });
-  if (list.length < MAX_ITEMS) html += `<button class="btn ghost add-item" data-add-item="${ri}:${side}">+ item</button>`;
+  html += `<button class="btn ghost add-item" data-add-item="${ri}:${side}">+ item</button>`;
   return html;
 }
 
@@ -410,13 +425,24 @@ function renderEditor() {
   let html = `<div class="title-row"><input class="name-input" id="fName" maxlength="48" value="${esc(d.name || "")}"></div>
     <div class="meta">${machine ? "Station (machine)" : "PNJ marchand"} · position <b>${esc(d.where || "?")}</b></div>`;
   if (!machine) {
-    html += `<div class="group"><div class="group-title">Apparence</div><div class="fields"><div class="field"><label>Skin</label>
-      <select id="fSkin">${SKIN_LABELS.map((s, i) => `<option value="${i}" ${i === (d.skin || 0) ? "selected" : ""}>${s}</option>`).join("")}</select></div></div></div>`;
+    const src = skinSource(d);
+    const kind = skinKind(src);
+    const custom = kind === "preset" ? "" : src;
+    html += `<div class="group"><div class="group-title">Apparence</div><div class="fields" style="align-items:flex-start">
+      <div class="field"><label>Skin de base</label>
+        <select id="fSkinPreset"><option value="">— personnalisé —</option>${SKINS.map((s) => `<option value="default:${s.toLowerCase()}" ${src === "default:" + s.toLowerCase() ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+      <div class="field wide"><label>Ou pseudo Minecraft / lien d'image (skin 64×64)</label>
+        <input type="text" id="fSkin" maxlength="256" placeholder="Notch  ou  https://…/skin.png" value="${esc(custom)}">
+        <div class="hint">Un pseudo prend le skin de ce joueur. Un lien doit pointer vers une image PNG de skin.</div></div>
+      <div class="field"><label class="chip"><input type="checkbox" id="fSlim" ${d.slim ? "checked" : ""} ${kind === "player" ? "disabled" : ""}>Bras fins${kind === "player" ? " (auto)" : ""}</label></div>
+      <div class="field" ${skinPreview(src) ? "" : 'style="display:none"'}><img id="skinPreview" src="${esc(skinPreview(src))}" alt="" style="height:90px;image-rendering:pixelated" onerror="this.style.visibility='hidden'"></div>
+    </div></div>`;
   }
   html += `<div class="group"><div class="group-title">${machine ? "Recettes" : "Articles en vente"} · ${(d.recipes || []).length}</div>`;
   (d.recipes || []).forEach((r, ri) => {
     html += `<div class="recipe"><div class="recipe-head">${machine ? "Recette" : "Article"} ${ri + 1}<div class="spacer"></div>
-      ${machine ? `<label style="text-transform:none;letter-spacing:0">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : ""}
+      ${machine ? `<label style="text-transform:none;letter-spacing:0">Mini-jeu <select data-r="${ri}" data-qte style="width:auto;display:inline-block;margin-left:6px">${QTES.map(([v, l]) => `<option value="${v}" ${(r.qte || "none") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label style="text-transform:none;letter-spacing:0;margin-left:12px">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : ""}
       <button class="btn ghost danger" data-del-recipe="${ri}">Supprimer</button></div>
       <div class="cols"><div><div class="col-title">${machine ? "Entrées" : "Prix (le joueur donne)"}</div>${itemRows(r.inputs || [], "inputs", ri)}</div>
       <div><div class="col-title">${machine ? "Sorties" : "Le joueur reçoit"}</div>${itemRows(r.outputs || [], "outputs", ri)}</div></div></div>`;
@@ -431,8 +457,15 @@ function touch(e) { e.dirty = true; renderPending(); }
 function bindEditor(e) {
   const d = e.data;
   $("fName").oninput = (ev) => { d.name = ev.target.value; touch(e); renderList(); };
-  if ($("fSkin")) $("fSkin").onchange = (ev) => { d.skin = +ev.target.value; touch(e); };
-  $("btnAddRecipe").onclick = () => { (d.recipes = d.recipes || []).push({ inputs: [], outputs: [], ...(d.type === "machine" ? { seconds: 0 } : {}) }); touch(e); renderEditor(); renderList(); };
+  if ($("fSkinPreset")) $("fSkinPreset").onchange = (ev) => { if (ev.target.value) { d.skin = ev.target.value; touch(e); renderEditor(); } };
+  if ($("fSkin")) $("fSkin").onchange = (ev) => {
+    const v = ev.target.value.trim();
+    if (v && !/^https?:\/\/\S+$/.test(v) && !/^[A-Za-z0-9_]{1,16}$/.test(v)) { setMsg("Skin : tape un pseudo Minecraft (lettres, chiffres, _) ou un lien https://…", "err"); return; }
+    d.skin = v || "default:steve"; touch(e); renderEditor();
+  };
+  if ($("fSlim")) $("fSlim").onchange = (ev) => { d.slim = ev.target.checked; touch(e); };
+  $("editor").querySelectorAll("[data-qte]").forEach((sel) => (sel.onchange = () => { d.recipes[+sel.dataset.r].qte = sel.value; touch(e); }));
+  $("btnAddRecipe").onclick = () => { (d.recipes = d.recipes || []).push({ inputs: [], outputs: [], ...(d.type === "machine" ? { seconds: 0, qte: "none" } : {}) }); touch(e); renderEditor(); renderList(); };
   const box = $("editor");
   box.querySelectorAll("[data-del-recipe]").forEach((b) => (b.onclick = () => { d.recipes.splice(+b.dataset.delRecipe, 1); touch(e); renderEditor(); renderList(); }));
   box.querySelectorAll("[data-add-item]").forEach((b) => (b.onclick = () => {

@@ -285,7 +285,7 @@ const TOOL_DEFAULTS = {
   shovel:  { durability: 250, damage: 4.5, attackSpeed: 1.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
   hoe:     { durability: 250, damage: 1,   attackSpeed: 3.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
 };
-const FOOD_DEFAULT = { nutrition: 4, saturation: 0.6, alwaysEdible: false, fast: false, drink: false, effects: [] };
+const FOOD_DEFAULT = { nutrition: 4, saturation: 0.6, expiryDays: 3, alwaysEdible: false, fast: false, drink: false, effects: [] };
 const LEVELS = [["wood", "Bois"], ["stone", "Pierre"], ["iron", "Fer"], ["diamond", "Diamant"], ["netherite", "Netherite"]];
 const EFFECTS = [
   ["speed", "Vitesse"], ["slowness", "Lenteur"], ["haste", "Célérité"], ["mining_fatigue", "Fatigue"],
@@ -708,6 +708,7 @@ function renderEditor() {
     html += `<div class="group"><div class="group-title">Nourriture</div><div class="fields">
       <div class="field"><label>Faim rendue</label><input type="number" data-f="food.nutrition" min="0" max="20" value="${f.nutrition}"><div class="hint">En demi-cuisses : pomme 4, steak 8</div></div>
       <div class="field"><label>Saturation</label><input type="number" data-f="food.saturation" min="0" max="5" step="0.1" value="${f.saturation}"><div class="hint">Pomme 0,3 · steak 0,8 · pomme dorée 1,2</div></div>
+      <div class="field"><label>Péremption (jours de jeu)</label><input type="number" data-f="food.expiryDays" min="0" max="3650" step="0.5" value="${f.expiryDays}"><div class="hint">1 jour de jeu = 20 min · 0 = ne se périme jamais</div></div>
       <div class="field wide"><div class="checks">
         ${chip("food.alwaysEdible", "Mangeable même rassasié", f.alwaysEdible)}
         ${chip("food.fast", "Se mange vite", f.fast)}
@@ -811,7 +812,8 @@ function renderPreview(it) {
   const sum = [];
   if (it.type === "food") {
     const f = it.food;
-    sum.push(["Faim rendue", `${fmt(f.nutrition / 2)} cuisse(s)`], ["Saturation", fmt(f.saturation)]);
+    sum.push(["Faim rendue", `${fmt(f.nutrition / 2)} cuisse(s)`], ["Saturation", fmt(f.saturation)],
+             ["Péremption", f.expiryDays > 0 ? `${fmt(f.expiryDays)} jour(s) de jeu` : "jamais"]);
     for (const e of f.effects) sum.push([`${EFFECT_NAMES[e.effect] || e.effect} ${ROMAN[e.level] || e.level}`, `${e.duration} s${e.chance < 100 ? ` · ${e.chance} %` : ""}`]);
   }
   if (isTool) {
@@ -850,7 +852,7 @@ function itemJson(it) {
   if (it.type === "simple" && it.handheld) d.handheld = true;
   if (it.type === "food") {
     const f = it.food;
-    d.food = { nutrition: Math.round(f.nutrition), saturation: f.saturation };
+    d.food = { nutrition: Math.round(f.nutrition), saturation: f.saturation, expiryDays: Math.max(0, +f.expiryDays || 0) };
     if (f.alwaysEdible) d.food.alwaysEdible = true;
     if (f.fast) d.food.fast = true;
     if (f.drink) d.food.drink = true;

@@ -29,8 +29,10 @@ import net.minecraft.world.level.Level;
  * Invincible, sauf pour un joueur en créatif (un coup suffit à le retirer).
  */
 public class MerchantNpc extends PathfinderMob implements RecipeHost {
-    private static final EntityDataAccessor<Integer> SKIN =
-            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> SKIN =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> SLIM =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.BOOLEAN);
 
     private final StationConfig config = new StationConfig("Marchand");
     private final SyncState sync = new SyncState();
@@ -38,6 +40,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public MerchantNpc(EntityType<? extends MerchantNpc> type, Level level) {
         super(type, level);
         setPersistenceRequired();
+        config.skin = "default:steve";
         setCustomName(Component.literal(config.name));
         setCustomNameVisible(true);
     }
@@ -57,7 +60,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
-        builder.define(SKIN, 0);
+        builder.define(SKIN, "default:steve");
+        builder.define(SLIM, false);
     }
 
     @Override
@@ -131,15 +135,27 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         return true;
     }
 
-    @Override
-    public int skin() {
+    /** Source du skin (vue par le client) : « default:steve », un pseudo ou un lien. */
+    public String skinSource() {
         return entityData.get(SKIN);
     }
 
+    public boolean slimArms() {
+        return entityData.get(SLIM);
+    }
+
     @Override
-    public void cycleSkin(int delta) {
-        entityData.set(SKIN, MerchantSkins.wrap(skin() + delta));
+    public void setSkin(String source, boolean slim) {
+        applySkin(source, slim);
         markChanged();
+    }
+
+    private void applySkin(String source, boolean slim) {
+        String clean = MerchantSkins.normalize(source);
+        config.skin = clean != null ? clean : "default:steve";
+        config.slim = slim;
+        entityData.set(SKIN, config.skin);
+        entityData.set(SLIM, slim);
     }
 
     // --- Synchronisation avec la plateforme ---------------------------------------------
@@ -160,12 +176,12 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     }
 
     @Override
-    public void applyRemote(StationConfig remote, int skin) {
+    public void applyRemote(StationConfig remote) {
         config.name = remote.name;
         config.recipes.clear();
         config.recipes.addAll(remote.recipes);
         setCustomName(Component.literal(config.name));
-        entityData.set(SKIN, MerchantSkins.wrap(skin));
+        applySkin(remote.skin, remote.slim);
     }
 
     @Override
@@ -180,7 +196,6 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("Station", config.save(registryAccess()));
-        tag.putInt("Skin", skin());
         tag.put("Sync", sync.save());
     }
 
@@ -188,7 +203,13 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         config.load(tag.getCompound("Station"), registryAccess());
-        entityData.set(SKIN, MerchantSkins.wrap(tag.getInt("Skin")));
+        if (config.skin.isEmpty() && tag.contains("Skin")) {
+            // Ancien format (v0.1.9 à 0.1.11) : numéro de 0 à 17 (9 skins larges puis 9 fins).
+            int old = Math.floorMod(tag.getInt("Skin"), MerchantSkins.PRESETS.length * 2);
+            config.slim = old >= MerchantSkins.PRESETS.length;
+            config.skin = MerchantSkins.preset(old);
+        }
+        applySkin(config.skin, config.slim);
         sync.load(tag.getCompound("Sync"));
     }
 }
