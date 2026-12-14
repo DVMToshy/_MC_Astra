@@ -61,17 +61,4 @@ jobs:
               --notes "**Installeur** : télécharge PandoraMC-Installer-$VERSION.jar, double-clique dessus, puis Installer. Ouvre ensuite le launcher Minecraft et choisis le profil PandoraMC.
 
           **Mod seul** : pandoramc-$VERSION.jar, à mettre dans le dossier mods d'une installation NeoForge 1.21.1."
-            echo "NOUVELLE_RELEASE=1" >> "$GITHUB_ENV"
           fi
-
-      # Annonce la nouvelle version sur Discord (si le secret DISCORD_WEBHOOK_URL existe).
-      - name: Annonce Discord de la nouvelle version
-        if: env.NOUVELLE_RELEASE == '1'
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          LIEN: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
-          COULEUR: "16766720"
-        run: |
-          export TITRE="🎉 Nouvelle version : PandoraMC $VERSION"
-          export TEXTE="**Installeur** : télécharge \`PandoraMC-Installer-$VERSION.jar\` depuis la page de la version, double-clique dessus, puis Installer. Le profil **PandoraMC** apparaît ensuite dans le launcher Minecraft."
-          .github/scripts/discord-annonce.sh
