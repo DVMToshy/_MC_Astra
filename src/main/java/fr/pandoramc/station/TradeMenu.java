@@ -1,5 +1,9 @@
 package fr.pandoramc.station;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import fr.pandoramc.money.Money;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -74,6 +78,41 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         return StationRecipe.canAfford(recipe.inputs, playerInventory.items);
     }
 
+    /** Copie de l'inventaire principal (36 cases) pour simuler un achat. */
+    private List<ItemStack> inventoryCopy() {
+        List<ItemStack> copy = new ArrayList<>();
+        for (ItemStack stack : playerInventory.items) copy.add(stack.copy());
+        return copy;
+    }
+
+    /** Simule un achat dans {@code slots} : retire les items demandés, range les items reçus. */
+    private static boolean buyInto(StationRecipe recipe, List<ItemStack> slots) {
+        StationRecipe.consume(recipe.inputs, slots);
+        return StationRecipe.insertAll(recipe.outputs, slots, false);
+    }
+
+    /** Vrai si l'inventaire a la place pour les items reçus d'un achat de plus. */
+    public boolean fits(StationRecipe recipe) {
+        return buyInto(recipe, inventoryCopy());
+    }
+
+    /**
+     * Vrai si toute la liste de courses (offre → quantité) rentre dans l'inventaire,
+     * en comptant les items demandés qui partent. Utilisé par l'écran pour bloquer « Valider ».
+     */
+    public boolean cartFits(Map<Integer, Integer> cart) {
+        if (config == null) return true;
+        List<ItemStack> slots = inventoryCopy();
+        for (var entry : cart.entrySet()) {
+            if (entry.getKey() < 0 || entry.getKey() >= config.recipes.size()) continue;
+            StationRecipe recipe = config.recipes.get(entry.getKey());
+            for (int i = 0; i < entry.getValue(); i++) {
+                if (!buyInto(recipe, slots)) return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * Identifiant de bouton envoyé au serveur : offre n achetée {@code qty} fois,
      * payée avec l'argent en poche ou en banque.
@@ -95,7 +134,12 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         if (!recipe.isUsable()) return false;
         long balance = Money.get(player, bank);
         int bought = 0;
+        boolean full = false;
         while (bought < times && canAfford(recipe) && balance >= recipe.price) {
+            if (!fits(recipe)) { // pas de place : on refuse la vente
+                full = true;
+                break;
+            }
             balance -= recipe.price;
             StationRecipe.consume(recipe.inputs, playerInventory.items);
             for (ItemStack output : recipe.outputs) {
@@ -107,7 +151,8 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         }
         if (bought > 0 && recipe.price > 0) Money.set(serverPlayer, bank, balance);
         if (bought == 0) {
-            String why = balance < recipe.price
+            String why = full ? "Inventaire plein : fais de la place pour acheter."
+                    : balance < recipe.price
                     ? (bank ? "Pas assez d'argent en banque." : "Pas assez d'argent en poche.")
                     : "Il te manque des items pour cet achat.";
             player.displayClientMessage(Component.literal(why), true);
@@ -115,7 +160,8 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
         if (bought < times) {
-            player.displayClientMessage(Component.literal("Pas assez pour tout : acheté " + bought + " sur " + times + "."), true);
+            String why = full ? "Inventaire plein" : "Pas assez pour tout";
+            player.displayClientMessage(Component.literal(why + " : acheté " + bought + " sur " + times + "."), true);
         }
         return true;
     }

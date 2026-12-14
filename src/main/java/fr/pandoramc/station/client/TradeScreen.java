@@ -172,7 +172,7 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     private boolean canValidate(long total, List<Cost> costs) {
         if (cart.isEmpty() || total > balance()) return false;
         for (Cost cost : costs) if (cost.missing()) return false;
-        return true;
+        return menu.cartFits(cart);
     }
 
     private void validate() {
@@ -485,6 +485,7 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         String label;
         if (justBought) label = "Achat effectué";
         else if (short_) label = payBank ? "Pas assez en banque" : "Pas assez en poche";
+        else if (!cart.isEmpty() && !menu.cartFits(cart)) label = "Inventaire plein";
         else label = "Valider l'achat";
         Component buy = Ui.modernBig(label);
         g.drawString(font, buy, x + (CART_W - font.width(buy)) / 2, by + 3,
