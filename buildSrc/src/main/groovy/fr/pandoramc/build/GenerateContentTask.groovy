@@ -151,6 +151,19 @@ abstract class GenerateContentTask extends DefaultTask {
         List<Map> blocks = []
         File[] blockFiles = blocksDir.isDirectory() ? blocksDir.listFiles({ File f -> f.name.endsWith('.json') } as FileFilter) : new File[0]
         Set<String> itemIds = index.collect { it.id as String } as Set
+        // Blocs qui s'ouvrent (coffre-fort...) : "ouvert" dans le bloc fermé = l'identifiant du bloc ouvert.
+        // Clic droit = la porte (groupe « porte » du modèle) pivote, et le bloc passe de l'un à l'autre.
+        Map<String, String> openOf = [:]
+        blockFiles.each { File json ->
+            try {
+                def d = new JsonSlurper().parse(json, 'UTF-8')
+                if (d instanceof Map && d.ouvert instanceof String && (d.ouvert as String).trim()) {
+                    openOf[json.name[0..<-'.json'.length()]] = (d.ouvert as String).trim()
+                }
+            } catch (Exception ignored) {}   // l'erreur sera signalée plus bas
+        }
+        Map<String, String> closedOf = openOf.collectEntries { k, v -> [v, k] }
+        Map<String, BbModel> doorModels = [:]
         blockFiles.sort { it.name }.each { File json ->
             String id = json.name[0..<-'.json'.length()]
             String where = "content/blocks/${json.name}"
@@ -177,9 +190,23 @@ abstract class GenerateContentTask extends DefaultTask {
             BbModel model = readModel(bbmodel, "content/blocks/${id}.bbmodel", true)
             if (model == null || block == null) return
 
+            boolean opening = id in openOf || id in closedOf
+            if (opening && model.doorPivot == null) {
+                errors << "content/blocks/${id}.bbmodel : pour s'ouvrir, le modèle doit avoir un groupe « porte » (les cubes qui pivotent, avec l'origine du groupe sur la charnière)."
+                return
+            }
+
             writeTextures(model, out, modId, 'block', id)
-            write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
-            write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
+            if (opening) {
+                // La porte est dessinée à part (elle pivote) : le modèle du bloc n'a que le reste, l'item garde tout.
+                doorModels[id] = model
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.bodyModel("${modId}:block/${id}", 'minecraft:block/block'))
+                write(new File(out, "assets/${modId}/models/block/porte/${id}.json"), model.doorModel("${modId}:block/${id}"))
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+            } else {
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
+            }
             Map variants = [:]
             ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
                 Map v = [model: "${modId}:block/${id}".toString()]
@@ -190,13 +217,39 @@ abstract class GenerateContentTask extends DefaultTask {
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
                     type  : 'minecraft:block',
                     pools : [[rolls     : 1,
-                              entries   : [[type: 'minecraft:item', name: "${modId}:${id}".toString()]],
+                              // Un bloc ouvert redonne le bloc fermé quand on le casse.
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: id}".toString()]],
                               conditions: [[condition: 'minecraft:survives_explosion']]]],
                     random_sequence: "${modId}:blocks/${id}".toString()])
             // Forme pour les collisions et le contour de sélection : limitée à un bloc.
             block.shape = (0..2).collect { Math.max(0d, Math.min(16d, model.min[it])) } + (0..2).collect { Math.max(0d, Math.min(16d, model.max[it])) }
             if ((0..2).any { block.shape[it + 3] - block.shape[it] < 0.5 }) block.shape = [0d, 0d, 0d, 16d, 16d, 16d]
             blocks << block
+        }
+
+        // Relie chaque bloc fermé à son bloc ouvert (angles et charnière de la porte pour l'animation).
+        Set<String> blockIds = blockFiles.collect { it.name[0..<-'.json'.length()] } as Set
+        openOf.each { String closed, String open ->
+            String where = "content/blocks/${closed}.json"
+            if (open == closed || !(open in blockIds)) {
+                errors << "${where} : \"ouvert\" : le bloc « ${open} » n'existe pas dans content/blocks."
+                return
+            }
+            if (open in openOf) {
+                errors << "${where} : \"ouvert\" : le bloc ouvert « ${open} » ne peut pas lui-même avoir \"ouvert\"."
+                return
+            }
+            if (closedOf[open] != closed) {
+                errors << "${where} : \"ouvert\" : le bloc « ${open} » est déjà le bloc ouvert de « ${closedOf[open]} »."
+                return
+            }
+            Map c = blocks.find { it.id == closed }, o = blocks.find { it.id == open }
+            BbModel mc = doorModels[closed], mo = doorModels[open]
+            if (c == null || o == null || mc == null || mo == null) return   // erreur déjà signalée
+            c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
+                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle]
+            o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),
+                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle]
         }
 
         // ---- Tenues (portées dans les emplacements d'armure) ----
