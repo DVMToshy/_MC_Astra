@@ -36,6 +36,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import fr.pandoramc.outfit.OutfitItem;
 import fr.pandoramc.station.MerchantNpc;
+import fr.pandoramc.station.MerchantSkins;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -96,6 +97,12 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     private Boolean picking = null;
     /** Onglet Tenue affiché (sinon : Articles). */
     private boolean outfitTab = false;
+    /** Onglet Apparence et vie affiché. */
+    private boolean lookTab = false;
+    private final ModernField skinField = new ModernField(StationConfig.MAX_SKIN_LENGTH, "Pseudo Minecraft ou lien https://…png", c -> true);
+    private boolean skinReceived = false;
+    private long skinErrorAt = 0;
+    private SkinEditor editor;
     /** Recherche ouverte pour habiller le PNJ : index d'emplacement (0 tête … 3 chaussures), sinon -1. */
     private int outfitSlot = -1;
     private int category = 0;
@@ -113,6 +120,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             applyPrice();
             priceField.focused = false;
         };
+        skinField.onEnter = this::applySkin;
         nameField.onEnter = () -> {
             sendName();
             nameField.focused = false;
@@ -270,13 +278,40 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         }
     }
 
-    private void openAppearance() {
+    private void showTab(boolean outfit, boolean look) {
         applyPrice();
-        sendName();
+        priceField.focused = false;
+        skinField.focused = false;
+        outfitTab = outfit;
+        lookTab = look;
         clickSound();
-        if (minecraft != null && minecraft.player != null) {
-            minecraft.setScreen(EditScreen.appearance(menu, minecraft.player.getInventory(), title));
+    }
+
+    private void applySkin() {
+        String clean = MerchantSkins.normalize(skinField.value().strip());
+        if (clean == null) {
+            skinErrorAt = Util.getMillis();
+            return;
         }
+        SkinCache.retry(clean);
+        clickSound();
+        PacketDistributor.sendToServer(new StationNetwork.SkinPayload(clean, menu.config().slim));
+        skinField.focused = false;
+    }
+
+    private void openEditor() {
+        clickSound();
+        skinField.focused = false;
+        nameField.focused = false;
+        String source = menu.config().skin;
+        boolean slim = SkinCache.slim(source, menu.config().slim);
+        editor = new SkinEditor(SkinCache.copyPixels(source, slim), slim, () -> editor = null, EditScreen::upload);
+    }
+
+    private void openCreator() {
+        clickSound();
+        sendName();
+        if (minecraft != null) minecraft.setScreen(new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.npcMenu()));
     }
 
     @Override
@@ -286,6 +321,10 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         if (!nameReceived && !config.name.isEmpty()) {
             nameReceived = true;
             if (nameField.value().isEmpty()) nameField.setValue(config.name);
+        }
+        if (!skinReceived && !config.name.isEmpty()) {
+            skinReceived = true;
+            if (MerchantSkins.kind(config.skin) != MerchantSkins.Kind.PRESET) skinField.setValue(config.skin);
         }
         StationRecipe recipe = menu.shownRecipe();
         long price = recipe != null ? recipe.price : 0;
@@ -331,6 +370,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         drawHeader(g, mx, my);
         if (outfitTab) {
             drawOutfit(g, mouseX, mouseY, mx, my);
+        } else if (lookTab) {
+            drawLook(g, mouseX, mouseY, mx, my);
         } else {
             drawList(g, mx, my);
             drawEditor(g, mx, my);
@@ -353,16 +394,9 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int tx = x0 + W - 12 - 196;
         int ty = y0 + 14;
         Ui.smoothRound(g, tx, ty, 196, 20, 7, 0x16FFFFFF);
-        tab(g, "Articles", tx + 2, ty, 56, !outfitTab, mx, my, () -> {
-            outfitTab = false;
-            clickSound();
-        });
-        tab(g, "Tenue", tx + 58, ty, 50, outfitTab, mx, my, () -> {
-            applyPrice();
-            outfitTab = true;
-            clickSound();
-        });
-        tab(g, "Apparence et vie", tx + 108, ty, 86, false, mx, my, this::openAppearance);
+        tab(g, "Articles", tx + 2, ty, 56, !outfitTab && !lookTab, mx, my, () -> showTab(false, false));
+        tab(g, "Tenue", tx + 58, ty, 50, outfitTab, mx, my, () -> showTab(true, false));
+        tab(g, "Apparence et vie", tx + 108, ty, 86, lookTab, mx, my, () -> showTab(false, true));
     }
 
     private void tab(GuiGraphics g, String label, int x, int y, int w, boolean selected, int mx, int my, Runnable action) {
@@ -371,6 +405,148 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         boolean hovered = over(mx, my, x, y, w, 20);
         g.drawString(font, text, x + (w - font.width(text)) / 2, y + 5, selected || hovered ? Ui.TEXT : SOFT, false);
         if (!selected) hit(x, y, w, 20, action);
+    }
+
+    // --- Onglet Apparence et vie -----------------------------------------------------------
+
+    private void drawLook(GuiGraphics g, int mouseX, int mouseY, int mx, int my) {
+        int x0 = leftPos;
+        int y0 = topPos;
+        StationConfig config = menu.config();
+        LivingEntity npc = npc();
+        if (npc != null) {
+            InventoryScreen.renderEntityInInventoryFollowsMouse(g, x0 + 14, y0 + 50, x0 + SIDE_W - 6, y0 + H - 10,
+                    70, 0.0625F, mouseX, mouseY, npc);
+        } else {
+            g.drawString(font, Ui.modern("PNJ trop loin"), x0 + 14, y0 + 56, SOFT, false);
+        }
+        int x = x0 + EX;
+        int y = y0 + EY;
+
+        // Skin : pseudo ou lien, puis OK.
+        g.drawString(font, Ui.modernBold("Skin"), x, y + 2, Ui.TEXT, false);
+        String status = SkinCache.status(config.skin);
+        boolean error = Util.getMillis() - skinErrorAt < 1500;
+        String info = error ? "Pseudo Minecraft ou lien https://…png" : status != null ? status : "";
+        if (!info.isEmpty()) {
+            Component c = fit(info, EW - 40);
+            g.drawString(font, c, x + EW - font.width(c), y + 2, error ? RED : SOFT, false);
+        }
+        y += 13;
+        int fw = EW - 38;
+        Ui.smoothRound(g, x, y, fw, 18, 6, error ? 0xC0FF6B6B : skinField.focused ? 0x60FFFFFF : 0x26FFFFFF);
+        Ui.smoothRound(g, x + 1, y + 1, fw - 2, 16, 5, 0xFF1B1D22);
+        skinField.render(g, font, x + 7, y + 5, fw - 14, Ui.TEXT, false);
+        hit(x, y, fw, 18, () -> focus(skinField));
+        pill(g, "OK", x + fw + 4, y, 34, 18, true, true, mx, my, this::applySkin);
+        y += 23;
+
+        // Skins tout prêts ‹ nom › et largeur des bras.
+        int sw = 140;
+        Ui.smoothRound(g, x, y, sw, 16, 6, 0x14FFFFFF);
+        roundButton(g, x + 3, y + 2, "‹", mx, my);
+        hit(x + 3, y + 2, 12, 12, () -> {
+            press(EditMenu.BUTTON_SKIN_PREVIOUS);
+            clickSound();
+        });
+        roundButton(g, x + sw - 15, y + 2, "›", mx, my);
+        hit(x + sw - 15, y + 2, 12, 12, () -> {
+            press(EditMenu.BUTTON_SKIN_NEXT);
+            clickSound();
+        });
+        Component preset = fit(MerchantSkins.label(config.skin), sw - 36);
+        g.drawString(font, preset, x + (sw - font.width(preset)) / 2, y + 4, Ui.TEXT, false);
+        boolean auto = MerchantSkins.kind(config.skin) == MerchantSkins.Kind.PLAYER;
+        int bx = x + sw + 6;
+        int bw = EW - sw - 6;
+        Ui.smoothRound(g, bx, y, bw, 16, 6, 0x14FFFFFF);
+        g.drawString(font, Ui.modern(auto ? "Bras : auto" : "Bras fins"), bx + 7, y + 4, auto ? SOFT : Ui.TEXT, false);
+        if (!auto) {
+            drawToggle(g, bx + bw - 21, y + 4, config.slim);
+            hit(bx, y, bw, 16, () -> {
+                press(EditMenu.BUTTON_SLIM);
+                clickSound();
+            });
+        }
+        y += 21;
+
+        // Créer ou dessiner un skin.
+        int half = (EW - 5) / 2;
+        pill(g, "Créer un personnage…", x, y, half, 16, false, true, mx, my, this::openCreator);
+        pill(g, "Dessiner…", x + half + 5, y, EW - half - 5, 16, false, true, mx, my, this::openEditor);
+        y += 25;
+
+        // Vie.
+        g.fill(x, y - 4, x + EW, y - 3, 0x16FFFFFF);
+        g.drawString(font, Ui.modernBold("Vie"), x, y + 2, Ui.TEXT, false);
+        y += 13;
+        boolean immortal = config.immortal;
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        g.drawString(font, Ui.modern("Immortel"), x + 8, y + 5, Ui.TEXT, false);
+        drawToggle(g, x + EW - 23, y + 5, immortal);
+        hit(x, y, EW, 18, () -> {
+            press(EditMenu.BUTTON_IMMORTAL);
+            clickSound();
+        });
+        y += 21;
+        stepRow(g, x, y, "Points de vie", Integer.toString(config.health),
+                new String[] {"−10", "−1", "+1", "+10"}, EditMenu.BUTTON_HEALTH, !immortal, mx, my);
+        y += 21;
+        String back = config.respawnSeconds == 0 ? "jamais" : duration(config.respawnSeconds);
+        stepRow(g, x, y, "Retour", back,
+                new String[] {"−5m", "−1m", "−10s", "+10s", "+1m", "+5m"}, EditMenu.BUTTON_RESPAWN, !immortal, mx, my);
+        y += 22;
+        String hint = immortal ? "Invincible. Un joueur en créatif le retire."
+                : "Revient à sa place après le délai. Créatif ou /kill : retiré pour de bon.";
+        g.drawString(font, fit(hint, EW), x, y, SOFT, false);
+    }
+
+    /** Ligne « libellé · valeur » suivie de petits boutons de réglage. */
+    private void stepRow(GuiGraphics g, int x, int y, String label, String value, String[] steps, int firstButton,
+                         boolean active, int mx, int my) {
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        g.drawString(font, Ui.modern(label), x + 8, y + 5, active ? SOFT : 0xFF6E727A, false);
+        Component v = Ui.modernBold(value);
+        g.drawString(font, v, x + 8 + font.width(Ui.modern(label)) + 6, y + 5, active ? Ui.TEXT : 0xFF6E727A, false);
+        int bx = x + EW - 3;
+        for (int i = steps.length - 1; i >= 0; i--) {
+            Component c = Ui.modern(steps[i]);
+            int w = font.width(c) + 8;
+            bx -= w;
+            int id = firstButton + i;
+            boolean hovered = active && over(mx, my, bx, y + 3, w, 12);
+            Ui.smoothRound(g, bx, y + 3, w, 12, 4, !active ? 0x0CFFFFFF : hovered ? 0x40FFFFFF : 0x20FFFFFF);
+            g.drawString(font, c, bx + 4, y + 5, active ? Ui.TEXT : 0xFF6E727A, false);
+            if (active) hit(bx, y + 3, w, 12, () -> {
+                press(id);
+                clickSound();
+            });
+            bx -= 3;
+        }
+    }
+
+    /** Bouton arrondi plein (vert si {@code primary}). */
+    private void pill(GuiGraphics g, String label, int x, int y, int w, int h, boolean primary, boolean active,
+                      int mx, int my, Runnable action) {
+        boolean hovered = active && over(mx, my, x, y, w, h);
+        int color = primary ? (hovered ? 0xFF46D36A : GREEN) : (hovered ? 0x40FFFFFF : 0x22FFFFFF);
+        Ui.smoothRound(g, x, y, w, h, 6, color);
+        Component c = primary ? Ui.modernBold(label) : fit(label, w - 8);
+        g.drawString(font, c, x + (w - font.width(c)) / 2, y + (h - 8) / 2, Ui.TEXT, false);
+        if (active) hit(x, y, w, h, action);
+    }
+
+    /** Interrupteur : gris à gauche (éteint), vert à droite (allumé). */
+    private static void drawToggle(GuiGraphics g, int x, int y, boolean on) {
+        Ui.smoothRound(g, x, y, 15, 8, 4, on ? 0xFF3FBF7F : 0x50FFFFFF);
+        Ui.smoothRound(g, on ? x + 8 : x + 1, y + 1, 6, 6, 3, on ? 0xFFFFFFFF : 0xFFD0D4DA);
+    }
+
+    /** « 45 s », « 2 min 30 s », « 1 h 5 min ». */
+    private static String duration(int seconds) {
+        if (seconds < 60) return seconds + " s";
+        if (seconds < 3600) return seconds / 60 + " min" + (seconds % 60 != 0 ? " " + seconds % 60 + " s" : "");
+        return seconds / 3600 + " h" + (seconds % 3600 / 60 != 0 ? " " + seconds % 3600 / 60 + " min" : "");
     }
 
     // --- Onglet Tenue ---------------------------------------------------------------------
@@ -783,6 +959,13 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         pickerTooltip = null;
         super.render(g, mouseX, mouseY, partialTick);
+        if (editor != null) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 500);
+            editor.render(g, font, mouseX, mouseY, width, height);
+            g.pose().popPose();
+            return;
+        }
         if (pickerTooltip != null) {
             g.pose().pushPose();
             g.pose().translate(0, 0, 300);
@@ -790,7 +973,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             g.pose().popPose();
             return;
         }
-        if (picking == null && !outfitTab) {
+        if (picking == null && !outfitTab && !lookTab) {
             ItemStack stack = hoveredEditorStack(mouseX, mouseY);
             if (stack != null) g.renderTooltip(font, stack, mouseX, mouseY);
         }
@@ -824,10 +1007,12 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         nameField.focused = field == nameField;
         priceField.focused = field == priceField;
         searchField.focused = field == searchField;
+        skinField.focused = field == skinField;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (editor != null) return editor.mouseClicked(mouseX, mouseY, button);
         if (button == 0) {
             int mx = (int) mouseX;
             int my = (int) mouseY;
@@ -848,12 +1033,35 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
                 sendName();
                 nameField.focused = false;
             }
+            skinField.focused = false;
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (editor != null) return editor.mouseDragged(mouseX, mouseY, button);
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (editor != null) {
+            editor.mouseReleased();
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void removed() {
+        if (editor != null) editor.close();
+        super.removed();
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (editor != null) return true;
         if (scrollY == 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         int mx = (int) mouseX;
         int my = (int) mouseY;
@@ -862,7 +1070,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             else gridScroll -= (float) scrollY * CELL_H;
             return true;
         }
-        if (outfitTab) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        if (outfitTab || lookTab) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (over(mx, my, leftPos + LIST_X, topPos + LIST_Y, LIST_W + 6, LIST_H)) {
             listScroll -= (float) scrollY * 20F;
             return true;
@@ -876,6 +1084,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (editor != null) return editor.keyPressed(keyCode);
         if (picking != null && keyCode == 256) { // Échap ferme d'abord la recherche
             if (dropdownOpen) dropdownOpen = false;
             else closePicker();
@@ -890,12 +1099,15 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             return true;
         }
         if (searchField.keyPressed(keyCode)) return true;
+        if (skinField.keyPressed(keyCode)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
-        if (nameField.charTyped(codePoint) || priceField.charTyped(codePoint) || searchField.charTyped(codePoint)) {
+        if (editor != null) return true;
+        if (nameField.charTyped(codePoint) || priceField.charTyped(codePoint) || searchField.charTyped(codePoint)
+                || skinField.charTyped(codePoint)) {
             return true;
         }
         return super.charTyped(codePoint, modifiers);
