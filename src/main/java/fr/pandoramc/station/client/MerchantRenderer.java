@@ -2,6 +2,7 @@ package fr.pandoramc.station.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
+import fr.pandoramc.outfit.client.OutfitLayer;
 import fr.pandoramc.station.MerchantNpc;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -22,6 +23,8 @@ public class MerchantRenderer extends HumanoidMobRenderer<MerchantNpc, PlayerMod
         super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
         this.wide = getModel();
         this.slim = new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
+        // Tenues mises dans ses emplacements d'armure.
+        addLayer(new OutfitLayer<>(this, npc -> SkinCache.slim(npc.skinSource(), npc.slimArms())));
     }
 
     @Override
