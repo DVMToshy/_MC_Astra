@@ -47,6 +47,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
      * index = taille de la liste pour la case « + ».
      */
     public static final int ITEM = 1 << 26;
+    /** Prix de l'article (PNJ) : PRICE | prix en centimes. */
+    public static final int PRICE = 1 << 28;
     public static final int OUTPUT = 1 << 25;
     private static final int INDEX_MASK = (1 << 20) - 1;
     public static final int OP_LEFT = 0;   // poser l'item tenu / main vide : retirer
@@ -201,7 +203,10 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public boolean clickMenuButton(Player player, int id) {
         if (host == null || !player.hasPermissions(2) || id < 0) return false;
         int count = recipes();
-        if ((id & ITEM) != 0) {
+        if ((id & PRICE) != 0) {
+            if (host.isMachine()) return false;
+            recipe(true).price = Math.min(id & (PRICE - 1), StationRecipe.MAX_PRICE);
+        } else if ((id & ITEM) != 0) {
             if (!clickItem(id)) return false;
         } else if (id >= BUTTON_SELECT) {
             page = Math.min(id - BUTTON_SELECT, count);

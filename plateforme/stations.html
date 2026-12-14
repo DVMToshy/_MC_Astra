@@ -447,9 +447,9 @@ function renderEditor() {
   (d.recipes || []).forEach((r, ri) => {
     html += `<div class="recipe"><div class="recipe-head">${machine ? "Recette" : "Article"} ${ri + 1}<div class="spacer"></div>
       ${machine ? `<label style="text-transform:none;letter-spacing:0">Mini-jeu <select data-r="${ri}" data-qte style="width:auto;display:inline-block;margin-left:6px">${QTES.map(([v, l]) => `<option value="${v}" ${(r.qte || "none") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label style="text-transform:none;letter-spacing:0;margin-left:12px">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : ""}
+      <label style="text-transform:none;letter-spacing:0;margin-left:12px">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : `<label style="text-transform:none;letter-spacing:0">Prix ($) <input type="number" min="0" max="1000000" step="0.01" value="${r.price || 0}" data-r="${ri}" data-f="price" style="width:110px;display:inline-block;margin-left:6px"></label>`}
       <button class="btn ghost danger" data-del-recipe="${ri}">Supprimer</button></div>
-      <div class="cols"><div><div class="col-title">${machine ? "Entrées" : "Prix (le joueur donne)"}</div>${itemRows(r.inputs || [], "inputs", ri)}</div>
+      <div class="cols"><div><div class="col-title">${machine ? "Entrées" : "Items demandés en plus (facultatif)"}</div>${itemRows(r.inputs || [], "inputs", ri)}</div>
       <div><div class="col-title">${machine ? "Sorties" : "Le joueur reçoit"}</div>${itemRows(r.outputs || [], "outputs", ri)}</div></div></div>`;
   });
   html += `<button class="btn" id="btnAddRecipe">+ ${machine ? "Recette" : "Article"}</button></div>`;
@@ -488,6 +488,7 @@ function bindEditor(e) {
   box.querySelectorAll("input[data-f]").forEach((inp) => (inp.onchange = () => {
     const r = d.recipes[+inp.dataset.r];
     if (inp.dataset.f === "seconds") { r.seconds = Math.max(0, Math.min(32000, Math.round(+inp.value || 0))); touch(e); return; }
+    if (inp.dataset.f === "price") { r.price = Math.max(0, Math.min(1000000, Math.round((+String(inp.value).replace(",", ".") || 0) * 100) / 100)); touch(e); return; }
     const st = r[inp.dataset.s][+inp.dataset.i];
     if (inp.dataset.f === "count") st.count = Math.max(1, Math.min(99, Math.round(+inp.value || 1)));
     else {

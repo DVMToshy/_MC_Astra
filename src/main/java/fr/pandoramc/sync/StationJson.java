@@ -25,7 +25,8 @@ import net.minecraft.world.item.ItemStack;
  *   "skin": "default:steve" | "Pseudo" | "https://…png" | "custom:…", "slim": false,   (PNJ)
  *   "immortal": true, "health": 20, "respawnSeconds": 30,                          (PNJ)
  *   "recipes": [ { "inputs": [ {"id":"minecraft:diamond","count":2} ], "outputs": [...],
- *                  "seconds": 5, "qte": "none" | "frappe" | "sequence" | "equilibre" } ] }
+ *                  "seconds": 5, "qte": "none" | "frappe" | "sequence" | "equilibre",   (station)
+ *                  "price": 12.5 } ] }                                                  (PNJ, en dollars)
  * </pre>
  * Un item garde aussi ses « components » (enchantements, nom...) s'il en a.
  */
@@ -55,6 +56,8 @@ public final class StationJson {
             if (host.isMachine()) {
                 r.addProperty("seconds", recipe.seconds);
                 r.addProperty("qte", StationRecipe.qteId(recipe.qte));
+            } else {
+                r.addProperty("price", recipe.price % 100 == 0 ? (Number) (recipe.price / 100) : (Number) (recipe.price / 100.0));
             }
             recipes.add(r);
         }
@@ -101,6 +104,11 @@ public final class StationJson {
                 fill(r.getAsJsonArray("outputs"), recipe.outputs, ops);
                 if (r.has("seconds")) recipe.seconds = Math.clamp(r.get("seconds").getAsInt(), 0, StationRecipe.MAX_SECONDS);
                 if (r.has("qte")) recipe.qte = StationRecipe.qteFromId(r.get("qte").getAsString());
+                if (r.has("price")) {
+                    long cents = r.get("price").getAsBigDecimal().movePointRight(2)
+                            .setScale(0, java.math.RoundingMode.HALF_UP).longValue();
+                    recipe.price = Math.clamp(cents, 0L, StationRecipe.MAX_PRICE);
+                }
                 if (!recipe.isBlank()) config.recipes.add(recipe);
             }
         }

@@ -53,6 +53,11 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
     private EditBox nameBox;
     private EditBox skinBox;
+    /** PNJ : prix de l'article affiché, en dollars. */
+    private EditBox priceBox;
+    private final List<AbstractWidget> priceWidgets = new ArrayList<>();
+    private long shownPrice = -1;
+    private long priceErrorAt = 0;
     private final List<AbstractWidget> machineWidgets = new ArrayList<>();
     private final List<AbstractWidget> tabWidgets = new ArrayList<>();
     private final List<AbstractWidget> skinWidgets = new ArrayList<>();
@@ -80,6 +85,8 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         super.init();
         String keepName = nameBox != null ? nameBox.getValue() : "";
         String keepSkin = skinBox != null ? skinBox.getValue() : "";
+        String keepPrice = priceBox != null ? priceBox.getValue() : "";
+        priceWidgets.clear();
         machineWidgets.clear();
         tabWidgets.clear();
         skinWidgets.clear();
@@ -156,6 +163,17 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
                     Component.literal(respawn[i]), b -> press(id))));
         }
 
+        // PNJ : prix de l'article, en dollars.
+        priceBox = new EditBox(font, x + 42, y + ROW_B + 3, 66, 10, Component.literal("Prix"));
+        priceBox.setBordered(false);
+        priceBox.setMaxLength(12);
+        priceBox.setTextColor(0xFFFFFF);
+        priceBox.setHint(Component.literal("0"));
+        priceBox.setValue(keepPrice);
+        priceWidgets.add(addRenderableWidget(priceBox));
+        priceWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 124, y + ROW_B, 26, 14,
+                Component.literal("OK"), b -> applyPrice())));
+
         recipeWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 166, y + ROW_RECIPE - 2, 56, 13,
                 Component.literal("Supprimer"), b -> press(EditMenu.BUTTON_DELETE))));
         updateWidgets();
@@ -205,8 +223,28 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         skinBox.setFocused(false);
     }
 
+    private void applyPrice() {
+        long cents = fr.pandoramc.money.Money.parse(priceBox.getValue());
+        if (cents < 0 || cents > StationRecipe.MAX_PRICE) {
+            priceErrorAt = Util.getMillis();
+            return;
+        }
+        clickSound();
+        press(EditMenu.PRICE | (int) cents);
+        priceBox.setValue(priceText(cents));
+        shownPrice = cents;
+        priceBox.setFocused(false);
+    }
+
+    private static String priceText(long cents) {
+        if (cents == 0) return "";
+        return cents % 100 == 0 ? Long.toString(cents / 100)
+                : String.format(java.util.Locale.FRANCE, "%d,%02d", cents / 100, cents % 100);
+    }
+
     private void updateWidgets() {
         boolean npc = menu.hasSkin();
+        priceWidgets.forEach(w -> w.visible = npc && !settingsTab);
         machineWidgets.forEach(w -> w.visible = menu.isMachine());
         tabWidgets.forEach(w -> w.visible = npc);
         skinWidgets.forEach(w -> w.visible = npc && settingsTab);
@@ -367,6 +405,13 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
             }
             skinReceived = true;
         }
+        // Prix de l'article affiché (sauf pendant que l'admin le tape).
+        StationRecipe shown = menu.shownRecipe();
+        long price = shown != null ? shown.price : 0;
+        if (!priceBox.isFocused() && (price != shownPrice || menu.page() != lastPage)) {
+            shownPrice = price;
+            priceBox.setValue(priceText(price));
+        }
         // Garde la recette choisie visible dans la liste.
         if (menu.page() != lastPage) {
             lastPage = menu.page();
@@ -395,6 +440,9 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
             drawSkinPreview(g, x + 188, y + S_SKIN, 2);
             g.fill(x + 8, y + S_LIFE + 4, x + 178, y + S_LIFE + 5, 0x14FFFFFF);
             return;
+        }
+        if (menu.hasSkin()) {
+            field(g, x + 38, y + ROW_B, 82, priceBox.isFocused(), Util.getMillis() - priceErrorAt < 1200);
         }
         g.fill(x + 8, y + ROW_RECIPE + 13, x + 222, y + ROW_RECIPE + 14, 0x14FFFFFF);
         drawGrid(g, false, mouseX, mouseY);
@@ -449,7 +497,12 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         g.drawString(font, page, E + 8, ROW_RECIPE + 1, Ui.TEXT, false);
 
         boolean machine = menu.isMachine();
-        g.drawString(font, machine ? "Ingrédients" : "Le joueur donne", E + 8, INPUT_Y - 10, Ui.MUTED, false);
+        if (!machine) {
+            g.drawString(font, "Prix", E + 8, ROW_B + 3, Ui.TEXT, false);
+            g.drawString(font, "$", E + 112, ROW_B + 3, Ui.MUTED, false);
+            g.drawString(font, "0 = gratuit", E + 156, ROW_B + 3, Ui.MUTED, false);
+        }
+        g.drawString(font, machine ? "Ingrédients" : "Items demandés en plus", E + 8, INPUT_Y - 10, Ui.MUTED, false);
         g.drawString(font, machine ? "Résultat" : "Il reçoit", E + 8, OUTPUT_Y - 10, Ui.MUTED, false);
 
         String context = "Maj+clic dans l'inventaire : ajouter";
@@ -552,6 +605,13 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
                 return true;
             }
             return skinBox.keyPressed(keyCode, scanCode, modifiers) || skinBox.canConsumeInput();
+        }
+        if (priceBox.isFocused() && priceBox.visible) {
+            if (keyCode == 257 || keyCode == 335) { // Entrée
+                applyPrice();
+                return true;
+            }
+            return priceBox.keyPressed(keyCode, scanCode, modifiers) || priceBox.canConsumeInput();
         }
         if (nameBox.isFocused()) {
             // Empêche la touche « E » de fermer le menu pendant qu'on tape le nom.
