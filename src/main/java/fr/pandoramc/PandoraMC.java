@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 
 import fr.pandoramc.content.ContentItems;
 import fr.pandoramc.food.Expiry;
+import fr.pandoramc.station.MerchantRespawns;
 import fr.pandoramc.station.StationRegistry;
 import fr.pandoramc.sync.GameDataSync;
 
@@ -61,6 +62,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(this);
         // Synchronisation des stations et PNJ avec la plateforme (via GitHub).
         NeoForge.EVENT_BUS.register(GameDataSync.class);
+        NeoForge.EVENT_BUS.register(MerchantRespawns.class);
 
         // Fichier de configuration : config/pandoramc-common.toml
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);

@@ -263,7 +263,7 @@ function skinSource(d) {
   }
   return d.skin || "default:steve";
 }
-function skinKind(src) { return /^https?:\/\//.test(src) ? "url" : src.startsWith("default:") ? "preset" : "player"; }
+function skinKind(src) { return /^https?:\/\//.test(src) ? "url" : src.startsWith("default:") ? "preset" : src.startsWith("custom:") ? "custom" : "player"; }
 function skinPreview(src) {
   const kind = skinKind(src);
   if (kind === "player") return `https://mc-heads.net/body/${encodeURIComponent(src)}/90`;
@@ -427,14 +427,18 @@ function renderEditor() {
   if (!machine) {
     const src = skinSource(d);
     const kind = skinKind(src);
-    const custom = kind === "preset" ? "" : src;
+    const custom = kind === "preset" || kind === "custom" ? "" : src;
     html += `<div class="group"><div class="group-title">Apparence</div><div class="fields" style="align-items:flex-start">
       <div class="field"><label>Skin de base</label>
         <select id="fSkinPreset"><option value="">— personnalisé —</option>${SKINS.map((s) => `<option value="default:${s.toLowerCase()}" ${src === "default:" + s.toLowerCase() ? "selected" : ""}>${s}</option>`).join("")}</select></div>
       <div class="field wide"><label>Ou pseudo Minecraft / lien d'image (skin 64×64)</label>
-        <input type="text" id="fSkin" maxlength="256" placeholder="Notch  ou  https://…/skin.png" value="${esc(custom)}">
+        <input type="text" id="fSkin" maxlength="256" placeholder="${kind === "custom" ? "Skin dessiné dans le jeu" : "Notch  ou  https://…/skin.png"}" value="${esc(custom)}">
         <div class="hint">Un pseudo prend le skin de ce joueur. Un lien doit pointer vers une image PNG de skin.</div></div>
       <div class="field"><label class="chip"><input type="checkbox" id="fSlim" ${d.slim ? "checked" : ""} ${kind === "player" ? "disabled" : ""}>Bras fins${kind === "player" ? " (auto)" : ""}</label></div>
+      <div class="field wide" style="margin-top:6px"><div class="group-title" style="margin:0 0 6px">Vie</div>
+        <label class="chip"><input type="checkbox" id="fImmortal" ${d.immortal !== false ? "checked" : ""}>Immortel (invincible, sauf joueur en créatif)</label></div>
+      <div class="field"><label>Points de vie</label><input type="number" id="fHealth" min="1" max="1024" value="${d.health ?? 20}" ${d.immortal !== false ? "disabled" : ""}><div class="hint">20 = un joueur (10 cœurs)</div></div>
+      <div class="field"><label>Réapparition (secondes)</label><input type="number" id="fRespawn" min="0" max="86400" value="${d.respawnSeconds ?? 30}" ${d.immortal !== false ? "disabled" : ""}><div class="hint">Revient à sa place après sa mort · 0 = jamais</div></div>
       <div class="field" ${skinPreview(src) ? "" : 'style="display:none"'}><img id="skinPreview" src="${esc(skinPreview(src))}" alt="" style="height:90px;image-rendering:pixelated" onerror="this.style.visibility='hidden'"></div>
     </div></div>`;
   }
@@ -464,6 +468,9 @@ function bindEditor(e) {
     d.skin = v || "default:steve"; touch(e); renderEditor();
   };
   if ($("fSlim")) $("fSlim").onchange = (ev) => { d.slim = ev.target.checked; touch(e); };
+  if ($("fImmortal")) $("fImmortal").onchange = (ev) => { d.immortal = ev.target.checked; touch(e); renderEditor(); };
+  if ($("fHealth")) $("fHealth").onchange = (ev) => { d.health = Math.max(1, Math.min(1024, Math.round(+ev.target.value || 20))); touch(e); renderEditor(); };
+  if ($("fRespawn")) $("fRespawn").onchange = (ev) => { d.respawnSeconds = Math.max(0, Math.min(86400, Math.round(+ev.target.value || 0))); touch(e); renderEditor(); };
   $("editor").querySelectorAll("[data-qte]").forEach((sel) => (sel.onchange = () => { d.recipes[+sel.dataset.r].qte = sel.value; touch(e); }));
   $("btnAddRecipe").onclick = () => { (d.recipes = d.recipes || []).push({ inputs: [], outputs: [], ...(d.type === "machine" ? { seconds: 0, qte: "none" } : {}) }); touch(e); renderEditor(); renderList(); };
   const box = $("editor");

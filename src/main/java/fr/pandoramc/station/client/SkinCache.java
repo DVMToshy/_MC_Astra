@@ -21,13 +21,16 @@ import com.mojang.blaze3d.platform.NativeImage;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.station.MerchantSkins;
+import fr.pandoramc.station.StationNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Télécharge et garde en mémoire les skins des PNJ :
- * le skin d'un joueur Minecraft (via l'API de Mojang) ou une image 64×64 trouvée sur internet.
+ * le skin d'un joueur Minecraft (via l'API de Mojang), une image 64×64 trouvée sur internet,
+ * ou un skin dessiné dans le jeu (demandé au serveur).
  * Pendant le téléchargement (ou en cas d'erreur), le PNJ garde le skin de Steve.
  */
 public final class SkinCache {
@@ -90,8 +93,56 @@ public final class SkinCache {
         Entry loading = new Entry(null, null, false);
         Entry entry = CACHE.putIfAbsent(key, loading);
         if (entry != null) return entry;
-        DOWNLOADS.execute(() -> download(key, source));
+        if (MerchantSkins.kind(source) == MerchantSkins.Kind.CUSTOM) {
+            // Skin dessiné dans le jeu : c'est le serveur qui le garde.
+            if (Minecraft.getInstance().getConnection() != null) {
+                PacketDistributor.sendToServer(new StationNetwork.SkinRequestPayload(source));
+            } else {
+                CACHE.put(key, new Entry(null, null, true));
+            }
+        } else {
+            DOWNLOADS.execute(() -> download(key, source));
+        }
         return loading;
+    }
+
+    /** Réponse du serveur : l'image d'un skin dessiné dans le jeu. */
+    public static void receive(String id, byte[] png) {
+        try {
+            register(id, toModern(NativeImage.read(new ByteArrayInputStream(png))), null);
+        } catch (Exception e) {
+            PandoraMC.LOGGER.warn("PandoraMC : skin « {} » illisible : {}", id, e.toString());
+            CACHE.put(id, new Entry(null, null, true));
+        }
+    }
+
+    /** Le skin qu'on vient de dessiner : affiché tout de suite, sans attendre le serveur. */
+    public static void put(String id, NativeImage image) {
+        register(id, image, null);
+    }
+
+    private static void register(String key, NativeImage image, Boolean slim) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "merchant_skin/" + counter++);
+        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
+        CACHE.put(key, new Entry(id, slim, false));
+    }
+
+    /** Copie modifiable du skin actuel (pour l'éditeur) ; null si l'image n'est pas disponible. */
+    public static NativeImage copyPixels(String source, boolean slim) {
+        try {
+            ResourceLocation texture = texture(source, slim);
+            if (Minecraft.getInstance().getTextureManager().getTexture(texture) instanceof DynamicTexture dynamic
+                    && dynamic.getPixels() != null) {
+                NativeImage copy = new NativeImage(64, 64, true);
+                copy.copyFrom(dynamic.getPixels());
+                return copy;
+            }
+            try (InputStream in = Minecraft.getInstance().getResourceManager().open(texture)) {
+                return toModern(NativeImage.read(in));
+            }
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static void download(String key, String source) {
@@ -113,11 +164,7 @@ public final class SkinCache {
             byte[] bytes = bytes(url);
             NativeImage image = toModern(NativeImage.read(new ByteArrayInputStream(bytes)));
             Boolean finalSlim = slim;
-            Minecraft.getInstance().execute(() -> {
-                ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "merchant_skin/" + counter++);
-                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
-                CACHE.put(key, new Entry(id, finalSlim, false));
-            });
+            Minecraft.getInstance().execute(() -> register(key, image, finalSlim));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : skin « {} » impossible à charger : {}", source, e.toString());
             CACHE.put(key, new Entry(null, null, true));

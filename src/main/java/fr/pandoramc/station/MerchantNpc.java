@@ -6,12 +6,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -26,7 +28,8 @@ import net.minecraft.world.level.Level;
 /**
  * PNJ marchand à apparence humaine. Il reste sur place, regarde les joueurs autour de lui
  * et propose les échanges configurés par un OP (accroupi + clic droit main vide).
- * Invincible, sauf pour un joueur en créatif (un coup suffit à le retirer).
+ * Immortel par défaut ; sinon il a des points de vie et réapparaît à sa place après sa mort.
+ * Un joueur en créatif le retire d'un coup, pour de bon.
  */
 public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private static final EntityDataAccessor<String> SKIN =
@@ -36,6 +39,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     private final StationConfig config = new StationConfig("Marchand");
     private final SyncState sync = new SyncState();
+    /** Retiré par un admin (créatif, /kill) : ne réapparaît pas. */
+    private boolean removedForGood = false;
 
     public MerchantNpc(EntityType<? extends MerchantNpc> type, Level level) {
         super(type, level);
@@ -48,7 +53,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0)
-                .add(Attributes.MOVEMENT_SPEED, 0.0);
+                .add(Attributes.MOVEMENT_SPEED, 0.0)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
 
     @Override
@@ -80,11 +86,29 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         return InteractionResult.CONSUME;
     }
 
+    /**
+     * Un joueur en créatif le retire d'un coup (pour de bon, sans réapparition), tout comme /kill.
+     * Sinon : invincible s'il est immortel, ou il perd des points de vie normalement.
+     */
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (source.isCreativePlayer()) return super.hurt(source, Float.MAX_VALUE);
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return super.hurt(source, amount);
-        return false;
+        if (source.isCreativePlayer()) {
+            removedForGood = true;
+            return super.hurt(source, Float.MAX_VALUE);
+        }
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            if (source.is(DamageTypes.GENERIC_KILL)) removedForGood = true;
+            return super.hurt(source, amount);
+        }
+        return !config.immortal && super.hurt(source, amount);
+    }
+
+    /** Applique les points de vie réglés par l'admin. */
+    @Override
+    public void lifeChanged() {
+        var attribute = getAttribute(Attributes.MAX_HEALTH);
+        if (attribute != null) attribute.setBaseValue(Math.clamp(config.health, 1, StationConfig.MAX_HEALTH));
+        if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
     }
 
     @Override
@@ -182,11 +206,20 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         config.recipes.addAll(remote.recipes);
         setCustomName(Component.literal(config.name));
         applySkin(remote.skin, remote.slim);
+        config.immortal = remote.immortal;
+        config.health = remote.health;
+        config.respawnSeconds = remote.respawnSeconds;
+        lifeChanged();
     }
 
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide && reason.shouldDestroy()) GameDataSync.deleted(this);
+        if (!level().isClientSide && reason.shouldDestroy()) {
+            boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
+                    && config.respawnSeconds > 0 && level() instanceof ServerLevel;
+            if (respawns) MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
+            else GameDataSync.deleted(this);
+        }
         super.remove(reason);
     }
 
@@ -210,6 +243,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             config.skin = MerchantSkins.preset(old);
         }
         applySkin(config.skin, config.slim);
+        lifeChanged();
         sync.load(tag.getCompound("Sync"));
     }
 }

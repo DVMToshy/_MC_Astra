@@ -4,6 +4,7 @@ import java.util.OptionalInt;
 
 import fr.pandoramc.PandoraMC;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -48,6 +49,53 @@ public final class StationNetwork {
         }
     }
 
+    /** Client → serveur : skin dessiné dans le jeu (PNG 64×64), à mettre sur le PNJ en cours de configuration. */
+    public record SkinUploadPayload(byte[] png, boolean slim) implements CustomPacketPayload {
+        public static final Type<SkinUploadPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "skin_upload"));
+        public static final StreamCodec<FriendlyByteBuf, SkinUploadPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> {
+                    buf.writeByteArray(payload.png());
+                    buf.writeBoolean(payload.slim());
+                },
+                buf -> new SkinUploadPayload(buf.readByteArray(SkinLibrary.MAX_BYTES), buf.readBoolean()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → serveur : « envoie-moi l'image du skin custom:… ». */
+    public record SkinRequestPayload(String id) implements CustomPacketPayload {
+        public static final Type<SkinRequestPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "skin_request"));
+        public static final StreamCodec<ByteBuf, SkinRequestPayload> STREAM_CODEC =
+                ByteBufCodecs.stringUtf8(64).map(SkinRequestPayload::new, SkinRequestPayload::id);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Serveur → client : l'image d'un skin dessiné dans le jeu. */
+    public record SkinDataPayload(String id, byte[] png) implements CustomPacketPayload {
+        public static final Type<SkinDataPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "skin_data"));
+        public static final StreamCodec<FriendlyByteBuf, SkinDataPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> {
+                    buf.writeUtf(payload.id(), 64);
+                    buf.writeByteArray(payload.png());
+                },
+                buf -> new SkinDataPayload(buf.readUtf(64), buf.readByteArray(SkinLibrary.MAX_BYTES)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** Serveur → client : toutes les recettes du menu qui vient de s'ouvrir (aucune limite de nombre). */
     public record RecipesPayload(int containerId, StationConfig config) implements CustomPacketPayload {
         public static final Type<RecipesPayload> TYPE =
@@ -84,9 +132,12 @@ public final class StationNetwork {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        PayloadRegistrar registrar = event.registrar("4");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
         registrar.playToServer(SkinPayload.TYPE, SkinPayload.STREAM_CODEC, StationNetwork::handleSkin);
+        registrar.playToServer(SkinUploadPayload.TYPE, SkinUploadPayload.STREAM_CODEC, StationNetwork::handleUpload);
+        registrar.playToServer(SkinRequestPayload.TYPE, SkinRequestPayload.STREAM_CODEC, StationNetwork::handleRequest);
+        registrar.playToClient(SkinDataPayload.TYPE, SkinDataPayload.STREAM_CODEC, StationNetwork::handleSkinData);
         registrar.playToServer(MenuActionPayload.TYPE, MenuActionPayload.STREAM_CODEC, StationNetwork::handleAction);
         registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
     }
@@ -118,6 +169,28 @@ public final class StationNetwork {
                 menu.setSkin(payload.source(), payload.slim());
             }
         });
+    }
+
+    private static void handleUpload(SkinUploadPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            var player = context.player();
+            if (!player.hasPermissions(2) || !(player.containerMenu instanceof EditMenu menu)) return;
+            if (!SkinLibrary.looksLikePng(payload.png()) || player.getServer() == null) return;
+            String id = SkinLibrary.get(player.getServer()).add(payload.png());
+            menu.setSkin(id, payload.slim());
+        });
+    }
+
+    private static void handleRequest(SkinRequestPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player) || player.getServer() == null) return;
+            byte[] png = SkinLibrary.get(player.getServer()).get(payload.id());
+            if (png != null) PacketDistributor.sendToPlayer(player, new SkinDataPayload(payload.id(), png));
+        });
+    }
+
+    private static void handleSkinData(SkinDataPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> fr.pandoramc.station.client.SkinCache.receive(payload.id(), payload.png()));
     }
 
     private static void handleAction(MenuActionPayload payload, IPayloadContext context) {

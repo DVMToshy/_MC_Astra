@@ -34,6 +34,14 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
     private static final int OUTPUT_Y = 168;
     private static final int OUTPUT_ROWS = 2;
     private static final int HINT_Y = 210;
+    // Onglet « Apparence et vie » d'un PNJ.
+    private static final int S_SKIN = 56;
+    private static final int S_PRESET = 72;
+    private static final int S_DRAW = 88;
+    private static final int S_LIFE = 112;
+    private static final int S_IMMORTAL = 122;
+    private static final int S_HEALTH = 140;
+    private static final int S_RESPAWN = 158;
     private static final String[] QTE_HELP = {
             "La recette démarre toute seule.",
             "Forge : frapper 3 fois dans la zone.",
@@ -43,8 +51,15 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
     private EditBox nameBox;
     private EditBox skinBox;
     private final List<AbstractWidget> machineWidgets = new ArrayList<>();
+    private final List<AbstractWidget> tabWidgets = new ArrayList<>();
     private final List<AbstractWidget> skinWidgets = new ArrayList<>();
+    private final List<AbstractWidget> lifeWidgets = new ArrayList<>();
+    private final List<AbstractWidget> recipeWidgets = new ArrayList<>();
     private AbstractWidget slimButton;
+    private AbstractWidget immortalButton;
+    /** PNJ : onglet « Apparence et vie » affiché à la place des articles. */
+    private boolean settingsTab = false;
+    private SkinEditor editor;
     private boolean nameReceived = false;
     private boolean skinReceived = false;
     private long skinErrorAt = 0;
@@ -63,7 +78,10 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         String keepName = nameBox != null ? nameBox.getValue() : "";
         String keepSkin = skinBox != null ? skinBox.getValue() : "";
         machineWidgets.clear();
+        tabWidgets.clear();
         skinWidgets.clear();
+        lifeWidgets.clear();
+        recipeWidgets.clear();
         int x = leftPos + E;
         int y = topPos;
 
@@ -90,27 +108,66 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         machineWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 204, y + ROW_B, 14, 13,
                 Component.literal(">"), b -> press(EditMenu.BUTTON_QTE_NEXT))));
 
-        // PNJ : skin par pseudo ou lien, skins de base, bras fins.
-        skinBox = new EditBox(font, x + 12, y + ROW_A + 3, 116, 10, Component.literal("Skin"));
+        // PNJ : deux onglets, les articles et « Apparence et vie ».
+        tabWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + ROW_A, 60, 14,
+                Component.literal("Articles"), b -> settingsTab = false)));
+        tabWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 70, y + ROW_A, 96, 14,
+                Component.literal("Apparence et vie"), b -> settingsTab = true)));
+
+        // Skin : pseudo ou lien, skins de base, bras fins, dessin.
+        skinBox = new EditBox(font, x + 12, y + S_SKIN + 3, 116, 10, Component.literal("Skin"));
         skinBox.setBordered(false);
         skinBox.setMaxLength(StationConfig.MAX_SKIN_LENGTH);
         skinBox.setTextColor(0xFFFFFF);
         skinBox.setHint(Component.literal("Pseudo ou lien d'image"));
         skinBox.setValue(keepSkin);
         skinWidgets.add(addRenderableWidget(skinBox));
-        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 134, y + ROW_A, 26, 14,
+        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 134, y + S_SKIN, 26, 14,
                 Component.literal("OK"), b -> applySkin())));
-        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + ROW_B, 14, 13,
+        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + S_PRESET, 14, 13,
                 Component.literal("<"), b -> press(EditMenu.BUTTON_SKIN_PREVIOUS))));
-        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 98, y + ROW_B, 14, 13,
+        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 98, y + S_PRESET, 14, 13,
                 Component.literal(">"), b -> press(EditMenu.BUTTON_SKIN_NEXT))));
-        slimButton = addRenderableWidget(new Ui.FlatButton(x + 116, y + ROW_B, 70, 13,
+        slimButton = addRenderableWidget(new Ui.FlatButton(x + 116, y + S_PRESET, 62, 13,
                 Component.literal("Bras fins"), b -> press(EditMenu.BUTTON_SLIM)));
         skinWidgets.add(slimButton);
+        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + S_DRAW, 110, 14,
+                Component.literal("Dessiner un skin…"), b -> openEditor())));
 
-        addRenderableWidget(new Ui.FlatButton(x + 166, y + ROW_RECIPE - 2, 56, 13,
-                Component.literal("Supprimer"), b -> press(EditMenu.BUTTON_DELETE)));
+        // Vie : immortel, points de vie, réapparition.
+        immortalButton = addRenderableWidget(new Ui.FlatButton(x + 8, y + S_IMMORTAL, 110, 14,
+                Component.literal("Immortel"), b -> press(EditMenu.BUTTON_IMMORTAL)));
+        lifeWidgets.add(immortalButton);
+        String[] health = {"-10", "-1", "+1", "+10"};
+        for (int i = 0; i < health.length; i++) {
+            int id = EditMenu.BUTTON_HEALTH + i;
+            lifeWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 122 + i * 24, y + S_HEALTH, 22, 13,
+                    Component.literal(health[i]), b -> press(id))));
+        }
+        String[] respawn = {"-5m", "-1m", "-10", "+10", "+1m", "+5m"};
+        for (int i = 0; i < respawn.length; i++) {
+            int id = EditMenu.BUTTON_RESPAWN + i;
+            lifeWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8 + i * 25, y + S_RESPAWN + 12, 23, 13,
+                    Component.literal(respawn[i]), b -> press(id))));
+        }
+
+        recipeWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 166, y + ROW_RECIPE - 2, 56, 13,
+                Component.literal("Supprimer"), b -> press(EditMenu.BUTTON_DELETE))));
         updateWidgets();
+    }
+
+    private void openEditor() {
+        clickSound();
+        skinBox.setFocused(false);
+        nameBox.setFocused(false);
+        String source = menu.config().skin;
+        boolean slim = SkinCache.slim(source, menu.config().slim);
+        editor = new SkinEditor(SkinCache.copyPixels(source, slim), slim, () -> editor = null);
+    }
+
+    /** Recettes visibles (pas l'onglet « Apparence et vie » d'un PNJ). */
+    private boolean showsRecipe() {
+        return !(menu.hasSkin() && settingsTab);
     }
 
     private void press(int action) {
@@ -133,8 +190,17 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
     }
 
     private void updateWidgets() {
+        boolean npc = menu.hasSkin();
         machineWidgets.forEach(w -> w.visible = menu.isMachine());
-        skinWidgets.forEach(w -> w.visible = menu.hasSkin());
+        tabWidgets.forEach(w -> w.visible = npc);
+        skinWidgets.forEach(w -> w.visible = npc && settingsTab);
+        lifeWidgets.forEach(w -> w.visible = npc && settingsTab);
+        recipeWidgets.forEach(w -> w.visible = showsRecipe());
+        boolean immortal = menu.config().immortal;
+        immortalButton.setMessage(Component.literal(immortal ? "Immortel : oui" : "Immortel : non"));
+        lifeWidgets.forEach(w -> {
+            if (w != immortalButton) w.active = !immortal;
+        });
         String skin = menu.config().skin;
         boolean auto = MerchantSkins.kind(skin) == MerchantSkins.Kind.PLAYER;
         slimButton.active = !auto;
@@ -204,6 +270,7 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
     /** Case sous la souris : index (taille de la liste = case « + »), -1 = aucune. */
     private int cellAt(boolean output, double mouseX, double mouseY) {
+        if (!showsRecipe() || editor != null) return -1;
         int x = (int) mouseX - leftPos - E - 8;
         int y = (int) mouseY - topPos - gridY(output);
         if (x < 0 || x >= COLS * CELL || y < 0 || y >= gridRows(output) * CELL) return -1;
@@ -240,25 +307,32 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         }
     }
 
-    /** Aperçu de face du skin (16 × 32 pixels). */
-    private void drawSkinPreview(GuiGraphics g, int x, int y) {
+    /** Aperçu de face du skin (16 × 32 pixels du skin, agrandis {@code s} fois). */
+    private void drawSkinPreview(GuiGraphics g, int x, int y, int s) {
         String source = menu.config().skin;
         boolean slim = SkinCache.slim(source, menu.config().slim);
         ResourceLocation texture = SkinCache.texture(source, slim);
         int a = slim ? 3 : 4;
-        g.fill(x - 3, y - 2, x + 19, y + 34, 0x22000000);
-        part(g, texture, x + 4, y, 8, 8, 8, 8, 40, 8);           // tête
-        part(g, texture, x + 4, y + 8, 20, 20, 8, 12, 20, 36);   // corps
-        part(g, texture, x + 4 - a, y + 8, 44, 20, a, 12, 44, 36); // bras droit
-        part(g, texture, x + 12, y + 8, 36, 52, a, 12, 52, 52);  // bras gauche
-        part(g, texture, x + 4, y + 20, 4, 20, 4, 12, 4, 36);    // jambe droite
-        part(g, texture, x + 8, y + 20, 20, 52, 4, 12, 4, 52);   // jambe gauche
+        g.fill(x - 3, y - 3, x + 16 * s + 3, y + 32 * s + 3, 0x22000000);
+        part(g, texture, x + 4 * s, y, 8, 8, 8, 8, 40, 8, s);                 // tête
+        part(g, texture, x + 4 * s, y + 8 * s, 20, 20, 8, 12, 20, 36, s);     // corps
+        part(g, texture, x + (4 - a) * s, y + 8 * s, 44, 20, a, 12, 44, 36, s); // bras droit
+        part(g, texture, x + 12 * s, y + 8 * s, 36, 52, a, 12, 52, 52, s);    // bras gauche
+        part(g, texture, x + 4 * s, y + 20 * s, 4, 20, 4, 12, 4, 36, s);      // jambe droite
+        part(g, texture, x + 8 * s, y + 20 * s, 20, 52, 4, 12, 4, 52, s);     // jambe gauche
     }
 
     private static void part(GuiGraphics g, ResourceLocation texture, int x, int y, int u, int v, int w, int h,
-                             int overlayU, int overlayV) {
-        g.blit(texture, x, y, (float) u, (float) v, w, h, 64, 64);
-        g.blit(texture, x, y, (float) overlayU, (float) overlayV, w, h, 64, 64);
+                             int overlayU, int overlayV, int s) {
+        g.blit(texture, x, y, w * s, h * s, (float) u, (float) v, w, h, 64, 64);
+        g.blit(texture, x, y, w * s, h * s, (float) overlayU, (float) overlayV, w, h, 64, 64);
+    }
+
+    /** « 45 s », « 2 min 30 s », « 1 h 5 min ». */
+    private static String duration(int seconds) {
+        if (seconds < 60) return seconds + " s";
+        if (seconds < 3600) return seconds / 60 + " min" + (seconds % 60 != 0 ? " " + seconds % 60 + " s" : "");
+        return seconds / 3600 + " h" + (seconds % 3600 / 60 != 0 ? " " + seconds % 3600 / 60 + " min" : "");
     }
 
     // --- Mise à jour ----------------------------------------------------------------------
@@ -295,9 +369,16 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         g.fill(x - 4, y + 8, x - 3, y + imageHeight - 8, 0x18FFFFFF);
         field(g, x + 8, y + 18, 214, nameBox.isFocused(), false);
         if (menu.hasSkin()) {
+            // Onglet actif souligné.
+            int tx = settingsTab ? x + 70 : x + 8;
+            g.fill(tx, y + ROW_A + 14, tx + (settingsTab ? 96 : 60), y + ROW_A + 15, 0xC0FFFFFF);
+        }
+        if (!showsRecipe()) {
             boolean error = Util.getMillis() - skinErrorAt < 1200;
-            field(g, x + 8, y + ROW_A, 124, skinBox.isFocused(), error);
-            drawSkinPreview(g, x + 198, y + ROW_A - 1);
+            field(g, x + 8, y + S_SKIN, 124, skinBox.isFocused(), error);
+            drawSkinPreview(g, x + 188, y + S_SKIN, 2);
+            g.fill(x + 8, y + S_LIFE + 4, x + 178, y + S_LIFE + 5, 0x14FFFFFF);
+            return;
         }
         g.fill(x + 8, y + ROW_RECIPE + 13, x + 222, y + ROW_RECIPE + 14, 0x14FFFFFF);
         drawGrid(g, false, mouseX, mouseY);
@@ -325,8 +406,26 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
             g.drawCenteredString(font, StationRecipe.QTE_NAMES[Math.floorMod(menu.qte(), StationRecipe.QTE_COUNT)],
                     E + 153, ROW_B + 3, Ui.TEXT);
         }
-        if (menu.hasSkin()) {
-            g.drawCenteredString(font, MerchantSkins.label(menu.config().skin), E + 60, ROW_B + 3, Ui.TEXT);
+        if (!showsRecipe()) {
+            StationConfig config = menu.config();
+            g.drawCenteredString(font, MerchantSkins.label(config.skin), E + 60, S_PRESET + 3, Ui.TEXT);
+            g.drawString(font, "Vie", E + 8, S_LIFE - 4, Ui.MUTED, false);
+            int life = config.immortal ? Ui.MUTED : Ui.TEXT;
+            g.drawString(font, "Points de vie : " + config.health, E + 8, S_HEALTH + 3, life, false);
+            String back = config.respawnSeconds == 0 ? "jamais" : duration(config.respawnSeconds);
+            g.drawString(font, "Retour : " + back, E + 8, S_RESPAWN + 3, life, false);
+            String status = SkinCache.status(config.skin);
+            String first = config.immortal ? "Invincible. Un joueur en créatif le retire."
+                    : "Mortel : revient à sa place après le délai.";
+            String second = config.immortal ? "Désactive « Immortel » pour régler sa vie."
+                    : "Créatif ou /kill : retiré pour de bon.";
+            String third = "Skin : pseudo, lien https://…png ou dessin.";
+            if (Util.getMillis() - skinErrorAt < 1200) third = "Pseudo Minecraft ou lien https://…png";
+            else if (status != null) third = "Skin : " + status;
+            g.drawString(font, first, E + 8, HINT_Y, Ui.MUTED, false);
+            g.drawString(font, second, E + 8, HINT_Y + 10, Ui.MUTED, false);
+            g.drawString(font, third, E + 8, HINT_Y + 20, Ui.MUTED, false);
+            return;
         }
 
         int count = menu.recipeCount();
@@ -341,11 +440,6 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         if (machine && menu.qte() != StationRecipe.QTE_NONE) {
             context = QTE_HELP[Math.floorMod(menu.qte(), StationRecipe.QTE_COUNT)];
         }
-        if (menu.hasSkin()) {
-            String status = SkinCache.status(menu.config().skin);
-            if (Util.getMillis() - skinErrorAt < 1200) context = "Pseudo Minecraft ou lien https://…png";
-            else if (status != null) context = "Skin : " + status;
-        }
         g.drawString(font, "Clic + item : poser · clic droit : +1", E + 8, HINT_Y, Ui.MUTED, false);
         g.drawString(font, "Main vide : retirer · molette : quantité", E + 8, HINT_Y + 10, Ui.MUTED, false);
         g.drawString(font, context, E + 8, HINT_Y + 20, Ui.MUTED, false);
@@ -354,6 +448,13 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
+        if (editor != null) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 500);
+            editor.render(g, font, mouseX, mouseY, width, height);
+            g.pose().popPose();
+            return;
+        }
         if (!menu.getCarried().isEmpty()) return;
         for (boolean output : new boolean[] {false, true}) {
             int cell = cellAt(output, mouseX, mouseY);
@@ -368,6 +469,7 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (editor != null) return editor.mouseClicked(mouseX, mouseY, button);
         for (boolean output : new boolean[] {false, true}) {
             int cell = cellAt(output, mouseX, mouseY);
             if (cell >= 0 && (button == 0 || button == 1)) {
@@ -382,6 +484,8 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (editor != null) return true;
+        if (!showsRecipe()) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         for (boolean output : new boolean[] {false, true}) {
             int x = (int) mouseX - leftPos - E - 8;
             int y = (int) mouseY - topPos - gridY(output);
@@ -400,7 +504,28 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (editor != null) return editor.mouseDragged(mouseX, mouseY, button);
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (editor != null) {
+            editor.mouseReleased();
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        return editor != null || super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (editor != null) return editor.keyPressed(keyCode);
         if (keyCode == 256) { // Échap
             onClose();
             return true;
@@ -417,6 +542,12 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
             return nameBox.keyPressed(keyCode, scanCode, modifiers) || nameBox.canConsumeInput();
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void removed() {
+        if (editor != null) editor.close();
+        super.removed();
     }
 
     @Override

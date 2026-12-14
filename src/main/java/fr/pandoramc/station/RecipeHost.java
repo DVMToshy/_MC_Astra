@@ -22,6 +22,9 @@ public interface RecipeHost {
         return false;
     }
 
+    /** Immortalité, points de vie ou réapparition modifiés (PNJ uniquement). */
+    default void lifeChanged() {}
+
     /** Change le skin (source déjà nettoyée par {@link MerchantSkins#normalize}). */
     default void setSkin(String source, boolean slim) {}
 
