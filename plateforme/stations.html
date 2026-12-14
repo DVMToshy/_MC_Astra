@@ -314,14 +314,14 @@ async function loadAll() {
   await loadPandoraItems();
   const listing = await gh(`contents/${DIR}?ref=${DATA_BRANCH}`, { allow404: true });
   const loaded = new Map();
-  for (const f of listing || []) {
-    if (!f.name.endsWith(".json")) continue;
+  // Tous les fichiers en parallèle plutôt qu'un par un.
+  await Promise.all((listing || []).filter((f) => f.name.endsWith(".json")).map(async (f) => {
     try {
       const file = await gh(`contents/${f.path}?ref=${DATA_BRANCH}`);
       const data = JSON.parse(b64ToText(file.content));
       loaded.set(f.name.slice(0, -5), { data, sha: file.sha, path: f.path, dirty: false });
     } catch (e) { console.warn("Fichier illisible", f.path, e); }
-  }
+  }));
   entries = loaded; connected = true;
   if (!entries.has(selectedId)) selectedId = null;
   updateConn(); renderList(); renderEditor(); renderPending();

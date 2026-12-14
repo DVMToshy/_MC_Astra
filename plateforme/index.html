@@ -367,52 +367,109 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
 }
 
 // ---------- Chargement ----------
+// Rapide : 2 appels à l'API GitHub (dernier commit + liste de tous les fichiers),
+// puis les fichiers sont lus sur raw.githubusercontent.com (CDN, en parallèle).
+// Chaque fichier est gardé dans le navigateur (IndexedDB) selon son empreinte Git :
+// au chargement suivant, seuls les fichiers modifiés sont retéléchargés.
+const CACHE_DB = "pandoramc-cache", CACHE_STORE = "files";
+let cacheDbPromise = null;
+function cacheDb() {
+  return (cacheDbPromise ||= new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(CACHE_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(CACHE_STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  }));
+}
+async function cacheGetAll() {
+  const db = await cacheDb(); if (!db) return new Map();
+  return new Promise((resolve) => {
+    const out = new Map(), req = db.transaction(CACHE_STORE).objectStore(CACHE_STORE).openCursor();
+    req.onsuccess = () => { const c = req.result; if (c) { out.set(c.key, c.value); c.continue(); } else resolve(out); };
+    req.onerror = () => resolve(out);
+  });
+}
+async function cacheReplace(entries) {
+  const db = await cacheDb(); if (!db) return;
+  await new Promise((resolve) => {
+    const tx = db.transaction(CACHE_STORE, "readwrite"), st = tx.objectStore(CACHE_STORE);
+    st.clear(); for (const [k, v] of entries) st.put(v, k);
+    tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+  });
+}
+function bytesToB64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+
 async function loadAll() {
   setMsg("Chargement depuis GitHub…");
-  const props = await gh(`contents/gradle.properties?ref=${BRANCH}`);
-  modVersion = (b64ToText(props.content).match(/^mod_version=(.+)$/m) || [])[1]?.trim() || "?";
-  const tabsRes = await gh(`contents/${TABS_FILE}?ref=${BRANCH}`, { allow404: true });
-  tabs = tabsRes ? JSON.parse(b64ToText(tabsRes.content)).map((t) => ({ id: t.id, name: t.name || t.id, type: t.type || "", isNew: false })) : [];
+  const commit = (await gh(`git/ref/heads/${BRANCH}`)).object.sha;
+  const tree = await gh(`git/trees/${commit}?recursive=1`);
+  const blobs = new Map(tree.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
+  const cache = await cacheGetAll(), keep = new Map();
+
+  // Lit un fichier : depuis le cache s'il n'a pas changé, sinon depuis le CDN (ou l'API en secours).
+  const read = async (path, binary = false) => {
+    const sha = blobs.get(path); if (!sha) return null;
+    if (cache.has(sha)) { keep.set(sha, cache.get(sha)); return cache.get(sha); }
+    let value;
+    try {
+      const res = await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/${commit}/${path}`);
+      if (!res.ok) throw new Error(res.status);
+      value = binary ? bytesToB64(new Uint8Array(await res.arrayBuffer())) : await res.text();
+    } catch (e) {
+      const b64 = (await gh(`git/blobs/${sha}`)).content.replace(/\s/g, "");
+      value = binary ? b64 : b64ToText(b64);
+    }
+    keep.set(sha, value); return value;
+  };
+
+  const props = await read("gradle.properties");
+  modVersion = ((props || "").match(/^mod_version=(.+)$/m) || [])[1]?.trim() || "?";
+  const tabsText = await read(TABS_FILE);
+  tabs = tabsText ? JSON.parse(tabsText).map((t) => ({ id: t.id, name: t.name || t.id, type: t.type || "", isNew: false })) : [];
   tabsDirty = false;
   if (!tabs.length) { tabs = [{ id: "pandoramc", name: "PandoraMC", type: "", isNew: false }]; tabsDirty = true; }
 
-  const lootRes = await gh(`contents/${LOOT_FILE}?ref=${BRANCH}`, { allow404: true });
-  lootCats = lootRes ? JSON.parse(b64ToText(lootRes.content)).map((c) => ({ id: c.id, name: c.name || c.id })) : [];
+  const lootText = await read(LOOT_FILE);
+  lootCats = lootText ? JSON.parse(lootText).map((c) => ({ id: c.id, name: c.name || c.id })) : [];
   lootDirty = false;
 
   const loaded = new Map();
   const jobs = [];
   for (const [dir, kind] of [[ITEMS_DIR, "item"], [BLOCKS_DIR, "block"]]) {
-    const listing = (await gh(`contents/${dir}?ref=${BRANCH}`, { allow404: true })) || [];
-    const names = new Set(listing.map((f) => f.name));
-    for (const f of listing) {
-      if (!f.name.endsWith(".json")) continue;
-      const id = f.name.slice(0, -5);
+    for (const path of blobs.keys()) {
+      if (!path.startsWith(dir + "/") || !path.endsWith(".json") || path.slice(dir.length + 1).includes("/")) continue;
+      const id = path.slice(dir.length + 1, -5);
       jobs.push(async () => {
         try {
-          const data = JSON.parse(b64ToText((await gh(`contents/${f.path}?ref=${BRANCH}`)).content));
-          const it = normalizeItem(id, data, tabs[0].id, kind);
+          const it = normalizeItem(id, JSON.parse(await read(path)), tabs[0].id, kind);
           if (!tabs.some((t) => t.id === it.tab)) it.tab = tabs[0].id;
-          if (names.has(`${id}.png`)) {
+          if (blobs.has(`${dir}/${id}.png`)) {
             it.files.add("png");
-            it.image = "data:image/png;base64," + (await gh(`contents/${dir}/${id}.png?ref=${BRANCH}`)).content.replace(/\s/g, "");
+            it.image = "data:image/png;base64," + (await read(`${dir}/${id}.png`, true));
           }
-          if (names.has(`${id}.bbmodel`)) {
+          const modelPath = `${dir}/${id}.bbmodel`;
+          if (blobs.has(modelPath)) {
             it.files.add("bbmodel");
-            const res = await gh(`contents/${dir}/${id}.bbmodel?ref=${BRANCH}`);
-            it.model = res.content ? b64ToText(res.content) : await (await fetch(res.download_url)).text();
-            it.image = await bbThumb(it.model).catch(() => it.image);
+            it.model = await read(modelPath);
+            // L'aperçu 3D est long à dessiner : on le garde aussi en cache.
+            const thumbKey = "thumb:" + blobs.get(modelPath);
+            if (cache.has(thumbKey)) it.image = cache.get(thumbKey);
+            else it.image = await bbThumb(it.model).catch(() => it.image);
+            if (it.image && it.image.startsWith("data:image/png")) keep.set(thumbKey, it.image);
           }
           loaded.set(id, it);
-        } catch (e) { console.warn("Fichier illisible", f.path, e); }
+        } catch (e) { console.warn("Fichier illisible", path, e); }
       });
     }
   }
-  // 6 téléchargements à la fois : bien plus rapide qu'un par un.
+  // 16 téléchargements à la fois.
   let next = 0, done = 0;
-  await Promise.all(Array.from({ length: 6 }, async () => {
+  await Promise.all(Array.from({ length: 16 }, async () => {
     while (next < jobs.length) { await jobs[next++](); if (++done % 10 === 0) setMsg(`Chargement depuis GitHub… ${done} / ${jobs.length}`); }
   }));
+  cacheReplace(keep); // garde seulement les fichiers encore utilisés
   items = loaded; selectedId = null; connected = true;
   updateConn();
   renderSide(); renderEditor();
