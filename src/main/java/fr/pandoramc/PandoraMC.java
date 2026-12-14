@@ -55,6 +55,11 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.money.Money.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.money.MoneyCommand.class);
 
+        // Grades du staff (menu F6).
+        fr.pandoramc.staff.Staff.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.staff.Staff.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.staff.GradeCommand.class);
+
         // Péremption des aliments.
         Expiry.register(modEventBus);
         NeoForge.EVENT_BUS.register(Expiry.class);
