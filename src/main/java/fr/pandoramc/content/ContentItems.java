@@ -90,7 +90,9 @@ public final class ContentItems {
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             blocks++;
         }
-        PandoraMC.LOGGER.info("PandoraMC : {} item(s) et {} bloc(s) de contenu dans {} dossier(s)", count, blocks, ITEMS_BY_TAB.size());
+        // Tenues : une pièce (tête, haut, bas, chaussures) = un item à mettre dans l'emplacement d'armure.
+        int outfits = fr.pandoramc.outfit.Outfits.register(readIndex("outfits.json"), ITEMS_BY_TAB);
+        PandoraMC.LOGGER.info("PandoraMC : {} item(s), {} bloc(s) et {} tenue(s) de contenu dans {} dossier(s)", count, blocks, outfits, ITEMS_BY_TAB.size());
 
         // Un onglet de l'inventaire créatif par dossier, dans l'ordre de la plateforme.
         ResourceLocation previous = null;
@@ -225,7 +227,7 @@ public final class ContentItems {
                 0f, tool.get("enchantability").getAsInt(), () -> Ingredient.EMPTY);
     }
 
-    private static JsonArray readIndex(String file) {
+    static JsonArray readIndex(String file) {
         try (InputStream in = ContentItems.class.getResourceAsStream(file)) {
             if (in == null) {
                 PandoraMC.LOGGER.warn("PandoraMC : {} introuvable, aucun contenu chargé", file);
