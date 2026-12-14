@@ -36,6 +36,8 @@ public class PandoraMCClient {
         // Touche F6 : menu admin (créateur de personnage).
         modEventBus.addListener(AdminKeys::register);
         NeoForge.EVENT_BUS.register(AdminKeys.class);
+        // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
+        fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
     }
