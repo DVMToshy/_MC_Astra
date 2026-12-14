@@ -80,9 +80,27 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
                 EditMenu.INV_X, EditMenu.INV_Y);
     }
 
+    /** PNJ : ouvert depuis l'écran admin du marchand, directement sur « Apparence et vie ». */
+    static EditScreen appearance(EditMenu menu, Inventory inventory, Component title) {
+        EditScreen screen = new EditScreen(menu, inventory, title);
+        screen.settingsTab = true;
+        return screen;
+    }
+
+    /** PNJ : l'onglet « Articles » est l'écran admin du marchand. */
+    private void showArticles() {
+        if (menu.getType() == fr.pandoramc.station.StationRegistry.EDIT_MERCHANT_MENU.get() && minecraft != null) {
+            sendName();
+            minecraft.setScreen(new MerchantAdminScreen(menu, minecraft.player.getInventory(), title));
+        } else {
+            settingsTab = false;
+        }
+    }
+
     @Override
     protected void init() {
         super.init();
+        menu.slotsShown = true;
         String keepName = nameBox != null ? nameBox.getValue() : "";
         String keepSkin = skinBox != null ? skinBox.getValue() : "";
         String keepPrice = priceBox != null ? priceBox.getValue() : "";
@@ -120,7 +138,7 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
         // PNJ : deux onglets, les articles et « Apparence et vie ».
         tabWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + ROW_A, 60, 14,
-                Component.literal("Articles"), b -> settingsTab = false)));
+                Component.literal("Articles"), b -> showArticles())));
         tabWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 70, y + ROW_A, 96, 14,
                 Component.literal("Apparence et vie"), b -> settingsTab = true)));
 
@@ -628,10 +646,14 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
     @Override
     public void onClose() {
+        sendName();
+        super.onClose();
+    }
+
+    private void sendName() {
         String name = nameBox.getValue().strip();
         if (nameReceived && !name.isEmpty() && !name.equals(menu.config().name)) {
             PacketDistributor.sendToServer(new StationNetwork.RenamePayload(name));
         }
-        super.onClose();
     }
 }

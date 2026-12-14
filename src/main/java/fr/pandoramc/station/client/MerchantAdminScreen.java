@@ -1,0 +1,805 @@
+package fr.pandoramc.station.client;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import fr.pandoramc.money.Money;
+import fr.pandoramc.station.EditMenu;
+import fr.pandoramc.station.StationConfig;
+import fr.pandoramc.station.StationNetwork;
+import fr.pandoramc.station.StationRecipe;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Écran admin d'un PNJ marchand (OP) : la liste des articles à gauche, l'article choisi
+ * à droite (items reçus, prix en dollars, items demandés en plus). « Ajouter un item »
+ * ouvre une recherche : on tape le nom ou on choisit une catégorie, puis on clique l'item.
+ * L'onglet « Apparence et vie » ouvre l'ancien éditeur (skin, vie).
+ */
+public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
+    private static final int W = 400;
+    private static final int H = 236;
+    private static final int HEADER_H = 42;
+    private static final int SIDE_W = 140;
+    private static final int LIST_X = 8;
+    private static final int LIST_Y = 66;
+    private static final int LIST_W = 124;
+    private static final int LIST_H = H - LIST_Y - 8;
+    private static final int ROW_H = 26;
+    private static final int EX = 150;
+    private static final int EY = 48;
+    private static final int EW = 236;
+    private static final int EH = H - EY - 8;
+    private static final int LINE_H = 20;
+
+    // Fenêtre de recherche d'items.
+    private static final int PW = 272;
+    private static final int PH = 196;
+    private static final int COLS = 7;
+    private static final int CELL_W = 35;
+    private static final int CELL_H = 32;
+
+    private static final int GREEN = 0xFF34C759;
+    private static final int RED = 0xFFFF6B6B;
+    private static final int SOFT = 0xFFA0A4AB;
+
+    /** Zone cliquable enregistrée pendant le dessin (le dernier dessiné passe devant). */
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    private record Category(String name, List<Item> items) {}
+
+    private static List<Category> categories;
+    private static final Map<Item, String> SEARCH_NAMES = new HashMap<>();
+
+    private final List<Hit> hits = new ArrayList<>();
+    private final ModernField nameField = new ModernField(StationConfig.MAX_NAME_LENGTH, "Nom du marchand", c -> true);
+    private final ModernField priceField = new ModernField(12, "0", c -> Character.isDigit(c) || c == ',' || c == '.');
+    private final ModernField searchField = new ModernField(40, "Rechercher un item…", c -> true);
+    private boolean nameReceived = false;
+    private long shownPrice = -1;
+    private int shownPage = -1;
+    private long priceErrorAt = 0;
+    private float listScroll = 0;
+    private float editorScroll = 0;
+    private int editorContentH = 0;
+    private long openedAt;
+
+    // Recherche : null = fermée, sinon true = item vendu, false = item demandé.
+    private Boolean picking = null;
+    private int category = 0;
+    private boolean dropdownOpen = false;
+    private float dropdownScroll = 0;
+    private float gridScroll = 0;
+    private List<Item> results = List.of();
+
+    public MerchantAdminScreen(EditMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        imageWidth = W;
+        imageHeight = H;
+        searchField.onChange = v -> refreshResults();
+        priceField.onEnter = () -> {
+            applyPrice();
+            priceField.focused = false;
+        };
+        nameField.onEnter = () -> {
+            sendName();
+            nameField.focused = false;
+        };
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        menu.slotsShown = false;
+        if (openedAt == 0) openedAt = Util.getMillis();
+        if (categories == null) buildCategories();
+        if (!menu.config().name.isEmpty() && !nameReceived) {
+            nameReceived = true;
+            nameField.setValue(menu.config().name);
+        }
+    }
+
+    // --- Catégories et recherche --------------------------------------------------------
+
+    private void buildCategories() {
+        List<Category> list = new ArrayList<>();
+        List<Item> all = new ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item != Items.AIR) all.add(item);
+        }
+        // Les items PandoraMC d'abord.
+        all.sort((a, b) -> Boolean.compare(!isPandora(a), !isPandora(b)));
+        list.add(new Category("Tous", all));
+        List<Category> pandora = new ArrayList<>();
+        List<Category> vanilla = new ArrayList<>();
+        try {
+            if (minecraft != null && minecraft.player != null && minecraft.level != null) {
+                CreativeModeTabs.tryRebuildTabContents(minecraft.player.connection.enabledFeatures(), true,
+                        minecraft.level.registryAccess());
+            }
+            for (CreativeModeTab tab : CreativeModeTabs.allTabs()) {
+                if (tab.getType() != CreativeModeTab.Type.CATEGORY) continue;
+                Set<Item> items = new LinkedHashSet<>();
+                for (ItemStack stack : tab.getDisplayItems()) items.add(stack.getItem());
+                if (items.isEmpty()) continue;
+                ResourceLocation key = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
+                Category category = new Category(tab.getDisplayName().getString(), new ArrayList<>(items));
+                if (key != null && key.getNamespace().equals("pandoramc")) pandora.add(category);
+                else vanilla.add(category);
+            }
+        } catch (RuntimeException e) {
+            // Onglets indisponibles : on garde « Tous ».
+        }
+        list.addAll(pandora);
+        list.addAll(vanilla);
+        categories = list;
+    }
+
+    private static boolean isPandora(Item item) {
+        return BuiltInRegistries.ITEM.getKey(item).getNamespace().equals("pandoramc");
+    }
+
+    private static String normalize(String text) {
+        String n = Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return n.toLowerCase(Locale.ROOT);
+    }
+
+    private static String searchName(Item item) {
+        return SEARCH_NAMES.computeIfAbsent(item, i -> normalize(new ItemStack(i).getHoverName().getString())
+                + " " + BuiltInRegistries.ITEM.getKey(i).getPath().replace('_', ' '));
+    }
+
+    private void refreshResults() {
+        String query = normalize(searchField.value().strip());
+        List<Item> source = categories.get(Math.clamp(category, 0, categories.size() - 1)).items();
+        if (query.isEmpty()) {
+            results = source;
+        } else {
+            List<Item> found = new ArrayList<>();
+            for (Item item : source) if (searchName(item).contains(query)) found.add(item);
+            results = found;
+        }
+        gridScroll = 0;
+    }
+
+    private void openPicker(boolean output) {
+        applyPrice();
+        priceField.focused = false;
+        nameField.focused = false;
+        picking = output;
+        dropdownOpen = false;
+        searchField.setValue("");
+        searchField.focused = true;
+        refreshResults();
+        clickSound();
+    }
+
+    private void closePicker() {
+        picking = null;
+        searchField.focused = false;
+        dropdownOpen = false;
+    }
+
+    // --- Actions envoyées au serveur ------------------------------------------------------
+
+    private void press(int action) {
+        PacketDistributor.sendToServer(new StationNetwork.MenuActionPayload(menu.containerId, action));
+    }
+
+    private void itemAction(boolean output, int op, int index) {
+        press(EditMenu.ITEM | (output ? EditMenu.OUTPUT : 0) | (op << 20) | index);
+    }
+
+    private void applyPrice() {
+        if (!priceField.focused && shownPrice >= 0 && priceField.value().equals(priceText(shownPrice))) return;
+        long cents = Money.parse(priceField.value());
+        if (cents < 0 || cents > StationRecipe.MAX_PRICE) {
+            priceErrorAt = Util.getMillis();
+            return;
+        }
+        StationRecipe recipe = menu.shownRecipe();
+        long current = recipe != null ? recipe.price : 0;
+        if (cents != current) press(EditMenu.PRICE | (int) cents);
+        shownPrice = cents;
+        priceField.setValue(priceText(cents));
+    }
+
+    private static String priceText(long cents) {
+        if (cents == 0) return "";
+        return cents % 100 == 0 ? Long.toString(cents / 100)
+                : String.format(Locale.FRANCE, "%d,%02d", cents / 100, cents % 100);
+    }
+
+    private void sendName() {
+        String name = nameField.value().strip();
+        if (nameReceived && !name.isEmpty() && !name.equals(menu.config().name)) {
+            PacketDistributor.sendToServer(new StationNetwork.RenamePayload(name));
+        }
+    }
+
+    private void openAppearance() {
+        applyPrice();
+        sendName();
+        clickSound();
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.setScreen(EditScreen.appearance(menu, minecraft.player.getInventory(), title));
+        }
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        StationConfig config = menu.config();
+        if (!nameReceived && !config.name.isEmpty()) {
+            nameReceived = true;
+            if (nameField.value().isEmpty()) nameField.setValue(config.name);
+        }
+        StationRecipe recipe = menu.shownRecipe();
+        long price = recipe != null ? recipe.price : 0;
+        if (menu.page() != shownPage) {
+            shownPage = menu.page();
+            editorScroll = 0;
+            priceField.focused = false;
+            shownPrice = price;
+            priceField.setValue(priceText(price));
+        } else if (!priceField.focused && price != shownPrice) {
+            shownPrice = price;
+            priceField.setValue(priceText(price));
+        }
+    }
+
+    // --- Dessin -----------------------------------------------------------------------------
+
+    private void hit(int x, int y, int w, int h, Runnable action) {
+        hits.add(new Hit(x, y, w, h, action));
+    }
+
+    private static boolean over(int mx, int my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    /** Pas de voile noir : on voit le monde derrière. Le fond du menu est dessiné ici. */
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBg(g, partialTick, mouseX, mouseY);
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
+        hits.clear();
+        int x0 = leftPos;
+        int y0 = topPos;
+        Ui.smoothRound(g, x0 - 1, y0 - 1, W + 2, H + 2, 10, 0x30FFFFFF);
+        Ui.smoothRound(g, x0, y0, W, H, 9, 0xB8121418);
+        g.fill(x0, y0 + HEADER_H, x0 + W, y0 + HEADER_H + 1, 0x16FFFFFF);
+        g.fill(x0 + SIDE_W, y0 + HEADER_H + 1, x0 + SIDE_W + 1, y0 + H - 6, 0x16FFFFFF);
+        int mx = picking != null ? -1000 : mouseX;
+        int my = picking != null ? -1000 : mouseY;
+        drawHeader(g, mx, my);
+        drawList(g, mx, my);
+        drawEditor(g, mx, my);
+        if (picking != null) drawPicker(g, mouseX, mouseY);
+    }
+
+    private void drawHeader(GuiGraphics g, int mx, int my) {
+        int x0 = leftPos;
+        int y0 = topPos;
+        g.drawString(font, Ui.modern("CONFIGURER LE MARCHAND"), x0 + 14, y0 + 6, SOFT, false);
+        // Nom du marchand.
+        int fx = x0 + 14;
+        int fy = y0 + 17;
+        Ui.smoothRound(g, fx, fy, 170, 18, 6, nameField.focused ? 0x50FFFFFF : 0x22FFFFFF);
+        Ui.smoothRound(g, fx + 1, fy + 1, 168, 16, 5, 0xFF1B1D22);
+        nameField.render(g, font, fx + 7, fy + 4, 156, Ui.TEXT, true);
+        hit(fx, fy, 170, 18, () -> focus(nameField));
+        // Onglets : Articles | Apparence et vie.
+        int tx = x0 + W - 14 - 150;
+        int ty = y0 + 14;
+        Ui.smoothRound(g, tx, ty, 150, 20, 7, 0x16FFFFFF);
+        Ui.smoothRound(g, tx + 2, ty + 2, 73, 16, 6, 0x3AFFFFFF);
+        Component articles = Ui.modernBold("Articles");
+        Component look = Ui.modern("Apparence et vie");
+        g.drawString(font, articles, tx + 2 + (73 - font.width(articles)) / 2, ty + 5, Ui.TEXT, false);
+        boolean overLook = over(mx, my, tx + 76, ty, 74, 20);
+        g.drawString(font, look, tx + 76 + (72 - font.width(look)) / 2, ty + 5, overLook ? Ui.TEXT : SOFT, false);
+        hit(tx + 76, ty, 74, 20, this::openAppearance);
+    }
+
+    private void drawList(GuiGraphics g, int mx, int my) {
+        int x0 = leftPos;
+        int y0 = topPos;
+        List<StationRecipe> recipes = menu.config().recipes;
+        g.drawString(font, Ui.modernBold("Articles en vente · " + recipes.size()), x0 + 12, y0 + 51, Ui.TEXT, false);
+        Component add = Ui.modernBold("+ Nouveau");
+        int aw = font.width(add) + 12;
+        int ax = x0 + SIDE_W - 8 - aw;
+        int ay = y0 + 47;
+        boolean overAdd = over(mx, my, ax, ay, aw, 14);
+        Ui.smoothRound(g, ax, ay, aw, 14, 5, overAdd ? 0xFF46D36A : GREEN);
+        g.drawString(font, add, ax + 6, ay + 3, 0xFFFFFFFF, false);
+        hit(ax, ay, aw, 14, () -> {
+            // Nouvel article : il est créé au premier item choisi.
+            applyPrice();
+            press(EditMenu.BUTTON_SELECT + menu.config().recipes.size());
+            openPicker(true);
+        });
+
+        int lx = x0 + LIST_X;
+        int ly = y0 + LIST_Y;
+        boolean adding = menu.page() >= recipes.size();
+        int total = (recipes.size() + (adding ? 1 : 0)) * (ROW_H + 3);
+        listScroll = Math.clamp(listScroll, 0, Math.max(0, total - LIST_H));
+        if (recipes.isEmpty() && !adding) {
+            List<FormattedCharSequence> lines = font.split(Ui.modern("Aucun article. Clique sur « + Nouveau »."), LIST_W - 4);
+            for (int k = 0; k < lines.size(); k++) g.drawString(font, lines.get(k), lx + 4, ly + 4 + k * 9, SOFT, false);
+            return;
+        }
+        g.enableScissor(lx, ly, lx + LIST_W, ly + LIST_H);
+        for (int i = 0; i < recipes.size(); i++) {
+            int ry = ly + i * (ROW_H + 3) - Math.round(listScroll);
+            if (ry + ROW_H < ly || ry > ly + LIST_H) continue;
+            StationRecipe recipe = recipes.get(i);
+            boolean selected = i == menu.page();
+            boolean hovered = over(mx, my, lx, Math.max(ry, ly), LIST_W, ROW_H) && my < ly + LIST_H;
+            if (selected) Ui.smoothRound(g, lx, ry, LIST_W, ROW_H, 7, 0x40FFFFFF);
+            Ui.smoothRound(g, lx + (selected ? 1 : 0), ry + (selected ? 1 : 0), LIST_W - (selected ? 2 : 0),
+                    ROW_H - (selected ? 2 : 0), 6, selected ? 0xFF2A2D33 : hovered ? 0x1CFFFFFF : 0x0CFFFFFF);
+            String name;
+            if (recipe.outputs.isEmpty()) {
+                Ui.dashed(g, lx + 5, ry + 5, 16, 16, 0x50FFFFFF);
+                name = "Nouvel article";
+            } else {
+                ItemStack first = recipe.outputs.get(0);
+                g.renderItem(first, lx + 5, ry + 5);
+                name = first.getHoverName().getString() + (first.getCount() > 1 ? " ×" + first.getCount() : "")
+                        + (recipe.outputs.size() > 1 ? " …" : "");
+            }
+            g.drawString(font, fit(name, LIST_W - 32), lx + 26, ry + 4, Ui.TEXT, false);
+            String sub = recipe.price > 0 ? Money.format(recipe.price) : "Gratuit";
+            if (!recipe.inputs.isEmpty()) sub += " + " + recipe.inputs.size() + (recipe.inputs.size() > 1 ? " items" : " item");
+            g.drawString(font, fit(sub, LIST_W - 32), lx + 26, ry + 14, SOFT, false);
+            int index = i;
+            int top = Math.max(ry, ly);
+            int bottom = Math.min(ry + ROW_H, ly + LIST_H);
+            if (bottom > top) hit(lx, top, LIST_W, bottom - top, () -> {
+                applyPrice();
+                press(EditMenu.BUTTON_SELECT + index);
+                clickSound();
+            });
+        }
+        if (adding) {
+            int ry = ly + recipes.size() * (ROW_H + 3) - Math.round(listScroll);
+            Ui.smoothRound(g, lx, ry, LIST_W, ROW_H, 7, 0x40FFFFFF);
+            Ui.smoothRound(g, lx + 1, ry + 1, LIST_W - 2, ROW_H - 2, 6, 0xFF2A2D33);
+            Ui.dashed(g, lx + 5, ry + 5, 16, 16, 0x50FFFFFF);
+            g.drawString(font, Ui.modern("Nouvel article"), lx + 26, ry + 4, Ui.TEXT, false);
+            g.drawString(font, Ui.modern("Ajoute un item"), lx + 26, ry + 14, SOFT, false);
+        }
+        g.disableScissor();
+        if (total > LIST_H) {
+            int barH = Math.max(12, LIST_H * LIST_H / total);
+            int barY = ly + Math.round((LIST_H - barH) * listScroll / (total - LIST_H));
+            Ui.smoothRound(g, lx + LIST_W + 2, barY, 2, barH, 1, 0x70FFFFFF);
+        }
+    }
+
+    private void drawEditor(GuiGraphics g, int mx, int my) {
+        int x = leftPos + EX;
+        int top = topPos + EY;
+        editorScroll = Math.clamp(editorScroll, 0, Math.max(0, editorContentH - EH));
+        int start = top - Math.round(editorScroll);
+        int y = start;
+        StationRecipe recipe = menu.shownRecipe();
+        int count = menu.config().recipes.size();
+        g.enableScissor(x - 2, top, x + EW + 2, top + EH);
+
+        // Position et suppression.
+        String pos = menu.page() < count ? "Article " + (menu.page() + 1) + " sur " + count : "Nouvel article";
+        g.drawString(font, Ui.modern(pos), x, y + 2, SOFT, false);
+        if (recipe != null) {
+            Component delete = Ui.modern("Supprimer l'article");
+            int dw = font.width(delete);
+            boolean overDelete = over(mx, my, x + EW - dw - 2, y, dw + 4, 12);
+            g.drawString(font, delete, x + EW - dw, y + 2, overDelete ? 0xFFFF9090 : RED, false);
+            editorHit(x + EW - dw - 2, y, dw + 4, 12, top, () -> {
+                press(EditMenu.BUTTON_DELETE);
+                clickSound();
+            });
+        }
+        y += 16;
+
+        // Le joueur reçoit.
+        g.drawString(font, Ui.modernBold("Le joueur reçoit"), x, y, Ui.TEXT, false);
+        y += 12;
+        y = drawItems(g, recipe != null ? recipe.outputs : List.of(), true, x, y, top, mx, my);
+        y = drawAddButton(g, "+ Ajouter un item", true, x, y, top, mx, my) + 12;
+
+        // Prix.
+        g.drawString(font, Ui.modernBold("Prix"), x, y, Ui.TEXT, false);
+        y += 12;
+        boolean error = Util.getMillis() - priceErrorAt < 1200;
+        int border = error ? 0xC0FF6B6B : priceField.focused ? 0x60FFFFFF : 0x26FFFFFF;
+        Ui.smoothRound(g, x, y, 100, 20, 7, border);
+        Ui.smoothRound(g, x + 1, y + 1, 98, 18, 6, 0xFF1B1D22);
+        Ui.icon(g, Ui.ICON_COIN, x + 6, y + 5, 10);
+        priceField.render(g, font, x + 21, y + 5, 64, Ui.TEXT, true);
+        g.drawString(font, Ui.modernBig("$"), x + 89, y + 5, SOFT, false);
+        g.drawString(font, Ui.modern("0 = gratuit · Entrée pour valider"), x + 108, y + 6, SOFT, false);
+        editorHit(x, y, 100, 20, top, () -> focus(priceField));
+        y += 20 + 12;
+
+        // Items demandés en plus.
+        Component extra = Ui.modernBold("Items demandés en plus");
+        g.drawString(font, extra, x, y, Ui.TEXT, false);
+        g.drawString(font, Ui.modern("(facultatif)"), x + font.width(extra) + 4, y, SOFT, false);
+        y += 12;
+        y = drawItems(g, recipe != null ? recipe.inputs : List.of(), false, x, y, top, mx, my);
+        y = drawAddButton(g, "+ Ajouter un item demandé", false, x, y, top, mx, my) + 4;
+
+        g.disableScissor();
+        editorContentH = y - start;
+        if (editorContentH > EH) {
+            int barH = Math.max(12, EH * EH / editorContentH);
+            int barY = top + Math.round((EH - barH) * editorScroll / (editorContentH - EH));
+            Ui.smoothRound(g, x + EW + 4, barY, 2, barH, 1, 0x70FFFFFF);
+        }
+    }
+
+    /** Zone cliquable dans l'éditeur, limitée à sa partie visible. */
+    private void editorHit(int x, int y, int w, int h, int top, Runnable action) {
+        int y1 = Math.max(y, top);
+        int y2 = Math.min(y + h, top + EH);
+        if (y2 > y1) hit(x, y1, w, y2 - y1, action);
+    }
+
+    private int drawItems(GuiGraphics g, List<ItemStack> stacks, boolean output, int x, int y, int top, int mx, int my) {
+        for (int i = 0; i < stacks.size(); i++) {
+            ItemStack stack = stacks.get(i);
+            Ui.smoothRound(g, x, y, EW, LINE_H, 6, 0x12FFFFFF);
+            g.renderItem(stack, x + 3, y + 2);
+            int removeX = x + EW - 13;
+            int plusX = removeX - 15;
+            int qtyX = plusX - 18;
+            int minusX = qtyX - 12;
+            g.drawString(font, fit(stack.getHoverName().getString(), minusX - x - 28), x + 23, y + 6, Ui.TEXT, false);
+            int index = i;
+            roundButton(g, minusX, y + 4, "−", mx, my);
+            editorHit(minusX, y + 4, 12, 12, top, () -> step(output, index, -1));
+            Component qty = Ui.modernBold(Integer.toString(stack.getCount()));
+            g.drawString(font, qty, qtyX + (18 - font.width(qty)) / 2, y + 6, Ui.TEXT, false);
+            roundButton(g, plusX, y + 4, "+", mx, my);
+            editorHit(plusX, y + 4, 12, 12, top, () -> step(output, index, 1));
+            boolean overRemove = over(mx, my, removeX, y + 4, 11, 12);
+            g.drawString(font, Ui.modernBig("×"), removeX + 2, y + 5, overRemove ? RED : SOFT, false);
+            editorHit(removeX, y + 4, 11, 12, top, () -> {
+                itemAction(output, EditMenu.OP_REMOVE, index);
+                clickSound();
+            });
+            y += LINE_H + 3;
+        }
+        return y;
+    }
+
+    private void step(boolean output, int index, int delta) {
+        int times = Screen.hasShiftDown() ? 10 : 1;
+        for (int k = 0; k < times; k++) itemAction(output, delta > 0 ? EditMenu.OP_PLUS : EditMenu.OP_MINUS, index);
+        clickSound();
+    }
+
+    private int drawAddButton(GuiGraphics g, String label, boolean output, int x, int y, int top, int mx, int my) {
+        boolean hovered = over(mx, my, x, y, EW, 16);
+        if (hovered) Ui.smoothRound(g, x, y, EW, 16, 6, 0x12FFFFFF);
+        Ui.dashed(g, x, y, EW, 16, hovered ? 0x70FFFFFF : 0x40FFFFFF);
+        g.drawString(font, Ui.modern(label), x + 8, y + 4, hovered ? Ui.TEXT : SOFT, false);
+        editorHit(x, y, EW, 16, top, () -> openPicker(output));
+        return y + 16;
+    }
+
+    private void roundButton(GuiGraphics g, int x, int y, String text, int mx, int my) {
+        boolean hovered = over(mx, my, x, y, 12, 12);
+        Ui.smoothRound(g, x, y, 12, 12, 6, hovered ? 0x48FFFFFF : 0x22FFFFFF);
+        Component c = Ui.modernBold(text);
+        g.drawString(font, c, x + (13 - font.width(c)) / 2, y + 2, Ui.TEXT, false);
+    }
+
+    private void drawPicker(GuiGraphics g, int mx, int my) {
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);
+        // Voile sur le panneau : un clic dehors ferme la recherche.
+        Ui.smoothRound(g, leftPos, topPos, W, H, 9, 0x70000000);
+        hit(0, 0, width, height, this::closePicker);
+
+        int px = leftPos + (W - PW) / 2;
+        int py = topPos + (H - PH) / 2;
+        Ui.smoothRound(g, px - 1, py - 1, PW + 2, PH + 2, 9, 0x30FFFFFF);
+        Ui.smoothRound(g, px, py, PW, PH, 8, 0xFA1E2025);
+        hit(px, py, PW, PH, () -> {
+            dropdownOpen = false;
+            searchField.focused = false;
+        });
+        g.drawString(font, Ui.modernBig(picking ? "Choisir l'item vendu" : "Choisir un item demandé"),
+                px + 12, py + 10, Ui.TEXT, false);
+        // Fermer.
+        int cx = px + PW - 24;
+        boolean overClose = over(mx, my, cx, py + 8, 14, 14);
+        Ui.smoothRound(g, cx, py + 8, 14, 14, 7, overClose ? 0x48FFFFFF : 0x22FFFFFF);
+        g.drawString(font, Ui.modernBig("×"), cx + 4, py + 10, Ui.TEXT, false);
+        hit(cx, py + 8, 14, 14, this::closePicker);
+
+        // Recherche.
+        int sx = px + 12;
+        int sy = py + 28;
+        Ui.smoothRound(g, sx, sy, 172, 18, 6, searchField.focused ? 0x50FFFFFF : 0x22FFFFFF);
+        Ui.smoothRound(g, sx + 1, sy + 1, 170, 16, 5, 0xFF26282E);
+        Ui.icon(g, Ui.ICON_SEARCH, sx + 5, sy + 4, 10);
+        searchField.render(g, font, sx + 19, sy + 5, 148, Ui.TEXT, false);
+        hit(sx, sy, 172, 18, () -> {
+            dropdownOpen = false;
+            focus(searchField);
+        });
+
+        // Catégorie (menu déroulant).
+        int dx = px + 190;
+        int dw = PW - 202;
+        boolean overDrop = over(mx, my, dx, sy, dw, 18);
+        Ui.smoothRound(g, dx, sy, dw, 18, 6, overDrop || dropdownOpen ? 0x30FFFFFF : 0x1CFFFFFF);
+        g.drawString(font, fit(categories.get(category).name(), dw - 18), dx + 6, sy + 5, Ui.TEXT, false);
+        g.drawString(font, Ui.modern("▾"), dx + dw - 10, sy + 5, SOFT, false);
+        hit(dx, sy, dw, 18, () -> {
+            dropdownOpen = !dropdownOpen;
+            dropdownScroll = 0;
+            clickSound();
+        });
+
+        // Grille d'items.
+        int gx = px + 12;
+        int gy = py + 52;
+        int gh = PH - 52 - 8;
+        int rows = (results.size() + COLS - 1) / COLS;
+        int total = rows * CELL_H;
+        gridScroll = Math.clamp(gridScroll, 0, Math.max(0, total - gh));
+        ItemStack hovered = null;
+        g.enableScissor(gx, gy, gx + COLS * CELL_W, gy + gh);
+        int firstRow = (int) (gridScroll / CELL_H);
+        for (int i = firstRow * COLS; i < results.size(); i++) {
+            int cxi = gx + (i % COLS) * CELL_W;
+            int cyi = gy + (i / COLS) * CELL_H - Math.round(gridScroll);
+            if (cyi > gy + gh) break;
+            Item item = results.get(i);
+            ItemStack stack = new ItemStack(item);
+            boolean overCell = !dropdownOpen && over(mx, my, cxi, Math.max(cyi, gy), CELL_W - 1, CELL_H - 1) && my < gy + gh;
+            if (overCell) {
+                Ui.smoothRound(g, cxi, cyi, CELL_W - 1, CELL_H - 1, 6, 0x24FFFFFF);
+                hovered = stack;
+            }
+            g.renderItem(stack, cxi + (CELL_W - 17) / 2, cyi + 3);
+            Component name = fit(stack.getHoverName().getString(), CELL_W - 3);
+            g.drawString(font, name, cxi + (CELL_W - 1 - font.width(name)) / 2, cyi + 21, SOFT, false);
+            int top = Math.max(cyi, gy);
+            int bottom = Math.min(cyi + CELL_H - 1, gy + gh);
+            boolean output = picking;
+            if (bottom > top) hit(cxi, top, CELL_W - 1, bottom - top, () -> {
+                PacketDistributor.sendToServer(new StationNetwork.AdminItemPayload(output, BuiltInRegistries.ITEM.getKey(item)));
+                clickSound();
+                closePicker();
+            });
+        }
+        g.disableScissor();
+        if (results.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucun item ne correspond."), gx + 2, gy + 6, SOFT, false);
+        }
+        if (total > gh) {
+            int barH = Math.max(12, gh * gh / total);
+            int barY = gy + Math.round((gh - barH) * gridScroll / (total - gh));
+            Ui.smoothRound(g, gx + COLS * CELL_W + 2, barY, 2, barH, 1, 0x70FFFFFF);
+        }
+
+        if (dropdownOpen) drawDropdown(g, dx + dw - 120, sy + 20, mx, my);
+        g.pose().popPose();
+        if (hovered != null && !dropdownOpen) pickerTooltip = hovered;
+    }
+
+    private ItemStack pickerTooltip;
+
+    private void drawDropdown(GuiGraphics g, int x, int y, int mx, int my) {
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 250);
+        int rowH = 12;
+        int visible = Math.min(categories.size(), 11);
+        int h = visible * rowH + 4;
+        int w = 120;
+        dropdownScroll = Math.clamp(dropdownScroll, 0, Math.max(0, categories.size() * rowH - visible * rowH));
+        Ui.smoothRound(g, x - 1, y - 1, w + 2, h + 2, 7, 0x40FFFFFF);
+        Ui.smoothRound(g, x, y, w, h, 6, 0xFC2A2D33);
+        hit(x, y, w, h, () -> {});
+        g.enableScissor(x, y + 2, x + w, y + h - 2);
+        for (int i = 0; i < categories.size(); i++) {
+            int ry = y + 2 + i * rowH - Math.round(dropdownScroll);
+            if (ry + rowH < y || ry > y + h) continue;
+            boolean selected = i == category;
+            boolean hoveredRow = over(mx, my, x + 2, ry, w - 4, rowH) && my >= y + 2 && my < y + h - 2;
+            if (selected || hoveredRow) Ui.smoothRound(g, x + 2, ry, w - 4, rowH, 4, selected ? 0x3AFFFFFF : 0x1CFFFFFF);
+            g.drawString(font, fit(categories.get(i).name(), w - 12), x + 6, ry + 2, selected ? Ui.TEXT : SOFT, false);
+            int index = i;
+            int top = Math.max(ry, y + 2);
+            int bottom = Math.min(ry + rowH, y + h - 2);
+            if (bottom > top) hit(x + 2, top, w - 4, bottom - top, () -> {
+                category = index;
+                dropdownOpen = false;
+                refreshResults();
+                clickSound();
+            });
+        }
+        g.disableScissor();
+        g.pose().popPose();
+    }
+
+    /** Coupe un texte trop long avec « … » (police moderne). */
+    private Component fit(String text, int width) {
+        if (font.width(Ui.modern(text)) <= width) return Ui.modern(text);
+        String cut = text;
+        while (!cut.isEmpty() && font.width(Ui.modern(cut + "…")) > width) cut = cut.substring(0, cut.length() - 1);
+        return Ui.modern(cut.stripTrailing() + "…");
+    }
+
+    @Override
+    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+        // Tout est dessiné dans renderBg (police moderne).
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        pickerTooltip = null;
+        super.render(g, mouseX, mouseY, partialTick);
+        if (pickerTooltip != null) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 300);
+            g.renderTooltip(font, pickerTooltip, mouseX, mouseY);
+            g.pose().popPose();
+            return;
+        }
+        if (picking == null) {
+            ItemStack stack = hoveredEditorStack(mouseX, mouseY);
+            if (stack != null) g.renderTooltip(font, stack, mouseX, mouseY);
+        }
+    }
+
+    /** Item sous la souris dans la liste des items de l'article (pour l'infobulle). */
+    private ItemStack hoveredEditorStack(int mx, int my) {
+        int x = leftPos + EX;
+        int top = topPos + EY;
+        if (mx < x || mx >= x + 20 || my < top || my >= top + EH) return null;
+        StationRecipe recipe = menu.shownRecipe();
+        if (recipe == null) return null;
+        int y = top - Math.round(editorScroll) + 28;
+        for (ItemStack stack : recipe.outputs) {
+            if (my >= y && my < y + LINE_H) return stack;
+            y += LINE_H + 3;
+        }
+        y += 16 + 12 + 12 + 20 + 12 + 12;
+        for (ItemStack stack : recipe.inputs) {
+            if (my >= y && my < y + LINE_H) return stack;
+            y += LINE_H + 3;
+        }
+        return null;
+    }
+
+    // --- Clavier et souris ------------------------------------------------------------------
+
+    private void focus(ModernField field) {
+        if (field != priceField && priceField.focused) applyPrice();
+        if (field != nameField && nameField.focused) sendName();
+        nameField.focused = field == nameField;
+        priceField.focused = field == priceField;
+        searchField.focused = field == searchField;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            int mx = (int) mouseX;
+            int my = (int) mouseY;
+            for (int i = hits.size() - 1; i >= 0; i--) {
+                Hit h = hits.get(i);
+                if (over(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                    boolean wasName = nameField.focused;
+                    h.action().run();
+                    if (wasName && !nameField.focused) sendName();
+                    return true;
+                }
+            }
+            if (priceField.focused) {
+                applyPrice();
+                priceField.focused = false;
+            }
+            if (nameField.focused) {
+                sendName();
+                nameField.focused = false;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY == 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        int mx = (int) mouseX;
+        int my = (int) mouseY;
+        if (picking != null) {
+            if (dropdownOpen) dropdownScroll -= (float) scrollY * 12F;
+            else gridScroll -= (float) scrollY * CELL_H;
+            return true;
+        }
+        if (over(mx, my, leftPos + LIST_X, topPos + LIST_Y, LIST_W + 6, LIST_H)) {
+            listScroll -= (float) scrollY * 20F;
+            return true;
+        }
+        if (over(mx, my, leftPos + EX, topPos + EY, EW + 8, EH)) {
+            editorScroll -= (float) scrollY * 20F;
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (picking != null && keyCode == 256) { // Échap ferme d'abord la recherche
+            if (dropdownOpen) dropdownOpen = false;
+            else closePicker();
+            return true;
+        }
+        if (nameField.keyPressed(keyCode)) {
+            if (!nameField.focused) sendName();
+            return true;
+        }
+        if (priceField.keyPressed(keyCode)) {
+            if (!priceField.focused) applyPrice();
+            return true;
+        }
+        if (searchField.keyPressed(keyCode)) return true;
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (nameField.charTyped(codePoint) || priceField.charTyped(codePoint) || searchField.charTyped(codePoint)) {
+            return true;
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
+    public void onClose() {
+        if (priceField.focused) applyPrice();
+        sendName();
+        super.onClose();
+    }
+
+    private void clickSound() {
+        if (minecraft != null) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        }
+    }
+}

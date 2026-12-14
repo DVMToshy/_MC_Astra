@@ -10,7 +10,10 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Menu de configuration (réservé aux OP) d'une station ou d'un PNJ marchand.
@@ -55,6 +58,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int OP_RIGHT = 1;  // +1 avec le même item / main vide : -1
     public static final int OP_PLUS = 2;   // molette : +1
     public static final int OP_MINUS = 3;  // molette : -1
+    public static final int OP_REMOVE = 4; // retirer l'item (bouton ×)
     public static final int MAX_COUNT = 99;
 
     public static int itemAction(boolean output, int op, int index) {
@@ -82,22 +86,28 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static void open(ServerPlayer player, RecipeHost host) {
         String what = host.isMachine() ? "la station" : "le PNJ";
         StationNetwork.open(player, new SimpleMenuProvider(
-                (id, inventory, p) -> new EditMenu(id, inventory, host),
+                (id, inventory, p) -> new EditMenu(host.hasSkin() ? StationRegistry.EDIT_MERCHANT_MENU.get()
+                        : StationRegistry.EDIT_MENU.get(), id, inventory, host),
                 Component.literal("Configurer " + what)), host.config());
     }
 
-    /** Côté client. */
+    /** Côté client : configuration d'une station. */
     public EditMenu(int id, Inventory inventory) {
-        this(id, inventory, null, new SimpleContainerData(5));
+        this(StationRegistry.EDIT_MENU.get(), id, inventory, null, new SimpleContainerData(5));
+    }
+
+    /** Côté client : configuration d'un PNJ marchand (écran admin dédié). */
+    public static EditMenu merchant(int id, Inventory inventory) {
+        return new EditMenu(StationRegistry.EDIT_MERCHANT_MENU.get(), id, inventory, null, new SimpleContainerData(5));
     }
 
     /** Côté serveur. */
-    public EditMenu(int id, Inventory inventory, RecipeHost host) {
-        this(id, inventory, host, null);
+    public EditMenu(MenuType<?> type, int id, Inventory inventory, RecipeHost host) {
+        this(type, id, inventory, host, null);
     }
 
-    private EditMenu(int id, Inventory inventory, RecipeHost host, ContainerData data) {
-        super(StationRegistry.EDIT_MENU.get(), id);
+    private EditMenu(MenuType<?> type, int id, Inventory inventory, RecipeHost host, ContainerData data) {
+        super(type, id);
         this.host = host;
         this.viewer = host != null && inventory.player instanceof ServerPlayer serverPlayer ? serverPlayer : null;
         this.data = data != null ? data : new ContainerData() {
@@ -264,7 +274,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
      */
     private boolean clickItem(int id) {
         boolean output = (id & OUTPUT) != 0;
-        int op = (id >> 20) & 0x3;
+        int op = (id >> 20) & 0x7;
         int index = id & INDEX_MASK;
         ItemStack carried = getCarried().isEmpty() ? ItemStack.EMPTY : Expiry.withoutExpiry(getCarried());
         StationRecipe existing = recipe(false);
@@ -272,7 +282,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         if (index > side.size()) return false;
 
         if (index == side.size()) { // case « + »
-            if (carried.isEmpty() || op == OP_MINUS) return false;
+            if (carried.isEmpty() || op == OP_MINUS || op == OP_REMOVE) return false;
             ItemStack added = op == OP_LEFT ? carried.copyWithCount(Math.min(carried.getCount(), MAX_COUNT))
                     : carried.copyWithCount(1);
             recipe(true).side(output).add(added);
@@ -281,6 +291,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
         ItemStack current = side.get(index);
         switch (op) {
+            case OP_REMOVE -> side.remove(index);
             case OP_LEFT -> {
                 if (carried.isEmpty()) side.remove(index);
                 else side.set(index, carried.copyWithCount(Math.min(carried.getCount(), MAX_COUNT)));
@@ -294,6 +305,21 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             default -> addCount(side, index, -1);
         }
         return true;
+    }
+
+    /** Ajoute un item choisi dans la recherche (écran admin du marchand) à la recette affichée. */
+    public void addItem(Player player, boolean output, Item item) {
+        if (host == null || !player.hasPermissions(2) || item == Items.AIR) return;
+        List<ItemStack> side = recipe(true).side(output);
+        for (int i = 0; i < side.size(); i++) {
+            if (side.get(i).is(item) && side.get(i).getComponentsPatch().isEmpty()) {
+                addCount(side, i, 1);
+                changed();
+                return;
+            }
+        }
+        side.add(new ItemStack(item));
+        changed();
     }
 
     private static void addCount(List<ItemStack> side, int index, int delta) {

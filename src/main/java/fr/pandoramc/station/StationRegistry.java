@@ -73,6 +73,10 @@ public final class StationRegistry {
     public static final DeferredHolder<MenuType<?>, MenuType<EditMenu>> EDIT_MENU =
             MENUS.register("edit", () -> new MenuType<EditMenu>(EditMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
+    /** Configuration d'un PNJ marchand : même menu, écran admin dédié. */
+    public static final DeferredHolder<MenuType<?>, MenuType<EditMenu>> EDIT_MERCHANT_MENU =
+            MENUS.register("edit_merchant", () -> new MenuType<EditMenu>(EditMenu::merchant, FeatureFlags.DEFAULT_FLAGS));
+
     // --- Onglet créatif ---
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB =
