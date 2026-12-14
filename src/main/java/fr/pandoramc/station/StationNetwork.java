@@ -165,7 +165,7 @@ public final class StationNetwork {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("7");
+        PayloadRegistrar registrar = event.registrar("8");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
         registrar.playToServer(SkinPayload.TYPE, SkinPayload.STREAM_CODEC, StationNetwork::handleSkin);
         registrar.playToServer(SkinUploadPayload.TYPE, SkinUploadPayload.STREAM_CODEC, StationNetwork::handleUpload);
@@ -177,6 +177,8 @@ public final class StationNetwork {
         registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
         registrar.playToClient(fr.pandoramc.money.BalancePayload.TYPE, fr.pandoramc.money.BalancePayload.STREAM_CODEC,
                 fr.pandoramc.money.BalancePayload::handle);
+        registrar.playToClient(fr.pandoramc.staff.GradePayload.TYPE, fr.pandoramc.staff.GradePayload.STREAM_CODEC,
+                fr.pandoramc.staff.GradePayload::handle);
     }
 
     /** Ouvre un menu puis envoie ses recettes au joueur. */
