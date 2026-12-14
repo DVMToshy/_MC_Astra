@@ -18,7 +18,7 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 /**
  * Argent des joueurs, en dollars : ce qu'ils ont en poche (espèces) et en banque.
  * Les montants sont gardés en centimes pour éviter les erreurs d'arrondi.
- * Pour l'instant aucun moyen d'en gagner (Ethan : « on verra plus tard ») : tout commence à 0 $.
+ * Tout commence à 0 $ ; les OP en donnent avec /argent (MoneyCommand).
  */
 public final class Money {
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =

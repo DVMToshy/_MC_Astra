@@ -53,6 +53,7 @@ public class PandoraMC {
         // Argent des joueurs (en poche et en banque).
         fr.pandoramc.money.Money.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.money.Money.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.money.MoneyCommand.class);
 
         // Péremption des aliments.
         Expiry.register(modEventBus);
