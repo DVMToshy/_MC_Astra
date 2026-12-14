@@ -49,6 +49,21 @@ final class Ui {
     static final ResourceLocation ICON_COIN = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/coin.png");
     static final ResourceLocation ICON_WALLET = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/wallet.png");
     static final ResourceLocation ICON_BANK = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/bank.png");
+    static final ResourceLocation ICON_SEARCH = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/search.png");
+
+    /** Contour en pointillés (bouton « Ajouter »). */
+    static void dashed(GuiGraphics g, int x, int y, int w, int h, int color) {
+        for (int i = 0; i < w; i += 4) {
+            int e = Math.min(i + 2, w);
+            g.fill(x + i, y, x + e, y + 1, color);
+            g.fill(x + i, y + h - 1, x + e, y + h, color);
+        }
+        for (int i = 0; i < h; i += 4) {
+            int e = Math.min(i + 2, h);
+            g.fill(x, y + i, x + 1, y + e, color);
+            g.fill(x + w - 1, y + i, x + w, y + e, color);
+        }
+    }
 
     /** Les images HD de l'interface sont lissées (sinon elles crénellent en réduction). */
     private static void smooth(ResourceLocation texture) {
