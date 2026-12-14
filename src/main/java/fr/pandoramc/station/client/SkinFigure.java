@@ -32,6 +32,11 @@ final class SkinFigure {
         }
     }
 
+    /** Gros plan du visage (face avant de la tête + calque des cheveux), agrandi {@code s} fois. */
+    static void head(GuiGraphics g, ResourceLocation texture, int x, int y, int s) {
+        part(g, texture, x, y, 8, 8, 8, 8, 40, 8, s);
+    }
+
     private static void part(GuiGraphics g, ResourceLocation texture, int x, int y, int u, int v, int w, int h,
                              int overlayU, int overlayV, int s) {
         g.blit(texture, x, y, w * s, h * s, (float) u, (float) v, w, h, 64, 64);

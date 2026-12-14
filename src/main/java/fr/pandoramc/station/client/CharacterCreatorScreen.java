@@ -19,29 +19,31 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Créateur de personnage : peau, yeux, bouche, cheveux, barbe, vêtements, accessoire…
- * Le skin est fabriqué à partir de ces choix (voir {@link CharacterLook}), avec un aperçu de face
- * et de dos. « Retoucher » ouvre l'éditeur au pixel ; « Appliquer » met le skin sur le PNJ choisi.
+ * Créateur de personnage (en caleçon) : peau, forme du visage, yeux, sourcils, nez, bouche, lèvres,
+ * détails de peau, cheveux, barbe, corps. Le skin est fabriqué à partir de ces choix (voir
+ * {@link CharacterLook}), avec un aperçu de face, de dos et un gros plan du visage. « Retoucher » ouvre l'éditeur au pixel ; « Appliquer » met le skin sur le PNJ choisi.
  * Prévu pour servir aussi, plus tard, à la création de personnage des joueurs à leur arrivée.
  */
 public class CharacterCreatorScreen extends Screen {
     private static final int W = 400;
-    private static final int H = 236;
+    private static final int H = 248;
     private static final int ROW_Y = 26;
-    private static final int ROW_STEP = 19;
+    private static final int ROW_STEP = 16;
     private static final int STYLE_X = 226;
     private static final int COLOR_X = 336;
-    /** Lignes : libellé, champ de style (-1 = aucun), champ de couleur (-1 = aucun). */
+    /** Lignes : libellé, champ de style, champ de couleur (-1 = aucun). */
     private static final Object[][] ROWS = {
             {"Peau", CharacterLook.SKIN, -1},
+            {"Visage", CharacterLook.FACE, -1},
             {"Yeux", CharacterLook.EYE, CharacterLook.EYE_COLOR},
-            {"Bouche", CharacterLook.MOUTH, -1},
+            {"Sourcils", CharacterLook.BROW, -1},
+            {"Nez", CharacterLook.NOSE, -1},
+            {"Bouche", CharacterLook.MOUTH, CharacterLook.LIP},
+            {"Détails", CharacterLook.MARK, -1},
             {"Cheveux", CharacterLook.HAIR_STYLE, CharacterLook.HAIR_COLOR},
             {"Barbe", CharacterLook.BEARD, -1},
-            {"Haut", CharacterLook.TOP, CharacterLook.TOP_COLOR},
-            {"Bas", CharacterLook.BOTTOM, CharacterLook.BOTTOM_COLOR},
-            {"Chaussures", CharacterLook.SHOE, CharacterLook.SHOE_COLOR},
-            {"Accessoire", CharacterLook.ACCESSORY, CharacterLook.ACCESSORY_COLOR}};
+            {"Corps", CharacterLook.BODY_SHAPE, -1},
+            {"Caleçon", CharacterLook.UNDERWEAR_STYLE, CharacterLook.UNDERWEAR_COLOR}};
 
     /** Dernier personnage créé, gardé pendant la partie (pour viser un PNJ puis revenir). */
     private static CharacterLook last = new CharacterLook();
@@ -142,13 +144,13 @@ public class CharacterCreatorScreen extends Screen {
             look.slim = !look.slim;
             refresh();
         }));
-        addRenderableWidget(new Ui.FlatButton(x0 + 8, y0 + 176, 70, 14, Component.literal("Aléatoire"), b -> {
+        addRenderableWidget(new Ui.FlatButton(x0 + 8, y0 + 188, 70, 14, Component.literal("Aléatoire"), b -> {
             look.randomize(random);
             refresh();
         }));
-        addRenderableWidget(new Ui.FlatButton(x0 + 82, y0 + 176, 70, 14, Component.literal("Retoucher"), b -> retouch()));
-        addRenderableWidget(new Ui.FlatButton(x0 + 8, y0 + 212, 70, 14, Component.literal("Retour"), b -> onClose()));
-        applyButton = addRenderableWidget(new Ui.FlatButton(x0 + 82, y0 + 212, 70, 14, Component.literal("Appliquer"),
+        addRenderableWidget(new Ui.FlatButton(x0 + 82, y0 + 188, 70, 14, Component.literal("Retoucher"), b -> retouch()));
+        addRenderableWidget(new Ui.FlatButton(x0 + 8, y0 + 224, 70, 14, Component.literal("Retour"), b -> onClose()));
+        applyButton = addRenderableWidget(new Ui.FlatButton(x0 + 82, y0 + 224, 70, 14, Component.literal("Appliquer"),
                 b -> apply()));
         updateButtons();
     }
@@ -227,7 +229,7 @@ public class CharacterCreatorScreen extends Screen {
         }
         g.drawString(font, "Bras", x0 + 164, y0 + ROW_Y + ROWS.length * ROW_STEP + 3, Ui.MUTED, false);
         String label = font.plainSubstrByWidth(target.label(), 146);
-        g.drawString(font, label, x0 + 8, y0 + 198, target.available() ? Ui.MUTED : Ui.BAD, false);
+        g.drawString(font, label, x0 + 8, y0 + 210, target.available() ? Ui.MUTED : Ui.BAD, false);
 
         if (editor != null) {
             g.pose().pushPose();
@@ -244,16 +246,18 @@ public class CharacterCreatorScreen extends Screen {
         g.drawString(font, title, x0 + 8, y0 + 7, Ui.TEXT, false);
         Ui.accent(g, x0 + 8, y0 + 17, font.width(title), openedAt);
         g.fill(x0 + 156, y0 + 24, x0 + 157, y0 + H - 8, 0x18FFFFFF);
-        // Aperçu de face et de dos, avec un léger balancement.
+        // Aperçu : personnage de face (avec un léger balancement), gros plan du visage, dos.
         float bob = (float) Math.sin((Util.getMillis() - openedAt) / 600.0) * 1.5F;
-        g.fill(x0 + 8, y0 + 24, x0 + 152, y0 + 170, 0x22000000);
+        g.fill(x0 + 8, y0 + 24, x0 + 152, y0 + 182, 0x22000000);
         g.pose().pushPose();
         g.pose().translate(0, bob, 0);
-        SkinFigure.draw(g, textureId, x0 + 12, y0 + 30, 4, look.slim, false);
-        SkinFigure.draw(g, textureId, x0 + 84, y0 + 30, 4, look.slim, true);
+        SkinFigure.draw(g, textureId, x0 + 10, y0 + 36, 4, look.slim, false);
         g.pose().popPose();
-        g.drawCenteredString(font, "Face", x0 + 44, y0 + 160, Ui.MUTED);
-        g.drawCenteredString(font, "Dos", x0 + 116, y0 + 160, Ui.MUTED);
+        SkinFigure.head(g, textureId, x0 + 86, y0 + 30, 7);
+        Ui.outline(g, x0 + 85, y0 + 29, 58, 58, 0x30FFFFFF);
+        SkinFigure.draw(g, textureId, x0 + 98, y0 + 100, 2, look.slim, true);
+        g.drawCenteredString(font, "Face", x0 + 42, y0 + 170, Ui.MUTED);
+        g.drawCenteredString(font, "Dos", x0 + 114, y0 + 170, Ui.MUTED);
     }
 
     // --- Entrées ---------------------------------------------------------------------------

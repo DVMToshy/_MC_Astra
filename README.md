@@ -43,7 +43,7 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
 
 ### Menu admin (F6) et créateur de personnage
 
-**F6** (OP seulement, modifiable dans Options › Commandes) ouvre le menu admin. **Créateur de personnage** : fabrique un skin en choisissant peau (10), yeux (8 formes × 7 couleurs), bouche (4), cheveux (12 coiffures × 12 couleurs), barbe (5), haut (12), bas (7), chaussures (5), accessoire (11), chacun avec sa couleur (14), et bras fins ou larges. Aperçu de face et de dos, bouton **Aléatoire**, **Retoucher** pour finir au pixel près.
+**F6** (OP seulement, modifiable dans Options › Commandes) ouvre le menu admin. **Créateur de personnage** : fabrique un personnage en caleçon, très détaillé au niveau de la tête, en choisissant peau (14 teintes), forme du visage (5), yeux (11 formes × 12 couleurs), sourcils (9), nez (7), bouche (9) et lèvres (6), détails de peau (rousseur, cicatrice, rides…, 10), cheveux (19 coiffures × 16 couleurs, avec mèches, reflets et volume), barbe (10), corps (4) et caleçon (7 modèles × 14 couleurs), bras fins ou larges. Aperçu de face, de dos et gros plan du visage, bouton **Aléatoire**, **Retoucher** pour finir au pixel près.
 Regarde un PNJ avant d'appuyer sur F6 : **Appliquer** lui met le skin (gardé par le serveur avec le monde). Le même créateur s'ouvre depuis le menu d'un PNJ (onglet Apparence et vie › Personnage…). Il servira plus tard à la création de personnage des joueurs à leur première connexion.
 
 ### Modifier les stations et PNJ depuis la plateforme
