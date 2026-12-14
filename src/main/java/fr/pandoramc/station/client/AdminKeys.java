@@ -25,8 +25,8 @@ public final class AdminKeys {
         Minecraft mc = Minecraft.getInstance();
         while (ADMIN.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
-            if (!mc.player.hasPermissions(2)) {
-                mc.player.displayClientMessage(Component.literal("Le menu admin est réservé aux admins (OP)."), true);
+            if (!mc.player.hasPermissions(2) && fr.pandoramc.staff.ClientStaff.grade == fr.pandoramc.staff.Grade.AUCUN) {
+                mc.player.displayClientMessage(Component.literal("Le menu F6 est réservé au staff."), true);
                 continue;
             }
             if (mc.crosshairPickEntity instanceof MerchantNpc npc) {
