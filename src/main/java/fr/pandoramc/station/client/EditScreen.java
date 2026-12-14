@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import fr.pandoramc.station.EditMenu;
+import com.mojang.blaze3d.platform.NativeImage;
+
 import fr.pandoramc.station.MerchantSkins;
+import fr.pandoramc.station.SkinLibrary;
 import fr.pandoramc.station.StationConfig;
 import fr.pandoramc.station.StationNetwork;
 import fr.pandoramc.station.StationRecipe;
@@ -131,8 +134,10 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         slimButton = addRenderableWidget(new Ui.FlatButton(x + 116, y + S_PRESET, 62, 13,
                 Component.literal("Bras fins"), b -> press(EditMenu.BUTTON_SLIM)));
         skinWidgets.add(slimButton);
-        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + S_DRAW, 110, 14,
-                Component.literal("Dessiner un skin…"), b -> openEditor())));
+        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 8, y + S_DRAW, 84, 14,
+                Component.literal("Personnage…"), b -> openCreator())));
+        skinWidgets.add(addRenderableWidget(new Ui.FlatButton(x + 94, y + S_DRAW, 84, 14,
+                Component.literal("Dessiner…"), b -> openEditor())));
 
         // Vie : immortel, points de vie, réapparition.
         immortalButton = addRenderableWidget(new Ui.FlatButton(x + 8, y + S_IMMORTAL, 110, 14,
@@ -162,7 +167,18 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
         nameBox.setFocused(false);
         String source = menu.config().skin;
         boolean slim = SkinCache.slim(source, menu.config().slim);
-        editor = new SkinEditor(SkinCache.copyPixels(source, slim), slim, () -> editor = null);
+        editor = new SkinEditor(SkinCache.copyPixels(source, slim), slim, () -> editor = null, EditScreen::upload);
+    }
+
+    /** Met un skin fabriqué dans le jeu sur le PNJ en cours de configuration. */
+    static void upload(byte[] png, NativeImage copy, boolean slim) {
+        SkinCache.put(SkinLibrary.idOf(png), copy);
+        PacketDistributor.sendToServer(new StationNetwork.SkinUploadPayload(png, slim));
+    }
+
+    private void openCreator() {
+        clickSound();
+        if (minecraft != null) minecraft.setScreen(new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.npcMenu()));
     }
 
     /** Recettes visibles (pas l'onglet « Apparence et vie » d'un PNJ). */

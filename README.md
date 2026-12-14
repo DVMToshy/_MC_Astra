@@ -26,7 +26,8 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
   - Champ du haut : le nom (affiché au-dessus du PNJ). Enregistré à la fermeture (Échap).
   - PNJ : deux onglets, **Articles** (ses échanges) et **Apparence et vie**.
   - PNJ, **Vie** : **Immortel** oui/non. S'il est mortel : ses **points de vie** (20 = un joueur) et son délai de **retour** (il réapparaît à sa place avec ses articles, son nom et son skin ; 0 = jamais). Un joueur en créatif, ou `/kill`, le retire pour de bon.
-  - PNJ, **Dessiner un skin…** (prototype) : on peint directement sur l'image du skin (clic = peindre, clic droit = pipette, Ctrl+Z = annuler, gomme, palette, plus clair / plus foncé), avec un aperçu de face et de dos. **Enregistrer** l'envoie au serveur, qui le garde avec le monde et le met sur le PNJ.
+  - PNJ, **Personnage…** : ouvre le créateur de personnage (voir plus bas) pour fabriquer son skin.
+  - PNJ, **Dessiner…** (prototype) : on peint directement sur l'image du skin (clic = peindre, clic droit = pipette, Ctrl+Z = annuler, gomme, palette, plus clair / plus foncé), avec un aperçu de face et de dos. **Enregistrer** l'envoie au serveur, qui le garde avec le monde et le met sur le PNJ.
   - PNJ : **Skin** = n'importe quel **pseudo Minecraft** (il prend le skin de ce joueur) ou un **lien vers une image de skin** 64×64 (`https://…png`), puis **OK**. `<` `>` parcourt les 9 skins de base ; **Bras fins / larges** pour les skins de base et les liens. Aperçu à droite.
   - Station : **Durée** de la transformation (−60 / −10 / −1 / +1 / +10 / +60 s, 0 = instantané) et **Mini-jeu** (voir plus bas).
   - À gauche : la liste de **toutes** les recettes (molette pour défiler). Clique une recette pour la modifier, **+** pour en ajouter une. **Supprimer** retire la recette choisie.
@@ -39,6 +40,11 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
   - **PNJ** : une boutique. Chaque ligne = l'article, son prix et un bouton **Acheter** (vert si tu peux payer). Maj + clic = acheter 10 fois.
   - **Station** : pose les items dans les 9 cases de gauche ; après la durée, le résultat apparaît dans les 9 cases de droite (la flèche s'anime pendant la fabrication). Elle tourne même menu fermé.
 - Station incassable et PNJ invincible en survie (un joueur en créatif peut les retirer d'un coup). Tout est sauvegardé avec le monde.
+
+### Menu admin (F6) et créateur de personnage
+
+**F6** (OP seulement, modifiable dans Options › Commandes) ouvre le menu admin. **Créateur de personnage** : fabrique un skin en choisissant peau (10), yeux (8 formes × 7 couleurs), bouche (4), cheveux (12 coiffures × 12 couleurs), barbe (5), haut (12), bas (7), chaussures (5), accessoire (11), chacun avec sa couleur (14), et bras fins ou larges. Aperçu de face et de dos, bouton **Aléatoire**, **Retoucher** pour finir au pixel près.
+Regarde un PNJ avant d'appuyer sur F6 : **Appliquer** lui met le skin (gardé par le serveur avec le monde). Le même créateur s'ouvre depuis le menu d'un PNJ (onglet Apparence et vie › Personnage…). Il servira plus tard à la création de personnage des joueurs à leur première connexion.
 
 ### Modifier les stations et PNJ depuis la plateforme
 

@@ -15,6 +15,7 @@ import net.neoforged.neoforge.common.NeoForge;
 
 import fr.pandoramc.food.ExpiryTooltip;
 import fr.pandoramc.station.StationRegistry;
+import fr.pandoramc.station.client.AdminKeys;
 import fr.pandoramc.station.client.EditScreen;
 import fr.pandoramc.station.client.MachineScreen;
 import fr.pandoramc.station.client.MerchantRenderer;
@@ -31,6 +32,9 @@ public class PandoraMCClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modEventBus.addListener(PandoraMCClient::registerScreens);
         modEventBus.addListener(PandoraMCClient::registerRenderers);
+        // Touche F6 : menu admin (créateur de personnage).
+        modEventBus.addListener(AdminKeys::register);
+        NeoForge.EVENT_BUS.register(AdminKeys.class);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
     }
