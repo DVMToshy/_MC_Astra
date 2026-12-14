@@ -13,6 +13,8 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 
+import fr.pandoramc.content.ContentDoors;
+import fr.pandoramc.content.client.DoorRenderer;
 import fr.pandoramc.food.ExpiryTooltip;
 import fr.pandoramc.station.StationRegistry;
 import fr.pandoramc.station.client.AdminKeys;
@@ -38,6 +40,8 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(AdminKeys.class);
         // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
+        // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
+        modEventBus.addListener(DoorRenderer::registerModels);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
     }
@@ -50,9 +54,10 @@ public class PandoraMCClient {
         event.register(StationRegistry.EDIT_MERCHANT_MENU.get(), MerchantAdminScreen::new);
     }
 
-    /** Apparence du PNJ marchand (modèle de joueur). */
+    /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
+        event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
     }
 
     @SubscribeEvent

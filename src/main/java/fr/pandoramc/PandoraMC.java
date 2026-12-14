@@ -65,6 +65,8 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(Expiry.class);
 
         BLOCKS.register(modEventBus);
+        fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 

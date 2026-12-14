@@ -86,6 +86,10 @@ public final class ContentItems {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
             DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> createBlock(json));
+            if (json.has("door")) {
+                // Bloc qui s'ouvre au clic droit (coffre-fort...) : sa porte est un modèle à part.
+                ContentDoors.add(block, ResourceLocation.parse(json.getAsJsonObject("door").get("model").getAsString()));
+            }
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             blocks++;
@@ -132,6 +136,7 @@ public final class ContentItems {
         JsonArray shape = json.getAsJsonArray("shape");
         double[] box = new double[6];
         for (int i = 0; i < 6; i++) box[i] = shape.get(i).getAsDouble();
+        if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")));
         return new ContentBlock(props, box);
     }
 

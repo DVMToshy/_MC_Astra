@@ -25,6 +25,14 @@ class BbModel {
     Map display
     /** Remarques (cubes ignorés, rotations arrondies...) à afficher dans le build. */
     List<String> notes = []
+    /**
+     * Porte : les cubes du groupe « porte » (dossier dans Blockbench), qui pivotent autour de l'origine du groupe.
+     * doorIndices = leurs positions dans elements ; doorPivot = null si le modèle n'a pas de groupe « porte ».
+     */
+    List<Integer> doorIndices = []
+    double[] doorPivot
+    /** Angle (autour de Y) de la porte dans ce modèle : 0 si fermée, l'angle d'ouverture sinon. */
+    double doorAngle = 0
 
     static BbModel read(Map data, boolean block) { read(data, block, true) }
 
@@ -56,6 +64,23 @@ class BbModel {
             uvSize << ([num(tex.uv_width, resW), num(tex.uv_height, resH)] as double[])
         }
         if (!textures) throw new IllegalArgumentException('le modèle n\'a aucune texture.')
+
+        // ---- Groupe « porte » (facultatif) ----
+        Map groupsByUuid = [:]
+        if (data.groups instanceof List) (data.groups as List).each { g -> if (g instanceof Map && g.uuid) groupsByUuid[g.uuid] = g }
+        Set<String> doorUuids = [] as Set
+        List doorOrigin = null
+        Closure walk
+        walk = { def node, boolean inDoor ->
+            if (node instanceof String) { if (inDoor) doorUuids << node; return }
+            if (!(node instanceof Map)) return
+            Map g = node as Map
+            Map info = g.name ? g : (groupsByUuid[g.uuid] ?: g) as Map
+            boolean isDoor = inDoor || (info.name instanceof String && (info.name as String).trim().equalsIgnoreCase('porte'))
+            if (isDoor && !inDoor) doorOrigin = info.origin instanceof List ? info.origin as List : [8, 8, 8]
+            (g.children instanceof List ? g.children as List : []).each { walk(it, isDoor) }
+        }
+        (data.outliner instanceof List ? data.outliner as List : []).each { walk(it, false) }
 
         // ---- Cubes ----
         List raw = (data.elements instanceof List ? data.elements as List : []).findAll { e ->
@@ -94,6 +119,8 @@ class BbModel {
         def place = { int axis, def v -> clamp(num(v, 0) * scale + offset[axis], -16, 32) }
 
         for (int i = 0; i < 3; i++) { min[i] = lo[i] * scale + offset[i]; max[i] = hi[i] * scale + offset[i] }
+        if (doorOrigin != null) doorPivot = (0..2).collect { place(it, doorOrigin[it]) } as double[]
+        Set<Double> doorAngles = [] as Set
 
         raw.each { e ->
             Map el = e as Map
@@ -135,8 +162,18 @@ class BbModel {
             }
             if (!faces) return
             out.faces = faces
+            if (doorPivot != null && el.uuid in doorUuids) {
+                // Rotation de toute la porte autour de son axe (charnière) : c'est l'angle d'ouverture.
+                Map rotation = out.rotation as Map
+                boolean swing = rotation && rotation.axis == 'y' && (0..2).every { Math.abs((rotation.origin[it] as double) - doorPivot[it]) < 0.01 }
+                doorAngles << (swing ? rotation.angle as double : 0d)
+                doorIndices << elements.size()
+            }
             elements << out
         }
+        if (doorAngles.size() > 1) throw new IllegalArgumentException('les cubes du groupe « porte » doivent tous avoir la même rotation (autour de Y, depuis l\'origine du groupe).')
+        if (doorAngles) doorAngle = doorAngles.first()
+        if (doorPivot != null && !doorIndices) doorPivot = null
         if (!elements) throw new IllegalArgumentException('aucun cube n\'a de face texturée.')
 
         double[] size = (0..2).collect { (hi[it] - lo[it]) * scale } as double[]
@@ -223,14 +260,34 @@ class BbModel {
 
     /** Le modèle JSON Minecraft, avec les textures nommées "<prefixe>_<n>". */
     Map model(String texturePrefix, String parent) {
+        return modelOf(elements, texturePrefix, parent, true)
+    }
+
+    /** Le modèle sans la porte (la porte est dessinée à part pour pouvoir pivoter). */
+    Map bodyModel(String texturePrefix, String parent) {
+        return modelOf((0..<elements.size()).findAll { !(it in doorIndices) }.collect { elements[it] }, texturePrefix, parent, true)
+    }
+
+    /** La porte seule, fermée (sans sa rotation d'ouverture). */
+    Map doorModel(String texturePrefix) {
+        List<Map> door = doorIndices.collect { int i ->
+            Map e = new LinkedHashMap(elements[i])
+            Map rotation = e.rotation as Map
+            if (rotation && rotation.axis == 'y' && (0..2).every { Math.abs((rotation.origin[it] as double) - doorPivot[it]) < 0.01 }) e.remove('rotation')
+            return e
+        }
+        return modelOf(door, texturePrefix, null, false)
+    }
+
+    private Map modelOf(List<Map> els, String texturePrefix, String parent, boolean withDisplay) {
         Map tex = [particle: "${texturePrefix}_0".toString()]
         textures.eachWithIndex { byte[] b, int i -> tex["${i}".toString()] = "${texturePrefix}_${i}".toString() }
         Map m = [:]
         if (parent) m.parent = parent
         m.render_type = 'minecraft:cutout'
         m.textures = tex
-        m.elements = elements
-        if (display) m.display = display
+        m.elements = els
+        if (withDisplay && display) m.display = display
         return m
     }
 
