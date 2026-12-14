@@ -23,7 +23,10 @@ import java.nio.file.StandardCopyOption
  * ce que Minecraft attend : textures, modèles, et deux index lus par le mod.
  *
  *   content/tabs.json                    -> les dossiers (onglets de l'inventaire créatif)
- *   content/items/<id>.json + <id>.png   -> un item "pandoramc:<id>"
+ *   content/items/<id>.json + <id>.png   -> un item "pandoramc:<id>" (image plate)
+ *   content/items/<id>.json + <id>.bbmodel -> un item en 3D (modèle Blockbench)
+ *   content/blocks/<id>.json + <id>.bbmodel -> un bloc "pandoramc:<id>" (modèle Blockbench)
+ *   content/loot.json                    -> les catégories de loot proposées
  *
  * Le format est décrit dans content/README.md.
  */
@@ -34,6 +37,7 @@ abstract class GenerateContentTask extends DefaultTask {
     static final List<String> TOOL_TYPES = ['sword', 'pickaxe', 'axe', 'shovel', 'hoe']
     static final List<String> MINING_LEVELS = ['wood', 'stone', 'iron', 'diamond', 'netherite']
     static final String ID = /[a-z0-9_]{1,40}/
+    static final List<String> SOUNDS = ['wood', 'stone', 'metal', 'wool', 'glass']
 
     @InputDirectory
     @PathSensitive(PathSensitivity.RELATIVE)
@@ -83,6 +87,21 @@ abstract class GenerateContentTask extends DefaultTask {
         Set<String> tabIds = tabs.collect { it.id as String } as Set
         String defaultTab = tabs[0].id
 
+        // ---- Catégories de loot ----
+        List<Map> loot = []
+        File lootFile = new File(content, 'loot.json')
+        if (lootFile.isFile()) {
+            def data = parse(lootFile, 'content/loot.json')
+            (data instanceof List ? data : []).eachWithIndex { cat, i ->
+                if (!(cat instanceof Map) || !(cat.id instanceof String) || !(cat.id ==~ ID) || loot.any { it.id == cat.id }) {
+                    errors << "content/loot.json (catégorie n°${i + 1}) : \"id\" invalide ou en double (seulement a-z, 0-9 et _)."
+                    return
+                }
+                loot << [id: cat.id, name: cat.name instanceof String && cat.name.trim() ? cat.name.trim() : cat.id]
+            }
+        }
+        lootIds = loot.collect { it.id as String } as Set
+
         // ---- Items ----
         File itemsDir = new File(content, 'items')
         List<Map> index = []
@@ -101,6 +120,16 @@ abstract class GenerateContentTask extends DefaultTask {
                 return
             }
             Map item = readItem(id, data as Map, where, tabIds, defaultTab)
+            File bbmodel = new File(itemsDir, "${id}.bbmodel")
+            if (bbmodel.isFile()) {
+                BbModel model = readModel(bbmodel, "content/items/${id}.bbmodel", false)
+                if (model == null || item == null) return
+                writeTextures(model, out, modId, 'item', id)
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:item/${id}", null))
+                item.model = true
+                index << item
+                return
+            }
             File png = new File(itemsDir, "${id}.png")
             if (!checkImage(png, "content/items/${id}.png") || item == null) return
 
@@ -115,13 +144,118 @@ abstract class GenerateContentTask extends DefaultTask {
             index << item
         }
 
+        // ---- Blocs ----
+        File blocksDir = new File(content, 'blocks')
+        List<Map> blocks = []
+        File[] blockFiles = blocksDir.isDirectory() ? blocksDir.listFiles({ File f -> f.name.endsWith('.json') } as FileFilter) : new File[0]
+        Set<String> itemIds = index.collect { it.id as String } as Set
+        blockFiles.sort { it.name }.each { File json ->
+            String id = json.name[0..<-'.json'.length()]
+            String where = "content/blocks/${json.name}"
+            if (!(id ==~ ID)) {
+                errors << "${where} : le nom du fichier doit contenir seulement a-z, 0-9 et _ (40 caractères max)."
+                return
+            }
+            if (id in itemIds) {
+                errors << "${where} : un item s'appelle déjà « ${id} » (un bloc et un item ne peuvent pas avoir le même identifiant)."
+                return
+            }
+            def data = parse(json, where)
+            if (data == null) return
+            if (!(data instanceof Map)) {
+                errors << "${where} : le fichier doit contenir un objet { ... }."
+                return
+            }
+            Map block = readBlock(id, data as Map, where, tabIds, defaultTab)
+            File bbmodel = new File(blocksDir, "${id}.bbmodel")
+            if (!bbmodel.isFile()) {
+                errors << "content/blocks/${id}.bbmodel : modèle Blockbench introuvable."
+                return
+            }
+            BbModel model = readModel(bbmodel, "content/blocks/${id}.bbmodel", true)
+            if (model == null || block == null) return
+
+            writeTextures(model, out, modId, 'block', id)
+            write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+            write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
+            Map variants = [:]
+            ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
+                Map v = [model: "${modId}:block/${id}".toString()]
+                if (y) v.y = y
+                variants["facing=${facing}".toString()] = v
+            }
+            write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
+            write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
+                    type  : 'minecraft:block',
+                    pools : [[rolls     : 1,
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${id}".toString()]],
+                              conditions: [[condition: 'minecraft:survives_explosion']]]],
+                    random_sequence: "${modId}:blocks/${id}".toString()])
+            // Forme pour les collisions et le contour de sélection : limitée à un bloc.
+            block.shape = (0..2).collect { Math.max(0d, Math.min(16d, model.min[it])) } + (0..2).collect { Math.max(0d, Math.min(16d, model.max[it])) }
+            if ((0..2).any { block.shape[it + 3] - block.shape[it] < 0.5 }) block.shape = [0d, 0d, 0d, 16d, 16d, 16d]
+            blocks << block
+        }
+
         if (errors) {
             throw new GradleException("Le contenu PandoraMC contient des erreurs :\n - " + errors.join('\n - '))
         }
 
         write(new File(out, 'fr/pandoramc/content/tabs.json'), tabs)
         write(new File(out, 'fr/pandoramc/content/items.json'), index)
-        logger.lifecycle("PandoraMC : ${index.size()} item(s) dans ${tabs.size()} dossier(s).")
+        write(new File(out, 'fr/pandoramc/content/blocks.json'), blocks)
+        write(new File(out, 'fr/pandoramc/content/loot.json'), loot)
+        logger.lifecycle("PandoraMC : ${index.size()} item(s) et ${blocks.size()} bloc(s) dans ${tabs.size()} dossier(s).")
+    }
+
+    protected Set<String> lootIds = [] as Set
+
+    protected String readLoot(def value, String where) {
+        if (value == null || value == '') return ''
+        if (!(value instanceof String) || !(value in lootIds)) {
+            errors << "${where} : \"loot\" doit être une catégorie de content/loot.json (${lootIds.join(', ') ?: 'aucune définie'})."
+            return ''
+        }
+        return value
+    }
+
+    protected Map readBlock(String id, Map data, String where, Set<String> tabIds, String defaultTab) {
+        int before = errors.size()
+        String name = data.name instanceof String ? (data.name as String).trim() : ''
+        if (!name) errors << "${where} : \"name\" (le nom affiché) est obligatoire."
+        String tab = data.tab ?: defaultTab
+        if (!(tab in tabIds)) errors << "${where} : le dossier \"${tab}\" n'existe pas dans content/tabs.json."
+        String sound = data.sound ?: 'wood'
+        if (!(sound in SOUNDS)) errors << "${where} : \"sound\" doit être ${SOUNDS.join(', ')}."
+        Map block = [id         : id, name: name,
+                     description: data.description instanceof String ? data.description : '',
+                     tab        : tab, sound: sound,
+                     loot       : readLoot(data.loot, where),
+                     hardness   : number(data.hardness, 1.5, 0, 50, false, "${where} : \"hardness\" (solidité)"),
+                     light      : number(data.light, 0, 0, 15, true, "${where} : \"light\" (lumière)"),
+                     collision  : data.collision != false]
+        return errors.size() == before ? block : null
+    }
+
+    protected BbModel readModel(File file, String where, boolean block) {
+        def data = parse(file, where)
+        if (data == null) return null
+        try {
+            BbModel model = BbModel.read(data as Map, block)
+            model.notes.unique().each { logger.lifecycle("${where} : ${it}") }
+            return model
+        } catch (Exception e) {
+            errors << "${where} : ${e.message}"
+            return null
+        }
+    }
+
+    protected static void writeTextures(BbModel model, File out, String modId, String kind, String id) {
+        model.textures.eachWithIndex { byte[] png, int i ->
+            File f = new File(out, "assets/${modId}/textures/${kind}/${id}_${i}.png")
+            f.parentFile.mkdirs()
+            f.bytes = png
+        }
     }
 
     protected Map readItem(String id, Map data, String where, Set<String> tabIds, String defaultTab) {
@@ -137,7 +271,8 @@ abstract class GenerateContentTask extends DefaultTask {
                     description: data.description instanceof String ? data.description : '',
                     tab        : tab, type: type,
                     fireproof  : data.fireproof == true,
-                    handheld   : data.handheld == true]
+                    handheld   : data.handheld == true,
+                    loot       : readLoot(data.loot, where)]
 
         if (!(type in TOOL_TYPES)) item.stack = number(data.stack, 64, 1, 99, true, "${where} : \"stack\"")
 

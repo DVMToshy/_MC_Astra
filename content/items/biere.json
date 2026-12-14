@@ -1,0 +1,20 @@
+{
+  "name": "Bière",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.2,
+    "drink": true,
+    "effects": [
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 15,
+        "chance": 30
+      }
+    ]
+  },
+  "loot": "nourriture"
+}

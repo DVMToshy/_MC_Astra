@@ -1,0 +1,215 @@
+package fr.pandoramc.build
+
+/**
+ * Convertit un modèle Blockbench (.bbmodel) en modèle JSON Minecraft.
+ *
+ * Minecraft impose des règles que Blockbench n'impose pas toujours :
+ *  - les cubes doivent rester entre -16 et 32 (3 blocs) : sinon on recentre et on réduit le modèle,
+ *    puis on agrandit l'affichage d'autant ;
+ *  - une rotation par cube, sur un seul axe, de -45, -22.5, 0, 22.5 ou 45 degrés : on arrondit à la plus proche ;
+ *  - pas de "mesh" (formes libres) : ils sont ignorés.
+ * Les textures, enregistrées dans le .bbmodel, sont extraites en PNG.
+ */
+class BbModel {
+    static final List<String> FACES = ['north', 'east', 'south', 'west', 'up', 'down']
+    static final List<Double> ANGLES = [-45d, -22.5d, 0d, 22.5d, 45d]
+    static final List<String> DISPLAY_SLOTS = ['thirdperson_righthand', 'thirdperson_lefthand', 'firstperson_righthand',
+                                               'firstperson_lefthand', 'ground', 'gui', 'head', 'fixed']
+
+    /** Le modèle Minecraft (sans les noms de textures, voir {@link #model}). */
+    List<Map> elements = []
+    /** Les textures PNG, dans l'ordre des indices #0, #1... */
+    List<byte[]> textures = []
+    /** Boîte englobante après conversion, en pixels de bloc (0..16 = un bloc). */
+    double[] min = new double[3], max = new double[3]
+    Map display
+    /** Remarques (cubes ignorés, rotations arrondies...) à afficher dans le build. */
+    List<String> notes = []
+
+    static BbModel read(Map data, boolean block) {
+        BbModel m = new BbModel()
+        m.convert(data, block)
+        return m
+    }
+
+    private void convert(Map data, boolean block) {
+        Map meta = data.meta instanceof Map ? data.meta as Map : [:]
+        Map resolution = data.resolution instanceof Map ? data.resolution as Map : [:]
+        double resW = num(resolution.width, 16), resH = num(resolution.height, 16)
+
+        // ---- Textures ----
+        List texList = data.textures instanceof List ? data.textures as List : []
+        List<double[]> uvSize = []
+        texList.each { t ->
+            Map tex = t as Map
+            String src = tex.source instanceof String ? tex.source : ''
+            int comma = src.indexOf(',')
+            if (!src.startsWith('data:image/png') || comma < 0) throw new IllegalArgumentException(
+                    "la texture « ${tex.name} » n'est pas enregistrée dans le fichier (dans Blockbench : clic droit sur la texture > « Intégrer au projet », puis réenregistre).")
+            textures << Base64.mimeDecoder.decode(src.substring(comma + 1))
+            uvSize << ([num(tex.uv_width, resW), num(tex.uv_height, resH)] as double[])
+        }
+        if (!textures) throw new IllegalArgumentException('le modèle n\'a aucune texture.')
+
+        // ---- Cubes ----
+        List raw = (data.elements instanceof List ? data.elements as List : []).findAll { e ->
+            Map el = e as Map
+            if ((el.type ?: 'cube') != 'cube') { notes << "forme libre (mesh) « ${el.name} » ignorée"; return false }
+            return el.from instanceof List && el.to instanceof List && el.export != false && el.visibility != false
+        }
+        if (!raw) throw new IllegalArgumentException('aucun cube exportable (les formes libres « mesh » ne sont pas possibles dans Minecraft).')
+
+        double[] lo = [Double.MAX_VALUE] * 3 as double[], hi = [-Double.MAX_VALUE] * 3 as double[]
+        raw.each { e ->
+            for (int i = 0; i < 3; i++) {
+                double a = num(e.from[i], 0), b = num(e.to[i], 0)
+                lo[i] = Math.min(lo[i], Math.min(a, b)); hi[i] = Math.max(hi[i], Math.max(a, b))
+            }
+        }
+
+        // Placement : les modèles "free" sont centrés sur 0, ceux "java_block" sur 8.
+        boolean javaBlock = (meta.model_format ?: 'free') == 'java_block'
+        double ext = (0..2).collect { hi[it] - lo[it] }.max()
+        double scale = ext > 48 ? 48d / ext : 1d
+        boolean inRange = (0..2).every { lo[it] >= -16 && hi[it] <= 32 }
+        Map srcDisplay = data.display instanceof Map && !(data.display as Map).isEmpty() ? data.display as Map : null
+        double[] offset = new double[3]
+        if (javaBlock && inRange && (block || srcDisplay)) {
+            offset = [0, 0, 0] as double[]
+        } else {
+            // Bloc : centré et posé au sol. Item sans affichage prévu : centré, pour être bien cadré en main et dans l'inventaire.
+            for (int i = 0; i < 3; i++) {
+                double size = (hi[i] - lo[i]) * scale
+                double start = (block && i == 1 && size <= 32) ? 0 : 8 - size / 2
+                offset[i] = start - lo[i] * scale
+            }
+            if (scale < 1) notes << "modèle trop grand (${fmt(ext)} px) : réduit à ${Math.round(scale * 100)} % puis agrandi à l'affichage"
+        }
+        def place = { int axis, def v -> clamp(num(v, 0) * scale + offset[axis], -16, 32) }
+
+        for (int i = 0; i < 3; i++) { min[i] = lo[i] * scale + offset[i]; max[i] = hi[i] * scale + offset[i] }
+
+        raw.each { e ->
+            Map el = e as Map
+            List<Double> from = (0..2).collect { place(it, Math.min(num(el.from[it], 0), num(el.to[it], 0))) }
+            List<Double> to = (0..2).collect { place(it, Math.max(num(el.from[it], 0), num(el.to[it], 0))) }
+            Map out = [from: from, to: to]
+
+            List rot = el.rotation instanceof List ? el.rotation as List : [0, 0, 0]
+            int axis = (0..2).max { Math.abs(num(rot[it], 0)) }
+            double angle = num(rot[axis], 0)
+            if (Math.abs(angle) > 1e-6) {
+                double snapped = ANGLES.min { Math.abs(it - angle) }
+                if (Math.abs(snapped - angle) > 0.01 || (0..2).count { it != axis && Math.abs(num(rot[it], 0)) > 1e-6 } > 0) {
+                    notes << "rotation de « ${el.name} » arrondie à ${fmt(snapped)}°"
+                }
+                if (snapped != 0d) {
+                    List origin = el.origin instanceof List ? el.origin as List : [8, 8, 8]
+                    out.rotation = [origin: (0..2).collect { place(it, origin[it]) }, axis: ['x', 'y', 'z'][axis],
+                                    angle : snapped]
+                    if (el.rescale == true) out.rotation.rescale = true
+                }
+            }
+
+            Map faces = [:]
+            Map srcFaces = el.faces instanceof Map ? el.faces as Map : [:]
+            FACES.each { name ->
+                Map f = srcFaces[name] instanceof Map ? srcFaces[name] as Map : null
+                if (f == null || f.texture == null || f.texture == false) return
+                int t = f.texture instanceof Number ? (f.texture as Number).intValue() : -1
+                if (t < 0 || t >= textures.size()) return
+                List uv = f.uv instanceof List ? f.uv as List : [0, 0, 0, 0]
+                double kx = 16d / uvSize[t][0], ky = 16d / uvSize[t][1]
+                Map face = [uv: [r(num(uv[0], 0) * kx), r(num(uv[1], 0) * ky), r(num(uv[2], 0) * kx), r(num(uv[3], 0) * ky)].collect { clamp(it, 0, 16) },
+                            texture: "#${t}".toString()]
+                int frot = num(f.rotation, 0) as int
+                if (frot in [90, 180, 270]) face.rotation = frot
+                if (f.tint != null && f.tint instanceof Number && (f.tint as Number).intValue() >= 0) face.tintindex = (f.tint as Number).intValue()
+                faces[name] = face
+            }
+            if (!faces) return
+            out.faces = faces
+            elements << out
+        }
+        if (!elements) throw new IllegalArgumentException('aucun cube n\'a de face texturée.')
+
+        double[] size = (0..2).collect { (hi[it] - lo[it]) * scale } as double[]
+        display = buildDisplay(srcDisplay, scale, block, size)
+    }
+
+    /** L'affichage (main, inventaire, sol...) : celui de Blockbench s'il existe, sinon un affichage ajusté à la taille du modèle. */
+    private static Map buildDisplay(Map source, double scale, boolean block, double[] dims) {
+        double k = 1d / scale
+        Map out = [:]
+        if (source) {
+            DISPLAY_SLOTS.each { slot ->
+                Map d = source[slot] instanceof Map ? source[slot] as Map : null
+                if (!d) return
+                Map t = [:]
+                if (d.rotation instanceof List) t.rotation = (d.rotation as List).collect { r(num(it, 0)) }
+                if (d.translation instanceof List) t.translation = (d.translation as List).collect { clamp(r(num(it, 0)), -80, 80) }
+                List s = d.scale instanceof List ? d.scale as List : [1, 1, 1]
+                t.scale = s.collect { clamp(r(num(it, 1) * k), 0, 4) }
+                out[slot] = t
+            }
+            double big = dims.max()
+            if (out && block && big > 16) {
+                // Bloc de plus d'un bloc : réduit dans l'inventaire pour tenir dans sa case.
+                Map gui = (out.gui ?: [rotation: [30, 225, 0], translation: [0, 0, 0]]) as Map
+                gui.scale = sc(0.625, 16d / big)
+                out.gui = gui
+            }
+            if (out) return out
+        }
+        double size = Math.max(dims.max(), 1d)
+        if (block && size <= 16) return null   // l'affichage standard des blocs convient
+        // Ajusté pour qu'un petit objet ne soit pas minuscule et qu'un grand ne déborde pas.
+        double fit = Math.min(16d / size, 2.5d)
+        boolean tall = !block && dims[1] >= 3 * Math.max(dims[0], dims[2])
+        if (tall) {
+            // Long et fin (arme, outil, bâton) : tenu comme une épée, en diagonale dans l'inventaire.
+            double f = Math.min(22d / size, 2.5d)
+            return [gui                  : [rotation: [0, 0, -45], translation: [0, 0, 0], scale: sc(0.62, f)],
+                    ground               : [rotation: [0, 0, 0], translation: [0, 2, 0], scale: sc(0.4, f)],
+                    fixed                : [rotation: [0, 0, -45], translation: [0, 0, 0], scale: sc(0.6, f)],
+                    thirdperson_righthand: [rotation: [0, -90, 10], translation: [0, 4, 0.5], scale: sc(0.85 * 0.6, f)],
+                    thirdperson_lefthand : [rotation: [0, 90, -10], translation: [0, 4, 0.5], scale: sc(0.85 * 0.6, f)],
+                    firstperson_righthand: [rotation: [0, -90, -20], translation: [1.13, 3.2, 1.13], scale: sc(0.68 * 0.6, f)],
+                    firstperson_lefthand : [rotation: [0, 90, 20], translation: [1.13, 3.2, 1.13], scale: sc(0.68 * 0.6, f)]]
+        }
+        return [gui                  : [rotation: [30, 225, 0], translation: [0, 0, 0], scale: sc(0.625, fit)],
+                ground               : [rotation: [0, 0, 0], translation: [0, 3, 0], scale: sc(0.25, fit)],
+                fixed                : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: sc(0.5, fit)],
+                thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, fit)],
+                thirdperson_lefthand : [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, fit)],
+                firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 0, 0], scale: sc(0.4, fit)],
+                firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 0, 0], scale: sc(0.4, fit)]]
+    }
+
+    private static List<Double> sc(double base, double f) { [clamp(r(base * f), 0, 4)] * 3 }
+
+    /** Le modèle JSON Minecraft, avec les textures nommées "<prefixe>_<n>". */
+    Map model(String texturePrefix, String parent) {
+        Map tex = [particle: "${texturePrefix}_0".toString()]
+        textures.eachWithIndex { byte[] b, int i -> tex["${i}".toString()] = "${texturePrefix}_${i}".toString() }
+        Map m = [:]
+        if (parent) m.parent = parent
+        m.render_type = 'minecraft:cutout'
+        m.textures = tex
+        m.elements = elements
+        if (display) m.display = display
+        return m
+    }
+
+    private static double num(def v, double fallback) {
+        if (v instanceof Number) return (v as Number).doubleValue()
+        if (v instanceof String) { try { return Double.parseDouble(v as String) } catch (Exception ignored) {} }
+        return fallback
+    }
+
+    private static double clamp(double v, double lo, double hi) { Math.max(lo, Math.min(hi, v)) }
+
+    private static double r(double v) { Math.round(v * 10000d) / 10000d }
+
+    private static String fmt(double v) { (Math.round(v * 10) / 10d).toString() }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Bourbon",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 1,
+    "saturation": 0.1,
+    "drink": true,
+    "effects": [
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 20,
+        "chance": 60
+      }
+    ]
+  },
+  "loot": "nourriture"
+}

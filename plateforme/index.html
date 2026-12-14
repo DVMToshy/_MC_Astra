@@ -129,6 +129,8 @@
   dialog label.lbl { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 5px; }
   .mode { width: auto; background-color: var(--glass2); border-radius: 999px; padding: 6px 30px 6px 14px; border-color: var(--line); }
   .locked { color: var(--muted); font-size: 13px; }
+  img.r3d { image-rendering: auto !important; }
+  .badge3d { font-size: 10px; letter-spacing: .5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 6px; padding: 1px 5px; margin-left: 4px; }
   .locked b { color: var(--text); font-weight: 500; }
   @media (max-width: 960px) { main, .grid { grid-template-columns: 1fr; } aside, .preview { position: static; } .effect { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -140,8 +142,8 @@
     <div class="logo">PandoraMC<small>plateforme</small></div>
     <select class="mode" id="mode" title="Type de contenu">
       <option value="items" selected>Items</option>
+      <option value="blocks">Blocs</option>
       <option value="stations">Stations &amp; PNJ</option>
-      <option value="blocks" disabled>Blocs (bientôt)</option>
     </select>
     <div class="spacer"></div>
     <div class="status" id="conn"><span class="dot"></span>Non connecté</div>
@@ -150,9 +152,9 @@
 
   <main>
     <aside class="glass">
-      <div class="side-head"><h2>Items</h2><div class="spacer"></div><button class="btn ghost" id="btnPacks">Packs</button><button class="btn ghost" id="btnNewFolder">+ Dossier</button></div>
+      <div class="side-head"><h2 id="sideTitle">Items</h2><div class="spacer"></div><button class="btn ghost" id="btnPacks">Packs</button><button class="btn ghost" id="btnNewFolder">+ Dossier</button></div>
       <div id="folders"></div>
-      <div class="side-hint">Chaque dossier devient un onglet de l'inventaire créatif. Glisse des images sur un dossier pour créer des items, ou glisse un item d'un dossier à l'autre.</div>
+      <div class="side-hint" id="sideHint"></div>
     </aside>
 
     <section class="editor glass" id="editor"></section>
@@ -165,7 +167,7 @@
   </footer>
 </div>
 
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*,.bbmodel" hidden>
 
 <dialog id="packsDlg">
   <h2>Packs prêts à importer</h2>
@@ -268,7 +270,9 @@
 //  Données
 // ======================================================================
 const OWNER = "DVMToshy", REPO = "_MC_Astra", BRANCH = "main";
-const ITEMS_DIR = "content/items", TABS_FILE = "content/tabs.json";
+const ITEMS_DIR = "content/items", BLOCKS_DIR = "content/blocks", TABS_FILE = "content/tabs.json", LOOT_FILE = "content/loot.json";
+const dirOf = (it) => (it.kind === "block" ? BLOCKS_DIR : ITEMS_DIR);
+const SOUNDS = [["wood", "Bois"], ["stone", "Pierre"], ["metal", "Métal"], ["wool", "Laine / tissu"], ["glass", "Verre"]];
 const API = "https://api.github.com";
 const TOKEN_KEY = "pandoramc.token";
 
@@ -309,6 +313,11 @@ let selectedId = null;
 let collapsed = new Set();
 let connected = false;
 let modVersion = null;
+let mode = "items";         // "items" ou "blocks" : ce que montre la barre latérale
+let lootCats = [];          // [{ id, name }] : catégories de loot (content/loot.json)
+let lootDirty = false;
+const KIND = () => (mode === "blocks" ? "block" : "item");
+const isBbmodel = (f) => /\.bbmodel$/i.test(f.name);
 
 // ---------- Utilitaires ----------
 function b64ToBytes(b64) { const bin = atob(b64.replace(/\s/g, "")); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
@@ -343,9 +352,11 @@ async function gh(path, options = {}) {
   return res.status === 204 ? null : res.json();
 }
 
-function normalizeItem(id, d, defaultTab) {
+function normalizeItem(id, d, defaultTab, kind = "item") {
   const type = TYPES.some(([t]) => t === d.type) ? d.type : "simple";
-  const it = { id, name: d.name || id, description: d.description || "", tab: d.tab || defaultTab, type,
+  const it = { id, kind, name: d.name || id, description: d.description || "", tab: d.tab || defaultTab, type, loot: d.loot || "",
+               hardness: d.hardness ?? 1.5, sound: d.sound || "wood", light: d.light || 0, collision: d.collision !== false,
+               model: null, newModel: false, removeModel: false, files: new Set(),
                stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld,
                food: { ...clone(FOOD_DEFAULT), ...(d.food || {}) },
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
@@ -365,24 +376,132 @@ async function loadAll() {
   tabsDirty = false;
   if (!tabs.length) { tabs = [{ id: "pandoramc", name: "PandoraMC", type: "", isNew: false }]; tabsDirty = true; }
 
-  const listing = (await gh(`contents/${ITEMS_DIR}?ref=${BRANCH}`, { allow404: true })) || [];
-  const names = new Set(listing.map((f) => f.name));
+  const lootRes = await gh(`contents/${LOOT_FILE}?ref=${BRANCH}`, { allow404: true });
+  lootCats = lootRes ? JSON.parse(b64ToText(lootRes.content)).map((c) => ({ id: c.id, name: c.name || c.id })) : [];
+  lootDirty = false;
+
   const loaded = new Map();
-  for (const f of listing) {
-    if (!f.name.endsWith(".json")) continue;
-    const id = f.name.slice(0, -5);
-    try {
-      const data = JSON.parse(b64ToText((await gh(`contents/${f.path}?ref=${BRANCH}`)).content));
-      const it = normalizeItem(id, data, tabs[0].id);
-      if (!tabs.some((t) => t.id === it.tab)) it.tab = tabs[0].id;
-      if (names.has(`${id}.png`)) it.image = "data:image/png;base64," + (await gh(`contents/${ITEMS_DIR}/${id}.png?ref=${BRANCH}`)).content.replace(/\s/g, "");
-      loaded.set(id, it);
-    } catch (e) { console.warn("Item illisible", f.path, e); }
+  const jobs = [];
+  for (const [dir, kind] of [[ITEMS_DIR, "item"], [BLOCKS_DIR, "block"]]) {
+    const listing = (await gh(`contents/${dir}?ref=${BRANCH}`, { allow404: true })) || [];
+    const names = new Set(listing.map((f) => f.name));
+    for (const f of listing) {
+      if (!f.name.endsWith(".json")) continue;
+      const id = f.name.slice(0, -5);
+      jobs.push(async () => {
+        try {
+          const data = JSON.parse(b64ToText((await gh(`contents/${f.path}?ref=${BRANCH}`)).content));
+          const it = normalizeItem(id, data, tabs[0].id, kind);
+          if (!tabs.some((t) => t.id === it.tab)) it.tab = tabs[0].id;
+          if (names.has(`${id}.png`)) {
+            it.files.add("png");
+            it.image = "data:image/png;base64," + (await gh(`contents/${dir}/${id}.png?ref=${BRANCH}`)).content.replace(/\s/g, "");
+          }
+          if (names.has(`${id}.bbmodel`)) {
+            it.files.add("bbmodel");
+            const res = await gh(`contents/${dir}/${id}.bbmodel?ref=${BRANCH}`);
+            it.model = res.content ? b64ToText(res.content) : await (await fetch(res.download_url)).text();
+            it.image = await bbThumb(it.model).catch(() => it.image);
+          }
+          loaded.set(id, it);
+        } catch (e) { console.warn("Fichier illisible", f.path, e); }
+      });
+    }
   }
+  // 6 téléchargements à la fois : bien plus rapide qu'un par un.
+  let next = 0, done = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < jobs.length) { await jobs[next++](); if (++done % 10 === 0) setMsg(`Chargement depuis GitHub… ${done} / ${jobs.length}`); }
+  }));
   items = loaded; selectedId = null; connected = true;
   updateConn();
   renderSide(); renderEditor();
-  setMsg(`${items.size} item(s) chargé(s).`, "ok");
+  const nb = [...items.values()].filter((i) => i.kind === "block").length;
+  setMsg(`${items.size - nb} item(s) et ${nb} bloc(s) chargés.`, "ok");
+}
+
+// ---------- Modèles 3D (Blockbench) ----------
+let threePromise = null, thumbRenderer = null;
+const loadThree = () => (threePromise ||= import("https://unpkg.com/three@0.170.0/build/three.module.min.js"));
+const FACE_CORNERS = {
+  north: (a, b) => [[b[0], b[1], a[2]], [a[0], b[1], a[2]], [a[0], a[1], a[2]], [b[0], a[1], a[2]]],
+  south: (a, b) => [[a[0], b[1], b[2]], [b[0], b[1], b[2]], [b[0], a[1], b[2]], [a[0], a[1], b[2]]],
+  east:  (a, b) => [[b[0], b[1], b[2]], [b[0], b[1], a[2]], [b[0], a[1], a[2]], [b[0], a[1], b[2]]],
+  west:  (a, b) => [[a[0], b[1], a[2]], [a[0], b[1], b[2]], [a[0], a[1], b[2]], [a[0], a[1], a[2]]],
+  up:    (a, b) => [[a[0], b[1], a[2]], [b[0], b[1], a[2]], [b[0], b[1], b[2]], [a[0], b[1], b[2]]],
+  down:  (a, b) => [[a[0], a[1], b[2]], [b[0], a[1], b[2]], [b[0], a[1], a[2]], [a[0], a[1], a[2]]],
+};
+const FACE_SHADE = { up: 1, down: 0.5, north: 0.8, south: 0.8, east: 0.62, west: 0.62 };
+
+// Vérifie un .bbmodel et compte ses cubes (Minecraft n'accepte pas les formes libres « mesh »).
+function checkBbmodel(text) {
+  let d; try { d = JSON.parse(text); } catch (e) { throw new Error("ce n'est pas un fichier Blockbench lisible"); }
+  const cubes = (d.elements || []).filter((e) => (e.type || "cube") === "cube" && e.from);
+  if (!cubes.length) throw new Error("aucun cube (les formes libres « mesh » ne marchent pas dans Minecraft)");
+  if (!(d.textures || []).some((t) => (t.source || "").startsWith("data:image/png"))) throw new Error("la texture n'est pas enregistrée dans le fichier (Blockbench : clic droit sur la texture > Intégrer au projet)");
+  return { cubes: cubes.length, meshes: (d.elements || []).length - cubes.length };
+}
+
+// Dessine le modèle comme dans l'inventaire du jeu et renvoie une image.
+async function bbThumb(text, size = 160) {
+  const THREE = await loadThree();
+  const d = typeof text === "string" ? JSON.parse(text) : text;
+  const resW = d.resolution?.width || 16, resH = d.resolution?.height || 16, D = Math.PI / 180;
+  const loader = new THREE.TextureLoader();
+  const texs = await Promise.all((d.textures || []).map((t) => new Promise((res) => {
+    if (!(t.source || "").startsWith("data:")) return res(null);
+    loader.load(t.source, (x) => { x.magFilter = x.minFilter = THREE.NearestFilter; x.colorSpace = THREE.SRGBColorSpace; res({ map: x, w: t.uv_width || resW, h: t.uv_height || resH }); }, undefined, () => res(null));
+  })));
+  const root = new THREE.Group(), disposables = [];
+  for (const el of d.elements || []) {
+    if ((el.type || "cube") !== "cube" || !el.from || el.visibility === false) continue;
+    const a = el.from.map((v, i) => Math.min(v, el.to[i])), b = el.from.map((v, i) => Math.max(v, el.to[i]));
+    const g = new THREE.Group();
+    for (const [fn, f] of Object.entries(el.faces || {})) {
+      if (!f || f.texture == null || f.texture === false || !FACE_CORNERS[fn]) continue;
+      const t = texs[f.texture]; if (!t) continue;
+      const cs = FACE_CORNERS[fn](a, b), u = f.uv || [0, 0, 0, 0];
+      let uv = [[u[0], u[1]], [u[2], u[1]], [u[2], u[3]], [u[0], u[3]]];
+      for (let r = 0; r < ((f.rotation || 0) / 90 | 0); r++) uv = [uv[3], uv[0], uv[1], uv[2]];
+      const pos = [], uvs = [];
+      for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...cs[i]); uvs.push(uv[i][0] / t.w, 1 - uv[i][1] / t.h); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      const k = FACE_SHADE[fn];
+      const mat = new THREE.MeshBasicMaterial({ map: t.map, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide, color: new THREE.Color(k, k, k) });
+      disposables.push(geo, mat); g.add(new THREE.Mesh(geo, mat));
+    }
+    const o = el.origin || [0, 0, 0], r = el.rotation || [0, 0, 0], piv = new THREE.Group();
+    piv.position.set(o[0], o[1], o[2]); g.position.set(-o[0], -o[1], -o[2]); piv.add(g);
+    piv.rotation.set(r[0] * D, r[1] * D, r[2] * D, "ZYX");
+    root.add(piv);
+  }
+  const holder = new THREE.Group(); holder.add(root);
+  holder.rotation.set(30 * D, 225 * D, 0, "XYZ");
+  const scene = new THREE.Scene(); scene.add(holder);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder);
+  if (box.isEmpty()) return null;
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), half = Math.max(s.x, s.y) / 2 * 1.06;
+  const cam = new THREE.OrthographicCamera(c.x - half, c.x + half, c.y + half, c.y - half, -1000, 1000);
+  cam.position.z = 500;
+  thumbRenderer ||= new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  thumbRenderer.setSize(size, size); thumbRenderer.setClearColor(0x000000, 0);
+  thumbRenderer.render(scene, cam);
+  const url = thumbRenderer.domElement.toDataURL("image/png");
+  disposables.forEach((x) => x.dispose()); texs.forEach((t) => t && t.map.dispose());
+  return url;
+}
+
+// Donne un modèle Blockbench à un item ou un bloc (remplace l'image plate d'un item).
+async function applyModel(it, file) {
+  const text = typeof file === "string" ? file : await file.text();
+  const info = checkBbmodel(text);
+  it.model = text; it.newModel = true; it.removeModel = false; it.newPngB64 = null; it.sourceFile = null;
+  it.imageInfo = `Modèle 3D : ${info.cubes} cube(s)${info.meshes ? `, ${info.meshes} forme(s) libre(s) ignorée(s)` : ""}`;
+  try { it.image = await bbThumb(text); } catch (e) { console.warn("Aperçu 3D impossible", e); it.image = ""; }
+  if (!it.image) it.image = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text x="8" y="11" font-size="6" text-anchor="middle" fill="#aaa">3D</text></svg>');
 }
 
 function updateConn() {
@@ -398,8 +517,16 @@ function renderSide() {
   const box = $("folders");
   box.innerHTML = "";
   if (!connected) { box.innerHTML = '<div class="f-empty">Connecte-toi pour voir tes items.</div>'; renderPending(); return; }
+  const kind = KIND();
+  $("sideTitle").textContent = kind === "block" ? "Blocs" : "Items";
+  $("sideHint").textContent = kind === "block"
+    ? "Chaque dossier devient un onglet de l'inventaire créatif. Glisse des modèles Blockbench (.bbmodel) sur un dossier pour créer des blocs : ils se posent tournés vers le joueur."
+    : "Chaque dossier devient un onglet de l'inventaire créatif. Glisse des images ou des modèles Blockbench (.bbmodel) sur un dossier pour créer des items, ou glisse un item d'un dossier à l'autre.";
+  $("btnPacks").hidden = kind === "block";
   for (const tab of tabs) {
-    const list = [...items.values()].filter((i) => i.tab === tab.id).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    const list = [...items.values()].filter((i) => i.tab === tab.id && i.kind === kind).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    // Un dossier qui ne contient que des blocs n'apparaît pas avec les items, et inversement.
+    if (!list.length && [...items.values()].some((i) => i.tab === tab.id && i.kind !== kind)) continue;
     const alive = list.filter((i) => i.status !== "deleted").length;
     const open = !collapsed.has(tab.id);
     const f = document.createElement("div");
@@ -408,19 +535,20 @@ function renderSide() {
         <span class="chev">${open ? "▼" : "▶"}</span>
         <span class="fname" title="Double-clic pour renommer"></span>
         <span class="count">${tab.type ? esc(typeLabel(tab.type)) + " · " : ""}${alive}</span>
-        <button class="icon" data-act="add" title="Nouvel item dans ce dossier">＋</button>
+        <button class="icon" data-act="add" title="${kind === "block" ? "Nouveau bloc" : "Nouvel item"} dans ce dossier">＋</button>
         <button class="icon" data-act="edit" title="Modifier le dossier">✎</button>
       </div>
       <div class="f-items"${open ? "" : " hidden"}></div>`;
     f.querySelector(".fname").textContent = tab.name;
     const itemsBox = f.querySelector(".f-items");
-    if (!list.length) itemsBox.innerHTML = '<div class="f-empty">Glisse des images ici</div>';
+    if (!list.length) itemsBox.innerHTML = `<div class="f-empty">${kind === "block" ? "Glisse des modèles .bbmodel ici" : "Glisse des images ou des .bbmodel ici"}</div>`;
     for (const it of list) {
       const row = document.createElement("div");
       row.className = "it" + (it.id === selectedId ? " sel" : "") + (it.status === "deleted" ? " del" : "");
       row.draggable = true;
       row.innerHTML = `<img alt=""><span class="nm"></span>${it.status !== "saved" ? `<span class="st ${it.status}"></span>` : ""}`;
       if (it.image) row.querySelector("img").src = it.image; else row.querySelector("img").style.visibility = "hidden";
+      if (it.model) row.querySelector("img").classList.add("r3d");
       row.querySelector(".nm").textContent = it.name || "Sans nom";
       row.onclick = () => select(it.id);
       row.ondragstart = (e) => { e.dataTransfer.setData("text/pandora-item", it.id); e.dataTransfer.effectAllowed = "move"; };
@@ -439,7 +567,7 @@ function renderSide() {
       e.preventDefault(); f.classList.remove("drop");
       const moved = e.dataTransfer.getData("text/pandora-item");
       if (moved) return moveItem(moved, tab.id);
-      const files = [...e.dataTransfer.files].filter((x) => x.type.startsWith("image/"));
+      const files = [...e.dataTransfer.files].filter((x) => isBbmodel(x) || (kind === "item" && x.type.startsWith("image/")));
       if (files.length) createFromFiles(files, tab.id);
     };
     box.appendChild(f);
@@ -497,7 +625,7 @@ function moveItem(id, tabId) {
 }
 
 function renderPending() {
-  const n = [...items.values()].filter((i) => i.status !== "saved").length + (tabsDirty ? 1 : 0);
+  const n = [...items.values()].filter((i) => i.status !== "saved").length + (tabsDirty ? 1 : 0) + (lootDirty ? 1 : 0);
   $("pending").textContent = n ? `${n} changement(s) à publier` : "";
   $("btnPublish").disabled = !n;
 }
@@ -509,7 +637,7 @@ const tabOf = (it) => tabs.find((t) => t.id === it.tab);
 
 // Change le type d'un item (les outils reprennent des valeurs typiques s'il n'y a pas encore de réglage).
 function setItemType(it, type) {
-  if (it.type === type) return false;
+  if (it.kind === "block" || it.type === type) return false;
   const prev = it.type; it.type = type;
   if (TOOL_TYPES.includes(type) && (!TOOL_TYPES.includes(prev) || it.tool.fresh !== false)) it.tool = { ...clone(TOOL_DEFAULTS[type]) };
   return true;
@@ -580,7 +708,7 @@ function saveTab() {
   }
   tab.type = type;
   let changed = 0;
-  if (type) for (const it of items.values()) if (it.tab === tab.id && it.status !== "deleted" && setItemType(it, type)) { touch(it); changed++; }
+  if (type) for (const it of items.values()) if (it.tab === tab.id && it.kind === "item" && it.status !== "deleted" && setItemType(it, type)) { touch(it); changed++; }
   tabsDirty = true;
   $("folderDlg").close();
   renderSide(); renderEditor();
@@ -590,9 +718,10 @@ function saveTab() {
 // ======================================================================
 //  Création d'items
 // ======================================================================
-function blankItem(tabId, name = "") {
-  const id = uniqueItemId(slugify(name || "nouvel_item"));
-  const it = { id, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false,
+function blankItem(tabId, name = "", kind = "item") {
+  const id = uniqueItemId(slugify(name || (kind === "block" ? "nouveau_bloc" : "nouvel_item")));
+  const it = { id, kind, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false, loot: "",
+               hardness: 1.5, sound: "wood", light: 0, collision: true, model: null, newModel: false, removeModel: false, files: new Set(),
                food: clone(FOOD_DEFAULT), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
   applyTabType(it);
   return it;
@@ -600,7 +729,7 @@ function blankItem(tabId, name = "") {
 
 function newItem(tabId) {
   if (!connected) return $("settings").showModal();
-  const it = blankItem(tabId || tabs[0].id);
+  const it = blankItem(tabId || tabs[0].id, "", KIND());
   items.set(it.id, it);
   collapsed.delete(it.tab);
   select(it.id);
@@ -610,15 +739,20 @@ function newItem(tabId) {
 async function createFromFiles(files, tabId) {
   if (!connected) return $("settings").showModal();
   let last = null, made = 0;
+  const kind = KIND(), errs = [];
   for (const file of files) {
     const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-    const name = base ? base.charAt(0).toUpperCase() + base.slice(1) : "Nouvel item";
-    const it = blankItem(tabId, name);
-    try { await applyImage(it, file); } catch (e) { setMsg(`Impossible de lire ${esc(file.name)}.`, "err"); continue; }
+    const name = base ? base.charAt(0).toUpperCase() + base.slice(1) : (kind === "block" ? "Nouveau bloc" : "Nouvel item");
+    const it = blankItem(tabId, name, kind);
+    try {
+      if (isBbmodel(file)) await applyModel(it, file); else await applyImage(it, file);
+    } catch (e) { errs.push(`${esc(file.name)} : ${esc(e.message || "illisible")}`); continue; }
     items.set(it.id, it); last = it; made++;
   }
   collapsed.delete(tabId);
-  if (last) { select(last.id); setMsg(`${made} item(s) créé(s) dans « ${esc(tabName(tabId))} ». Complète-les puis publie.`, "ok"); }
+  const what = kind === "block" ? "bloc(s)" : "item(s)";
+  if (last) { select(last.id); setMsg(`${made} ${what} créé(s) dans « ${esc(tabName(tabId))} ». Complète-les puis publie.${errs.length ? `<br>Ignoré(s) : ${errs.join(" · ")}` : ""}`, errs.length ? "err" : "ok"); }
+  else if (errs.length) setMsg(`Rien n'a été créé. ${errs.join(" · ")}`, "err");
 }
 
 // Met l'image au carré (16, 32 ou 64 px, ou garde sa taille si elle convient déjà).
@@ -674,27 +808,60 @@ function renderEditor() {
   const ed = $("editor");
   const it = items.get(selectedId);
   if (!it) {
-    ed.innerHTML = `<div class="empty-state"><div class="big">${connected ? "Choisis un item" : "Bienvenue"}</div>
-      <div>${connected ? "ou glisse des images sur un dossier à gauche pour en créer." : "Connecte-toi à GitHub pour charger tes items."}</div>
-      ${connected ? '<div style="margin-top:14px"><button class="btn" id="emptyNew">+ Nouvel item</button></div>' : ""}</div>`;
+    const blk = mode === "blocks";
+    ed.innerHTML = `<div class="empty-state"><div class="big">${connected ? (blk ? "Choisis un bloc" : "Choisis un item") : "Bienvenue"}</div>
+      <div>${connected ? (blk ? "ou glisse des modèles Blockbench (.bbmodel) sur un dossier à gauche pour en créer." : "ou glisse des images ou des modèles Blockbench (.bbmodel) sur un dossier à gauche pour en créer.") : "Connecte-toi à GitHub pour charger tes items."}</div>
+      ${connected ? `<div style="margin-top:14px"><button class="btn" id="emptyNew">${blk ? "+ Nouveau bloc" : "+ Nouvel item"}</button></div>` : ""}</div>`;
     $("emptyNew")?.addEventListener("click", () => newItem());
     return;
   }
-  const isTool = TOOL_TYPES.includes(it.type);
+  const isTool = it.kind === "item" && TOOL_TYPES.includes(it.type);
   const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
   const chip = (field, label, checked) => `<label class="chip"><input type="checkbox" data-f="${field}"${checked ? " checked" : ""}>${label}</label>`;
 
+  const block = it.kind === "block";
+  const lootField = `<div class="field"><label>Loot</label><select data-f="loot">${opt([["", "Aucune catégorie"], ...lootCats.map((c) => [c.id, c.name]), ["__new", "+ Nouvelle catégorie…"]], it.loot)}</select>
+        <div class="hint">${block ? "Ce que ce bloc pourra contenir comme loot (utilisé plus tard)." : "Catégorie de loot de l'item (utilisée plus tard pour les coffres, zombies…)."}</div></div>`;
+  const modelHint = it.model ? `${esc(it.imageInfo || "Modèle 3D Blockbench")}${block ? "" : " · glisse une image pour revenir à une image plate"}` : "";
   let html = `<div class="grid"><div>
     <div class="title-row">
-      <div class="imgbox" id="imgbox" title="Clique ou glisse une image">${it.image ? `<img src="${it.image}" alt="">` : "<span>Glisse une image</span>"}</div>
-      <input class="name-input" data-f="name" placeholder="Nom de l'item" maxlength="60" value="${esc(it.name)}">
+      <div class="imgbox" id="imgbox" title="${block ? "Clique ou glisse un modèle .bbmodel" : "Clique ou glisse une image ou un modèle .bbmodel"}">${it.image ? `<img src="${it.image}" alt=""${it.model ? ' class="r3d"' : ""}>` : `<span>${block ? "Glisse un .bbmodel" : "Glisse une image ou un .bbmodel"}</span>`}</div>
+      <input class="name-input" data-f="name" placeholder="${block ? "Nom du bloc" : "Nom de l'item"}" maxlength="60" value="${esc(it.name)}">
     </div>
-
+`;
+  if (block) {
+    html += `
     <div class="group"><div class="fields">
       <div class="field wide"><label>Description (texte gris sous le nom)</label><textarea data-f="description" maxlength="400">${esc(it.description)}</textarea></div>
       <div class="field"><label>Dossier</label><select data-f="tab">${opt(tabs.map((t) => [t.id, t.name]), it.tab)}</select></div>
-      <div class="field"><label>Taille de l'image</label><select id="imgSize"><option value="auto">Automatique</option><option value="16">16 × 16</option><option value="32">32 × 32</option><option value="64">64 × 64</option></select>
-        <div class="hint">${it.imageInfo ? esc(it.imageInfo) : "Choisis une nouvelle image pour changer la taille."}</div></div>
+      ${lootField}
+      <div class="field wide"><label>Modèle</label><div class="hint">${modelHint || "Glisse un modèle Blockbench (.bbmodel) sur le carré en haut à gauche."}</div></div>
+    </div></div>
+    <div class="group"><div class="group-title">Bloc</div><div class="fields">
+      <div class="field"><label>Solidité</label><input type="number" data-f="hardness" min="0" max="50" step="0.5" value="${it.hardness}"><div class="hint">Bois 2 · pierre 1,5 · fer 5 · 0 = se casse d'un coup</div></div>
+      <div class="field"><label>Son</label><select data-f="sound">${opt(SOUNDS, it.sound)}</select></div>
+      <div class="field"><label>Lumière émise</label><input type="number" data-f="light" min="0" max="15" value="${it.light}"><div class="hint">0 = aucune · torche 14 · 15 = maximum</div></div>
+      <div class="field wide"><div class="checks">${chip("collision", "On ne peut pas le traverser", it.collision)}</div></div>
+    </div></div>
+    <div class="bottom-actions">
+      <span style="color:var(--faint);font-size:12px;align-self:center">Identifiant en jeu : pandoramc:${esc(it.id)}</span>
+      <div class="spacer"></div>
+      <button class="btn danger" id="btnDelete">${it.status === "deleted" ? "Annuler la suppression" : "Supprimer le bloc"}</button>
+    </div>
+  </div>
+  <div><div class="preview" id="preview"></div></div></div>`;
+    ed.innerHTML = html;
+    bindEditor(it);
+    renderPreview(it);
+    return;
+  }
+  html += `
+    <div class="group"><div class="fields">
+      <div class="field wide"><label>Description (texte gris sous le nom)</label><textarea data-f="description" maxlength="400">${esc(it.description)}</textarea></div>
+      <div class="field"><label>Dossier</label><select data-f="tab">${opt(tabs.map((t) => [t.id, t.name]), it.tab)}</select></div>
+      ${lootField}
+      ${it.model ? `<div class="field wide"><label>Modèle 3D</label><div class="hint">${modelHint}</div></div>` : `<div class="field"><label>Taille de l'image</label><select id="imgSize"><option value="auto">Automatique</option><option value="16">16 × 16</option><option value="32">32 × 32</option><option value="64">64 × 64</option></select>
+        <div class="hint">${it.imageInfo ? esc(it.imageInfo) : "Choisis une nouvelle image pour changer la taille."}</div></div>`}
       ${isTool ? "" : `<div class="field"><label>Taille de pile</label><input type="number" data-f="stack" min="1" max="99" value="${it.stack}"></div>`}
     </div></div>
 
@@ -761,7 +928,7 @@ function bindEditor(it) {
   imgbox.ondragover = (e) => { e.preventDefault(); imgbox.classList.add("drop"); };
   imgbox.ondragleave = () => imgbox.classList.remove("drop");
   imgbox.ondrop = (e) => { e.preventDefault(); imgbox.classList.remove("drop"); const f = e.dataTransfer.files[0]; if (f) setImage(it, f); };
-  $("imgSize").onchange = (e) => { if (it.sourceFile) setImage(it, it.sourceFile, e.target.value); else setMsg("Choisis d'abord une nouvelle image pour changer sa taille."); };
+  if ($("imgSize")) $("imgSize").onchange = (e) => { if (it.sourceFile) setImage(it, it.sourceFile, e.target.value); else setMsg("Choisis d'abord une nouvelle image pour changer sa taille."); };
 
   ed.querySelectorAll("[data-f]").forEach((el) => {
     const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
@@ -771,6 +938,13 @@ function bindEditor(it) {
       const key = path[path.length - 1];
       let v = el.type === "checkbox" ? el.checked : el.value;
       if (el.type === "number") v = num(v, target[key]);
+      if (key === "loot" && v === "__new") {
+        const name = (prompt("Nom de la nouvelle catégorie de loot (ex. Militaire, Rare…)") || "").trim();
+        if (!name) { renderEditor(); return; }
+        let cid = slugify(name, 30), n = 2; while (lootCats.some((c) => c.id === cid)) cid = `${slugify(name, 30)}_${n++}`;
+        lootCats.push({ id: cid, name }); lootDirty = true; v = cid;
+        target[key] = v; touch(it); renderEditor(); return;
+      }
       target[key] = v;
       if (path[0] === "tool") it.tool.fresh = false;
       if (key === "tab") { collapsed.delete(v); applyTabType(it); touch(it); renderSide(); renderEditor(); return; }
@@ -792,13 +966,31 @@ function bindEditor(it) {
 
 async function setImage(it, file, size = "auto") {
   try {
-    await applyImage(it, file, size); touch(it); renderEditor(); renderSide();
+    if (isBbmodel(file)) {
+      await applyModel(it, file);
+    } else {
+      if (it.kind === "block") { setMsg("Un bloc a besoin d'un modèle Blockbench (.bbmodel), pas d'une image.", "err"); return; }
+      await applyImage(it, file, size);
+      if (it.model) { it.model = null; it.newModel = false; it.removeModel = true; }
+    }
+    touch(it); renderEditor(); renderSide();
     const s = $("imgSize"); if (s) s.value = size;
-  } catch (e) { setMsg("Impossible de lire cette image.", "err"); }
+  } catch (e) { setMsg(`Impossible de lire ce fichier${e.message ? ` : ${esc(e.message)}` : ""}.`, "err"); }
 }
 
 function renderPreview(it) {
   const p = $("preview"); if (!p) return;
+  const r3d = it.model ? ' class="big r3d"' : ' class="big"';
+  const lootName = it.loot ? (lootCats.find((c) => c.id === it.loot) || { name: it.loot }).name : "aucun";
+  if (it.kind === "block") {
+    const sum = [["Solidité", fmt(it.hardness)], ["Son", (SOUNDS.find(([k]) => k === it.sound) || [0, "?"])[1]],
+                 ["Lumière", it.light ? `${it.light} / 15` : "aucune"], ["Traversable", it.collision ? "non" : "oui"],
+                 ["Loot", lootName], ["Onglet", tabName(it.tab)]];
+    p.innerHTML = `${it.image ? `<img${r3d} src="${it.image}" alt="">` : '<div class="big"></div>'}
+      <div class="mc"><div class="c-white">${esc(it.name || "Sans nom")}</div>${it.description ? `<div class="c-gray">${esc(it.description)}</div>` : ""}<div class="c-dgray">pandoramc:${esc(it.id)}</div></div>
+      <div class="summary">${sum.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+    return;
+  }
   const isTool = TOOL_TYPES.includes(it.type);
   const lines = [`<div class="c-white">${esc(it.name || "Sans nom")}</div>`];
   if (it.description) lines.push(`<div class="c-gray">${esc(it.description)}</div>`);
@@ -822,9 +1014,10 @@ function renderPreview(it) {
     sum.push(["Niveau", (LEVELS.find(([k]) => k === it.tool.miningLevel) || [0, "?"])[1]]);
   } else sum.push(["Pile", `${it.stack}`]);
   if (it.fireproof) sum.push(["Résiste au feu", "oui"]);
+  sum.push(["Loot", lootName]);
   sum.push(["Onglet", tabName(it.tab)]);
 
-  p.innerHTML = `${it.image ? `<img class="big" src="${it.image}" alt="">` : '<div class="big"></div>'}
+  p.innerHTML = `${it.image ? `<img${r3d} src="${it.image}" alt="">` : '<div class="big"></div>'}
     <div class="slot">${it.image ? `<img src="${it.image}" alt="">` : ""}${!isTool && it.stack > 1 ? `<span class="n">${it.stack}</span>` : ""}${isTool ? '<span class="bar"><i></i></span>' : ""}</div>
     <div class="mc">${lines.join("")}</div>
     <div class="summary">${sum.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
@@ -834,7 +1027,7 @@ function toggleDelete(it) {
   if (it.status === "new") { items.delete(it.id); selectedId = null; renderSide(); renderEditor(); return; }
   if (it.status === "deleted") it.status = it.wasModified ? "modified" : "saved";
   else {
-    if (!confirm(`Supprimer « ${it.name} » ? Les joueurs qui l'ont dans leur inventaire le perdront.`)) return;
+    if (!confirm(`Supprimer « ${it.name} » ? Les joueurs qui l'ont dans leur inventaire le perdront${it.kind === "block" ? ", et il disparaîtra du monde" : ""}.`)) return;
     it.wasModified = it.status === "modified"; it.status = "deleted";
   }
   renderSide(); renderEditor();
@@ -843,10 +1036,24 @@ function toggleDelete(it) {
 // ======================================================================
 //  Publication
 // ======================================================================
+function blockJson(it) {
+  const d = { name: it.name.trim() };
+  if (it.description.trim()) d.description = it.description.replace(/\r/g, "").replace(/\s+$/, "");
+  d.tab = it.tab;
+  if (it.loot) d.loot = it.loot;
+  d.sound = it.sound;
+  d.hardness = Math.max(0, Math.min(50, +it.hardness || 0));
+  if (it.light > 0) d.light = Math.max(0, Math.min(15, Math.round(it.light)));
+  if (!it.collision) d.collision = false;
+  return JSON.stringify(d, null, 2) + "\n";
+}
+
 function itemJson(it) {
+  if (it.kind === "block") return blockJson(it);
   const d = { name: it.name.trim() };
   if (it.description.trim()) d.description = it.description.replace(/\r/g, "").replace(/\s+$/, "");
   d.tab = it.tab; d.type = it.type;
+  if (it.loot) d.loot = it.loot;
   if (!TOOL_TYPES.includes(it.type)) d.stack = Math.max(1, Math.min(99, Math.round(it.stack)));
   if (it.fireproof) d.fireproof = true;
   if (it.type === "simple" && it.handheld) d.handheld = true;
@@ -870,8 +1077,9 @@ function itemJson(it) {
 function validate(changes) {
   for (const it of changes) {
     if (it.status === "deleted") continue;
-    if (!it.name.trim()) return `Un item du dossier « ${esc(tabName(it.tab))} » n'a pas de nom.`;
-    if (!it.image) return `« ${esc(it.name)} » n'a pas d'image.`;
+    if (!it.name.trim()) return `Un ${it.kind === "block" ? "bloc" : "item"} du dossier « ${esc(tabName(it.tab))} » n'a pas de nom.`;
+    if (it.kind === "block" && !it.model) return `Le bloc « ${esc(it.name)} » n'a pas de modèle Blockbench (.bbmodel).`;
+    if (!it.image && !it.model) return `« ${esc(it.name)} » n'a pas d'image.`;
   }
   return null;
 }
@@ -882,7 +1090,7 @@ async function blob(content, encoding) {
 
 async function publish() {
   const changes = [...items.values()].filter((i) => i.status !== "saved");
-  if (!changes.length && !tabsDirty) return;
+  if (!changes.length && !tabsDirty && !lootDirty) return;
   const problem = validate(changes);
   if (problem) { setMsg(problem, "err"); return; }
   $("btnPublish").disabled = true;
@@ -892,16 +1100,21 @@ async function publish() {
     const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
     const tree = [];
     const file = async (path, content, encoding = "utf-8") => tree.push({ path, mode: "100644", type: "blob", sha: await blob(content, encoding) });
+    const remove = (path) => tree.push({ path, mode: "100644", type: "blob", sha: null });
     for (const it of changes) {
-      const base = `${ITEMS_DIR}/${it.id}`;
+      const base = `${dirOf(it)}/${it.id}`;
       if (it.status === "deleted") {
-        tree.push({ path: `${base}.json`, mode: "100644", type: "blob", sha: null });
-        tree.push({ path: `${base}.png`, mode: "100644", type: "blob", sha: null });
+        remove(`${base}.json`);
+        if (it.files.has("png")) remove(`${base}.png`);
+        if (it.files.has("bbmodel")) remove(`${base}.bbmodel`);
       } else {
         await file(`${base}.json`, itemJson(it));
         if (it.newPngB64) await file(`${base}.png`, it.newPngB64, "base64");
+        if (it.newModel && it.model) await file(`${base}.bbmodel`, it.model);
+        if (it.removeModel && it.files.has("bbmodel")) remove(`${base}.bbmodel`);
       }
     }
+    if (lootDirty) await file(LOOT_FILE, JSON.stringify(lootCats, null, 2) + "\n");
     if (tabsDirty) await file(TABS_FILE, JSON.stringify(tabs.map(({ id, name, type }) => (type ? { id, name, type } : { id, name })), null, 2) + "\n");
     // Nouvelle version du mod : GitHub publie une Release (mod + installeur).
     const props = b64ToText((await gh(`contents/gradle.properties?ref=${head}`)).content);
@@ -918,9 +1131,14 @@ async function publish() {
 
     for (const it of changes) {
       if (it.status === "deleted") { items.delete(it.id); if (selectedId === it.id) selectedId = null; }
-      else { it.status = "saved"; it.newPngB64 = null; }
+      else {
+        if (it.newPngB64) it.files.add("png");
+        if (it.newModel) it.files.add("bbmodel");
+        if (it.removeModel) it.files.delete("bbmodel");
+        it.status = "saved"; it.newPngB64 = null; it.newModel = false; it.removeModel = false;
+      }
     }
-    tabs.forEach((t) => (t.isNew = false)); tabsDirty = false;
+    tabs.forEach((t) => (t.isNew = false)); tabsDirty = false; lootDirty = false;
     modVersion = next; updateConn();
     renderSide(); renderEditor();
     setMsg(`Publié. GitHub prépare la version <b>${next}</b> (environ 5 min) · <a href="https://github.com/${OWNER}/${REPO}/actions" target="_blank" rel="noopener">compilation</a> · <a href="https://github.com/${OWNER}/${REPO}/releases" target="_blank" rel="noopener">Releases</a>`, "ok");
@@ -950,15 +1168,19 @@ $("fdCancel").onclick = () => $("folderDlg").close();
 $("fdName").onkeydown = (e) => { if (e.key === "Enter") saveTab(); };
 $("fdDelete").onclick = () => { $("folderDlg").close(); removeTab(editingTab); };
 $("btnPublish").onclick = publish;
-$("mode").onchange = (e) => { if (e.target.value === "stations") location.href = "stations.html"; };
+$("mode").onchange = (e) => {
+  if (e.target.value === "stations") { location.href = "stations.html"; return; }
+  mode = e.target.value; selectedId = null; renderSide(); renderEditor();
+};
 $("file").onchange = (e) => { const it = items.get(selectedId); if (it && e.target.files[0]) setImage(it, e.target.files[0]); e.target.value = ""; };
 // Empêche le navigateur d'ouvrir une image lâchée à côté d'une zone de dépôt.
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => e.preventDefault());
 addEventListener("beforeunload", (e) => {
-  if (tabsDirty || [...items.values()].some((i) => i.status !== "saved")) { e.preventDefault(); e.returnValue = ""; }
+  if (tabsDirty || lootDirty || [...items.values()].some((i) => i.status !== "saved")) { e.preventDefault(); e.returnValue = ""; }
 });
 
+if (location.hash === "#blocs") { mode = "blocks"; $("mode").value = "blocks"; }
 renderSide(); renderEditor();
 if (localStorage.getItem(TOKEN_KEY)) loadAll().catch((e) => setMsg(e.message, "err"));
 else $("settings").showModal();

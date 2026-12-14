@@ -30,6 +30,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.HoeItem;
@@ -43,17 +44,23 @@ import net.minecraft.world.item.Tier;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.neoforge.common.SimpleTier;
+import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 
 /**
- * Enregistre les items et les dossiers (onglets créatifs) décrits dans content/,
- * le dossier rempli par la plateforme. Le build le transforme en deux index
- * (tabs.json et items.json) rangés à côté de cette classe.
+ * Enregistre les items, les blocs et les dossiers (onglets créatifs) décrits dans content/,
+ * le dossier rempli par la plateforme. Le build le transforme en index
+ * (tabs.json, items.json, blocks.json, loot.json) rangés à côté de cette classe.
+ *
+ * Le champ "loot" (catégorie de loot) est déjà enregistré dans les index mais pas encore utilisé en jeu :
+ * il servira aux tables de loot (coffres, zombies...).
  */
 public final class ContentItems {
     /** Items de chaque dossier, dans l'ordre : id du dossier -> items. */
-    public static final Map<String, List<DeferredItem<Item>>> ITEMS_BY_TAB = new LinkedHashMap<>();
+    public static final Map<String, List<DeferredItem<? extends Item>>> ITEMS_BY_TAB = new LinkedHashMap<>();
 
     private ContentItems() {}
 
@@ -74,7 +81,16 @@ public final class ContentItems {
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             count++;
         }
-        PandoraMC.LOGGER.info("PandoraMC : {} item(s) de contenu dans {} dossier(s)", count, ITEMS_BY_TAB.size());
+        int blocks = 0;
+        for (JsonElement element : readIndex("blocks.json")) {
+            JsonObject json = element.getAsJsonObject();
+            String id = json.get("id").getAsString();
+            DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> createBlock(json));
+            DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
+            ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
+            blocks++;
+        }
+        PandoraMC.LOGGER.info("PandoraMC : {} item(s) et {} bloc(s) de contenu dans {} dossier(s)", count, blocks, ITEMS_BY_TAB.size());
 
         // Un onglet de l'inventaire créatif par dossier, dans l'ordre de la plateforme.
         ResourceLocation previous = null;
@@ -82,7 +98,7 @@ public final class ContentItems {
             JsonObject tab = element.getAsJsonObject();
             String tabId = tab.get("id").getAsString();
             String title = tab.get("name").getAsString();
-            List<DeferredItem<Item>> items = ITEMS_BY_TAB.get(tabId);
+            List<DeferredItem<? extends Item>> items = ITEMS_BY_TAB.get(tabId);
             ResourceLocation before = previous;
             PandoraMC.CREATIVE_MODE_TABS.register("tab_" + tabId, () -> {
                 CreativeModeTab.Builder builder = CreativeModeTab.builder()
@@ -96,8 +112,29 @@ public final class ContentItems {
         }
     }
 
-    /** Fabrique l'item Minecraft correspondant à une entrée de items.json. */
-    private static Item create(JsonObject json) {
+    /** Fabrique le bloc Minecraft correspondant à une entrée de blocks.json. */
+    private static ContentBlock createBlock(JsonObject json) {
+        BlockBehaviour.Properties props = BlockBehaviour.Properties.of()
+                .strength(json.get("hardness").getAsFloat())
+                .sound(switch (json.get("sound").getAsString()) {
+                    case "stone" -> SoundType.STONE;
+                    case "metal" -> SoundType.METAL;
+                    case "wool" -> SoundType.WOOL;
+                    case "glass" -> SoundType.GLASS;
+                    default -> SoundType.WOOD;
+                })
+                .noOcclusion();
+        int light = json.get("light").getAsInt();
+        if (light > 0) props.lightLevel(state -> light);
+        if (!json.get("collision").getAsBoolean()) props.noCollission();
+        JsonArray shape = json.getAsJsonArray("shape");
+        double[] box = new double[6];
+        for (int i = 0; i < 6; i++) box[i] = shape.get(i).getAsDouble();
+        return new ContentBlock(props, box);
+    }
+
+    /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */
+    private static Item.Properties itemProperties(JsonObject json) {
         Item.Properties props = new Item.Properties();
         props.component(DataComponents.ITEM_NAME, Component.literal(json.get("name").getAsString()));
         String description = json.get("description").getAsString();
@@ -107,6 +144,12 @@ public final class ContentItems {
                     .toList();
             props.component(DataComponents.LORE, new ItemLore(lines));
         }
+        return props;
+    }
+
+    /** Fabrique l'item Minecraft correspondant à une entrée de items.json. */
+    private static Item create(JsonObject json) {
+        Item.Properties props = itemProperties(json);
         if (json.get("fireproof").getAsBoolean()) props.fireResistant();
 
         String type = json.get("type").getAsString();

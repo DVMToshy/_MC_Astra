@@ -54,4 +54,24 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 
 `damage` et `attackSpeed` sont les valeurs affichées en jeu (pour une épée, `damage` est un entier). `miningLevel` : `wood`, `stone`, `iron`, `diamond` ou `netherite`.
 
+**Loot** : `"loot": "nourriture"` range l'item (ou le bloc) dans une catégorie de `content/loot.json`. Pas encore utilisé en jeu : ça servira aux tables de loot (coffres, zombies…).
+
+## Items en 3D
+
+Un item peut avoir un modèle Blockbench à la place de l'image : `mon_item.bbmodel` à côté de `mon_item.json` (la texture doit être enregistrée dans le fichier, ce que fait Blockbench par défaut). Le build le convertit pour Minecraft : les formes libres (« mesh ») sont ignorées, les rotations arrondies à 22,5° près, et un modèle de plus de 3 blocs est réduit.
+
+## Blocs : `content/blocks/`
+
+Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose tourné vers le joueur (la face « north » du modèle regarde le joueur) et se ramasse en le cassant.
+
+| Champ | Valeurs |
+|---|---|
+| `name`, `description`, `tab`, `loot` | Comme pour les items |
+| `hardness` | Solidité, 0 à 50 (1,5 par défaut, comme la pierre) |
+| `sound` | `wood`, `stone`, `metal`, `wool` ou `glass` |
+| `light` | Lumière émise, 0 à 15 |
+| `collision` | `false` : on peut le traverser |
+
+Les collisions suivent la forme du modèle, limitée à un bloc (un casier de 2,5 blocs de haut ne bloque que sur 1 bloc).
+
 À la compilation, `./gradlew build` vérifie ces fichiers (message d'erreur en français si quelque chose cloche) et les range dans le mod.

@@ -157,6 +157,7 @@
     <div class="logo">PandoraMC<small>plateforme</small></div>
     <select class="mode" id="mode" title="Type de contenu">
       <option value="items">Items</option>
+      <option value="blocks">Blocs</option>
       <option value="stations" selected>Stations &amp; PNJ</option>
     </select>
     <div class="spacer"></div>
@@ -548,7 +549,7 @@ $("btnReload").onclick = () => {
   loadAll().catch((e) => setMsg(e.message, "err"));
 };
 $("btnSave").onclick = save;
-$("mode").onchange = (e) => { if (e.target.value === "items") location.href = "index.html"; };
+$("mode").onchange = (e) => { if (e.target.value === "items") location.href = "index.html"; if (e.target.value === "blocks") location.href = "index.html#blocs"; };
 addEventListener("beforeunload", (e) => { if ([...entries.values()].some((x) => x.dirty)) { e.preventDefault(); e.returnValue = ""; } });
 
 renderList(); renderEditor();

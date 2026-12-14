@@ -1,0 +1,24 @@
+{
+  "name": "Dinde pourrie",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:poison",
+        "level": 1,
+        "duration": 8,
+        "chance": 80
+      },
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 10,
+        "chance": 60
+      }
+    ]
+  }
+}
