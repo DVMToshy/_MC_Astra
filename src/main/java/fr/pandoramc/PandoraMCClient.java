@@ -17,6 +17,7 @@ import fr.pandoramc.food.ExpiryTooltip;
 import fr.pandoramc.station.StationRegistry;
 import fr.pandoramc.station.client.AdminKeys;
 import fr.pandoramc.station.client.EditScreen;
+import fr.pandoramc.station.client.MerchantAdminScreen;
 import fr.pandoramc.station.client.MachineScreen;
 import fr.pandoramc.station.client.MerchantRenderer;
 import fr.pandoramc.station.client.TradeScreen;
@@ -44,6 +45,7 @@ public class PandoraMCClient {
         event.register(StationRegistry.MACHINE_MENU.get(), MachineScreen::new);
         event.register(StationRegistry.TRADE_MENU.get(), TradeScreen::new);
         event.register(StationRegistry.EDIT_MENU.get(), EditScreen::new);
+        event.register(StationRegistry.EDIT_MERCHANT_MENU.get(), MerchantAdminScreen::new);
     }
 
     /** Apparence du PNJ marchand (modèle de joueur). */
