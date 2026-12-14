@@ -1,7 +1,7 @@
 name: Annonces Discord
 
 # Poste dans un salon Discord chaque PR fusionnée dans main.
-# (Les nouvelles versions sont annoncées par le workflow "Build", juste après la Release.)
+# (Les nouvelles versions ne sont pas annoncées, à la demande d'Ethan.)
 # Il suffit d'ajouter le secret DISCORD_WEBHOOK_URL au dépôt ; sans lui, rien n'est envoyé.
 # Bouton "Run workflow" (onglet Actions) : envoie un message de test.
 on:
