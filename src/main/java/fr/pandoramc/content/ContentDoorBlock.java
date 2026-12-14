@@ -9,11 +9,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -41,15 +44,18 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
      * @param angle        angle de la porte (autour de Y) dans ce bloc, en degrés
      * @param partnerAngle angle de la porte dans l'autre version
      * @param pivot        charnière, en pixels (modèle tourné vers le nord)
+     * @param code         true : un pavé numérique demande un code pour l'ouvrir
      */
-    public record Door(boolean open, ResourceLocation partner, ResourceLocation model, float angle, float partnerAngle, float[] pivot) {
+    public record Door(boolean open, ResourceLocation partner, ResourceLocation model, float angle, float partnerAngle,
+                       float[] pivot, boolean code) {
         static Door fromJson(JsonObject json) {
             JsonArray p = json.getAsJsonArray("pivot");
             return new Door(json.get("open").getAsBoolean(),
                     ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, json.get("partner").getAsString()),
                     ResourceLocation.parse(json.get("model").getAsString()),
                     json.get("angle").getAsFloat(), json.get("partnerAngle").getAsFloat(),
-                    new float[] {p.get(0).getAsFloat(), p.get(1).getAsFloat(), p.get(2).getAsFloat()});
+                    new float[] {p.get(0).getAsFloat(), p.get(1).getAsFloat(), p.get(2).getAsFloat()},
+                    json.has("code") && json.get("code").getAsBoolean());
         }
     }
 
@@ -76,17 +82,34 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
         return new DoorBlockEntity(pos, state);
     }
 
+    /** Celui qui pose le bloc en est le propriétaire : c'est lui qui choisit le code. */
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && placer instanceof Player player && level.getBlockEntity(pos) instanceof DoorBlockEntity entity) {
+            entity.setOwner(player.getUUID());
+        }
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity) || entity.busy(level)) return InteractionResult.CONSUME;
-        if (!(BuiltInRegistries.BLOCK.get(door.partner()) instanceof ContentDoorBlock partner)) return InteractionResult.PASS;
+        if (!(BuiltInRegistries.BLOCK.get(door.partner()) instanceof ContentDoorBlock)) return InteractionResult.PASS;
 
         if (!door.open()) {
-            // Fermé -> ouvert tout de suite : c'est le bloc ouvert qui fait pivoter sa porte.
-            level.setBlock(pos, partner.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
-            if (level.getBlockEntity(pos) instanceof DoorBlockEntity opened) opened.busyUntil = level.getGameTime() + ANIMATION_TICKS;
-            level.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 1f, 0.9f);
+            if (door.code() && player instanceof ServerPlayer serverPlayer) {
+                // Pavé numérique : taper le code, ou le choisir si le propriétaire n'en a pas encore mis.
+                if (entity.hasCode()) {
+                    Keypad.open(serverPlayer, pos, false, entity.canManage(player));
+                    return InteractionResult.CONSUME;
+                }
+                if (entity.canManage(player)) {
+                    Keypad.open(serverPlayer, pos, true, true);
+                    return InteractionResult.CONSUME;
+                }
+            }
+            openDoor(level, pos, state);
         } else {
             // Ouvert -> la porte se referme chez les joueurs, puis le bloc redevient fermé (voir tick).
             entity.busyUntil = Long.MAX_VALUE;
@@ -96,12 +119,27 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
         return InteractionResult.CONSUME;
     }
 
+    /** Fermé -> ouvert tout de suite : c'est le bloc ouvert qui fait pivoter sa porte. */
+    void openDoor(Level level, BlockPos pos, BlockState state) {
+        if (door.open() || !swap(level, pos, state)) return;
+        if (level.getBlockEntity(pos) instanceof DoorBlockEntity opened) opened.busyUntil = level.getGameTime() + ANIMATION_TICKS;
+        level.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 1f, 0.9f);
+    }
+
     /** Fin de la fermeture : le bloc ouvert redevient le bloc fermé. */
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (!door.open() || !(BuiltInRegistries.BLOCK.get(door.partner()) instanceof ContentDoorBlock partner)) return;
-        level.setBlock(pos, partner.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
+        if (!door.open() || !swap(level, pos, state)) return;
         level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1f, 0.9f);
+    }
+
+    /** Remplace ce bloc par l'autre version (même orientation), en gardant le propriétaire et le code. */
+    private boolean swap(Level level, BlockPos pos, BlockState state) {
+        if (!(BuiltInRegistries.BLOCK.get(door.partner()) instanceof ContentDoorBlock partner)) return false;
+        DoorBlockEntity old = level.getBlockEntity(pos) instanceof DoorBlockEntity e ? e : null;
+        level.setBlock(pos, partner.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
+        if (old != null && level.getBlockEntity(pos) instanceof DoorBlockEntity now) now.copyLock(old);
+        return true;
     }
 
     @Override

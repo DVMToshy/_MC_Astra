@@ -11,9 +11,9 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 
 /** Style épuré des menus PandoraMC : fonds gris transparents, sans texture, petites animations. */
-final class Ui {
-    static final int TEXT = 0xFFEDEDED;
-    static final int MUTED = 0xFF8E8E8E;
+public final class Ui {
+    public static final int TEXT = 0xFFEDEDED;
+    public static final int MUTED = 0xFF8E8E8E;
     static final int GOOD = 0xFF7BD88F;
     static final int BAD = 0xFFE57373;
 
@@ -26,22 +26,22 @@ final class Ui {
     private Ui() {}
 
     /** Texte dans la police moderne. */
-    static Component modern(String text) {
+    public static Component modern(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN));
     }
 
     /** Texte dans la police moderne, en demi-gras. */
-    static Component modernBold(String text) {
+    public static Component modernBold(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_BOLD));
     }
 
     /** Texte moderne, demi-gras et plus grand (montants, sous-titres). */
-    static Component modernBig(String text) {
+    public static Component modernBig(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_BIG));
     }
 
     /** Titre en police moderne. */
-    static Component modernTitle(String text) {
+    public static Component modernTitle(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_TITLE));
     }
 
@@ -74,7 +74,7 @@ final class Ui {
      * Rectangle aux coins vraiment arrondis (image HD découpée en 9 morceaux),
      * de n'importe quelle couleur et transparence.
      */
-    static void smoothRound(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {
+    public static void smoothRound(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {
         r = Math.min(r, Math.min(w, h) / 2);
         if (w <= 0 || h <= 0) return;
         smooth(ROUND);
@@ -105,7 +105,7 @@ final class Ui {
     }
 
     /** Icône HD (64×64) affichée en {@code size}×{@code size}. */
-    static void icon(GuiGraphics g, ResourceLocation texture, int x, int y, int size) {
+    public static void icon(GuiGraphics g, ResourceLocation texture, int x, int y, int size) {
         smooth(texture);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -188,7 +188,7 @@ final class Ui {
     }
 
     /** Couleur avec une opacité de 0 à 1. */
-    static int alpha(int rgb, float opacity) {
+    public static int alpha(int rgb, float opacity) {
         int a = Math.clamp((int) (opacity * 255), 0, 255);
         return (a << 24) | (rgb & 0xFFFFFF);
     }

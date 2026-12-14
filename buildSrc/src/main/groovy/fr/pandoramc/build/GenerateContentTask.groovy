@@ -153,12 +153,15 @@ abstract class GenerateContentTask extends DefaultTask {
         Set<String> itemIds = index.collect { it.id as String } as Set
         // Blocs qui s'ouvrent (coffre-fort...) : "ouvert" dans le bloc fermé = l'identifiant du bloc ouvert.
         // Clic droit = la porte (groupe « porte » du modèle) pivote, et le bloc passe de l'un à l'autre.
+        // "code": true -> il faut taper un code (pavé numérique) pour l'ouvrir.
         Map<String, String> openOf = [:]
+        Set<String> withCode = [] as Set
         blockFiles.each { File json ->
             try {
                 def d = new JsonSlurper().parse(json, 'UTF-8')
                 if (d instanceof Map && d.ouvert instanceof String && (d.ouvert as String).trim()) {
                     openOf[json.name[0..<-'.json'.length()]] = (d.ouvert as String).trim()
+                    if (d.code == true) withCode << json.name[0..<-'.json'.length()]
                 }
             } catch (Exception ignored) {}   // l'erreur sera signalée plus bas
         }
@@ -246,10 +249,11 @@ abstract class GenerateContentTask extends DefaultTask {
             Map c = blocks.find { it.id == closed }, o = blocks.find { it.id == open }
             BbModel mc = doorModels[closed], mo = doorModels[open]
             if (c == null || o == null || mc == null || mo == null) return   // erreur déjà signalée
+            boolean code = closed in withCode
             c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
-                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle]
+                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle, code: code]
             o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),
-                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle]
+                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code]
         }
 
         // ---- Tenues (portées dans les emplacements d'armure) ----

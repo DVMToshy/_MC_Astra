@@ -72,6 +72,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `light` | Lumière émise, 0 à 15 |
 | `collision` | `false` : on peut le traverser |
 | `ouvert` | Bloc qui s'ouvre (coffre-fort…) : l'identifiant de sa version ouverte, ex. `"coffre_fort_ouvert"` |
+| `code` | Avec `ouvert` : `true` = un pavé numérique demande un code à 4 chiffres pour l'ouvrir (choisi par celui qui le pose) |
 
 **Bloc qui s'ouvre** : les deux modèles (fermé et ouvert) rangent les cubes de la porte dans un groupe (dossier Blockbench) nommé `porte`, dont l'origine est sur la charnière. Dans le modèle ouvert, ces cubes sont tournés autour de Y depuis cette origine (22,5° ou 45°). En jeu, un clic droit fait pivoter la porte et change de version ; cassé, le bloc ouvert redonne le bloc fermé.
 
