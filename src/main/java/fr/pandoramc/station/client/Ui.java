@@ -1,5 +1,7 @@
 package fr.pandoramc.station.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -18,6 +20,8 @@ final class Ui {
     /** Police moderne (Inter) pour les écrans épurés comme la boutique. */
     static final ResourceLocation MODERN = ResourceLocation.fromNamespaceAndPath("pandoramc", "ui_medium");
     static final ResourceLocation MODERN_BOLD = ResourceLocation.fromNamespaceAndPath("pandoramc", "ui_semibold");
+    static final ResourceLocation MODERN_BIG = ResourceLocation.fromNamespaceAndPath("pandoramc", "ui_big");
+    static final ResourceLocation MODERN_TITLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "ui_title");
 
     private Ui() {}
 
@@ -29,6 +33,69 @@ final class Ui {
     /** Texte dans la police moderne, en demi-gras. */
     static Component modernBold(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_BOLD));
+    }
+
+    /** Texte moderne, demi-gras et plus grand (montants, sous-titres). */
+    static Component modernBig(String text) {
+        return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_BIG));
+    }
+
+    /** Titre en police moderne. */
+    static Component modernTitle(String text) {
+        return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN_TITLE));
+    }
+
+    private static final ResourceLocation ROUND = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/round.png");
+    static final ResourceLocation ICON_COIN = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/coin.png");
+    static final ResourceLocation ICON_WALLET = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/wallet.png");
+    static final ResourceLocation ICON_BANK = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/shop/bank.png");
+
+    /** Les images HD de l'interface sont lissées (sinon elles crénellent en réduction). */
+    private static void smooth(ResourceLocation texture) {
+        Minecraft.getInstance().getTextureManager().getTexture(texture).setFilter(true, false);
+    }
+
+    /**
+     * Rectangle aux coins vraiment arrondis (image HD découpée en 9 morceaux),
+     * de n'importe quelle couleur et transparence.
+     */
+    static void smoothRound(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {
+        r = Math.min(r, Math.min(w, h) / 2);
+        if (w <= 0 || h <= 0) return;
+        smooth(ROUND);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(((argb >> 16) & 0xFF) / 255F, ((argb >> 8) & 0xFF) / 255F,
+                (argb & 0xFF) / 255F, ((argb >>> 24) & 0xFF) / 255F);
+        int t = 128;
+        int c = 48;
+        int m = t - 2 * c;
+        if (r > 0) {
+            g.blit(ROUND, x, y, r, r, 0, 0, c, c, t, t);
+            g.blit(ROUND, x + w - r, y, r, r, t - c, 0, c, c, t, t);
+            g.blit(ROUND, x, y + h - r, r, r, 0, t - c, c, c, t, t);
+            g.blit(ROUND, x + w - r, y + h - r, r, r, t - c, t - c, c, c, t, t);
+            if (w > 2 * r) {
+                g.blit(ROUND, x + r, y, w - 2 * r, r, c, 0, m, c, t, t);
+                g.blit(ROUND, x + r, y + h - r, w - 2 * r, r, c, t - c, m, c, t, t);
+            }
+            if (h > 2 * r) {
+                g.blit(ROUND, x, y + r, r, h - 2 * r, 0, c, c, m, t, t);
+                g.blit(ROUND, x + w - r, y + r, r, h - 2 * r, t - c, c, c, m, t, t);
+            }
+        }
+        if (w > 2 * r && h > 2 * r) g.blit(ROUND, x + r, y + r, w - 2 * r, h - 2 * r, c, c, m, m, t, t);
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+        RenderSystem.disableBlend();
+    }
+
+    /** Icône HD (64×64) affichée en {@code size}×{@code size}. */
+    static void icon(GuiGraphics g, ResourceLocation texture, int x, int y, int size) {
+        smooth(texture);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.blit(texture, x, y, size, size, 0, 0, 64, 64, 64, 64);
+        RenderSystem.disableBlend();
     }
 
     /** Rectangle aux coins arrondis (rayon {@code r} en pixels). */
