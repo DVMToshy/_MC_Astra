@@ -26,13 +26,19 @@ class BbModel {
     /** Remarques (cubes ignorés, rotations arrondies...) à afficher dans le build. */
     List<String> notes = []
 
-    static BbModel read(Map data, boolean block) {
+    static BbModel read(Map data, boolean block) { read(data, block, true) }
+
+    /**
+     * @param keepDisplay false pour un item : on ignore l'affichage réglé dans Blockbench, le modèle est recentré
+     *                    et l'affichage (inventaire, main, sol, cadre) est recalculé pour bien le voir.
+     */
+    static BbModel read(Map data, boolean block, boolean keepDisplay) {
         BbModel m = new BbModel()
-        m.convert(data, block)
+        m.convert(data, block, keepDisplay)
         return m
     }
 
-    private void convert(Map data, boolean block) {
+    private void convert(Map data, boolean block, boolean keepDisplay) {
         Map meta = data.meta instanceof Map ? data.meta as Map : [:]
         Map resolution = data.resolution instanceof Map ? data.resolution as Map : [:]
         double resW = num(resolution.width, 16), resH = num(resolution.height, 16)
@@ -72,7 +78,7 @@ class BbModel {
         double ext = (0..2).collect { hi[it] - lo[it] }.max()
         double scale = ext > 48 ? 48d / ext : 1d
         boolean inRange = (0..2).every { lo[it] >= -16 && hi[it] <= 32 }
-        Map srcDisplay = data.display instanceof Map && !(data.display as Map).isEmpty() ? data.display as Map : null
+        Map srcDisplay = keepDisplay && data.display instanceof Map && !(data.display as Map).isEmpty() ? data.display as Map : null
         double[] offset = new double[3]
         if (javaBlock && inRange && (block || srcDisplay)) {
             offset = [0, 0, 0] as double[]
@@ -177,13 +183,40 @@ class BbModel {
                     firstperson_righthand: [rotation: [0, -90, -20], translation: [1.13, 3.2, 1.13], scale: sc(0.68 * 0.6, f)],
                     firstperson_lefthand : [rotation: [0, 90, 20], translation: [1.13, 3.2, 1.13], scale: sc(0.68 * 0.6, f)]]
         }
-        return [gui                  : [rotation: [30, 225, 0], translation: [0, 0, 0], scale: sc(0.625, fit)],
-                ground               : [rotation: [0, 0, 0], translation: [0, 3, 0], scale: sc(0.25, fit)],
-                fixed                : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: sc(0.5, fit)],
-                thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, fit)],
-                thirdperson_lefthand : [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, fit)],
-                firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 0, 0], scale: sc(0.4, fit)],
-                firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 0, 0], scale: sc(0.4, fit)]]
+        if (block) {
+            return [gui                  : [rotation: [30, 225, 0], translation: [0, 0, 0], scale: sc(0.625, fit)],
+                    ground               : [rotation: [0, 0, 0], translation: [0, 3, 0], scale: sc(0.25, fit)],
+                    fixed                : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: sc(0.5, fit)],
+                    thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, fit)],
+                    thirdperson_lefthand : [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, fit)],
+                    firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 0, 0], scale: sc(0.4, fit)],
+                    firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 0, 0], scale: sc(0.4, fit)]]
+        }
+        // Item 3D : dans l'inventaire, vue en 3/4 comme un bloc, agrandi pour remplir la case (15 px sur 16)
+        // d'après sa taille réelle à l'écran ; en main, taille proche d'un objet tenu (ni minuscule ni énorme).
+        double guiScale = Math.min(15d / guiExtent(dims), 4d)
+        double hand = Math.max(0.6d, Math.min(12d / size, 2.2d))
+        return [gui                  : [rotation: [30, 225, 0], translation: [0, 0, 0], scale: [r(guiScale)] * 3],
+                ground               : [rotation: [0, 0, 0], translation: [0, 3, 0], scale: sc(0.25, hand)],
+                fixed                : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: [r(Math.min(12d / size, 2.5d) * 0.75d)] * 3],
+                head                 : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: sc(0.6, hand)],
+                thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, hand)],
+                thirdperson_lefthand : [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: sc(0.375, hand)],
+                firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 1, 0], scale: sc(0.4, hand)],
+                firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 1, 0], scale: sc(0.4, hand)]]
+    }
+
+    /** Taille à l'écran (en pixels de bloc) d'une boîte de dimensions dims vue avec la rotation d'inventaire [30, 225, 0]. */
+    static double guiExtent(double[] dims) {
+        double ry = Math.toRadians(225), rx = Math.toRadians(30)
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE
+        for (int i = 0; i < 8; i++) {
+            double x = ((i & 1) ? 0.5d : -0.5d) * dims[0], y = ((i & 2) ? 0.5d : -0.5d) * dims[1], z = ((i & 4) ? 0.5d : -0.5d) * dims[2]
+            double x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry)
+            double y2 = y * Math.cos(rx) - z1 * Math.sin(rx)
+            minX = Math.min(minX, x1); maxX = Math.max(maxX, x1); minY = Math.min(minY, y2); maxY = Math.max(maxY, y2)
+        }
+        return Math.max(Math.max(maxX - minX, maxY - minY), 1d)
     }
 
     private static List<Double> sc(double base, double f) { [clamp(r(base * f), 0, 4)] * 3 }
