@@ -26,6 +26,8 @@ public class StationConfig {
     public int health = 20;
     /** Secondes avant de réapparaître à sa place (0 = ne revient pas). */
     public int respawnSeconds = 30;
+    /** PNJ figé : ne tourne plus la tête vers les joueurs, garde l'orientation choisie. */
+    public boolean frozen = false;
     public final List<StationRecipe> recipes = new ArrayList<>();
 
     public static final int MAX_SKIN_LENGTH = 256;
@@ -44,6 +46,7 @@ public class StationConfig {
         copy.immortal = immortal;
         copy.health = health;
         copy.respawnSeconds = respawnSeconds;
+        copy.frozen = frozen;
         for (StationRecipe recipe : recipes) copy.recipes.add(recipe.copy());
         return copy;
     }
@@ -56,6 +59,7 @@ public class StationConfig {
         tag.putBoolean("Immortal", immortal);
         tag.putInt("Health", health);
         tag.putInt("Respawn", respawnSeconds);
+        tag.putBoolean("Frozen", frozen);
         ListTag list = new ListTag();
         for (StationRecipe recipe : recipes) list.add(recipe.save(registries));
         tag.put("Recipes", list);
@@ -69,6 +73,7 @@ public class StationConfig {
         immortal = !tag.contains("Immortal") || tag.getBoolean("Immortal");
         if (tag.contains("Health")) health = Math.clamp(tag.getInt("Health"), 1, MAX_HEALTH);
         if (tag.contains("Respawn")) respawnSeconds = Math.clamp(tag.getInt("Respawn"), 0, MAX_RESPAWN);
+        frozen = tag.getBoolean("Frozen");
         recipes.clear();
         ListTag list = tag.getList("Recipes", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
@@ -84,6 +89,7 @@ public class StationConfig {
         buf.writeBoolean(immortal);
         buf.writeVarInt(health);
         buf.writeVarInt(respawnSeconds);
+        buf.writeBoolean(frozen);
         buf.writeVarInt(recipes.size());
         for (StationRecipe recipe : recipes) recipe.write(buf);
     }
@@ -95,6 +101,7 @@ public class StationConfig {
         config.immortal = buf.readBoolean();
         config.health = buf.readVarInt();
         config.respawnSeconds = buf.readVarInt();
+        config.frozen = buf.readBoolean();
         int count = buf.readVarInt();
         for (int i = 0; i < count; i++) config.recipes.add(StationRecipe.read(buf));
         return config;

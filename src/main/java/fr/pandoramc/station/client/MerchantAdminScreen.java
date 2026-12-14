@@ -34,6 +34,8 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import fr.pandoramc.outfit.OutfitItem;
 import fr.pandoramc.station.MerchantNpc;
 import fr.pandoramc.station.MerchantSkins;
@@ -414,12 +416,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int y0 = topPos;
         StationConfig config = menu.config();
         LivingEntity npc = npc();
-        if (npc != null) {
-            InventoryScreen.renderEntityInInventoryFollowsMouse(g, x0 + 14, y0 + 50, x0 + SIDE_W - 6, y0 + H - 10,
-                    70, 0.0625F, mouseX, mouseY, npc);
-        } else {
-            g.drawString(font, Ui.modern("PNJ trop loin"), x0 + 14, y0 + 56, SOFT, false);
-        }
+        drawPreview(g, npc, mx, my);
         int x = x0 + EX;
         int y = y0 + EY;
 
@@ -496,9 +493,104 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         stepRow(g, x, y, "Retour", back,
                 new String[] {"−5m", "−1m", "−10s", "+10s", "+1m", "+5m"}, EditMenu.BUTTON_RESPAWN, !immortal, mx, my);
         y += 22;
-        String hint = immortal ? "Invincible. Un joueur en créatif le retire."
-                : "Revient à sa place après le délai. Créatif ou /kill : retiré pour de bon.";
-        g.drawString(font, fit(hint, EW), x, y, SOFT, false);
+        // Figé : ne regarde plus les joueurs ; on choisit son orientation.
+        boolean frozen = config.frozen;
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        Component frozenLabel = Ui.modern("Immobile");
+        g.drawString(font, frozenLabel, x + 8, y + 5, Ui.TEXT, false);
+        int tgx = x + 8 + font.width(frozenLabel) + 8;
+        drawToggle(g, tgx, y + 5, frozen);
+        hit(x, y, tgx + 15 - x + 4, 18, () -> {
+            press(EditMenu.BUTTON_FROZEN);
+            clickSound();
+        });
+        String[] turns = {"−45°", "−15°", "+15°", "+45°"};
+        int tbx = x + EW - 3;
+        for (int i = turns.length - 1; i >= 0; i--) {
+            Component c = Ui.modern(turns[i]);
+            int w = font.width(c) + 8;
+            tbx -= w;
+            int id = EditMenu.BUTTON_TURN + i;
+            boolean hovered = frozen && over(mx, my, tbx, y + 3, w, 12);
+            Ui.smoothRound(g, tbx, y + 3, w, 12, 4, !frozen ? 0x0CFFFFFF : hovered ? 0x40FFFFFF : 0x20FFFFFF);
+            g.drawString(font, c, tbx + 4, y + 5, frozen ? Ui.TEXT : 0xFF6E727A, false);
+            if (frozen) hit(tbx, y + 3, w, 12, () -> {
+                press(id);
+                clickSound();
+            });
+            tbx -= 3;
+        }
+    }
+
+    // --- Aperçu du PNJ ----------------------------------------------------------------------
+
+    private static final int PREVIEW_TOP = 50;
+    private static final int SLIDER_Y = H - 20;
+    /** Angle de l'aperçu, en degrés (0 = de face). */
+    private float previewYaw = 0F;
+    private boolean draggingSlider = false;
+
+    /** Le PNJ, immobile (ni souris ni animation), tourné de {@link #previewYaw}, puis le curseur. */
+    private void drawPreview(GuiGraphics g, LivingEntity npc, int mx, int my) {
+        int x1 = leftPos + 10;
+        int x2 = leftPos + SIDE_W - 10;
+        int y1 = topPos + PREVIEW_TOP;
+        int y2 = topPos + SLIDER_Y - 6;
+        if (npc == null) {
+            g.drawString(font, Ui.modern("PNJ trop loin"), x1 + 4, y1 + 6, SOFT, false);
+        } else {
+            g.enableScissor(x1, y1, x2, y2);
+            Quaternionf pose = new Quaternionf().rotateZ((float) Math.PI);
+            Quaternionf camera = new Quaternionf().rotateX(0F);
+            float body = npc.yBodyRot;
+            float bodyO = npc.yBodyRotO;
+            float yaw = npc.getYRot();
+            float pitch = npc.getXRot();
+            float head = npc.yHeadRot;
+            float headO = npc.yHeadRotO;
+            int age = npc.tickCount;
+            float angle = 180F + previewYaw;
+            npc.yBodyRot = angle;
+            npc.yBodyRotO = angle;
+            npc.setYRot(angle);
+            npc.setXRot(0F);
+            npc.yHeadRot = angle;
+            npc.yHeadRotO = angle;
+            npc.tickCount = 0; // bras immobiles
+            float scale = npc.getScale();
+            Vector3f translate = new Vector3f(0F, npc.getBbHeight() / 2F + 0.0625F * scale, 0F);
+            InventoryScreen.renderEntityInInventory(g, (x1 + x2) / 2F, (y1 + y2) / 2F, 66F / scale, translate,
+                    pose, camera, npc);
+            npc.yBodyRot = body;
+            npc.yBodyRotO = bodyO;
+            npc.setYRot(yaw);
+            npc.setXRot(pitch);
+            npc.yHeadRot = head;
+            npc.yHeadRotO = headO;
+            npc.tickCount = age;
+            g.disableScissor();
+        }
+        // Curseur pour tourner l'aperçu.
+        int tx = x1 + 6;
+        int tw = x2 - x1 - 12;
+        int ty = topPos + SLIDER_Y;
+        Ui.smoothRound(g, tx, ty, tw, 4, 2, 0x30FFFFFF);
+        float t = (previewYaw + 180F) / 360F;
+        int kx = tx + Math.round(t * tw);
+        Ui.smoothRound(g, tx, ty, Math.max(4, kx - tx), 4, 2, 0x80FFFFFF);
+        boolean hovered = draggingSlider || over(mx, my, tx - 4, ty - 5, tw + 8, 14);
+        Ui.smoothRound(g, kx - 5, ty - 3, 10, 10, 5, hovered ? 0xFFFFFFFF : 0xFFD0D4DA);
+        hit(tx - 4, ty - 5, tw + 8, 14, () -> {
+            draggingSlider = true;
+            dragSlider(mx);
+        });
+    }
+
+    private void dragSlider(double mouseX) {
+        int tx = leftPos + 16;
+        int tw = SIDE_W - 32;
+        float t = (float) Math.clamp((mouseX - tx) / tw, 0.0, 1.0);
+        previewYaw = t * 360F - 180F;
     }
 
     /** Ligne « libellé · valeur » suivie de petits boutons de réglage. */
@@ -562,13 +654,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int x0 = leftPos;
         int y0 = topPos;
         LivingEntity npc = npc();
-        // Aperçu du PNJ à gauche (il suit la souris).
-        if (npc != null) {
-            InventoryScreen.renderEntityInInventoryFollowsMouse(g, x0 + 14, y0 + 50, x0 + SIDE_W - 6, y0 + H - 10,
-                    70, 0.0625F, mouseX, mouseY, npc);
-        } else {
-            g.drawString(font, Ui.modern("PNJ trop loin"), x0 + 14, y0 + 56, SOFT, false);
-        }
+        // Aperçu du PNJ à gauche (immobile, tourné avec le curseur).
+        drawPreview(g, npc, mx, my);
         int x = x0 + EX;
         int y = y0 + EY;
         g.drawString(font, Ui.modernBold("Ce que porte le PNJ"), x, y + 2, Ui.TEXT, false);
@@ -1041,11 +1128,16 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (editor != null) return editor.mouseDragged(mouseX, mouseY, button);
+        if (draggingSlider) {
+            dragSlider(mouseX);
+            return true;
+        }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        draggingSlider = false;
         if (editor != null) {
             editor.mouseReleased();
             return true;

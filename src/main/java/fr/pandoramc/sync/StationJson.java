@@ -45,6 +45,7 @@ public final class StationJson {
             json.addProperty("immortal", host.config().immortal);
             json.addProperty("health", host.config().health);
             json.addProperty("respawnSeconds", host.config().respawnSeconds);
+            json.addProperty("frozen", host.config().frozen);
         }
         json.addProperty("where", host.where());
         JsonArray recipes = new JsonArray();
@@ -92,6 +93,7 @@ public final class StationJson {
         }
         if (json.has("slim")) config.slim = json.get("slim").getAsBoolean();
         if (json.has("immortal")) config.immortal = json.get("immortal").getAsBoolean();
+        if (json.has("frozen")) config.frozen = json.get("frozen").getAsBoolean();
         if (json.has("health")) config.health = Math.clamp(json.get("health").getAsInt(), 1, StationConfig.MAX_HEALTH);
         if (json.has("respawnSeconds")) {
             config.respawnSeconds = Math.clamp(json.get("respawnSeconds").getAsInt(), 0, StationConfig.MAX_RESPAWN);
