@@ -7,7 +7,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.station.SkinLibrary;
-import fr.pandoramc.station.StationNetwork;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,7 +14,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Prototype d'éditeur de skin, affiché par-dessus le menu de configuration d'un PNJ.
@@ -42,10 +40,16 @@ final class SkinEditor {
         void closed();
     }
 
+    /** Ce qu'on fait du skin enregistré (le mettre sur un PNJ…). */
+    interface Saver {
+        void save(byte[] png, NativeImage copy, boolean slim);
+    }
+
     private final NativeImage image;
     private final DynamicTexture texture;
     private final ResourceLocation textureId;
     private final Listener listener;
+    private final Saver saver;
     private final Deque<int[]> undo = new ArrayDeque<>();
     private final long openedAt = Util.getMillis();
     boolean slim;
@@ -57,10 +61,11 @@ final class SkinEditor {
     private int x;
     private int y;
 
-    SkinEditor(NativeImage start, boolean slim, Listener listener) {
+    SkinEditor(NativeImage start, boolean slim, Listener listener, Saver saver) {
         this.image = start != null ? start : template();
         this.slim = slim;
         this.listener = listener;
+        this.saver = saver;
         this.texture = new DynamicTexture(image);
         this.textureId = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "skin_editor");
         Minecraft.getInstance().getTextureManager().register(textureId, texture);
@@ -313,8 +318,7 @@ final class SkinEditor {
             }
             NativeImage copy = new NativeImage(64, 64, true);
             copy.copyFrom(image);
-            SkinCache.put(SkinLibrary.idOf(png), copy);
-            PacketDistributor.sendToServer(new StationNetwork.SkinUploadPayload(png, slim));
+            saver.save(png, copy, slim);
             close();
         } catch (Exception e) {
             message = "Impossible d'enregistrer.";

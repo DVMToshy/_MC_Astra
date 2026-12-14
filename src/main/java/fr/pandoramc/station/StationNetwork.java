@@ -66,6 +66,24 @@ public final class StationNetwork {
         }
     }
 
+    /** Client → serveur (menu admin F6) : mettre ce skin sur le PNJ visé. */
+    public record ApplySkinPayload(int entityId, byte[] png, boolean slim) implements CustomPacketPayload {
+        public static final Type<ApplySkinPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "skin_apply"));
+        public static final StreamCodec<FriendlyByteBuf, ApplySkinPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> {
+                    buf.writeVarInt(payload.entityId());
+                    buf.writeByteArray(payload.png());
+                    buf.writeBoolean(payload.slim());
+                },
+                buf -> new ApplySkinPayload(buf.readVarInt(), buf.readByteArray(SkinLibrary.MAX_BYTES), buf.readBoolean()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** Client → serveur : « envoie-moi l'image du skin custom:… ». */
     public record SkinRequestPayload(String id) implements CustomPacketPayload {
         public static final Type<SkinRequestPayload> TYPE =
@@ -132,10 +150,11 @@ public final class StationNetwork {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("4");
+        PayloadRegistrar registrar = event.registrar("5");
         registrar.playToServer(RenamePayload.TYPE, RenamePayload.STREAM_CODEC, StationNetwork::handleRename);
         registrar.playToServer(SkinPayload.TYPE, SkinPayload.STREAM_CODEC, StationNetwork::handleSkin);
         registrar.playToServer(SkinUploadPayload.TYPE, SkinUploadPayload.STREAM_CODEC, StationNetwork::handleUpload);
+        registrar.playToServer(ApplySkinPayload.TYPE, ApplySkinPayload.STREAM_CODEC, StationNetwork::handleApply);
         registrar.playToServer(SkinRequestPayload.TYPE, SkinRequestPayload.STREAM_CODEC, StationNetwork::handleRequest);
         registrar.playToClient(SkinDataPayload.TYPE, SkinDataPayload.STREAM_CODEC, StationNetwork::handleSkinData);
         registrar.playToServer(MenuActionPayload.TYPE, MenuActionPayload.STREAM_CODEC, StationNetwork::handleAction);
@@ -178,6 +197,19 @@ public final class StationNetwork {
             if (!SkinLibrary.looksLikePng(payload.png()) || player.getServer() == null) return;
             String id = SkinLibrary.get(player.getServer()).add(payload.png());
             menu.setSkin(id, payload.slim());
+        });
+    }
+
+    private static void handleApply(ApplySkinPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            var player = context.player();
+            if (!player.hasPermissions(2) || player.getServer() == null || !SkinLibrary.looksLikePng(payload.png())) return;
+            if (!(player.level().getEntity(payload.entityId()) instanceof MerchantNpc npc)) return;
+            if (npc.distanceToSqr(player) > 64 * 64) return;
+            String id = SkinLibrary.get(player.getServer()).add(payload.png());
+            npc.setSkin(id, payload.slim());
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    "Skin appliqué à « " + npc.config().name + " »."), true);
         });
     }
 
