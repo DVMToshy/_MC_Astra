@@ -24,7 +24,7 @@ Tout se règle dans le jeu, sans coder, et sans limite de nombre de recettes.
 
 - **Configurer** (admin/OP) : accroupi + clic droit, main vide, sur la station ou le PNJ.
   - Champ du haut : le nom (affiché au-dessus du PNJ). Enregistré à la fermeture (Échap).
-  - PNJ : deux onglets, **Articles** (ses échanges) et **Apparence et vie**.
+  - PNJ : trois onglets, **Articles** (ses échanges), **Tenue** (habiller le PNJ : tête, haut, bas, chaussures, avec les tenues PandoraMC ou des armures, aperçu du PNJ à gauche) et **Apparence et vie**.
   - PNJ, **Vie** : **Immortel** oui/non. S'il est mortel : ses **points de vie** (20 = un joueur) et son délai de **retour** (il réapparaît à sa place avec ses articles, son nom et son skin ; 0 = jamais). Un joueur en créatif, ou `/kill`, le retire pour de bon.
   - PNJ, **Personnage…** : ouvre le créateur de personnage (voir plus bas) pour fabriquer son skin.
   - PNJ, **Dessiner…** (prototype) : on peint directement sur l'image du skin (clic = peindre, clic droit = pipette, Ctrl+Z = annuler, gomme, palette, plus clair / plus foncé), avec un aperçu de face et de dos. **Enregistrer** l'envoie au serveur, qui le garde avec le monde et le met sur le PNJ.

@@ -246,4 +246,28 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         lifeChanged();
         sync.load(tag.getCompound("Sync"));
     }
+
+    /** Emplacements de tenue, dans l'ordre de l'écran admin : tête, haut, bas, chaussures. */
+    public static final net.minecraft.world.entity.EquipmentSlot[] OUTFIT_SLOTS = {
+            net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+            net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+
+    /**
+     * Habille le PNJ (menu admin) : met l'item dans l'emplacement, ou l'enlève avec minecraft:air.
+     * Seuls les vêtements et armures qui vont à cet emplacement sont acceptés. Rien ne tombe à sa mort.
+     */
+    public void dress(int slotIndex, net.minecraft.resources.ResourceLocation id) {
+        if (slotIndex < 0 || slotIndex >= OUTFIT_SLOTS.length) return;
+        var slot = OUTFIT_SLOTS[slotIndex];
+        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
+        if (item == net.minecraft.world.item.Items.AIR) {
+            setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        } else {
+            var stack = new net.minecraft.world.item.ItemStack(item);
+            if (getEquipmentSlotForItem(stack) != slot) return;
+            setItemSlot(slot, stack);
+        }
+        setDropChance(slot, 0F);
+        markChanged();
+    }
 }

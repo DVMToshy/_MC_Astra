@@ -93,12 +93,12 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     /** Côté client : configuration d'une station. */
     public EditMenu(int id, Inventory inventory) {
-        this(StationRegistry.EDIT_MENU.get(), id, inventory, null, new SimpleContainerData(5));
+        this(StationRegistry.EDIT_MENU.get(), id, inventory, null, new SimpleContainerData(7));
     }
 
     /** Côté client : configuration d'un PNJ marchand (écran admin dédié). */
     public static EditMenu merchant(int id, Inventory inventory) {
-        return new EditMenu(StationRegistry.EDIT_MERCHANT_MENU.get(), id, inventory, null, new SimpleContainerData(5));
+        return new EditMenu(StationRegistry.EDIT_MERCHANT_MENU.get(), id, inventory, null, new SimpleContainerData(7));
     }
 
     /** Côté serveur. */
@@ -120,6 +120,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
                     case 2 -> recipes();
                     case 3 -> (EditMenu.this.host.isMachine() ? FLAG_MACHINE : 0)
                             | (EditMenu.this.host.hasSkin() ? FLAG_SKIN : 0);
+                    case 5 -> EditMenu.this.host instanceof net.minecraft.world.entity.Entity e ? e.getId() & 0xFFFF : 0xFFFF;
+                    case 6 -> EditMenu.this.host instanceof net.minecraft.world.entity.Entity e ? (e.getId() >>> 16) & 0xFFFF : 0xFFFF;
                     default -> current != null ? current.qte : 0;
                 };
             }
@@ -129,7 +131,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
             @Override
             public int getCount() {
-                return 5;
+                return 7;
             }
         };
         addPlayerInventory(inventory, INV_X, INV_Y);
@@ -160,6 +162,16 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     public int qte() {
         return data.get(4);
+    }
+
+    /** Numéro de l'entité PNJ éditée (pour l'aperçu de sa tenue), -1 pour une machine. */
+    public int entityId() {
+        return (data.get(5) & 0xFFFF) | ((data.get(6) & 0xFFFF) << 16);
+    }
+
+    /** Ce qui est édité (côté serveur seulement). */
+    public RecipeHost host() {
+        return host;
     }
 
     /** Recette affichée dans l'éditeur (côté client : d'après la dernière liste reçue). */
