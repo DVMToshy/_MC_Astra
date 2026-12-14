@@ -17,18 +17,18 @@ import net.minecraft.sounds.SoundEvents;
 
 /**
  * Menu F6 : petit panneau transparent en haut à gauche (style du modèle envoyé par Ethan).
- * Page principale : Admin, Entreprise, Shop. Page Admin : « Menu &lt;grade&gt; », mode staff,
+ * Il s'ouvre sur « Menu &lt;grade&gt; » : mode staff,
  * actions personnelles (créateur de personnage), gestion des joueurs, du serveur, reports,
  * paramètres. La plupart des boutons ne font encore rien.
  */
 public class AdminScreen extends Screen {
-    private static final int X = 8;
-    private static final int Y = 8;
-    private static final int W = 176;
-    private static final int HEAD_H = 21;
-    private static final int STRIP = 3;
-    private static final int ROW_H = 20;
-    private static final int PAD = 4;
+    private static final int X = 6;
+    private static final int Y = 6;
+    private static final int W = 138;
+    private static final int HEAD_H = 16;
+    private static final int STRIP = 2;
+    private static final int ROW_H = 15;
+    private static final int PAD = 3;
 
     // Bleu ardoise transparent ; la ligne choisie est teintée de vert.
     private static final int HEADER = 0xC8283248;
@@ -37,8 +37,6 @@ public class AdminScreen extends Screen {
     private static final int GREEN = 0xFF5FD39A;
 
     private static final ResourceLocation ICON_ADMIN = icon("shield");
-    private static final ResourceLocation ICON_COMPANY = icon("briefcase");
-    private static final ResourceLocation ICON_SHOP = icon("bag");
     private static final ResourceLocation ICON_PERSON = icon("person");
     private static final ResourceLocation ICON_PEOPLE = icon("people");
     private static final ResourceLocation ICON_SERVER = icon("server");
@@ -46,7 +44,7 @@ public class AdminScreen extends Screen {
     private static final ResourceLocation ICON_SETTINGS = icon("settings");
     private static final ResourceLocation ICON_BACK = icon("back");
 
-    private enum Page { MAIN, ADMIN, PERSONAL }
+    private enum Page { ADMIN, PERSONAL }
 
     /** {@code toggle} : null pour un bouton normal, sinon l'état de l'interrupteur. */
     private record Row(ResourceLocation icon, String label, String sub, Boolean toggle, Runnable action) {
@@ -58,7 +56,7 @@ public class AdminScreen extends Screen {
     private final int targetId;
     private final String targetName;
     private long openedAt = Util.getMillis();
-    private Page page = Page.MAIN;
+    private Page page = Page.ADMIN;
     private int selected = 0;
 
     /** {@code targetId} &lt; 0 : aucun PNJ visé. */
@@ -83,7 +81,6 @@ public class AdminScreen extends Screen {
 
     private String title() {
         return switch (page) {
-            case MAIN -> "Menu";
             case ADMIN -> grade() == Grade.AUCUN ? "Menu staff" : "Menu " + grade().label.toLowerCase(java.util.Locale.ROOT);
             case PERSONAL -> "Actions personnelles";
         };
@@ -92,11 +89,6 @@ public class AdminScreen extends Screen {
     private List<Row> rows() {
         List<Row> rows = new ArrayList<>();
         switch (page) {
-            case MAIN -> {
-                rows.add(new Row(ICON_ADMIN, "Admin", () -> open(Page.ADMIN)));
-                rows.add(new Row(ICON_COMPANY, "Entreprise", () -> {}));
-                rows.add(new Row(ICON_SHOP, "Shop", () -> {}));
-            }
             case ADMIN -> {
                 rows.add(new Row(ICON_ADMIN, "Activer le mode staff", null, ClientStaff.staffMode,
                         () -> ClientStaff.staffMode = !ClientStaff.staffMode));
@@ -122,7 +114,14 @@ public class AdminScreen extends Screen {
     }
 
     private int height(List<Row> rows) {
-        return HEAD_H + STRIP + PAD + rows.size() * ROW_H + PAD;
+        int h = HEAD_H + STRIP + PAD + PAD;
+        for (Row row : rows) h += rowH(row);
+        return h;
+    }
+
+    /** Une ligne avec un sous-titre est un peu plus haute. */
+    private static int rowH(Row row) {
+        return row.sub() != null ? 20 : ROW_H;
     }
 
     /** Petite entrée en glissant depuis la gauche. */
@@ -148,24 +147,24 @@ public class AdminScreen extends Screen {
 
         // Fond transparent : en-tête plus sombre, fine bande, corps (sans superposer les couleurs).
         g.enableScissor(x0, Y, x0 + W, Y + HEAD_H);
-        Ui.smoothRound(g, x0, Y, W, h, 7, HEADER);
+        Ui.smoothRound(g, x0, Y, W, h, 5, HEADER);
         g.disableScissor();
         g.fill(x0, Y + HEAD_H, x0 + W, Y + HEAD_H + STRIP, STRIP_COLOR);
         g.enableScissor(x0, Y + HEAD_H + STRIP, x0 + W, Y + h);
-        Ui.smoothRound(g, x0, Y, W, h, 7, BODY);
+        Ui.smoothRound(g, x0, Y, W, h, 5, BODY);
         g.disableScissor();
 
         // En-tête : retour, titre, position dans la liste.
-        int tx = x0 + 9;
-        if (page != Page.MAIN) {
-            boolean overBack = over(mx, mouseY, x0 + 5, Y + 4, 13, 13);
-            if (overBack) Ui.smoothRound(g, x0 + 5, Y + 4, 13, 13, 4, 0x24FFFFFF);
-            Ui.icon(g, ICON_BACK, x0 + 7, Y + 6, 9);
-            tx = x0 + 21;
+        int tx = x0 + 7;
+        if (page != Page.ADMIN) {
+            boolean overBack = over(mx, mouseY, x0 + 3, Y + 3, 11, 11);
+            if (overBack) Ui.smoothRound(g, x0 + 3, Y + 3, 11, 11, 3, 0x24FFFFFF);
+            Ui.icon(g, ICON_BACK, x0 + 5, Y + 5, 7);
+            tx = x0 + 16;
         }
-        g.drawString(font, Ui.modernTitle(title()), tx, Y + 6, 0xFFFFFFFF, false);
-        Component count = Ui.modernBold((selected + 1) + "/" + rows.size());
-        g.drawString(font, count, x0 + W - 9 - font.width(count), Y + 7, 0x80FFFFFF, false);
+        g.drawString(font, Ui.modernBig(title()), tx, Y + 4, 0xFFFFFFFF, false);
+        Component count = Ui.modern((selected + 1) + "/" + rows.size());
+        g.drawString(font, count, x0 + W - 7 - font.width(count), Y + 4, 0x80FFFFFF, false);
 
         // Lignes séparées par un trait sombre ; la ligne choisie est teintée de vert.
         int rx = x0 + PAD;
@@ -173,39 +172,40 @@ public class AdminScreen extends Screen {
         int ry = Y + HEAD_H + STRIP + PAD;
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            if (over(mx, mouseY, rx, ry, rw, ROW_H)) selected = i;
+            int rh = rowH(row);
+            if (over(mx, mouseY, rx, ry, rw, rh)) selected = i;
             boolean sel = i == selected;
             if (sel) {
-                Ui.smoothRound(g, rx, ry, rw, ROW_H, 4, 0x705AC896);
-                Ui.smoothRound(g, rx + 1, ry + 1, rw - 2, ROW_H - 2, 3, 0xC8354F59);
+                Ui.smoothRound(g, rx, ry, rw, rh, 3, 0x705AC896);
+                Ui.smoothRound(g, rx + 1, ry + 1, rw - 2, rh - 2, 2, 0xC8354F59);
             } else {
-                g.fill(rx, ry, rx + rw, ry + ROW_H, 0x0AFFFFFF);
-                if (i < rows.size() - 1 && i + 1 != selected) g.fill(rx, ry + ROW_H - 1, rx + rw, ry + ROW_H, 0x700A101C);
+                g.fill(rx, ry, rx + rw, ry + rh, 0x0AFFFFFF);
+                if (i < rows.size() - 1 && i + 1 != selected) g.fill(rx, ry + rh - 1, rx + rw, ry + rh, 0x700A101C);
             }
             tint(sel ? GREEN : 0xFF8A94A3);
-            Ui.icon(g, row.icon(), rx + 8, ry + (ROW_H - 8) / 2, 8);
+            Ui.icon(g, row.icon(), rx + 6, ry + (rh - 7) / 2, 7);
             tint(0xFFFFFFFF);
             if (row.sub() == null) {
-                g.drawString(font, Ui.modernBold(row.label()), rx + 22, ry + ROW_H / 2 - 5, 0xFFFFFFFF, false);
+                g.drawString(font, Ui.modernBold(row.label()), rx + 18, ry + rh / 2 - 5, 0xFFFFFFFF, false);
             } else {
-                g.drawString(font, Ui.modernBold(row.label()), rx + 22, ry + 3, 0xFFFFFFFF, false);
-                g.drawString(font, Ui.modern(row.sub()), rx + 22, ry + 12, 0xFF9AA3B0, false);
+                g.drawString(font, Ui.modernBold(row.label()), rx + 18, ry + 3, 0xFFFFFFFF, false);
+                g.drawString(font, Ui.modern(row.sub()), rx + 18, ry + 11, 0xFF9AA3B0, false);
             }
             if (row.toggle() != null) {
-                drawToggle(g, rx + rw - 22, ry + (ROW_H - 8) / 2, row.toggle());
+                drawToggle(g, rx + rw - 18, ry + (rh - 7) / 2, row.toggle());
             } else {
-                int chev = rx + rw - 11 + (sel ? 1 : 0);
-                g.drawString(font, Ui.modernBig("›"), chev, ry + ROW_H / 2 - 6, sel ? 0xCCFFFFFF : 0x59FFFFFF, false);
+                int chev = rx + rw - 8 + (sel ? 1 : 0);
+                g.drawString(font, Ui.modern("›"), chev, ry + rh / 2 - 5, sel ? 0xCCFFFFFF : 0x59FFFFFF, false);
             }
-            ry += ROW_H;
+            ry += rh;
         }
         super.render(g, mouseX, mouseY, partialTick);
     }
 
     /** Interrupteur : gris à gauche (éteint), vert à droite (allumé). */
     private static void drawToggle(GuiGraphics g, int x, int y, boolean on) {
-        Ui.smoothRound(g, x, y, 15, 8, 4, on ? 0xFF3FBF7F : 0x50FFFFFF);
-        Ui.smoothRound(g, on ? x + 8 : x + 1, y + 1, 6, 6, 3, on ? 0xFFFFFFFF : 0xFFD0D4DA);
+        Ui.smoothRound(g, x, y, 13, 7, 3, on ? 0xFF3FBF7F : 0x50FFFFFF);
+        Ui.smoothRound(g, on ? x + 7 : x + 1, y + 1, 5, 5, 2, on ? 0xFFFFFFFF : 0xFFD0D4DA);
     }
 
     private static void tint(int argb) {
@@ -222,18 +222,19 @@ public class AdminScreen extends Screen {
         if (button == 0) {
             int mx = (int) mouseX;
             int my = (int) mouseY;
-            if (page != Page.MAIN && over(mx, my, X + 5, Y + 4, 13, 13)) {
+            if (page != Page.ADMIN && over(mx, my, X + 3, Y + 3, 11, 11)) {
                 back();
                 return true;
             }
             List<Row> rows = rows();
             int ry = Y + HEAD_H + STRIP + PAD;
             for (int i = 0; i < rows.size(); i++) {
-                if (over(mx, my, X + PAD, ry, W - 2 * PAD, ROW_H)) {
+                int rh = rowH(rows.get(i));
+                if (over(mx, my, X + PAD, ry, W - 2 * PAD, rh)) {
                     activate(rows.get(i));
                     return true;
                 }
-                ry += ROW_H;
+                ry += rh;
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -246,12 +247,12 @@ public class AdminScreen extends Screen {
 
     private void back() {
         click();
-        open(page == Page.PERSONAL ? Page.ADMIN : Page.MAIN);
+        open(Page.ADMIN);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 256 && page != Page.MAIN) { // Échap : revient d'abord à la page d'avant
+        if (keyCode == 256 && page != Page.ADMIN) { // Échap : revient d'abord à la page d'avant
             back();
             return true;
         }
