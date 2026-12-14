@@ -27,6 +27,7 @@ import java.nio.file.StandardCopyOption
  *   content/items/<id>.json + <id>.bbmodel -> un item en 3D (modèle Blockbench)
  *   content/blocks/<id>.json + <id>.bbmodel -> un bloc "pandoramc:<id>" (modèle Blockbench)
  *   content/loot.json                    -> les catégories de loot proposées
+ *   content/outfits/<id>.json + <id>.bbmodel -> une tenue (items à porter : tête, haut, bas, chaussures)
  *
  * Le format est décrit dans content/README.md.
  */
@@ -198,6 +199,9 @@ abstract class GenerateContentTask extends DefaultTask {
             blocks << block
         }
 
+        // ---- Tenues (portées dans les emplacements d'armure) ----
+        List<Map> outfits = generateOutfits(content, out, modId, tabIds, defaultTab, itemIds + (blocks.collect { it.id as String } as Set))
+
         if (errors) {
             throw new GradleException("Le contenu PandoraMC contient des erreurs :\n - " + errors.join('\n - '))
         }
@@ -206,7 +210,110 @@ abstract class GenerateContentTask extends DefaultTask {
         write(new File(out, 'fr/pandoramc/content/items.json'), index)
         write(new File(out, 'fr/pandoramc/content/blocks.json'), blocks)
         write(new File(out, 'fr/pandoramc/content/loot.json'), loot)
-        logger.lifecycle("PandoraMC : ${index.size()} item(s) et ${blocks.size()} bloc(s) dans ${tabs.size()} dossier(s).")
+        write(new File(out, 'fr/pandoramc/content/outfits.json'), outfits)
+        logger.lifecycle("PandoraMC : ${index.size()} item(s), ${blocks.size()} bloc(s) et ${outfits.size()} tenue(s) dans ${tabs.size()} dossier(s).")
+    }
+
+    /** Suffixe de l'id et nom par défaut de chaque pièce d'une tenue. */
+    static final Map<String, List<String>> OUTFIT_PIECES = [
+            head : ['tete', 'couvre-chef'], chest: ['haut', 'haut'],
+            legs : ['bas', 'bas'], feet: ['chaussures', 'chaussures']]
+
+    /**
+     * content/outfits/<id>.json + <id>.bbmodel -> une tenue découpée en pièces (tête, haut, bas, chaussures),
+     * chacune étant un item "pandoramc:<id>_<pièce>" qu'on met dans l'emplacement d'armure correspondant.
+     */
+    protected List<Map> generateOutfits(File content, File out, String modId, Set<String> tabIds, String defaultTab, Set<String> taken) {
+        File dir = new File(content, 'outfits')
+        List<Map> outfits = []
+        File[] files = dir.isDirectory() ? dir.listFiles({ File f -> f.name.endsWith('.json') } as FileFilter) : new File[0]
+        String outfitTab = 'tenues' in tabIds ? 'tenues' : defaultTab
+        files.sort { it.name }.each { File json ->
+            String id = json.name[0..<-'.json'.length()]
+            String where = "content/outfits/${json.name}"
+            if (!(id ==~ /[a-z0-9_]{1,28}/)) {
+                errors << "${where} : le nom du fichier doit contenir seulement a-z, 0-9 et _ (28 caractères max)."
+                return
+            }
+            def data = parse(json, where)
+            if (data == null) return
+            if (!(data instanceof Map)) {
+                errors << "${where} : le fichier doit contenir un objet { ... }."
+                return
+            }
+            Map d = data as Map
+            int before = errors.size()
+            String name = d.name instanceof String ? (d.name as String).trim() : ''
+            if (!name) errors << "${where} : \"name\" (le nom affiché) est obligatoire."
+            String tab = d.tab ?: outfitTab
+            if (!(tab in tabIds)) errors << "${where} : le dossier \"${tab}\" n'existe pas dans content/tabs.json."
+            double[] origin = null
+            if (d.origin != null) {
+                if (d.origin instanceof List && (d.origin as List).size() == 3 && (d.origin as List).every { it instanceof Number }) {
+                    origin = (d.origin as List).collect { (it as Number).doubleValue() } as double[]
+                } else errors << "${where} : \"origin\" doit être [x, y, z]."
+            }
+            Map names = d.pieces instanceof Map ? d.pieces as Map : [:]
+            File bbmodel = new File(dir, "${id}.bbmodel")
+            if (!bbmodel.isFile()) {
+                errors << "content/outfits/${id}.bbmodel : modèle Blockbench introuvable."
+                return
+            }
+            def model = parse(bbmodel, "content/outfits/${id}.bbmodel")
+            if (model == null || errors.size() != before) return
+            Outfit outfit
+            try {
+                outfit = Outfit.read(model as Map, origin)
+                outfit.notes.unique().each { logger.lifecycle("content/outfits/${id}.bbmodel : ${it}") }
+            } catch (Exception e) {
+                errors << "content/outfits/${id}.bbmodel : ${e.message ?: e.toString()}"
+                logger.info("Erreur de conversion", e)
+                return
+            }
+
+            List<String> textures = []
+            outfit.textures.eachWithIndex { byte[] png, int i ->
+                File f = new File(out, "assets/${modId}/textures/outfit/${id}_${i}.png")
+                f.parentFile.mkdirs()
+                f.bytes = png
+                textures << "${modId}:textures/outfit/${id}_${i}.png".toString()
+            }
+            Map geometry = [textures: textures, pieces: [:]]
+            List<Map> pieces = []
+            boolean single = outfit.pieces.size() == 1
+            Outfit.SLOTS.each { slot ->
+                if (!outfit.pieces.containsKey(slot)) return
+                String item = "${id}_${OUTFIT_PIECES[slot][0]}".toString()
+                if (item in taken) {
+                    errors << "${where} : l'item « ${item} » existe déjà."
+                    return
+                }
+                taken << item
+                String pieceName = names[slot] instanceof String && (names[slot] as String).trim() ? (names[slot] as String).trim()
+                        : (single ? name : "${name} (${OUTFIT_PIECES[slot][1]})".toString())
+                geometry.pieces[slot] = [bounds: outfit.bounds(slot) as List, bones: outfit.pieces[slot]]
+                pieces << [slot: slot, item: item, name: pieceName, covers: outfit.covers(slot)]
+                write(new File(out, "assets/${modId}/models/item/${item}.json"), [
+                        parent : 'minecraft:builtin/entity',
+                        display: [
+                                thirdperson_righthand: [rotation: [10, -45, 0], translation: [0, 2, 1], scale: [0.45, 0.45, 0.45]],
+                                thirdperson_lefthand : [rotation: [10, -45, 0], translation: [0, 2, 1], scale: [0.45, 0.45, 0.45]],
+                                firstperson_righthand: [rotation: [0, -30, 0], translation: [1, 2, 0], scale: [0.5, 0.5, 0.5]],
+                                firstperson_lefthand : [rotation: [0, -30, 0], translation: [1, 2, 0], scale: [0.5, 0.5, 0.5]],
+                                ground               : [translation: [0, 2, 0], scale: [0.4, 0.4, 0.4]],
+                                head                 : [scale: [0.8, 0.8, 0.8]],
+                                gui                  : [rotation: [15, -25, 0], scale: [1, 1, 1]],
+                                fixed                : [scale: [1, 1, 1]]]])
+            }
+            // Compact (sans indentation) : la géométrie compte des milliers de faces.
+            File geo = new File(out, "assets/${modId}/outfits/${id}.json")
+            geo.parentFile.mkdirs()
+            geo.setText(JsonOutput.toJson(geometry), 'UTF-8')
+            outfits << [id: id, name: name, tab: tab,
+                        description: d.description instanceof String ? d.description : '',
+                        pieces: pieces]
+        }
+        return outfits
     }
 
     protected Set<String> lootIds = [] as Set

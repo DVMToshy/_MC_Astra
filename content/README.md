@@ -75,3 +75,24 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 Les collisions suivent la forme du modèle, limitée à un bloc (un casier de 2,5 blocs de haut ne bloque que sur 1 bloc).
 
 À la compilation, `./gradlew build` vérifie ces fichiers (message d'erreur en français si quelque chose cloche) et les range dans le mod.
+
+## Tenues : `content/outfits/`
+
+Une tenue = `ma_tenue.bbmodel` (modèle Blockbench, cubes et formes libres « mesh » acceptés, textures intégrées) + `ma_tenue.json` :
+
+```json
+{ "name": "Costard marron", "tab": "tenues", "pieces": { "chest": "Veste de costard", "legs": "Pantalon de costard" } }
+```
+
+Modélise la tenue autour d'un Steve (un groupe nommé `steve…`, ignoré : il sert de repère). Chaque morceau est accroché automatiquement à la partie du corps la plus proche (tête, torse, bras, jambes) et suit ses mouvements. La tenue est découpée en pièces, une par emplacement d'armure :
+
+| Pièce | Item | Contient |
+|---|---|---|
+| `head` | `ma_tenue_tete` | ce qui est sur la tête |
+| `chest` | `ma_tenue_haut` | torse et bras (une robe reste au torse) |
+| `legs` | `ma_tenue_bas` | les jambes |
+| `feet` | `ma_tenue_chaussures` | ce qui reste près du sol (chaussures) |
+
+`pieces` (facultatif) donne un nom à chaque pièce, sinon : « Nom (haut) », « Nom (bas) »… `origin` (facultatif, `[x, y, z]`) : le point au sol entre les pieds du Steve, si le modèle n'a pas de Steve. Les éléments cachés dans Blockbench sont ignorés.
+
+Les tenues ne protègent pas (ce sont des vêtements). Sous un vêtement, la 2e couche du skin est cachée pour ne pas passer à travers.
