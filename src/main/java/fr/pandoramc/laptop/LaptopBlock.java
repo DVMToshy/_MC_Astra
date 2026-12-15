@@ -25,12 +25,13 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Le PC portable. Son état : 0 fermé, 1 ouvert éteint, 2 écran de connexion, 3 bureau, 4 page ouverte.
+ * Le PC portable. Son état : 0 fermé, 1 ouvert éteint, 2 connexion (champ vide), 3 connexion (mot de passe tapé),
+ * 4 bureau, 5 page ouverte.
  * Chaque clic droit passe à l'état suivant (après la page, il se referme) ; accroupi + clic droit le referme.
  * L'écran (couvercle) et ce qu'il affiche sont dessinés par {@link fr.pandoramc.laptop.client.LaptopRenderer}.
  */
 public class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlock {
-    public static final int FERME = 0, OUVERT = 1, CONNEXION = 2, BUREAU = 3, PAGE = 4;
+    public static final int FERME = 0, OUVERT = 1, CONNEXION = 2, MOT_DE_PASSE = 3, BUREAU = 4, PAGE = 5;
     public static final IntegerProperty ETAT = IntegerProperty.create("etat", FERME, PAGE);
     public static final MapCodec<LaptopBlock> CODEC = simpleCodec(LaptopBlock::new);
 

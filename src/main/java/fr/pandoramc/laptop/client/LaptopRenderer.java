@@ -100,7 +100,8 @@ public class LaptopRenderer implements BlockEntityRenderer<LaptopBlockEntity> {
         long time = Math.floorMod(level.getDayTime(), 24000L);
         boolean day = time < 12500L || time >= 23500L;
         String name = switch (etat) {
-            case LaptopBlock.CONNEXION -> "ecran_login";
+            case LaptopBlock.CONNEXION -> "ecran_login_vide";
+            case LaptopBlock.MOT_DE_PASSE -> "ecran_login";
             case LaptopBlock.BUREAU -> "ecran_bureau";
             default -> "ecran_page";
         };
@@ -112,7 +113,7 @@ public class LaptopRenderer implements BlockEntityRenderer<LaptopBlockEntity> {
         int hours = (int) ((time / 1000L + 6L) % 24L), minutes = (int) (time % 1000L * 60L / 1000L);
         String clock = String.format("%02d:%02d", hours, minutes);
         int width = clock.length() * 4 - 1;
-        boolean login = etat == LaptopBlock.CONNEXION;
+        boolean login = etat == LaptopBlock.CONNEXION || etat == LaptopBlock.MOT_DE_PASSE;
         int x0 = login ? (SCREEN_W - width) / 2 : SCREEN_W - width - 2, y0 = login ? 4 : SCREEN_H - 5;
         int rgb = login ? 0xF2F5F9 : 0xE8EEF6;
         VertexConsumer text = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
