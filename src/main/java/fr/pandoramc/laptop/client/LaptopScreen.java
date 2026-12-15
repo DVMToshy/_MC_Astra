@@ -89,6 +89,9 @@ public class LaptopScreen extends Screen {
         int x, y, w, h;
         long openedAt;
         int scroll;
+        /** Boutique : défilement en pixels (cible) et position affichée, qui la rejoint en douceur. */
+        double px, shown;
+        long lastFrame;
     }
 
     // --- État ------------------------------------------------------------------------------
@@ -144,7 +147,7 @@ public class LaptopScreen extends Screen {
     /** Glisser pour défiler : 1 dans la liste, 2 sur la barre ; -1 = rien. */
     private int scrollDrag = -1;
     private double scrollStartY;
-    private int scrollStart;
+    private double scrollStart;
     private double winDx, winDy;
 
     // fenêtres
@@ -364,7 +367,7 @@ public class LaptopScreen extends Screen {
                         && mx >= a[0] && mx < a[0] + a[2] + 8 && my >= a[1] && my < a[1] + a[3]) {
                     scrollDrag = mx >= a[0] + a[2] ? 2 : 1;
                     scrollStartY = my;
-                    scrollStart = win.scroll;
+                    scrollStart = win.px;
                 }
             }
             case DESK -> focus = null;
@@ -396,9 +399,10 @@ public class LaptopScreen extends Screen {
             int[] a = storeArea;
             double dy = my - scrollStartY;
             // Dans la liste on tire le contenu (vers le haut = descendre) ; sur la barre on tire le curseur.
-            int delta = scrollDrag == 1 ? (int) Math.round(-dy / a[4])
-                    : (int) Math.round(dy * (a[5] + 1) / Math.max(1, a[3]));
-            win.scroll = Mth.clamp(scrollStart + delta, 0, a[5]);
+            double delta = scrollDrag == 1 ? -dy : dy * a[4] / Math.max(1, a[3]);
+            win.px = Mth.clamp(scrollStart + delta, 0, a[5]);
+            // En tirant le contenu, il suit le doigt sans retard.
+            if (scrollDrag == 1) win.shown = win.px;
             return true;
         }
         if (winResize > 0 && win != null) {
@@ -435,7 +439,10 @@ public class LaptopScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (win != null) win.scroll = Math.max(0, win.scroll - (int) Math.signum(scrollY));
+        if (win != null && win.kind.equals("boutique")) {
+            int max = storeArea != null ? storeArea[5] : 0;
+            win.px = Mth.clamp(win.px - scrollY * 34, 0, max);
+        } else if (win != null) win.scroll = Math.max(0, win.scroll - (int) Math.signum(scrollY));
         return true;
     }
 
@@ -491,7 +498,11 @@ public class LaptopScreen extends Screen {
     private void edited() {
         if (focus == noteText || focus == noteTitle) noteEditedAt = Util.getMillis();
         if (focus == passField || focus == pass1 || focus == pass2) error = "";
-        if (focus == search && win != null) win.scroll = 0;
+        if (focus == search && win != null) {
+            win.scroll = 0;
+            win.px = 0;
+            win.shown = 0;
+        }
     }
 
     // --- Actions ---------------------------------------------------------------------------
@@ -1415,12 +1426,15 @@ public class LaptopScreen extends Screen {
         hits.add(new Hit(x + w - 4, y + 24, 6, h - 24, HitKind.RESIZE, null, 1, null));
         hits.add(new Hit(x, y + h - 4, w, 6, HitKind.RESIZE, null, 2, null));
         hits.add(new Hit(x + w - 10, y + h - 10, 12, 12, HitKind.RESIZE, null, 3, null));
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 80);   // au-dessus des caches de la boutique
         int grip = over(x + w - 10, y + h - 10, 12, 12) || winResize > 0 ? 0xFF5B6B7E : 0xFFAAB4C0;
         for (int k = 0; k < 3; k++) {
             g.fill(x + w - 4 - k * 3, y + h - 4, x + w - 3 - k * 3, y + h - 3, grip);
             if (k > 0) g.fill(x + w - 4, y + h - 4 - k * 3, x + w - 3, y + h - 3 - k * 3, grip);
         }
         g.fill(x + w - 7, y + h - 7, x + w - 6, y + h - 6, grip);
+        g.pose().popPose();
         g.pose().popPose();
     }
 
@@ -1576,6 +1590,58 @@ public class LaptopScreen extends Screen {
     // --- Boutique ------------------------------------------------------------------------------
 
     private void renderStore(GuiGraphics g, LaptopData d, int x, int y, int w, int h, long now) {
+        List<String[]> apps = new ArrayList<>();
+        String q = search.value.strip().toLowerCase();
+        for (String[] a : LaptopData.STORE) if ((a[1] + " " + a[2]).toLowerCase().contains(q)) apps.add(a);
+        int gx = x + 10, gy = y + 36, gap = 5, cols = Mth.clamp((w - 20 + gap) / (100 + gap), 1, 4);
+        int cw = (w - 20 - (cols - 1) * gap) / cols, chh = 78;
+        int totalRows = (apps.size() + cols - 1) / cols;
+        // Liste qui défile au pixel près : on dessine toutes les cartes décalées, puis on cache ce qui dépasse.
+        int areaTop = gy, areaH = Math.max(20, y + h - 6 - gy), areaBottom = areaTop + areaH;
+        int contentH = Math.max(0, totalRows * (chh + gap) - gap);
+        int maxPx = Math.max(0, contentH - areaH);
+        win.px = Mth.clamp(win.px, 0, maxPx);
+        long t = Util.getMillis();
+        float dt = win.lastFrame == 0 ? 1F : Math.min(0.1F, (t - win.lastFrame) / 1000F);
+        win.lastFrame = t;
+        win.shown += (win.px - win.shown) * Math.min(1F, dt * 16F);
+        if (Math.abs(win.px - win.shown) < 0.3) win.shown = win.px;
+        win.shown = Mth.clamp(win.shown, 0, maxPx);
+        storeArea = new int[] {gx, areaTop, w - 20, areaH, contentH, maxPx};
+        if (apps.isEmpty()) {
+            textC(g, "Aucune appli ne correspond.", x + w / 2, gy + 40, MUTED_INK, 0, false);
+            return;
+        }
+        int off = (int) Math.round(win.shown);
+        int firstHit = hits.size();
+        for (int k = 0; k < apps.size(); k++) {
+            int r = k / cols, col = k % cols;
+            int cy = gy + r * (chh + gap) - off;
+            if (cy + chh <= areaTop || cy >= areaBottom) continue;
+            storeCard(g, d, apps.get(k), gx + col * (cw + gap), cy, cw, chh, now);
+        }
+        // Un bouton à moitié caché ne se clique pas.
+        for (int k = hits.size() - 1; k >= firstHit; k--) {
+            Hit hh = hits.get(k);
+            if (hh.y() < areaTop || hh.y() + hh.h() > areaBottom) hits.remove(k);
+        }
+        // Caches par-dessus (plus haut en z) : bandeau du haut avec le titre et la recherche, bas de la fenêtre.
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 60);
+        g.fill(x, y, x + w, areaTop, PAPER);
+        g.fill(x, areaBottom, x + w, y + h - 7, PAPER);
+        Ui.smoothRound(g, x, y + h - 14, w, 14, 7, PAPER);
+        storeHeader(g, x, y, w);
+        if (maxPx > 0) {
+            int th = Math.max(14, areaH * areaH / Math.max(1, contentH));
+            int ty = areaTop + (int) ((areaH - th) * (win.shown / maxPx));
+            Ui.smoothRound(g, x + w - 6, areaTop, 3, areaH, 1, 0x1A2B3440);
+            Ui.smoothRound(g, x + w - 6, ty, 3, th, 1, scrollDrag == 2 ? 0x992B3440 : 0x662B3440);
+        }
+        g.pose().popPose();
+    }
+
+    private void storeHeader(GuiGraphics g, int x, int y, int w) {
         text(g, "Applications", x + 12, y + 8, INK, 3, false);
         text(g, "Clique sur Obtenir : l’appli arrive sur le bureau.", x + 12, y + 21, MUTED_INK, 0, false);
         Ui.smoothRound(g, x + w - 118, y + 8, 106, 20, 6, 0xFFCFD6DE);
@@ -1586,25 +1652,6 @@ public class LaptopScreen extends Screen {
             icon(g, "loupe", x + w - 112, y + 13, 10);
             text(g, "Rechercher", x + w - 99, y + 14, 0xFF8C99A8, 0, false);
         }
-
-        List<String[]> apps = new ArrayList<>();
-        String q = search.value.strip().toLowerCase();
-        for (String[] a : LaptopData.STORE) if ((a[1] + " " + a[2]).toLowerCase().contains(q)) apps.add(a);
-        int gx = x + 10, gy = y + 36, gap = 5, cols = Mth.clamp((w - 20 + gap) / (100 + gap), 1, 4);
-        int cw = (w - 20 - (cols - 1) * gap) / cols, chh = 78;
-        int rowsVisible = Math.max(1, (h - 40 + gap) / (chh + gap));
-        int totalRows = (apps.size() + cols - 1) / cols;
-        win.scroll = Math.min(win.scroll, Math.max(0, totalRows - rowsVisible));
-        storeArea = new int[] {gx, gy, w - 20, rowsVisible * (chh + gap) - gap, chh + gap, Math.max(0, totalRows - rowsVisible)};
-        if (apps.isEmpty()) {
-            textC(g, "Aucune appli ne correspond.", x + w / 2, gy + 40, MUTED_INK, 0, false);
-            return;
-        }
-        for (int k = win.scroll * cols; k < apps.size() && k < (win.scroll + rowsVisible) * cols; k++) {
-            int r = k / cols - win.scroll, col = k % cols;
-            storeCard(g, d, apps.get(k), gx + col * (cw + gap), gy + r * (chh + gap), cw, chh, now);
-        }
-        if (totalRows > rowsVisible) scrollbar(g, x + w - 6, gy, rowsVisible * (chh + gap) - gap, totalRows, rowsVisible);
     }
 
     private void storeCard(GuiGraphics g, LaptopData d, String[] app, int x, int y, int w, int h, long now) {
