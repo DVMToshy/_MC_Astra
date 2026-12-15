@@ -68,6 +68,9 @@ public class PandoraMC {
         Expiry.register(modEventBus);
         NeoForge.EVENT_BUS.register(Expiry.class);
 
+        // PC portable (s'ouvre, s'allume, écran jour/nuit et heure du jeu).
+        fr.pandoramc.laptop.Laptop.register(modEventBus);
+
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
