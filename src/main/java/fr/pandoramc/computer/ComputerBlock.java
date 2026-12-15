@@ -2,37 +2,22 @@ package fr.pandoramc.computer;
 
 import com.mojang.serialization.MapCodec;
 
+import fr.pandoramc.laptop.LaptopBlock;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Un ordinateur de la gamme. État : 0 fermé / éteint, 1 ouvert éteint (portables), 2 connexion (champ vide),
- * 3 connexion (mot de passe tapé), 4 bureau, 5 page ouverte — comme le PC portable.
- * Chaque clic droit passe à l'état suivant ; accroupi + clic droit le ferme / l'éteint.
+ * Un ordinateur de la gamme : il marche comme le PC portable ({@link LaptopBlock}, même interface à l'écran),
+ * avec son propre modèle, sa forme et ses écrans. Les PC fixes n'ont pas d'écran à ouvrir : ils s'allument au 1er clic.
  */
-public class ComputerBlock extends HorizontalDirectionalBlock implements EntityBlock {
-    public static final int FERME = 0, OUVERT = 1, CONNEXION = 2, MOT_DE_PASSE = 3, BUREAU = 4, PAGE = 5;
-    public static final IntegerProperty ETAT = IntegerProperty.create("etat", FERME, PAGE);
-
+public class ComputerBlock extends LaptopBlock {
     private final ComputerSpec spec;
     private final MapCodec<ComputerBlock> codec;
     private final VoxelShape[] closed, open;
@@ -46,7 +31,6 @@ public class ComputerBlock extends HorizontalDirectionalBlock implements EntityB
         this.closed = shapes(base, null);
         float[] o = spec.shapeOpen();
         this.open = o == null ? closed : shapes(base, Block.box(o[0], o[1], o[2], o[3], o[4], o[5]));
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(ETAT, FERME));
     }
 
     public ComputerSpec spec() {
@@ -59,41 +43,13 @@ public class ComputerBlock extends HorizontalDirectionalBlock implements EntityB
     }
 
     @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, ETAT);
-    }
-
-    @Override
-    public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+    protected boolean hasLid() {
+        return spec.lid();
     }
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new ComputerBlockEntity(pos, state);
-    }
-
-    @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (level.isClientSide) return InteractionResult.SUCCESS;
-        int etat = state.getValue(ETAT);
-        int next;
-        if (player.isShiftKeyDown()) next = FERME;
-        else if (etat == PAGE) next = FERME;
-        else if (etat == FERME && !spec.lid()) next = CONNEXION;   // PC fixe : pas d'écran à ouvrir, il s'allume
-        else next = etat + 1;
-        if (next == etat) return InteractionResult.CONSUME;
-        level.setBlock(pos, state.setValue(ETAT, next), Block.UPDATE_ALL);
-        if (spec.lid() && next == OUVERT) sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.4f);
-        else if (spec.lid() && next == FERME) sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_CLOSE, 0.7f, 1.4f);
-        else if (next == FERME) sound(level, pos, SoundEvents.UI_BUTTON_CLICK.value(), 0.3f, 1.2f);
-        else if (next == CONNEXION) sound(level, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), 0.4f, 1.2f);
-        else sound(level, pos, SoundEvents.UI_BUTTON_CLICK.value(), 0.25f, 1.8f);
-        return InteractionResult.CONSUME;
-    }
-
-    private static void sound(Level level, BlockPos pos, SoundEvent sound, float volume, float pitch) {
-        level.playSound(null, pos, sound, SoundSource.BLOCKS, volume, pitch);
     }
 
     @Override

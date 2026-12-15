@@ -26,7 +26,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
  * La gamme d'ordinateurs (portables en plusieurs coloris, PC fixes anciens et récents), décrite par computers.json.
- * Ils marchent comme le PC portable : clic droit = s'ouvre (portables), s'allume, connexion, bureau, page, s'éteint.
+ * Ils marchent comme le PC portable (même interface à l'écran) ; les PC fixes s'allument sans écran à ouvrir.
  */
 public final class Computers {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
@@ -47,7 +47,7 @@ public final class Computers {
             SPECS.add(spec);
             DeferredBlock<ComputerBlock> block = PandoraMC.BLOCKS.register(spec.id(), () -> new ComputerBlock(
                     BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(1.0F).sound(SoundType.METAL).noOcclusion()
-                            .lightLevel(state -> state.getValue(ComputerBlock.ETAT) >= ComputerBlock.CONNEXION ? 3 : 0), spec));
+                            .lightLevel(state -> state.getValue(fr.pandoramc.laptop.LaptopBlock.ETAT) >= fr.pandoramc.laptop.LaptopBlock.CONNEXION ? 3 : 0), spec));
             BLOCKS.add(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.registerSimpleBlockItem(spec.id(), block);
             ContentItems.ITEMS_BY_TAB.computeIfAbsent("materiel", k -> new ArrayList<>()).add(item);

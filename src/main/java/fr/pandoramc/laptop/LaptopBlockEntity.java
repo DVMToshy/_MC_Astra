@@ -42,7 +42,12 @@ public class LaptopBlockEntity extends BlockEntity {
     private boolean animating;
 
     public LaptopBlockEntity(BlockPos pos, BlockState state) {
-        super(Laptop.BLOCK_ENTITY.get(), pos, state);
+        this(Laptop.BLOCK_ENTITY.get(), pos, state);
+    }
+
+    /** Pour les autres ordinateurs ({@link fr.pandoramc.computer.ComputerBlockEntity}), qui marchent pareil. */
+    protected LaptopBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
     }
 
     public LaptopData data() {
