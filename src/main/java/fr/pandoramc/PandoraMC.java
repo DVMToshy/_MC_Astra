@@ -70,6 +70,8 @@ public class PandoraMC {
 
         // PC portable (s'ouvre, s'allume, écran jour/nuit et heure du jeu).
         fr.pandoramc.laptop.Laptop.register(modEventBus);
+        // Autres ordinateurs : portables en coloris, VEKTA, PC fixes anciens et récents.
+        fr.pandoramc.computer.Computers.register(modEventBus);
 
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
