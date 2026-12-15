@@ -1,6 +1,7 @@
 package fr.pandoramc.station.client;
 
 import java.util.ArrayList;
+import java.util.function.Consumer;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Systèmes › Items : la plateforme dans le jeu. Dossiers à gauche, items au milieu (leur vraie image),
@@ -86,6 +88,12 @@ public class ItemsScreen extends Screen {
     private String pressed = "";
     private double pressX, pressY;
     private String dragging = "";
+    /** Menu déroulant ouvert ("" = aucun). */
+    private String dropId = "";
+    private int dropX, dropY, dropW, dropScroll;
+    private List<String[]> dropOptions = List.of();
+    private String dropValue = "";
+    private @Nullable Consumer<String> dropPick;
 
     public ItemsScreen(Screen parent) {
         super(Component.literal("Items"));
@@ -367,6 +375,8 @@ public class ItemsScreen extends Screen {
         String hovered = renderGrid(g, mouseX, mouseY);
         renderEditor(g, mouseX, mouseY);
         renderToast(g);
+        renderDropdown(g, mouseX, mouseY);
+        if (!dropId.isEmpty()) return;
         if (!dragging.isEmpty()) {
             g.pose().pushPose();
             g.pose().translate(mouseX - 12, mouseY - 12, 300);
@@ -510,26 +520,11 @@ public class ItemsScreen extends Screen {
 
         // Type
         if (!isBlock(selected)) {
-            label(g, "Type", ex, y);
-            y += 9;
-            int cx = ex;
-            List<String> choices = tool ? List.of(type()) : ItemEdits.FREE_TYPES;
-            for (String t : choices) {
-                Component c = Ui.modernBold(TYPE_NAMES.getOrDefault(t, t));
-                int cw = font.width(c) + 12;
-                if (cx + cw > ex + ew && cx > ex) {
-                    cx = ex;
-                    y += 16;
-                }
-                boolean on = t.equals(type());
-                boolean hover = !tool && SystemsScreen.in(mx, my, cx, y, cw, 13);
-                Ui.smoothRound(g, cx, y, cw, 13, 6, on ? 0x36FFFFFF : hover ? 0x1CFFFFFF : 0x0CFFFFFF);
-                g.drawString(font, c, cx + 6, y + 3, on ? Ui.TEXT : 0xFFB0B4BA, false);
-                if (!tool) hits.add(new Hit(cx, y, cw, 13, () -> set("type", t)));
-                cx += cw + 4;
-            }
-            if (tool) g.drawString(font, Ui.modern("(fixe)"), cx + 2, y + 3, 0xFF7A7E86, false);
-            y += 19;
+            List<String[]> types = new ArrayList<>();
+            for (String t : tool ? List.of(type()) : ItemEdits.FREE_TYPES) types.add(new String[]{t, TYPE_NAMES.getOrDefault(t, t)});
+            dropdown(g, "type", tool ? "Type (fixe pour une arme ou un outil)" : "Type", type(), types, ex, y, ew, mx, my,
+                    tool ? null : t -> set("type", t));
+            y += 27;
         }
 
         // Eau : ce que la boisson rend sur la barre de soif.
@@ -566,28 +561,21 @@ public class ItemsScreen extends Screen {
 
         // Case d'équipement + loot
         if (!isBlock(selected)) {
-            String equip = str(draft, "equipement", "");
-            Equipment.Kind kind = Equipment.Kind.byId(equip);
-            cycle(g, "Case d'équipement", kind == null ? "Aucune" : kind.label, ex, y, half, mx, my, () -> {
-                Equipment.Kind[] all = Equipment.Kind.values();
-                int i = kind == null ? -1 : kind.ordinal();
-                set("equipement", i + 1 >= all.length ? "" : all[i + 1].id);
-            });
+            List<String[]> slots = new ArrayList<>();
+            slots.add(new String[]{"", "Aucune"});
+            for (Equipment.Kind k : Equipment.Kind.values()) slots.add(new String[]{k.id, k.label});
+            dropdown(g, "equipement", "Case d'équipement", str(draft, "equipement", ""), slots, ex, y, half, mx, my,
+                    v -> set("equipement", v));
         }
-        String loot = str(draft, "loot", "");
+        List<String[]> loots = new ArrayList<>();
+        loots.add(new String[]{"", "Aucune"});
+        ItemEdits.LOOT.forEach((k, v) -> loots.add(new String[]{k, v}));
         int lx = isBlock(selected) ? ex : ex + half + 6;
-        cycle(g, "Loot", loot.isEmpty() ? "Aucun" : ItemEdits.LOOT.getOrDefault(loot, loot), lx, y, half, mx, my, () -> {
-            List<String> ids = new ArrayList<>(ItemEdits.LOOT.keySet());
-            int i = ids.indexOf(loot);
-            set("loot", i + 1 >= ids.size() ? "" : ids.get(i + 1));
-        });
+        dropdown(g, "loot", "Catégorie de loot", str(draft, "loot", ""), loots, lx, y, half, mx, my, v -> set("loot", v));
         y += 27;
-        String tab = str(draft, "tab", ItemEdits.tabOf(selected));
-        cycle(g, "Dossier", folderName(tab), ex, y, ew, mx, my, () -> {
-            List<String> keys = new ArrayList<>(ItemEdits.folders().keySet());
-            int i = keys.indexOf(tab);
-            if (!keys.isEmpty()) set("tab", keys.get((i + 1) % keys.size()));
-        });
+        List<String[]> tabs = new ArrayList<>();
+        ItemEdits.folders().forEach((k, v) -> tabs.add(new String[]{k, v}));
+        dropdown(g, "tab", "Dossier", str(draft, "tab", ItemEdits.tabOf(selected)), tabs, ex, y, ew, mx, my, v -> set("tab", v));
         y += 27;
         if ("sac".equals(str(draft, "equipement", "")) && !isBlock(selected)) {
             y = input(g, "Places en plus (1 à 8)", "places", ex, y, half, mx, my, false);
@@ -676,13 +664,82 @@ public class ItemsScreen extends Screen {
     }
 
     /** Bouton qui passe au choix suivant à chaque clic. */
-    private void cycle(GuiGraphics g, String label, String value, int x, int y, int w, int mx, int my, Runnable next) {
+    /** Menu déroulant : un champ qui affiche le choix actuel ; un clic ouvre la liste par-dessus l'écran. */
+    private void dropdown(GuiGraphics g, String id, String label, String value, List<String[]> options,
+                          int x, int y, int w, int mx, int my, @Nullable Consumer<String> pick) {
         label(g, label, x, y);
-        boolean hover = SystemsScreen.in(mx, my, x, y + 9, w, 14);
-        Ui.smoothRound(g, x, y + 9, w, 14, 4, hover ? 0x1EFFFFFF : 0x12FFFFFF);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, value, w - 16)), x + 4, y + 13, Ui.TEXT, false);
-        g.drawString(font, Ui.modernBold("›"), x + w - 8, y + 12, 0xFF8A8E95, false);
-        hits.add(new Hit(x, y + 9, w, 14, next));
+        String shown = value;
+        for (String[] o : options) if (o[0].equals(value)) shown = o[1];
+        if (shown.isEmpty()) shown = "Aucune";
+        boolean open = id.equals(dropId);
+        boolean hover = pick != null && SystemsScreen.in(mx, my, x, y + 9, w, 14) && dropId.isEmpty();
+        Ui.smoothRound(g, x, y + 9, w, 14, 4, open ? 0x30FFFFFF : hover ? 0x1EFFFFFF : 0x12FFFFFF);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, shown, w - 16)), x + 4, y + 13, pick == null ? 0xFF9DA1A8 : Ui.TEXT, false);
+        if (pick != null) g.drawString(font, Ui.modernBold(open ? "▴" : "▾"), x + w - 9, y + 12, 0xFF8A8E95, false);
+        if (open) {
+            // Position mise à jour à chaque image (l'éditeur peut défiler).
+            dropX = x;
+            dropY = y + 24;
+            dropW = w;
+            dropOptions = options;
+            dropValue = value;
+        }
+        if (pick != null) hits.add(new Hit(x, y + 9, w, 14, () -> {
+            dropId = open ? "" : id;
+            dropX = x;
+            dropY = y + 24;
+            dropW = w;
+            dropOptions = options;
+            dropValue = value;
+            dropPick = pick;
+            dropScroll = 0;
+        }));
+    }
+
+    private static final int DROP_ROW = 13, DROP_MAX = 9;
+
+    private int dropHeight() {
+        return Math.min(dropOptions.size(), DROP_MAX) * DROP_ROW + 4;
+    }
+
+    /** Dessine la liste ouverte, au-dessus de tout le reste. */
+    private void renderDropdown(GuiGraphics g, int mx, int my) {
+        if (dropId.isEmpty()) return;
+        int h = dropHeight();
+        // Pas assez de place en dessous : la liste s'ouvre au-dessus du champ.
+        if (dropY + h > y0() + H() - 4) dropY = dropY - 15 - h - 2;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        Ui.smoothRound(g, dropX, dropY, dropW, h, 5, 0xF6202328);
+        Ui.outline(g, dropX, dropY, dropW, h, 0x30FFFFFF);
+        int first = dropScroll;
+        for (int i = 0; i < Math.min(DROP_MAX, dropOptions.size() - first); i++) {
+            String[] o = dropOptions.get(first + i);
+            int ry = dropY + 2 + i * DROP_ROW;
+            boolean on = o[0].equals(dropValue);
+            boolean hover = SystemsScreen.in(mx, my, dropX + 2, ry, dropW - 4, DROP_ROW);
+            if (hover || on) Ui.smoothRound(g, dropX + 2, ry, dropW - 4, DROP_ROW, 3, hover ? 0x26FFFFFF : 0x14FFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, o[1], dropW - 18)), dropX + 6, ry + 3, on ? 0xFFFFFFFF : 0xFFC8CBD0, false);
+            if (on) g.drawString(font, Ui.modernBold("✓"), dropX + dropW - 11, ry + 2, 0xFF34C759, false);
+        }
+        if (dropOptions.size() > DROP_MAX) {
+            int track = h - 4, bar = Math.max(8, track * DROP_MAX / dropOptions.size());
+            int by = dropY + 2 + (track - bar) * dropScroll / (dropOptions.size() - DROP_MAX);
+            g.fill(dropX + dropW - 3, by, dropX + dropW - 2, by + bar, 0x60FFFFFF);
+        }
+        g.pose().popPose();
+    }
+
+    /** Clic quand une liste est ouverte : choisit une option, ou ferme la liste. */
+    private boolean clickDropdown(double mx, double my) {
+        if (dropId.isEmpty()) return false;
+        if (SystemsScreen.in(mx, my, dropX, dropY, dropW, dropHeight())) {
+            int i = dropScroll + (int) ((my - dropY - 2) / DROP_ROW);
+            if (i >= 0 && i < dropOptions.size() && dropPick != null) dropPick.accept(dropOptions.get(i)[0]);
+        }
+        dropId = "";
+        click();
+        return true;
     }
 
     private void focus(ModernField f) {
@@ -714,6 +771,7 @@ public class ItemsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (clickDropdown(mx, my)) return true;
         if (button == 1) {
             // Clic droit sur un dossier créé en jeu : le supprimer (ses items retournent dans leur dossier).
             int y = bodyTop() + 4 + 13 - folderScroll;
@@ -851,6 +909,10 @@ public class ItemsScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int step = (int) Math.round(scrollY * 18);
+        if (!dropId.isEmpty()) {
+            dropScroll = Math.clamp(dropScroll - (int) Math.signum(scrollY), 0, Math.max(0, dropOptions.size() - DROP_MAX));
+            return true;
+        }
         if (mx < x0() + LEFT) {
             int max = Math.max(0, 13 + folders().size() * 15 + 48 - bodyH());
             folderScroll = Math.clamp(folderScroll - step, 0, max);
@@ -867,6 +929,10 @@ public class ItemsScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (!dropId.isEmpty() && key == 256) {
+            dropId = "";
+            return true;
+        }
         if (renameField.focused) {
             if (key == 256) {
                 renaming = "";

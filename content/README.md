@@ -56,7 +56,7 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 
 `damage` et `attackSpeed` sont les valeurs affichées en jeu (pour une épée, `damage` est un entier). `miningLevel` : `wood`, `stone`, `iron`, `diamond` ou `netherite`.
 
-**Loot** : `"loot": "nourriture"` range l'item (ou le bloc) dans une catégorie de `content/loot.json`. Pas encore utilisé en jeu : ça servira aux tables de loot (coffres, zombies…).
+**Loot** : `"loot": "<id>"` range l'item (ou le bloc) dans une catégorie de `content/loot.json`. De base il n'y a aucune catégorie : elles se créeront dans le système Loot en jeu.
 
 ## Items en 3D
 
