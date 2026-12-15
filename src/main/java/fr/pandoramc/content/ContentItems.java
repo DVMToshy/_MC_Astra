@@ -147,7 +147,7 @@ public final class ContentItems {
             for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
         }
         if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")));
-        return new ContentBlock(props, box);
+        return new ContentBlock(props, box, json.has("flammes") && json.get("flammes").getAsBoolean());
     }
 
     /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */

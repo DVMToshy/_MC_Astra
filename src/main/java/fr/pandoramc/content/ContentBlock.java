@@ -4,6 +4,11 @@ import com.mojang.serialization.MapCodec;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -24,11 +29,18 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class ContentBlock extends HorizontalDirectionalBlock {
     private final VoxelShape[] shapes = new VoxelShape[4];   // nord, est, sud, ouest
     private final MapCodec<ContentBlock> codec;
+    /** Bloc avec un feu (feu de camp...) : petites flammes, fumée et crépitements. */
+    private final boolean flames;
 
     /** boxes = boîtes x1, y1, z1, x2, y2, z2 en pixels (0 à 16) qui suivent le modèle tourné vers le nord. */
     public ContentBlock(Properties properties, double[][] boxes) {
+        this(properties, boxes, false);
+    }
+
+    public ContentBlock(Properties properties, double[][] boxes, boolean flames) {
         super(properties);
-        this.codec = simpleCodec(p -> new ContentBlock(p, boxes));
+        this.flames = flames;
+        this.codec = simpleCodec(p -> new ContentBlock(p, boxes, flames));
         for (int i = 0; i < 4; i++) shapes[i] = Shapes.empty();
         for (double[] b : boxes) {
             double x1 = b[0], y1 = b[1], z1 = b[2], x2 = b[3], y2 = b[4], z2 = b[5];
@@ -64,5 +76,39 @@ public class ContentBlock extends HorizontalDirectionalBlock {
             case WEST -> shapes[3];
             default -> shapes[0];
         };
+    }
+
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        if (!flames) return;
+        double x = pos.getX() + 0.5, y = pos.getY() + 0.1, z = pos.getZ() + 0.5;
+        // Crépitement du feu, entendu autour du bloc.
+        if (random.nextInt(5) == 0) {
+            level.playLocalSound(x, y, z, SoundEvents.CAMPFIRE_CRACKLE, SoundSource.BLOCKS,
+                    0.6F + random.nextFloat(), random.nextFloat() * 0.7F + 0.6F, false);
+        }
+        // En dessous : petites flammes qui dansent et braises qui sautent des bûches.
+        for (int i = 0; i < 3; i++) {
+            if (random.nextInt(3) == 0) continue;
+            level.addParticle(ParticleTypes.SMALL_FLAME, x + (random.nextDouble() - 0.5) * 0.3, y,
+                    z + (random.nextDouble() - 0.5) * 0.5, 0, 0.01 + random.nextDouble() * 0.01, 0);
+        }
+        if (random.nextInt(3) == 0) {
+            level.addParticle(ParticleTypes.FLAME, x + (random.nextDouble() - 0.5) * 0.4, y + 0.02,
+                    z + (random.nextDouble() - 0.5) * 0.5, (random.nextDouble() - 0.5) * 0.02, 0.005, (random.nextDouble() - 0.5) * 0.02);
+        }
+        if (random.nextInt(6) == 0) {
+            level.addParticle(ParticleTypes.LAVA, x + (random.nextDouble() - 0.5) * 0.3, y,
+                    z + (random.nextDouble() - 0.5) * 0.4, 0, 0, 0);
+        }
+        // Au-dessus : vapeur de la marmite et fumée qui monte.
+        if (random.nextInt(2) == 0) {
+            level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.3, pos.getY() + 0.85,
+                    z + (random.nextDouble() - 0.5) * 0.3, 0, 0.02 + random.nextDouble() * 0.02, 0);
+        }
+        if (random.nextInt(4) == 0) {
+            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, pos.getY() + 0.9,
+                    z + (random.nextDouble() - 0.5) * 0.5, 0, 0.04, 0);
+        }
     }
 }
