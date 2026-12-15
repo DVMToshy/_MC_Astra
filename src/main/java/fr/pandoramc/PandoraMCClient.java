@@ -52,10 +52,19 @@ public class PandoraMCClient {
         // Inventaire RP (2 rangées, sac, cases d'équipement) à la place de celui de Minecraft.
         fr.pandoramc.inventory.client.InventoryClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.client.InventoryClient.class);
-        // Barre de fouille sous le viseur (système Loot).
-        NeoForge.EVENT_BUS.register(fr.pandoramc.loot.client.SearchHud.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.loot.Loot.load(""));
+        // Animation de fouille (bras + objet trouvé), à la 1re personne et vue par les autres.
+        NeoForge.EVENT_BUS.register(fr.pandoramc.loot.client.SearchAnimations.class);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.loot.SearchAnim.clear());
+        modEventBus.addListener((EntityRenderersEvent.AddLayers event) -> {
+            for (net.minecraft.client.resources.PlayerSkin.Model skin : event.getSkins()) {
+                if (event.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer player) {
+                    player.addLayer(new fr.pandoramc.loot.client.SearchAnimations.HeldLayer(player));
+                }
+            }
+        });
         // Menu Systèmes › Items : en quittant un serveur, les items redeviennent comme sur la plateforme.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.content.ItemEdits.loadState(""));

@@ -23,18 +23,19 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Système Loot : des catégories créées en jeu (menu Systèmes › Loot). Chaque catégorie a ses items
- * (chance en %, quantité), les blocs qu'on fouille au clic droit, le temps de fouille et le nombre de cases
+ * (chance en %, quantité), les blocs qu'on fouille au clic droit, le temps pour dévoiler une case et le nombre de cases
  * du coffre. Les cases qui ne reçoivent pas de loot sont remplies de Poussière.
  * De base il n'y a AUCUNE catégorie (Ethan).
  */
 public final class Loot {
     public static final ResourceLocation DUST = ResourceLocation.fromNamespaceAndPath("pandoramc", "poussiere");
     public static final int MIN_SLOTS = 3, MAX_SLOTS = 18;
-    public static final int MAX_SECS = 30;
+    /** Temps pour dévoiler une case du coffre, en dixièmes de seconde. */
+    public static final int MIN_REVEAL = 3, MAX_REVEAL = 100;
 
     public record Entry(String item, int pct, int min, int max) {}
 
-    public record Category(String id, String name, int color, int rollsMin, int rollsMax, int secs, int slots,
+    public record Category(String id, String name, int color, int rollsMin, int rollsMax, int reveal, int slots,
                            int respawn, List<String> blocks, List<Entry> items) {}
 
     /** Catégories actuelles (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
@@ -92,7 +93,7 @@ public final class Loot {
             o.addProperty("color", String.format("#%06X", c.color() & 0xFFFFFF));
             o.addProperty("rollsMin", c.rollsMin());
             o.addProperty("rollsMax", c.rollsMax());
-            o.addProperty("secs", c.secs());
+            o.addProperty("reveal", c.reveal());
             o.addProperty("slots", c.slots());
             o.addProperty("respawn", c.respawn());
             JsonArray blocks = new JsonArray();
@@ -128,7 +129,7 @@ public final class Loot {
         }
         int rollsMin = clamp(num(o, "rollsMin", 1), 0, MAX_SLOTS);
         int rollsMax = clamp(num(o, "rollsMax", 2), rollsMin, MAX_SLOTS);
-        int secs = clamp(num(o, "secs", 3), 1, MAX_SECS);
+        int reveal = clamp(num(o, "reveal", 15), MIN_REVEAL, MAX_REVEAL);
         int slots = clamp(num(o, "slots", 9), MIN_SLOTS, MAX_SLOTS);
         int respawn = clamp(num(o, "respawn", 10), 0, 1440);
         List<String> blocks = new ArrayList<>();
@@ -152,7 +153,7 @@ public final class Loot {
                 items.add(new Entry(rl.toString(), clamp(num(i, "pct", 25), 0, 100), min, clamp(num(i, "max", min), min, 64)));
             }
         }
-        return new Category(id, name, color, rollsMin, rollsMax, secs, slots, respawn, List.copyOf(blocks), List.copyOf(items));
+        return new Category(id, name, color, rollsMin, rollsMax, reveal, slots, respawn, List.copyOf(blocks), List.copyOf(items));
     }
 
     private static String str(JsonObject o, String key, String fallback) {

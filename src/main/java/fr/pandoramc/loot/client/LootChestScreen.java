@@ -9,9 +9,7 @@ import fr.pandoramc.loot.LootMenu;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
@@ -19,14 +17,16 @@ import net.minecraft.world.inventory.Slot;
 /**
  * Coffre fouillé (maquette « Coffre fouillé ») : les cases sont éparpillées et un peu penchées,
  * à des places différentes à chaque fouille (graine envoyée par le serveur). Toutes sont remplies :
- * du loot, ou de la poussière. En dessous, l'inventaire du joueur comme dans le coffre-fort.
+ * du loot, ou de la poussière, chacune cachée sous un voile. Le joueur garde la souris sur une case
+ * pour la fouiller : le voile se lève peu à peu (et ses bras fouillent en jeu), puis l'item apparaît.
+ * En dessous, l'inventaire du joueur comme dans le coffre-fort.
  */
 public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
     private static final int W = 212;
     private static final int PAD = 8;
     private static final int BOX = 20;
     private static final int PITCH = 22;
-    private static final int HEAD = 18;
+    private static final int HEAD = 0;
     private static final int OFF = -10000;
 
     private final Player player;
@@ -34,6 +34,9 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
     private final int areaH;
     private int places = -1;
     private int lineY, bagY, rowsY;
+    /** Case voilée signalée au serveur (-1 = aucune) et heure (ms) où la souris s'est posée dessus. */
+    private int fouille = -1;
+    private long fouilleDepuis = 0;
 
     public LootChestScreen(LootMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -120,27 +123,32 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
         }
     }
 
-    private int takeAllX() {
-        return leftPos + W - PAD - takeAllW();
-    }
-
-    private int takeAllW() {
-        return font.width(Ui.modernBold("Tout prendre")) + 14;
+    /** Dit au serveur quelle case voilée est sous la souris : c'est elle qu'on fouille. */
+    private void track() {
+        Slot slot = hoveredSlot;
+        int target = slot != null && slot.index < menu.size && !menu.isRevealed(slot.index) ? slot.index : -1;
+        if (target == fouille) return;
+        fouille = target;
+        fouilleDepuis = System.currentTimeMillis();
+        minecraft.gameMode.handleInventoryButtonClick(menu.containerId, target + 1);
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (button == 0 && mx >= takeAllX() && mx < takeAllX() + takeAllW() && my >= topPos + PAD - 2 && my < topPos + PAD + 12) {
-            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
-            return true;
-        }
-        return super.mouseClicked(mx, my, button);
+    public void removed() {
+        super.removed();
+        fouille = -1;
+    }
+
+    @Override
+    protected void renderTooltip(GuiGraphics g, int x, int y) {
+        if (hoveredSlot != null && hoveredSlot.index < menu.size && !menu.isRevealed(hoveredSlot.index)) return;
+        super.renderTooltip(g, x, y);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
+        track();
         renderTooltip(g, mouseX, mouseY);
     }
 
@@ -154,12 +162,6 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
         int x0 = leftPos, y0 = topPos;
         Ui.smoothRound(g, x0 - 1, y0 - 1, imageWidth + 2, imageHeight + 2, 10, 0x30FFFFFF);
         Ui.smoothRound(g, x0, y0, imageWidth, imageHeight, 9, 0xB0121418);
-
-        // « Tout prendre »
-        int bx = takeAllX(), bw = takeAllW();
-        boolean hover = mouseX >= bx && mouseX < bx + bw && mouseY >= y0 + PAD - 2 && mouseY < y0 + PAD + 12;
-        Ui.smoothRound(g, bx, y0 + PAD - 2, bw, 14, 4, hover ? 0x33FFFFFF : 0x1CFFFFFF);
-        g.drawString(font, Ui.modernBold("Tout prendre"), bx + 7, y0 + PAD + 1, Ui.TEXT, false);
 
         // Zone du fouillis
         int areaY = y0 + PAD + HEAD;
@@ -186,7 +188,37 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
     }
 
     @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {}
+    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+        // Voiles par-dessus les items (les items sont dessinés vers z 150-250).
+        for (int i = 0; i < menu.size; i++) {
+            if (menu.isRevealed(i)) continue;
+            Slot slot = menu.slots.get(i);
+            float p = 0F;
+            if (i == fouille) p = Math.min(1F, (System.currentTimeMillis() - fouilleDepuis) / (menu.reveal * 50F));
+            g.pose().pushPose();
+            g.pose().translate(slot.x + 8, slot.y + 8, 300);
+            g.pose().mulPose(Axis.ZP.rotationDegrees(tilt[i]));
+            veil(g, p, i == fouille);
+            g.pose().popPose();
+        }
+    }
+
+    /** Voile qui cache une case ; il se lève vers le haut pendant la fouille ({@code p} de 0 à 1). */
+    private void veil(GuiGraphics g, float p, boolean active) {
+        int h = Math.round(BOX * (1F - p));
+        int top = -BOX / 2;
+        if (h <= 0) return;
+        if (p == 0F) {
+            Ui.smoothRound(g, top, top, BOX, BOX, 5, active ? 0xFF4A505A : 0xFF353941);
+            Ui.smoothRound(g, top + 2, top + 2, BOX - 4, BOX / 2 - 2, 4, 0x14FFFFFF);
+            Component q = Ui.modernBold("?");
+            g.drawString(font, q, -font.width(q) / 2, -5, 0x80FFFFFF, false);
+        } else {
+            // Partie encore voilée (en haut), avec un bord clair qui remonte.
+            g.fill(top + 1, top, top + BOX - 1, top + h, 0xFF4A505A);
+            g.fill(top + 1, top + h - 1, top + BOX - 1, top + h, 0xFFE6E8EB);
+        }
+    }
 
     @Override
     protected void renderSlotHighlight(GuiGraphics g, Slot slot, int mouseX, int mouseY, float partialTick) {
