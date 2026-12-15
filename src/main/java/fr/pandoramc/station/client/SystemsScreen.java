@@ -32,7 +32,7 @@ public class SystemsScreen extends Screen {
     private static final List<Sys> SYSTEMS = List.of(
             new Sys("Items", "Objets, armes, outils", "items", 0xFF8A65, false),
             new Sys("Nourriture", "Plats, nutrition, péremption", "nourriture", 0xFFB340, false),
-            new Sys("Loot", "Fouille au clic droit", "loot", 0xFFD60A, true),
+            new Sys("Loot", "Catégories et fouille", "loot", 0xFFD60A, false),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
             new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
@@ -182,6 +182,8 @@ public class SystemsScreen extends Screen {
                     toast("Aucun autre système pour l’instant", "D’autres arrivent bientôt.");
                 } else if (SYSTEMS.get(i).name().equals("Items")) {
                     minecraft.setScreen(new ItemsScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Loot")) {
+                    minecraft.setScreen(new LootScreen(this));
                 } else {
                     toast("Système « " + SYSTEMS.get(i).name() + " » pas encore disponible", "Il arrive dans une prochaine mise à jour.");
                 }

@@ -52,6 +52,10 @@ public class PandoraMCClient {
         // Inventaire RP (2 rangées, sac, cases d'équipement) à la place de celui de Minecraft.
         fr.pandoramc.inventory.client.InventoryClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.client.InventoryClient.class);
+        // Barre de fouille sous le viseur (système Loot).
+        NeoForge.EVENT_BUS.register(fr.pandoramc.loot.client.SearchHud.class);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.loot.Loot.load(""));
         // Menu Systèmes › Items : en quittant un serveur, les items redeviennent comme sur la plateforme.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.content.ItemEdits.loadState(""));
@@ -64,6 +68,7 @@ public class PandoraMCClient {
         event.register(StationRegistry.EDIT_MENU.get(), EditScreen::new);
         event.register(StationRegistry.EDIT_MERCHANT_MENU.get(), MerchantAdminScreen::new);
         event.register(ContentDoors.SAFE_MENU.get(), fr.pandoramc.content.client.SafeScreen::new);
+        event.register(fr.pandoramc.loot.LootNetwork.MENU.get(), fr.pandoramc.loot.client.LootChestScreen::new);
     }
 
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
