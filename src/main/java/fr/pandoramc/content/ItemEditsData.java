@@ -1,9 +1,5 @@
 package fr.pandoramc.content;
 
-import java.util.Map;
-
-import com.google.gson.JsonObject;
-
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -19,12 +15,12 @@ public class ItemEditsData extends SavedData {
                 new SavedData.Factory<>(ItemEditsData::new, ItemEditsData::load, null), NAME);
     }
 
-    Map<String, JsonObject> edits() {
-        return ItemEdits.fromJson(json);
+    String state() {
+        return json;
     }
 
-    void store(Map<String, JsonObject> edits) {
-        json = ItemEdits.toJson(edits);
+    void store(String state) {
+        json = state;
         setDirty();
     }
 

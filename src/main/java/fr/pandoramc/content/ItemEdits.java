@@ -45,6 +45,14 @@ import net.neoforged.neoforge.common.SimpleTier;
  */
 public final class ItemEdits {
     public static final List<String> TOOL_TYPES = List.of("sword", "pickaxe", "axe", "shovel", "hoe");
+    /** Types qu'on peut choisir en jeu pour un item qui n'est pas une arme ou un outil. */
+    public static final List<String> FREE_TYPES = List.of("simple", "food", "drink", "medical");
+    /** Onglets de réserve pour les dossiers créés en jeu (extra_1 … extra_N). */
+    public static final int EXTRA_TABS = 12;
+    /** Onglets créatifs de chaque dossier (plateforme et réserve). */
+    public static final Map<String, java.util.function.Supplier<net.minecraft.world.item.CreativeModeTab>> TAB_HOLDERS = new LinkedHashMap<>();
+    /** Dossiers renommés ou créés en jeu : id → nom. */
+    private static Map<String, String> folderNames = new HashMap<>();
 
     /** Contenu de la plateforme : id → entrée de l'index (items et blocs, "kind" = item ou block). */
     private static final Map<String, JsonObject> BASE = new LinkedHashMap<>();
@@ -112,6 +120,130 @@ public final class ItemEdits {
         return merge(base, edits.get(id));
     }
 
+    /** Type actuel : simple, food, drink, medical, une arme/un outil, ou block. */
+    public static String typeOf(String id) {
+        JsonObject m = current(id);
+        return "block".equals(str(m, "kind", "item")) ? "block" : str(m, "type", "simple");
+    }
+
+    public static boolean isContent(String id) {
+        return BASE.containsKey(id);
+    }
+
+    /** Dossier actuel de l'item (celui de la plateforme, ou celui choisi en jeu). */
+    public static String tabOf(String id) {
+        JsonObject edit = edits.get(id);
+        if (edit != null && edit.has("tab")) return edit.get("tab").getAsString();
+        JsonObject base = BASE.get(id);
+        return base != null && base.has("tab") ? base.get("tab").getAsString() : "";
+    }
+
+    /** Dossier de l'item sur la plateforme. */
+    public static String baseTab(String id) {
+        JsonObject base = BASE.get(id);
+        return base != null && base.has("tab") ? base.get("tab").getAsString() : "";
+    }
+
+    /** Items déplacés en jeu dans ce dossier (venant d'un autre). */
+    public static List<String> movedInto(String tabId) {
+        List<String> out = new ArrayList<>();
+        edits.forEach((id, edit) -> {
+            if (edit.has("tab") && tabId.equals(edit.get("tab").getAsString())
+                    && !tabId.equals(BASE.get(id).get("tab").getAsString())) out.add(id);
+        });
+        return out;
+    }
+
+    /** Dossiers affichés : ceux de la plateforme (avec leur nom en jeu), puis ceux créés en jeu. */
+    public static Map<String, String> folders() {
+        Map<String, String> out = new LinkedHashMap<>();
+        TABS.forEach((id, name) -> out.put(id, folderNames.getOrDefault(id, name)));
+        for (int i = 1; i <= EXTRA_TABS; i++) {
+            String id = "extra_" + i;
+            if (folderNames.containsKey(id)) out.put(id, folderNames.get(id));
+        }
+        return out;
+    }
+
+    public static boolean isExtra(String tabId) {
+        return tabId.startsWith("extra_");
+    }
+
+    /** Premier onglet de réserve libre, ou null s'il n'y en a plus. */
+    @Nullable
+    public static String freeExtra() {
+        for (int i = 1; i <= EXTRA_TABS; i++) if (!folderNames.containsKey("extra_" + i)) return "extra_" + i;
+        return null;
+    }
+
+    /** Renomme un dossier, ou crée un dossier de réserve ; un nom vide supprime un dossier créé en jeu. */
+    public static void setFolder(String tabId, String name) {
+        boolean known = TABS.containsKey(tabId) || (isExtra(tabId) && tabId.length() < 12);
+        if (!known) return;
+        String clean = cut(name.strip(), 40);
+        if (clean.isEmpty()) {
+            folderNames.remove(tabId);
+            if (isExtra(tabId)) {
+                // Ses items retournent dans leur dossier d'origine.
+                for (String id : new ArrayList<>(edits.keySet())) {
+                    JsonObject e = edits.get(id);
+                    if (e.has("tab") && tabId.equals(e.get("tab").getAsString())) e.remove("tab");
+                }
+            }
+        } else {
+            folderNames.put(tabId, clean);
+        }
+        applyTabs();
+    }
+
+    /** Toutes les modifications (items et dossiers), en JSON. */
+    public static String stateJson() {
+        JsonObject root = new JsonObject();
+        JsonObject items = new JsonObject();
+        edits.forEach(items::add);
+        JsonObject folders = new JsonObject();
+        folderNames.forEach(folders::addProperty);
+        root.add("items", items);
+        root.add("dossiers", folders);
+        return root.toString();
+    }
+
+    /** Remplace toutes les modifications par celles de ce JSON (format de {@link #stateJson()}). */
+    public static void loadState(String json) {
+        Map<String, String> folders = new HashMap<>();
+        String items = json;
+        try {
+            if (json != null && !json.isBlank()) {
+                JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+                if (root.has("items")) {
+                    items = root.get("items").toString();
+                    if (root.has("dossiers")) root.getAsJsonObject("dossiers").entrySet()
+                            .forEach(e -> folders.put(e.getKey(), cut(e.getValue().getAsString(), 40)));
+                }
+            }
+        } catch (Exception e) {
+            PandoraMC.LOGGER.warn("PandoraMC : dossiers illisibles", e);
+        }
+        folderNames = folders;
+        setAll(fromJson(items));
+    }
+
+    /** Met à jour le nom, l'icône et le contenu des onglets créatifs. */
+    public static void applyTabs() {
+        TAB_HOLDERS.forEach((id, holder) -> {
+            try {
+                net.minecraft.world.item.CreativeModeTab tab = holder.get();
+                String name = folderNames.getOrDefault(id, TABS.getOrDefault(id, "Dossier"));
+                tab.displayName = Component.literal(name);
+                tab.iconItemStack = null;
+            } catch (Exception ignored) {
+                // Onglet pas encore enregistré.
+            }
+        });
+        // Le mode créatif reconstruit ses onglets à sa prochaine ouverture.
+        net.minecraft.world.item.CreativeModeTabs.CACHED_PARAMETERS = null;
+    }
+
     public static boolean isEdited(String id) {
         return edits.containsKey(id);
     }
@@ -150,6 +282,10 @@ public final class ItemEdits {
             if (in.has("name")) out.addProperty("name", cut(in.get("name").getAsString(), 60));
             if (in.has("description")) out.addProperty("description", cut(in.get("description").getAsString(), 300));
             if (in.has("stack") && !tool) out.addProperty("stack", Math.clamp(in.get("stack").getAsInt(), 1, 99));
+            if (in.has("tab")) {
+                String tab = in.get("tab").getAsString();
+                if (TABS.containsKey(tab) || folderNames.containsKey(tab)) out.addProperty("tab", tab);
+            }
             if (in.has("loot")) {
                 String loot = in.get("loot").getAsString();
                 out.addProperty("loot", LOOT.containsKey(loot) ? loot : "");
@@ -158,7 +294,7 @@ public final class ItemEdits {
                 if (in.has("fireproof")) out.addProperty("fireproof", in.get("fireproof").getAsBoolean());
                 if (in.has("type") && !tool) {
                     String type = in.get("type").getAsString();
-                    if (type.equals("simple") || type.equals("food")) out.addProperty("type", type);
+                    if (FREE_TYPES.contains(type)) out.addProperty("type", type);
                 }
                 if (in.has("food") && in.get("food").isJsonObject()) {
                     JsonObject f = in.getAsJsonObject("food"), food = new JsonObject();
@@ -167,6 +303,12 @@ public final class ItemEdits {
                     if (f.has("expiryDays")) food.addProperty("expiryDays", Math.clamp(f.get("expiryDays").getAsDouble(), 0D, 365D));
                     if (f.has("thirst")) food.addProperty("thirst", Math.clamp(f.get("thirst").getAsInt(), 0, 20));
                     out.add("food", food);
+                }
+                if (in.has("medical") && in.get("medical").isJsonObject()) {
+                    JsonObject md = in.getAsJsonObject("medical"), medical = new JsonObject();
+                    if (md.has("heal")) medical.addProperty("heal", Math.clamp(md.get("heal").getAsDouble(), 0.5D, 50D));
+                    if (md.has("seconds")) medical.addProperty("seconds", Math.clamp(md.get("seconds").getAsDouble(), 0D, 600D));
+                    out.add("medical", medical);
                 }
                 if (in.has("tool") && in.get("tool").isJsonObject() && tool) {
                     JsonObject t = in.getAsJsonObject("tool"), toolOut = new JsonObject();
@@ -198,6 +340,7 @@ public final class ItemEdits {
         for (String id : BASE.keySet()) {
             if (previous.containsKey(id) || edits.containsKey(id)) apply(id);
         }
+        applyTabs();
     }
 
     /** Modifie (ou, avec null, remet comme sur la plateforme) un item. */
@@ -206,10 +349,14 @@ public final class ItemEdits {
         if (edit == null || edit.size() == 0) edits.remove(id);
         else edits.put(id, clean(id, edit));
         apply(id);
+        applyTabs();
     }
 
     private static JsonObject merge(JsonObject base, @Nullable JsonObject edit) {
         JsonObject m = base.deepCopy();
+        // Une boisson de la plateforme (nourriture « drink ») apparaît en jeu comme le type Eau.
+        if ("food".equals(str(m, "type", "")) && m.has("food") && m.getAsJsonObject("food").has("drink")
+                && m.getAsJsonObject("food").get("drink").getAsBoolean()) m.addProperty("type", "drink");
         if (edit == null) return m;
         edit.entrySet().forEach(e -> {
             if (e.getValue().isJsonObject() && m.has(e.getKey()) && m.get(e.getKey()).isJsonObject()) {
@@ -233,12 +380,13 @@ public final class ItemEdits {
         // Péremption et case d'équipement (lues par d'autres systèmes du mod).
         if (!block) {
             String type = str(m, "type", "simple");
-            if (type.equals("food") && m.has("food") && m.getAsJsonObject("food").has("expiryDays")) {
+            boolean edible = type.equals("food") || type.equals("drink");
+            if (edible && m.has("food") && m.getAsJsonObject("food").has("expiryDays")) {
                 Expiry.setContentDays(id, m.getAsJsonObject("food").get("expiryDays").getAsDouble());
             } else {
                 Expiry.removeContentDays(id);
             }
-            boolean food = type.equals("food") && m.has("food");
+            boolean food = edible && m.has("food");
             fr.pandoramc.thirst.Thirst.setContent(id, food && m.getAsJsonObject("food").has("thirst")
                     ? m.getAsJsonObject("food").get("thirst").getAsInt() : 0);
             Equipment.set(id, str(m, "equipement", ""), m.has("places") ? m.get("places").getAsInt() : 0);
@@ -252,15 +400,18 @@ public final class ItemEdits {
         Map<DataComponentType<?>, Optional<?>> o = new HashMap<>();
         o.put(DataComponents.ITEM_NAME, Optional.of(Component.literal(str(m, "name", id))));
         String description = str(m, "description", "");
-        if (description.isBlank()) {
-            o.put(DataComponents.LORE, Optional.empty());
-        } else {
-            List<Component> lines = description.lines()
-                    .map(line -> (Component) Component.literal(line).withStyle(style -> style.withColor(ChatFormatting.GRAY).withItalic(false)))
-                    .toList();
-            o.put(DataComponents.LORE, Optional.of(new ItemLore(lines)));
-        }
         String type = block ? "block" : str(m, "type", "simple");
+        List<Component> lines = new ArrayList<>();
+        if (!description.isBlank()) {
+            description.lines().forEach(line -> lines.add(Component.literal(line)
+                    .withStyle(style -> style.withColor(ChatFormatting.GRAY).withItalic(false))));
+        }
+        if (type.equals("medical")) {
+            double heal = Medical.heal(m);
+            lines.add(Component.literal("Soigne " + Medical.format(heal) + (heal > 1 ? " cœurs" : " cœur"))
+                    .withStyle(style -> style.withColor(ChatFormatting.GREEN).withItalic(false)));
+        }
+        o.put(DataComponents.LORE, lines.isEmpty() ? Optional.empty() : Optional.of(new ItemLore(lines)));
         if (TOOL_TYPES.contains(type)) {
             JsonObject t = m.getAsJsonObject("tool");
             int durability = t.get("durability").getAsInt();
@@ -276,15 +427,21 @@ public final class ItemEdits {
         }
         if (!block) {
             o.put(DataComponents.FIRE_RESISTANT, m.has("fireproof") && m.get("fireproof").getAsBoolean() ? Optional.of(Unit.INSTANCE) : Optional.empty());
-            if (type.equals("food")) {
+            if (type.equals("food") || type.equals("drink")) {
+                boolean drink = type.equals("drink");
                 JsonObject f = m.has("food") ? m.getAsJsonObject("food") : new JsonObject();
-                int nutrition = f.has("nutrition") ? f.get("nutrition").getAsInt() : 4;
+                int nutrition = f.has("nutrition") ? f.get("nutrition").getAsInt() : drink ? 0 : 4;
                 float modifier = f.has("saturation") ? f.get("saturation").getAsFloat() : 0.3F;
                 FoodProperties old = live.base.get(DataComponents.FOOD);
-                FoodProperties food = old == null
-                        ? new FoodProperties.Builder().nutrition(nutrition).saturationModifier(modifier).build()
-                        : new FoodProperties(nutrition, nutrition * modifier * 2F, old.canAlwaysEat(), old.eatSeconds(),
-                                old.usingConvertsTo(), old.effects());
+                FoodProperties food;
+                if (old == null) {
+                    FoodProperties.Builder builder = new FoodProperties.Builder().nutrition(nutrition).saturationModifier(modifier);
+                    if (drink) builder.alwaysEdible();
+                    food = builder.build();
+                } else {
+                    food = new FoodProperties(nutrition, nutrition * modifier * 2F, drink || old.canAlwaysEat(), old.eatSeconds(),
+                            old.usingConvertsTo(), old.effects());
+                }
                 o.put(DataComponents.FOOD, Optional.of(food));
             } else if (!TOOL_TYPES.contains(type)) {
                 o.put(DataComponents.FOOD, Optional.empty());
