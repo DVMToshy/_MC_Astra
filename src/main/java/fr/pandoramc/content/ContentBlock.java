@@ -77,19 +77,33 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         if (!flames) return;
         double x = pos.getX() + 0.5, y = pos.getY() + 0.1, z = pos.getZ() + 0.5;
-        if (random.nextInt(10) == 0) {
+        // Crépitement du feu, entendu autour du bloc.
+        if (random.nextInt(5) == 0) {
             level.playLocalSound(x, y, z, SoundEvents.CAMPFIRE_CRACKLE, SoundSource.BLOCKS,
-                    0.5F + random.nextFloat(), random.nextFloat() * 0.7F + 0.6F, false);
+                    0.6F + random.nextFloat(), random.nextFloat() * 0.7F + 0.6F, false);
         }
-        // Petites flammes qui dansent au-dessus des braises.
-        for (int i = 0; i < 2; i++) {
+        // En dessous : petites flammes qui dansent et braises qui sautent des bûches.
+        for (int i = 0; i < 3; i++) {
             if (random.nextInt(3) == 0) continue;
             level.addParticle(ParticleTypes.SMALL_FLAME, x + (random.nextDouble() - 0.5) * 0.3, y,
-                    z + (random.nextDouble() - 0.5) * 0.4, 0, 0.01 + random.nextDouble() * 0.01, 0);
+                    z + (random.nextDouble() - 0.5) * 0.5, 0, 0.01 + random.nextDouble() * 0.01, 0);
+        }
+        if (random.nextInt(3) == 0) {
+            level.addParticle(ParticleTypes.FLAME, x + (random.nextDouble() - 0.5) * 0.4, y + 0.02,
+                    z + (random.nextDouble() - 0.5) * 0.5, (random.nextDouble() - 0.5) * 0.02, 0.005, (random.nextDouble() - 0.5) * 0.02);
+        }
+        if (random.nextInt(6) == 0) {
+            level.addParticle(ParticleTypes.LAVA, x + (random.nextDouble() - 0.5) * 0.3, y,
+                    z + (random.nextDouble() - 0.5) * 0.4, 0, 0, 0);
+        }
+        // Au-dessus : vapeur de la marmite et fumée qui monte.
+        if (random.nextInt(2) == 0) {
+            level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.3, pos.getY() + 0.85,
+                    z + (random.nextDouble() - 0.5) * 0.3, 0, 0.02 + random.nextDouble() * 0.02, 0);
         }
         if (random.nextInt(4) == 0) {
-            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, y + 0.3,
-                    z + (random.nextDouble() - 0.5) * 0.5, 0, 0.03, 0);
+            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, pos.getY() + 0.9,
+                    z + (random.nextDouble() - 0.5) * 0.5, 0, 0.04, 0);
         }
     }
 }
