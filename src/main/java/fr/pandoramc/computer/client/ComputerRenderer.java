@@ -107,7 +107,8 @@ public class ComputerRenderer implements BlockEntityRenderer<ComputerBlockEntity
     private static ResourceLocation screenTexture(ComputerSpec spec, String name, boolean day) {
         String j = day ? "_jour" : "_nuit";
         String path = spec.screenFamily().equals("std")
-                ? "textures/block/pc_portable/ecran_" + name + j + ".png"
+                // pc_portable : le fond du bureau s'appelle fond_<jour|nuit>, l'écran de connexion ecran_login_vide_<jour|nuit>
+                ? "textures/block/pc_portable/" + (name.equals("fond") ? "" : "ecran_") + name + j + ".png"
                 : "textures/block/ordinateurs/ecrans/" + spec.screenFamily() + "/" + name + j + ".png";
         return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, path);
     }
