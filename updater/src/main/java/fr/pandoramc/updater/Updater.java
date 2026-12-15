@@ -74,22 +74,39 @@ public final class Updater {
         return p;
     }
 
+    /** Les mods tenus à jour : PandoraMC et le mod à côté PandoraEdit (mode éditeur). */
+    static final String[] MODS = {"pandoramc", "pandoraedit"};
+
     static void update(File modsDir, String repo) throws IOException {
         if (!modsDir.isDirectory() && !modsDir.mkdirs()) {
             throw new IOException("dossier introuvable : " + modsDir);
         }
-        String installed = installedVersion(modsDir);
-
         String json = httpGet("https://api.github.com/repos/" + repo + "/releases/latest");
         Matcher tag = TAG.matcher(json);
         if (!tag.find()) throw new IOException("version de la dernière Release introuvable");
         String latest = tag.group(1);
+        for (String mod : MODS) {
+            try {
+                updateMod(modsDir, mod, latest, json);
+            } catch (IOException e) {
+                if (mod.equals("pandoramc")) throw e;
+                log(mod + " : mise à jour impossible (" + e.getMessage() + ")");
+            }
+        }
+    }
 
+    private static Pattern jarPattern(String mod) {
+        return Pattern.compile(Pattern.quote(mod) + "-(\\d+(?:\\.\\d+)*)\\.jar", Pattern.CASE_INSENSITIVE);
+    }
+
+    private static void updateMod(File modsDir, String mod, String latest, String json) throws IOException {
+        Pattern jar = jarPattern(mod);
+        String installed = installedVersion(modsDir, jar);
         if (installed != null && compare(installed, latest) >= 0) {
-            log("PandoraMC " + installed + " est à jour.");
+            log(mod + " " + installed + " est à jour.");
             return;
         }
-        String wanted = "pandoramc-" + latest + ".jar";
+        String wanted = mod + "-" + latest + ".jar";
         String url = null;
         Matcher m = ASSET_URL.matcher(json);
         while (m.find()) {
@@ -97,7 +114,7 @@ public final class Updater {
         }
         if (url == null) throw new IOException(wanted + " absent de la Release v" + latest);
 
-        log("mise à jour " + (installed == null ? "(aucune version installée)" : installed) + " -> " + latest + "...");
+        log(mod + " : mise à jour " + (installed == null ? "(aucune version installée)" : installed) + " -> " + latest + "...");
         // Fichier temporaire en .part : NeoForge l'ignore si le téléchargement est interrompu.
         File tmp = new File(modsDir, wanted + ".part");
         download(url, tmp);
@@ -105,21 +122,25 @@ public final class Updater {
             Files.deleteIfExists(tmp.toPath());
             throw new IOException("fichier téléchargé invalide");
         }
-        File[] old = modsDir.listFiles((dir, name) -> MOD_JAR.matcher(name).matches());
+        File[] old = modsDir.listFiles((dir, name) -> jar.matcher(name).matches());
         if (old != null) {
             for (File f : old) Files.deleteIfExists(f.toPath());
         }
         Files.move(tmp.toPath(), new File(modsDir, wanted).toPath(), StandardCopyOption.REPLACE_EXISTING);
-        log("PandoraMC " + latest + " installé.");
+        log(mod + " " + latest + " installé.");
     }
 
     /** Plus haute version parmi les fichiers pandoramc-X.Y.Z.jar du dossier mods. */
     static String installedVersion(File modsDir) {
+        return installedVersion(modsDir, MOD_JAR);
+    }
+
+    static String installedVersion(File modsDir, Pattern jar) {
         String best = null;
         String[] names = modsDir.list();
         if (names == null) return null;
         for (String n : names) {
-            Matcher m = MOD_JAR.matcher(n);
+            Matcher m = jar.matcher(n);
             if (m.matches() && (best == null || compare(m.group(1), best) > 0)) best = m.group(1);
         }
         return best;

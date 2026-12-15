@@ -1,0 +1,29 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="All Rights Reserved"
+
+[[mods]]
+modId="pandoraedit"
+version="${mod_version}"
+displayName="PandoraEdit"
+authors="Ethan (DVMToshy)"
+description='''
+Mode éditeur du serveur PandoraMC : déplace un bloc posé au pixel près avec les flèches (OP + créatif).
+'''
+
+[[mixins]]
+config="pandoraedit.mixins.json"
+
+[[dependencies.pandoraedit]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.pandoraedit]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"

@@ -67,10 +67,10 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
     private final Door door;
     private final MapCodec<ContentDoorBlock> codec;
 
-    public ContentDoorBlock(Properties properties, double[] shape, Door door) {
-        super(properties, shape);
+    public ContentDoorBlock(Properties properties, double[][] boxes, Door door) {
+        super(properties, boxes);
         this.door = door;
-        this.codec = simpleCodec(p -> new ContentDoorBlock(p, shape, door));
+        this.codec = simpleCodec(p -> new ContentDoorBlock(p, boxes, door));
     }
 
     public Door door() {

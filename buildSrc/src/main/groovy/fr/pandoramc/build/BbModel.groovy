@@ -36,6 +36,58 @@ class BbModel {
     /** Angle (autour de Y) de la porte dans ce modèle : 0 si fermée, l'angle d'ouverture sinon. */
     double doorAngle = 0
 
+    /**
+     * Hitbox qui suit les cubes du modèle : on remplit une grille de 16 x 16 x 16 pixels avec les cubes
+     * (tournés si besoin), puis on regroupe les pixels pleins en le moins de boîtes possible.
+     * Résultat en pixels de bloc (x1, y1, z1, x2, y2, z2), modèle tourné vers le nord, limité à un bloc.
+     */
+    List<List<Double>> hitboxes() {
+        boolean[][][] full = new boolean[16][16][16]
+        // Les cubes sans ombrage (flammes, lueurs) sont décoratifs : on ne s'y cogne pas.
+        List<Map> solid = elements.findAll { it.shade != false }
+        (solid ?: elements).each { Map el ->
+            List<double[]> corners = []
+            for (int c = 0; c < 8; c++) {
+                corners << ([(c & 1) ? el.to[0] : el.from[0], (c & 2) ? el.to[1] : el.from[1], (c & 4) ? el.to[2] : el.from[2]] as double[])
+            }
+            Map rot = el.rotation as Map
+            if (rot) {
+                int axis = ['x', 'y', 'z'].indexOf(rot.axis)
+                double a = Math.toRadians(rot.angle as double)
+                double[] o = (rot.origin as List).collect { it as double } as double[]
+                int u = (axis + 1) % 3, v = (axis + 2) % 3
+                corners.each { double[] p ->
+                    double du = p[u] - o[u], dv = p[v] - o[v]
+                    p[u] = o[u] + du * Math.cos(a) - dv * Math.sin(a)
+                    p[v] = o[v] + du * Math.sin(a) + dv * Math.cos(a)
+                }
+            }
+            int[] lo = new int[3], hi = new int[3]
+            for (int i = 0; i < 3; i++) {
+                double mn = corners.collect { it[i] }.min(), mx = corners.collect { it[i] }.max()
+                lo[i] = Math.max(0, (int) Math.floor(mn + 0.01))
+                hi[i] = Math.min(15, (int) Math.ceil(mx - 0.01) - 1)
+                if (hi[i] < lo[i]) hi[i] = lo[i] = Math.max(0, Math.min(15, (int) Math.floor(mn)))   // cube plat
+                if (mx <= 0 || mn >= 16) return   // hors du bloc
+            }
+            for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) full[x][y][z] = true
+        }
+        // Regroupement glouton : on étire chaque boîte en x, puis en z, puis en y.
+        List<List<Double>> boxes = []
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            if (!full[x][y][z]) continue
+            int x2 = x
+            while (x2 + 1 < 16 && full[x2 + 1][y][z]) x2++
+            int z2 = z
+            while (z2 + 1 < 16 && (x..x2).every { full[it][y][z2 + 1] }) z2++
+            int y2 = y
+            while (y2 + 1 < 16 && (x..x2).every { xx -> (z..z2).every { zz -> full[xx][y2 + 1][zz] } }) y2++
+            for (int a = x; a <= x2; a++) for (int b = y; b <= y2; b++) for (int c = z; c <= z2; c++) full[a][b][c] = false
+            boxes << ([x, y, z, x2 + 1, y2 + 1, z2 + 1].collect { it as double })
+        }
+        return boxes
+    }
+
     static BbModel read(Map data, boolean block) { read(data, block, true) }
 
     /**

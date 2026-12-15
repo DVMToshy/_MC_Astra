@@ -179,16 +179,22 @@ public final class InstallerCore {
     }
 
     private void installMods(File modsDir, Log log) throws IOException {
-        // Retire les anciennes versions du mod PandoraMC.
-        File[] old = modsDir.listFiles((dir, name) -> name.toLowerCase(Locale.ENGLISH).startsWith("pandoramc") && name.endsWith(".jar"));
+        // PandoraMC (mod principal) puis PandoraEdit (mode éditeur, à côté).
+        installMod(modsDir, "pandoramc", log);
+        installMod(modsDir, "pandoraedit", log);
+    }
+
+    private void installMod(File modsDir, String name, Log log) throws IOException {
+        // Retire les anciennes versions de ce mod.
+        File[] old = modsDir.listFiles((dir, file) -> file.toLowerCase(Locale.ENGLISH).startsWith(name) && file.endsWith(".jar"));
         if (old != null) {
             for (File f : old) {
                 Files.delete(f.toPath());
             }
         }
-        try (InputStream in = InstallerCore.class.getResourceAsStream("/mods/pandoramc.jar")) {
-            if (in == null) throw new IOException("Le mod PandoraMC n'est pas inclus dans cet installeur");
-            File target = new File(modsDir, "pandoramc-" + modVersion() + ".jar");
+        try (InputStream in = InstallerCore.class.getResourceAsStream("/mods/" + name + ".jar")) {
+            if (in == null) throw new IOException("Le mod " + name + " n'est pas inclus dans cet installeur");
+            File target = new File(modsDir, name + "-" + modVersion() + ".jar");
             Files.copy(in, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
             log.info("Mod copié : " + target.getAbsolutePath());
         }

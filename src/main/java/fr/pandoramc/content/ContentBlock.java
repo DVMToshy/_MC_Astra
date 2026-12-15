@@ -16,11 +16,12 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Un bloc décoratif créé sur la plateforme à partir d'un modèle Blockbench.
- * Il se tourne vers le joueur qui le pose ; sa forme (collisions, contour) suit le modèle, limitée à un bloc.
+ * Il se tourne vers le joueur qui le pose ; sa forme (collisions, contour) suit les cubes du modèle, limitée à un bloc.
  *
  * Plus tard : certains de ces blocs deviendront interactifs (coffre de loot, établi...). Le type
  * d'interaction viendra de content/blocks/<id>.json ; ce bloc reste la base commune.
@@ -31,20 +32,24 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     /** Bloc avec un feu (feu de camp...) : petites flammes, fumée et crépitements. */
     private final boolean flames;
 
-    /** shape = x1, y1, z1, x2, y2, z2 en pixels (0 à 16), modèle tourné vers le nord. */
-    public ContentBlock(Properties properties, double[] shape) {
-        this(properties, shape, false);
+    /** boxes = boîtes x1, y1, z1, x2, y2, z2 en pixels (0 à 16) qui suivent le modèle tourné vers le nord. */
+    public ContentBlock(Properties properties, double[][] boxes) {
+        this(properties, boxes, false);
     }
 
-    public ContentBlock(Properties properties, double[] shape, boolean flames) {
+    public ContentBlock(Properties properties, double[][] boxes, boolean flames) {
         super(properties);
         this.flames = flames;
-        this.codec = simpleCodec(p -> new ContentBlock(p, shape, flames));
-        double x1 = shape[0], y1 = shape[1], z1 = shape[2], x2 = shape[3], y2 = shape[4], z2 = shape[5];
-        shapes[0] = Block.box(x1, y1, z1, x2, y2, z2);
-        shapes[1] = Block.box(16 - z2, y1, x1, 16 - z1, y2, x2);
-        shapes[2] = Block.box(16 - x2, y1, 16 - z2, 16 - x1, y2, 16 - z1);
-        shapes[3] = Block.box(z1, y1, 16 - x2, z2, y2, 16 - x1);
+        this.codec = simpleCodec(p -> new ContentBlock(p, boxes, flames));
+        for (int i = 0; i < 4; i++) shapes[i] = Shapes.empty();
+        for (double[] b : boxes) {
+            double x1 = b[0], y1 = b[1], z1 = b[2], x2 = b[3], y2 = b[4], z2 = b[5];
+            shapes[0] = Shapes.or(shapes[0], Block.box(x1, y1, z1, x2, y2, z2));
+            shapes[1] = Shapes.or(shapes[1], Block.box(16 - z2, y1, x1, 16 - z1, y2, x2));
+            shapes[2] = Shapes.or(shapes[2], Block.box(16 - x2, y1, 16 - z2, 16 - x1, y2, 16 - z1));
+            shapes[3] = Shapes.or(shapes[3], Block.box(z1, y1, 16 - x2, z2, y2, 16 - x1));
+        }
+        for (int i = 0; i < 4; i++) shapes[i] = shapes[i].optimize();
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
