@@ -70,6 +70,7 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
     protected void init() {
         layout();
         super.init();
+        topPos = top();
         creative = null;
         if (player.hasInfiniteMaterials()) {
             creative = addRenderableWidget(new PillButton(leftPos + imageWidth - PAD - 46, topPos + 7, 46, 14,
@@ -88,8 +89,8 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
     /** Hauteur du panneau et place des cases, selon le sac porté. */
     private void layout() {
         places = Equipment.bagPlaces(player);
-        bagY = TOP + COL_H + 17;
-        rowsY = places > 0 ? bagY + BOX + 8 : TOP + COL_H + 8;
+        bagY = TOP + COL_H + 14;
+        rowsY = places > 0 ? bagY + BOX + 6 : TOP + COL_H + 6;
         imageHeight = rowsY + BOX + 4 + BOX + PAD;
         for (Slot slot : menu.slots) {
             int i = slot.index;
@@ -127,12 +128,17 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
         }
     }
 
+    /** Centré, mais jamais coupé en haut de l'écran. */
+    private int top() {
+        return Math.max(2, (height - imageHeight) / 2);
+    }
+
     @Override
     protected void containerTick() {
         super.containerTick();
         if (Equipment.bagPlaces(player) != places) {
             layout();
-            topPos = (height - imageHeight) / 2;
+            topPos = top();
             if (creative != null) creative.setY(topPos + 7);
         }
     }
