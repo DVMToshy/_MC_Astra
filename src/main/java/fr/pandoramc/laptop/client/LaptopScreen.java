@@ -74,7 +74,7 @@ public class LaptopScreen extends Screen {
         }
     }
 
-    private enum HitKind { CLICK, ICON, TITLE, FIELD, BLOCK, DESK }
+    private enum HitKind { CLICK, ICON, TITLE, FIELD, BLOCK, DESK, RESIZE }
 
     /** Zone cliquable enregistrée pendant le dessin (la dernière enregistrée est au-dessus). */
     private record Hit(int x, int y, int w, int h, HitKind kind, Runnable action, int id, Field field) {
@@ -137,6 +137,8 @@ public class LaptopScreen extends Screen {
     private int[] menu;
     private Win win;
     private boolean winDrag;
+    /** Redimensionnement : 1 bord droit, 2 bord bas, 3 coin (0 = rien). */
+    private int winResize;
     private double winDx, winDy;
 
     // fenêtres
@@ -341,6 +343,13 @@ public class LaptopScreen extends Screen {
                     winDy = my - win.y;
                 }
             }
+            case RESIZE -> {
+                if (win != null) {
+                    winResize = h.id;
+                    winDx = mx - (win.x + win.w);
+                    winDy = my - (win.y + win.h);
+                }
+            }
             case BLOCK -> {
                 // clic dans une fenêtre, à côté des boutons : on garde la fenêtre
             }
@@ -366,7 +375,13 @@ public class LaptopScreen extends Screen {
         }
         if (winDrag && win != null) {
             win.x = Mth.clamp((int) (mx - winDx), 0, SW - win.w);
-            win.y = Mth.clamp((int) (my - winDy), 0, DESK_H - 24);
+            win.y = Mth.clamp((int) (my - winDy), 0, DESK_H - win.h);
+            return true;
+        }
+        if (winResize > 0 && win != null) {
+            int[] min = minSize(win.kind);
+            if ((winResize & 1) != 0) win.w = Mth.clamp((int) (mx - winDx) - win.x, min[0], SW - win.x);
+            if ((winResize & 2) != 0) win.h = Mth.clamp((int) (my - winDy) - win.y, min[1], DESK_H - win.y);
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -376,6 +391,7 @@ public class LaptopScreen extends Screen {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         toVirtual(mouseX, mouseY);
         winDrag = false;
+        winResize = 0;
         if (dragId >= 0) {
             int id = dragId;
             dragId = -1;
@@ -403,6 +419,11 @@ public class LaptopScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && menu != null) {
             menu = null;
+            return true;
+        }
+        // Échap ferme d'abord la fenêtre ouverte ; sans fenêtre, il ferme l'écran (le PC reste allumé).
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && win != null && view == LaptopNetwork.VIEW_DESKTOP) {
+            closeWin();
             return true;
         }
         if (focus != null) {
@@ -602,28 +623,52 @@ public class LaptopScreen extends Screen {
         menu = null;
     }
 
-    private void drop(LaptopData d, Item it) {
-        double cx = mx, cy = my;
-        for (int k = d.items.size() - 1; k >= 0; k--) {
-            Item t = d.items.get(k);
+    /** Où lâcher l'icône déplacée : un dossier ou la corbeille du bureau, ou le dossier ouvert dans la fenêtre. */
+    private Item dropTarget(LaptopData d, Item it) {
+        if (win != null && win.kind.equals("dossier") && win.item != it.id && mx >= win.x && mx < win.x + win.w
+                && my >= win.y && my < win.y + win.h) {
+            Item folder = d.get(win.item);
+            if (folder != null && !isInside(d, folder, it.id)) return folder;
+        }
+        // Zone large : il suffit que le pointeur ou le centre de l'icône soit près du dossier.
+        double icx = it.x + LaptopData.CELL_W / 2.0, icy = it.y + LaptopData.CELL_H / 2.0;
+        Item best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Item t : d.items) {
             if (t == it || !t.onDesk() || !(t.kind.equals("dossier") || t.kind.equals("corbeille"))) continue;
-            if (cx < t.x || cx >= t.x + LaptopData.CELL_W || cy < t.y || cy >= t.y + LaptopData.CELL_H) continue;
-            if (t.kind.equals("dossier") && !isInside(d, t, it.id)) {
-                it.parent = t.id;
-                it.x = (int) (dragSx - dragDx);
-                it.y = (int) (dragSy - dragDy);
-                send(LaptopNetwork.MOVE, it.id, it.x, it.y, t.id, "", "");
-                return;
+            if (t.kind.equals("dossier") && isInside(d, t, it.id)) continue;
+            if (t.kind.equals("corbeille") && !(it.userMade() || LaptopData.isStoreApp(it.kind))) continue;
+            double tcx = t.x + LaptopData.CELL_W / 2.0, tcy = t.y + LaptopData.CELL_H / 2.0;
+            double dp = Math.max(Math.abs(mx - tcx) - LaptopData.CELL_W / 2.0, Math.abs(my - tcy) - LaptopData.CELL_H / 2.0);
+            double di = Math.max(Math.abs(icx - tcx) - LaptopData.CELL_W / 2.0, Math.abs(icy - tcy) - LaptopData.CELL_H / 2.0);
+            double dist = Math.min(dp, di);
+            if (dist <= 10 && dist < bestDist) {
+                best = t;
+                bestDist = dist;
             }
-            if (t.kind.equals("corbeille") && (it.userMade() || LaptopData.isStoreApp(it.kind))) {
-                it.trashed = true;
-                it.x = (int) (dragSx - dragDx);
-                it.y = (int) (dragSy - dragDy);
-                send(LaptopNetwork.MOVE, it.id, it.x, it.y, -1, "", "");
-                send(LaptopNetwork.TRASH, it.id, 0, 0, 0, "", "");
-                if (win != null && win.item == it.id) win = null;
-                return;
-            }
+        }
+        return best;
+    }
+
+    private void drop(LaptopData d, Item it) {
+        Item t = dropTarget(d, it);
+        if (t != null && t.kind.equals("dossier")) {
+            it.parent = t.id;
+            it.x = (int) (dragSx - dragDx);
+            it.y = (int) (dragSy - dragDy);
+            send(LaptopNetwork.MOVE, it.id, it.x, it.y, t.id, "", "");
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ITEM_PICKUP, 1.4F));
+            return;
+        }
+        if (t != null && t.kind.equals("corbeille")) {
+            it.trashed = true;
+            it.x = (int) (dragSx - dragDx);
+            it.y = (int) (dragSy - dragDy);
+            send(LaptopNetwork.MOVE, it.id, it.x, it.y, -1, "", "");
+            send(LaptopNetwork.TRASH, it.id, 0, 0, 0, "", "");
+            if (win != null && win.item == it.id) win = null;
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ITEM_PICKUP, 0.8F));
+            return;
         }
         send(LaptopNetwork.MOVE, it.id, it.x, it.y, -1, "", "");
     }
@@ -1197,9 +1242,28 @@ public class LaptopScreen extends Screen {
             }
             desktopIcon(g, it, now, false);
         }
-        if (dragged != null) desktopIcon(g, dragged, now, true);
+        Item target = dragged == null ? null : dropTarget(d, dragged);
+        if (target != null && target.onDesk() && !(win != null && win.item == target.id && over(win.x, win.y, win.w, win.h))) {
+            // Le dossier (ou la corbeille) qui va recevoir l'icône s'éclaire.
+            Ui.smoothRound(g, target.x - 2, target.y - 2, LaptopData.CELL_W + 4, LaptopData.CELL_H + 4, 8, 0xB0FFFFFF);
+            Ui.smoothRound(g, target.x, target.y, LaptopData.CELL_W, LaptopData.CELL_H, 6, 0xFF3D8BD9);
+            desktopIcon(g, target, now, false);
+        }
 
         if (win != null) renderWindow(g, d, now);
+        if (win != null && target != null && target.id == win.item && over(win.x, win.y, win.w, win.h)) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 120);
+            outline(g, win.x - 1, win.y - 1, win.w + 2, win.h + 2, 0xFF3D8BD9);
+            outline(g, win.x, win.y, win.w, win.h, 0xFF3D8BD9);
+            g.pose().popPose();
+        }
+        if (dragged != null) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 150);
+            desktopIcon(g, dragged, now, true);
+            g.pose().popPose();
+        }
         if (menu != null) renderMenu(g, now);
         renderTaskbar(g, d);
     }
@@ -1279,6 +1343,11 @@ public class LaptopScreen extends Screen {
             win = null;
             return;
         }
+        // La fenêtre reste toujours dans l'écran du PC.
+        win.w = Math.min(win.w, SW);
+        win.h = Math.min(win.h, DESK_H);
+        win.x = Mth.clamp(win.x, 0, SW - win.w);
+        win.y = Mth.clamp(win.y, 0, DESK_H - win.h);
         float p = ease((now - win.openedAt) / 220F);
         g.pose().pushPose();
         g.pose().translate(0, 0, 100);
@@ -1305,7 +1374,6 @@ public class LaptopScreen extends Screen {
         if (over(cx, y + 2, 20, 20)) Ui.smoothRound(g, cx, y + 2, 20, 20, 5, 0xFFD3DAE2);
         icon(g, "fermer", cx + 5, y + 7, 10);
         hit(cx, y + 2, 20, 20, HitKind.CLICK, this::closeWin);
-
         int bx = x + 9, by = y + 32, bw = w - 18, bh = h - 40;
         switch (win.kind) {
             case "dossier" -> rows(g, d, children(d, it.id), bx, by, bw, bh, "Sur le bureau",
@@ -1319,7 +1387,35 @@ public class LaptopScreen extends Screen {
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
             default -> renderApp(g, it, x, y + 24, w, h - 24);
         }
+        // Poignées pour agrandir / réduire : bord droit, bord bas, coin.
+        hits.add(new Hit(x + w - 4, y + 24, 6, h - 24, HitKind.RESIZE, null, 1, null));
+        hits.add(new Hit(x, y + h - 4, w, 6, HitKind.RESIZE, null, 2, null));
+        hits.add(new Hit(x + w - 10, y + h - 10, 12, 12, HitKind.RESIZE, null, 3, null));
+        int grip = over(x + w - 10, y + h - 10, 12, 12) || winResize > 0 ? 0xFF5B6B7E : 0xFFAAB4C0;
+        for (int k = 0; k < 3; k++) {
+            g.fill(x + w - 4 - k * 3, y + h - 4, x + w - 3 - k * 3, y + h - 3, grip);
+            if (k > 0) g.fill(x + w - 4, y + h - 4 - k * 3, x + w - 3, y + h - 3 - k * 3, grip);
+        }
+        g.fill(x + w - 7, y + h - 7, x + w - 6, y + h - 6, grip);
         g.pose().popPose();
+    }
+
+    private static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
+        g.fill(x, y, x + w, y + 1, color);
+        g.fill(x, y + h - 1, x + w, y + h, color);
+        g.fill(x, y + 1, x + 1, y + h - 1, color);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
+    }
+
+    /** Taille minimale d'une fenêtre (largeur, hauteur). */
+    private static int[] minSize(String kind) {
+        return switch (kind) {
+            case "boutique" -> new int[] {200, 150};
+            case "calculatrice" -> new int[] {120, 160};
+            case "parametres" -> new int[] {220, 180};
+            case "app" -> new int[] {150, 120};
+            default -> new int[] {180, 120};
+        };
     }
 
     private static List<Item> children(LaptopData d, int folder) {
@@ -1398,7 +1494,7 @@ public class LaptopScreen extends Screen {
     private void renderSettings(GuiGraphics g, LaptopData d, int x, int y, int w, int h) {
         Ui.smoothRound(g, x, y - 2, w, 50, 6, WHITE);
         text(g, "Fond d’écran", x + 8, y + 5, INK, 1, false);
-        text(g, "Auto suit le jour et la nuit. Pour ce PC seulement.", x + 8, y + 16, MUTED_INK, 0, false);
+        text(g, fit("Auto suit le jour et la nuit. Pour ce PC seulement.", w - 16, 0), x + 8, y + 16, MUTED_INK, 0, false);
         String[] names = {"Auto", "Jour", "Nuit"};
         int px = x + 8, py = y + 28;
         Ui.smoothRound(g, px, py, 3 * 36 + 4, 16, 5, BAR_BG);
@@ -1417,8 +1513,8 @@ public class LaptopScreen extends Screen {
         int y2 = y + 54;
         Ui.smoothRound(g, x, y2, w, 64, 6, WHITE);
         text(g, "Mot de passe", x + 8, y2 + 7, INK, 1, false);
-        text(g, d.hasPassword ? "Demandé à chaque connexion. Laisse vide pour le retirer."
-                : "Aucun mot de passe. Écris-en un pour protéger ce PC.", x + 8, y2 + 18, MUTED_INK, 0, false);
+        text(g, fit(d.hasPassword ? "Demandé à chaque connexion. Laisse vide pour le retirer."
+                : "Aucun mot de passe. Écris-en un pour protéger ce PC.", w - 16, 0), x + 8, y2 + 18, MUTED_INK, 0, false);
         field(g, newPass, x + 8, y2 + 34, w - 96, 20, false, false);
         button(g, x + w - 84, y2 + 34, 76, 20, "Enregistrer", BLUE, WHITE, this::savePassword);
         if (!settingsMsg.isEmpty()) text(g, settingsMsg, x + 2, y2 + 70, settingsMsg.startsWith("Au") ? 0xFFD9443C : 0xFF1E8F5A, 1, false);
@@ -1470,7 +1566,7 @@ public class LaptopScreen extends Screen {
         List<String[]> apps = new ArrayList<>();
         String q = search.value.strip().toLowerCase();
         for (String[] a : LaptopData.STORE) if ((a[1] + " " + a[2]).toLowerCase().contains(q)) apps.add(a);
-        int gx = x + 10, gy = y + 36, gap = 5, cols = 3;
+        int gx = x + 10, gy = y + 36, gap = 5, cols = Mth.clamp((w - 20 + gap) / (100 + gap), 1, 4);
         int cw = (w - 20 - (cols - 1) * gap) / cols, chh = 78;
         int rowsVisible = Math.max(1, (h - 40 + gap) / (chh + gap));
         int totalRows = (apps.size() + cols - 1) / cols;
