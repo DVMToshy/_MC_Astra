@@ -5,6 +5,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -45,20 +46,43 @@ public class DoorBlockEntity extends BlockEntity {
         return hasCode() && code.equals(typed);
     }
 
-    /** Le propriétaire (celui qui l'a posé) et les admins peuvent choisir le code ; sans propriétaire, le premier venu. */
+    /**
+     * Qui peut choisir le code quand le coffre n'en a pas : le propriétaire (celui qui l'a posé) et les admins ;
+     * sans propriétaire, le premier venu. Une fois choisi, seul le staff peut le changer (menu F6, {@link SafeAdmin}).
+     */
     boolean canManage(Player player) {
         return owner == null || owner.equals(player.getUUID()) || player.hasPermissions(2);
+    }
+
+    UUID owner() {
+        return owner;
     }
 
     void setOwner(UUID owner) {
         this.owner = owner;
         setChanged();
+        track();
     }
 
     void setCode(String code, Player by) {
         this.code = code;
         if (owner == null) owner = by.getUUID();
         setChanged();
+        track();
+    }
+
+    /** Menu staff : nouveau code (le propriétaire ne change pas). */
+    void setCodeByStaff(String code) {
+        this.code = code;
+        setChanged();
+        track();
+    }
+
+    /** Menu staff : plus de code, le propriétaire en choisira un nouveau à son prochain clic. */
+    void clearCode() {
+        code = "";
+        setChanged();
+        track();
     }
 
     /** Reprend le propriétaire et le code de l'autre version du bloc (ouvert ↔ fermé). */
@@ -66,6 +90,21 @@ public class DoorBlockEntity extends BlockEntity {
         owner = from.owner;
         code = from.code;
         setChanged();
+        track();
+    }
+
+    /** Tient à jour la liste des coffres-forts du menu staff. */
+    private void track() {
+        if (level instanceof ServerLevel server && getBlockState().getBlock() instanceof ContentDoorBlock block && block.door().code()) {
+            Safes.update(server, worldPosition, owner, hasCode());
+        }
+    }
+
+    /** Coffre posé, ou chargé avec sa zone (les anciens coffres entrent ainsi dans la liste). */
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        track();
     }
 
     @Override

@@ -4,6 +4,7 @@ import org.lwjgl.glfw.GLFW;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.Keypad;
+import fr.pandoramc.content.SafeAdmin;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -18,7 +20,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Pavé numérique du coffre-fort (maquette validée par Ethan) : 4 chiffres à taper, 3 voyants
- * (jaune = en attente, rouge = mauvais code, vert = ouvert). Le propriétaire peut aussi choisir le code.
+ * (jaune = en attente, rouge = mauvais code, vert = ouvert). Le propriétaire choisit le code une seule fois,
+ * au premier clic ; ensuite seul le staff peut le changer (menu F6 › Coffres-forts, même écran).
  * Le code est vérifié par le serveur.
  */
 public class KeypadScreen extends Screen {
@@ -44,10 +47,10 @@ public class KeypadScreen extends Screen {
     private static final int SOFT = 0xFFA0A4AB;
 
     private final BlockPos pos;
-    private final boolean owner;
-    /** Ouvert directement pour choisir le premier code (le coffre n'en a pas encore). */
-    private final boolean firstCode;
     private final String name;
+    /** Menu staff : l'écran d'où l'on vient et le coffre (dans n'importe quelle dimension). Sinon null. */
+    private final Screen parent;
+    private final GlobalPos adminPos;
 
     private boolean setting;
     private String first = "";
@@ -64,11 +67,11 @@ public class KeypadScreen extends Screen {
     private int left;
     private int top;
 
-    private KeypadScreen(BlockPos pos, boolean set, boolean owner) {
+    private KeypadScreen(BlockPos pos, boolean set, Screen parent, GlobalPos adminPos) {
         super(Component.literal("Pavé numérique"));
         this.pos = pos;
-        this.owner = owner;
-        this.firstCode = set;
+        this.parent = parent;
+        this.adminPos = adminPos;
         this.setting = set;
         var level = Minecraft.getInstance().level;
         this.name = level == null ? "Coffre-fort"
@@ -80,8 +83,13 @@ public class KeypadScreen extends Screen {
     }
 
     /** Appelé quand le serveur demande d'ouvrir le pavé. */
-    public static void open(BlockPos pos, boolean set, boolean owner) {
-        Minecraft.getInstance().setScreen(new KeypadScreen(pos, set, owner));
+    public static void open(BlockPos pos, boolean set) {
+        Minecraft.getInstance().setScreen(new KeypadScreen(pos, set, null, null));
+    }
+
+    /** Menu staff : choisir un nouveau code pour ce coffre, puis revenir au menu. */
+    public static void openAdmin(Screen parent, GlobalPos at) {
+        Minecraft.getInstance().setScreen(new KeypadScreen(at.pos(), true, parent, at));
     }
 
     /** Réponse du serveur au code envoyé. */
@@ -136,7 +144,8 @@ public class KeypadScreen extends Screen {
         }
         pending = true;
         sentAt = Util.getMillis();
-        PacketDistributor.sendToServer(new Keypad.CodePayload(pos, setting, typed));
+        if (adminPos != null) PacketDistributor.sendToServer(new SafeAdmin.ActionPayload(adminPos, SafeAdmin.SET_CODE, typed));
+        else PacketDistributor.sendToServer(new Keypad.CodePayload(pos, setting, typed));
     }
 
     private void onResult(boolean ok) {
@@ -155,16 +164,10 @@ public class KeypadScreen extends Screen {
         }
     }
 
-    private void toggleMode() {
-        if (setting && firstCode) {
-            onClose();
-            return;
-        }
-        setting = !setting;
-        first = "";
-        typed = "";
-        result = null;
-        status = "";
+    @Override
+    public void onClose() {
+        if (parent != null && minecraft != null) minecraft.setScreen(parent);
+        else super.onClose();
     }
 
     private void press(int key) {
@@ -193,7 +196,7 @@ public class KeypadScreen extends Screen {
             }
             if (link() != null && overLink(mouseX, mouseY)) {
                 if (minecraft != null) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-                toggleMode();
+                onClose();
                 return true;
             }
         }
@@ -241,10 +244,9 @@ public class KeypadScreen extends Screen {
         return -1;
     }
 
-    /** Lien du bas : « Changer le code » (propriétaire) ou « Annuler » pendant le choix du code. */
+    /** Lien du bas : « Annuler » pendant le choix du code (le joueur ne peut plus changer un code déjà choisi). */
     private String link() {
-        if (setting) return "Annuler";
-        return owner ? "Changer le code" : null;
+        return setting ? "Annuler" : null;
     }
 
     private boolean overLink(double mouseX, double mouseY) {

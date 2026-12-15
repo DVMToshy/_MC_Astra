@@ -5,26 +5,35 @@ import java.util.List;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 
+import fr.pandoramc.content.SafeAdmin;
+import fr.pandoramc.content.client.ClientSafes;
+import fr.pandoramc.content.client.KeypadScreen;
 import fr.pandoramc.staff.ClientStaff;
 import fr.pandoramc.staff.Grade;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Menu F6 : petit panneau transparent en haut à gauche (style du modèle envoyé par Ethan).
  * Il s'ouvre sur « Menu &lt;grade&gt; » : mode staff,
  * actions personnelles (créateur de personnage), gestion des joueurs, du serveur, reports,
- * paramètres. La plupart des boutons ne font encore rien.
+ * paramètres. Gestion du serveur › Coffres-forts liste tous les coffres-forts : le staff peut
+ * changer ou retirer leur code et s'y téléporter.
  */
 public class AdminScreen extends Screen {
     private static final int X = 6;
     private static final int Y = 6;
     private static final int W = 138;
+    /** Les pages des coffres-forts sont plus larges (position et état du code sur chaque ligne). */
+    private static final int W_WIDE = 184;
     private static final int HEAD_H = 16;
     private static final int STRIP = 2;
     private static final int ROW_H = 15;
@@ -35,6 +44,7 @@ public class AdminScreen extends Screen {
     private static final int STRIP_COLOR = 0xC81E283A;
     private static final int BODY = 0xA8343E54;
     private static final int GREEN = 0xFF5FD39A;
+    private static final int GREY = 0xFF9AA3B0;
 
     private static final ResourceLocation ICON_ADMIN = icon("shield");
     private static final ResourceLocation ICON_PERSON = icon("person");
@@ -43,13 +53,29 @@ public class AdminScreen extends Screen {
     private static final ResourceLocation ICON_FLAG = icon("flag");
     private static final ResourceLocation ICON_SETTINGS = icon("settings");
     private static final ResourceLocation ICON_BACK = icon("back");
+    private static final ResourceLocation ICON_SAFE = icon("safe");
+    private static final ResourceLocation ICON_KEY = icon("key");
+    private static final ResourceLocation ICON_REMOVE = icon("remove");
+    private static final ResourceLocation ICON_PIN = icon("pin");
 
-    private enum Page { ADMIN, PERSONAL }
+    private enum Page { ADMIN, PERSONAL, SERVER, SAFES, SAFE }
 
-    /** {@code toggle} : null pour un bouton normal, sinon l'état de l'interrupteur. */
-    private record Row(ResourceLocation icon, String label, String sub, Boolean toggle, Runnable action) {
+    /**
+     * {@code toggle} : null pour un bouton normal, sinon l'état de l'interrupteur.
+     * {@code badge} : petit texte à droite (avec un point de couleur), ou null. {@code action} null : ligne grisée.
+     */
+    private record Row(ResourceLocation icon, String label, String sub, Boolean toggle, Runnable action,
+                       String badge, int badgeColor) {
         Row(ResourceLocation icon, String label, Runnable action) {
-            this(icon, label, null, null, action);
+            this(icon, label, null, null, action, null, 0);
+        }
+
+        Row(ResourceLocation icon, String label, String sub, Runnable action) {
+            this(icon, label, sub, null, action, null, 0);
+        }
+
+        boolean enabled() {
+            return action != null;
         }
     }
 
@@ -58,6 +84,11 @@ public class AdminScreen extends Screen {
     private long openedAt = Util.getMillis();
     private Page page = Page.ADMIN;
     private int selected = 0;
+    /** Première ligne affichée quand la liste dépasse de l'écran. */
+    private int scroll = 0;
+    /** Coffre ouvert sur la page SAFE, et sa ligne dans la liste (pour y revenir). */
+    private GlobalPos safe;
+    private int safeRow;
 
     /** {@code targetId} &lt; 0 : aucun PNJ visé. */
     public AdminScreen(int targetId, String targetName) {
@@ -79,10 +110,20 @@ public class AdminScreen extends Screen {
         return grade;
     }
 
+    private int panelW() {
+        return page == Page.SAFES || page == Page.SAFE ? W_WIDE : W;
+    }
+
     private String title() {
         return switch (page) {
             case ADMIN -> grade() == Grade.AUCUN ? "Menu staff" : "Menu " + grade().label.toLowerCase(java.util.Locale.ROOT);
             case PERSONAL -> "Actions personnelles";
+            case SERVER -> "Gestion du serveur";
+            case SAFES -> "Coffres-forts";
+            case SAFE -> {
+                SafeAdmin.Entry entry = safeEntry();
+                yield entry == null || !entry.hasOwner() ? "Coffre sans propriétaire" : "Coffre de " + entry.owner();
+            }
         };
     }
 
@@ -91,37 +132,123 @@ public class AdminScreen extends Screen {
         switch (page) {
             case ADMIN -> {
                 rows.add(new Row(ICON_ADMIN, "Activer le mode staff", null, ClientStaff.staffMode,
-                        () -> ClientStaff.staffMode = !ClientStaff.staffMode));
-                rows.add(new Row(ICON_PERSON, "Actions personnelles", () -> open(Page.PERSONAL)));
+                        () -> ClientStaff.staffMode = !ClientStaff.staffMode, null, 0));
+                rows.add(new Row(ICON_PERSON, "Actions personnelles", () -> open(Page.PERSONAL, 0)));
                 rows.add(new Row(ICON_PEOPLE, "Gestion des joueurs", () -> {}));
-                rows.add(new Row(ICON_SERVER, "Gestion du serveur", () -> {}));
+                rows.add(new Row(ICON_SERVER, "Gestion du serveur", () -> open(Page.SERVER, 0)));
                 rows.add(new Row(ICON_FLAG, "Suivi des reports", () -> {}));
                 rows.add(new Row(ICON_SETTINGS, "Paramètres", () -> {}));
             }
             case PERSONAL -> {
                 String sub = targetId >= 0 ? "Pour " + targetName : "Regarde un PNJ avant F6";
-                rows.add(new Row(ICON_PERSON, "Créateur de personnage", sub, null, () -> minecraft.setScreen(
+                rows.add(new Row(ICON_PERSON, "Créateur de personnage", sub, () -> minecraft.setScreen(
                         new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.entity(targetId, targetName)))));
+            }
+            case SERVER -> {
+                List<SafeAdmin.Entry> safes = ClientSafes.safes;
+                String sub = safes == null ? "Chargement…"
+                        : safes.size() + (safes.size() > 1 ? " coffres posés" : " coffre posé");
+                rows.add(new Row(ICON_SAFE, "Coffres-forts", sub, () -> open(Page.SAFES, 0)));
+            }
+            case SAFES -> {
+                List<SafeAdmin.Entry> safes = ClientSafes.safes;
+                if (safes == null) {
+                    rows.add(new Row(ICON_SAFE, "Chargement…", null));
+                } else if (safes.isEmpty()) {
+                    rows.add(new Row(ICON_SAFE, "Aucun coffre-fort posé", null));
+                } else {
+                    for (int i = 0; i < safes.size(); i++) {
+                        SafeAdmin.Entry entry = safes.get(i);
+                        int row = i;
+                        rows.add(new Row(ICON_SAFE, entry.owner(), where(entry.pos()), null, () -> openSafe(entry.pos(), row),
+                                entry.code() ? "Code défini" : "Sans code", entry.code() ? GREEN : GREY));
+                    }
+                }
+            }
+            case SAFE -> {
+                SafeAdmin.Entry entry = safeEntry();
+                if (entry == null) {
+                    rows.add(new Row(ICON_SAFE, "Ce coffre-fort n'existe plus", null));
+                } else {
+                    GlobalPos at = entry.pos();
+                    rows.add(new Row(ICON_KEY, "Changer le code", entry.code() ? "Un code est défini" : "Aucun code",
+                            () -> KeypadScreen.openAdmin(this, at)));
+                    String sub = entry.hasOwner() ? entry.owner() + " en choisira un nouveau" : "Le prochain à l'ouvrir le choisira";
+                    Runnable clear = () -> PacketDistributor.sendToServer(new SafeAdmin.ActionPayload(at, SafeAdmin.CLEAR_CODE, ""));
+                    rows.add(new Row(ICON_REMOVE, "Retirer le code", sub, entry.code() ? clear : null));
+                    rows.add(new Row(ICON_PIN, "Se téléporter", where(at), () -> {
+                        PacketDistributor.sendToServer(new SafeAdmin.ActionPayload(at, SafeAdmin.TELEPORT, ""));
+                        onClose();
+                    }));
+                }
             }
         }
         return rows;
     }
 
-    private void open(Page next) {
-        page = next;
-        selected = 0;
-        openedAt = Util.getMillis();
+    private SafeAdmin.Entry safeEntry() {
+        List<SafeAdmin.Entry> safes = ClientSafes.safes;
+        if (safes == null || safe == null) return null;
+        for (SafeAdmin.Entry entry : safes) if (entry.pos().equals(safe)) return entry;
+        return null;
     }
 
-    private int height(List<Row> rows) {
-        int h = HEAD_H + STRIP + PAD + PAD;
-        for (Row row : rows) h += rowH(row);
-        return h;
+    private void openSafe(GlobalPos pos, int row) {
+        safe = pos;
+        safeRow = row;
+        open(Page.SAFE, 0);
+    }
+
+    /** « x, y, z · Monde normal » */
+    private static String where(GlobalPos pos) {
+        BlockPos p = pos.pos();
+        String dimension = switch (pos.dimension().location().toString()) {
+            case "minecraft:overworld" -> "Monde normal";
+            case "minecraft:the_nether" -> "Nether";
+            case "minecraft:the_end" -> "End";
+            default -> pos.dimension().location().getPath();
+        };
+        return p.getX() + ", " + p.getY() + ", " + p.getZ() + " · " + dimension;
+    }
+
+    private void open(Page next, int select) {
+        page = next;
+        selected = select;
+        scroll = 0;
+        openedAt = Util.getMillis();
+        // La liste des coffres vient du serveur : on la redemande à chaque fois.
+        if (next == Page.SERVER || next == Page.SAFES) PacketDistributor.sendToServer(new SafeAdmin.ListRequestPayload());
+        ensureVisible(rows());
     }
 
     /** Une ligne avec un sous-titre est un peu plus haute. */
     private static int rowH(Row row) {
         return row.sub() != null ? 20 : ROW_H;
+    }
+
+    /** Place pour les lignes sous l'en-tête, sans sortir de l'écran. */
+    private int room() {
+        return Math.max(ROW_H, height - Y - 6 - HEAD_H - STRIP - 2 * PAD);
+    }
+
+    /** Fin (exclue) des lignes affichées à partir de {@code from}. */
+    private int end(List<Row> rows, int from) {
+        int h = 0;
+        int i = from;
+        while (i < rows.size() && h + rowH(rows.get(i)) <= room()) h += rowH(rows.get(i++));
+        return Math.max(i, Math.min(from + 1, rows.size()));
+    }
+
+    private int maxScroll(List<Row> rows) {
+        int s = 0;
+        while (s < rows.size() - 1 && end(rows, s) < rows.size()) s++;
+        return s;
+    }
+
+    private void ensureVisible(List<Row> rows) {
+        if (selected < scroll) scroll = selected;
+        while (scroll < selected && selected >= end(rows, scroll)) scroll++;
+        scroll = Math.clamp(scroll, 0, maxScroll(rows));
     }
 
     /** Petite entrée en glissant depuis la gauche. */
@@ -138,20 +265,25 @@ public class AdminScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (page == Page.SAFE && ClientSafes.safes != null && safeEntry() == null) open(Page.SAFES, 0); // coffre disparu
         List<Row> rows = rows();
         selected = Math.clamp(selected, 0, rows.size() - 1);
-        int h = height(rows);
+        scroll = Math.clamp(scroll, 0, maxScroll(rows));
+        int last = end(rows, scroll);
+        int w = panelW();
+        int h = HEAD_H + STRIP + PAD + PAD;
+        for (int i = scroll; i < last; i++) h += rowH(rows.get(i));
         int dx = Math.round(slide());
         int x0 = X + dx;
         int mx = mouseX;
 
         // Fond transparent : en-tête plus sombre, fine bande, corps (sans superposer les couleurs).
-        g.enableScissor(x0, Y, x0 + W, Y + HEAD_H);
-        Ui.smoothRound(g, x0, Y, W, h, 5, HEADER);
+        g.enableScissor(x0, Y, x0 + w, Y + HEAD_H);
+        Ui.smoothRound(g, x0, Y, w, h, 5, HEADER);
         g.disableScissor();
-        g.fill(x0, Y + HEAD_H, x0 + W, Y + HEAD_H + STRIP, STRIP_COLOR);
-        g.enableScissor(x0, Y + HEAD_H + STRIP, x0 + W, Y + h);
-        Ui.smoothRound(g, x0, Y, W, h, 5, BODY);
+        g.fill(x0, Y + HEAD_H, x0 + w, Y + HEAD_H + STRIP, STRIP_COLOR);
+        g.enableScissor(x0, Y + HEAD_H + STRIP, x0 + w, Y + h);
+        Ui.smoothRound(g, x0, Y, w, h, 5, BODY);
         g.disableScissor();
 
         // En-tête : retour, titre, position dans la liste.
@@ -162,44 +294,85 @@ public class AdminScreen extends Screen {
             Ui.icon(g, ICON_BACK, x0 + 5, Y + 5, 7);
             tx = x0 + 16;
         }
-        g.drawString(font, Ui.modernBig(title()), tx, Y + 4, 0xFFFFFFFF, false);
         Component count = Ui.modern((selected + 1) + "/" + rows.size());
-        g.drawString(font, count, x0 + W - 7 - font.width(count), Y + 4, 0x80FFFFFF, false);
+        int countX = x0 + w - 7 - font.width(count);
+        g.drawString(font, Ui.modernBig(fit(title(), countX - 4 - tx, true)), tx, Y + 4, 0xFFFFFFFF, false);
+        g.drawString(font, count, countX, Y + 4, 0x80FFFFFF, false);
 
         // Lignes séparées par un trait sombre ; la ligne choisie est teintée de vert.
         int rx = x0 + PAD;
-        int rw = W - 2 * PAD;
+        int rw = w - 2 * PAD;
         int ry = Y + HEAD_H + STRIP + PAD;
-        for (int i = 0; i < rows.size(); i++) {
+        for (int i = scroll; i < last; i++) {
             Row row = rows.get(i);
             int rh = rowH(row);
-            if (over(mx, mouseY, rx, ry, rw, rh)) selected = i;
-            boolean sel = i == selected;
+            if (row.enabled() && over(mx, mouseY, rx, ry, rw, rh)) selected = i;
+            boolean sel = i == selected && row.enabled();
             if (sel) {
                 Ui.smoothRound(g, rx, ry, rw, rh, 3, 0x705AC896);
                 Ui.smoothRound(g, rx + 1, ry + 1, rw - 2, rh - 2, 2, 0xC8354F59);
             } else {
                 g.fill(rx, ry, rx + rw, ry + rh, 0x0AFFFFFF);
-                if (i < rows.size() - 1 && i + 1 != selected) g.fill(rx, ry + rh - 1, rx + rw, ry + rh, 0x700A101C);
+                if (i < last - 1 && i + 1 != selected) g.fill(rx, ry + rh - 1, rx + rw, ry + rh, 0x700A101C);
             }
-            tint(sel ? GREEN : 0xFF8A94A3);
+            int textColor = row.enabled() ? 0xFFFFFFFF : 0x80FFFFFF;
+            tint(sel ? GREEN : row.enabled() ? 0xFF8A94A3 : 0x808A94A3);
             Ui.icon(g, row.icon(), rx + 6, ry + (rh - 7) / 2, 7);
             tint(0xFFFFFFFF);
+
+            int right = rx + rw - 11;   // place du chevron ou de l'interrupteur
+            if (row.toggle() != null) right = rx + rw - 21;
+            int labelRight = right;
+            if (row.badge() != null) {
+                Component badge = Ui.modern(row.badge());
+                int bx = right - font.width(badge);
+                g.drawString(font, badge, bx, ry + 3, row.badgeColor(), false);
+                Ui.smoothRound(g, bx - 6, ry + 5, 4, 4, 2, row.badgeColor());
+                labelRight = bx - 10;
+            }
             if (row.sub() == null) {
-                g.drawString(font, Ui.modernBold(row.label()), rx + 18, ry + rh / 2 - 5, 0xFFFFFFFF, false);
+                g.drawString(font, Ui.modernBold(fit(row.label(), labelRight - rx - 18, false)), rx + 18, ry + rh / 2 - 5, textColor, false);
             } else {
-                g.drawString(font, Ui.modernBold(row.label()), rx + 18, ry + 3, 0xFFFFFFFF, false);
-                g.drawString(font, Ui.modern(row.sub()), rx + 18, ry + 11, 0xFF9AA3B0, false);
+                g.drawString(font, Ui.modernBold(fit(row.label(), labelRight - rx - 18, false)), rx + 18, ry + 3, textColor, false);
+                g.drawString(font, Ui.modern(fitPlain(row.sub(), right - rx - 18)), rx + 18, ry + 11, 0xFF9AA3B0, false);
             }
             if (row.toggle() != null) {
                 drawToggle(g, rx + rw - 18, ry + (rh - 7) / 2, row.toggle());
-            } else {
+            } else if (row.enabled()) {
                 int chev = rx + rw - 8 + (sel ? 1 : 0);
                 g.drawString(font, Ui.modern("›"), chev, ry + rh / 2 - 5, sel ? 0xCCFFFFFF : 0x59FFFFFF, false);
             }
             ry += rh;
         }
+
+        // Barre de défilement quand toute la liste ne tient pas.
+        if (scroll > 0 || last < rows.size()) {
+            int top = Y + HEAD_H + STRIP + PAD;
+            int track = h - HEAD_H - STRIP - 2 * PAD;
+            int bar = Math.max(8, track * (last - scroll) / rows.size());
+            int by = top + (track - bar) * scroll / Math.max(1, maxScroll(rows));
+            g.fill(x0 + w - 2, by, x0 + w - 1, by + bar, 0x60FFFFFF);
+        }
         super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    /** Coupe le texte (avec « … ») pour qu'il tienne dans {@code max} pixels. */
+    private String fit(String text, int max, boolean big) {
+        if (width(text, big) <= max) return text;
+        String cut = text;
+        while (cut.length() > 1 && width(cut + "…", big) > max) cut = cut.substring(0, cut.length() - 1);
+        return cut + "…";
+    }
+
+    private String fitPlain(String text, int max) {
+        if (font.width(Ui.modern(text)) <= max) return text;
+        String cut = text;
+        while (cut.length() > 1 && font.width(Ui.modern(cut + "…")) > max) cut = cut.substring(0, cut.length() - 1);
+        return cut + "…";
+    }
+
+    private int width(String text, boolean big) {
+        return font.width(big ? Ui.modernBig(text) : Ui.modernBold(text));
     }
 
     /** Interrupteur : gris à gauche (éteint), vert à droite (allumé). */
@@ -227,10 +400,11 @@ public class AdminScreen extends Screen {
                 return true;
             }
             List<Row> rows = rows();
+            int last = end(rows, scroll);
             int ry = Y + HEAD_H + STRIP + PAD;
-            for (int i = 0; i < rows.size(); i++) {
+            for (int i = scroll; i < last; i++) {
                 int rh = rowH(rows.get(i));
-                if (over(mx, my, X + PAD, ry, W - 2 * PAD, rh)) {
+                if (over(mx, my, X + PAD, ry, panelW() - 2 * PAD, rh)) {
                     activate(rows.get(i));
                     return true;
                 }
@@ -240,14 +414,31 @@ public class AdminScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        List<Row> rows = rows();
+        if (scrollY != 0 && maxScroll(rows) > 0) {
+            scroll = Math.clamp(scroll + (scrollY < 0 ? 1 : -1), 0, maxScroll(rows));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
     private void activate(Row row) {
+        if (!row.enabled()) return;
         click();
         row.action().run();
     }
 
+    /** Revient à la page d'avant. */
     private void back() {
         click();
-        open(Page.ADMIN);
+        switch (page) {
+            case SAFE -> open(Page.SAFES, safeRow);
+            case SAFES -> open(Page.SERVER, 0);
+            case SERVER -> open(Page.ADMIN, 3);
+            default -> open(Page.ADMIN, 0);
+        }
     }
 
     @Override
@@ -259,6 +450,7 @@ public class AdminScreen extends Screen {
         List<Row> rows = rows();
         if (keyCode == 265 || keyCode == 264) { // flèches haut / bas
             selected = Math.floorMod(selected + (keyCode == 264 ? 1 : -1), rows.size());
+            ensureVisible(rows);
             return true;
         }
         if (keyCode == 257 || keyCode == 335) { // Entrée

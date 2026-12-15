@@ -101,11 +101,11 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
             if (door.code() && player instanceof ServerPlayer serverPlayer) {
                 // Pavé numérique : taper le code, ou le choisir si le propriétaire n'en a pas encore mis.
                 if (entity.hasCode()) {
-                    Keypad.open(serverPlayer, pos, false, entity.canManage(player));
+                    Keypad.open(serverPlayer, pos, false);
                     return InteractionResult.CONSUME;
                 }
                 if (entity.canManage(player)) {
-                    Keypad.open(serverPlayer, pos, true, true);
+                    Keypad.open(serverPlayer, pos, true);
                     return InteractionResult.CONSUME;
                 }
             }
@@ -140,6 +140,13 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
         level.setBlock(pos, partner.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
         if (old != null && level.getBlockEntity(pos) instanceof DoorBlockEntity now) now.copyLock(old);
         return true;
+    }
+
+    /** Coffre cassé (et pas remplacé par son autre version) : il sort de la liste du menu staff. */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (level instanceof ServerLevel server && !(newState.getBlock() instanceof ContentDoorBlock)) Safes.remove(server, pos);
+        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Override
