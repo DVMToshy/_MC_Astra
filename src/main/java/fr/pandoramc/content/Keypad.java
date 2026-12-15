@@ -22,13 +22,12 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class Keypad {
     private Keypad() {}
 
-    /** Serveur → client : ouvre le pavé. {@code set} : choisir un nouveau code ; {@code owner} : peut changer le code. */
-    public record OpenPayload(BlockPos pos, boolean set, boolean owner) implements CustomPacketPayload {
+    /** Serveur → client : ouvre le pavé. {@code set} : le coffre n'a pas encore de code, le propriétaire le choisit. */
+    public record OpenPayload(BlockPos pos, boolean set) implements CustomPacketPayload {
         public static final Type<OpenPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "keypad_open"));
         public static final StreamCodec<ByteBuf, OpenPayload> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, OpenPayload::pos,
                 ByteBufCodecs.BOOL, OpenPayload::set,
-                ByteBufCodecs.BOOL, OpenPayload::owner,
                 OpenPayload::new);
 
         @Override
@@ -37,7 +36,7 @@ public final class Keypad {
         }
     }
 
-    /** Client → serveur : code tapé ({@code set} = nouveau code choisi par le propriétaire). */
+    /** Client → serveur : code tapé ({@code set} = premier code choisi par le propriétaire). */
     public record CodePayload(BlockPos pos, boolean set, String code) implements CustomPacketPayload {
         public static final Type<CodePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "keypad_code"));
         public static final StreamCodec<ByteBuf, CodePayload> STREAM_CODEC = StreamCodec.composite(
@@ -73,12 +72,12 @@ public final class Keypad {
         registrar.playToClient(ResultPayload.TYPE, ResultPayload.STREAM_CODEC, Keypad::handleResult);
     }
 
-    static void open(ServerPlayer player, BlockPos pos, boolean set, boolean owner) {
-        PacketDistributor.sendToPlayer(player, new OpenPayload(pos, set, owner));
+    static void open(ServerPlayer player, BlockPos pos, boolean set) {
+        PacketDistributor.sendToPlayer(player, new OpenPayload(pos, set));
     }
 
     private static void handleOpen(OpenPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> fr.pandoramc.content.client.KeypadScreen.open(payload.pos(), payload.set(), payload.owner()));
+        context.enqueueWork(() -> fr.pandoramc.content.client.KeypadScreen.open(payload.pos(), payload.set()));
     }
 
     private static void handleResult(ResultPayload payload, IPayloadContext context) {
@@ -101,7 +100,8 @@ public final class Keypad {
         if (!(level.getBlockState(pos).getBlock() instanceof ContentDoorBlock block) || !block.door().code()) return false;
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity) || !code.matches("[0-9]{4}")) return false;
         if (set) {
-            if (!entity.canManage(player)) return false;
+            // Le code se choisit une seule fois : ensuite, seul le staff peut le changer (menu F6).
+            if (entity.hasCode() || !entity.canManage(player)) return false;
             entity.setCode(code, player);
         } else {
             if (level.getGameTime() < entity.lockedUntil) return false;
