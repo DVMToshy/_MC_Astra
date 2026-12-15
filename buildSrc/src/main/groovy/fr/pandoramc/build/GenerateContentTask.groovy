@@ -409,7 +409,9 @@ abstract class GenerateContentTask extends DefaultTask {
                      loot       : readLoot(data.loot, where),
                      hardness   : number(data.hardness, 1.5, 0, 50, false, "${where} : \"hardness\" (solidité)"),
                      light      : number(data.light, 0, 0, 15, true, "${where} : \"light\" (lumière)"),
-                     collision  : data.collision != false]
+                     collision  : data.collision != false,
+                     // Feu (feu de camp...) : petites flammes et fumée qui s'échappent du bloc.
+                     flammes    : data.flammes == true]
         return errors.size() == before ? block : null
     }
 
@@ -431,6 +433,8 @@ abstract class GenerateContentTask extends DefaultTask {
             File f = new File(out, "assets/${modId}/textures/${kind}/${id}_${i}.png")
             f.parentFile.mkdirs()
             f.bytes = png
+            Map anim = i < model.animations.size() ? model.animations[i] : null
+            if (anim) new File(f.path + '.mcmeta').text = JsonOutput.toJson([animation: anim])
         }
     }
 

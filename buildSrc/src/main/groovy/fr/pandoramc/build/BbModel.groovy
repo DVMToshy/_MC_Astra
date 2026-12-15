@@ -20,6 +20,8 @@ class BbModel {
     List<Map> elements = []
     /** Les textures PNG, dans l'ordre des indices #0, #1... */
     List<byte[]> textures = []
+    /** Pour chaque texture : null, ou l'animation (images empilées en hauteur) à écrire dans le .png.mcmeta. */
+    List<Map> animations = []
     /** Boîte englobante après conversion, en pixels de bloc (0..16 = un bloc). */
     double[] min = new double[3], max = new double[3]
     Map display
@@ -61,7 +63,19 @@ class BbModel {
             if (!src.startsWith('data:image/png') || comma < 0) throw new IllegalArgumentException(
                     "la texture « ${tex.name} » n'est pas enregistrée dans le fichier (dans Blockbench : clic droit sur la texture > « Intégrer au projet », puis réenregistre).")
             textures << Base64.mimeDecoder.decode(src.substring(comma + 1))
-            uvSize << ([num(tex.uv_width, resW), num(tex.uv_height, resH)] as double[])
+            double uvW = num(tex.uv_width, resW), uvH = num(tex.uv_height, resH)
+            uvSize << ([uvW, uvH] as double[])
+            // Texture animée (Blockbench) : plusieurs images de même taille empilées en hauteur.
+            double w = num(tex.width, 0), h = num(tex.height, 0)
+            double frameH = w * uvH / uvW
+            int frames = frameH > 0 ? (int) Math.round(h / frameH) : 1
+            if (frames > 1 && Math.abs(frames * frameH - h) < 0.5) {
+                Map anim = [frametime: Math.max(1, num(tex.frame_time, 1) as int)]
+                if (tex.frame_interpolate == true) anim.interpolate = true
+                animations << anim
+            } else {
+                animations << null
+            }
         }
         if (!textures) throw new IllegalArgumentException('le modèle n\'a aucune texture.')
 
@@ -127,6 +141,7 @@ class BbModel {
             List<Double> from = (0..2).collect { place(it, Math.min(num(el.from[it], 0), num(el.to[it], 0))) }
             List<Double> to = (0..2).collect { place(it, Math.max(num(el.from[it], 0), num(el.to[it], 0))) }
             Map out = [from: from, to: to]
+            if (el.shade == false) out.shade = false   // pas d'ombrage (flammes, lumières)
 
             List rot = el.rotation instanceof List ? el.rotation as List : [0, 0, 0]
             int axis = (0..2).max { Math.abs(num(rot[it], 0)) }
