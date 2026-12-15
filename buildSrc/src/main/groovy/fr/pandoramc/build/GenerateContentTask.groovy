@@ -36,6 +36,8 @@ abstract class GenerateContentTask extends DefaultTask {
 
     static final List<String> TYPES = ['simple', 'food', 'sword', 'pickaxe', 'axe', 'shovel', 'hoe']
     static final List<String> TOOL_TYPES = ['sword', 'pickaxe', 'axe', 'shovel', 'hoe']
+    /** Cases d'équipement de l'inventaire RP (en plus de l'armure). */
+    static final List<String> EQUIPMENTS = ['cagoule', 'collier', 'gilet', 'sac', 'montre']
     static final List<String> MINING_LEVELS = ['wood', 'stone', 'iron', 'diamond', 'netherite']
     static final String ID = /[a-z0-9_]{1,40}/
     static final List<String> SOUNDS = ['wood', 'stone', 'metal', 'wool', 'glass']
@@ -440,6 +442,19 @@ abstract class GenerateContentTask extends DefaultTask {
                     loot       : readLoot(data.loot, where)]
 
         if (!(type in TOOL_TYPES)) item.stack = number(data.stack, 64, 1, 99, true, "${where} : \"stack\"")
+
+        if (data.equipement != null) {
+            // Item à mettre dans une case d'équipement (un seul par case) ; un sac donne des places en plus.
+            if (!(data.equipement in EQUIPMENTS)) {
+                errors << "${where} : \"equipement\" doit être ${EQUIPMENTS.join(', ')}."
+            } else if (type != 'simple') {
+                errors << "${where} : seul un item simple peut aller dans une case d'équipement."
+            } else {
+                item.equipement = data.equipement
+                item.stack = 1
+                if (data.equipement == 'sac') item.places = number(data.places, 2, 1, 8, true, "${where} : \"places\" (places du sac)")
+            }
+        }
 
         if (type == 'food') {
             Map f = data.food instanceof Map ? data.food as Map : [:]

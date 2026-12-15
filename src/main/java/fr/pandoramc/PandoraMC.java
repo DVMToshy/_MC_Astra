@@ -60,6 +60,10 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.staff.Staff.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.staff.GradeCommand.class);
 
+        // Inventaire RP : 2 rangées, places du sac, cases d'équipement (cagoule, collier, gilet, sac, montre).
+        fr.pandoramc.inventory.Equipment.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.Equipment.class);
+
         // Péremption des aliments.
         Expiry.register(modEventBus);
         NeoForge.EVENT_BUS.register(Expiry.class);
