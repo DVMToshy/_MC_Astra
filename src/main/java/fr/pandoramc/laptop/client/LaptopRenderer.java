@@ -7,6 +7,7 @@ import com.mojang.math.Axis;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.laptop.LaptopBlock;
 import fr.pandoramc.laptop.LaptopBlockEntity;
+import fr.pandoramc.laptop.LaptopData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -27,7 +28,8 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 
 /**
  * Dessine l'écran du PC portable : le couvercle tourné autour de la charnière (animé à l'ouverture / fermeture),
- * puis, s'il est allumé, l'image de l'écran (fond de jour ou de nuit selon l'heure du jeu) et l'heure du jeu.
+ * puis, s'il est allumé, l'écran de connexion ou le bureau du PC (son fond, ses icônes à la même place que dans
+ * l'interface) et l'heure du jeu.
  * L'écran allumé est dessiné en pleine lumière : il se voit dans le noir.
  */
 public class LaptopRenderer implements BlockEntityRenderer<LaptopBlockEntity> {
@@ -92,28 +94,39 @@ public class LaptopRenderer implements BlockEntityRenderer<LaptopBlockEntity> {
         }
 
         int etat = state.getValue(LaptopBlock.ETAT);
-        if (etat >= LaptopBlock.CONNEXION && angle > 0f) drawScreen(level, etat, pose, buffers);
+        if (etat >= LaptopBlock.CONNEXION && angle > 0f) drawScreen(level, etat, entity.data(), pose, buffers);
         pose.popPose();
     }
 
-    private void drawScreen(Level level, int etat, PoseStack pose, MultiBufferSource buffers) {
+    private void drawScreen(Level level, int etat, LaptopData data, PoseStack pose, MultiBufferSource buffers) {
         long time = Math.floorMod(level.getDayTime(), 24000L);
-        boolean day = time < 12500L || time >= 23500L;
-        String name = switch (etat) {
-            case LaptopBlock.CONNEXION -> "ecran_login_vide";
-            case LaptopBlock.MOT_DE_PASSE -> "ecran_login";
-            case LaptopBlock.BUREAU -> "ecran_bureau";
-            default -> "ecran_page";
-        };
+        boolean day = data.wallpaper == LaptopData.FOND_JOUR
+                || data.wallpaper == LaptopData.FOND_AUTO && (time < 12500L || time >= 23500L);
+        // Écran de connexion, ou le bureau du PC tel qu'il est (fond + icônes à leur place).
+        boolean desk = etat >= LaptopBlock.BUREAU;
         PoseStack.Pose last = pose.last();
+        String name = desk ? "fond" : "ecran_login_vide";
         VertexConsumer screen = buffers.getBuffer(RenderType.entityCutoutNoCull(tex(name + (day ? "_jour" : "_nuit"))));
         quad(screen, last, SX1, SY1, SX0, SY0, SZ, 255, 255, 255);
+        if (desk) {
+            for (LaptopData.Item it : data.items) {
+                if (!it.onDesk()) continue;
+                // Position du bureau de l'interface (436 x 276) ramenée aux 88 x 54 pixels de l'écran.
+                int px = Math.round((it.x + LaptopData.CELL_W / 2f) * SCREEN_W / 436f) - 4;
+                int py = Math.round((it.y + 3) * SCREEN_H / 276f);
+                px = Math.max(0, Math.min(SCREEN_W - 8, px));
+                py = Math.max(0, Math.min(SCREEN_H - 6 - 8, py));
+                VertexConsumer ic = buffers.getBuffer(RenderType.entityCutoutNoCull(tex("icone_" + it.kind)));
+                float xa = SX1 - px / 8f, ya = SY1 - py / 8f;
+                quad(ic, last, xa, ya, xa - 1f, ya - 1f, SZ - 0.01f, 255, 255, 255);
+            }
+        }
 
         // Heure du jeu : 0 = 6 h du matin.
         int hours = (int) ((time / 1000L + 6L) % 24L), minutes = (int) (time % 1000L * 60L / 1000L);
         String clock = String.format("%02d:%02d", hours, minutes);
         int width = clock.length() * 4 - 1;
-        boolean login = etat == LaptopBlock.CONNEXION || etat == LaptopBlock.MOT_DE_PASSE;
+        boolean login = !desk;
         int x0 = login ? (SCREEN_W - width) / 2 : SCREEN_W - width - 2, y0 = login ? 4 : SCREEN_H - 5;
         int rgb = login ? 0xF2F5F9 : 0xE8EEF6;
         VertexConsumer text = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
