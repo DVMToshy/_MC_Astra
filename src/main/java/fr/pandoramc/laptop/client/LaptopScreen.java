@@ -865,7 +865,7 @@ public class LaptopScreen extends Screen {
 
     private PlayerSkin skin(LaptopData d) {
         Minecraft mc = Minecraft.getInstance();
-        if (d == null || d.owner == null) return mc.player != null ? mc.player.getSkin() : DefaultPlayerSkin.getDefaultSkin();
+        if (d == null || d.owner == null) return mc.player != null ? mc.player.getSkin() : DefaultPlayerSkin.get(new java.util.UUID(0L, 0L));
         if (mc.player != null && d.owner.equals(mc.player.getUUID())) return mc.player.getSkin();
         PlayerInfo info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(d.owner);
         return info != null ? info.getSkin() : DefaultPlayerSkin.get(d.owner);
@@ -1071,7 +1071,7 @@ public class LaptopScreen extends Screen {
         int slide = Math.round((1F - st) * 13);
         g.pose().pushPose();
         g.pose().translate(slide, lift, 0);
-        PlayerSkin mine = minecraft != null && minecraft.player != null ? minecraft.player.getSkin() : DefaultPlayerSkin.getDefaultSkin();
+        PlayerSkin mine = minecraft != null && minecraft.player != null ? minecraft.player.getSkin() : DefaultPlayerSkin.get(new java.util.UUID(0L, 0L));
         if (step == 1) {
             textC(g, "Choisis une image de profil", SW / 2, 58, WHITE, 3, true);
             String[] labels = {"Mon visage", "Garçon", "Fille"};

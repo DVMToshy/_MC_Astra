@@ -33,13 +33,13 @@ public final class LaptopNetwork {
 
     private LaptopNetwork() {}
 
-    private static ResourceLocation id(String path) {
+    private static ResourceLocation rl(String path) {
         return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, path);
     }
 
     /** Serveur → client : ouvre l'écran du PC. {@code boot} : il vient de s'allumer (animation de démarrage). */
     public record OpenPayload(BlockPos pos, boolean boot, int view) implements CustomPacketPayload {
-        public static final Type<OpenPayload> TYPE = new Type<>(id("pc_ouvrir"));
+        public static final Type<OpenPayload> TYPE = new Type<>(rl("pc_ouvrir"));
         public static final StreamCodec<ByteBuf, OpenPayload> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, OpenPayload::pos,
                 ByteBufCodecs.BOOL, OpenPayload::boot,
@@ -55,7 +55,7 @@ public final class LaptopNetwork {
     /** Client → serveur : une action sur le PC (voir les constantes). */
     public record ActionPayload(BlockPos pos, int action, int id, int a, int b, int c, String s1, String s2)
             implements CustomPacketPayload {
-        public static final Type<ActionPayload> TYPE = new Type<>(id("pc_action"));
+        public static final Type<ActionPayload> TYPE = new Type<>(rl("pc_action"));
         public static final StreamCodec<FriendlyByteBuf, ActionPayload> STREAM_CODEC =
                 StreamCodec.ofMember(ActionPayload::write, ActionPayload::read);
 
@@ -87,7 +87,7 @@ public final class LaptopNetwork {
 
     /** Serveur → client : réponse au premier démarrage ou à la connexion. */
     public record ResultPayload(BlockPos pos, boolean ok) implements CustomPacketPayload {
-        public static final Type<ResultPayload> TYPE = new Type<>(id("pc_resultat"));
+        public static final Type<ResultPayload> TYPE = new Type<>(rl("pc_resultat"));
         public static final StreamCodec<ByteBuf, ResultPayload> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, ResultPayload::pos,
                 ByteBufCodecs.BOOL, ResultPayload::ok,
