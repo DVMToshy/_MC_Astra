@@ -145,6 +145,8 @@ public class LaptopScreen extends Screen {
     private Win win;
     /** Appli Embauche ouverte (sinon null). */
     private EmbaucheApp emploi;
+    /** Jeu ouvert (Empilo, Plume), sinon null. */
+    private PcJeu jeu;
     private boolean winDrag;
     /** Redimensionnement : 1 bord droit, 2 bord bas, 3 coin (0 = rien). */
     private int winResize;
@@ -333,6 +335,10 @@ public class LaptopScreen extends Screen {
             focus = null;
             return true;
         }
+        if (jeu != null && win != null && jeu.press(mx, my, h)) {
+            focus = null;
+            return true;
+        }
         if (h == null) {
             focus = null;
             return true;
@@ -472,6 +478,8 @@ public class LaptopScreen extends Screen {
             closeWin();
             return true;
         }
+        // Jeux : flèches, Espace, P… vont au jeu ouvert.
+        if (jeu != null && win != null && (win.kind.equals("empilo") || win.kind.equals("plume")) && jeu.key(keyCode)) return true;
         if (focus != null) {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
                 if (!focus.value.isEmpty()) focus.value = focus.value.substring(0, focus.value.length() - 1);
@@ -604,13 +612,15 @@ public class LaptopScreen extends Screen {
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
         w.w = switch (w.kind) {
             case "boutique" -> 360;
             case "emploi" -> 432;
+            case "empilo" -> 280;
+            case "plume" -> 260;
             case "calculatrice" -> 150;
             case "app" -> 220;
             default -> 260;
@@ -618,6 +628,7 @@ public class LaptopScreen extends Screen {
         w.h = switch (w.kind) {
             case "boutique" -> 236;
             case "emploi" -> 244;
+            case "empilo", "plume" -> 235;
             case "calculatrice" -> 206;
             case "app" -> 150;
             default -> 184;
@@ -625,6 +636,7 @@ public class LaptopScreen extends Screen {
         w.x = (SW - w.w) / 2;
         w.y = Math.max(0, (DESK_H - w.h) / 2);
         emploi = w.kind.equals("emploi") ? new EmbaucheApp(this) : null;
+        jeu = PcJeu.create(this, w.kind);
         w.openedAt = Util.getMillis();
         win = w;
         focus = null;
@@ -649,6 +661,7 @@ public class LaptopScreen extends Screen {
         flushNote();
         win = null;
         emploi = null;
+        jeu = null;
         focus = null;
     }
 
@@ -1483,6 +1496,10 @@ public class LaptopScreen extends Screen {
                 if (emploi == null) emploi = new EmbaucheApp(this);
                 emploi.render(g, x, y + 24, w, h - 24, now);
             }
+            case "empilo", "plume" -> {
+                if (jeu == null) jeu = PcJeu.create(this, win.kind);
+                jeu.render(g, x, y + 24, w, h - 24, now);
+            }
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
             default -> renderApp(g, it, x, y + 24, w, h - 24);
         }
@@ -1515,6 +1532,8 @@ public class LaptopScreen extends Screen {
             case "boutique" -> new int[] {200, 150};
             case "emploi" -> new int[] {360, 200};
             case "calculatrice" -> new int[] {120, 160};
+            case "empilo" -> new int[] {230, 190};
+            case "plume" -> new int[] {180, 160};
             case "parametres" -> new int[] {220, 180};
             case "app" -> new int[] {150, 120};
             default -> new int[] {180, 120};
