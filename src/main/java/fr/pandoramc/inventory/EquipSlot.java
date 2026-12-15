@@ -1,5 +1,7 @@
 package fr.pandoramc.inventory;
 
+import java.util.function.BooleanSupplier;
+
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
@@ -11,6 +13,9 @@ import net.minecraft.world.item.ItemStack;
  * tant que ses places sont occupées.
  */
 public class EquipSlot extends Slot {
+    /** Vrai quand l'inventaire créatif de Minecraft est ouvert (réglé côté client). */
+    public static BooleanSupplier creativeScreenOpen = () -> false;
+
     private final Player owner;
     public final Equipment.Kind kind;
 
@@ -38,9 +43,9 @@ public class EquipSlot extends Slot {
         return 1;
     }
 
-    /** Cachée dans l'inventaire créatif, qui ne sait pas où la placer. */
+    /** Cachée dans l'inventaire créatif de Minecraft (onglets d'items), qui ne sait pas où la placer. */
     @Override
     public boolean isActive() {
-        return !(owner.level().isClientSide && owner.isCreative());
+        return !(owner.level().isClientSide && creativeScreenOpen.getAsBoolean());
     }
 }

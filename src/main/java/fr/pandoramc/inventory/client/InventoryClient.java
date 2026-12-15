@@ -2,13 +2,23 @@ package fr.pandoramc.inventory.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
-/** Remplace l'inventaire de Minecraft (touche E, hors créatif) par l'inventaire RP. */
+import fr.pandoramc.inventory.EquipSlot;
+
+/**
+ * Remplace l'inventaire de Minecraft (touche E, aussi en créatif) par l'inventaire RP.
+ * En créatif, un bouton de l'inventaire RP ouvre les onglets d'items de Minecraft.
+ */
 public final class InventoryClient {
     private InventoryClient() {}
+
+    public static void init() {
+        EquipSlot.creativeScreenOpen = () -> Minecraft.getInstance().screen instanceof CreativeModeInventoryScreen;
+    }
 
     @SubscribeEvent
     public static void onOpen(ScreenEvent.Opening event) {
