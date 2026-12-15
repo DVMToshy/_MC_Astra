@@ -61,6 +61,10 @@ public final class Expiry {
         CONTENT_DAYS.put(itemId, days);
     }
 
+    public static void removeContentDays(String itemId) {
+        CONTENT_DAYS.remove(itemId);
+    }
+
     /** Durée de vie de cet aliment en jours de jeu (0 = ne se périme pas). */
     public static double daysFor(ItemStack stack) {
         if (stack.isEmpty() || !stack.has(DataComponents.FOOD) || stack.is(ROTTEN_FOOD.get())) return 0;

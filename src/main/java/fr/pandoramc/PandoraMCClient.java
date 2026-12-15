@@ -49,6 +49,9 @@ public class PandoraMCClient {
         // Inventaire RP (2 rangées, sac, cases d'équipement) à la place de celui de Minecraft.
         fr.pandoramc.inventory.client.InventoryClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.client.InventoryClient.class);
+        // Menu Systèmes › Items : en quittant un serveur, les items redeviennent comme sur la plateforme.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.content.ItemEdits.setAll(java.util.Map.of()));
     }
 
     /** Relie chaque menu (station, PNJ, configuration) à son écran. */

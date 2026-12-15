@@ -66,6 +66,7 @@ public final class ContentItems {
 
     public static void register() {
         JsonArray tabs = readIndex("tabs.json");
+        ItemEdits.loadIndexes();
         for (JsonElement tab : tabs) {
             ITEMS_BY_TAB.put(tab.getAsJsonObject().get("id").getAsString(), new ArrayList<>());
         }
@@ -75,6 +76,7 @@ public final class ContentItems {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
             DeferredItem<Item> item = PandoraMC.ITEMS.register(id, () -> create(json));
+            ItemEdits.remember(json, "item");
             if (json.has("equipement")) {
                 // Cagoule, collier, gilet pare-balles, sac (avec ses places) ou montre : case d'équipement de l'inventaire.
                 fr.pandoramc.inventory.Equipment.declare(id, json.get("equipement").getAsString(),
@@ -91,6 +93,7 @@ public final class ContentItems {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
             DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> createBlock(json));
+            ItemEdits.remember(json, "block");
             if (json.has("door")) {
                 // Bloc qui s'ouvre au clic droit (coffre-fort...) : sa porte est un modèle à part.
                 ContentDoors.add(block, ResourceLocation.parse(json.getAsJsonObject("door").get("model").getAsString()));

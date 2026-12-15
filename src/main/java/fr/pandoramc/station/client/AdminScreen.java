@@ -57,6 +57,7 @@ public class AdminScreen extends Screen {
     private static final ResourceLocation ICON_KEY = icon("key");
     private static final ResourceLocation ICON_REMOVE = icon("remove");
     private static final ResourceLocation ICON_PIN = icon("pin");
+    private static final ResourceLocation ICON_SYSTEMS = icon("systemes");
 
     private enum Page { ADMIN, PERSONAL, SERVER, SAFES, SAFE }
 
@@ -133,6 +134,7 @@ public class AdminScreen extends Screen {
             case ADMIN -> {
                 rows.add(new Row(ICON_ADMIN, "Activer le mode staff", null, ClientStaff.staffMode,
                         () -> ClientStaff.staffMode = !ClientStaff.staffMode, null, 0));
+                rows.add(new Row(ICON_SYSTEMS, "Systèmes", "Items, nourriture, PNJ…", () -> minecraft.setScreen(new SystemsScreen(this))));
                 rows.add(new Row(ICON_PERSON, "Actions personnelles", () -> open(Page.PERSONAL, 0)));
                 rows.add(new Row(ICON_PEOPLE, "Gestion des joueurs", () -> {}));
                 rows.add(new Row(ICON_SERVER, "Gestion du serveur", () -> open(Page.SERVER, 0)));
@@ -436,7 +438,7 @@ public class AdminScreen extends Screen {
         switch (page) {
             case SAFE -> open(Page.SAFES, safeRow);
             case SAFES -> open(Page.SERVER, 0);
-            case SERVER -> open(Page.ADMIN, 3);
+            case SERVER -> open(Page.ADMIN, 4);
             default -> open(Page.ADMIN, 0);
         }
     }
