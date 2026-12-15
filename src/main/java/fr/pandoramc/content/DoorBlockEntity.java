@@ -4,9 +4,14 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,6 +29,15 @@ public class DoorBlockEntity extends BlockEntity {
     // Serveur, enregistrés avec le monde (jamais envoyés aux joueurs) : propriétaire et code du pavé numérique.
     private UUID owner;
     private String code = "";
+
+    /** Les 9 cases du coffre (enregistrées avec le monde, gardées quand le bloc passe d'ouvert à fermé). */
+    private final Contents items = new Contents();
+    /** Serveur : joueurs qui regardent le contenu en ce moment. Le dernier qui ferme referme la porte. */
+    private int viewers;
+    /** Serveur : la porte est en train de se refermer. */
+    boolean closing;
+    /** Serveur : joueur qui vient de taper le code ; le contenu s'ouvre pour lui quand la porte a fini de pivoter. */
+    UUID pendingViewer;
 
     // Client : animation en cours (de animFrom à animTo degrés, à partir de animStart).
     private boolean loaded;
@@ -52,6 +66,10 @@ public class DoorBlockEntity extends BlockEntity {
      */
     boolean canManage(Player player) {
         return owner == null || owner.equals(player.getUUID()) || player.hasPermissions(2);
+    }
+
+    public Container items() {
+        return items;
     }
 
     UUID owner() {
@@ -89,6 +107,7 @@ public class DoorBlockEntity extends BlockEntity {
     void copyLock(DoorBlockEntity from) {
         owner = from.owner;
         code = from.code;
+        for (int i = 0; i < items.getContainerSize(); i++) items.setItem(i, from.items.getItem(i));
         setChanged();
         track();
     }
@@ -112,6 +131,7 @@ public class DoorBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         if (owner != null) tag.putUUID("Proprietaire", owner);
         if (!code.isEmpty()) tag.putString("Code", code);
+        ContainerHelper.saveAllItems(tag, items.getItems(), registries);
     }
 
     @Override
@@ -129,6 +149,9 @@ public class DoorBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         owner = tag.hasUUID("Proprietaire") ? tag.getUUID("Proprietaire") : null;
         code = tag.getString("Code");
+        NonNullList<ItemStack> list = NonNullList.withSize(items.getContainerSize(), ItemStack.EMPTY);
+        ContainerHelper.loadAllItems(tag, list, registries);
+        for (int i = 0; i < list.size(); i++) items.getItems().set(i, list.get(i));
         // Chargé avec le monde : la porte est déjà à sa place.
         loaded = true;
         animStart = Long.MIN_VALUE;
@@ -167,5 +190,42 @@ public class DoorBlockEntity extends BlockEntity {
         if (t >= 1f) return animTo;
         float smooth = t * t * (3f - 2f * t);
         return animFrom + (animTo - animFrom) * smooth;
+    }
+
+    /** Le contenu du coffre : prévient le bloc à chaque changement, et compte les joueurs qui le regardent. */
+    private class Contents extends SimpleContainer {
+        Contents() {
+            super(9);
+        }
+
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            DoorBlockEntity.this.setChanged();
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return Container.stillValidBlockEntity(DoorBlockEntity.this, player);
+        }
+
+        @Override
+        public void startOpen(Player player) {
+            if (!player.isSpectator()) viewers++;
+        }
+
+        @Override
+        public void stopOpen(Player player) {
+            if (player.isSpectator()) return;
+            viewers = Math.max(0, viewers - 1);
+            if (viewers == 0 && level instanceof ServerLevel server
+                    && getBlockState().getBlock() instanceof ContentDoorBlock block && block.door().open()) {
+                block.closeDoor(server, worldPosition, DoorBlockEntity.this);
+            }
+        }
+    }
+
+    int viewers() {
+        return viewers;
     }
 }

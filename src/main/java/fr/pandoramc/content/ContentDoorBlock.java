@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.MapCodec;
 
+import java.util.UUID;
+
 import fr.pandoramc.PandoraMC;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -12,6 +14,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Containers;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,6 +28,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Un bloc de contenu qui s'ouvre au clic droit (coffre-fort...). Il existe en deux blocs, fermé et ouvert :
@@ -109,28 +114,65 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
                     return InteractionResult.CONSUME;
                 }
             }
-            openDoor(level, pos, state);
-        } else {
-            // Ouvert -> la porte se referme chez les joueurs, puis le bloc redevient fermé (voir tick).
-            entity.busyUntil = Long.MAX_VALUE;
-            level.blockEvent(pos, this, EVENT_CLOSE, 0);
-            level.scheduleTick(pos, this, ANIMATION_TICKS);
+            openFor(player, level, pos, state);
+        } else if (player instanceof ServerPlayer serverPlayer) {
+            // Déjà ouvert : on voit tout de suite son contenu.
+            showContents(serverPlayer, entity, state);
         }
         return InteractionResult.CONSUME;
     }
 
-    /** Fermé -> ouvert tout de suite : c'est le bloc ouvert qui fait pivoter sa porte. */
-    void openDoor(Level level, BlockPos pos, BlockState state) {
+    /**
+     * Fermé -> ouvert tout de suite : c'est le bloc ouvert qui fait pivoter sa porte.
+     * Quand elle a fini (voir tick), le contenu s'ouvre pour ce joueur.
+     */
+    void openFor(Player player, Level level, BlockPos pos, BlockState state) {
         if (door.open() || !swap(level, pos, state)) return;
-        if (level.getBlockEntity(pos) instanceof DoorBlockEntity opened) opened.busyUntil = level.getGameTime() + ANIMATION_TICKS;
+        if (level.getBlockEntity(pos) instanceof DoorBlockEntity opened) {
+            opened.busyUntil = level.getGameTime() + ANIMATION_TICKS;
+            opened.pendingViewer = player.getUUID();
+            level.scheduleTick(pos, level.getBlockState(pos).getBlock(), ANIMATION_TICKS);
+        }
         level.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 1f, 0.9f);
     }
 
-    /** Fin de la fermeture : le bloc ouvert redevient le bloc fermé. */
+    /** Ouvert -> la porte se referme chez les joueurs, puis le bloc redevient fermé (voir tick). */
+    void closeDoor(ServerLevel level, BlockPos pos, DoorBlockEntity entity) {
+        if (entity.closing) return;
+        entity.closing = true;
+        entity.busyUntil = Long.MAX_VALUE;
+        level.blockEvent(pos, this, EVENT_CLOSE, 0);
+        level.scheduleTick(pos, this, ANIMATION_TICKS);
+    }
+
+    /** L'écran du coffre : ses 9 cases et l'inventaire du joueur. Le fermer referme la porte. */
+    private void showContents(ServerPlayer player, DoorBlockEntity entity, BlockState state) {
+        // Titre : le nom du bloc fermé (« Coffre-fort », pas « Coffre-fort (ouvert) »).
+        Block named = door.open() ? BuiltInRegistries.BLOCK.get(door.partner()) : this;
+        player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new SafeMenu(id, inventory, entity.items()),
+                named.getName()));
+    }
+
+    /**
+     * Bloc ouvert : soit la porte a fini de se refermer (il redevient fermé),
+     * soit elle a fini de s'ouvrir et le contenu s'affiche pour celui qui a tapé le code.
+     */
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (!door.open() || !swap(level, pos, state)) return;
-        level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1f, 0.9f);
+        if (!door.open() || !(level.getBlockEntity(pos) instanceof DoorBlockEntity entity)) return;
+        if (entity.closing) {
+            if (swap(level, pos, state)) level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1f, 0.9f);
+            return;
+        }
+        UUID who = entity.pendingViewer;
+        entity.pendingViewer = null;
+        if (who == null) return;
+        if (level.getPlayerByUUID(who) instanceof ServerPlayer player && player.isAlive()
+                && player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8 * 8) {
+            showContents(player, entity, state);
+        } else if (entity.viewers() == 0) {
+            closeDoor(level, pos, entity);   // parti entre-temps : on ne laisse pas le coffre ouvert
+        }
     }
 
     /** Remplace ce bloc par l'autre version (même orientation), en gardant le propriétaire et le code. */
@@ -145,7 +187,11 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
     /** Coffre cassé (et pas remplacé par son autre version) : il sort de la liste du menu staff. */
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (level instanceof ServerLevel server && !(newState.getBlock() instanceof ContentDoorBlock)) Safes.remove(server, pos);
+        if (!(newState.getBlock() instanceof ContentDoorBlock)) {
+            // Cassé : son contenu tombe par terre.
+            if (level.getBlockEntity(pos) instanceof DoorBlockEntity entity) Containers.dropContents(level, pos, entity.items());
+            if (level instanceof ServerLevel server) Safes.remove(server, pos);
+        }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 

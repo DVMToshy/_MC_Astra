@@ -57,6 +57,7 @@ public class PandoraMCClient {
         event.register(StationRegistry.TRADE_MENU.get(), TradeScreen::new);
         event.register(StationRegistry.EDIT_MENU.get(), EditScreen::new);
         event.register(StationRegistry.EDIT_MERCHANT_MENU.get(), MerchantAdminScreen::new);
+        event.register(ContentDoors.SAFE_MENU.get(), fr.pandoramc.content.client.SafeScreen::new);
     }
 
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */

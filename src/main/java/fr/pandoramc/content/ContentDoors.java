@@ -6,6 +6,8 @@ import java.util.List;
 import fr.pandoramc.PandoraMC;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -23,6 +25,12 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class ContentDoors {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PandoraMC.MODID);
+
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, PandoraMC.MODID);
+
+    /** Écran du coffre-fort ouvert (9 cases + inventaire du joueur). */
+    public static final DeferredHolder<MenuType<?>, MenuType<SafeMenu>> SAFE_MENU =
+            MENUS.register("coffre", () -> new MenuType<SafeMenu>(SafeMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
     private static final List<DeferredBlock<? extends Block>> BLOCKS = new ArrayList<>();
     /** Modèles des portes (dessinées à part pour pouvoir pivoter), chargés par le client. */
