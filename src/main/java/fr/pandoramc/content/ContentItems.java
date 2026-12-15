@@ -154,7 +154,9 @@ public final class ContentItems {
         }
         if (json.has("tall") && json.get("tall").getAsBoolean()) return new ContentTallBlock(props, box, boxes(json.getAsJsonArray("boxesHaut")));
         if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")));
-        return new ContentBlock(props, box, json.has("flammes") && json.get("flammes").getAsBoolean());
+        boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
+        double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
+        return new ContentBlock(props, box, flames, steam);
     }
 
     /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */

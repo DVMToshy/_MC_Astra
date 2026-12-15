@@ -31,16 +31,19 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     private final MapCodec<ContentBlock> codec;
     /** Bloc avec un feu (feu de camp...) : petites flammes, fumée et crépitements. */
     private final boolean flames;
+    /** Hauteur (en pixels) d'où sort la vapeur d'une marmite ; 0 = pas de vapeur. */
+    private final double steam;
 
     /** boxes = boîtes x1, y1, z1, x2, y2, z2 en pixels (0 à 16) qui suivent le modèle tourné vers le nord. */
     public ContentBlock(Properties properties, double[][] boxes) {
-        this(properties, boxes, false);
+        this(properties, boxes, false, 0);
     }
 
-    public ContentBlock(Properties properties, double[][] boxes, boolean flames) {
+    public ContentBlock(Properties properties, double[][] boxes, boolean flames, double steam) {
         super(properties);
         this.flames = flames;
-        this.codec = simpleCodec(p -> new ContentBlock(p, boxes, flames));
+        this.steam = steam;
+        this.codec = simpleCodec(p -> new ContentBlock(p, boxes, flames, steam));
         System.arraycopy(rotatedShapes(boxes), 0, shapes, 0, 4);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
@@ -113,13 +116,14 @@ public class ContentBlock extends HorizontalDirectionalBlock {
             level.addParticle(ParticleTypes.LAVA, x + (random.nextDouble() - 0.5) * 0.3, y,
                     z + (random.nextDouble() - 0.5) * 0.4, 0, 0, 0);
         }
-        // Au-dessus : vapeur de la marmite et fumée qui monte.
-        if (random.nextInt(2) == 0) {
-            level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.3, pos.getY() + 0.85,
+        // Au-dessus : vapeur de la marmite (s'il y en a une) et fumée qui monte.
+        if (steam > 0 && random.nextInt(2) == 0) {
+            level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.3, pos.getY() + steam / 16,
                     z + (random.nextDouble() - 0.5) * 0.3, 0, 0.02 + random.nextDouble() * 0.02, 0);
         }
         if (random.nextInt(4) == 0) {
-            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, pos.getY() + 0.9,
+            double top = steam > 0 ? steam / 16 + 0.05 : 0.5;
+            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, pos.getY() + top,
                     z + (random.nextDouble() - 0.5) * 0.5, 0, 0.04, 0);
         }
     }

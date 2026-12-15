@@ -433,7 +433,9 @@ abstract class GenerateContentTask extends DefaultTask {
                      light      : number(data.light, 0, 0, 15, true, "${where} : \"light\" (lumière)"),
                      collision  : data.collision != false,
                      // Feu (feu de camp...) : petites flammes et fumée qui s'échappent du bloc.
-                     flammes    : data.flammes == true]
+                     flammes    : data.flammes == true,
+                     // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
+                     vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
         return errors.size() == before ? block : null
     }
 
