@@ -35,26 +35,35 @@ class BbModel {
     double[] doorPivot
     /** Angle (autour de Y) de la porte dans ce modèle : 0 si fermée, l'angle d'ouverture sinon. */
     double doorAngle = 0
+    /**
+     * Bloc haut (plus de 32 px, jusqu'à 48) : il occupe deux blocs. Le modèle est posé de -16 à 32 et dessiné
+     * par le bloc du haut ; le bloc du bas n'affiche rien (seulement sa hitbox).
+     */
+    boolean tall = false
 
     /**
      * Hitbox qui suit les cubes du modèle : on remplit une grille de 16 x 16 x 16 pixels avec les cubes
      * (tournés si besoin), puis on regroupe les pixels pleins en le moins de boîtes possible.
      * Résultat en pixels de bloc (x1, y1, z1, x2, y2, z2), modèle tourné vers le nord, limité à un bloc.
      */
-    List<List<Double>> hitboxes() {
+    List<List<Double>> hitboxes() { hitboxes(0d) }
+
+    /** dy : décalage vertical des cubes (16 = la partie du modèle qui est dans le bloc du dessous, pour un bloc haut). */
+    List<List<Double>> hitboxes(double dy) {
         boolean[][][] full = new boolean[16][16][16]
         // Les cubes sans ombrage (flammes, lueurs) sont décoratifs : on ne s'y cogne pas.
         List<Map> solid = elements.findAll { it.shade != false }
         (solid ?: elements).each { Map el ->
             List<double[]> corners = []
             for (int c = 0; c < 8; c++) {
-                corners << ([(c & 1) ? el.to[0] : el.from[0], (c & 2) ? el.to[1] : el.from[1], (c & 4) ? el.to[2] : el.from[2]] as double[])
+                corners << ([(c & 1) ? el.to[0] : el.from[0], ((c & 2) ? el.to[1] : el.from[1]) + dy, (c & 4) ? el.to[2] : el.from[2]] as double[])
             }
             Map rot = el.rotation as Map
             if (rot) {
                 int axis = ['x', 'y', 'z'].indexOf(rot.axis)
                 double a = Math.toRadians(rot.angle as double)
                 double[] o = (rot.origin as List).collect { it as double } as double[]
+                o[1] += dy
                 int u = (axis + 1) % 3, v = (axis + 2) % 3
                 corners.each { double[] p ->
                     double du = p[u] - o[u], dv = p[v] - o[v]
@@ -94,8 +103,12 @@ class BbModel {
      * @param keepDisplay false pour un item : on ignore l'affichage réglé dans Blockbench, le modèle est recentré
      *                    et l'affichage (inventaire, main, sol, cadre) est recalculé pour bien le voir.
      */
-    static BbModel read(Map data, boolean block, boolean keepDisplay) {
+    static BbModel read(Map data, boolean block, boolean keepDisplay) { read(data, block, keepDisplay, false) }
+
+    /** allowTall : un bloc de 32 à 48 px de haut devient un bloc haut (deux blocs), voir {@link #tall}. */
+    static BbModel read(Map data, boolean block, boolean keepDisplay, boolean allowTall) {
         BbModel m = new BbModel()
+        m.tall = allowTall
         m.convert(data, block, keepDisplay)
         return m
     }
@@ -171,7 +184,12 @@ class BbModel {
         boolean inRange = (0..2).every { lo[it] >= -16 && hi[it] <= 32 }
         Map srcDisplay = keepDisplay && data.display instanceof Map && !(data.display as Map).isEmpty() ? data.display as Map : null
         double[] offset = new double[3]
-        if (javaBlock && inRange && (block || srcDisplay)) {
+        // Bloc haut : posé au sol, mais dessiné depuis le bloc du dessus (de -16 à 32).
+        double height = hi[1] - lo[1]
+        tall = tall && block && javaBlock && height > 32 && height <= 48 && [0, 2].every { lo[it] >= -16 && hi[it] <= 32 }
+        if (tall) {
+            offset = [0, -16 - lo[1], 0] as double[]
+        } else if (javaBlock && inRange && (block || srcDisplay)) {
             offset = [0, 0, 0] as double[]
         } else {
             // Bloc : centré et posé au sol. Item sans affichage prévu : centré, pour être bien cadré en main et dans l'inventaire.
@@ -354,6 +372,9 @@ class BbModel {
         m.render_type = 'minecraft:cutout'
         m.textures = tex
         m.elements = els
+        // Cubes qui dépassent du bloc : l'ombrage doux (AO) de Minecraft extrapole la lumière hors du bloc
+        // et peut rendre des faces entières noires. On le coupe pour ces modèles.
+        if (els.any { Map e -> (0..2).any { (e.from[it] as double) < 0 || (e.to[it] as double) > 16 } }) m.ambientocclusion = false
         if (withDisplay && display) m.display = display
         return m
     }
