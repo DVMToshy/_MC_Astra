@@ -97,6 +97,10 @@ public class LaptopScreen extends Screen {
     private int view;
     private final long openedAt = Util.getMillis();
     private long bootAt = -1;
+    /** Vitesse de la machine : durée du démarrage et du chargement après la connexion (ms). */
+    private final int bootMs, loginMs;
+    /** Vieux PC : la barre de démarrage avance par à-coups. */
+    private final boolean old;
     private long offAt = -1;
 
     private final List<Hit> hits = new ArrayList<>();
@@ -154,12 +158,30 @@ public class LaptopScreen extends Screen {
         super(Component.literal("PC portable"));
         this.pos = pos;
         if (boot) bootAt = openedAt;
+        String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(
+                Minecraft.getInstance().level == null ? net.minecraft.world.level.block.Blocks.AIR
+                        : Minecraft.getInstance().level.getBlockState(pos).getBlock()).getPath();
+        int[] speed = speed(id);
+        bootMs = speed[0];
+        loginMs = speed[1];
+        old = speed[2] == 1;
         setView(view);
         nameField.onEnter = this::nextStep;
         pass1.onEnter = () -> focus = pass2;
         pass2.onEnter = this::finishSetup;
         passField.onEnter = this::login;
         newPass.onEnter = this::savePassword;
+    }
+
+    /**
+     * Démarrage et chargement de la session selon la machine : portables un peu, PC fixes récents presque pas,
+     * vieux PC fixes vraiment (barre de démarrage lente, rond de chargement 10 secondes).
+     * @return {démarrage ms, chargement ms, vieux (1/0)}
+     */
+    private static int[] speed(String id) {
+        if (id.startsWith("vieux_pc") || id.startsWith("ordi_8bits") || id.equals("pc_2000")) return new int[] {7000, 10000, 1};
+        if (id.startsWith("pc_gamer") || id.startsWith("tout_en_un") || id.startsWith("ecran_incurve")) return new int[] {1100, 350, 0};
+        return new int[] {2600, 1500, 0};
     }
 
     /** Le serveur demande d'ouvrir l'écran. */
@@ -236,7 +258,7 @@ public class LaptopScreen extends Screen {
             return;
         }
         if (waiting && now - waitingAt > 3000) waiting = false;
-        if (welcomeAt >= 0 && now - welcomeAt > 1900) enterDesktop();
+        if (welcomeAt >= 0 && now - welcomeAt > Math.max(loginMs, 300)) enterDesktop();
         // La note s'enregistre une seconde après la dernière touche.
         if (noteEditedAt > 0 && now - noteEditedAt > 1000) flushNote();
         // Téléchargements de la boutique.
@@ -272,7 +294,7 @@ public class LaptopScreen extends Screen {
     }
 
     private boolean busy() {
-        return offAt >= 0 || (bootAt >= 0 && Util.getMillis() - bootAt < 2300);
+        return offAt >= 0 || (bootAt >= 0 && Util.getMillis() - bootAt < bootMs * 0.88F);
     }
 
     @Override
@@ -939,13 +961,13 @@ public class LaptopScreen extends Screen {
     /** Démarrage (logo + barre) et extinction (l'image s'écrase en une ligne). */
     private void renderPower(GuiGraphics g, long now) {
         if (bootAt >= 0) {
-            float t = (now - bootAt) / 2600F;
+            float t = (now - bootAt) / (float) bootMs;
             if (t < 1F) {
                 float alpha = t < 0.72F ? 1F : 1F - (t - 0.72F) / 0.28F;
                 g.pose().pushPose();
                 g.pose().translate(0, 0, 400);
                 g.fill(0, 0, SW, SH, Ui.alpha(0x07090D, alpha));
-                float lt = (now - bootAt) / 2200F;
+                float lt = (now - bootAt) / (bootMs * 0.85F);
                 float logo = ease(lt / 0.35F);
                 g.pose().pushPose();
                 scaled(g, SW / 2F, SH / 2F - 14, 0.5F + 0.5F * logo);
@@ -953,6 +975,11 @@ public class LaptopScreen extends Screen {
                 g.pose().popPose();
                 float bar = Mth.clamp((lt - 0.2F) / 0.7F, 0F, 1F);
                 bar = bar * bar * (3F - 2F * bar);
+                if (old) {
+                    // Vieux PC : la barre avance par paliers, avec des pauses.
+                    float stepped = (float) Math.floor(bar * 9F) / 9F;
+                    bar = stepped + Math.max(0F, (bar * 9F - (float) Math.floor(bar * 9F)) - 0.7F) / 0.3F / 9F;
+                }
                 int bx = SW / 2 - 35, by = SH / 2 + 14;
                 Ui.smoothRound(g, bx, by, 70, 2, 1, Ui.alpha(0xFFFFFF, 0.14F * alpha));
                 if (bar > 0.02F) Ui.smoothRound(g, bx, by, Math.max(2, (int) (70 * bar)), 2, 1, Ui.alpha(0xE8EEF6, alpha));
@@ -988,7 +1015,7 @@ public class LaptopScreen extends Screen {
 
     /** Monte doucement après le démarrage (comme la maquette). */
     private float rise(long now, int delay) {
-        long start = bootAt >= 0 ? bootAt + 2100 + delay : openedAt;
+        long start = bootAt >= 0 ? bootAt + Math.round(bootMs * 0.8F) + delay : openedAt;
         return ease((now - start) / 600F);
     }
 
@@ -1024,6 +1051,10 @@ public class LaptopScreen extends Screen {
         int y = 150 + Math.round((1F - a) * 4);
         spinner(g, x0 + 4, y + 5, 4, 0xFFFFFF);
         text(g, hello, x0 + 14, y, Ui.alpha(0xFFFFFF, Math.max(0.05F, a)), 3, true);
+        if (loginMs >= 3000 && t > 1.2F) {
+            // Vieux PC : la session met du temps à se charger.
+            textC(g, "Préparation du bureau…", SW / 2, y + 20, Ui.alpha(0xFFFFFF, 0.8F * ease((t - 1.2F) / 0.5F)), 0, true);
+        }
     }
 
     private void renderLogin(GuiGraphics g, LaptopData d, long now) {
