@@ -162,8 +162,12 @@ public final class LaptopNetwork {
             }
             case POWER_OFF -> {
                 pc.endSession();
-                level.setBlock(pos, state.setValue(LaptopBlock.ETAT, LaptopBlock.OUVERT), Block.UPDATE_ALL);
+                // Éteint et refermé (un portable rabat son écran avec l'animation).
+                level.setBlock(pos, state.setValue(LaptopBlock.ETAT, LaptopBlock.FERME), Block.UPDATE_ALL);
                 level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.25f, 0.8f);
+                if (state.getBlock() instanceof LaptopBlock block && block.hasLid()) {
+                    level.playSound(null, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.7f, 1.4f);
+                }
                 return;
             }
             default -> {
