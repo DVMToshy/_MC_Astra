@@ -9,6 +9,10 @@ import java.util.Set;
 
 import org.lwjgl.glfw.GLFW;
 
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import fr.pandoramc.PandoraMC;
@@ -47,8 +51,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class LaptopScreen extends Screen {
     static final int SW = 436, SH = 276, BAR = 28, DESK_H = LaptopData.DESK_H;
 
-    private static final int INK = 0xFF2B3440, MUTED_INK = 0xFF5B6B7E, PAPER = 0xFFF4F6F9, BAR_BG = 0xFFE3E8EE;
-    private static final int BLUE = 0xFF3D8BD9, GREEN = 0xFF34C759, RED_SOFT = 0xFFFFB3AD, WHITE = 0xFFFFFFFF;
+    static final int INK = 0xFF2B3440, MUTED_INK = 0xFF5B6B7E, PAPER = 0xFFF4F6F9, BAR_BG = 0xFFE3E8EE;
+    static final int BLUE = 0xFF3D8BD9, GREEN = 0xFF34C759, RED_SOFT = 0xFFFFB3AD, WHITE = 0xFFFFFFFF;
 
     private static final ResourceLocation HUGE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_huge");
 
@@ -59,11 +63,11 @@ public class LaptopScreen extends Screen {
     // --- Petites briques ------------------------------------------------------------------
 
     /** Champ de saisie dessiné à la main. */
-    private static final class Field {
+    static final class Field {
         String value = "";
         final int max;
         final boolean secret, multiline;
-        final String placeholder;
+        String placeholder;
         Runnable onEnter = () -> {};
 
         Field(int max, boolean secret, boolean multiline, String placeholder) {
@@ -74,10 +78,10 @@ public class LaptopScreen extends Screen {
         }
     }
 
-    private enum HitKind { CLICK, ICON, TITLE, FIELD, BLOCK, DESK, RESIZE }
+    enum HitKind { CLICK, ICON, TITLE, FIELD, BLOCK, DESK, RESIZE }
 
     /** Zone cliquable enregistrée pendant le dessin (la dernière enregistrée est au-dessus). */
-    private record Hit(int x, int y, int w, int h, HitKind kind, Runnable action, int id, Field field) {
+    record Hit(int x, int y, int w, int h, HitKind kind, Runnable action, int id, Field field) {
         boolean contains(double mx, double my) {
             return mx >= x && mx < x + w && my >= y && my < y + h;
         }
@@ -106,10 +110,10 @@ public class LaptopScreen extends Screen {
     private final boolean old;
     private long offAt = -1;
 
-    private final List<Hit> hits = new ArrayList<>();
+    final List<Hit> hits = new ArrayList<>();
     private final List<Hit> lastHits = new ArrayList<>();
-    private Field focus;
-    private double mx, my;
+    Field focus;
+    double mx, my;
     private float scale = 1f;
     private int ox, oy;
 
@@ -139,6 +143,8 @@ public class LaptopScreen extends Screen {
     private boolean dragMoved;
     private int[] menu;
     private Win win;
+    /** Appli Embauche ouverte (sinon null). */
+    private EmbaucheApp emploi;
     private boolean winDrag;
     /** Redimensionnement : 1 bord droit, 2 bord bas, 3 coin (0 = rien). */
     private int winResize;
@@ -247,7 +253,7 @@ public class LaptopScreen extends Screen {
         PacketDistributor.sendToServer(new ActionPayload(pos, action, id, a, b, c, s1, s2));
     }
 
-    private void click() {
+    void click() {
         if (minecraft != null) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.6F));
     }
 
@@ -322,6 +328,11 @@ public class LaptopScreen extends Screen {
         }
         if (button != 0) return true;
         if (menu != null && (h == null || h.kind != HitKind.CLICK || h.id != 7)) menu = null;
+        // Embauche : dans une liste, on peut cliquer ou tenir et glisser pour faire défiler.
+        if (emploi != null && win != null && win.kind.equals("emploi") && emploi.press(mx, my, h)) {
+            focus = null;
+            return true;
+        }
         if (h == null) {
             focus = null;
             return true;
@@ -390,6 +401,7 @@ public class LaptopScreen extends Screen {
             }
             return true;
         }
+        if (emploi != null && emploi.drag(mx, my)) return true;
         if (winDrag && win != null) {
             win.x = Mth.clamp((int) (mx - winDx), 0, SW - win.w);
             win.y = Mth.clamp((int) (my - winDy), 0, DESK_H - win.h);
@@ -420,6 +432,7 @@ public class LaptopScreen extends Screen {
         winDrag = false;
         winResize = 0;
         scrollDrag = -1;
+        if (emploi != null && emploi.release()) return true;
         if (dragId >= 0) {
             int id = dragId;
             dragId = -1;
@@ -439,7 +452,9 @@ public class LaptopScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (win != null && win.kind.equals("boutique")) {
+        toVirtual(mouseX, mouseY);
+        if (win != null && win.kind.equals("emploi") && emploi != null) emploi.scrolled(mx, my, scrollY);
+        else if (win != null && win.kind.equals("boutique")) {
             int max = storeArea != null ? storeArea[5] : 0;
             win.px = Mth.clamp(win.px - scrollY * 34, 0, max);
         } else if (win != null) win.scroll = Math.max(0, win.scroll - (int) Math.signum(scrollY));
@@ -461,6 +476,14 @@ public class LaptopScreen extends Screen {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
                 if (!focus.value.isEmpty()) focus.value = focus.value.substring(0, focus.value.length() - 1);
                 edited();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_TAB) {
+                // Tab : champ suivant (Maj+Tab : précédent), dans l'ordre de l'écran.
+                List<Field> fields = new ArrayList<>();
+                for (Hit hh : lastHits) if (hh.kind == HitKind.FIELD && !fields.contains(hh.field)) fields.add(hh.field);
+                int i = fields.indexOf(focus);
+                if (i >= 0 && fields.size() > 1) focus = fields.get(Math.floorMod(i + (Screen.hasShiftDown() ? -1 : 1), fields.size()));
                 return true;
             }
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
@@ -581,24 +604,27 @@ public class LaptopScreen extends Screen {
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
         w.w = switch (w.kind) {
             case "boutique" -> 360;
+            case "emploi" -> 432;
             case "calculatrice" -> 150;
             case "app" -> 220;
             default -> 260;
         };
         w.h = switch (w.kind) {
             case "boutique" -> 236;
+            case "emploi" -> 244;
             case "calculatrice" -> 206;
             case "app" -> 150;
             default -> 184;
         };
         w.x = (SW - w.w) / 2;
-        w.y = Math.max(4, (DESK_H - w.h) / 2);
+        w.y = Math.max(0, (DESK_H - w.h) / 2);
+        emploi = w.kind.equals("emploi") ? new EmbaucheApp(this) : null;
         w.openedAt = Util.getMillis();
         win = w;
         focus = null;
@@ -622,6 +648,7 @@ public class LaptopScreen extends Screen {
     private void closeWin() {
         flushNote();
         win = null;
+        emploi = null;
         focus = null;
     }
 
@@ -806,7 +833,7 @@ public class LaptopScreen extends Screen {
 
     // --- Dessin : outils -------------------------------------------------------------------
 
-    private static Component c(String s, int style) {
+    static Component c(String s, int style) {
         return switch (style) {
             case 1 -> Ui.modernBold(s);
             case 2 -> Ui.modernBig(s);
@@ -816,30 +843,30 @@ public class LaptopScreen extends Screen {
         };
     }
 
-    private void text(GuiGraphics g, String s, int x, int y, int color, int style, boolean shadow) {
+    void text(GuiGraphics g, String s, int x, int y, int color, int style, boolean shadow) {
         g.drawString(font, c(s, style), x, y, color, shadow);
     }
 
-    private void textC(GuiGraphics g, String s, int cx, int y, int color, int style, boolean shadow) {
+    void textC(GuiGraphics g, String s, int cx, int y, int color, int style, boolean shadow) {
         Component t = c(s, style);
         g.drawString(font, t, cx - font.width(t) / 2, y, color, shadow);
     }
 
-    private int width(String s, int style) {
+    int width(String s, int style) {
         return font.width(c(s, style));
     }
 
-    private String fit(String s, int w, int style) {
+    String fit(String s, int w, int style) {
         if (width(s, style) <= w) return s;
         while (s.length() > 1 && width(s + "…", style) > w) s = s.substring(0, s.length() - 1);
         return s + "…";
     }
 
-    private List<FormattedCharSequence> wrap(String s, int w, int style) {
+    List<FormattedCharSequence> wrap(String s, int w, int style) {
         return font.split(c(s, style), w);
     }
 
-    private static void image(GuiGraphics g, ResourceLocation t, int x, int y, int w, int h, int tw, int th, float alpha) {
+    static void image(GuiGraphics g, ResourceLocation t, int x, int y, int w, int h, int tw, int th, float alpha) {
         Minecraft.getInstance().getTextureManager().getTexture(t).setFilter(true, false);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -849,24 +876,40 @@ public class LaptopScreen extends Screen {
         RenderSystem.disableBlend();
     }
 
-    private static void icon(GuiGraphics g, String name, int x, int y, int size) {
+    static void icon(GuiGraphics g, String name, int x, int y, int size) {
         image(g, tex(name), x, y, size, size, 64, 64, 1F);
     }
 
-    private static void iconAlpha(GuiGraphics g, String name, int x, int y, int size, float alpha) {
+    /** Icône blanche teintée d'une couleur (ARGB). */
+    static void tinted(GuiGraphics g, String name, int x, int y, int size, int argb) {
+        ResourceLocation t = tex(name);
+        Minecraft.getInstance().getTextureManager().getTexture(t).setFilter(true, false);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(((argb >> 16) & 255) / 255F, ((argb >> 8) & 255) / 255F, (argb & 255) / 255F, (argb >>> 24) / 255F);
+        g.blit(t, x, y, size, size, 0, 0, 64, 64, 64, 64);
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+        RenderSystem.disableBlend();
+    }
+
+    net.minecraft.client.gui.Font font() {
+        return font;
+    }
+
+    static void iconAlpha(GuiGraphics g, String name, int x, int y, int size, float alpha) {
         image(g, tex(name), x, y, size, size, 64, 64, alpha);
     }
 
-    private void hit(int x, int y, int w, int h, HitKind kind, Runnable action) {
+    void hit(int x, int y, int w, int h, HitKind kind, Runnable action) {
         hits.add(new Hit(x, y, w, h, kind, action, 0, null));
     }
 
-    private boolean over(int x, int y, int w, int h) {
+    boolean over(int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
     /** Bouton plein (bleu par défaut). */
-    private void button(GuiGraphics g, int x, int y, int w, int h, String label, int bg, int fg, Runnable action) {
+    void button(GuiGraphics g, int x, int y, int w, int h, String label, int bg, int fg, Runnable action) {
         boolean hov = over(x, y, w, h);
         Ui.smoothRound(g, x, y, w, h, Math.min(6, h / 2), hov ? brighten(bg) : bg);
         textC(g, label, x + w / 2, y + (h - 7) / 2, fg, 1, false);
@@ -880,7 +923,7 @@ public class LaptopScreen extends Screen {
         hits.add(new Hit(x, y, w, h, HitKind.CLICK, action, 0, null));
     }
 
-    private static int brighten(int argb) {
+    static int brighten(int argb) {
         int a = argb >>> 24, r = (argb >> 16) & 255, gg = (argb >> 8) & 255, b = argb & 255;
         r = Math.min(255, r + 18);
         gg = Math.min(255, gg + 18);
@@ -889,7 +932,7 @@ public class LaptopScreen extends Screen {
     }
 
     /** Champ de saisie ; {@code dark} : sur le fond d'écran (verre), sinon dans une fenêtre claire. */
-    private void field(GuiGraphics g, Field f, int x, int y, int w, int h, boolean dark, boolean bad) {
+    void field(GuiGraphics g, Field f, int x, int y, int w, int h, boolean dark, boolean bad) {
         boolean focused = focus == f;
         int border = bad ? RED_SOFT : focused ? (dark ? 0xC0FFFFFF : BLUE) : dark ? 0x4DFFFFFF : 0xFFCFD6DE;
         Ui.smoothRound(g, x, y, w, h, 6, border);
@@ -937,7 +980,7 @@ public class LaptopScreen extends Screen {
     }
 
     /** Petit rond de chargement qui tourne. */
-    private static void spinner(GuiGraphics g, int cx, int cy, int r, int rgb) {
+    static void spinner(GuiGraphics g, int cx, int cy, int r, int rgb) {
         long t = Util.getMillis();
         for (int k = 0; k < 8; k++) {
             double a = k * Math.PI / 4 + t / 130.0;
@@ -947,19 +990,36 @@ public class LaptopScreen extends Screen {
         }
     }
 
-    private static float ease(float t) {
+    static float ease(float t) {
         t = Mth.clamp(t, 0F, 1F);
         return 1F - (1F - t) * (1F - t) * (1F - t);
     }
 
     /** Petit rebond : de 0 à 1 avec un léger dépassement. */
-    private static float pop(float t) {
+    static float pop(float t) {
         t = Mth.clamp(t, 0F, 1F);
         float c1 = 1.70158F, c3 = c1 + 1F;
         return 1F + c3 * (float) Math.pow(t - 1F, 3) + c1 * (float) Math.pow(t - 1F, 2);
     }
 
-    private void scaled(GuiGraphics g, float cx, float cy, float s) {
+    /** Découpe le dessin à un rectangle de l'écran virtuel (en tenant compte de l'agrandissement). */
+    void clipBegin(GuiGraphics g, int x0, int y0, int x1, int y1) {
+        g.flush();
+        Matrix4f m = g.pose().last().pose();
+        Vector4f a = m.transform(new Vector4f(x0, y0, 0, 1)), b = m.transform(new Vector4f(x1, y1, 0, 1));
+        Window w = Minecraft.getInstance().getWindow();
+        double s = w.getGuiScale();
+        int px0 = (int) Math.floor(Math.min(a.x, b.x) * s), px1 = (int) Math.ceil(Math.max(a.x, b.x) * s);
+        int py0 = (int) Math.floor(Math.min(a.y, b.y) * s), py1 = (int) Math.ceil(Math.max(a.y, b.y) * s);
+        RenderSystem.enableScissor(px0, w.getHeight() - py1, Math.max(0, px1 - px0), Math.max(0, py1 - py0));
+    }
+
+    void clipEnd(GuiGraphics g) {
+        g.flush();
+        RenderSystem.disableScissor();
+    }
+
+    void scaled(GuiGraphics g, float cx, float cy, float s) {
         g.pose().translate(cx, cy, 0);
         g.pose().scale(s, s, 1F);
         g.pose().translate(-cx, -cy, 0);
@@ -1419,6 +1479,10 @@ public class LaptopScreen extends Screen {
             case "note" -> renderNote(g, bx, by, bw, bh);
             case "parametres" -> renderSettings(g, d, bx, by, bw, bh);
             case "boutique" -> renderStore(g, d, x, y + 24, w, h - 24, now);
+            case "emploi" -> {
+                if (emploi == null) emploi = new EmbaucheApp(this);
+                emploi.render(g, x, y + 24, w, h - 24, now);
+            }
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
             default -> renderApp(g, it, x, y + 24, w, h - 24);
         }
@@ -1438,7 +1502,7 @@ public class LaptopScreen extends Screen {
         g.pose().popPose();
     }
 
-    private static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
+    static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
         g.fill(x, y, x + w, y + 1, color);
         g.fill(x, y + h - 1, x + w, y + h, color);
         g.fill(x, y + 1, x + 1, y + h - 1, color);
@@ -1449,6 +1513,7 @@ public class LaptopScreen extends Screen {
     private static int[] minSize(String kind) {
         return switch (kind) {
             case "boutique" -> new int[] {200, 150};
+            case "emploi" -> new int[] {360, 200};
             case "calculatrice" -> new int[] {120, 160};
             case "parametres" -> new int[] {220, 180};
             case "app" -> new int[] {150, 120};
@@ -1506,7 +1571,7 @@ public class LaptopScreen extends Screen {
         if (list.size() > visible) scrollbar(g, x + w + 3, y, h, list.size(), visible);
     }
 
-    private void smallButton(GuiGraphics g, int x, int y, int w, int h, String label, Runnable action) {
+    void smallButton(GuiGraphics g, int x, int y, int w, int h, String label, Runnable action) {
         Ui.smoothRound(g, x, y, w, h, 4, over(x, y, w, h) ? 0xFFD3DAE2 : BAR_BG);
         textC(g, label, x + w / 2, y + (h - 7) / 2, INK, 1, false);
         hit(x, y, w, h, HitKind.CLICK, action);
@@ -1614,12 +1679,15 @@ public class LaptopScreen extends Screen {
         }
         int off = (int) Math.round(win.shown);
         int firstHit = hits.size();
+        // Les cartes ne dépassent jamais de la liste (ni sur la barre des tâches).
+        clipBegin(g, x, areaTop, x + w, areaBottom);
         for (int k = 0; k < apps.size(); k++) {
             int r = k / cols, col = k % cols;
             int cy = gy + r * (chh + gap) - off;
             if (cy + chh <= areaTop || cy >= areaBottom) continue;
             storeCard(g, d, apps.get(k), gx + col * (cw + gap), cy, cw, chh, now);
         }
+        clipEnd(g);
         // Un bouton à moitié caché ne se clique pas.
         for (int k = hits.size() - 1; k >= firstHit; k--) {
             Hit hh = hits.get(k);
