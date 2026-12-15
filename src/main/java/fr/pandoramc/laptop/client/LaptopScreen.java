@@ -1662,8 +1662,8 @@ public class LaptopScreen extends Screen {
         int cw = (w - 20 - (cols - 1) * gap) / cols, chh = 78;
         int totalRows = (apps.size() + cols - 1) / cols;
         // Liste qui défile au pixel près : on dessine toutes les cartes décalées, puis on cache ce qui dépasse.
-        int areaTop = gy, areaH = Math.max(20, y + h - 6 - gy), areaBottom = areaTop + areaH;
-        int contentH = Math.max(0, totalRows * (chh + gap) - gap);
+        int areaTop = gy, areaH = Math.max(20, y + h - 15 - gy), areaBottom = areaTop + areaH;
+        int contentH = Math.max(0, totalRows * (chh + gap) - gap) + 4;
         int maxPx = Math.max(0, contentH - areaH);
         win.px = Mth.clamp(win.px, 0, maxPx);
         long t = Util.getMillis();
