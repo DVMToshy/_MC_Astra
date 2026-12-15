@@ -30,6 +30,8 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 | `stack` | Taille de pile, 1 à 99 (pas pour les armes et outils) |
 | `fireproof` | `true` : résiste à la lave et au feu |
 | `handheld` | `true` : tenu comme un outil (items simples) |
+| `equipement` | Case d'équipement de l'inventaire (items simples) : `cagoule`, `collier`, `gilet`, `sac` ou `montre`. L'item ne s'empile plus. |
+| `places` | Avec `"equipement": "sac"` : places en plus dans l'inventaire, 1 à 8 |
 
 **Nourriture** (`"type": "food"`) :
 

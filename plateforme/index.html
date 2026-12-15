@@ -290,6 +290,7 @@ const TOOL_DEFAULTS = {
   hoe:     { durability: 250, damage: 1,   attackSpeed: 3.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
 };
 const FOOD_DEFAULT = { nutrition: 4, saturation: 0.6, expiryDays: 3, alwaysEdible: false, fast: false, drink: false, effects: [] };
+const EQUIPS = [["", "Aucune"], ["cagoule", "Cagoule"], ["collier", "Collier"], ["gilet", "Gilet pare-balles"], ["sac", "Sac"], ["montre", "Montre"]];
 const LEVELS = [["wood", "Bois"], ["stone", "Pierre"], ["iron", "Fer"], ["diamond", "Diamant"], ["netherite", "Netherite"]];
 const EFFECTS = [
   ["speed", "Vitesse"], ["slowness", "Lenteur"], ["haste", "Célérité"], ["mining_fatigue", "Fatigue"],
@@ -358,6 +359,7 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
                hardness: d.hardness ?? 1.5, sound: d.sound || "wood", light: d.light || 0, collision: d.collision !== false,
                model: null, newModel: false, removeModel: false, files: new Set(),
                stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code,
+               equipement: d.equipement || "", places: d.places || 2,
                food: { ...clone(FOOD_DEFAULT), ...(d.food || {}) },
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
                image: "", newPngB64: null, status: "saved" };
@@ -777,7 +779,7 @@ function saveTab() {
 // ======================================================================
 function blankItem(tabId, name = "", kind = "item") {
   const id = uniqueItemId(slugify(name || (kind === "block" ? "nouveau_bloc" : "nouvel_item")));
-  const it = { id, kind, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false, loot: "",
+  const it = { id, kind, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false, loot: "", equipement: "", places: 2,
                hardness: 1.5, sound: "wood", light: 0, collision: true, model: null, newModel: false, removeModel: false, files: new Set(),
                food: clone(FOOD_DEFAULT), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
   applyTabType(it);
@@ -966,6 +968,10 @@ function renderEditor() {
       ${chip("fireproof", "Résiste à la lave et au feu", it.fireproof)}
       ${it.type === "simple" ? chip("handheld", "Tenu comme un outil", it.handheld) : ""}
     </div></div>
+    ${it.type === "simple" && it.kind !== "block" ? `<div class="group"><div class="group-title">Case d'équipement</div><div class="fields">
+      <div class="field"><label>Se range dans la case</label><select data-f="equipement">${opt(EQUIPS, it.equipement)}</select><div class="hint">Cases en plus de l'inventaire du joueur</div></div>
+      ${it.equipement === "sac" ? `<div class="field"><label>Places en plus</label><input type="number" data-f="places" min="1" max="8" value="${it.places}"><div class="hint">Places débloquées dans l'inventaire (8 au plus)</div></div>` : ""}
+    </div></div>` : ""}
     <div class="bottom-actions">
       <span style="color:var(--faint);font-size:12px;align-self:center">Identifiant en jeu : pandoramc:${esc(it.id)}</span>
       <div class="spacer"></div>
@@ -1003,6 +1009,7 @@ function bindEditor(it) {
         target[key] = v; touch(it); renderEditor(); return;
       }
       target[key] = v;
+      if (key === "equipement") { touch(it); renderSide(); renderEditor(); return; }
       if (path[0] === "tool") it.tool.fresh = false;
       if (key === "tab") { collapsed.delete(v); applyTabType(it); touch(it); renderSide(); renderEditor(); return; }
       touch(it); renderSide(); renderPreview(it);
@@ -1117,6 +1124,10 @@ function itemJson(it) {
   if (it.fireproof) d.fireproof = true;
   if (it.type === "simple" && it.handheld) d.handheld = true;
   if (it.keepDisplay) d.keepDisplay = true;  // garde l'affichage réglé dans Blockbench (sinon cadrage automatique)
+  if (it.type === "simple" && it.equipement) {  // case d'équipement de l'inventaire (cagoule, collier, gilet, sac, montre)
+    d.equipement = it.equipement; d.stack = 1;
+    if (it.equipement === "sac") d.places = Math.max(1, Math.min(8, Math.round(+it.places || 2)));
+  }
   if (it.type === "food") {
     const f = it.food;
     d.food = { nutrition: Math.round(f.nutrition), saturation: f.saturation, expiryDays: Math.max(0, +f.expiryDays || 0) };
