@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import fr.pandoraedit.Hitboxes;
 import fr.pandoraedit.Offsets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
@@ -17,7 +18,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /**
  * Applique le décalage de l'éditeur :
  *  - à l'affichage (Minecraft décale déjà les fleurs et les herbes avec getOffset, on ajoute le nôtre) ;
- *  - aux formes : contour de sélection, collisions, visée.
+ *  - aux formes : contour de sélection, collisions, visée ;
+ *  - et remplace la forme par la hitbox choisie dans l'éditeur pour ce type de bloc.
  * Les blocs qui ont leur propre décalage (fleurs...) appliquent déjà getOffset à leur forme : on ne le refait pas.
  */
 @Mixin(BlockBehaviour.BlockStateBase.class)
@@ -43,7 +45,8 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
             at = @At("HEAD"), cancellable = true)
     private void pandoraedit$collisionCached(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> cir) {
-        if (!pandoraedit$state().hasOffsetFunction() && Offsets.offset(level, pos, pandoraedit$state()) != null) {
+        BlockState state = pandoraedit$state();
+        if (!state.hasOffsetFunction() && (Hitboxes.has(state.getBlock()) || Offsets.offset(level, pos, state) != null)) {
             cir.setReturnValue(pandoraedit$state().getCollisionShape(level, pos, CollisionContext.empty()));
         }
     }
@@ -65,8 +68,15 @@ public abstract class BlockStateBaseMixin {
     }
 
     private void move(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> cir) {
-        if (pandoraedit$state().hasOffsetFunction()) return;
-        Vec3 o = Offsets.offset(level, pos, pandoraedit$state());
-        if (o != null && !cir.getReturnValue().isEmpty()) cir.setReturnValue(cir.getReturnValue().move(o.x, o.y, o.z));
+        BlockState state = pandoraedit$state();
+        if (state.hasOffsetFunction()) return;
+        VoxelShape shape = cir.getReturnValue();
+        if (shape.isEmpty()) return;   // pas de collision / pas de contour : on n'en ajoute pas
+        VoxelShape custom = Hitboxes.get(state);
+        Vec3 o = Offsets.offset(level, pos, state);
+        if (custom == null && o == null) return;
+        if (custom != null) shape = custom;
+        if (o != null) shape = shape.move(o.x, o.y, o.z);
+        cir.setReturnValue(shape);
     }
 }
