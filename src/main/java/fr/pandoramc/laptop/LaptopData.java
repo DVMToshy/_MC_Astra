@@ -31,6 +31,7 @@ public final class LaptopData {
             {"banque", "Banque", "Finance", "Ton compte, tes virements, ta carte."},
             {"messages", "Messages", "Messagerie", "Discute avec tes contacts et tes groupes."},
             {"entreprise", "Entreprise", "Travail", "Gère ton entreprise et tes employés, ou accède à ton compte employé."},
+            {"emploi", "Embauche", "Emploi", "Trouve un emploi, vois les annonces de recrutement et crée ton CV."},
             {"media", "Fil info", "Actualités", "Toute l’actualité, en direct."},
     };
 
