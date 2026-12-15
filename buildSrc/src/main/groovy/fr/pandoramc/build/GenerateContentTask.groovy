@@ -192,10 +192,11 @@ abstract class GenerateContentTask extends DefaultTask {
                 errors << "content/blocks/${id}.bbmodel : modèle Blockbench introuvable."
                 return
             }
-            BbModel model = readModel(bbmodel, "content/blocks/${id}.bbmodel", true)
+            boolean opening = id in openOf || id in closedOf
+            // Bloc de plus de 32 px de haut (casier...) : deux blocs, voir BbModel.tall. Pas pour les blocs qui s'ouvrent.
+            BbModel model = readModel(bbmodel, "content/blocks/${id}.bbmodel", true, true, !opening)
             if (model == null || block == null) return
 
-            boolean opening = id in openOf || id in closedOf
             if (opening && model.doorPivot == null) {
                 errors << "content/blocks/${id}.bbmodel : pour s'ouvrir, le modèle doit avoir un groupe « porte » (les cubes qui pivotent, avec l'origine du groupe sur la charnière)."
                 return
@@ -208,15 +209,23 @@ abstract class GenerateContentTask extends DefaultTask {
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.bodyModel("${modId}:block/${id}", 'minecraft:block/block'))
                 write(new File(out, "assets/${modId}/models/block/porte/${id}.json"), model.doorModel("${modId}:block/${id}"))
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+            } else if (model.tall) {
+                // Le bloc du haut dessine tout le modèle ; le bloc du bas n'affiche rien. L'item garde le modèle recentré.
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+                write(new File(out, "assets/${modId}/models/block/${id}_bas.json"), [textures: [particle: "${modId}:block/${id}_0".toString()]])
+                BbModel centered = readModel(bbmodel, "content/blocks/${id}.bbmodel", true, true, false)
+                if (centered != null) write(new File(out, "assets/${modId}/models/item/${id}.json"), centered.model("${modId}:block/${id}", 'minecraft:block/block'))
             } else {
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
             }
             Map variants = [:]
             ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
-                Map v = [model: "${modId}:block/${id}".toString()]
-                if (y) v.y = y
-                variants["facing=${facing}".toString()] = v
+                (model.tall ? [true, false] : [null]).each { haut ->
+                    Map v = [model: "${modId}:block/${id}${haut == false ? '_bas' : ''}".toString()]
+                    if (y) v.y = y
+                    variants["facing=${facing}${haut == null ? '' : ",haut=${haut}"}".toString()] = v
+                }
             }
             write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
@@ -224,7 +233,10 @@ abstract class GenerateContentTask extends DefaultTask {
                     pools : [[rolls     : 1,
                               // Un bloc ouvert redonne le bloc fermé quand on le casse.
                               entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: id}".toString()]],
-                              conditions: [[condition: 'minecraft:survives_explosion']]]],
+                              // Bloc haut : seul le bloc du bas redonne l'item.
+                              conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
+                                      condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
+                                      properties: [haut: 'false']]] : [])]],
                     random_sequence: "${modId}:blocks/${id}".toString()])
             // Forme pour les collisions et le contour de sélection : limitée à un bloc.
             block.shape = (0..2).collect { Math.max(0d, Math.min(16d, model.min[it])) } + (0..2).collect { Math.max(0d, Math.min(16d, model.max[it])) }
@@ -232,6 +244,13 @@ abstract class GenerateContentTask extends DefaultTask {
             // Hitbox précise : suit les cubes du modèle (forme en L, pieds de table...) au lieu d'une seule boîte.
             block.boxes = model.hitboxes()
             if (!block.boxes) block.boxes = [block.shape]
+            if (model.tall) {
+                // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
+                block.tall = true
+                block.boxesHaut = block.boxes
+                block.boxes = model.hitboxes(16d) ?: [[0d, 0d, 0d, 16d, 16d, 16d]]
+                if (!block.boxesHaut) block.boxesHaut = [[0d, 0d, 0d, 16d, 1d, 16d]]
+            }
             blocks << block
         }
 
@@ -418,11 +437,11 @@ abstract class GenerateContentTask extends DefaultTask {
         return errors.size() == before ? block : null
     }
 
-    protected BbModel readModel(File file, String where, boolean block, boolean keepDisplay = true) {
+    protected BbModel readModel(File file, String where, boolean block, boolean keepDisplay = true, boolean allowTall = false) {
         def data = parse(file, where)
         if (data == null) return null
         try {
-            BbModel model = BbModel.read(data as Map, block, keepDisplay)
+            BbModel model = BbModel.read(data as Map, block, keepDisplay, allowTall)
             model.notes.unique().each { logger.lifecycle("${where} : ${it}") }
             return model
         } catch (Exception e) {

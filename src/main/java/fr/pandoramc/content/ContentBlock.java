@@ -41,6 +41,13 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         super(properties);
         this.flames = flames;
         this.codec = simpleCodec(p -> new ContentBlock(p, boxes, flames));
+        System.arraycopy(rotatedShapes(boxes), 0, shapes, 0, 4);
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    /** Les boîtes (modèle tourné vers le nord) tournées pour chaque direction : nord, est, sud, ouest. */
+    protected static VoxelShape[] rotatedShapes(double[][] boxes) {
+        VoxelShape[] shapes = new VoxelShape[4];
         for (int i = 0; i < 4; i++) shapes[i] = Shapes.empty();
         for (double[] b : boxes) {
             double x1 = b[0], y1 = b[1], z1 = b[2], x2 = b[3], y2 = b[4], z2 = b[5];
@@ -50,7 +57,17 @@ public class ContentBlock extends HorizontalDirectionalBlock {
             shapes[3] = Shapes.or(shapes[3], Block.box(z1, y1, 16 - x2, z2, y2, 16 - x1));
         }
         for (int i = 0; i < 4; i++) shapes[i] = shapes[i].optimize();
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        return shapes;
+    }
+
+    /** Index dans les tableaux de formes (nord, est, sud, ouest). */
+    protected static int shapeIndex(BlockState state) {
+        return switch (state.getValue(FACING)) {
+            case EAST -> 1;
+            case SOUTH -> 2;
+            case WEST -> 3;
+            default -> 0;
+        };
     }
 
     @Override
@@ -70,12 +87,7 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return switch (state.getValue(FACING)) {
-            case EAST -> shapes[1];
-            case SOUTH -> shapes[2];
-            case WEST -> shapes[3];
-            default -> shapes[0];
-        };
+        return shapes[shapeIndex(state)];
     }
 
     @Override
