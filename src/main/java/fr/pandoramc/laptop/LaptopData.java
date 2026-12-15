@@ -33,6 +33,8 @@ public final class LaptopData {
             {"entreprise", "Entreprise", "Travail", "Gère ton entreprise et tes employés, ou accède à ton compte employé."},
             {"emploi", "Embauche", "Emploi", "Trouve un emploi, vois les annonces de recrutement et crée ton CV."},
             {"media", "Fil info", "Actualités", "Toute l’actualité, en direct."},
+            {"empilo", "Empilo", "Jeux", "Empile les blocs qui tombent et complète des lignes."},
+            {"plume", "Plume", "Jeux", "Bats des ailes et passe entre les colonnes."},
     };
 
     public static final class Item {
