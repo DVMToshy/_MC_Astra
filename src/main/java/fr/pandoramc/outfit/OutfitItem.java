@@ -8,7 +8,6 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Equipable;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
@@ -17,21 +16,14 @@ import net.minecraft.world.level.Level;
  * correspondant (clic droit, maj + clic, ou glisser) mais ne protège pas : c'est un vêtement.
  * L'emplacement est synchronisé par Minecraft avec tous les joueurs ; le dessin est fait par OutfitLayer.
  */
-public class OutfitItem extends Item implements Equipable {
-    private final Outfits.Piece piece;
-
+public class OutfitItem extends OutfitPieceItem implements Equipable {
     public OutfitItem(Properties properties, Outfits.Piece piece) {
-        super(properties.stacksTo(1));
-        this.piece = piece;
-    }
-
-    public Outfits.Piece piece() {
-        return piece;
+        super(properties, piece);
     }
 
     @Override
     public EquipmentSlot getEquipmentSlot() {
-        return piece.slot();
+        return piece().slot();
     }
 
     @Override

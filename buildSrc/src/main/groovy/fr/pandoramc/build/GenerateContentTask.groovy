@@ -313,6 +313,13 @@ abstract class GenerateContentTask extends DefaultTask {
                 } else errors << "${where} : \"origin\" doit être [x, y, z]."
             }
             Map names = d.pieces instanceof Map ? d.pieces as Map : [:]
+            // "equipement" : accessoire porté dans une case d'équipement (gilet pare-balles, collier...), une seule pièce.
+            String equip = d.equipement instanceof String ? d.equipement as String : null
+            if (equip != null && !(equip in ['cagoule', 'collier', 'gilet', 'montre'])) {
+                errors << "${where} : \"equipement\" doit être cagoule, collier, gilet ou montre."
+            }
+            String forced = d.piece instanceof String ? d.piece as String : (equip ? 'chest' : null)
+            if (forced != null && !(forced in Outfit.SLOTS)) errors << "${where} : \"piece\" doit être head, chest, legs ou feet."
             File bbmodel = new File(dir, "${id}.bbmodel")
             if (!bbmodel.isFile()) {
                 errors << "content/outfits/${id}.bbmodel : modèle Blockbench introuvable."
@@ -322,7 +329,7 @@ abstract class GenerateContentTask extends DefaultTask {
             if (model == null || errors.size() != before) return
             Outfit outfit
             try {
-                outfit = Outfit.read(model as Map, origin)
+                outfit = Outfit.read(model as Map, origin, forced)
                 outfit.notes.unique().each { logger.lifecycle("content/outfits/${id}.bbmodel : ${it}") }
             } catch (Exception e) {
                 errors << "content/outfits/${id}.bbmodel : ${e.message ?: e.toString()}"
@@ -342,7 +349,7 @@ abstract class GenerateContentTask extends DefaultTask {
             boolean single = outfit.pieces.size() == 1
             Outfit.SLOTS.each { slot ->
                 if (!outfit.pieces.containsKey(slot)) return
-                String item = "${id}_${OUTFIT_PIECES[slot][0]}".toString()
+                String item = forced ? id : "${id}_${OUTFIT_PIECES[slot][0]}".toString()
                 if (item in taken) {
                     errors << "${where} : l'item « ${item} » existe déjà."
                     return
@@ -351,7 +358,9 @@ abstract class GenerateContentTask extends DefaultTask {
                 String pieceName = names[slot] instanceof String && (names[slot] as String).trim() ? (names[slot] as String).trim()
                         : (single ? name : "${name} (${OUTFIT_PIECES[slot][1]})".toString())
                 geometry.pieces[slot] = [bounds: outfit.bounds(slot) as List, bones: outfit.pieces[slot]]
-                pieces << [slot: slot, item: item, name: pieceName, covers: outfit.covers(slot)]
+                Map piece = [slot: slot, item: item, name: pieceName, covers: equip ? [] : outfit.covers(slot)]
+                if (equip) piece.equipement = equip
+                pieces << piece
                 write(new File(out, "assets/${modId}/models/item/${item}.json"), [
                         parent : 'minecraft:builtin/entity',
                         display: [

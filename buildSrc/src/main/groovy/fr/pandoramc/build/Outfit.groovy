@@ -37,13 +37,16 @@ class Outfit {
     List<String> notes = []
 
     private List<double[]> uvSize = []
+    /** Toute la tenue dans un seul emplacement (head, chest, legs ou feet), ou null pour découper. */
+    String forcedSlot
 
     /**
      * @param origin point du sol, au centre des pieds du Steve, dans les coordonnées Blockbench ;
      *               null = trouvé à partir du groupe "steve" (ou centré sur la tenue s'il n'y en a pas).
      */
-    static Outfit read(Map data, double[] origin) {
+    static Outfit read(Map data, double[] origin, String forcedSlot = null) {
         Outfit o = new Outfit()
+        o.forcedSlot = forcedSlot
         o.convert(data, origin)
         return o
     }
@@ -56,6 +59,8 @@ class Outfit {
         double[] lo = [Double.MAX_VALUE] * 3 as double[], hi = [-Double.MAX_VALUE] * 3 as double[]
         String bone
         String slot
+        /** Partie du corps imposée par un groupe « os_<partie> » (ex. os_right_arm), sinon null. */
+        String forcedBone
 
         void grow(double[] p) { for (int i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]) } }
         double c(int i) { (lo[i] + hi[i]) / 2 }
@@ -102,7 +107,11 @@ class Outfit {
                         return
                     }
                     Elem out = element(el, chain)
-                    if (out != null) elems << out
+                    if (out != null) {
+                        String g = chain ? ((chain[-1].name ?: '') as String) : ''
+                        if (g.startsWith('os_') && PIVOTS.containsKey(g.substring(3))) out.forcedBone = g.substring(3)
+                        elems << out
+                    }
                 }
             }
         }
@@ -135,12 +144,14 @@ class Outfit {
             else if (y >= 12 && Math.abs(x) > 4) e.bone = x > 0 ? 'right_arm' : 'left_arm'
             else if (y >= 12 || Math.abs(x) < 0.5) e.bone = 'body'
             else e.bone = x > 0 ? 'right_leg' : 'left_leg'
+            if (e.forcedBone) e.bone = e.forcedBone
             e.slot = e.bone == 'head' ? 'head' : (e.bone.endsWith('_leg') ? 'legs' : 'chest')
         }
+        if (forcedSlot) elems.each { it.slot = forcedSlot }
         // Chaussures : ce qui reste près du sol, sauf si c'est le bas d'un pantalon (contenu dans un élément plus grand).
         List<Elem> legs = elems.findAll { it.slot == 'legs' }
         legs.each { e ->
-            if (e.hi[1] >= 4) return
+            if (forcedSlot || e.hi[1] >= 4) return
             boolean inside = legs.any { o -> o != e && o.hi[1] >= 4 && (0..2).every { i -> e.lo[i] >= o.lo[i] - 0.5 && e.hi[i] <= o.hi[i] + 0.5 } }
             if (!inside) e.slot = 'feet'
         }

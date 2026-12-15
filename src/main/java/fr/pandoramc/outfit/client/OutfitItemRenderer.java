@@ -2,7 +2,7 @@ package fr.pandoramc.outfit.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import fr.pandoramc.outfit.OutfitItem;
+import fr.pandoramc.outfit.OutfitPieceItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -21,7 +21,7 @@ public class OutfitItemRenderer extends BlockEntityWithoutLevelRenderer {
     @Override
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers,
                              int light, int overlay) {
-        if (!(stack.getItem() instanceof OutfitItem item)) return;
+        if (!(stack.getItem() instanceof OutfitPieceItem item)) return;
         OutfitModels.Mesh mesh = OutfitModels.mesh(item.piece());
         if (mesh == null) return;
         float[] b = mesh.bounds();

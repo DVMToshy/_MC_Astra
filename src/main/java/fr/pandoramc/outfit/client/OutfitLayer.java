@@ -1,9 +1,12 @@
 package fr.pandoramc.outfit.client;
 
+import java.util.List;
 import java.util.function.Predicate;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
+import fr.pandoramc.inventory.EquipSync;
+import fr.pandoramc.outfit.OutfitAccessoryItem;
 import fr.pandoramc.outfit.OutfitItem;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -34,6 +37,14 @@ public class OutfitLayer<T extends LivingEntity, M extends HumanoidModel<T>> ext
         for (EquipmentSlot slot : SLOTS) {
             ItemStack stack = entity.getItemBySlot(slot);
             if (!(stack.getItem() instanceof OutfitItem item) || item.piece().slot() != slot) continue;
+            OutfitModels.Mesh mesh = OutfitModels.mesh(item.piece());
+            if (mesh != null) OutfitModels.renderOnModel(mesh, getParentModel(), slim.test(entity), pose, buffers, light, overlay);
+        }
+        // Accessoires (gilet, grade, médaille...) rangés dans les cases d'équipement, par-dessus les vêtements.
+        List<ItemStack> equipment = EquipSync.CLIENT.get(entity.getId());
+        if (equipment == null) return;
+        for (ItemStack stack : equipment) {
+            if (!(stack.getItem() instanceof OutfitAccessoryItem item)) continue;
             OutfitModels.Mesh mesh = OutfitModels.mesh(item.piece());
             if (mesh != null) OutfitModels.renderOnModel(mesh, getParentModel(), slim.test(entity), pose, buffers, light, overlay);
         }

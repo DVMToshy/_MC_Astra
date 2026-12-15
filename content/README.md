@@ -101,4 +101,6 @@ Modélise la tenue autour d'un Steve (un groupe nommé `steve…`, ignoré : il 
 
 `pieces` (facultatif) donne un nom à chaque pièce, sinon : « Nom (haut) », « Nom (bas) »… `origin` (facultatif, `[x, y, z]`) : le point au sol entre les pieds du Steve, si le modèle n'a pas de Steve. Les éléments cachés dans Blockbench sont ignorés.
 
+`piece` (facultatif, `head`, `chest`, `legs` ou `feet`) : toute la tenue dans un seul emplacement ; l'item s'appelle alors `ma_tenue`. `equipement` (facultatif, `gilet`, `collier`, `cagoule` ou `montre`) : accessoire (gilet pare-balles, grade, médaille…) rangé dans cette case d'équipement et dessiné par-dessus les vêtements. Un groupe nommé `os_head`, `os_body`, `os_right_arm`, `os_left_arm`, `os_right_leg` ou `os_left_leg` impose la partie du corps de ses éléments.
+
 Les tenues ne protègent pas (ce sont des vêtements). Sous un vêtement, la 2e couche du skin est cachée pour ne pas passer à travers.
