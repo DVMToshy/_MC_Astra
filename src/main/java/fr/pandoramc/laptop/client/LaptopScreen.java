@@ -139,6 +139,12 @@ public class LaptopScreen extends Screen {
     private boolean winDrag;
     /** Redimensionnement : 1 bord droit, 2 bord bas, 3 coin (0 = rien). */
     private int winResize;
+    /** Liste de la boutique : zone de défilement (x, y, w, h, hauteur d'une rangée, défilement max). */
+    private int[] storeArea;
+    /** Glisser pour défiler : 1 dans la liste, 2 sur la barre ; -1 = rien. */
+    private int scrollDrag = -1;
+    private double scrollStartY;
+    private int scrollStart;
     private double winDx, winDy;
 
     // fenêtres
@@ -351,7 +357,15 @@ public class LaptopScreen extends Screen {
                 }
             }
             case BLOCK -> {
-                // clic dans une fenêtre, à côté des boutons : on garde la fenêtre
+                // clic dans une fenêtre, à côté des boutons : on garde la fenêtre.
+                // Dans la boutique, on peut tenir et glisser pour faire défiler.
+                int[] a = storeArea;
+                if (win != null && win.kind.equals("boutique") && a != null && a[5] > 0
+                        && mx >= a[0] && mx < a[0] + a[2] + 8 && my >= a[1] && my < a[1] + a[3]) {
+                    scrollDrag = mx >= a[0] + a[2] ? 2 : 1;
+                    scrollStartY = my;
+                    scrollStart = win.scroll;
+                }
             }
             case DESK -> focus = null;
         }
@@ -378,6 +392,15 @@ public class LaptopScreen extends Screen {
             win.y = Mth.clamp((int) (my - winDy), 0, DESK_H - win.h);
             return true;
         }
+        if (scrollDrag > 0 && win != null && storeArea != null) {
+            int[] a = storeArea;
+            double dy = my - scrollStartY;
+            // Dans la liste on tire le contenu (vers le haut = descendre) ; sur la barre on tire le curseur.
+            int delta = scrollDrag == 1 ? (int) Math.round(-dy / a[4])
+                    : (int) Math.round(dy * (a[5] + 1) / Math.max(1, a[3]));
+            win.scroll = Mth.clamp(scrollStart + delta, 0, a[5]);
+            return true;
+        }
         if (winResize > 0 && win != null) {
             int[] min = minSize(win.kind);
             if ((winResize & 1) != 0) win.w = Mth.clamp((int) (mx - winDx) - win.x, min[0], SW - win.x);
@@ -392,6 +415,7 @@ public class LaptopScreen extends Screen {
         toVirtual(mouseX, mouseY);
         winDrag = false;
         winResize = 0;
+        scrollDrag = -1;
         if (dragId >= 0) {
             int id = dragId;
             dragId = -1;
@@ -1571,6 +1595,7 @@ public class LaptopScreen extends Screen {
         int rowsVisible = Math.max(1, (h - 40 + gap) / (chh + gap));
         int totalRows = (apps.size() + cols - 1) / cols;
         win.scroll = Math.min(win.scroll, Math.max(0, totalRows - rowsVisible));
+        storeArea = new int[] {gx, gy, w - 20, rowsVisible * (chh + gap) - gap, chh + gap, Math.max(0, totalRows - rowsVisible)};
         if (apps.isEmpty()) {
             textC(g, "Aucune appli ne correspond.", x + w / 2, gy + 40, MUTED_INK, 0, false);
             return;
