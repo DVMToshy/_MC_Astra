@@ -106,10 +106,18 @@ public final class EditNetwork {
         registrar.playToServer(MovePayload.TYPE, MovePayload.STREAM_CODEC, EditNetwork::handleMove);
     }
 
-    /** Seuls les OP (niveau 2) en mode créatif peuvent déplacer des blocs. */
+    /**
+     * Qui peut déplacer des blocs : les OP (niveau 2) sur un serveur, et toujours le joueur d'une partie solo
+     * (même sans les triches). Côté client, on vérifie la même chose avec ce que le client sait.
+     */
     public static boolean canEdit(net.minecraft.world.entity.player.Player player) {
-        return player.hasPermissions(2) && player.isCreative();
+        if (player.hasPermissions(2)) return true;
+        if (player instanceof ServerPlayer sp) return sp.server.isSingleplayerOwner(sp.getGameProfile());
+        return soloClient.getAsBoolean();
     }
+
+    /** Vrai si le client joue en solo (branché par le client). */
+    public static volatile java.util.function.BooleanSupplier soloClient = () -> false;
 
     private static void handleMove(MovePayload p, IPayloadContext context) {
         context.enqueueWork(() -> {

@@ -34,7 +34,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Mode éditeur, côté joueur.
- *  - Touche K (réglable) : active / quitte le mode éditeur (OP + créatif).
+ *  - Touche K (réglable) : active / quitte le mode éditeur (OP, ou partie solo).
  *  - Clic droit sur un bloc : le sélectionne. Clic gauche : désélectionne (rien n'est cassé en mode éditeur).
  *  - Flèches : avancer / reculer / gauche / droite par rapport à où on regarde. Page haut / bas : monter / descendre.
  *  - Pas : 1 pixel (1/16 de bloc) ; Maj = 1/4 de pixel ; Ctrl = 4 pixels.
@@ -54,6 +54,7 @@ public class EditorClient {
         modEventBus.addListener(EditorClient::registerKeys);
         NeoForge.EVENT_BUS.register(EditorClient.class);
         Offsets.clientRegion = g -> g instanceof RenderChunkRegion;
+        EditNetwork.soloClient = () -> Minecraft.getInstance().hasSingleplayerServer();
         EditNetwork.refresh = pos -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.levelRenderer != null) {
@@ -74,7 +75,7 @@ public class EditorClient {
             if (active) {
                 stop(mc, "Mode éditeur désactivé.");
             } else if (!EditNetwork.canEdit(mc.player)) {
-                mc.player.displayClientMessage(Component.literal("Mode éditeur : réservé aux OP en mode créatif.").withStyle(ChatFormatting.RED), true);
+                mc.player.displayClientMessage(Component.literal("Mode éditeur : réservé aux OP (en solo, ça marche toujours).").withStyle(ChatFormatting.RED), true);
             } else {
                 active = true;
                 selected = null;

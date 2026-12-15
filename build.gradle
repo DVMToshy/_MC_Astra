@@ -116,6 +116,10 @@ configurations {
 }
 
 dependencies {
+    // Le mod à côté PandoraEdit (mode éditeur) est rangé DANS le .jar de PandoraMC (Jar-in-Jar) :
+    // il est chargé partout où PandoraMC l'est, et la mise à jour automatique le tient à jour avec lui.
+    jarJar(project(':editeur'))
+
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
