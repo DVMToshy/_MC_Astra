@@ -360,7 +360,7 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
   const it = { id, kind, name: d.name || id, description: d.description || "", tab: d.tab || defaultTab, type, loot: d.loot || "",
                hardness: d.hardness ?? 1.5, sound: d.sound || "wood", light: d.light || 0, collision: d.collision !== false,
                model: null, newModel: false, removeModel: false, files: new Set(),
-               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, flammes: !!d.flammes,
+               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, flammes: !!d.flammes, vapeur: d.vapeur || 0,
                equipement: d.equipement || "", places: d.places || 2,
                food: withThirst({ ...clone(FOOD_DEFAULT), ...(d.food || {}) }),
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
@@ -1115,7 +1115,8 @@ function blockJson(it) {
   if (!it.collision) d.collision = false;
   if (it.ouvert) d.ouvert = it.ouvert;  // bloc qui s'ouvre (coffre-fort) : identifiant de sa version ouverte
   if (it.ouvert && it.code) d.code = true;  // pavé numérique : code à taper pour l'ouvrir
-  if (it.flammes) d.flammes = true;  // feu (feu de camp) : flammes, fumée et crépitements en jeu
+  if (it.flammes) d.flammes = true;
+  if (it.vapeur > 0) d.vapeur = it.vapeur;  // hauteur (px) d'où sort la vapeur d'une marmite  // feu (feu de camp) : flammes, fumée et crépitements en jeu
   return JSON.stringify(d, null, 2) + "\n";
 }
 
