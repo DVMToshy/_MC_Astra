@@ -63,7 +63,7 @@ public final class OutfitClient {
 
     /** Icône 3D des pièces de tenue. */
     private static void clientExtensions(RegisterClientExtensionsEvent event) {
-        Item[] items = BuiltInRegistries.ITEM.stream().filter(i -> i instanceof OutfitItem).toArray(Item[]::new);
+        Item[] items = BuiltInRegistries.ITEM.stream().filter(i -> i instanceof fr.pandoramc.outfit.OutfitPieceItem).toArray(Item[]::new);
         if (items.length == 0) return;
         event.registerItem(new IClientItemExtensions() {
             @Override
@@ -101,6 +101,12 @@ public final class OutfitClient {
                 }
             }
         }
+    }
+
+    /** En quittant un monde, on oublie l'équipement des joueurs vus (les ids d'entité changent). */
+    @SubscribeEvent
+    static void loggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        fr.pandoramc.inventory.EquipSync.CLIENT.clear();
     }
 
     /** Vue à la 1re personne : la manche du haut porté est dessinée sur le bras. */
