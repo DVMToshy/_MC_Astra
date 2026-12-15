@@ -36,6 +36,7 @@ public final class InventoryClient {
      */
     @SubscribeEvent
     public static void onGuiLayer(RenderGuiLayerEvent.Pre event) {
-        if (Minecraft.getInstance().screen instanceof PandoraInventoryScreen) event.setCanceled(true);
+        Screen screen = Minecraft.getInstance().screen;
+        if (screen instanceof PandoraInventoryScreen || screen instanceof fr.pandoramc.content.client.SafeScreen) event.setCanceled(true);
     }
 }

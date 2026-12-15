@@ -110,7 +110,7 @@ public final class Keypad {
                 return false;
             }
         }
-        block.openDoor(level, pos, level.getBlockState(pos));
+        block.openFor(player, level, pos, level.getBlockState(pos));
         return true;
     }
 }
