@@ -43,6 +43,8 @@ public class ItemsScreen extends Screen {
     static {
         TYPE_NAMES.put("simple", "Item simple");
         TYPE_NAMES.put("food", "Nourriture");
+        TYPE_NAMES.put("drink", "Eau");
+        TYPE_NAMES.put("medical", "Médical");
         TYPE_NAMES.put("sword", "Épée");
         TYPE_NAMES.put("pickaxe", "Pioche");
         TYPE_NAMES.put("axe", "Hache");
@@ -75,6 +77,16 @@ public class ItemsScreen extends Screen {
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
+    /** Dossier en train d'être renommé (""), son champ, et le dernier clic (double-clic = renommer). */
+    private String renaming = "";
+    private final ModernField renameField = new ModernField(40, "Nom du dossier", c -> true);
+    private String lastFolderClick = "";
+    private long lastFolderClickAt = 0;
+    /** Glisser-déposer d'un item vers un dossier. */
+    private String pressed = "";
+    private double pressX, pressY;
+    private String dragging = "";
+
     public ItemsScreen(Screen parent) {
         super(Component.literal("Items"));
         this.parent = parent;
@@ -100,12 +112,27 @@ public class ItemsScreen extends Screen {
         Map<String, Integer> counts = new LinkedHashMap<>();
         List<String> all = ofKind();
         counts.put("", all.size());
-        for (String tab : ItemEdits.TABS.keySet()) {
+        for (String tab : ItemEdits.folders().keySet()) {
             int n = 0;
-            for (String id : all) if (tab.equals(str(ItemEdits.current(id), "tab", ""))) n++;
-            if (n > 0) counts.put(tab, n);
+            for (String id : all) if (tab.equals(ItemEdits.tabOf(id))) n++;
+            // Les dossiers créés en jeu restent visibles même vides (pour y glisser des items).
+            if (n > 0 || ItemEdits.isExtra(tab)) counts.put(tab, n);
         }
         return counts;
+    }
+
+    private static String folderName(String key) {
+        return key.isEmpty() ? "Tous" : ItemEdits.folders().getOrDefault(key, key);
+    }
+
+    /** Range l'item dans un autre dossier, tout de suite pour tout le monde. */
+    private void moveTo(String id, String tab) {
+        if (tab.isEmpty() || tab.equals(ItemEdits.tabOf(id))) return;
+        JsonObject edit = ItemEdits.all().containsKey(id) ? ItemEdits.all().get(id).deepCopy() : new JsonObject();
+        if (tab.equals(ItemEdits.baseTab(id))) edit.remove("tab");
+        else edit.addProperty("tab", tab);
+        PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(id, edit.size() == 0 ? "" : edit.toString()));
+        toast(str(ItemEdits.current(id), "name", id) + " → " + folderName(tab), true);
     }
 
     private List<String> visible() {
@@ -155,6 +182,8 @@ public class ItemsScreen extends Screen {
         field("food.saturation", 4, "0.3", decimal);
         field("food.expiryDays", 5, "3", decimal);
         field("food.thirst", 2, "0", integer);
+        field("medical.heal", 4, "2", decimal);
+        field("medical.seconds", 4, "1", decimal);
         field("tool.damage", 5, "6", decimal);
         field("tool.durability", 6, "250", integer);
         field("tool.attackSpeed", 4, "1.6", decimal);
@@ -221,19 +250,48 @@ public class ItemsScreen extends Screen {
 
     private void onEditsChanged() {
         if (minecraft == null || minecraft.screen != this) return;
+        String by = ItemEdits.lastChangedBy;
+        boolean byMe = minecraft.player != null && by.equals(minecraft.player.getGameProfile().getName());
+        if (ItemEdits.lastChanged.startsWith("dossier:")) {
+            String tab = ItemEdits.lastChanged.substring("dossier:".length());
+            // Dossier qu'on vient de créer : on l'ouvre et on propose de le nommer.
+            if (byMe && pendingNewFolder && ItemEdits.folders().containsKey(tab)) {
+                pendingNewFolder = false;
+                folder = tab;
+                startRename(tab, "");
+            }
+            if (!ItemEdits.folders().containsKey(folder) && !folder.isEmpty()) folder = "";
+            ItemEdits.lastChanged = "";
+            return;
+        }
         if (ItemEdits.lastChanged.equals(selected) && !ItemEdits.lastChanged.isEmpty()) {
-            String by = ItemEdits.lastChangedBy;
-            boolean me = minecraft.player != null && by.equals(minecraft.player.getGameProfile().getName());
-            toast(me ? "Modification actualisée pour tous les joueurs" : by + " vient de modifier cet item", true);
+            toast(byMe ? "Modification actualisée pour tous les joueurs" : by + " vient de modifier cet item", true);
             select(selected);
         }
         ItemEdits.lastChanged = "";
     }
 
+    private boolean pendingNewFolder = false;
+
+    private void startRename(String tab, String value) {
+        focus(null);
+        renaming = tab;
+        renameField.setValue(value);
+        renameField.focused = true;
+        renameField.onEnter = this::finishRename;
+    }
+
+    private void finishRename() {
+        String name = renameField.value().strip();
+        if (!renaming.isEmpty() && !name.isEmpty()) PacketDistributor.sendToServer(new ItemEditsNetwork.FolderPayload(renaming, name));
+        renaming = "";
+        renameField.focused = false;
+    }
+
     private void actualiser() {
         if (selected.isEmpty()) return;
         JsonObject send = draft.deepCopy();
-        for (String k : List.of("id", "tab", "kind", "door", "hardness", "light", "sound", "collision", "shape", "boxes",
+        for (String k : List.of("id", "kind", "door", "hardness", "light", "sound", "collision", "shape", "boxes",
                 "flammes", "ouvert", "code", "handheld", "keepDisplay")) send.remove(k);
         PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(selected, send.toString()));
         dirty = false;
@@ -309,7 +367,15 @@ public class ItemsScreen extends Screen {
         String hovered = renderGrid(g, mouseX, mouseY);
         renderEditor(g, mouseX, mouseY);
         renderToast(g);
-        if (hovered != null) g.renderTooltip(font, stack(hovered), mouseX, mouseY);
+        if (!dragging.isEmpty()) {
+            g.pose().pushPose();
+            g.pose().translate(mouseX - 12, mouseY - 12, 300);
+            g.pose().scale(1.5F, 1.5F, 1F);
+            g.renderItem(stack(dragging), 0, 0);
+            g.pose().popPose();
+        } else if (hovered != null) {
+            g.renderTooltip(font, stack(hovered), mouseX, mouseY);
+        }
     }
 
     private void renderHeader(GuiGraphics g, int mx, int my) {
@@ -347,14 +413,27 @@ public class ItemsScreen extends Screen {
         for (Map.Entry<String, Integer> e : folders().entrySet()) {
             boolean sel = e.getKey().equals(folder);
             boolean hover = SystemsScreen.in(mx, my, x, y, w, 14);
-            if (sel || hover) Ui.smoothRound(g, x, y, w, 14, 4, sel ? 0x26FFFFFF : 0x12FFFFFF);
-            String name = e.getKey().isEmpty() ? "Tous" : ItemEdits.TABS.getOrDefault(e.getKey(), e.getKey());
+            boolean drop = !dragging.isEmpty() && hover && !e.getKey().isEmpty();
+            if (drop) Ui.smoothRound(g, x, y, w, 14, 4, 0x5034C759);
+            else if (sel || hover) Ui.smoothRound(g, x, y, w, 14, 4, sel ? 0x26FFFFFF : 0x12FFFFFF);
+            if (e.getKey().equals(renaming)) {
+                Ui.smoothRound(g, x, y, w, 14, 4, 0x30FFFFFF);
+                renameField.render(g, font, x + 5, y + 4, w - 10, Ui.TEXT, false);
+                y += 15;
+                continue;
+            }
             String count = String.valueOf(e.getValue());
             int cw = font.width(Ui.modern(count));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, w - cw - 12)), x + 5, y + 4, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, folderName(e.getKey()), w - cw - 12)), x + 5, y + 4, Ui.TEXT, false);
             g.drawString(font, Ui.modern(count), x + w - cw - 4, y + 4, 0xFFA0A4AA, false);
             y += 15;
         }
+        boolean addHover = SystemsScreen.in(mx, my, x, y + 2, w, 14);
+        Ui.dashed(g, x, y + 2, w, 14, addHover ? 0x70FFFFFF : 0x35FFFFFF);
+        g.drawCenteredString(font, Ui.modern("+ Dossier"), x + w / 2, y + 6, addHover ? Ui.TEXT : 0xFF9DA1A8);
+        g.drawString(font, Ui.modern("Double-clic : renommer"), x + 1, y + 22, 0xFF6E727A, false);
+        g.drawString(font, Ui.modern("Glisse un item dessus"), x + 1, y + 31, 0xFF6E727A, false);
+        g.drawString(font, Ui.modern("Clic droit : supprimer"), x + 1, y + 40, 0xFF6E727A, false);
         g.disableScissor();
     }
 
@@ -434,10 +513,14 @@ public class ItemsScreen extends Screen {
             label(g, "Type", ex, y);
             y += 9;
             int cx = ex;
-            List<String> choices = tool ? List.of(type()) : List.of("simple", "food");
+            List<String> choices = tool ? List.of(type()) : ItemEdits.FREE_TYPES;
             for (String t : choices) {
                 Component c = Ui.modernBold(TYPE_NAMES.getOrDefault(t, t));
                 int cw = font.width(c) + 12;
+                if (cx + cw > ex + ew && cx > ex) {
+                    cx = ex;
+                    y += 16;
+                }
                 boolean on = t.equals(type());
                 boolean hover = !tool && SystemsScreen.in(mx, my, cx, y, cw, 13);
                 Ui.smoothRound(g, cx, y, cw, 13, 6, on ? 0x36FFFFFF : hover ? 0x1CFFFFFF : 0x0CFFFFFF);
@@ -449,6 +532,20 @@ public class ItemsScreen extends Screen {
             y += 19;
         }
 
+        // Eau : ce que la boisson rend sur la barre de soif.
+        if (type().equals("drink")) {
+            int third = (ew - 8) / 3;
+            int row = y;
+            input(g, "Eau (sur 20)", "food.thirst", ex, row, third, mx, my, false);
+            input(g, "Faim", "food.nutrition", ex + third + 4, row, third, mx, my, false);
+            y = input(g, "Péremption (j)", "food.expiryDays", ex + 2 * (third + 4), row, third, mx, my, false);
+        }
+        // Médical : clic droit pour se soigner.
+        if (type().equals("medical")) {
+            int row = y;
+            input(g, "Soin (cœurs)", "medical.heal", ex, row, half, mx, my, false);
+            y = input(g, "Délai (secondes)", "medical.seconds", ex + half + 6, row, half, mx, my, false);
+        }
         // Nourriture
         if (type().equals("food")) {
             int third = (ew - 8) / 3;
@@ -485,6 +582,13 @@ public class ItemsScreen extends Screen {
             set("loot", i + 1 >= ids.size() ? "" : ids.get(i + 1));
         });
         y += 27;
+        String tab = str(draft, "tab", ItemEdits.tabOf(selected));
+        cycle(g, "Dossier", folderName(tab), ex, y, ew, mx, my, () -> {
+            List<String> keys = new ArrayList<>(ItemEdits.folders().keySet());
+            int i = keys.indexOf(tab);
+            if (!keys.isEmpty()) set("tab", keys.get((i + 1) % keys.size()));
+        });
+        y += 27;
         if ("sac".equals(str(draft, "equipement", "")) && !isBlock(selected)) {
             y = input(g, "Places en plus (1 à 8)", "places", ex, y, half, mx, my, false);
         }
@@ -519,6 +623,15 @@ public class ItemsScreen extends Screen {
         lines.add(Component.literal(str(draft, "name", selected)));
         String desc = str(draft, "description", "");
         if (!desc.isBlank()) desc.lines().forEach(l -> lines.add(Component.literal(l).withStyle(s -> s.withColor(0xAAAAAA))));
+        if (type().equals("drink") && draft.has("food")) {
+            JsonObject f = draft.getAsJsonObject("food");
+            if (f.has("thirst") && f.get("thirst").getAsInt() > 0) lines.add(green("+" + f.get("thirst").getAsInt() + " d'eau"));
+            if (f.has("nutrition") && f.get("nutrition").getAsInt() > 0) lines.add(green("+" + f.get("nutrition").getAsInt() + " de nourriture"));
+        }
+        if (type().equals("medical")) {
+            String heal = read("medical.heal").isEmpty() ? "2" : read("medical.heal");
+            lines.add(green("Soigne " + heal + " cœur" + (heal.equals("1") || heal.startsWith("0") ? "" : "s")));
+        }
         if (type().equals("food") && draft.has("food")) {
             JsonObject f = draft.getAsJsonObject("food");
             if (f.has("nutrition")) lines.add(green("+" + f.get("nutrition").getAsInt() + " de nourriture"));
@@ -601,6 +714,20 @@ public class ItemsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (button == 1) {
+            // Clic droit sur un dossier créé en jeu : le supprimer (ses items retournent dans leur dossier).
+            int y = bodyTop() + 4 + 13 - folderScroll;
+            for (String key : folders().keySet()) {
+                if (ItemEdits.isExtra(key) && SystemsScreen.in(mx, my, x0() + 6, y, LEFT - 12, 14)) {
+                    PacketDistributor.sendToServer(new ItemEditsNetwork.FolderPayload(key, ""));
+                    toast("Dossier « " + folderName(key) + " » supprimé", true);
+                    if (folder.equals(key)) folder = "";
+                    click();
+                    return true;
+                }
+                y += 15;
+            }
+        }
         if (button != 0) return super.mouseClicked(mx, my, button);
         int x0 = x0(), y0 = y0(), W = W();
         // En-tête
@@ -638,15 +765,26 @@ public class ItemsScreen extends Screen {
         }
         // Dossiers
         if (SystemsScreen.in(mx, my, x0, bodyTop(), LEFT, bodyH())) {
+            if (!renaming.isEmpty()) finishRename();
             int y = bodyTop() + 4 + 13 - folderScroll;
             for (String key : folders().keySet()) {
                 if (SystemsScreen.in(mx, my, x0 + 6, y, LEFT - 12, 14)) {
+                    long now = Util.getMillis();
+                    boolean twice = key.equals(lastFolderClick) && now - lastFolderClickAt < 350;
+                    lastFolderClick = key;
+                    lastFolderClickAt = now;
                     folder = key;
                     gridScroll = 0;
+                    if (twice && !key.isEmpty()) startRename(key, folderName(key));
                     click();
                     return true;
                 }
                 y += 15;
+            }
+            if (SystemsScreen.in(mx, my, x0 + 6, y + 2, LEFT - 12, 14)) {
+                pendingNewFolder = true;
+                PacketDistributor.sendToServer(new ItemEditsNetwork.FolderPayload("", "Nouveau dossier"));
+                click();
             }
             return true;
         }
@@ -660,6 +798,9 @@ public class ItemsScreen extends Screen {
                 if (SystemsScreen.in(mx, my, cx, cy, CARD_W, CARD_H)) {
                     focus(null);
                     select(list.get(i));
+                    pressed = list.get(i);
+                    pressX = mx;
+                    pressY = my;
                     click();
                     return true;
                 }
@@ -680,10 +821,38 @@ public class ItemsScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (button == 0 && !pressed.isEmpty() && dragging.isEmpty() && Math.abs(mx - pressX) + Math.abs(my - pressY) > 5) {
+            dragging = pressed;
+        }
+        return !dragging.isEmpty() || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        String dragged = dragging;
+        pressed = "";
+        dragging = "";
+        if (!dragged.isEmpty()) {
+            int y = bodyTop() + 4 + 13 - folderScroll;
+            for (String key : folders().keySet()) {
+                if (!key.isEmpty() && SystemsScreen.in(mx, my, x0() + 6, y, LEFT - 12, 14)) {
+                    moveTo(dragged, key);
+                    click();
+                    return true;
+                }
+                y += 15;
+            }
+            return true;
+        }
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int step = (int) Math.round(scrollY * 18);
         if (mx < x0() + LEFT) {
-            int max = Math.max(0, 13 + folders().size() * 15 + 8 - bodyH());
+            int max = Math.max(0, 13 + folders().size() * 15 + 48 - bodyH());
             folderScroll = Math.clamp(folderScroll - step, 0, max);
         } else if (mx < gridX() + gridW()) {
             int rows = (visible().size() + 1 + cols() - 1) / cols();
@@ -698,6 +867,14 @@ public class ItemsScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (renameField.focused) {
+            if (key == 256) {
+                renaming = "";
+                renameField.focused = false;
+                return true;
+            }
+            return renameField.keyPressed(key);
+        }
         if (search.focused) {
             if (key == 256) {
                 search.focused = false;
@@ -723,6 +900,7 @@ public class ItemsScreen extends Screen {
 
     @Override
     public boolean charTyped(char c, int modifiers) {
+        if (renameField.charTyped(c)) return true;
         if (search.charTyped(c)) return true;
         for (ModernField f : fields.values()) if (f.charTyped(c)) return true;
         return super.charTyped(c, modifiers);

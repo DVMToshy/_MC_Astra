@@ -1,8 +1,5 @@
 package fr.pandoramc.content;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -64,10 +61,25 @@ public final class ItemEditsNetwork {
         }
     }
 
+    /** Client → serveur : renomme un dossier, en crée un ({@code tabId} vide) ou le supprime ({@code name} vide). */
+    public record FolderPayload(String tabId, String name) implements CustomPacketPayload {
+        public static final Type<FolderPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "items_dossier"));
+        public static final StreamCodec<ByteBuf, FolderPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(32), FolderPayload::tabId,
+                ByteBufCodecs.stringUtf8(64), FolderPayload::name,
+                FolderPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, ItemEditsNetwork::handleAll);
         registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, ItemEditsNetwork::handleSave);
+        registrar.playToServer(FolderPayload.TYPE, FolderPayload.STREAM_CODEC, ItemEditsNetwork::handleFolder);
     }
 
     public static void onCommonSetup(FMLCommonSetupEvent event) {
@@ -81,7 +93,7 @@ public final class ItemEditsNetwork {
 
     private static void handleAll(AllPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            ItemEdits.setAll(ItemEdits.fromJson(payload.json()));
+            ItemEdits.loadState(payload.json());
             ItemEdits.lastChanged = payload.changed();
             ItemEdits.lastChangedBy = payload.by();
             ItemEdits.listener.run();
@@ -104,27 +116,43 @@ public final class ItemEditsNetwork {
                 }
             }
             ItemEdits.set(payload.id(), edit);
-            Map<String, JsonObject> all = new HashMap<>(ItemEdits.all());
-            ItemEditsData.get(player.server).store(all);
+            ItemEditsData.get(player.server).store(ItemEdits.stateJson());
             PandoraMC.LOGGER.info("PandoraMC : {} a actualisé l'item {}", player.getGameProfile().getName(), payload.id());
-            PacketDistributor.sendToAllPlayers(new AllPayload(ItemEdits.toJson(all), payload.id(), player.getGameProfile().getName()));
+            PacketDistributor.sendToAllPlayers(new AllPayload(ItemEdits.stateJson(), payload.id(), player.getGameProfile().getName()));
+        });
+    }
+
+    private static void handleFolder(FolderPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player) || !canEdit(player)) return;
+            String tabId = payload.tabId();
+            if (tabId.isEmpty()) {
+                tabId = ItemEdits.freeExtra();
+                if (tabId == null) {
+                    player.displayClientMessage(Component.literal("Plus de place pour un nouveau dossier (" + ItemEdits.EXTRA_TABS + " au plus)."), true);
+                    return;
+                }
+            }
+            ItemEdits.setFolder(tabId, payload.name());
+            ItemEditsData.get(player.server).store(ItemEdits.stateJson());
+            PacketDistributor.sendToAllPlayers(new AllPayload(ItemEdits.stateJson(), "dossier:" + tabId, player.getGameProfile().getName()));
         });
     }
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
-        ItemEdits.setAll(ItemEditsData.get(event.getServer()).edits());
+        ItemEdits.loadState(ItemEditsData.get(event.getServer()).state());
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        ItemEdits.setAll(Map.of());
+        ItemEdits.loadState("");
     }
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            PacketDistributor.sendToPlayer(player, new AllPayload(ItemEdits.toJson(ItemEdits.all()), "", ""));
+            PacketDistributor.sendToPlayer(player, new AllPayload(ItemEdits.stateJson(), "", ""));
         }
     }
 }

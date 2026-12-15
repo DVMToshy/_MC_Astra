@@ -96,9 +96,10 @@ public class SystemsScreen extends Screen {
         Ui.smoothRound(g, x0, y0, W, H, 9, 0xD8141619);
         g.drawString(font, Ui.modernTitle("Systèmes"), x0 + PAD + 2, y0 + 8, Ui.TEXT, false);
         g.drawString(font, Ui.modern("Choisis ce que tu veux régler"), x0 + PAD + 2, y0 + 21, 0xFFA2A6AD, false);
-        boolean closeHover = in(mouseX, mouseY, x0 + W - PAD - 16, y0 + 9, 16, 16);
-        Ui.smoothRound(g, x0 + W - PAD - 16, y0 + 9, 16, 16, 4, closeHover ? 0x33FFFFFF : 0x18FFFFFF);
-        g.drawCenteredString(font, Ui.modernBold("×"), x0 + W - PAD - 8, y0 + 13, Ui.TEXT);
+        // Croix de fermeture : icône centrée au pixel près dans un bouton de 20 px.
+        boolean closeHover = in(mouseX, mouseY, x0 + W - PAD - 20, y0 + 7, 20, 20);
+        Ui.smoothRound(g, x0 + W - PAD - 20, y0 + 7, 20, 20, 5, closeHover ? 0x33FFFFFF : 0x18FFFFFF);
+        Ui.icon(g, icon("fermer"), x0 + W - PAD - 15, y0 + 12, 10);
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
 
         int top = viewTop();
@@ -166,7 +167,7 @@ public class SystemsScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int x0 = x0(), y0 = y0(), top = viewTop();
-        if (button == 0 && in(mouseX, mouseY, x0 + W - PAD - 16, y0 + 9, 16, 16)) {
+        if (button == 0 && in(mouseX, mouseY, x0 + W - PAD - 20, y0 + 7, 20, 20)) {
             click();
             onClose();
             return true;

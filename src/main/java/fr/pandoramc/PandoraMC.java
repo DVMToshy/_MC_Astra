@@ -92,6 +92,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.content.ItemEditsNetwork::register);
         modEventBus.addListener(fr.pandoramc.content.ItemEditsNetwork::onCommonSetup);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ItemEditsNetwork.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.content.Medical.class);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
