@@ -289,7 +289,9 @@ const TOOL_DEFAULTS = {
   shovel:  { durability: 250, damage: 4.5, attackSpeed: 1.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
   hoe:     { durability: 250, damage: 1,   attackSpeed: 3.0, miningSpeed: 6, miningLevel: "iron", enchantability: 14 },
 };
-const FOOD_DEFAULT = { nutrition: 4, saturation: 0.6, expiryDays: 3, alwaysEdible: false, fast: false, drink: false, effects: [] };
+const FOOD_DEFAULT = { nutrition: 4, saturation: 0.6, expiryDays: 3, alwaysEdible: false, fast: false, drink: false, thirst: null, effects: [] };
+/** Soif rendue par défaut : 4 pour une boisson, 0 sinon (comme le jeu). */
+const withThirst = (f) => { if (f.thirst == null) f.thirst = f.drink ? 4 : 0; return f; };
 const EQUIPS = [["", "Aucune"], ["cagoule", "Cagoule"], ["collier", "Collier"], ["gilet", "Gilet pare-balles"], ["sac", "Sac"], ["montre", "Montre"]];
 const LEVELS = [["wood", "Bois"], ["stone", "Pierre"], ["iron", "Fer"], ["diamond", "Diamant"], ["netherite", "Netherite"]];
 const EFFECTS = [
@@ -360,7 +362,7 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
                model: null, newModel: false, removeModel: false, files: new Set(),
                stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, flammes: !!d.flammes,
                equipement: d.equipement || "", places: d.places || 2,
-               food: { ...clone(FOOD_DEFAULT), ...(d.food || {}) },
+               food: withThirst({ ...clone(FOOD_DEFAULT), ...(d.food || {}) }),
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
                image: "", newPngB64: null, status: "saved" };
   if (d.tool) it.tool.fresh = false;
@@ -728,7 +730,7 @@ async function importPack(pack) {
     setMsg(`Import du pack « ${esc(pack.name)} » : ${done + failed + 1} / ${todo.length}…`);
     const it = blankItem(p.folder, p.name);
     it.id = p.id; it.description = p.description || ""; it.type = p.type || "simple"; it.stack = p.stack || 64;
-    if (p.food) it.food = { ...clone(FOOD_DEFAULT), ...clone(p.food) };
+    if (p.food) it.food = withThirst({ ...clone(FOOD_DEFAULT), ...clone(p.food) });
     if (p.tool) it.tool = { ...clone(TOOL_DEFAULTS[it.type] || TOOL_DEFAULTS.sword), ...clone(p.tool), fresh: false };
     try {
       const res = await fetch(p.url);
@@ -781,7 +783,7 @@ function blankItem(tabId, name = "", kind = "item") {
   const id = uniqueItemId(slugify(name || (kind === "block" ? "nouveau_bloc" : "nouvel_item")));
   const it = { id, kind, name, description: "", tab: tabId, type: "simple", stack: 64, fireproof: false, handheld: false, loot: "", equipement: "", places: 2,
                hardness: 1.5, sound: "wood", light: 0, collision: true, model: null, newModel: false, removeModel: false, files: new Set(),
-               food: clone(FOOD_DEFAULT), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
+               food: withThirst(clone(FOOD_DEFAULT)), tool: clone(TOOL_DEFAULTS.sword), image: "", newPngB64: null, status: "new" };
   applyTabType(it);
   return it;
 }
@@ -935,6 +937,7 @@ function renderEditor() {
       <div class="field"><label>Faim rendue</label><input type="number" data-f="food.nutrition" min="0" max="20" value="${f.nutrition}"><div class="hint">En demi-cuisses : pomme 4, steak 8</div></div>
       <div class="field"><label>Saturation</label><input type="number" data-f="food.saturation" min="0" max="5" step="0.1" value="${f.saturation}"><div class="hint">Pomme 0,3 · steak 0,8 · pomme dorée 1,2</div></div>
       <div class="field"><label>Péremption (jours de jeu)</label><input type="number" data-f="food.expiryDays" min="0" max="3650" step="0.5" value="${f.expiryDays}"><div class="hint">1 jour de jeu = 20 min · 0 = ne se périme jamais</div></div>
+      <div class="field"><label>Soif rendue</label><input type="number" data-f="food.thirst" min="0" max="20" value="${f.thirst}"><div class="hint">En demi-gouttes, sur 20 : eau 6, canette 4, bière 2</div></div>
       <div class="field wide"><div class="checks">
         ${chip("food.alwaysEdible", "Mangeable même rassasié", f.alwaysEdible)}
         ${chip("food.fast", "Se mange vite", f.fast)}
@@ -1009,6 +1012,7 @@ function bindEditor(it) {
         target[key] = v; touch(it); renderEditor(); return;
       }
       target[key] = v;
+      if (key === "drink" && v && !(target.thirst > 0)) { target.thirst = 4; touch(it); renderEditor(); return; }
       if (key === "equipement") { touch(it); renderSide(); renderEditor(); return; }
       if (path[0] === "tool") it.tool.fresh = false;
       if (key === "tab") { collapsed.delete(v); applyTabType(it); touch(it); renderSide(); renderEditor(); return; }
@@ -1069,7 +1073,7 @@ function renderPreview(it) {
   if (it.type === "food") {
     const f = it.food;
     sum.push(["Faim rendue", `${fmt(f.nutrition / 2)} cuisse(s)`], ["Saturation", fmt(f.saturation)],
-             ["Péremption", f.expiryDays > 0 ? `${fmt(f.expiryDays)} jour(s) de jeu` : "jamais"]);
+             ["Soif rendue", `${fmt(f.thirst / 2)} goutte(s)`], ["Péremption", f.expiryDays > 0 ? `${fmt(f.expiryDays)} jour(s) de jeu` : "jamais"]);
     for (const e of f.effects) sum.push([`${EFFECT_NAMES[e.effect] || e.effect} ${ROMAN[e.level] || e.level}`, `${e.duration} s${e.chance < 100 ? ` · ${e.chance} %` : ""}`]);
   }
   if (isTool) {
@@ -1135,6 +1139,7 @@ function itemJson(it) {
     if (f.alwaysEdible) d.food.alwaysEdible = true;
     if (f.fast) d.food.fast = true;
     if (f.drink) d.food.drink = true;
+    if (f.drink || f.thirst > 0) d.food.thirst = Math.max(0, Math.min(20, Math.round(+f.thirst || 0)));
     if (f.effects.length) d.food.effects = f.effects.map((e) => ({ effect: e.effect, level: Math.round(e.level), duration: Math.round(e.duration), chance: e.chance }));
   }
   if (TOOL_TYPES.includes(it.type)) {

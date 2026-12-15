@@ -70,6 +70,10 @@ public class PandoraMC {
         Expiry.register(modEventBus);
         NeoForge.EVENT_BUS.register(Expiry.class);
 
+        // Soif : barre au-dessus de la faim, remplie en buvant.
+        fr.pandoramc.thirst.Thirst.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.Thirst.class);
+
         // PC portable (s'ouvre, s'allume, écran jour/nuit et heure du jeu).
         fr.pandoramc.laptop.Laptop.register(modEventBus);
         // Autres ordinateurs : portables en coloris, VEKTA, PC fixes anciens et récents.

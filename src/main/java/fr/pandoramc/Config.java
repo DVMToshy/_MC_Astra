@@ -40,5 +40,16 @@ public class Config {
                     "Les aliments de la plateforme ont leur propre réglage. 0 = ne se périment pas.")
             .defineInRange("food.defaultExpiryDays", 3.0, 0.0, 3650.0);
 
+    // --- Soif ---
+
+    public static final ModConfigSpec.BooleanValue THIRST_ENABLED = BUILDER
+            .comment("Active la barre de soif (au-dessus de la faim)")
+            .define("thirst.enabled", true);
+
+    public static final ModConfigSpec.DoubleValue THIRST_MINUTES = BUILDER
+            .comment("Minutes pour passer d'une barre de soif pleine à vide (deux fois plus vite en courant).",
+                    "20 minutes = 1 journée de jeu.")
+            .defineInRange("thirst.minutesToEmpty", 20.0, 1.0, 600.0);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 }
