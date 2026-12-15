@@ -165,6 +165,7 @@ public final class ItemEdits {
                     if (f.has("nutrition")) food.addProperty("nutrition", Math.clamp(f.get("nutrition").getAsInt(), 0, 40));
                     if (f.has("saturation")) food.addProperty("saturation", Math.clamp(f.get("saturation").getAsFloat(), 0F, 5F));
                     if (f.has("expiryDays")) food.addProperty("expiryDays", Math.clamp(f.get("expiryDays").getAsDouble(), 0D, 365D));
+                    if (f.has("thirst")) food.addProperty("thirst", Math.clamp(f.get("thirst").getAsInt(), 0, 20));
                     out.add("food", food);
                 }
                 if (in.has("tool") && in.get("tool").isJsonObject() && tool) {
@@ -237,6 +238,9 @@ public final class ItemEdits {
             } else {
                 Expiry.removeContentDays(id);
             }
+            boolean food = type.equals("food") && m.has("food");
+            fr.pandoramc.thirst.Thirst.setContent(id, food && m.getAsJsonObject("food").has("thirst")
+                    ? m.getAsJsonObject("food").get("thirst").getAsInt() : 0);
             Equipment.set(id, str(m, "equipement", ""), m.has("places") ? m.get("places").getAsInt() : 0);
         }
         if (live == null) return;

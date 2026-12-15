@@ -46,6 +46,9 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
+        // Barre de soif au-dessus de la faim.
+        fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);
         // Inventaire RP (2 rangées, sac, cases d'équipement) à la place de celui de Minecraft.
         fr.pandoramc.inventory.client.InventoryClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.client.InventoryClient.class);

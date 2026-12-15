@@ -85,6 +85,9 @@ public final class ContentItems {
             if (json.has("food") && json.getAsJsonObject("food").has("expiryDays")) {
                 Expiry.setContentDays(id, json.getAsJsonObject("food").get("expiryDays").getAsDouble());
             }
+            if (json.has("food") && json.getAsJsonObject("food").has("thirst")) {
+                fr.pandoramc.thirst.Thirst.setContent(id, json.getAsJsonObject("food").get("thirst").getAsInt());
+            }
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             count++;
         }

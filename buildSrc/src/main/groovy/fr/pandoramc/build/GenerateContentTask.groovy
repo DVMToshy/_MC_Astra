@@ -510,6 +510,7 @@ abstract class GenerateContentTask extends DefaultTask {
                          alwaysEdible: f.alwaysEdible == true,
                          fast        : f.fast == true,
                          drink       : f.drink == true,
+                         thirst      : number(f.thirst, f.drink == true ? 4 : 0, 0, 20, true, "${where} : \"food.thirst\" (soif rendue)"),
                          expiryDays  : number(f.expiryDays, 3, 0, 3650, false, "${where} : \"food.expiryDays\" (jours de jeu)"),
                          effects     : effects]
         }
