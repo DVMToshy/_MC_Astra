@@ -34,7 +34,7 @@ public class LootScreen extends Screen {
     /** Catégorie en cours de modification. */
     private static final class Cat {
         String id, name;
-        int color, rollsMin, rollsMax, secs, slots, respawn;
+        int color, rollsMin, rollsMax, reveal, slots, respawn;
         final List<String> blocks = new ArrayList<>();
         final List<int[]> nums = new ArrayList<>(); // pct, min, max pour chaque item
         final List<String> items = new ArrayList<>();
@@ -42,7 +42,7 @@ public class LootScreen extends Screen {
         Loot.Category freeze() {
             List<Loot.Entry> entries = new ArrayList<>();
             for (int i = 0; i < items.size(); i++) entries.add(new Loot.Entry(items.get(i), nums.get(i)[0], nums.get(i)[1], nums.get(i)[2]));
-            return new Loot.Category(id, name, color, rollsMin, rollsMax, secs, slots, respawn, List.copyOf(blocks), entries);
+            return new Loot.Category(id, name, color, rollsMin, rollsMax, reveal, slots, respawn, List.copyOf(blocks), entries);
         }
     }
 
@@ -98,7 +98,7 @@ public class LootScreen extends Screen {
             d.color = c.color();
             d.rollsMin = c.rollsMin();
             d.rollsMax = c.rollsMax();
-            d.secs = c.secs();
+            d.reveal = c.reveal();
             d.slots = c.slots();
             d.respawn = c.respawn();
             d.blocks.addAll(c.blocks());
@@ -136,7 +136,7 @@ public class LootScreen extends Screen {
         c.color = COLORS[(cats.size()) % COLORS.length];
         c.rollsMin = 1;
         c.rollsMax = 2;
-        c.secs = 3;
+        c.reveal = 15;
         c.slots = 9;
         c.respawn = 10;
         cats.add(c);
@@ -307,8 +307,9 @@ public class LootScreen extends Screen {
         y += 32;
 
         // Réglages de la fouille
-        int q = (ew - 12) / 4;
-        stepper(g, "Temps de fouille", c.secs + " s", ex, y, q, hx, hy, d -> c.secs = clamp(c.secs + d, 1, Loot.MAX_SECS));
+        int q = (ew - 8) / 3;
+        stepper(g, "Fouille d'une case", tenths(c.reveal), ex, y, q, hx, hy,
+                d -> c.reveal = clamp(c.reveal + d * 5, Loot.MIN_REVEAL, Loot.MAX_REVEAL));
         stepper(g, "Cases du coffre", String.valueOf(c.slots), ex + q + 4, y, q, hx, hy, d -> {
             c.slots = clamp(c.slots + d, Loot.MIN_SLOTS, Loot.MAX_SLOTS);
             c.rollsMax = Math.min(c.rollsMax, c.slots);
@@ -321,10 +322,20 @@ public class LootScreen extends Screen {
                     else if (c.rollsMax > c.rollsMin) c.rollsMax--;
                     else c.rollsMin = c.rollsMax = clamp(c.rollsMax - 1, 0, c.slots);
                 });
-        stepper(g, "Réapparition", c.respawn == 0 ? "aussitôt" : c.respawn + " min", ex + 3 * (q + 4), y, q, hx, hy,
-                d -> c.respawn = clamp(c.respawn + d, 0, 1440));
-        y += 31;
-        g.drawString(font, Ui.modern("Pendant la fouille : bruit, bras qui fouillent, joueur ralenti. S'il bouge, ça s'annule."),
+        y += 32;
+
+        // Réapparition : temps avant qu'un bloc fouillé puisse être refouillé
+        Ui.smoothRound(g, ex, y, ew, 34, 8, 0x12FFFFFF);
+        Ui.icon(g, SystemsScreen.icon("horloge"), ex + 9, y + 9, 16);
+        g.drawString(font, Ui.modernBold("Réapparition du loot"), ex + 30, y + 6, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.respawn == 0
+                ? "Un bloc peut être refouillé tout de suite."
+                : "Un bloc fouillé reste vide " + duration(c.respawn) + " avant de pouvoir être refouillé.", ew - 150)),
+                ex + 30, y + 19, 0xFF8A8E95, false);
+        inline(g, c.respawn == 0 ? "aussitôt" : duration(c.respawn), ex + ew - 108, y + 9, 100, hx, hy,
+                d -> c.respawn = clamp(c.respawn + d * respawnStep(c.respawn, d), 0, 1440));
+        y += 40;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Chaque case du coffre est sous un voile : le joueur passe la souris dessus pour la fouiller.", ew)),
                 ex, y, 0xFF8A8E95, false);
         y += 16;
 
@@ -465,6 +476,23 @@ public class LootScreen extends Screen {
     }
 
     /** Y du texte pour qu'il soit centré dans une boîte de hauteur {@code h} (police Inter). */
+    /** 1 min jusqu'à 10, puis 5 min jusqu'à 1 h, puis 15 min. */
+    private static int respawnStep(int min, int d) {
+        int at = d > 0 ? min : min - 1;
+        int step = at < 10 ? 1 : at < 60 ? 5 : 15;
+        return Math.abs(d) >= 10 ? step * 2 : step;
+    }
+
+    private static String tenths(int t) {
+        return (t % 10 == 0 ? String.valueOf(t / 10) : t / 10 + "," + t % 10) + " s";
+    }
+
+    static String duration(int min) {
+        if (min < 60) return min + " min";
+        int h = min / 60, m = min % 60;
+        return m == 0 ? h + " h" : h + " h " + m;
+    }
+
     private static int ty(int y, int h) {
         return y + (h - 8) / 2 - 1;
     }

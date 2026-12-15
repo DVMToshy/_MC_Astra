@@ -1,21 +1,19 @@
 package fr.pandoramc.loot;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
-import java.util.UUID;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ItemEditsNetwork;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -25,18 +23,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -45,9 +40,10 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * Fouille : clic droit sur un bloc relié à une catégorie de loot → bruit de fouille, bras qui fouillent,
- * joueur ralenti ; s'il bouge, la fouille s'annule. Au bout du temps choisi, le coffre s'ouvre.
- * Un bloc fouillé garde son contenu jusqu'à sa réapparition (minutes réglées dans la catégorie).
+ * Fouille : clic droit sur un bloc relié à une catégorie de loot → le coffre aux cases éparpillées s'ouvre tout de suite,
+ * chaque case sous un voile (voir {@link LootMenu}). Pendant qu'il fouille, les autres voient ses bras fouiller,
+ * puis l'objet trouvé dans sa main. Un bloc fouillé ne peut pas être refouillé avant sa réapparition (réglée dans
+ * la catégorie) ; s'il y reste du loot, on peut le rouvrir pour le prendre.
  */
 public final class LootNetwork {
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, PandoraMC.MODID);
@@ -57,11 +53,9 @@ public final class LootNetwork {
     private static final SoundEvent[] RUMMAGE = {
             SoundEvents.BUNDLE_INSERT, SoundEvents.BOOK_PAGE_TURN, SoundEvents.BUNDLE_REMOVE_ONE, SoundEvents.ARMOR_EQUIP_LEATHER.value()};
 
-    private record Search(String dim, BlockPos pos, String category, Vec3 start, int total, int[] ticks) {}
+    /** Bloc fouillé : son contenu, les cases déjà dévoilées et la fin du délai de réapparition. */
+    private record Spot(SimpleContainer box, long seed, long until, int[] revealed) {}
 
-    private record Spot(SimpleContainer box, long seed, long until) {}
-
-    private static final Map<UUID, Search> SEARCHES = new HashMap<>();
     private static final Map<String, Spot> SPOTS = new HashMap<>();
 
     private LootNetwork() {}
@@ -90,11 +84,12 @@ public final class LootNetwork {
         }
     }
 
-    /** Serveur → client : fouille commencée ({@code ticks} > 0), annulée (0) ou finie (-1). */
-    public record SearchPayload(int ticks) implements CustomPacketPayload {
-        public static final Type<SearchPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "loot_fouille"));
-        public static final StreamCodec<ByteBuf, SearchPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, SearchPayload::ticks, SearchPayload::new);
+    /** Serveur → joueurs proches : animation de fouille d'un joueur (voir {@link SearchAnim}), avec l'objet trouvé. */
+    public record AnimPayload(int entity, int mode, ItemStack shown) implements CustomPacketPayload {
+        public static final Type<AnimPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "loot_animation"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, AnimPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, AnimPayload::entity, ByteBufCodecs.VAR_INT, AnimPayload::mode,
+                ItemStack.OPTIONAL_STREAM_CODEC, AnimPayload::shown, AnimPayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -108,7 +103,8 @@ public final class LootNetwork {
             Loot.load(p.json());
             Loot.listener.run();
         }));
-        registrar.playToClient(SearchPayload.TYPE, SearchPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> SearchState.set(p.ticks())));
+        registrar.playToClient(AnimPayload.TYPE, AnimPayload.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> SearchAnim.set(p.entity(), p.mode(), p.shown())));
         registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, LootNetwork::handleSave);
     }
 
@@ -134,7 +130,6 @@ public final class LootNetwork {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         Loot.load("");
-        SEARCHES.clear();
         SPOTS.clear();
     }
 
@@ -143,16 +138,11 @@ public final class LootNetwork {
         if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, new AllPayload(Loot.json()));
     }
 
-    @SubscribeEvent
-    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        SEARCHES.remove(event.getEntity().getUUID());
-    }
-
     private static String key(ServerLevel level, BlockPos pos) {
         return level.dimension().location() + "|" + pos.asLong();
     }
 
-    /** Clic droit : sur les deux côtés on bloque l'action normale du bloc ; le serveur lance la fouille. */
+    /** Clic droit : sur les deux côtés on bloque l'action normale du bloc ; le serveur ouvre le coffre voilé. */
     @SubscribeEvent
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
@@ -164,76 +154,61 @@ public final class LootNetwork {
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!(player instanceof ServerPlayer sp) || !(event.getLevel() instanceof ServerLevel level)) return;
-        if (SEARCHES.containsKey(sp.getUUID())) return;
         BlockPos pos = event.getPos().immutable();
         Spot spot = SPOTS.get(key(level, pos));
         if (spot != null && level.getGameTime() < spot.until()) {
-            open(sp, level, pos, category, spot);
+            // Pas de nouvelle fouille avant la réapparition ; s'il reste du loot, on peut le reprendre.
+            if (hasLoot(spot)) {
+                open(sp, level, pos, category, spot);
+            } else {
+                long left = (spot.until() - level.getGameTime() + 19) / 20;
+                sp.displayClientMessage(Component.literal("Déjà fouillé · de nouveau fouillable dans " + later(left)), true);
+            }
             return;
         }
-        int total = category.secs() * 20;
-        SEARCHES.put(sp.getUUID(), new Search(level.dimension().location().toString(), pos, category.id(), sp.position(), total, new int[]{0}));
-        PacketDistributor.sendToPlayer(sp, new SearchPayload(total));
+        spot = new Spot(Loot.roll(category, level.random), level.random.nextLong(),
+                level.getGameTime() + Math.max(1L, category.respawn() * 1200L), new int[]{0});
+        SPOTS.put(key(level, pos), spot);
+        open(sp, level, pos, category, spot);
     }
 
-    @SubscribeEvent
-    public static void onServerTick(ServerTickEvent.Post event) {
-        if (SEARCHES.isEmpty()) return;
-        MinecraftServer server = event.getServer();
-        Iterator<Map.Entry<UUID, Search>> it = SEARCHES.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<UUID, Search> e = it.next();
-            Search s = e.getValue();
-            ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
-            if (player == null) {
-                it.remove();
-                continue;
-            }
-            ServerLevel level = player.serverLevel();
-            Loot.Category category = Loot.forBlock(level.getBlockState(s.pos()).getBlock());
-            Vec3 now = player.position();
-            double moved = Math.hypot(now.x - s.start().x, now.z - s.start().z);
-            boolean cancel = !player.isAlive() || category == null || !category.id().equals(s.category())
-                    || !level.dimension().location().toString().equals(s.dim())
-                    || moved > 0.3 || Math.abs(now.y - s.start().y) > 0.5
-                    || player.distanceToSqr(Vec3.atCenterOf(s.pos())) > 36;
-            if (cancel) {
-                it.remove();
-                stop(player);
-                PacketDistributor.sendToPlayer(player, new SearchPayload(0));
-                player.displayClientMessage(Component.literal("Fouille annulée"), true);
-                continue;
-            }
-            int t = ++s.ticks()[0];
-            // Ralenti pendant la fouille (sans particules ni icône).
-            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 6, 3, false, false, false));
-            if (t % 5 == 0) player.swing((t / 5) % 2 == 0 ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, true);
-            if (t % 7 == 1) {
-                SoundEvent sound = RUMMAGE[(t / 7) % RUMMAGE.length];
-                level.playSound(null, s.pos(), sound, SoundSource.PLAYERS, 0.6F, 0.8F + level.random.nextFloat() * 0.4F);
-            }
-            if (t >= s.total()) {
-                it.remove();
-                stop(player);
-                PacketDistributor.sendToPlayer(player, new SearchPayload(-1));
-                Spot spot = new Spot(Loot.roll(category, level.random), level.random.nextLong(),
-                        level.getGameTime() + Math.max(1L, category.respawn() * 1200L));
-                SPOTS.put(key(level, s.pos()), spot);
-                open(player, level, s.pos(), category, spot);
-            }
+    static void rummageSound(ServerPlayer player) {
+        SoundEvent sound = RUMMAGE[player.getRandom().nextInt(RUMMAGE.length)];
+        player.level().playSound(null, player.blockPosition(), sound, SoundSource.PLAYERS, 0.6F, 0.8F + player.getRandom().nextFloat() * 0.4F);
+    }
+
+    static void anim(ServerPlayer player, int mode, ItemStack shown) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new AnimPayload(player.getId(), mode, shown));
+    }
+
+    /** Reste-t-il du loot (pas de la poussière) dans le bloc, voilé ou non ? */
+    private static boolean hasLoot(Spot spot) {
+        for (int i = 0; i < spot.box().getContainerSize(); i++) {
+            ItemStack stack = spot.box().getItem(i);
+            if (!stack.isEmpty() && !LootMenu.isDust(stack)) return true;
         }
+        return false;
     }
 
-    private static void stop(ServerPlayer player) {
-        player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+    private static String later(long secs) {
+        if (secs < 60) return secs + " s";
+        long min = (secs + 59) / 60;
+        if (min < 60) return min + " min";
+        return min / 60 + " h" + (min % 60 == 0 ? "" : " " + min % 60);
+    }
+
+    /** Dixièmes de seconde → ticks. */
+    private static int reveal(Loot.Category category) {
+        return Math.max(1, category.reveal() * 2);
     }
 
     private static void open(ServerPlayer player, ServerLevel level, BlockPos pos, Loot.Category category, Spot spot) {
         level.playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5F, 1.1F);
         Component title = level.getBlockState(pos).getBlock().getName();
-        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LootMenu(id, inv, spot.box(), spot.seed()), title), buf -> {
+        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LootMenu(id, inv, spot.box(), spot.seed(), reveal(category), spot.revealed()), title), buf -> {
             buf.writeVarInt(spot.box().getContainerSize());
             buf.writeLong(spot.seed());
+            buf.writeVarInt(reveal(category));
         });
     }
 }

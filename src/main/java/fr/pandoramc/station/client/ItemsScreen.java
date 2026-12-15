@@ -693,7 +693,7 @@ public class ItemsScreen extends Screen {
                 if (old != null && !c.id().equals(catId)) items.remove(old);
                 if (old == null && c.id().equals(catId)) items.add(new fr.pandoramc.loot.Loot.Entry(key, 25, 1, 1));
             }
-            out.add(new fr.pandoramc.loot.Loot.Category(c.id(), c.name(), c.color(), c.rollsMin(), c.rollsMax(), c.secs(),
+            out.add(new fr.pandoramc.loot.Loot.Category(c.id(), c.name(), c.color(), c.rollsMin(), c.rollsMax(), c.reveal(),
                     c.slots(), c.respawn(), blocks, items));
         }
         PacketDistributor.sendToServer(new fr.pandoramc.loot.LootNetwork.SavePayload(fr.pandoramc.loot.Loot.toJson(out).toString()));
