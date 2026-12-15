@@ -74,15 +74,17 @@ public class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlo
             if (etat == FERME) return InteractionResult.CONSUME;
             if (level.getBlockEntity(pos) instanceof LaptopBlockEntity pc) pc.endSession();
             level.setBlock(pos, state.setValue(ETAT, FERME), Block.UPDATE_ALL);
-            sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_CLOSE, 0.7f, 1.4f);
+            if (hasLid()) sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_CLOSE, 0.7f, 1.4f);
+            else sound(level, pos, SoundEvents.UI_BUTTON_CLICK.value(), 0.3f, 1.2f);
             return InteractionResult.CONSUME;
         }
-        if (etat == FERME) {
+        if (etat == FERME && hasLid()) {
             level.setBlock(pos, state.setValue(ETAT, OUVERT), Block.UPDATE_ALL);
             sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.4f);
             return InteractionResult.CONSUME;
         }
-        boolean boot = etat == OUVERT;
+        // PC fixe (pas d'écran à ouvrir) : le premier clic l'allume directement.
+        boolean boot = etat == OUVERT || etat == FERME;
         if (boot) {
             // Il s'allume sur l'écran de connexion (ou de premier démarrage).
             level.setBlock(pos, state.setValue(ETAT, CONNEXION), Block.UPDATE_ALL);
@@ -92,6 +94,11 @@ public class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlo
             LaptopNetwork.open(sp, pc, boot);
         }
         return InteractionResult.CONSUME;
+    }
+
+    /** Faux pour les PC fixes : ils s'allument sans écran à ouvrir. */
+    protected boolean hasLid() {
+        return true;
     }
 
     private static void sound(Level level, BlockPos pos, SoundEvent sound, float volume, float pitch) {

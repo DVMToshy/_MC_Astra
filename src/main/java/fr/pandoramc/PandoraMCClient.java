@@ -43,6 +43,7 @@ public class PandoraMCClient {
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.laptop.client.LaptopRenderer::registerModels);
+        modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
         // Inventaire RP (2 rangées, sac, cases d'équipement) à la place de celui de Minecraft.
@@ -63,6 +64,7 @@ public class PandoraMCClient {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.laptop.Laptop.BLOCK_ENTITY.get(), fr.pandoramc.laptop.client.LaptopRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.computer.Computers.BLOCK_ENTITY.get(), fr.pandoramc.computer.client.ComputerRenderer::new);
     }
 
     @SubscribeEvent
