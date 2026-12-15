@@ -154,6 +154,7 @@ public class ItemsScreen extends Screen {
         field("food.nutrition", 2, "4", integer);
         field("food.saturation", 4, "0.3", decimal);
         field("food.expiryDays", 5, "3", decimal);
+        field("food.thirst", 2, "0", integer);
         field("tool.damage", 5, "6", decimal);
         field("tool.durability", 6, "250", integer);
         field("tool.attackSpeed", 4, "1.6", decimal);
@@ -455,6 +456,7 @@ public class ItemsScreen extends Screen {
             input(g, "Faim", "food.nutrition", ex, row, third, mx, my, false);
             input(g, "Saturation", "food.saturation", ex + third + 4, row, third, mx, my, false);
             y = input(g, "Péremption (j)", "food.expiryDays", ex + 2 * (third + 4), row, third, mx, my, false);
+            y = input(g, "Soif (sur 20)", "food.thirst", ex, y, third, mx, my, false);
         }
         // Arme / outil
         if (tool) {
@@ -520,6 +522,7 @@ public class ItemsScreen extends Screen {
         if (type().equals("food") && draft.has("food")) {
             JsonObject f = draft.getAsJsonObject("food");
             if (f.has("nutrition")) lines.add(green("+" + f.get("nutrition").getAsInt() + " de nourriture"));
+            if (f.has("thirst") && f.get("thirst").getAsInt() > 0) lines.add(green("+" + f.get("thirst").getAsInt() + " de soif"));
             if (f.has("expiryDays") && f.get("expiryDays").getAsDouble() > 0) {
                 lines.add(green("Se périme en " + read("food.expiryDays") + " jours"));
             }
