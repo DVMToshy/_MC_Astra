@@ -9,8 +9,12 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.inventory.EquipSlot;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.station.client.Ui;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -24,8 +28,9 @@ import net.minecraft.world.inventory.Slot;
  * à droite cagoule, collier, gilet pare-balles, sac et montre ; puis la fabrication 2×2.
  * En dessous : les places du sac (seulement avec un sac), une rangée et la barre rapide.
  *
- * Il remplace l'inventaire de Minecraft (pas l'inventaire créatif). Les cases sont celles du menu
- * d'inventaire du jeu : on ne fait que les placer et les dessiner autrement.
+ * Il remplace l'inventaire de Minecraft, en survie comme en créatif (en créatif, le bouton « Créatif »
+ * ouvre les onglets d'items). Les cases sont celles du menu d'inventaire du jeu : on ne fait que les placer
+ * et les dessiner autrement.
  */
 public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMenu> {
     private static final int W = 212;
@@ -53,6 +58,7 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
     private int places = -1;
     private int bagY;
     private int rowsY;
+    private Button creative;
 
     public PandoraInventoryScreen(Player player) {
         super(player.inventoryMenu, player.getInventory(), Component.translatable("container.inventory"));
@@ -64,6 +70,19 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
     protected void init() {
         layout();
         super.init();
+        creative = null;
+        if (player.hasInfiniteMaterials()) {
+            creative = addRenderableWidget(new PillButton(leftPos + imageWidth - PAD - 46, topPos + 7, 46, 14,
+                    Ui.modern("Créatif"), b -> openCreative()));
+        }
+    }
+
+    /** Les onglets d'items du mode créatif de Minecraft. */
+    private void openCreative() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null) return;
+        mc.setScreen(new CreativeModeInventoryScreen(p, p.connection.enabledFeatures(), mc.options.operatorItemsTab().get()));
     }
 
     /** Hauteur du panneau et place des cases, selon le sac porté. */
@@ -114,6 +133,7 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
         if (Equipment.bagPlaces(player) != places) {
             layout();
             topPos = (height - imageHeight) / 2;
+            if (creative != null) creative.setY(topPos + 7);
         }
     }
 
@@ -166,10 +186,13 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
     @Override
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {}
 
-    /** Les cases d'armure vides montrent notre icône au lieu de celle de Minecraft. */
+    /**
+     * Les cases d'armure et de seconde main vides montrent notre icône au lieu de celle de Minecraft,
+     * même quand on tient un item.
+     */
     @Override
     protected void renderSlot(GuiGraphics g, Slot slot) {
-        if (leftIndex(slot.index) >= 0 && !slot.hasItem() && menu.getCarried().isEmpty()) return;
+        if (leftIndex(slot.index) >= 0 && !slot.hasItem()) return;
         super.renderSlot(g, slot);
     }
 
@@ -194,6 +217,25 @@ public class PandoraInventoryScreen extends AbstractContainerScreen<InventoryMen
         if (slot instanceof EquipSlot equip) return equip.kind.label;
         int k = leftIndex(slot.index);
         return k < 0 ? null : LEFT_NAMES[k];
+    }
+
+    /** Petit bouton arrondi et transparent, qui s'éclaire au survol. */
+    private static class PillButton extends Button {
+        private float hover = 0F;
+
+        PillButton(int x, int y, int w, int h, Component message, OnPress onPress) {
+            super(x, y, w, h, message, onPress, DEFAULT_NARRATION);
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            float target = isHoveredOrFocused() ? 1F : 0F;
+            hover += (target - hover) * 0.35F;
+            Ui.smoothRound(g, getX(), getY(), width, height, 7, Ui.alpha(0xFFFFFF, 0.10F + 0.14F * hover));
+            var font = Minecraft.getInstance().font;
+            g.drawString(font, getMessage(), getX() + (width - font.width(getMessage())) / 2, getY() + (height - 7) / 2,
+                    Ui.TEXT, false);
+        }
     }
 
     /** Icône blanche à moitié transparente. */
