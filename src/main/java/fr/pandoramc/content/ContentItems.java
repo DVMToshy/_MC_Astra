@@ -109,24 +109,45 @@ public final class ContentItems {
         int outfits = fr.pandoramc.outfit.Outfits.register(readIndex("outfits.json"), ITEMS_BY_TAB);
         PandoraMC.LOGGER.info("PandoraMC : {} item(s), {} bloc(s) et {} tenue(s) de contenu dans {} dossier(s)", count, blocks, outfits, ITEMS_BY_TAB.size());
 
-        // Un onglet de l'inventaire créatif par dossier, dans l'ordre de la plateforme.
+        // Un onglet de l'inventaire créatif par dossier, dans l'ordre de la plateforme, puis des onglets
+        // de réserve pour les dossiers créés en jeu (cachés tant qu'ils sont vides). Le nom et le contenu
+        // de chaque onglet suivent les modifications faites en jeu (ItemEdits), sans redémarrer.
+        List<String> tabIds = new ArrayList<>();
+        for (JsonElement element : tabs) tabIds.add(element.getAsJsonObject().get("id").getAsString());
+        for (int i = 1; i <= ItemEdits.EXTRA_TABS; i++) tabIds.add("extra_" + i);
         ResourceLocation previous = null;
-        for (JsonElement element : tabs) {
-            JsonObject tab = element.getAsJsonObject();
-            String tabId = tab.get("id").getAsString();
-            String title = tab.get("name").getAsString();
-            List<DeferredItem<? extends Item>> items = ITEMS_BY_TAB.get(tabId);
+        for (String tabId : tabIds) {
+            String title = ItemEdits.TABS.getOrDefault(tabId, "Dossier");
+            List<DeferredItem<? extends Item>> items = ITEMS_BY_TAB.computeIfAbsent(tabId, k -> new ArrayList<>());
             ResourceLocation before = previous;
-            PandoraMC.CREATIVE_MODE_TABS.register("tab_" + tabId, () -> {
+            var holder = PandoraMC.CREATIVE_MODE_TABS.register("tab_" + tabId, () -> {
                 CreativeModeTab.Builder builder = CreativeModeTab.builder()
                         .title(Component.literal(title))
-                        .icon(() -> items.isEmpty() ? new ItemStack(Items.CHEST) : new ItemStack(items.get(0).get()))
-                        .displayItems((parameters, output) -> items.forEach(item -> output.accept(item.get())));
+                        .icon(() -> {
+                            List<Item> shown = tabItems(tabId, items);
+                            return shown.isEmpty() ? new ItemStack(Items.CHEST) : new ItemStack(shown.get(0));
+                        })
+                        .displayItems((parameters, output) -> tabItems(tabId, items).forEach(output::accept));
                 if (before != null) builder.withTabsBefore(before);
                 return builder.build();
             });
+            ItemEdits.TAB_HOLDERS.put(tabId, holder);
             previous = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "tab_" + tabId);
         }
+    }
+
+    /** Items d'un onglet : ceux de la plateforme qui n'ont pas été déplacés, puis ceux déplacés dedans en jeu. */
+    private static List<Item> tabItems(String tabId, List<DeferredItem<? extends Item>> items) {
+        List<Item> out = new ArrayList<>();
+        for (DeferredItem<? extends Item> item : items) {
+            String id = item.getId().getPath();
+            if (!ItemEdits.isContent(id) || tabId.equals(ItemEdits.tabOf(id))) out.add(item.get());
+        }
+        for (String id : ItemEdits.movedInto(tabId)) {
+            Item item = ItemEdits.item(id);
+            if (item != null && !out.contains(item)) out.add(item);
+        }
+        return out;
     }
 
     /** Fabrique le bloc Minecraft correspondant à une entrée de blocks.json. */

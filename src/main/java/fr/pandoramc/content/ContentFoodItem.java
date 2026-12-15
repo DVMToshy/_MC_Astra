@@ -15,6 +15,10 @@ public class ContentFoodItem extends Item {
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return drink ? UseAnim.DRINK : super.getUseAnimation(stack);
+        // Le type peut changer en jeu (Systèmes › Items) : Eau se boit, Nourriture se mange.
+        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(this).getPath();
+        String type = ItemEdits.isContent(id) ? ItemEdits.typeOf(id) : (drink ? "drink" : "food");
+        if (type.equals("drink")) return UseAnim.DRINK;
+        return type.equals("food") ? UseAnim.EAT : super.getUseAnimation(stack);
     }
 }
