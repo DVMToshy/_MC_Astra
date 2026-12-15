@@ -88,6 +88,13 @@ public final class Equipment {
         if (k == Kind.SAC) PLACES.put(itemId, Math.clamp(places, 1, BAG_MAX));
     }
 
+    /** Change (ou retire, avec un type inconnu ou vide) la case d'un item pendant la partie. */
+    public static void set(String itemId, String kind, int places) {
+        KINDS.remove(itemId);
+        PLACES.remove(itemId);
+        declare(itemId, kind, places);
+    }
+
     /** Case d'équipement où va cet item, ou null. */
     public static Kind kindOf(ItemStack stack) {
         if (stack.isEmpty()) return null;

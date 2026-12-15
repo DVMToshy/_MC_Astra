@@ -1,0 +1,735 @@
+package fr.pandoramc.station.client;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
+
+import com.google.gson.JsonObject;
+
+import fr.pandoramc.content.ItemEdits;
+import fr.pandoramc.content.ItemEditsNetwork;
+import fr.pandoramc.inventory.Equipment;
+import net.minecraft.Util;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Systèmes › Items : la plateforme dans le jeu. Dossiers à gauche, items au milieu (leur vraie image),
+ * fiche de l'item à droite. « Actualiser » envoie la modification au serveur, qui l'applique
+ * tout de suite pour tous les joueurs (sans redémarrer). Les nouveaux items et les images
+ * se font toujours sur la plateforme.
+ */
+public class ItemsScreen extends Screen {
+    private static final int HEAD = 26;
+    private static final int LEFT = 80;
+    private static final int EDIT = 170;
+    private static final int CARD_W = 46;
+    private static final int CARD_H = 46;
+    private static final int GREEN = 0xFF2F9E5A;
+    private static final int TOAST_MS = 2800;
+
+    private static final Map<String, String> TYPE_NAMES = new LinkedHashMap<>();
+    static {
+        TYPE_NAMES.put("simple", "Item simple");
+        TYPE_NAMES.put("food", "Nourriture");
+        TYPE_NAMES.put("sword", "Épée");
+        TYPE_NAMES.put("pickaxe", "Pioche");
+        TYPE_NAMES.put("axe", "Hache");
+        TYPE_NAMES.put("shovel", "Pelle");
+        TYPE_NAMES.put("hoe", "Houe");
+        TYPE_NAMES.put("block", "Bloc");
+    }
+
+    private final Screen parent;
+    private final long openedAt = Util.getMillis();
+    private final Map<String, ItemStack> stacks = new HashMap<>();
+    private boolean blocks = false;
+    private String folder = "";
+    private String selected = "";
+    private JsonObject draft = new JsonObject();
+    private boolean dirty = false;
+    private int folderScroll = 0;
+    private int gridScroll = 0;
+    private int editScroll = 0;
+    private int editContentH = 0;
+    private long toastAt = -TOAST_MS;
+    private String toastText = "";
+    private boolean toastGood = true;
+
+    private final ModernField search = new ModernField(40, "Rechercher", c -> true);
+    /** Champs de la fiche : clé du JSON (food.nutrition…) → champ. */
+    private final Map<String, ModernField> fields = new LinkedHashMap<>();
+    /** Zones cliquables de la fiche, recalculées à chaque image. */
+    private final List<Hit> hits = new ArrayList<>();
+
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    public ItemsScreen(Screen parent) {
+        super(Component.literal("Items"));
+        this.parent = parent;
+        search.onChange = v -> gridScroll = 0;
+        List<String> list = visible();
+        if (!list.isEmpty()) select(list.get(0));
+        ItemEdits.listener = this::onEditsChanged;
+    }
+
+    // ---- données ----
+
+    private boolean isBlock(String id) {
+        return "block".equals(str(ItemEdits.current(id), "kind", "item"));
+    }
+
+    private List<String> ofKind() {
+        List<String> out = new ArrayList<>();
+        for (String id : ItemEdits.ids()) if (isBlock(id) == blocks && ItemEdits.item(id) != null) out.add(id);
+        return out;
+    }
+
+    private Map<String, Integer> folders() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        List<String> all = ofKind();
+        counts.put("", all.size());
+        for (String tab : ItemEdits.TABS.keySet()) {
+            int n = 0;
+            for (String id : all) if (tab.equals(str(ItemEdits.current(id), "tab", ""))) n++;
+            if (n > 0) counts.put(tab, n);
+        }
+        return counts;
+    }
+
+    private List<String> visible() {
+        String q = search.value().toLowerCase(Locale.ROOT).trim();
+        List<String> out = new ArrayList<>();
+        for (String id : ofKind()) {
+            JsonObject j = ItemEdits.current(id);
+            if (!folder.isEmpty() && !folder.equals(str(j, "tab", ""))) continue;
+            if (!q.isEmpty() && !str(j, "name", id).toLowerCase(Locale.ROOT).contains(q)) continue;
+            out.add(id);
+        }
+        return out;
+    }
+
+    private ItemStack stack(String id) {
+        return stacks.computeIfAbsent(id, k -> {
+            Item item = ItemEdits.item(k);
+            return item == null ? ItemStack.EMPTY : new ItemStack(item);
+        });
+    }
+
+    private String type() {
+        return isBlock(selected) ? "block" : str(draft, "type", "simple");
+    }
+
+    private boolean isTool() {
+        return ItemEdits.TOOL_TYPES.contains(type());
+    }
+
+    private void select(String id) {
+        selected = id;
+        draft = ItemEdits.current(id).deepCopy();
+        dirty = false;
+        editScroll = 0;
+        buildFields();
+    }
+
+    private void buildFields() {
+        fields.clear();
+        Predicate<Character> any = c -> true;
+        Predicate<Character> integer = Character::isDigit;
+        Predicate<Character> decimal = c -> Character.isDigit(c) || c == '.' || c == ',';
+        field("name", 60, "Nom", any);
+        field("description", 300, "Aucune", any);
+        field("stack", 2, "64", integer);
+        field("food.nutrition", 2, "4", integer);
+        field("food.saturation", 4, "0.3", decimal);
+        field("food.expiryDays", 5, "3", decimal);
+        field("tool.damage", 5, "6", decimal);
+        field("tool.durability", 6, "250", integer);
+        field("tool.attackSpeed", 4, "1.6", decimal);
+        field("places", 1, "2", integer);
+    }
+
+    private void field(String key, int max, String hint, Predicate<Character> allowed) {
+        ModernField f = new ModernField(max, hint, allowed);
+        f.setValue(read(key));
+        f.onChange = v -> {
+            write(key, v);
+            dirty = true;
+        };
+        fields.put(key, f);
+    }
+
+    private String read(String key) {
+        JsonObject o = draft;
+        String k = key;
+        int dot = key.indexOf('.');
+        if (dot > 0) {
+            String group = key.substring(0, dot);
+            if (!draft.has(group) || !draft.get(group).isJsonObject()) return "";
+            o = draft.getAsJsonObject(group);
+            k = key.substring(dot + 1);
+        }
+        if (!o.has(k) || o.get(k).isJsonNull()) return "";
+        String v = o.get(k).getAsString();
+        return v.endsWith(".0") ? v.substring(0, v.length() - 2) : v;
+    }
+
+    private void write(String key, String value) {
+        JsonObject o = draft;
+        String k = key;
+        int dot = key.indexOf('.');
+        if (dot > 0) {
+            String group = key.substring(0, dot);
+            if (!draft.has(group) || !draft.get(group).isJsonObject()) draft.add(group, new JsonObject());
+            o = draft.getAsJsonObject(group);
+            k = key.substring(dot + 1);
+        }
+        if (key.equals("name") || key.equals("description")) {
+            o.addProperty(k, value);
+            return;
+        }
+        try {
+            double d = Double.parseDouble(value.replace(',', '.'));
+            if (d == Math.rint(d) && !value.contains(".") && !value.contains(",")) o.addProperty(k, (long) d);
+            else o.addProperty(k, d);
+        } catch (NumberFormatException e) {
+            o.remove(k);
+        }
+    }
+
+    private void set(String key, String value) {
+        draft.addProperty(key, value);
+        dirty = true;
+    }
+
+    private void set(String key, boolean value) {
+        draft.addProperty(key, value);
+        dirty = true;
+    }
+
+    private void onEditsChanged() {
+        if (minecraft == null || minecraft.screen != this) return;
+        if (ItemEdits.lastChanged.equals(selected) && !ItemEdits.lastChanged.isEmpty()) {
+            String by = ItemEdits.lastChangedBy;
+            boolean me = minecraft.player != null && by.equals(minecraft.player.getGameProfile().getName());
+            toast(me ? "Modification actualisée pour tous les joueurs" : by + " vient de modifier cet item", true);
+            select(selected);
+        }
+        ItemEdits.lastChanged = "";
+    }
+
+    private void actualiser() {
+        if (selected.isEmpty()) return;
+        JsonObject send = draft.deepCopy();
+        for (String k : List.of("id", "tab", "kind", "door", "hardness", "light", "sound", "collision", "shape", "boxes",
+                "flammes", "ouvert", "code", "handheld", "keepDisplay")) send.remove(k);
+        PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(selected, send.toString()));
+        dirty = false;
+    }
+
+    private void retablir() {
+        if (selected.isEmpty()) return;
+        PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(selected, ""));
+        dirty = false;
+    }
+
+    // ---- géométrie ----
+
+    private int W() {
+        return Math.min(width - 16, 480);
+    }
+
+    private int H() {
+        return Math.min(height - 16, 300);
+    }
+
+    private int x0() {
+        return (width - W()) / 2;
+    }
+
+    private int y0() {
+        return (height - H()) / 2;
+    }
+
+    private int bodyTop() {
+        return y0() + HEAD + 1;
+    }
+
+    private int bodyH() {
+        return H() - HEAD - 1;
+    }
+
+    private int gridX() {
+        return x0() + LEFT;
+    }
+
+    private int gridW() {
+        return W() - LEFT - EDIT;
+    }
+
+    private int cols() {
+        return Math.max(1, (gridW() - 8) / (CARD_W + 4));
+    }
+
+    // ---- dessin ----
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void onClose() {
+        ItemEdits.listener = () -> {};
+        minecraft.setScreen(parent);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        int x0 = x0(), y0 = y0(), W = W(), H = H();
+        Ui.smoothRound(g, x0, y0, W, H, 9, 0xE0141619);
+        renderHeader(g, mouseX, mouseY);
+        g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
+        g.fill(x0 + LEFT - 1, bodyTop(), x0 + LEFT, y0 + H - 4, 0x14FFFFFF);
+        g.fill(x0 + W - EDIT, bodyTop(), x0 + W - EDIT + 1, y0 + H - 4, 0x14FFFFFF);
+        renderFolders(g, mouseX, mouseY);
+        String hovered = renderGrid(g, mouseX, mouseY);
+        renderEditor(g, mouseX, mouseY);
+        renderToast(g);
+        if (hovered != null) g.renderTooltip(font, stack(hovered), mouseX, mouseY);
+    }
+
+    private void renderHeader(GuiGraphics g, int mx, int my) {
+        int x0 = x0(), y0 = y0(), W = W();
+        boolean back = SystemsScreen.in(mx, my, x0 + 7, y0 + 5, 16, 16);
+        Ui.smoothRound(g, x0 + 7, y0 + 5, 16, 16, 4, back ? 0x33FFFFFF : 0x18FFFFFF);
+        Ui.icon(g, SystemsScreen.icon("retour"), x0 + 10, y0 + 8, 10);
+        g.drawString(font, Ui.modern("Systèmes"), x0 + 29, y0 + 4, 0xFF9DA1A8, false);
+        g.drawString(font, Ui.modernBig("Items"), x0 + 29, y0 + 13, Ui.TEXT, false);
+        // Items / Blocs
+        int tx = x0 + 62;
+        Ui.smoothRound(g, tx, y0 + 6, 64, 14, 5, 0x14FFFFFF);
+        Ui.smoothRound(g, tx + (blocks ? 32 : 1) + 1, y0 + 7, 30, 12, 4, 0x30FFFFFF);
+        g.drawCenteredString(font, Ui.modernBold("Items"), tx + 17, y0 + 9, blocks ? 0xFF9DA1A8 : Ui.TEXT);
+        g.drawCenteredString(font, Ui.modernBold("Blocs"), tx + 48, y0 + 9, blocks ? Ui.TEXT : 0xFF9DA1A8);
+        // Actualiser
+        Component label = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
+        int bw = font.width(label) + 16;
+        int bx = x0 + W - bw - 8;
+        boolean hover = SystemsScreen.in(mx, my, bx, y0 + 5, bw, 16);
+        Ui.smoothRound(g, bx, y0 + 5, bw, 16, 5, hover ? 0xFF38B26A : GREEN);
+        g.drawString(font, label, bx + 8, y0 + 9, 0xFFFFFFFF, false);
+        // Recherche
+        int sw = 96, sx = bx - sw - 6;
+        Ui.smoothRound(g, sx, y0 + 5, sw, 16, 5, search.focused ? 0x26FFFFFF : 0x16FFFFFF);
+        Ui.icon(g, Ui.ICON_SEARCH, sx + 4, y0 + 8, 10);
+        search.render(g, font, sx + 17, y0 + 9, sw - 21, Ui.TEXT, false);
+    }
+
+    private void renderFolders(GuiGraphics g, int mx, int my) {
+        int x = x0() + 6, top = bodyTop() + 4, w = LEFT - 12;
+        g.enableScissor(x0(), bodyTop(), x0() + LEFT - 1, y0() + H() - 4);
+        g.drawString(font, Ui.modernBold("DOSSIERS"), x + 4, top + 2 - folderScroll, 0xFF7A7E86, false);
+        int y = top + 13 - folderScroll;
+        for (Map.Entry<String, Integer> e : folders().entrySet()) {
+            boolean sel = e.getKey().equals(folder);
+            boolean hover = SystemsScreen.in(mx, my, x, y, w, 14);
+            if (sel || hover) Ui.smoothRound(g, x, y, w, 14, 4, sel ? 0x26FFFFFF : 0x12FFFFFF);
+            String name = e.getKey().isEmpty() ? "Tous" : ItemEdits.TABS.getOrDefault(e.getKey(), e.getKey());
+            String count = String.valueOf(e.getValue());
+            int cw = font.width(Ui.modern(count));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, w - cw - 12)), x + 5, y + 4, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(count), x + w - cw - 4, y + 4, 0xFFA0A4AA, false);
+            y += 15;
+        }
+        g.disableScissor();
+    }
+
+    /** Dessine la grille ; renvoie l'item survolé (pour son infobulle), ou null. */
+    private String renderGrid(GuiGraphics g, int mx, int my) {
+        int gx = gridX() + 6, top = bodyTop() + 6, cols = cols();
+        String hovered = null;
+        List<String> list = visible();
+        g.enableScissor(gridX(), bodyTop(), gridX() + gridW(), y0() + H() - 4);
+        for (int i = 0; i < list.size(); i++) {
+            String id = list.get(i);
+            int cx = gx + (i % cols) * (CARD_W + 4);
+            int cy = top + (i / cols) * (CARD_H + 4) - gridScroll;
+            if (cy > y0() + H() || cy + CARD_H < bodyTop()) continue;
+            boolean sel = id.equals(selected);
+            boolean hover = SystemsScreen.in(mx, my, cx, cy, CARD_W, CARD_H) && my >= bodyTop() && my < y0() + H() - 4;
+            Ui.smoothRound(g, cx, cy, CARD_W, CARD_H, 6, sel ? 0x30FFFFFF : hover ? 0x22FFFFFF : 0x12FFFFFF);
+            if (sel) Ui.outline(g, cx + 1, cy + 1, CARD_W - 2, CARD_H - 2, 0x40FFFFFF);
+            g.pose().pushPose();
+            g.pose().translate(cx + CARD_W / 2F - 12, cy + 5, 0);
+            g.pose().scale(1.5F, 1.5F, 1F);
+            g.renderItem(stack(id), 0, 0);
+            g.pose().popPose();
+            String name = str(ItemEdits.current(id), "name", id);
+            Component c = Ui.modern(SystemsScreen.fit(font, name, CARD_W - 4));
+            g.drawCenteredString(font, c, cx + CARD_W / 2, cy + CARD_H - 13, Ui.TEXT);
+            if (ItemEdits.isEdited(id)) g.fill(cx + CARD_W - 6, cy + 4, cx + CARD_W - 3, cy + 7, 0xFF5FD38A);
+            if (hover) hovered = id;
+        }
+        // Rappel : les nouveaux items et les images se font sur la plateforme.
+        int n = list.size();
+        int cx = gx + (n % cols) * (CARD_W + 4);
+        int cy = top + (n / cols) * (CARD_H + 4) - gridScroll;
+        Ui.dashed(g, cx, cy, CARD_W, CARD_H, 0x30FFFFFF);
+        g.drawCenteredString(font, Ui.modern("Nouveaux"), cx + CARD_W / 2, cy + 14, 0xFF8A8E95);
+        g.drawCenteredString(font, Ui.modern("items :"), cx + CARD_W / 2, cy + 22, 0xFF8A8E95);
+        g.drawCenteredString(font, Ui.modern("plateforme"), cx + CARD_W / 2, cy + 30, 0xFF8A8E95);
+        g.disableScissor();
+        return hovered;
+    }
+
+    private void renderEditor(GuiGraphics g, int mx, int my) {
+        hits.clear();
+        if (selected.isEmpty()) return;
+        int ex = x0() + W() - EDIT + 8, ew = EDIT - 16;
+        int top = bodyTop() + 6;
+        int bottom = y0() + H() - 4;
+        g.enableScissor(ex - 8, bodyTop(), x0() + W(), bottom);
+        int y = top - editScroll;
+
+        // Aperçu : vraie image + infobulle telle qu'elle sera en jeu.
+        Ui.smoothRound(g, ex, y, 40, 40, 7, 0x14FFFFFF);
+        g.pose().pushPose();
+        g.pose().translate(ex + 4, y + 4, 0);
+        g.pose().scale(2F, 2F, 1F);
+        g.renderItem(stack(selected), 0, 0);
+        g.pose().popPose();
+        List<Component> tip = tooltip();
+        int tw = ew - 46, th = 6 + tip.size() * 9;
+        int tx = ex + 46;
+        g.fill(tx, y, tx + tw, y + th, 0xF0100010);
+        Ui.outline(g, tx, y, tw, th, 0xFF2A0F5A);
+        for (int i = 0; i < tip.size(); i++) {
+            g.drawString(font, tip.get(i), tx + 4, y + 4 + i * 9, 0xFFFFFFFF, false);
+        }
+        y += Math.max(40, th) + 6;
+
+        // Nom + pile
+        boolean tool = isTool();
+        int half = (ew - 6) / 2;
+        y = input(g, "Nom", "name", ex, y, tool ? ew : half, mx, my, false);
+        if (!tool) input(g, "Taille de pile", "stack", ex + half + 6, y - 27, half, mx, my, false);
+        y = input(g, "Description", "description", ex, y, ew, mx, my, false);
+
+        // Type
+        if (!isBlock(selected)) {
+            label(g, "Type", ex, y);
+            y += 9;
+            int cx = ex;
+            List<String> choices = tool ? List.of(type()) : List.of("simple", "food");
+            for (String t : choices) {
+                Component c = Ui.modernBold(TYPE_NAMES.getOrDefault(t, t));
+                int cw = font.width(c) + 12;
+                boolean on = t.equals(type());
+                boolean hover = !tool && SystemsScreen.in(mx, my, cx, y, cw, 13);
+                Ui.smoothRound(g, cx, y, cw, 13, 6, on ? 0x36FFFFFF : hover ? 0x1CFFFFFF : 0x0CFFFFFF);
+                g.drawString(font, c, cx + 6, y + 3, on ? Ui.TEXT : 0xFFB0B4BA, false);
+                if (!tool) hits.add(new Hit(cx, y, cw, 13, () -> set("type", t)));
+                cx += cw + 4;
+            }
+            if (tool) g.drawString(font, Ui.modern("(fixe)"), cx + 2, y + 3, 0xFF7A7E86, false);
+            y += 19;
+        }
+
+        // Nourriture
+        if (type().equals("food")) {
+            int third = (ew - 8) / 3;
+            int row = y;
+            input(g, "Faim", "food.nutrition", ex, row, third, mx, my, false);
+            input(g, "Saturation", "food.saturation", ex + third + 4, row, third, mx, my, false);
+            y = input(g, "Péremption (j)", "food.expiryDays", ex + 2 * (third + 4), row, third, mx, my, false);
+        }
+        // Arme / outil
+        if (tool) {
+            int third = (ew - 8) / 3;
+            int row = y;
+            input(g, "Dégâts", "tool.damage", ex, row, third, mx, my, false);
+            input(g, "Solidité", "tool.durability", ex + third + 4, row, third, mx, my, false);
+            y = input(g, "Vitesse", "tool.attackSpeed", ex + 2 * (third + 4), row, third, mx, my, false);
+        }
+
+        // Case d'équipement + loot
+        if (!isBlock(selected)) {
+            String equip = str(draft, "equipement", "");
+            Equipment.Kind kind = Equipment.Kind.byId(equip);
+            cycle(g, "Case d'équipement", kind == null ? "Aucune" : kind.label, ex, y, half, mx, my, () -> {
+                Equipment.Kind[] all = Equipment.Kind.values();
+                int i = kind == null ? -1 : kind.ordinal();
+                set("equipement", i + 1 >= all.length ? "" : all[i + 1].id);
+            });
+        }
+        String loot = str(draft, "loot", "");
+        int lx = isBlock(selected) ? ex : ex + half + 6;
+        cycle(g, "Loot", loot.isEmpty() ? "Aucun" : ItemEdits.LOOT.getOrDefault(loot, loot), lx, y, half, mx, my, () -> {
+            List<String> ids = new ArrayList<>(ItemEdits.LOOT.keySet());
+            int i = ids.indexOf(loot);
+            set("loot", i + 1 >= ids.size() ? "" : ids.get(i + 1));
+        });
+        y += 27;
+        if ("sac".equals(str(draft, "equipement", "")) && !isBlock(selected)) {
+            y = input(g, "Places en plus (1 à 8)", "places", ex, y, half, mx, my, false);
+        }
+
+        // Options
+        if (!isBlock(selected)) {
+            boolean fire = draft.has("fireproof") && draft.get("fireproof").getAsBoolean();
+            Component c = Ui.modernBold("Résiste au feu");
+            int cw = font.width(c) + 20;
+            boolean hover = SystemsScreen.in(mx, my, ex, y, cw, 13);
+            Ui.smoothRound(g, ex, y, cw, 13, 6, fire ? 0x36FFFFFF : hover ? 0x1CFFFFFF : 0x0CFFFFFF);
+            Ui.smoothRound(g, ex + 4, y + 3, 7, 7, 3, fire ? 0xFF5FD38A : 0x40FFFFFF);
+            g.drawString(font, c, ex + 14, y + 3, Ui.TEXT, false);
+            hits.add(new Hit(ex, y, cw, 13, () -> set("fireproof", !fire)));
+            y += 19;
+        }
+        if (ItemEdits.isEdited(selected)) {
+            Component c = Ui.modernBold("Rétablir comme sur la plateforme");
+            int cw = font.width(c) + 12;
+            boolean hover = SystemsScreen.in(mx, my, ex, y, cw, 13);
+            Ui.smoothRound(g, ex, y, cw, 13, 5, hover ? 0x40FF453A : 0x22FF453A);
+            g.drawString(font, c, ex + 6, y + 3, 0xFFFF8A80, false);
+            hits.add(new Hit(ex, y, cw, 13, this::retablir));
+            y += 19;
+        }
+        editContentH = y + editScroll - top;
+        g.disableScissor();
+    }
+
+    private List<Component> tooltip() {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(str(draft, "name", selected)));
+        String desc = str(draft, "description", "");
+        if (!desc.isBlank()) desc.lines().forEach(l -> lines.add(Component.literal(l).withStyle(s -> s.withColor(0xAAAAAA))));
+        if (type().equals("food") && draft.has("food")) {
+            JsonObject f = draft.getAsJsonObject("food");
+            if (f.has("nutrition")) lines.add(green("+" + f.get("nutrition").getAsInt() + " de nourriture"));
+            if (f.has("expiryDays") && f.get("expiryDays").getAsDouble() > 0) {
+                lines.add(green("Se périme en " + read("food.expiryDays") + " jours"));
+            }
+        }
+        if (isTool() && draft.has("tool")) {
+            lines.add(green(read("tool.damage") + " Dégâts d'attaque"));
+            lines.add(green(read("tool.attackSpeed") + " Vitesse d'attaque"));
+        }
+        if ("sac".equals(str(draft, "equipement", "")) && draft.has("places")) lines.add(green("+" + read("places") + " places"));
+        if (draft.has("fireproof") && draft.get("fireproof").getAsBoolean()) lines.add(green("Résiste au feu"));
+        List<Component> fitted = new ArrayList<>();
+        int max = EDIT - 16 - 46 - 8;
+        for (Component c : lines) {
+            String s = c.getString();
+            while (font.width(s) > max && s.length() > 1) s = s.substring(0, s.length() - 1);
+            fitted.add(s.equals(c.getString()) ? c : Component.literal(s + "…").withStyle(c.getStyle()));
+        }
+        return fitted;
+    }
+
+    private static Component green(String text) {
+        return Component.literal(text).withStyle(s -> s.withColor(0x55FF55));
+    }
+
+    private void label(GuiGraphics g, String text, int x, int y) {
+        g.drawString(font, Ui.modern(text), x, y, 0xFF9DA1A8, false);
+    }
+
+    /** Étiquette + champ ; renvoie le y de la ligne suivante. */
+    private int input(GuiGraphics g, String label, String key, int x, int y, int w, int mx, int my, boolean big) {
+        label(g, label, x, y);
+        ModernField f = fields.get(key);
+        boolean hover = SystemsScreen.in(mx, my, x, y + 9, w, 14);
+        Ui.smoothRound(g, x, y + 9, w, 14, 4, f.focused ? 0x2EFFFFFF : hover ? 0x1EFFFFFF : 0x12FFFFFF);
+        f.render(g, font, x + 4, y + 13, w - 8, Ui.TEXT, big);
+        hits.add(new Hit(x, y + 9, w, 14, () -> focus(f)));
+        return y + 27;
+    }
+
+    /** Bouton qui passe au choix suivant à chaque clic. */
+    private void cycle(GuiGraphics g, String label, String value, int x, int y, int w, int mx, int my, Runnable next) {
+        label(g, label, x, y);
+        boolean hover = SystemsScreen.in(mx, my, x, y + 9, w, 14);
+        Ui.smoothRound(g, x, y + 9, w, 14, 4, hover ? 0x1EFFFFFF : 0x12FFFFFF);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, value, w - 16)), x + 4, y + 13, Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold("›"), x + w - 8, y + 12, 0xFF8A8E95, false);
+        hits.add(new Hit(x, y + 9, w, 14, next));
+    }
+
+    private void focus(ModernField f) {
+        search.focused = false;
+        fields.values().forEach(o -> o.focused = false);
+        if (f != null) f.focused = true;
+    }
+
+    private void toast(String text, boolean good) {
+        toastText = text;
+        toastGood = good;
+        toastAt = Util.getMillis();
+    }
+
+    private void renderToast(GuiGraphics g) {
+        long age = Util.getMillis() - toastAt;
+        if (age >= TOAST_MS) return;
+        float a = age < 150 ? age / 150F : age > TOAST_MS - 300 ? (TOAST_MS - age) / 300F : 1F;
+        if (a < 0.05F) return;
+        Component c = Ui.modernBold(toastText);
+        int w = font.width(c) + 20;
+        int x = (width - w) / 2, y = y0() + H() + 4;
+        if (y + 16 > height) y = y0() + H() - 22;
+        Ui.smoothRound(g, x, y, w, 16, 6, Ui.alpha(toastGood ? 0x14301E : 0x301416, 0.95F * a));
+        g.drawString(font, c, x + 10, y + 4, Ui.alpha(toastGood ? 0x9FE3BF : 0xFF8A80, Math.max(0.1F, a)), false);
+    }
+
+    // ---- souris et clavier ----
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (button != 0) return super.mouseClicked(mx, my, button);
+        int x0 = x0(), y0 = y0(), W = W();
+        // En-tête
+        if (SystemsScreen.in(mx, my, x0 + 7, y0 + 5, 16, 16)) {
+            click();
+            onClose();
+            return true;
+        }
+        int tx = x0 + 62;
+        if (SystemsScreen.in(mx, my, tx, y0 + 6, 64, 14)) {
+            boolean next = mx >= tx + 32;
+            if (next != blocks) {
+                blocks = next;
+                folder = "";
+                gridScroll = 0;
+                List<String> list = visible();
+                if (!list.isEmpty()) select(list.get(0));
+                else selected = "";
+            }
+            click();
+            return true;
+        }
+        Component label = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
+        int bw = font.width(label) + 16, bx = x0 + W - bw - 8;
+        if (SystemsScreen.in(mx, my, bx, y0 + 5, bw, 16)) {
+            click();
+            actualiser();
+            return true;
+        }
+        int sw = 96, sx = bx - sw - 6;
+        if (SystemsScreen.in(mx, my, sx, y0 + 5, sw, 16)) {
+            focus(null);
+            search.focused = true;
+            return true;
+        }
+        // Dossiers
+        if (SystemsScreen.in(mx, my, x0, bodyTop(), LEFT, bodyH())) {
+            int y = bodyTop() + 4 + 13 - folderScroll;
+            for (String key : folders().keySet()) {
+                if (SystemsScreen.in(mx, my, x0 + 6, y, LEFT - 12, 14)) {
+                    folder = key;
+                    gridScroll = 0;
+                    click();
+                    return true;
+                }
+                y += 15;
+            }
+            return true;
+        }
+        // Grille
+        if (SystemsScreen.in(mx, my, gridX(), bodyTop(), gridW(), bodyH())) {
+            List<String> list = visible();
+            int cols = cols();
+            for (int i = 0; i < list.size(); i++) {
+                int cx = gridX() + 6 + (i % cols) * (CARD_W + 4);
+                int cy = bodyTop() + 6 + (i / cols) * (CARD_H + 4) - gridScroll;
+                if (SystemsScreen.in(mx, my, cx, cy, CARD_W, CARD_H)) {
+                    focus(null);
+                    select(list.get(i));
+                    click();
+                    return true;
+                }
+            }
+            focus(null);
+            return true;
+        }
+        // Fiche
+        for (Hit h : new ArrayList<>(hits)) {
+            if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h()) && my >= bodyTop()) {
+                focus(null);
+                h.action().run();
+                return true;
+            }
+        }
+        focus(null);
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        int step = (int) Math.round(scrollY * 18);
+        if (mx < x0() + LEFT) {
+            int max = Math.max(0, 13 + folders().size() * 15 + 8 - bodyH());
+            folderScroll = Math.clamp(folderScroll - step, 0, max);
+        } else if (mx < gridX() + gridW()) {
+            int rows = (visible().size() + 1 + cols() - 1) / cols();
+            int max = Math.max(0, rows * (CARD_H + 4) + 8 - bodyH());
+            gridScroll = Math.clamp(gridScroll - step, 0, max);
+        } else {
+            int max = Math.max(0, editContentH + 10 - bodyH());
+            editScroll = Math.clamp(editScroll - step, 0, max);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (search.focused) {
+            if (key == 256) {
+                search.focused = false;
+                return true;
+            }
+            return search.keyPressed(key);
+        }
+        for (ModernField f : fields.values()) {
+            if (!f.focused) continue;
+            if (key == 258) { // Tab : champ suivant
+                List<ModernField> list = new ArrayList<>(fields.values());
+                focus(list.get((list.indexOf(f) + 1) % list.size()));
+                return true;
+            }
+            if (key == 257 || key == 335) {
+                focus(null);
+                return true;
+            }
+            return f.keyPressed(key);
+        }
+        return super.keyPressed(key, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        if (search.charTyped(c)) return true;
+        for (ModernField f : fields.values()) if (f.charTyped(c)) return true;
+        return super.charTyped(c, modifiers);
+    }
+
+    private void click() {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
+    private static String str(JsonObject o, String key, String fallback) {
+        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : fallback;
+    }
+}

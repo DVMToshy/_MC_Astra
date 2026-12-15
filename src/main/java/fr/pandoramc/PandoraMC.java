@@ -84,6 +84,10 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.laptop.LaptopNetwork::register);
         modEventBus.addListener(fr.pandoramc.laptop.Embauche::register);
         modEventBus.addListener(fr.pandoramc.content.SafeAdmin::register);
+        // Menu Systèmes › Items : modifier les items de la plateforme en jeu, sans redémarrer.
+        modEventBus.addListener(fr.pandoramc.content.ItemEditsNetwork::register);
+        modEventBus.addListener(fr.pandoramc.content.ItemEditsNetwork::onCommonSetup);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.content.ItemEditsNetwork.class);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
