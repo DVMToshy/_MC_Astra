@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -27,7 +28,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /**
  * Le PC portable. Son état : 0 fermé, 1 ouvert éteint, 2 connexion (champ vide), 3 connexion (mot de passe tapé),
  * 4 bureau, 5 page ouverte.
- * Chaque clic droit passe à l'état suivant (après la page, il se referme) ; accroupi + clic droit le referme.
+ * Clic droit : il s'ouvre, puis s'allume et ouvre son écran ({@link fr.pandoramc.laptop.client.LaptopScreen}) ;
+ * accroupi + clic droit le referme. Les états 3 et 5 ne servent plus (anciens PC : traités comme allumés).
  * L'écran (couvercle) et ce qu'il affiche sont dessinés par {@link fr.pandoramc.laptop.client.LaptopRenderer}.
  */
 public class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlock {
@@ -67,13 +69,28 @@ public class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlo
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         int etat = state.getValue(ETAT);
-        int next = player.isShiftKeyDown() ? FERME : (etat + 1) % (PAGE + 1);
-        if (next == etat) return InteractionResult.CONSUME;
-        level.setBlock(pos, state.setValue(ETAT, next), Block.UPDATE_ALL);
-        if (next == OUVERT) sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.4f);
-        else if (next == FERME) sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_CLOSE, 0.7f, 1.4f);
-        else if (next == CONNEXION) sound(level, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), 0.4f, 1.2f);
-        else sound(level, pos, SoundEvents.UI_BUTTON_CLICK.value(), 0.25f, 1.8f);
+        if (player.isShiftKeyDown()) {
+            // Accroupi : on rabat l'écran (le PC s'éteint, la session se ferme).
+            if (etat == FERME) return InteractionResult.CONSUME;
+            if (level.getBlockEntity(pos) instanceof LaptopBlockEntity pc) pc.endSession();
+            level.setBlock(pos, state.setValue(ETAT, FERME), Block.UPDATE_ALL);
+            sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_CLOSE, 0.7f, 1.4f);
+            return InteractionResult.CONSUME;
+        }
+        if (etat == FERME) {
+            level.setBlock(pos, state.setValue(ETAT, OUVERT), Block.UPDATE_ALL);
+            sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.4f);
+            return InteractionResult.CONSUME;
+        }
+        boolean boot = etat == OUVERT;
+        if (boot) {
+            // Il s'allume sur l'écran de connexion (ou de premier démarrage).
+            level.setBlock(pos, state.setValue(ETAT, CONNEXION), Block.UPDATE_ALL);
+            sound(level, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), 0.4f, 1.2f);
+        }
+        if (player instanceof ServerPlayer sp && level.getBlockEntity(pos) instanceof LaptopBlockEntity pc) {
+            LaptopNetwork.open(sp, pc, boot);
+        }
         return InteractionResult.CONSUME;
     }
 
