@@ -5,6 +5,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import fr.pandoramc.inventory.EquipSlot;
@@ -27,5 +28,14 @@ public final class InventoryClient {
         if (next != null && next.getClass() == InventoryScreen.class && mc.player != null) {
             event.setNewScreen(new PandoraInventoryScreen(mc.player));
         }
+    }
+
+    /**
+     * Inventaire ouvert : on cache le HUD (barre rapide, cœurs, nourriture…). Notre inventaire montre déjà
+     * la barre rapide, et celle du HUD passait sous le bas du panneau.
+     */
+    @SubscribeEvent
+    public static void onGuiLayer(RenderGuiLayerEvent.Pre event) {
+        if (Minecraft.getInstance().screen instanceof PandoraInventoryScreen) event.setCanceled(true);
     }
 }
