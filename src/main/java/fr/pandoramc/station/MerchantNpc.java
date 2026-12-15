@@ -46,8 +46,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super(type, level);
         setPersistenceRequired();
         config.skin = "default:steve";
-        setCustomName(Component.literal(config.name));
-        setCustomNameVisible(true);
+        applyName();
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -192,8 +191,14 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     public void rename(String name) {
         config.name = StationConfig.cleanName(name, "Marchand");
-        setCustomName(Component.literal(config.name));
+        applyName();
         markChanged();
+    }
+
+    /** Nom au-dessus de la tête, sauf si l'admin l'a caché. */
+    private void applyName() {
+        setCustomName(Component.literal(config.name));
+        setCustomNameVisible(!config.hideName);
     }
 
     @Override
@@ -246,7 +251,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         config.name = remote.name;
         config.recipes.clear();
         config.recipes.addAll(remote.recipes);
-        setCustomName(Component.literal(config.name));
+        config.hideName = remote.hideName;
+        applyName();
         applySkin(remote.skin, remote.slim);
         config.immortal = remote.immortal;
         config.health = remote.health;
@@ -285,6 +291,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             config.skin = MerchantSkins.preset(old);
         }
         applySkin(config.skin, config.slim);
+        applyName();
         lifeChanged();
         sync.load(tag.getCompound("Sync"));
     }

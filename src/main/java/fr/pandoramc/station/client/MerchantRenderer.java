@@ -34,6 +34,12 @@ public class MerchantRenderer extends HumanoidMobRenderer<MerchantNpc, PlayerMod
         super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
     }
 
+    /** Nom caché par l'admin : rien au-dessus de la tête, même quand on le vise. */
+    @Override
+    protected boolean shouldShowName(MerchantNpc entity) {
+        return entity.isCustomNameVisible() && super.shouldShowName(entity);
+    }
+
     @Override
     public ResourceLocation getTextureLocation(MerchantNpc entity) {
         return SkinCache.texture(entity.skinSource(), entity.slimArms());
