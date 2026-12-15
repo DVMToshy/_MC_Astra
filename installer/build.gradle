@@ -13,6 +13,7 @@ repositories {
 
 configurations {
     bundledMod
+    bundledEdit
     bundledUpdater
 }
 
@@ -20,6 +21,8 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
     // Le .jar du mod PandoraMC, embarqué dans l'installeur.
     bundledMod project(path: ':', configuration: 'modJar')
+    // Le mod à côté PandoraEdit (mode éditeur), installé avec.
+    bundledEdit project(path: ':editeur', configuration: 'modJar')
     // L'agent de mise à jour automatique, copié dans .minecraft/libraries.
     bundledUpdater project(':updater')
 }
@@ -47,6 +50,10 @@ processResources {
     from(configurations.bundledMod) {
         into 'mods'
         rename { 'pandoramc.jar' }
+    }
+    from(configurations.bundledEdit) {
+        into 'mods'
+        rename { 'pandoraedit.jar' }
     }
     from(configurations.bundledUpdater) {
         into 'updater'

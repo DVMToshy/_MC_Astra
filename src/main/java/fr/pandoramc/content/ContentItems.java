@@ -138,9 +138,14 @@ public final class ContentItems {
         int light = json.get("light").getAsInt();
         if (light > 0) props.lightLevel(state -> light);
         if (!json.get("collision").getAsBoolean()) props.noCollission();
-        JsonArray shape = json.getAsJsonArray("shape");
-        double[] box = new double[6];
-        for (int i = 0; i < 6; i++) box[i] = shape.get(i).getAsDouble();
+        // Hitbox : boîtes qui suivent les cubes du modèle (anciens index : une seule boîte "shape").
+        JsonArray list = json.has("boxes") ? json.getAsJsonArray("boxes") : new JsonArray();
+        if (list.isEmpty()) list.add(json.getAsJsonArray("shape"));
+        double[][] box = new double[list.size()][6];
+        for (int b = 0; b < list.size(); b++) {
+            JsonArray shape = list.get(b).getAsJsonArray();
+            for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
+        }
         if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")));
         return new ContentBlock(props, box);
     }

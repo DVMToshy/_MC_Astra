@@ -229,6 +229,9 @@ abstract class GenerateContentTask extends DefaultTask {
             // Forme pour les collisions et le contour de sélection : limitée à un bloc.
             block.shape = (0..2).collect { Math.max(0d, Math.min(16d, model.min[it])) } + (0..2).collect { Math.max(0d, Math.min(16d, model.max[it])) }
             if ((0..2).any { block.shape[it + 3] - block.shape[it] < 0.5 }) block.shape = [0d, 0d, 0d, 16d, 16d, 16d]
+            // Hitbox précise : suit les cubes du modèle (forme en L, pieds de table...) au lieu d'une seule boîte.
+            block.boxes = model.hitboxes()
+            if (!block.boxes) block.boxes = [block.shape]
             blocks << block
         }
 

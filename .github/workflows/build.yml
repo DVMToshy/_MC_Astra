@@ -38,6 +38,7 @@ jobs:
           mkdir -p dist
           cp build/libs/pandoramc-$VERSION.jar dist/
           cp installer/build/libs/PandoraMC-Installer-$VERSION.jar dist/
+          cp editeur/build/libs/pandoraedit-$VERSION.jar dist/
 
       # Disponible sur chaque build, dans l'onglet Actions (section "Artifacts").
       - name: Upload
@@ -60,5 +61,5 @@ jobs:
               --title "PandoraMC $VERSION" \
               --notes "**Installeur** : télécharge PandoraMC-Installer-$VERSION.jar, double-clique dessus, puis Installer. Ouvre ensuite le launcher Minecraft et choisis le profil PandoraMC.
 
-          **Mod seul** : pandoramc-$VERSION.jar, à mettre dans le dossier mods d'une installation NeoForge 1.21.1."
+          **Mod seul** : pandoramc-$VERSION.jar (+ pandoraedit-$VERSION.jar, le mode éditeur), à mettre dans le dossier mods d'une installation NeoForge 1.21.1."
           fi
