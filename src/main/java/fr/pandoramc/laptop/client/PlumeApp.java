@@ -199,14 +199,14 @@ final class PlumeApp implements PcJeu {
         g.pose().popPose();
         g.pose().popPose();
         s.clipEnd(g);
-        // score
+        // score : chiffres blancs sur une pastille sombre (lisible sur le ciel comme sur un nuage)
         if (st != St.READY || score > 0) {
-            g.pose().pushPose();
-            g.pose().translate(fx + fw / 2F, fy + 6, 0);
-            g.pose().scale(2F, 2F, 1);
             String sc = String.valueOf(score);
-            int tw = s.width(sc, 2);
-            for (int[] o : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {0, 1}}) s.text(g, sc, -tw / 2 + o[0], o[1] + 1, NAVY, 2, false);
+            int tw = s.width(sc, 2), bw = tw * 2 + 14;
+            Ui.smoothRound(g, Math.round(fx + fw / 2F - bw / 2F), fy + 5, bw, 22, 8, 0xB316324A);
+            g.pose().pushPose();
+            g.pose().translate(fx + fw / 2F, fy + 9, 0);
+            g.pose().scale(2F, 2F, 1);
             s.text(g, sc, -tw / 2, 0, LaptopScreen.WHITE, 2, false);
             g.pose().popPose();
         }
