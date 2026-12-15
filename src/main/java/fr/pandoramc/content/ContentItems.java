@@ -146,11 +146,21 @@ public final class ContentItems {
             JsonArray shape = list.get(b).getAsJsonArray();
             for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
         }
+        if (json.has("tall") && json.get("tall").getAsBoolean()) return new ContentTallBlock(props, box, boxes(json.getAsJsonArray("boxesHaut")));
         if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")));
         return new ContentBlock(props, box, json.has("flammes") && json.get("flammes").getAsBoolean());
     }
 
     /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */
+    private static double[][] boxes(JsonArray list) {
+        double[][] box = new double[list.size()][6];
+        for (int b = 0; b < list.size(); b++) {
+            JsonArray shape = list.get(b).getAsJsonArray();
+            for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
+        }
+        return box;
+    }
+
     private static Item.Properties itemProperties(JsonObject json) {
         Item.Properties props = new Item.Properties();
         props.component(DataComponents.ITEM_NAME, Component.literal(json.get("name").getAsString()));
