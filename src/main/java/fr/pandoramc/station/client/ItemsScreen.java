@@ -569,9 +569,11 @@ public class ItemsScreen extends Screen {
         }
         List<String[]> loots = new ArrayList<>();
         loots.add(new String[]{"", "Aucune"});
-        ItemEdits.LOOT.forEach((k, v) -> loots.add(new String[]{k, v}));
+        // Catégories créées dans Systèmes › Loot : choisir ici ajoute l'item (ou le bloc fouillable) à la catégorie.
+        for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) loots.add(new String[]{c.id(), c.name()});
         int lx = isBlock(selected) ? ex : ex + half + 6;
-        dropdown(g, "loot", "Catégorie de loot", str(draft, "loot", ""), loots, lx, y, half, mx, my, v -> set("loot", v));
+        dropdown(g, "loot", isBlock(selected) ? "Fouillable (loot)" : "Catégorie de loot", lootOf(selected), loots, lx, y, half, mx, my,
+                v -> setLoot(selected, v));
         y += 27;
         List<String[]> tabs = new ArrayList<>();
         ItemEdits.folders().forEach((k, v) -> tabs.add(new String[]{k, v}));
@@ -664,6 +666,47 @@ public class ItemsScreen extends Screen {
     }
 
     /** Bouton qui passe au choix suivant à chaque clic. */
+    /** Catégorie de loot qui contient cet item (ou ce bloc), "" sinon. */
+    private String lootOf(String id) {
+        String key = "pandoramc:" + id;
+        boolean block = isBlock(id);
+        for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) {
+            if (block ? c.blocks().contains(key) : c.items().stream().anyMatch(e -> e.item().equals(key))) return c.id();
+        }
+        return "";
+    }
+
+    /** Range l'item (ou le bloc) dans une catégorie de loot, l'enlève des autres, et l'envoie au serveur aussitôt. */
+    private void setLoot(String id, String catId) {
+        String key = "pandoramc:" + id;
+        boolean block = isBlock(id);
+        List<fr.pandoramc.loot.Loot.Category> out = new ArrayList<>();
+        for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) {
+            List<String> blocks = new ArrayList<>(c.blocks());
+            List<fr.pandoramc.loot.Loot.Entry> items = new ArrayList<>(c.items());
+            if (block) {
+                blocks.remove(key);
+                if (c.id().equals(catId)) blocks.add(key);
+            } else {
+                fr.pandoramc.loot.Loot.Entry old = null;
+                for (fr.pandoramc.loot.Loot.Entry e : items) if (e.item().equals(key)) old = e;
+                if (old != null && !c.id().equals(catId)) items.remove(old);
+                if (old == null && c.id().equals(catId)) items.add(new fr.pandoramc.loot.Loot.Entry(key, 25, 1, 1));
+            }
+            out.add(new fr.pandoramc.loot.Loot.Category(c.id(), c.name(), c.color(), c.rollsMin(), c.rollsMax(), c.secs(),
+                    c.slots(), c.respawn(), blocks, items));
+        }
+        PacketDistributor.sendToServer(new fr.pandoramc.loot.LootNetwork.SavePayload(fr.pandoramc.loot.Loot.toJson(out).toString()));
+        // Copie locale tout de suite (le serveur renverra la même chose).
+        fr.pandoramc.loot.Loot.load(fr.pandoramc.loot.Loot.toJson(out).toString());
+        toast(catId.isEmpty() ? "Retiré du loot" : "Ajouté au loot « " + nameOfLoot(catId) + " »", true);
+    }
+
+    private static String nameOfLoot(String catId) {
+        for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) if (c.id().equals(catId)) return c.name();
+        return catId;
+    }
+
     /** Menu déroulant : un champ qui affiche le choix actuel ; un clic ouvre la liste par-dessus l'écran. */
     private void dropdown(GuiGraphics g, String id, String label, String value, List<String[]> options,
                           int x, int y, int w, int mx, int my, @Nullable Consumer<String> pick) {
