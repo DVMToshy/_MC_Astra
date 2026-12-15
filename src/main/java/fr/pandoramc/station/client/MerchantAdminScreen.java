@@ -390,8 +390,19 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int fy = y0 + 17;
         Ui.smoothRound(g, fx, fy, 170, 18, 6, nameField.focused ? 0x50FFFFFF : 0x22FFFFFF);
         Ui.smoothRound(g, fx + 1, fy + 1, 168, 16, 5, 0xFF1B1D22);
-        nameField.render(g, font, fx + 7, fy + 4, 156, Ui.TEXT, true);
+        nameField.render(g, font, fx + 7, fy + 4, 112, Ui.TEXT, true);
         hit(fx, fy, 170, 18, () -> focus(nameField));
+        // Nom affiché au-dessus de sa tête, ou caché.
+        boolean hidden = menu.config().hideName;
+        int px = fx + 125;
+        boolean hovered = over(mx, my, px, fy + 3, 42, 12);
+        Ui.smoothRound(g, px, fy + 3, 42, 12, 4, hovered ? 0x40FFFFFF : 0x20FFFFFF);
+        Component eye = Ui.modern(hidden ? "Caché" : "Visible");
+        g.drawString(font, eye, px + (42 - font.width(eye)) / 2, fy + 5, hidden ? SOFT : Ui.TEXT, false);
+        hit(px, fy + 3, 42, 12, () -> {
+            press(EditMenu.BUTTON_HIDE_NAME);
+            clickSound();
+        });
         // Onglets : Articles | Tenue | Apparence et vie.
         int tx = x0 + W - 12 - 196;
         int ty = y0 + 14;
