@@ -99,11 +99,73 @@ public final class EditNetwork {
         }
     }
 
+    /** Serveur -> client : hitbox personnalisées par type de bloc (full = la liste complète, à la connexion). */
+    public record HitboxesPayload(boolean full, Map<Block, double[][]> blocks) implements CustomPacketPayload {
+        public static final Type<HitboxesPayload> TYPE = new Type<>(id("hitboxes"));
+        public static final StreamCodec<FriendlyByteBuf, HitboxesPayload> STREAM_CODEC = StreamCodec.of((buf, p) -> {
+            buf.writeBoolean(p.full);
+            buf.writeVarInt(p.blocks.size());
+            p.blocks.forEach((block, boxes) -> {
+                buf.writeResourceLocation(BuiltInRegistries.BLOCK.getKey(block));
+                writeBoxes(buf, boxes);
+            });
+        }, buf -> {
+            boolean full = buf.readBoolean();
+            int n = buf.readVarInt();
+            Map<Block, double[][]> map = new java.util.HashMap<>();
+            for (int i = 0; i < n; i++) {
+                Block block = BuiltInRegistries.BLOCK.get(buf.readResourceLocation());
+                map.put(block, readBoxes(buf));
+            }
+            return new HitboxesPayload(full, map);
+        });
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client -> serveur : appliquer cette hitbox à tous les blocs de ce type (aucune boîte = revenir à l'ancienne). */
+    public record SetHitboxPayload(Block block, double[][] boxes) implements CustomPacketPayload {
+        public static final Type<SetHitboxPayload> TYPE = new Type<>(id("set_hitbox"));
+        public static final StreamCodec<FriendlyByteBuf, SetHitboxPayload> STREAM_CODEC = StreamCodec.of((buf, p) -> {
+            buf.writeResourceLocation(BuiltInRegistries.BLOCK.getKey(p.block));
+            writeBoxes(buf, p.boxes);
+        }, buf -> new SetHitboxPayload(BuiltInRegistries.BLOCK.get(buf.readResourceLocation()), readBoxes(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    static void writeBoxes(FriendlyByteBuf buf, double[][] boxes) {
+        buf.writeVarInt(boxes.length);
+        for (double[] b : boxes) for (int i = 0; i < 6; i++) buf.writeFloat((float) b[i]);
+    }
+
+    static double[][] readBoxes(FriendlyByteBuf buf) {
+        int n = Math.min(buf.readVarInt(), 512);
+        double[][] boxes = new double[n][6];
+        for (int j = 0; j < n; j++) for (int i = 0; i < 6; i++) boxes[j][i] = Math.max(0, Math.min(16, buf.readFloat()));
+        return boxes;
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1").optional();
         registrar.playToClient(ChunkPayload.TYPE, ChunkPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientHooks.onChunk(p)));
         registrar.playToClient(UpdatePayload.TYPE, UpdatePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientHooks.onUpdate(p)));
         registrar.playToServer(MovePayload.TYPE, MovePayload.STREAM_CODEC, EditNetwork::handleMove);
+        registrar.playToClient(HitboxesPayload.TYPE, HitboxesPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (p.full()) Hitboxes.clear();
+            p.blocks().forEach(Hitboxes::put);
+        }));
+        registrar.playToServer(SetHitboxPayload.TYPE, SetHitboxPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (!(ctx.player() instanceof ServerPlayer player) || !canEdit(player)) return;
+            if (p.block() == net.minecraft.world.level.block.Blocks.AIR) return;
+            Hitboxes.apply(player.server, p.block(), p.boxes());
+        }));
     }
 
     /**
@@ -136,6 +198,12 @@ public final class EditNetwork {
         // Arrondi au 1/256 de bloc pour éviter les petites erreurs de calcul.
         float r = Math.round(v * 256f) / 256f;
         return Math.max(-PandoraEdit.MAX_OFFSET, Math.min(PandoraEdit.MAX_OFFSET, r));
+    }
+
+    static void sendHitboxes(ServerPlayer player, boolean full, Map<Block, double[][]> blocks) {
+        if (!player.connection.hasChannel(HitboxesPayload.TYPE)) return;
+        if (!full && blocks.isEmpty()) return;
+        player.connection.send(new HitboxesPayload(full, blocks));
     }
 
     static void sendChunk(ServerPlayer player, long chunk, Map<Long, Offsets.Offset> map) {

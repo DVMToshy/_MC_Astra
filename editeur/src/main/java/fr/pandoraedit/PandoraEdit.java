@@ -19,5 +19,6 @@ public class PandoraEdit {
         Offsets.ATTACHMENTS.register(modEventBus);
         modEventBus.addListener(EditNetwork::register);
         NeoForge.EVENT_BUS.register(Offsets.class);
+        NeoForge.EVENT_BUS.register(Hitboxes.class);
     }
 }
