@@ -179,9 +179,12 @@ public final class InstallerCore {
     }
 
     private void installMods(File modsDir, Log log) throws IOException {
-        // PandoraMC (mod principal) puis PandoraEdit (mode éditeur, à côté).
+        // PandoraEdit (mode éditeur) est maintenant rangé dans le .jar de PandoraMC : on retire l'ancienne copie à part.
+        File[] edit = modsDir.listFiles((dir, file) -> file.toLowerCase(Locale.ENGLISH).startsWith("pandoraedit") && file.endsWith(".jar"));
+        if (edit != null) {
+            for (File f : edit) Files.delete(f.toPath());
+        }
         installMod(modsDir, "pandoramc", log);
-        installMod(modsDir, "pandoraedit", log);
     }
 
     private void installMod(File modsDir, String name, Log log) throws IOException {

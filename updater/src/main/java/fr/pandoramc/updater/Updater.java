@@ -74,8 +74,8 @@ public final class Updater {
         return p;
     }
 
-    /** Les mods tenus à jour : PandoraMC et le mod à côté PandoraEdit (mode éditeur). */
-    static final String[] MODS = {"pandoramc", "pandoraedit"};
+    /** Les mods tenus à jour. PandoraEdit (mode éditeur) est rangé dans le .jar de PandoraMC. */
+    static final String[] MODS = {"pandoramc"};
 
     static void update(File modsDir, String repo) throws IOException {
         if (!modsDir.isDirectory() && !modsDir.mkdirs()) {
@@ -85,6 +85,11 @@ public final class Updater {
         Matcher tag = TAG.matcher(json);
         if (!tag.find()) throw new IOException("version de la dernière Release introuvable");
         String latest = tag.group(1);
+        // Ancienne copie à part de PandoraEdit : elle ferait doublon avec celle rangée dans PandoraMC.
+        File[] edit = modsDir.listFiles((dir, name) -> jarPattern("pandoraedit").matcher(name).matches());
+        if (edit != null) {
+            for (File f : edit) Files.deleteIfExists(f.toPath());
+        }
         for (String mod : MODS) {
             try {
                 updateMod(modsDir, mod, latest, json);
