@@ -26,7 +26,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * et la réapparition. Les cases sans loot sont remplies de Poussière. « Actualiser » l'envoie à tout le serveur.
  */
 public class LootScreen extends Screen {
-    private static final int HEAD = 26;
+    private static final int HEAD = 34;
     private static final int LEFT = 104;
     private static final int TOAST_MS = 2600;
     private static final int[] COLORS = {0xFFD60A, 0xFF8A65, 0xFF6B6B, 0x5FD38A, 0x5AC8FA, 0xC7B3FF, 0xD0D3D8};
@@ -47,6 +47,14 @@ public class LootScreen extends Screen {
     }
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    /** Curseur de chance d'un item (valeur dans {@code n[0]}). */
+    private record Slider(int x, int y, int w, int[] n) {}
+
+    private final List<Slider> sliders = new ArrayList<>();
+    /** Curseur en train d'être glissé (null = aucun). */
+    private int[] slider = null;
+    private int sliderX, sliderW;
 
     private final Screen parent;
     private final List<Cat> cats = new ArrayList<>();
@@ -186,6 +194,7 @@ public class LootScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float partialTick) {
         super.render(g, mx, my, partialTick);
         hits.clear();
+        sliders.clear();
         int x0 = x0(), y0 = y0(), W = W(), H = H();
         boolean blocked = !picker.isEmpty();
         int hx = blocked ? -1 : mx, hy = blocked ? -1 : my;
@@ -205,57 +214,51 @@ public class LootScreen extends Screen {
 
     private void renderHeader(GuiGraphics g, int mx, int my) {
         int x0 = x0(), y0 = y0(), W = W();
-        boolean back = SystemsScreen.in(mx, my, x0 + 7, y0 + 5, 16, 16);
-        Ui.smoothRound(g, x0 + 7, y0 + 5, 16, 16, 4, back ? 0x33FFFFFF : 0x18FFFFFF);
-        Ui.icon(g, SystemsScreen.icon("retour"), x0 + 10, y0 + 8, 10);
-        hits.add(new Hit(x0 + 7, y0 + 5, 16, 16, this::onClose));
-        g.drawString(font, Ui.modern("Systèmes"), x0 + 29, y0 + 5, 0xFF8E9298, false);
-        g.drawString(font, Ui.modernTitle("Loot"), x0 + 29, y0 + 13, Ui.TEXT, false);
+        boolean back = SystemsScreen.in(mx, my, x0 + 8, y0 + 8, 18, 18);
+        Ui.smoothRound(g, x0 + 8, y0 + 8, 18, 18, 6, back ? 0x33FFFFFF : 0x1AFFFFFF);
+        Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
+        hits.add(new Hit(x0 + 8, y0 + 8, 18, 18, this::onClose));
+        g.drawString(font, Ui.modern("Systèmes"), x0 + 33, y0 + 6, 0xFF8E9298, false);
+        g.drawString(font, Ui.modernTitle("Loot"), x0 + 33, y0 + 17, Ui.TEXT, false);
 
+        int by = y0 + 9;
         Component act = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
-        int bw = font.width(act) + 16, bx = x0 + W - bw - 8;
-        boolean hover = SystemsScreen.in(mx, my, bx, y0 + 5, bw, 16);
-        Ui.smoothRound(g, bx, y0 + 5, bw, 16, 5, hover ? 0xFF38B26A : 0xFF2F9E5A);
-        g.drawString(font, act, bx + 8, y0 + 9, 0xFFFFFFFF, false);
-        hits.add(new Hit(bx, y0 + 5, bw, 16, this::actualiser));
+        int bw = font.width(act) + 20, bx = x0 + W - bw - 10;
+        pill(g, act, bx, by, bw, 16, SystemsScreen.in(mx, my, bx, by, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
+        hits.add(new Hit(bx, by, bw, 16, this::actualiser));
 
         Component add = Ui.modernBold("+ Catégorie");
-        int aw = font.width(add) + 14, ax = bx - aw - 6;
-        boolean ah = SystemsScreen.in(mx, my, ax, y0 + 5, aw, 16);
-        Ui.smoothRound(g, ax, y0 + 5, aw, 16, 5, ah ? 0x33FFFFFF : 0x1CFFFFFF);
-        g.drawString(font, add, ax + 7, y0 + 9, Ui.TEXT, false);
-        hits.add(new Hit(ax, y0 + 5, aw, 16, this::addCat));
+        int aw = font.width(add) + 20, ax = bx - aw - 6;
+        pill(g, add, ax, by, aw, 16, SystemsScreen.in(mx, my, ax, by, aw, 16) ? 0x38FFFFFF : 0x22FFFFFF, Ui.TEXT);
+        hits.add(new Hit(ax, by, aw, 16, this::addCat));
     }
 
     private void renderCats(GuiGraphics g, int mx, int my) {
-        int x = x0() + 6, y = bodyTop() + 6, w = LEFT - 12;
-        g.drawString(font, Ui.modernBold("CATÉGORIES"), x + 4, y, 0xFF7A7E86, false);
-        y += 11;
+        int x = x0() + 6, y = bodyTop() + 8, w = LEFT - 12;
+        g.drawString(font, Ui.modernBold("CATÉGORIES"), x + 4, y, 0xFF8A8E95, false);
+        y += 12;
         if (cats.isEmpty()) {
             g.drawString(font, Ui.modern("Aucune pour l'instant"), x + 4, y + 2, 0xFF8E9298, false);
             y += 14;
         }
         for (int i = 0; i < cats.size(); i++) {
             Cat c = cats.get(i);
-            boolean on = i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 14);
-            if (on || hover) Ui.smoothRound(g, x, y, w, 14, 4, on ? 0x26FFFFFF : 0x12FFFFFF);
-            Ui.smoothRound(g, x + 5, y + 5, 4, 4, 1, 0xFF000000 | c.color);
+            boolean on = i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
+            if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+            Ui.smoothRound(g, x + 6, y + 6, 4, 4, 2, 0xFF000000 | c.color);
             String count = String.valueOf(c.items.size());
             int cw = font.width(Ui.modern(count));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.name, w - cw - 20)), x + 13, y + 4, Ui.TEXT, false);
-            g.drawString(font, Ui.modern(count), x + w - cw - 4, y + 4, 0xFFA0A4AA, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.name, w - cw - 22)), x + 14, ty(y, 16), Ui.TEXT, false);
+            g.drawString(font, Ui.modern(count), x + w - cw - 6, ty(y, 16), 0xFFA0A4AA, false);
             int idx = i;
-            hits.add(new Hit(x, y, w, 14, () -> {
+            hits.add(new Hit(x, y, w, 16, () -> {
                 sel = idx;
                 scroll = 0;
                 syncName();
             }));
-            y += 15;
+            y += 17;
         }
-        boolean ah = SystemsScreen.in(mx, my, x, y + 2, w, 14);
-        Ui.dashed(g, x, y + 2, w, 14, ah ? 0x70FFFFFF : 0x35FFFFFF);
-        g.drawCenteredString(font, Ui.modern("+ Catégorie"), x + w / 2, y + 6, ah ? Ui.TEXT : 0xFF9DA1A8);
-        hits.add(new Hit(x, y + 2, w, 14, this::addCat));
+        button(g, "+ Catégorie", x, y + 4, w, mx, my, this::addCat);
     }
 
     private void renderEmpty(GuiGraphics g, int mx, int my) {
@@ -269,8 +272,7 @@ public class LootScreen extends Screen {
         Component b = Ui.modernBold("Créer une catégorie");
         int bw = font.width(b) + 16;
         boolean h = SystemsScreen.in(mx, my, cx - bw / 2, cy + 46, bw, 16);
-        Ui.smoothRound(g, cx - bw / 2, cy + 46, bw, 16, 5, h ? 0xFFFFFFFF : 0xFFEDEDED);
-        g.drawString(font, b, cx - bw / 2 + 8, cy + 50, 0xFF111111, false);
+        pill(g, b, cx - bw / 2, cy + 46, bw, 16, h ? 0xFFFFFFFF : 0xFFE6E6E6, 0xFF111111);
         hits.add(new Hit(cx - bw / 2, cy + 46, bw, 16, this::addCat));
     }
 
@@ -286,23 +288,23 @@ public class LootScreen extends Screen {
         // Nom + couleur
         label(g, "Nom de la catégorie", ex, y);
         int nw = ew - 7 * 12 - 6;
-        Ui.smoothRound(g, ex, y + 9, nw, 14, 4, nameField.focused ? 0x2EFFFFFF : 0x12FFFFFF);
-        nameField.render(g, font, ex + 4, y + 13, nw - 8, Ui.TEXT, false);
-        hits.add(new Hit(ex, y + 9, nw, 14, () -> {
+        Ui.smoothRound(g, ex, y + 10, nw, 16, 5, nameField.focused ? 0x2EFFFFFF : 0x16FFFFFF);
+        nameField.render(g, font, ex + 6, ty(y + 10, 16), nw - 12, Ui.TEXT, false);
+        hits.add(new Hit(ex, y + 10, nw, 16, () -> {
             nameField.focused = true;
             search.focused = false;
         }));
         label(g, "Couleur", ex + nw + 6, y);
         for (int i = 0; i < COLORS.length; i++) {
             int col = COLORS[i], cx = ex + nw + 6 + i * 12;
-            if (col == c.color) Ui.smoothRound(g, cx - 1, y + 11, 12, 12, 3, 0x80FFFFFF);
-            Ui.smoothRound(g, cx, y + 12, 10, 10, 3, 0xFF000000 | col);
-            hits.add(new Hit(cx, y + 12, 10, 10, () -> {
+            if (col == c.color) Ui.smoothRound(g, cx - 1, y + 12, 12, 12, 6, 0xC0FFFFFF);
+            Ui.smoothRound(g, cx, y + 13, 10, 10, 5, 0xFF000000 | col);
+            hits.add(new Hit(cx, y + 13, 10, 10, () -> {
                 c.color = col;
                 dirty = true;
             }));
         }
-        y += 28;
+        y += 32;
 
         // Réglages de la fouille
         int q = (ew - 12) / 4;
@@ -321,58 +323,65 @@ public class LootScreen extends Screen {
                 });
         stepper(g, "Réapparition", c.respawn == 0 ? "aussitôt" : c.respawn + " min", ex + 3 * (q + 4), y, q, hx, hy,
                 d -> c.respawn = clamp(c.respawn + d, 0, 1440));
-        y += 27;
+        y += 31;
         g.drawString(font, Ui.modern("Pendant la fouille : bruit, bras qui fouillent, joueur ralenti. S'il bouge, ça s'annule."),
-                ex, y, 0xFF7A7E86, false);
-        y += 14;
+                ex, y, 0xFF8A8E95, false);
+        y += 16;
 
         // Items
         g.drawString(font, Ui.modernBold("Items de la catégorie · " + c.items.size()), ex, y, Ui.TEXT, false);
         Component hint = Ui.modern("Chance à chaque fouille · quantité");
-        g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF7A7E86, false);
-        y += 12;
+        g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF8A8E95, false);
+        y += 13;
         for (int i = 0; i < c.items.size(); i++) {
             int[] n = c.nums.get(i);
             Item item = Loot.item(c.items.get(i));
-            Ui.smoothRound(g, ex, y, ew, 22, 5, 0x10FFFFFF);
-            g.renderItem(new ItemStack(item), ex + 3, y + 3);
+            Ui.smoothRound(g, ex, y, ew, 24, 6, 0x12FFFFFF);
+            g.renderItem(new ItemStack(item), ex + 4, y + 4);
             String name = new ItemStack(item).getHoverName().getString();
-            int nameW = ew - 196;
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, nameW)), ex + 24, y + 4, Ui.TEXT, false);
-            g.drawString(font, Ui.modern(rarity(n[0])), ex + 24, y + 13, 0xFF8E9298, false);
-            // Barre de chance
-            int bx = ex + ew - 170, bw = 50;
-            Ui.smoothRound(g, bx, y + 10, bw, 3, 1, 0x30FFFFFF);
-            if (n[0] > 0) Ui.smoothRound(g, bx, y + 10, Math.max(3, bw * n[0] / 100), 3, 1, 0xFF000000 | c.color);
+            int nameW = ew - 214;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, nameW)), ex + 25, y + 3, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(rarity(n[0])), ex + 25, y + 12, 0xFF8E9298, false);
+            // Curseur de chance : on le glisse à gauche ou à droite.
+            int bx = ex + ew - 186, bw = 56, barY = y + 11;
+            boolean sh = SystemsScreen.in(hx, hy, bx - 3, y + 4, bw + 6, 16) || slider == n;
+            Ui.smoothRound(g, bx, barY, bw, 3, 1, 0x30FFFFFF);
+            int kx = bx + bw * n[0] / 100;
+            if (n[0] > 0) Ui.smoothRound(g, bx, barY, Math.max(3, kx - bx), 3, 1, 0xFF000000 | c.color);
+            Ui.smoothRound(g, kx - 4, barY - 3, 9, 9, 4, sh ? 0xFFFFFFFF : 0xFFE2E4E8);
+            sliders.add(new Slider(bx, y + 4, bw, n));
             int idx = i;
-            inline(g, n[0] + " %", ex + ew - 116, y + 4, 52, hx, hy, d -> n[0] = clamp(n[0] + d, 0, 100));
-            inline(g, n[1] == n[2] ? "×" + n[1] : "×" + n[1] + "-" + n[2], ex + ew - 62, y + 4, 44, hx, hy, d -> {
+            inline(g, n[0] + " %", ex + ew - 122, y + 4, 56, hx, hy, d -> n[0] = clamp(n[0] + d, 0, 100));
+            inline(g, n[1] == n[2] ? "×" + n[1] : "×" + n[1] + "-" + n[2], ex + ew - 62, y + 4, 46, hx, hy, d -> {
                 if (d > 0) n[2] = clamp(n[2] + d, n[1], 64);
                 else if (n[2] > n[1]) n[2] = Math.max(n[1], n[2] + d);
                 else n[1] = n[2] = clamp(n[1] + d, 1, 64);
             });
-            boolean xh = SystemsScreen.in(hx, hy, ex + ew - 15, y + 4, 12, 14);
-            g.drawString(font, Ui.modernBold("×"), ex + ew - 12, y + 7, xh ? 0xFFFF8A80 : 0xFF8E9298, false);
-            hits.add(new Hit(ex + ew - 15, y + 4, 12, 14, () -> {
+            boolean xh = SystemsScreen.in(hx, hy, ex + ew - 15, y + 4, 12, 16);
+            g.drawString(font, Ui.modernBold("×"), ex + ew - 12, ty(y + 4, 16), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            hits.add(new Hit(ex + ew - 15, y + 4, 12, 16, () -> {
                 c.items.remove(idx);
                 c.nums.remove(idx);
                 dirty = true;
             }));
-            y += 24;
+            y += 26;
         }
         // Poussière (automatique)
-        Ui.dashed(g, ex, y, ew, 22, 0x30FFFFFF);
+        Ui.smoothRound(g, ex, y, ew, 24, 6, 0x0AFFFFFF);
         Item dust = BuiltInRegistries.ITEM.get(Loot.DUST);
-        if (dust != Items.AIR) g.renderItem(new ItemStack(dust), ex + 3, y + 3);
-        g.drawString(font, Ui.modern("Poussière"), ex + 24, y + 4, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("Remplit toutes les autres cases du coffre"), ex + 24, y + 13, 0xFF8E9298, false);
-        y += 26;
+        if (dust != Items.AIR) g.renderItem(new ItemStack(dust), ex + 4, y + 4);
+        g.drawString(font, Ui.modern("Poussière"), ex + 25, y + 3, 0xFFC8CBD0, false);
+        Component auto = Ui.modern("Automatique");
+        g.drawString(font, auto, ex + ew - font.width(auto) - 8, ty(y, 24), 0xFF8A8E95, false);
+        g.drawString(font, Ui.modern("Remplit toutes les autres cases du coffre"), ex + 25, y + 12, 0xFF8E9298, false);
+        y += 30;
         y = button(g, "+ Ajouter des items", ex, y, ew, hx, hy, () -> openPicker("items")) + 8;
 
         // Blocs
         g.drawString(font, Ui.modernBold("Fouillable sur"), ex, y, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("clic droit sur ces blocs"), ex + 72, y, 0xFF7A7E86, false);
-        y += 12;
+        Component cd = Ui.modern("clic droit sur ces blocs");
+        g.drawString(font, cd, ex + ew - font.width(cd), y, 0xFF8A8E95, false);
+        y += 13;
         int bx = ex;
         for (int i = 0; i < c.blocks.size(); i++) {
             Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(c.blocks.get(i)));
@@ -382,13 +391,12 @@ public class LootScreen extends Screen {
                 bx = ex;
                 y += 22;
             }
-            Ui.smoothRound(g, bx, y, cw, 20, 5, 0x1AFFFFFF);
-            Ui.outline(g, bx, y, cw, 20, 0x40000000 | c.color);
+            Ui.smoothRound(g, bx, y, cw, 20, 6, 0x1CFFFFFF);
             g.renderItem(new ItemStack(block.asItem()), bx + 2, y + 2);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, cw - 34)), bx + 20, y + 6, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, cw - 34)), bx + 20, ty(y, 20), Ui.TEXT, false);
             int idx = i;
             boolean xh = SystemsScreen.in(hx, hy, bx + cw - 12, y, 12, 20);
-            g.drawString(font, Ui.modernBold("×"), bx + cw - 9, y + 6, xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            g.drawString(font, Ui.modernBold("×"), bx + cw - 9, ty(y, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
             hits.add(new Hit(bx + cw - 12, y, 12, 20, () -> {
                 c.blocks.remove(idx);
                 dirty = true;
@@ -401,10 +409,10 @@ public class LootScreen extends Screen {
         // Supprimer
         Component del = Ui.modernBold("Supprimer la catégorie");
         int dw = font.width(del) + 14;
-        boolean dh = SystemsScreen.in(hx, hy, ex, y, dw, 15);
-        Ui.smoothRound(g, ex, y, dw, 15, 5, dh ? 0x40FF453A : 0x1FFF453A);
-        g.drawString(font, del, ex + 7, y + 4, 0xFFFF8A80, false);
-        hits.add(new Hit(ex, y, dw, 15, () -> {
+        dw += 6;
+        boolean dh = SystemsScreen.in(hx, hy, ex, y, dw, 16);
+        pill(g, del, ex, y, dw, 16, dh ? 0x40FF453A : 0x22FF453A, 0xFFFF8A80);
+        hits.add(new Hit(ex, y, dw, 16, () -> {
             cats.remove(sel);
             sel = Math.max(0, sel - 1);
             scroll = 0;
@@ -421,7 +429,7 @@ public class LootScreen extends Screen {
     }
 
     private void label(GuiGraphics g, String text, int x, int y) {
-        g.drawString(font, Ui.modern(text), x, y, 0xFF9DA1A8, false);
+        g.drawString(font, Ui.modern(text), x, y, 0xFFB4B8BE, false);
     }
 
     private interface Step {
@@ -431,32 +439,45 @@ public class LootScreen extends Screen {
     /** Étiquette + « − valeur + ». Maj = par 10. */
     private void stepper(GuiGraphics g, String label, String value, int x, int y, int w, int mx, int my, Step step) {
         label(g, label, x, y);
-        inline(g, value, x, y + 9, w, mx, my, step);
+        inline(g, value, x, y + 10, w, mx, my, step);
     }
 
     private void inline(GuiGraphics g, String value, int x, int y, int w, int mx, int my, Step step) {
-        Ui.smoothRound(g, x, y, w, 14, 4, 0x12FFFFFF);
-        boolean lh = SystemsScreen.in(mx, my, x, y, 12, 14), rh = SystemsScreen.in(mx, my, x + w - 12, y, 12, 14);
-        if (lh) Ui.smoothRound(g, x, y, 12, 14, 4, 0x22FFFFFF);
-        if (rh) Ui.smoothRound(g, x + w - 12, y, 12, 14, 4, 0x22FFFFFF);
-        g.drawString(font, Ui.modernBold("−"), x + 3, y + 3, 0xFFB0B4BA, false);
-        g.drawString(font, Ui.modernBold("+"), x + w - 9, y + 3, 0xFFB0B4BA, false);
-        Component v = Ui.modern(SystemsScreen.fit(font, value, w - 26));
-        g.drawString(font, v, x + (w - font.width(v)) / 2, y + 4, Ui.TEXT, false);
-        hits.add(new Hit(x, y, 12, 14, () -> {
+        int h = 16;
+        Ui.smoothRound(g, x, y, w, h, 5, 0x16FFFFFF);
+        // − et + : petits ronds, comme les boutons d'Apple
+        boolean lh = SystemsScreen.in(mx, my, x, y, 16, h), rh = SystemsScreen.in(mx, my, x + w - 16, y, 16, h);
+        Ui.smoothRound(g, x + 2, y + 2, 12, 12, 6, lh ? 0x40FFFFFF : 0x20FFFFFF);
+        Ui.smoothRound(g, x + w - 14, y + 2, 12, 12, 6, rh ? 0x40FFFFFF : 0x20FFFFFF);
+        g.fill(x + 5, y + 7, x + 11, y + 9, 0xFFE6E8EB);
+        g.fill(x + w - 11, y + 7, x + w - 5, y + 9, 0xFFE6E8EB);
+        g.fill(x + w - 9, y + 5, x + w - 7, y + 11, 0xFFE6E8EB);
+        Component v = Ui.modern(SystemsScreen.fit(font, value, w - 34));
+        g.drawString(font, v, x + (w - font.width(v)) / 2, ty(y, h), Ui.TEXT, false);
+        hits.add(new Hit(x, y, 16, h, () -> {
             step.apply(hasShiftDown() ? -10 : -1);
             dirty = true;
         }));
-        hits.add(new Hit(x + w - 12, y, 12, 14, () -> {
+        hits.add(new Hit(x + w - 16, y, 16, h, () -> {
             step.apply(hasShiftDown() ? 10 : 1);
             dirty = true;
         }));
     }
 
+    /** Y du texte pour qu'il soit centré dans une boîte de hauteur {@code h} (police Inter). */
+    private static int ty(int y, int h) {
+        return y + (h - 8) / 2 - 1;
+    }
+
+    /** Bouton plein et arrondi, texte centré. */
+    private void pill(GuiGraphics g, Component text, int x, int y, int w, int h, int bg, int color) {
+        Ui.smoothRound(g, x, y, w, h, Math.min(6, h / 2), bg);
+        g.drawString(font, text, x + (w - font.width(text)) / 2, ty(y, h), color, false);
+    }
+
     private int button(GuiGraphics g, String text, int x, int y, int w, int mx, int my, Runnable action) {
         boolean h = SystemsScreen.in(mx, my, x, y, w, 18);
-        Ui.dashed(g, x, y, w, 18, h ? 0x70FFFFFF : 0x35FFFFFF);
-        g.drawCenteredString(font, Ui.modern(text), x + w / 2, y + 5, h ? Ui.TEXT : 0xFFB0B4BA);
+        pill(g, Ui.modernBold(text), x, y, w, 18, h ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
         hits.add(new Hit(x, y, w, 18, action));
         return y + 18;
     }
@@ -520,18 +541,16 @@ public class LootScreen extends Screen {
         g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
         int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
         Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
-        Ui.outline(g, x, y, w, h, 0x26FFFFFF);
         String title = picker.equals("items") ? "Ajouter à « " + c.name + " »" : "Blocs à fouiller";
-        g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, title, w - 170)), x + 8, y + 9, Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, title, w - 170)), x + 8, ty(y + 5, 16), Ui.TEXT, false);
         int sw = 90, sx = x + w - sw - 60;
-        Ui.smoothRound(g, sx, y + 5, sw, 15, 4, 0x1FFFFFFF);
-        search.render(g, font, sx + 5, y + 9, sw - 10, Ui.TEXT, false);
-        hits.add(new Hit(sx, y + 5, sw, 15, () -> search.focused = true));
+        Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
+        search.render(g, font, sx + 6, ty(y + 5, 16), sw - 12, Ui.TEXT, false);
+        hits.add(new Hit(sx, y + 5, sw, 16, () -> search.focused = true));
         Component ok = Ui.modernBold("Terminé");
-        int ow = font.width(ok) + 14, ox = x + w - ow - 6;
-        Ui.smoothRound(g, ox, y + 5, ow, 15, 5, 0xFFEDEDED);
-        g.drawString(font, ok, ox + 7, y + 9, 0xFF111111, false);
-        hits.add(new Hit(ox, y + 5, ow, 15, () -> picker = ""));
+        int ow = font.width(ok) + 18, ox = x + w - ow - 6;
+        pill(g, ok, ox, y + 5, ow, 16, 0xFFE6E6E6, 0xFF111111);
+        hits.add(new Hit(ox, y + 5, ow, 16, () -> picker = ""));
         g.fill(x, y + 25, x + w, y + 26, 0x18FFFFFF);
 
         List<ResourceLocation> list = pickList();
@@ -550,7 +569,7 @@ public class LootScreen extends Screen {
                     : new ItemStack(BuiltInRegistries.BLOCK.get(rl).asItem());
             boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
             Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
-            if (on) Ui.outline(g, cx, cy, cell - 2, cell - 2, 0xFF000000 | c.color);
+            if (on) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | c.color);
             g.renderItem(stack, cx + 2, cy + 2);
             if (hv) {
                 hover = key;
@@ -622,6 +641,17 @@ public class LootScreen extends Screen {
                 return true;
             }
         }
+        if (picker.isEmpty() && my >= bodyTop() && my < y0() + H() - 4) {
+            for (Slider sl : sliders) {
+                if (SystemsScreen.in(mx, my, sl.x() - 3, sl.y(), sl.w() + 6, 16)) {
+                    slider = sl.n();
+                    sliderX = sl.x();
+                    sliderW = sl.w();
+                    dragSlider(mx);
+                    return true;
+                }
+            }
+        }
         boolean wasName = nameField.focused;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
@@ -634,6 +664,35 @@ public class LootScreen extends Screen {
         }
         nameField.focused = false;
         return super.mouseClicked(mx, my, button);
+    }
+
+    private void dragSlider(double mx) {
+        int v = (int) Math.round((mx - sliderX) * 100.0 / sliderW);
+        // Aimanté de 5 en 5, sauf avec Maj (précis à 1 %).
+        if (!hasShiftDown()) v = Math.round(v / 5F) * 5;
+        v = clamp(v, 0, 100);
+        if (v != slider[0]) {
+            slider[0] = v;
+            dirty = true;
+        }
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (slider != null) {
+            dragSlider(mx);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (slider != null) {
+            slider = null;
+            return true;
+        }
+        return super.mouseReleased(mx, my, button);
     }
 
     @Override
