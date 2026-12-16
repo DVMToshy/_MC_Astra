@@ -241,6 +241,11 @@ public final class ContentItems {
         Item.Properties props = itemProperties(json);
         if (json.get("fireproof").getAsBoolean()) props.fireResistant();
 
+        // Carnet de recettes et pages de recette : objets à part (voir fr.pandoramc.carnet).
+        String id = json.get("id").getAsString();
+        if (id.equals("livre_de_recettes")) return new fr.pandoramc.carnet.RecipeBookItem(props.stacksTo(1));
+        if (id.equals("page_de_recette")) return new fr.pandoramc.carnet.RecipePageItem(props.stacksTo(1));
+
         String type = json.get("type").getAsString();
         switch (type) {
             case "food": {
