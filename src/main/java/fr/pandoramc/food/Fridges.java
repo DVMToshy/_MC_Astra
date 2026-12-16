@@ -39,18 +39,23 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * Frigos : clic droit sur un bloc compté comme frigo (réglé dans Systèmes › Nourriture) = un rangement de 27 cases.
+ * Frigos et congélateurs : clic droit sur un bloc compté comme frigo (réglé dans Systèmes › Nourriture) = un rangement de 27 cases.
  * Tant que le réglage « Frigo » est actif, la date de péremption des aliments rangés recule :
  * avec une réduction de 50 %, ils périment deux fois moins vite ; à 100 %, plus du tout.
  * Le contenu est gardé dans la sauvegarde du monde (par position), et tombe par terre si on casse le frigo.
  */
 public final class Fridges {
     public static final int SIZE = 27;
+    /** Le congélateur : une seule ligne. */
+    public static final int FREEZER_SIZE = 9;
 
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, PandoraMC.MODID);
     /** Écran du frigo givré (FridgeScreen côté client). */
     public static final DeferredHolder<MenuType<?>, MenuType<FridgeMenu>> MENU =
-            MENUS.register("frigo", () -> new MenuType<FridgeMenu>(FridgeMenu::new, FeatureFlags.DEFAULT_FLAGS));
+            MENUS.register("frigo", () -> new MenuType<FridgeMenu>(FridgeMenu::fridge, FeatureFlags.DEFAULT_FLAGS));
+    /** Écran du coffre congélateur (FreezerScreen côté client). */
+    public static final DeferredHolder<MenuType<?>, MenuType<FridgeMenu>> FREEZER_MENU =
+            MENUS.register("congelateur", () -> new MenuType<FridgeMenu>(FridgeMenu::freezer, FeatureFlags.DEFAULT_FLAGS));
 
     private Fridges() {}
 
@@ -59,12 +64,14 @@ public final class Fridges {
         final Data data;
         final String dim;
         final BlockPos pos;
+        final boolean freezer;
 
-        Box(Data data, String dim, BlockPos pos) {
-            super(SIZE);
+        Box(Data data, String dim, BlockPos pos, boolean freezer) {
+            super(freezer ? FREEZER_SIZE : SIZE);
             this.data = data;
             this.dim = dim;
             this.pos = pos;
+            this.freezer = freezer;
         }
 
         @Override
@@ -78,7 +85,7 @@ public final class Fridges {
             Level level = player.level();
             return level.dimension().location().toString().equals(dim)
                     && player.position().distanceToSqr(Vec3.atCenterOf(pos)) <= 64
-                    && FoodSettings.isFridge(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()));
+                    && kind(level, pos) == (freezer ? Kind.FREEZER : Kind.FRIDGE);
         }
     }
 
@@ -91,19 +98,35 @@ public final class Fridges {
                     new SavedData.Factory<>(Data::new, Data::load, null), "pandoramc_frigos");
         }
 
-        Box box(String dim, BlockPos pos) {
-            return boxes.computeIfAbsent(key(dim, pos), k -> new Box(this, dim, pos));
+        /** Le rangement à cette place ; s'il était d'une autre sorte (frigo ↔ congélateur), on garde ce qui rentre. */
+        Box box(String dim, BlockPos pos, boolean freezer) {
+            String key = key(dim, pos);
+            Box old = boxes.get(key);
+            if (old != null && old.freezer == freezer) return old;
+            Box box = new Box(this, dim, pos, freezer);
+            if (old != null) {
+                for (int i = 0; i < old.getContainerSize(); i++) {
+                    ItemStack rest = box.addItem(old.getItem(i));
+                    if (!rest.isEmpty()) extra.add(rest);
+                }
+            }
+            boxes.put(key, box);
+            setDirty();
+            return box;
         }
+
+        /** Ce qui ne rentrait plus après un changement de sorte : rendu au prochain joueur qui ouvre. */
+        final java.util.List<ItemStack> extra = new java.util.ArrayList<>();
 
         private static Data load(CompoundTag tag, HolderLookup.Provider registries) {
             Data data = new Data();
             ListTag list = tag.getList("Frigos", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag t = list.getCompound(i);
-                Box box = data.box(t.getString("Dim"), BlockPos.of(t.getLong("Pos")));
-                NonNullList<ItemStack> items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
+                Box box = data.box(t.getString("Dim"), BlockPos.of(t.getLong("Pos")), t.getBoolean("Congel"));
+                NonNullList<ItemStack> items = NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
                 ContainerHelper.loadAllItems(t, items, registries);
-                for (int s = 0; s < SIZE; s++) box.setItem(s, items.get(s));
+                for (int s = 0; s < items.size(); s++) box.setItem(s, items.get(s));
             }
             return data;
         }
@@ -116,6 +139,7 @@ public final class Fridges {
                 CompoundTag t = new CompoundTag();
                 t.putString("Dim", box.dim);
                 t.putLong("Pos", box.pos.asLong());
+                if (box.freezer) t.putBoolean("Congel", true);
                 ContainerHelper.saveAllItems(t, box.getItems(), registries);
                 list.add(t);
             }
@@ -132,8 +156,14 @@ public final class Fridges {
         return level.dimension().location().toString();
     }
 
-    private static boolean isFridge(Level level, BlockPos pos) {
-        return FoodSettings.isFridge(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()));
+    enum Kind { NONE, FRIDGE, FREEZER }
+
+    /** Frigo, congélateur ou rien (un bloc dans les deux listes compte comme congélateur). */
+    static Kind kind(Level level, BlockPos pos) {
+        var id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+        if (FoodSettings.isFreezer(id)) return Kind.FREEZER;
+        if (FoodSettings.isFridge(id)) return Kind.FRIDGE;
+        return Kind.NONE;
     }
 
     /** Clic droit sur un frigo : on ouvre son rangement (accroupi, on peut encore poser un bloc contre). */
@@ -141,15 +171,22 @@ public final class Fridges {
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != InteractionHand.MAIN_HAND || event.isCanceled()) return;
         Player player = event.getEntity();
-        if (player.isShiftKeyDown() || !isFridge(event.getLevel(), event.getPos())) return;
+        Kind kind = kind(event.getLevel(), event.getPos());
+        if (player.isShiftKeyDown() || kind == Kind.NONE) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!(player instanceof ServerPlayer sp) || !(event.getLevel() instanceof ServerLevel level)) return;
         BlockPos pos = event.getPos().immutable();
-        Box box = Data.get(level).box(dim(level), pos);
+        boolean freezer = kind == Kind.FREEZER;
+        Data data = Data.get(level);
+        Box box = data.box(dim(level), pos, freezer);
+        if (!data.extra.isEmpty()) {
+            data.extra.forEach(sp.getInventory()::placeItemBackInInventory);
+            data.extra.clear();
+        }
         level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.4F, 1.4F);
         Component title = level.getBlockState(pos).getBlock().getName();
-        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(id, inv, box), title));
+        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(freezer ? FREEZER_MENU.get() : MENU.get(), id, inv, box), title));
     }
 
     /** Frigo cassé : son contenu tombe par terre. */
@@ -168,14 +205,16 @@ public final class Fridges {
     public static void onServerTick(ServerTickEvent.Post event) {
         if (event.getServer().getTickCount() % 20 != 0) return;
         FoodSettings.Settings s = FoodSettings.get();
-        if (!s.fridge() || s.fridgePct() <= 0) return;
+        long fridgeGain = s.fridge() ? 20L * s.fridgePct() / 100 : 0, freezerGain = s.freezer() ? 20L : 0;
+        if (fridgeGain <= 0 && freezerGain <= 0) return;
         Data data = Data.get(event.getServer().overworld());
         if (data.boxes.isEmpty()) return;
-        long gained = 20L * s.fridgePct() / 100;
         boolean changed = false;
         for (Iterator<Box> it = data.boxes.values().iterator(); it.hasNext(); ) {
             Box box = it.next();
-            for (int i = 0; i < SIZE; i++) {
+            long gained = box.freezer ? freezerGain : fridgeGain;
+            if (gained <= 0) continue;
+            for (int i = 0; i < box.getContainerSize(); i++) {
                 ItemStack stack = box.getItem(i);
                 Long expires = stack.isEmpty() ? null : stack.get(Expiry.EXPIRES_AT.get());
                 if (expires == null) continue;

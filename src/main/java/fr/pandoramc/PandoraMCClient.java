@@ -82,6 +82,7 @@ public class PandoraMCClient {
         event.register(ContentDoors.SAFE_MENU.get(), fr.pandoramc.content.client.SafeScreen::new);
         event.register(fr.pandoramc.loot.LootNetwork.MENU.get(), fr.pandoramc.loot.client.LootChestScreen::new);
         event.register(fr.pandoramc.food.Fridges.MENU.get(), fr.pandoramc.food.client.FridgeScreen::new);
+        event.register(fr.pandoramc.food.Fridges.FREEZER_MENU.get(), fr.pandoramc.food.client.FreezerScreen::new);
     }
 
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
