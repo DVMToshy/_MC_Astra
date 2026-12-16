@@ -2,7 +2,6 @@ package fr.pandoramc.food.client;
 
 import fr.pandoramc.food.FoodSettings;
 import fr.pandoramc.food.FridgeMenu;
-import fr.pandoramc.food.Fridges;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -56,11 +55,11 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
         for (Slot slot : menu.slots) {
             int i = slot.index;
             int bx = OFF, by = OFF;
-            if (i < Fridges.SIZE) {
+            if (i < menu.size) {
                 bx = PAD + (i % 9) * PITCH;
                 by = gridY + (i / 9) * PITCH;
             } else {
-                int inv = i - Fridges.SIZE + 9; // 9-35 puis 0-8 (numérotés ici 36-44)
+                int inv = i - menu.size + 9; // 9-35 puis 0-8 (numérotés ici 36-44)
                 if (inv <= 17) {
                     bx = PAD + (inv - 9) * PITCH;
                     by = rowsY;
@@ -141,19 +140,19 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
 
         // Bas du frigo : places prises, petite légende.
         int used = 0;
-        for (int i = 0; i < Fridges.SIZE; i++) if (menu.slots.get(i).hasItem()) used++;
-        g.drawString(font, Ui.modern(used + " / " + Fridges.SIZE + " places"), x0 + PAD, y0 + footY, SOFT, false);
+        for (int i = 0; i < menu.size; i++) if (menu.slots.get(i).hasItem()) used++;
+        g.drawString(font, Ui.modern(used + " / " + menu.size + " places"), x0 + PAD, y0 + footY, SOFT, false);
         Component legend = Ui.modern("Au frais");
         g.drawString(font, legend, x0 + w - PAD - font.width(legend), y0 + footY, SOFT, false);
 
         g.fill(x0 + PAD, y0 + lineY, x0 + w - PAD, y0 + lineY + 1, 0x38FFFFFF);
         if (places > 0) g.drawString(font, Ui.modern("Sac"), x0 + PAD, y0 + bagY - 10, SOFT, false);
 
-        int selected = Fridges.SIZE + 27 + player.getInventory().selected;
+        int selected = menu.size + 27 + player.getInventory().selected;
         for (Slot slot : menu.slots) {
             if (slot.x == OFF || !slot.isActive()) continue;
             int sx = x0 + slot.x - 2, sy = y0 + slot.y - 2;
-            if (slot.index < Fridges.SIZE) {
+            if (slot.index < menu.size) {
                 // Case de verre glacé : reflet clair en haut, givre doux à l'intérieur.
                 Ui.smoothRound(g, sx, sy, BOX, BOX, 5, 0x30C8EBFF);
                 g.fill(sx + 4, sy + 1, sx + BOX - 4, sy + 2, 0x5AFFFFFF);

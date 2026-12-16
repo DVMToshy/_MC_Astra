@@ -5,26 +5,34 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Frigo : ses 27 cases, puis l'inventaire du joueur (9-35 puis 0-8, comme le coffre fouillé).
+ * Frigo (27 cases) ou congélateur (9) : ses cases, puis l'inventaire du joueur (9-35 puis 0-8, comme le coffre fouillé).
  * Les places des cases sont décidées par l'écran (FridgeScreen).
  */
 public class FridgeMenu extends AbstractContainerMenu {
     private final Container box;
+    /** Nombre de cases du frigo (27) ou du congélateur (9). */
+    public final int size;
 
     /** Côté client : une boîte vide, remplie par le serveur. */
-    public FridgeMenu(int id, Inventory inventory) {
-        this(id, inventory, new SimpleContainer(Fridges.SIZE));
+    public static FridgeMenu fridge(int id, Inventory inventory) {
+        return new FridgeMenu(Fridges.MENU.get(), id, inventory, new SimpleContainer(Fridges.SIZE));
     }
 
-    public FridgeMenu(int id, Inventory inventory, Container box) {
-        super(Fridges.MENU.get(), id);
+    public static FridgeMenu freezer(int id, Inventory inventory) {
+        return new FridgeMenu(Fridges.FREEZER_MENU.get(), id, inventory, new SimpleContainer(Fridges.FREEZER_SIZE));
+    }
+
+    public FridgeMenu(MenuType<?> type, int id, Inventory inventory, Container box) {
+        super(type, id);
         this.box = box;
+        this.size = box.getContainerSize();
         box.startOpen(inventory.player);
-        for (int i = 0; i < Fridges.SIZE; i++) addSlot(new Slot(box, i, 0, 0));
+        for (int i = 0; i < size; i++) addSlot(new Slot(box, i, 0, 0));
         for (int i = 9; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 0, 0));
     }
@@ -36,9 +44,9 @@ public class FridgeMenu extends AbstractContainerMenu {
         if (slot == null || !slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack copy = stack.copy();
-        boolean moved = index < Fridges.SIZE
-                ? moveItemStackTo(stack, Fridges.SIZE, slots.size(), true)
-                : moveItemStackTo(stack, 0, Fridges.SIZE, false);
+        boolean moved = index < size
+                ? moveItemStackTo(stack, size, slots.size(), true)
+                : moveItemStackTo(stack, 0, size, false);
         if (!moved) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();

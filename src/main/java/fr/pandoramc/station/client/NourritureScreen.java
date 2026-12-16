@@ -61,6 +61,10 @@ public class NourritureScreen extends Screen {
     private boolean tooltip, fridge;
     private int fridgePct;
     private final List<String> fridges = new ArrayList<>();
+    private boolean freezer;
+    private final List<String> freezers = new ArrayList<>();
+    /** La fenêtre de choix de blocs remplit la liste du congélateur (sinon celle du frigo). */
+    private boolean pickFreezer = false;
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
     private final Map<String, JsonObject> pending = new HashMap<>();
     private boolean dirty = false;
@@ -92,6 +96,9 @@ public class NourritureScreen extends Screen {
         fridgePct = s.fridgePct();
         fridges.clear();
         fridges.addAll(s.fridges());
+        freezer = s.freezer();
+        freezers.clear();
+        freezers.addAll(s.freezers());
     }
 
     // ---- données ----
@@ -165,7 +172,8 @@ public class NourritureScreen extends Screen {
     }
 
     private void actualiser() {
-        FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges));
+        FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
+                freezer, List.copyOf(freezers));
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -474,7 +482,41 @@ public class NourritureScreen extends Screen {
             }));
         }
         y += ((fridges.size() + 1) / 2) * 24;
-        y = button(g, "+ Ajouter un bloc frigo", ex + 8, y, ew - 16, mx, my, this::openPicker) + 14;
+        y = button(g, "+ Ajouter un bloc frigo", ex + 8, y, ew - 16, mx, my, () -> openPicker(false)) + 14;
+        y += 6;
+
+        // Congélateur : rien n'y périme.
+        Ui.smoothRound(g, ex, y, ew, 66 + ((freezers.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(BLUE, 0.2F));
+        g.fill(ex + 16, y + 11, ex + 18, y + 23, 0xFFCFEEFF);
+        g.fill(ex + 11, y + 16, ex + 23, y + 18, 0xFFCFEEFF);
+        g.fill(ex + 13, y + 13, ex + 15, y + 15, 0xFFCFEEFF);
+        g.fill(ex + 19, y + 19, ex + 21, y + 21, 0xFFCFEEFF);
+        g.fill(ex + 19, y + 13, ex + 21, y + 15, 0xFFCFEEFF);
+        g.fill(ex + 13, y + 19, ex + 15, y + 21, 0xFFCFEEFF);
+        g.drawString(font, Ui.modernBold("Congélateur"), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, freezer ? "Dans un congélateur, rien ne périme (9 cases)" : "Désactivé : la nourriture y périme normalement", ew - 72)),
+                ex + 32, y + 19, 0xFF8A8E95, false);
+        toggle(g, ex + ew - 30, y + 11, freezer, () -> freezer = !freezer);
+        y += 34;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Blocs qui comptent comme congélateur (clic droit = rangement)", ew - 16)), ex + 8, y, 0xFFB4B8BE, false);
+        y += 12;
+        for (int i = 0; i < freezers.size(); i++) {
+            int cx = ex + 8 + (i % 2) * (cw + 4), cy = y + (i / 2) * 24;
+            Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(freezers.get(i)));
+            Ui.smoothRound(g, cx, cy, cw, 20, 6, Ui.alpha(BLUE, 0.14F));
+            g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 36)), cx + 21, ty(cy, 20), Ui.TEXT, false);
+            boolean xh = SystemsScreen.in(mx, my, cx + cw - 13, cy, 13, 20);
+            g.drawString(font, Ui.modernBold("×"), cx + cw - 10, ty(cy, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            int idx = i;
+            hits.add(new Hit(cx + cw - 13, cy, 13, 20, () -> {
+                freezers.remove(idx);
+                dirty = true;
+            }));
+        }
+        y += ((freezers.size() + 1) / 2) * 24;
+        y = button(g, "+ Ajouter un bloc congélateur", ex + 8, y, ew - 16, mx, my, () -> openPicker(true)) + 14;
         return y;
     }
 
@@ -636,7 +678,8 @@ public class NourritureScreen extends Screen {
 
     // ---- choix d'un bloc frigo ----
 
-    private void openPicker() {
+    private void openPicker(boolean forFreezer) {
+        pickFreezer = forFreezer;
         picker = true;
         pickScroll = 0;
         pickSearch.setValue("");
@@ -671,7 +714,7 @@ public class NourritureScreen extends Screen {
         g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
         int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
         Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
-        g.drawString(font, Ui.modernBold("Blocs frigo"), x + 8, ty(y + 5, 16), Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold(pickFreezer ? "Blocs congélateur" : "Blocs frigo"), x + 8, ty(y + 5, 16), Ui.TEXT, false);
         int sw = 90, sx = x + w - sw - 60;
         Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
         pickSearch.render(g, font, sx + 6, ty(y + 5, 16), sw - 12, Ui.TEXT, false);
@@ -683,6 +726,7 @@ public class NourritureScreen extends Screen {
         g.fill(x, y + 25, x + w, y + 26, 0x18FFFFFF);
 
         List<ResourceLocation> list = pickList();
+        List<String> chosen = pickFreezer ? freezers : fridges;
         int cell = 22, cols = (w - 12) / cell, gx = x + 6 + ((w - 12) - cols * cell) / 2, gy = y + 30;
         int viewH = h - 34;
         g.enableScissor(x, gy, x + w, gy + viewH);
@@ -692,7 +736,7 @@ public class NourritureScreen extends Screen {
             if (cy + cell < gy || cy > gy + viewH) continue;
             ResourceLocation rl = list.get(i);
             String key = rl.toString();
-            boolean on = fridges.contains(key);
+            boolean on = chosen.contains(key);
             Block block = BuiltInRegistries.BLOCK.get(rl);
             boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
             Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
@@ -700,7 +744,7 @@ public class NourritureScreen extends Screen {
             g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
             if (hv) hover = block.getName();
             if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> {
-                if (!fridges.remove(key) && fridges.size() < 64) fridges.add(key);
+                if (!chosen.remove(key) && chosen.size() < 64) chosen.add(key);
                 dirty = true;
             }));
         }

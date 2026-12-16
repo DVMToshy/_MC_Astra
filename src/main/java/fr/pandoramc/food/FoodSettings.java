@@ -34,7 +34,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 /**
  * Réglages du système Nourriture (menu Systèmes › Nourriture), gardés dans la sauvegarde du monde
  * et envoyés à tous les joueurs : durée de péremption par défaut, info-bulle, et frigo
- * (les aliments rangés dans un frigo périment moins vite).
+ * (les aliments rangés dans un frigo périment moins vite) et congélateur (ils ne périment plus).
  */
 public final class FoodSettings {
     /** Frigos du mod, comptés comme frigo tant qu'on n'a rien changé. */
@@ -42,8 +42,9 @@ public final class FoodSettings {
             "pandoramc:ck_fridge", "pandoramc:ck_fridge_white", "pandoramc:ck_fridge_with_dish", "pandoramc:cm_fridge");
 
     /** Les réglages : -1 jour = celui de la config. */
-    public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges) {
-        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES);
+    public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
+                           boolean freezer, List<String> freezers) {
+        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of());
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -54,6 +55,10 @@ public final class FoodSettings {
             JsonArray list = new JsonArray();
             fridges.forEach(list::add);
             o.add("frigos", list);
+            o.addProperty("congel", freezer);
+            JsonArray cl = new JsonArray();
+            freezers.forEach(cl::add);
+            o.add("congels", cl);
             return o;
         }
 
@@ -70,12 +75,21 @@ public final class FoodSettings {
                 } else {
                     fridges.addAll(DEFAULT_FRIDGES);
                 }
+                List<String> freezers = new ArrayList<>();
+                if (o.has("congels")) {
+                    for (JsonElement e : o.getAsJsonArray("congels")) {
+                        String id = e.getAsString();
+                        if (ResourceLocation.tryParse(id) != null && !freezers.contains(id) && freezers.size() < 64) freezers.add(id);
+                    }
+                }
                 double days = o.has("jours") ? o.get("jours").getAsDouble() : -1;
                 return new Settings(days < 0 ? -1 : Math.min(365, days),
                         !o.has("bulle") || o.get("bulle").getAsBoolean(),
                         !o.has("frigo") || o.get("frigo").getAsBoolean(),
                         o.has("frigoPct") ? Math.clamp(o.get("frigoPct").getAsInt(), 0, 100) : 50,
-                        List.copyOf(fridges));
+                        List.copyOf(fridges),
+                        !o.has("congel") || o.get("congel").getAsBoolean(),
+                        List.copyOf(freezers));
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;
@@ -101,6 +115,11 @@ public final class FoodSettings {
     public static double defaultDays() {
         if (current.days() >= 0) return current.days();
         return Config.SPEC.isLoaded() ? Config.FOOD_DEFAULT_EXPIRY_DAYS.get() : 3.0;
+    }
+
+    /** Bloc compté comme congélateur : rien n'y périme (tant que le réglage est actif). */
+    public static boolean isFreezer(ResourceLocation block) {
+        return current.freezers().contains(block.toString());
     }
 
     public static boolean isFridge(ResourceLocation block) {
