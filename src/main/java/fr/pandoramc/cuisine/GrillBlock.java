@@ -107,7 +107,7 @@ public class GrillBlock extends ContentBlock implements EntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
-        Cuisine.Recipe recipe = Cuisine.recipe(level, stack);
+        Cuisine.Recipe recipe = Cuisine.recipe(level, stack, state.getBlock());
         if (recipe == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         GrillBlockEntity grill = entity(level, pos);
         if (grill == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;

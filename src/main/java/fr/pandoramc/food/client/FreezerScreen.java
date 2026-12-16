@@ -111,7 +111,7 @@ public class FreezerScreen extends AbstractContainerScreen<FridgeMenu> {
 
         // En-tête : flocon + nom, poignée au milieu, voyant vert et température.
         flake(g, x0 + 13, y0 + 11, BLUE);
-        g.drawString(font, Ui.modernBold(title.getString()), x0 + 22, y0 + 7, DARK, false);
+        g.drawString(font, Ui.modernBold("Congélateur"), x0 + 22, y0 + 7, DARK, false);
         Ui.smoothRound(g, x0 + w / 2 - 22, y0 + 9, 44, 4, 2, 0xFFAAB6C0);
         g.fill(x0 + w / 2 - 21, y0 + 12, x0 + w / 2 + 21, y0 + 13, 0x40000000);
         Component temp = Ui.modernBold("−18 °C");
