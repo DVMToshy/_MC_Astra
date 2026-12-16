@@ -153,6 +153,13 @@ abstract class GenerateContentTask extends DefaultTask {
         List<Map> blocks = []
         File[] blockFiles = blocksDir.isDirectory() ? blocksDir.listFiles({ File f -> f.name.endsWith('.json') } as FileFilter) : new File[0]
         Set<String> itemIds = index.collect { it.id as String } as Set
+        // Cuisson au grill : l'item cuit doit exister (item de content/items, ou id Minecraft avec « : »).
+        index.each { Map it ->
+            String res = it.cuisson?.resultat
+            if (res && !res.contains(':') && !(res in itemIds)) {
+                errors << "content/items/${it.id}.json : \"cuisson.resultat\" : l'item « ${res} » n'existe pas dans content/items."
+            }
+        }
         // Blocs qui s'ouvrent (coffre-fort...) : "ouvert" dans le bloc fermé = l'identifiant du bloc ouvert.
         // Clic droit = la porte (groupe « porte » du modèle) pivote, et le bloc passe de l'un à l'autre.
         // "code": true -> il faut taper un code (pavé numérique) pour l'ouvrir.
@@ -450,6 +457,14 @@ abstract class GenerateContentTask extends DefaultTask {
                      flammes    : data.flammes == true,
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
+        if (data.grill != null) {
+            // Grill : on pose dessus les items à cuire (voir "cuisson" des items). Pixels, modèle tourné vers le nord.
+            Map g = data.grill instanceof Map ? data.grill as Map : [:]
+            List zone = g.zone instanceof List && (g.zone as List).size() == 4 ? g.zone as List : [1, 1, 15, 15]
+            block.grill = [hauteur: number(g.hauteur, 16, 0, 32, false, "${where} : \"grill.hauteur\" (hauteur de la grille en pixels)"),
+                           zone   : zone.collect { number(it, 0, -8, 24, false, "${where} : \"grill.zone\" (x1, z1, x2, z2 en pixels)") },
+                           places : number(g.places, 1, 1, 6, true, "${where} : \"grill.places\"")]
+        }
         return errors.size() == before ? block : null
     }
 
@@ -529,6 +544,14 @@ abstract class GenerateContentTask extends DefaultTask {
                          thirst      : number(f.thirst, f.drink == true ? 4 : 0, 0, 20, true, "${where} : \"food.thirst\" (soif rendue)"),
                          expiryDays  : number(f.expiryDays, 3, 0, 3650, false, "${where} : \"food.expiryDays\" (jours de jeu)"),
                          effects     : effects]
+        }
+
+        if (data.cuisson != null) {
+            // Se cuit sur un grill : devient l'item "resultat" au bout de "duree" secondes.
+            Map c = data.cuisson instanceof Map ? data.cuisson as Map : [:]
+            String res = c.resultat instanceof String ? (c.resultat as String).trim() : ''
+            if (!(res ==~ /([a-z0-9_.-]+:)?[a-z0-9_.\/-]+/)) errors << "${where} : \"cuisson.resultat\" (l'item cuit) est obligatoire."
+            item.cuisson = [resultat: res, duree: number(c.duree, 20, 1, 600, false, "${where} : \"cuisson.duree\" (secondes)")]
         }
 
         if (type in TOOL_TYPES) {

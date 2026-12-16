@@ -83,6 +83,9 @@ public class PandoraMC {
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
+        // Cuisine interactive : aliments posés sur un grill qui cuisent sous nos yeux.
+        fr.pandoramc.cuisine.Cuisine.BLOCK_ENTITIES.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.cuisine.Cuisine.class);
         // Pavé numérique des blocs à code (coffre-fort).
         modEventBus.addListener(fr.pandoramc.content.Keypad::register);
         modEventBus.addListener(fr.pandoramc.laptop.LaptopNetwork::register);

@@ -85,6 +85,7 @@ public class PandoraMCClient {
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.laptop.Laptop.BLOCK_ENTITY.get(), fr.pandoramc.laptop.client.LaptopRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.computer.Computers.BLOCK_ENTITY.get(), fr.pandoramc.computer.client.ComputerRenderer::new);
     }

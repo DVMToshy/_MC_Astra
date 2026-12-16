@@ -88,6 +88,11 @@ public final class ContentItems {
             if (json.has("food") && json.getAsJsonObject("food").has("thirst")) {
                 fr.pandoramc.thirst.Thirst.setContent(id, json.getAsJsonObject("food").get("thirst").getAsInt());
             }
+            if (json.has("cuisson")) {
+                // Se cuit sur un grill (cuisine interactive).
+                JsonObject c = json.getAsJsonObject("cuisson");
+                fr.pandoramc.cuisine.Cuisine.addRecipe(id, c.get("resultat").getAsString(), c.get("duree").getAsDouble());
+            }
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             count++;
         }
@@ -101,6 +106,7 @@ public final class ContentItems {
                 // Bloc qui s'ouvre au clic droit (coffre-fort...) : sa porte est un modèle à part.
                 ContentDoors.add(block, ResourceLocation.parse(json.getAsJsonObject("door").get("model").getAsString()));
             }
+            if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             blocks++;
@@ -178,6 +184,9 @@ public final class ContentItems {
                 json.has("boxesHaut") ? boxes(json.getAsJsonArray("boxesHaut")) : null);
         boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
         double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
+        if (json.has("grill")) {
+            return new fr.pandoramc.cuisine.GrillBlock(props, box, flames, steam, fr.pandoramc.cuisine.GrillBlock.Spec.fromJson(json.getAsJsonObject("grill")));
+        }
         return new ContentBlock(props, box, flames, steam);
     }
 
