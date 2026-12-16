@@ -196,7 +196,7 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
             float p = 0F;
             if (i == fouille) p = Math.min(0.98F, (System.currentTimeMillis() - fouilleDepuis) / (menu.reveal * 50F));
             g.pose().pushPose();
-            g.pose().translate(slot.x + 8, slot.y + 8, 300);
+            g.pose().translate(slot.x + 8, slot.y + 8, 400);
             g.pose().mulPose(Axis.ZP.rotationDegrees(tilt[i]));
             veil(g, p, i == fouille);
             g.pose().popPose();
@@ -208,12 +208,14 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
      * ({@code p} de 0 à 1) et l'item n'apparaît qu'une fois la case dévoilée par le serveur.
      */
     private void veil(GuiGraphics g, float p, boolean active) {
-        int top = -BOX / 2;
-        Ui.smoothRound(g, top, top, BOX, BOX, 5, active ? 0xFF41464F : 0xFF353941);
-        Ui.smoothRound(g, top + 2, top + 2, BOX - 4, BOX / 2 - 2, 4, 0x14FFFFFF);
+        int t = -BOX / 2, e = BOX / 2;
+        // Fond noir opaque (coins arrondis faits à la main) : cache l'item ET son nombre.
+        g.fill(t + 2, t, e - 2, e, 0xFF000000);
+        g.fill(t + 1, t + 1, e - 1, e - 1, 0xFF000000);
+        g.fill(t, t + 2, e, e - 2, 0xFF000000);
         if (!active) {
             Component q = Ui.modernBold("?");
-            g.drawString(font, q, -font.width(q) / 2, -5, 0x80FFFFFF, false);
+            g.drawString(font, q, -font.width(q) / 2 + 1, -4, 0xFFE6E8EB, false);
             return;
         }
         // Cercle de progression : 16 petits points, ceux déjà passés en blanc.
@@ -221,7 +223,7 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
         for (int k = 0; k < n; k++) {
             double a = -Math.PI / 2 + k * 2 * Math.PI / n;
             int x = (int) Math.round(Math.cos(a) * 6.0), y = (int) Math.round(Math.sin(a) * 6.0);
-            int color = (k + 0.5F) / n <= p ? 0xFFF2F3F5 : 0x40FFFFFF;
+            int color = (k + 0.5F) / n <= p ? 0xFFF2F3F5 : 0xFF3A3D42;
             g.fill(x - 1, y - 1, x + 1, y + 1, color);
         }
     }
