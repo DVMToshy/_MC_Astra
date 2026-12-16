@@ -495,6 +495,16 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             if (out) block[k] = out
         }
+        if (data.contenant != null) {
+            // Marmite / poêle sur un feu : on y ajoute des ingrédients au clic droit (pixels, modèle tourné vers le nord).
+            Map c = data.contenant instanceof Map ? data.contenant as Map : [:]
+            List centre = c.centre instanceof List && (c.centre as List).size() == 2 ? c.centre as List : [8, 8]
+            block.contenant = [centre : centre.collect { number(it, 8, -8, 24, false, "${where} : \"contenant.centre\" (x, z en pixels)") },
+                               hauteur: number(c.hauteur, 8, 0, 32, false, "${where} : \"contenant.hauteur\""),
+                               rayon  : number(c.rayon, 4, 0.5, 16, false, "${where} : \"contenant.rayon\""),
+                               places : number(c.places, 4, 1, 12, true, "${where} : \"contenant.places\""),
+                               liquide: c.liquide == true]
+        }
         if (data.grill != null) {
             // Grill : on pose dessus les items à cuire (voir "cuisson" des items). Pixels, modèle tourné vers le nord.
             Map g = data.grill instanceof Map ? data.grill as Map : [:]

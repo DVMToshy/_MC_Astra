@@ -1,0 +1,53 @@
+package fr.pandoramc.cuisine.client;
+
+import java.util.List;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+
+import fr.pandoramc.cuisine.PotBlock;
+import fr.pandoramc.cuisine.PotBlockEntity;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.world.item.ItemStack;
+
+/** Dessine les ingrédients dans la marmite ou la poêle : couchés, en rond, un peu tournés chacun. */
+public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
+    private final ItemRenderer items;
+
+    public PotRenderer(BlockEntityRendererProvider.Context context) {
+        this.items = context.getItemRenderer();
+    }
+
+    @Override
+    public void render(PotBlockEntity pot, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        PotBlock.Spec spec = pot.spec();
+        List<ItemStack> list = pot.items();
+        if (spec == null || list.isEmpty()) return;
+        float yRot = switch (pot.getBlockState().getValue(PotBlock.FACING)) {
+            case EAST -> 90f;
+            case SOUTH -> 180f;
+            case WEST -> 270f;
+            default -> 0f;
+        };
+        int n = list.size();
+        float r = spec.radius() / 16f;
+        // Un seul : au milieu, assez grand. Plusieurs : en rond, plus petits.
+        float size = n == 1 ? r * 1.4f : n <= 3 ? r * 1.0f : r * 0.8f;
+        float ring = n == 1 ? 0f : r * 0.5f;
+        for (int i = 0; i < n; i++) {
+            double a = Math.PI * 2 * i / n + 0.4;
+            pose.pushPose();
+            pose.translate(0.5, 0, 0.5);
+            pose.mulPose(Axis.YP.rotationDegrees(-yRot));
+            pose.translate(-0.5, 0, -0.5);
+            // Chaque nouvel ingrédient un tout petit peu au-dessus du précédent (ils se chevauchent sans clignoter).
+            pose.translate(spec.x() / 16f + Math.cos(a) * ring, spec.height() / 16f + 0.003f + i * 0.004f, spec.z() / 16f + Math.sin(a) * ring);
+            pose.mulPose(Axis.YP.rotationDegrees(i * 137.5f + 20f));
+            GrillRenderer.draw(items, list.get(i), pose, buffers, light, overlay, size, size, 1f, 1f, null, i);
+            pose.popPose();
+        }
+    }
+}

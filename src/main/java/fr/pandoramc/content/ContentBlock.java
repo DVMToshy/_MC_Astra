@@ -141,7 +141,8 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (take == null || !player.getMainHandItem().isEmpty()) return InteractionResult.PASS;
+        // Shift + clic droit, main vide : on reprend la marmite / la poêle.
+        if (take == null || !player.getMainHandItem().isEmpty() || !player.isShiftKeyDown()) return InteractionResult.PASS;
         BlockState next = swapped(state, take.block());
         ItemStack item = new ItemStack(BuiltInRegistries.ITEM.get(take.item()));
         if (next == null || item.isEmpty()) return InteractionResult.PASS;

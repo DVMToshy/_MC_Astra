@@ -66,20 +66,20 @@ public class GrillRenderer implements BlockEntityRenderer<GrillBlockEntity> {
             if (!done) pose.translate(0, Math.max(0, Mth.sin((time + partialTick + i * 7) * 0.9f)) * 0.004f, 0);
             float width = place[2] / 16f * 0.9f, depth = place[3] / 16f * 0.9f;
             if (done || grill.raw(i).isEmpty()) {
-                draw(grill.cooked(i), pose, buffers, light, overlay, width, depth, 1f, 1f, null, i);
+                draw(items, grill.cooked(i), pose, buffers, light, overlay, width, depth, 1f, 1f, null, i);
             } else {
                 float smooth = t * t * (3f - 2f * t);
                 // Cru qui brunit et rétrécit un peu, puis le cuit qui apparaît par-dessus.
                 float[] tint = {Mth.lerp(t, 1f, BROWN[0]), Mth.lerp(t, 1f, BROWN[1]), Mth.lerp(t, 1f, BROWN[2])};
-                draw(grill.raw(i), pose, buffers, light, overlay, width, depth, 1f - 0.05f * t, 1f, tint, i);
-                if (smooth > 0.01f) draw(grill.cooked(i), pose, buffers, light, overlay, width, depth, 1.012f - 0.05f * t, smooth, null, i);
+                draw(items, grill.raw(i), pose, buffers, light, overlay, width, depth, 1f - 0.05f * t, 1f, tint, i);
+                if (smooth > 0.01f) draw(items, grill.cooked(i), pose, buffers, light, overlay, width, depth, 1.012f - 0.05f * t, smooth, null, i);
             }
             pose.popPose();
         }
     }
 
     /** Dessine un item couché sur la grille, centré, à la taille de la place. */
-    private void draw(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+    public static void draw(ItemRenderer items, ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
                       float width, float depth, float grow, float alpha, float[] tint, int seed) {
         if (stack.isEmpty()) return;
         BakedModel model = items.getModel(stack, null, null, seed);
