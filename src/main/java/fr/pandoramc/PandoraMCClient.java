@@ -56,6 +56,7 @@ public class PandoraMCClient {
                 fr.pandoramc.loot.Loot.load(""));
         // Animation de fouille (bras + objet trouvé), à la 1re personne et vue par les autres.
         NeoForge.EVENT_BUS.register(fr.pandoramc.loot.client.SearchAnimations.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.loot.client.EmptyHint.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.loot.SearchAnim.clear());
         modEventBus.addListener((EntityRenderersEvent.AddLayers event) -> {

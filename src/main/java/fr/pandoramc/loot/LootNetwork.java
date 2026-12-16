@@ -100,6 +100,21 @@ public final class LootNetwork {
         }
     }
 
+    /** Serveur → client : bloc déjà vidé (le client affiche une petite case vide « … »). */
+    public record EmptyPayload() implements CustomPacketPayload {
+        public static final EmptyPayload INSTANCE = new EmptyPayload();
+        public static final Type<EmptyPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "loot_vide"));
+        public static final StreamCodec<ByteBuf, EmptyPayload> STREAM_CODEC = StreamCodec.unit(INSTANCE);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Heure (ms, côté client) du dernier bloc déjà vidé, pour la petite case « … ». */
+    public static volatile long emptyAt = 0;
+
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -108,6 +123,8 @@ public final class LootNetwork {
         }));
         registrar.playToClient(AnimPayload.TYPE, AnimPayload.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> SearchAnim.set(p.entity(), p.mode(), p.shown())));
+        registrar.playToClient(EmptyPayload.TYPE, EmptyPayload.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> emptyAt = System.currentTimeMillis()));
         registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, LootNetwork::handleSave);
     }
 
@@ -169,10 +186,8 @@ public final class LootNetwork {
             if (hasLoot(spot)) {
                 open(sp, level, pos, category, spot);
             } else {
-                // Déjà vidé : le même coffre s'ouvre, avec seulement des cases vides (pointillés).
-                Spot empty = new Spot(new SimpleContainer(spot.box().getContainerSize()), spot.seed(), spot.until(),
-                        new int[]{(1 << spot.box().getContainerSize()) - 1});
-                open(sp, level, pos, category, empty);
+                // Déjà vidé : rien ne s'ouvre, juste une petite case vide « … » un instant à l'écran.
+                PacketDistributor.sendToPlayer(sp, EmptyPayload.INSTANCE);
             }
             return;
         }
