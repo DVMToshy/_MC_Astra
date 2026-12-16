@@ -102,6 +102,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.Medical.class);
         // Système Loot : catégories créées en jeu, fouille au clic droit, coffre aux cases éparpillées.
         fr.pandoramc.loot.LootNetwork.MENUS.register(modEventBus);
+        fr.pandoramc.food.Fridges.MENUS.register(modEventBus);
         modEventBus.addListener(fr.pandoramc.loot.LootNetwork::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.loot.LootNetwork.class);
         ITEMS.register(modEventBus);

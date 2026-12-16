@@ -23,12 +23,17 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
+import fr.pandoramc.PandoraMC;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -41,6 +46,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  */
 public final class Fridges {
     public static final int SIZE = 27;
+
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, PandoraMC.MODID);
+    /** Écran du frigo givré (FridgeScreen côté client). */
+    public static final DeferredHolder<MenuType<?>, MenuType<FridgeMenu>> MENU =
+            MENUS.register("frigo", () -> new MenuType<FridgeMenu>(FridgeMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
     private Fridges() {}
 
@@ -139,7 +149,7 @@ public final class Fridges {
         Box box = Data.get(level).box(dim(level), pos);
         level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.4F, 1.4F);
         Component title = level.getBlockState(pos).getBlock().getName();
-        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> ChestMenu.threeRows(id, inv, box), title));
+        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(id, inv, box), title));
     }
 
     /** Frigo cassé : son contenu tombe par terre. */
