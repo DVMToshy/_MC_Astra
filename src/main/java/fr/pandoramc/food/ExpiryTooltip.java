@@ -13,6 +13,7 @@ public final class ExpiryTooltip {
 
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
+        if (!FoodSettings.get().tooltip()) return;
         ItemStack stack = event.getItemStack();
         Long expires = stack.get(Expiry.EXPIRES_AT.get());
         if (expires == null) {

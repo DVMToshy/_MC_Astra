@@ -1,0 +1,850 @@
+package fr.pandoramc.station.client;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import com.google.gson.JsonObject;
+
+import fr.pandoramc.content.ItemEdits;
+import fr.pandoramc.content.ItemEditsNetwork;
+import fr.pandoramc.cuisine.Cuisine;
+import fr.pandoramc.food.FoodSettings;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Menu Systèmes › Nourriture (maquette « Nourriture ») : plats (nutrition, saturation, soif, péremption de chaque
+ * aliment), tableau de nutrition, péremption (durée par défaut, info-bulle, frigo), cuisson au grill, et les
+ * méthodes à venir (casserole, marmite, recettes). « Actualiser » envoie tout au serveur, sans redémarrer.
+ */
+public class NourritureScreen extends Screen {
+    private static final int HEAD = 34;
+    private static final int LEFT = 100;
+    private static final int TOAST_MS = 2600;
+    private static final int ORANGE = 0xFFB340, BLUE = 0x5AC8FA;
+
+    private enum Tab {
+        PLATS("Plats"), NUTRITION("Nutrition"), PEREMPTION("Péremption"), CUISSON("Cuisson"), RECETTES("Recettes"), BLOCS("Blocs de cuisson");
+        final String label;
+
+        Tab(String label) {
+            this.label = label;
+        }
+    }
+
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    private final Screen parent;
+    private final List<Hit> hits = new ArrayList<>();
+    private final ModernField search = new ModernField(40, "Rechercher", c -> true);
+    private final ModernField pickSearch = new ModernField(40, "Rechercher", c -> true);
+    private Tab tab = Tab.PLATS;
+    private String sel = "";
+    private int scroll = 0, contentH = 0, gridScroll = 0, gridMax = 0;
+
+    // Réglages en cours de modification
+    private int days;
+    private boolean tooltip, fridge;
+    private int fridgePct;
+    private final List<String> fridges = new ArrayList<>();
+    /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
+    private final Map<String, JsonObject> pending = new HashMap<>();
+    private boolean dirty = false;
+
+    private boolean dragging = false;
+    private int sliderX = 0, sliderW = 1;
+    private boolean picker = false;
+    private int pickScroll = 0, pickMax = 0;
+    private long toastAt = -TOAST_MS;
+    private String toastText = "";
+
+    public NourritureScreen(Screen parent) {
+        super(Component.literal("Nourriture"));
+        this.parent = parent;
+        reloadSettings();
+        FoodSettings.listener = () -> {
+            if (minecraft != null && minecraft.screen == this && !dirty) reloadSettings();
+        };
+        List<String> foods = foods("");
+        if (!foods.isEmpty()) sel = foods.get(0);
+        search.onChange = v -> gridScroll = 0;
+    }
+
+    private void reloadSettings() {
+        FoodSettings.Settings s = FoodSettings.get();
+        days = (int) Math.max(1, Math.round(FoodSettings.defaultDays()));
+        tooltip = s.tooltip();
+        fridge = s.fridge();
+        fridgePct = s.fridgePct();
+        fridges.clear();
+        fridges.addAll(s.fridges());
+    }
+
+    // ---- données ----
+
+    private static boolean edible(String id) {
+        String t = ItemEdits.typeOf(id);
+        return t.equals("food") || t.equals("drink");
+    }
+
+    private static List<String> foods(String query) {
+        String q = query.toLowerCase(Locale.ROOT).strip();
+        List<String> out = new ArrayList<>();
+        for (String id : ItemEdits.ids()) {
+            if (!edible(id)) continue;
+            if (!q.isEmpty() && !name(id).toLowerCase(Locale.ROOT).contains(q) && !id.contains(q)) continue;
+            out.add(id);
+        }
+        return out;
+    }
+
+    private static String name(String id) {
+        JsonObject m = ItemEdits.current(id);
+        return m.has("name") ? m.get("name").getAsString() : id;
+    }
+
+    private static ItemStack stack(String id) {
+        Item item = ItemEdits.item(id);
+        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
+    /** Valeurs « food » actuelles d'un aliment (avec ce qui n'est pas encore envoyé). */
+    private JsonObject food(String id) {
+        JsonObject m = ItemEdits.current(id);
+        JsonObject f = m.has("food") ? m.getAsJsonObject("food").deepCopy() : new JsonObject();
+        JsonObject p = pending.get(id);
+        if (p != null) p.entrySet().forEach(e -> f.add(e.getKey(), e.getValue()));
+        return f;
+    }
+
+    private int nutrition(String id) {
+        JsonObject f = food(id);
+        return f.has("nutrition") ? f.get("nutrition").getAsInt() : 4;
+    }
+
+    private float saturation(String id) {
+        JsonObject f = food(id);
+        return f.has("saturation") ? f.get("saturation").getAsFloat() : 0.3F;
+    }
+
+    private int thirst(String id) {
+        JsonObject f = food(id);
+        return f.has("thirst") ? f.get("thirst").getAsInt() : 0;
+    }
+
+    /** Jours de péremption de l'aliment : -1 = durée par défaut. */
+    private double expiry(String id) {
+        JsonObject f = food(id);
+        return f.has("expiryDays") ? f.get("expiryDays").getAsDouble() : -1;
+    }
+
+    private boolean baseHasExpiry(String id) {
+        JsonObject m = ItemEdits.current(id);
+        JsonObject edit = ItemEdits.all().get(id);
+        boolean inEdit = edit != null && edit.has("food") && edit.getAsJsonObject("food").has("expiryDays");
+        return !inEdit && m.has("food") && m.getAsJsonObject("food").has("expiryDays");
+    }
+
+    private void change(String id, String key, Number value) {
+        pending.computeIfAbsent(id, k -> new JsonObject()).addProperty(key, value);
+        dirty = true;
+    }
+
+    private void actualiser() {
+        FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges));
+        PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
+        for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
+            String id = e.getKey();
+            JsonObject old = ItemEdits.all().get(id);
+            JsonObject edit = old == null ? new JsonObject() : old.deepCopy();
+            JsonObject f = edit.has("food") ? edit.getAsJsonObject("food") : new JsonObject();
+            e.getValue().entrySet().forEach(x -> {
+                if (x.getKey().equals("expiryDays") && x.getValue().getAsDouble() < 0) f.remove("expiryDays");
+                else f.add(x.getKey(), x.getValue());
+            });
+            edit.add("food", f);
+            PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(id, edit.toString()));
+        }
+        pending.clear();
+        dirty = false;
+        toast("Nourriture actualisée pour tout le serveur");
+    }
+
+    // ---- géométrie ----
+
+    private int W() {
+        return Math.min(width - 16, 460);
+    }
+
+    private int H() {
+        return Math.min(height - 16, 290);
+    }
+
+    private int x0() {
+        return (width - W()) / 2;
+    }
+
+    private int y0() {
+        return (height - H()) / 2;
+    }
+
+    private int bodyTop() {
+        return y0() + HEAD + 1;
+    }
+
+    private int bodyBottom() {
+        return y0() + H() - 4;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void onClose() {
+        FoodSettings.listener = () -> {};
+        minecraft.setScreen(parent);
+    }
+
+    // ---- dessin ----
+
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float partialTick) {
+        super.render(g, mx, my, partialTick);
+        hits.clear();
+        int x0 = x0(), y0 = y0(), W = W(), H = H();
+        int hx = picker ? -1 : mx, hy = picker ? -1 : my;
+        Ui.smoothRound(g, x0, y0, W, H, 9, 0xE0141619);
+        renderHeader(g, hx, hy);
+        g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
+        g.fill(x0 + LEFT - 1, bodyTop(), x0 + LEFT, bodyBottom(), 0x14FFFFFF);
+        renderTabs(g, hx, hy);
+        int top = bodyTop() + 1, bottom = bodyBottom();
+        boolean inView = hy >= top && hy < bottom;
+        int vx = inView ? hx : -1, vy = inView ? hy : -1;
+        String hover = null;
+        if (tab == Tab.PLATS) hover = renderPlats(g, vx, vy);
+        else {
+            g.enableScissor(x0 + LEFT, top, x0 + W, bottom);
+            int y = top + 8 - scroll;
+            int end = switch (tab) {
+                case NUTRITION -> renderNutrition(g, y, vx, vy);
+                case PEREMPTION -> renderPeremption(g, y, vx, vy);
+                case CUISSON -> renderCuisson(g, y, vx, vy);
+                case RECETTES -> renderRecettes(g, y, vx, vy);
+                default -> renderBlocs(g, y, vx, vy);
+            };
+            contentH = end + scroll - top + 6;
+            g.disableScissor();
+        }
+        renderToast(g);
+        if (picker) {
+            hits.clear();
+            renderPicker(g, mx, my);
+        } else if (hover != null) {
+            g.renderTooltip(font, stack(hover), mx, my);
+        }
+    }
+
+    private void renderHeader(GuiGraphics g, int mx, int my) {
+        int x0 = x0(), y0 = y0(), W = W();
+        boolean back = SystemsScreen.in(mx, my, x0 + 8, y0 + 8, 18, 18);
+        Ui.smoothRound(g, x0 + 8, y0 + 8, 18, 18, 6, back ? 0x33FFFFFF : 0x1AFFFFFF);
+        Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
+        hits.add(new Hit(x0 + 8, y0 + 8, 18, 18, this::onClose));
+        Ui.smoothRound(g, x0 + 31, y0 + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
+        Ui.icon(g, SystemsScreen.icon("nourriture"), x0 + 33, y0 + 10, 14);
+        g.drawString(font, Ui.modern("Systèmes"), x0 + 55, y0 + 6, 0xFF8E9298, false);
+        g.drawString(font, Ui.modernTitle("Nourriture"), x0 + 55, y0 + 17, Ui.TEXT, false);
+        Component act = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
+        int bw = font.width(act) + 20, bx = x0 + W - bw - 10, by = y0 + 9;
+        pill(g, act, bx, by, bw, 16, SystemsScreen.in(mx, my, bx, by, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
+        hits.add(new Hit(bx, by, bw, 16, this::actualiser));
+    }
+
+    private void renderTabs(GuiGraphics g, int mx, int my) {
+        int x = x0() + 6, y = bodyTop() + 8, w = LEFT - 12;
+        for (Tab t : Tab.values()) {
+            boolean on = t == tab, hover = SystemsScreen.in(mx, my, x, y, w, 18);
+            if (on || hover) Ui.smoothRound(g, x, y, w, 18, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, t.label, w - 22)), x + 7, ty(y, 18), Ui.TEXT, false);
+            String count = t == Tab.PLATS ? String.valueOf(foods("").size()) : t == Tab.CUISSON ? String.valueOf(Cuisine.contentRecipes().size()) : "";
+            if (!count.isEmpty()) {
+                Component c = Ui.modern(count);
+                g.drawString(font, c, x + w - font.width(c) - 6, ty(y, 18), 0xFF8E9298, false);
+            }
+            hits.add(new Hit(x, y, w, 18, () -> {
+                tab = t;
+                scroll = 0;
+            }));
+            y += 20;
+        }
+    }
+
+    // ---- Plats ----
+
+    private String renderPlats(GuiGraphics g, int mx, int my) {
+        int ficheW = 150;
+        int gx0 = x0() + LEFT + 8, gw = W() - LEFT - ficheW - 24, top = bodyTop() + 6;
+        Ui.smoothRound(g, gx0, top, gw, 16, 5, search.focused ? 0x2EFFFFFF : 0x16FFFFFF);
+        search.render(g, font, gx0 + 6, ty(top, 16), gw - 12, Ui.TEXT, false);
+        hits.add(new Hit(gx0, top, gw, 16, () -> search.focused = true));
+
+        List<String> list = foods(search.value());
+        int cell = 22, cols = Math.max(1, gw / cell), gy = top + 22, viewH = bodyBottom() - gy - 2;
+        int gxs = gx0 + (gw - cols * cell) / 2;
+        g.enableScissor(gx0 - 2, gy, gx0 + gw + 2, gy + viewH);
+        String hover = null;
+        for (int i = 0; i < list.size(); i++) {
+            int cx = gxs + (i % cols) * cell, cy = gy + (i / cols) * cell - gridScroll;
+            if (cy + cell < gy || cy > gy + viewH) continue;
+            String id = list.get(i);
+            boolean on = id.equals(sel), hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
+            Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x44FFB340 : hv ? 0x26FFFFFF : 0x10FFFFFF);
+            g.renderItem(stack(id), cx + 2, cy + 2);
+            if (pending.containsKey(id)) Ui.smoothRound(g, cx + cell - 7, cy + 1, 4, 4, 2, 0xFF000000 | ORANGE);
+            if (hv) hover = id;
+            if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> {
+                sel = id;
+                search.focused = false;
+            }));
+        }
+        g.disableScissor();
+        gridMax = Math.max(0, ((list.size() + cols - 1) / cols) * cell - viewH);
+        if (list.isEmpty()) g.drawString(font, Ui.modern("Rien ne correspond"), gx0 + 4, gy + 6, 0xFF8E9298, false);
+
+        // Fiche de l'aliment choisi
+        int fx = x0() + W() - ficheW - 8, fy = top;
+        g.fill(fx - 6, bodyTop(), fx - 5, bodyBottom(), 0x14FFFFFF);
+        if (sel.isEmpty() || !edible(sel)) {
+            g.drawString(font, Ui.modern("Choisis un aliment"), fx, fy + 4, 0xFF8E9298, false);
+            return hover;
+        }
+        Ui.smoothRound(g, fx, fy, 40, 40, 8, 0x14FFFFFF);
+        g.pose().pushPose();
+        g.pose().translate(fx + 4, fy + 4, 0);
+        g.pose().scale(2F, 2F, 1F);
+        g.renderItem(stack(sel), 0, 0);
+        g.pose().popPose();
+        g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, name(sel), ficheW - 48)), fx + 46, fy + 6, Ui.TEXT, false);
+        String tabName = ItemEdits.folders().getOrDefault(ItemEdits.tabOf(sel), "");
+        if (!tabName.isEmpty()) {
+            Component t = Ui.modern(SystemsScreen.fit(font, tabName, ficheW - 56));
+            Ui.smoothRound(g, fx + 46, fy + 19, font.width(t) + 10, 12, 6, Ui.alpha(ORANGE, 0.18F));
+            g.drawString(font, t, fx + 51, fy + 21, 0xFFFFD08A, false);
+        }
+        int y = fy + 48;
+        String id = sel;
+        stepper(g, "Nutrition (sur 20)", nutrition(id) + " / 20", fx, y, ficheW, mx, my, d -> change(id, "nutrition", clamp(nutrition(id) + d, 0, 20)));
+        y += 30;
+        stepper(g, "Saturation", String.format(Locale.FRANCE, "%.1f", saturation(id)), fx, y, ficheW, mx, my,
+                d -> change(id, "saturation", Math.round(Math.max(0F, Math.min(2F, saturation(id) + d * 0.1F)) * 10F) / 10F));
+        y += 30;
+        stepper(g, "Soif rendue (sur 20)", thirst(id) == 0 ? "aucune" : "+" + thirst(id), fx, y, ficheW, mx, my,
+                d -> change(id, "thirst", clamp(thirst(id) + d, 0, 20)));
+        y += 30;
+        double exp = expiry(id);
+        String expLabel = exp < 0 ? "Défaut (" + days + " j)" : exp == 0 ? "Ne périme pas" : fmtDays(exp);
+        stepper(g, "Péremption", expLabel, fx, y, ficheW, mx, my, d -> {
+            double now = expiry(id);
+            int min = baseHasExpiry(id) ? 0 : -1;
+            int next = clamp((int) Math.round(now) + (d > 0 ? Math.max(1, d / 10 * 5) : Math.min(-1, d / 10 * 5)), min, 60);
+            change(id, "expiryDays", next);
+        });
+        y += 32;
+        String[] cook = Cuisine.contentRecipes().get(id);
+        Ui.smoothRound(g, fx, y, ficheW, 30, 6, 0x12FFFFFF);
+        g.drawString(font, Ui.modernBold("Cuisson"), fx + 6, y + 4, Ui.TEXT, false);
+        if (cook != null) {
+            ItemStack out = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(cook[0])));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Grill · " + cook[1] + " s → " + out.getHoverName().getString(), ficheW - 12)),
+                    fx + 6, y + 16, 0xFFFFD08A, false);
+        } else {
+            g.drawString(font, Ui.modern("Ne se cuit pas pour l'instant"), fx + 6, y + 16, 0xFF8E9298, false);
+        }
+        return hover;
+    }
+
+    // ---- Nutrition ----
+
+    private int renderNutrition(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        g.drawString(font, Ui.modernBold("Tous les aliments"), ex, y, Ui.TEXT, false);
+        Component hint = Ui.modern("nutrition · saturation · soif");
+        g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF8A8E95, false);
+        y += 13;
+        List<String> list = foods("");
+        list.sort((a, b) -> nutrition(b) - nutrition(a));
+        for (String id : list) {
+            boolean hv = SystemsScreen.in(mx, my, ex, y, ew, 22);
+            Ui.smoothRound(g, ex, y, ew, 22, 6, hv ? 0x22FFFFFF : 0x12FFFFFF);
+            g.renderItem(stack(id), ex + 3, y + 3);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name(id), ew - 190)), ex + 24, ty(y, 22), Ui.TEXT, false);
+            int bx = ex + ew - 160, n = nutrition(id);
+            Ui.smoothRound(g, bx, y + 10, 70, 3, 1, 0x30FFFFFF);
+            if (n > 0) Ui.smoothRound(g, bx, y + 10, Math.max(3, 70 * n / 20), 3, 1, 0xFF000000 | ORANGE);
+            g.drawString(font, Ui.modernBold(String.valueOf(n)), bx + 74, ty(y, 22), Ui.TEXT, false);
+            g.drawString(font, Ui.modern(String.format(Locale.FRANCE, "%.1f", saturation(id))), ex + ew - 62, ty(y, 22), 0xFFC8CBD0, false);
+            int th = thirst(id);
+            g.drawString(font, Ui.modern(th > 0 ? "+" + th : "—"), ex + ew - 24, ty(y, 22), th > 0 ? 0xFF7CC8FF : 0xFF6E727A, false);
+            hits.add(new Hit(ex, y, ew, 22, () -> {
+                sel = id;
+                tab = Tab.PLATS;
+            }));
+            y += 24;
+        }
+        return y;
+    }
+
+    // ---- Péremption (et frigo) ----
+
+    private int renderPeremption(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        // Durée par défaut
+        Ui.smoothRound(g, ex, y, ew, 36, 8, 0x12FFFFFF);
+        g.drawString(font, Ui.modernBold("Durée par défaut"), ex + 8, y + 7, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Pour les aliments sans durée à eux. 1 jour = 20 min.", ew - 130)), ex + 8, y + 20, 0xFF8A8E95, false);
+        inline(g, days + (days > 1 ? " jours" : " jour"), ex + ew - 108, y + 10, 100, mx, my, d -> days = clamp(days + Integer.signum(d), 1, 30));
+        y += 42;
+        // Info-bulle
+        Ui.smoothRound(g, ex, y, ew, 24, 8, 0x12FFFFFF);
+        g.drawString(font, Ui.modern("Afficher le temps restant dans l'info-bulle"), ex + 8, ty(y, 24), Ui.TEXT, false);
+        toggle(g, ex + ew - 30, y + 6, tooltip, () -> tooltip = !tooltip);
+        y += 30;
+
+        // Frigo
+        Ui.smoothRound(g, ex, y, ew, 100 + ((fridges.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(BLUE, 0.2F));
+        g.fill(ex + 16, y + 11, ex + 18, y + 23, 0xFF5AC8FA);
+        g.fill(ex + 11, y + 16, ex + 23, y + 18, 0xFF5AC8FA);
+        g.drawString(font, Ui.modernBold("Frigo"), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern("Dans un frigo, la nourriture périme moins vite"), ex + 32, y + 19, 0xFF8A8E95, false);
+        toggle(g, ex + ew - 30, y + 11, fridge, () -> fridge = !fridge);
+        y += 34;
+        String label = !fridge ? "désactivé" : fridgePct >= 100 ? "ne périme plus" : "−" + fridgePct + " %";
+        g.drawString(font, Ui.modern("Réduction de la péremption · "), ex + 8, y, 0xFFB4B8BE, false);
+        g.drawString(font, Ui.modernBold(label), ex + 8 + font.width(Ui.modern("Réduction de la péremption · ")), y, Ui.TEXT, false);
+        y += 13;
+        int sx = ex + 12, sw = ew - 24;
+        sliderX = sx;
+        sliderW = sw;
+        boolean sh = SystemsScreen.in(mx, my, sx - 4, y - 4, sw + 8, 12) || dragging;
+        Ui.smoothRound(g, sx, y, sw, 3, 1, 0x30FFFFFF);
+        int kx = sx + sw * fridgePct / 100;
+        if (fridgePct > 0) Ui.smoothRound(g, sx, y, Math.max(3, kx - sx), 3, 1, fridge ? 0xFF000000 | BLUE : 0xFF6E727A);
+        Ui.smoothRound(g, kx - 4, y - 3, 9, 9, 4, sh ? 0xFFFFFFFF : 0xFFE2E4E8);
+        y += 11;
+        String ex1;
+        if (!fridge) ex1 = "Le frigo ne change rien à la péremption.";
+        else if (fridgePct >= 100) ex1 = "Rien ne périme tant que c'est dans un frigo.";
+        else if (fridgePct == 0) ex1 = "Le frigo ne ralentit rien (0 %).";
+        else ex1 = "Un aliment qui périme en " + days + " j se garde " + fmtDays(days / (1 - fridgePct / 100.0)) + " au frigo.";
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, ex1, ew - 16)), ex + 8, y, 0xFF9DA1A8, false);
+        y += 14;
+        g.drawString(font, Ui.modern("Blocs qui comptent comme frigo (clic droit = rangement)"), ex + 8, y, 0xFFB4B8BE, false);
+        y += 12;
+        int cw = (ew - 20) / 2;
+        for (int i = 0; i < fridges.size(); i++) {
+            int cx = ex + 8 + (i % 2) * (cw + 4), cy = y + (i / 2) * 24;
+            Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(fridges.get(i)));
+            Ui.smoothRound(g, cx, cy, cw, 20, 6, Ui.alpha(BLUE, 0.14F));
+            g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 36)), cx + 21, ty(cy, 20), Ui.TEXT, false);
+            boolean xh = SystemsScreen.in(mx, my, cx + cw - 13, cy, 13, 20);
+            g.drawString(font, Ui.modernBold("×"), cx + cw - 10, ty(cy, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            int idx = i;
+            hits.add(new Hit(cx + cw - 13, cy, 13, 20, () -> {
+                fridges.remove(idx);
+                dirty = true;
+            }));
+        }
+        y += ((fridges.size() + 1) / 2) * 24;
+        y = button(g, "+ Ajouter un bloc frigo", ex + 8, y, ew - 16, mx, my, this::openPicker) + 14;
+        return y;
+    }
+
+    // ---- Cuisson ----
+
+    private int renderCuisson(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        g.drawString(font, Ui.modernBold("Ce qui se cuit, et comment"), ex, y, Ui.TEXT, false);
+        y += 13;
+        Map<String, String[]> recipes = Cuisine.contentRecipes();
+        if (recipes.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucune cuisson pour l'instant."), ex, y + 2, 0xFF8E9298, false);
+            y += 14;
+        }
+        for (Map.Entry<String, String[]> e : recipes.entrySet()) {
+            Ui.smoothRound(g, ex, y, ew, 24, 6, 0x12FFFFFF);
+            ItemStack raw = stack(e.getKey());
+            ItemStack out = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getValue()[0])));
+            g.renderItem(raw, ex + 4, y + 4);
+            g.drawString(font, Ui.modern("→"), ex + 24, ty(y, 24), 0xFF8E9298, false);
+            g.renderItem(out, ex + 33, y + 4);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, raw.getHoverName().getString() + " → " + out.getHoverName().getString(), ew - 170)),
+                    ex + 54, ty(y, 24), Ui.TEXT, false);
+            g.drawString(font, Ui.modern("Grill"), ex + ew - 108, ty(y, 24), 0xFFC8CBD0, false);
+            g.drawString(font, Ui.modern(e.getValue()[1] + " s"), ex + ew - 74, ty(y, 24), 0xFFC8CBD0, false);
+            badge(g, "En jeu", ex + ew - 42, y + 6, true);
+            y += 26;
+        }
+        y += 4;
+        Ui.smoothRound(g, ex, y, ew, 24, 6, 0x0CFFFFFF);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Casserole et marmite : on les ajoutera ici. Durées : réglées sur la plateforme.", ew - 60)),
+                ex + 8, ty(y, 24), 0xFF9DA1A8, false);
+        badge(g, "Bientôt", ex + ew - 48, y + 6, false);
+        return y + 30;
+    }
+
+    // ---- Recettes (à venir) ----
+
+    private int renderRecettes(GuiGraphics g, int y, int mx, int my) {
+        int cx = x0() + LEFT + (W() - LEFT) / 2, cy = y + 50;
+        Ui.smoothRound(g, cx - 14, cy - 14, 28, 28, 8, Ui.alpha(BLUE, 0.2F));
+        g.renderItem(new ItemStack(Items.BOOK), cx - 8, cy - 8);
+        Component t = Ui.modernBig("Recettes : bientôt");
+        g.drawString(font, t, cx - font.width(t) / 2, cy + 22, Ui.TEXT, false);
+        Component s = Ui.modern("Plusieurs ingrédients cuits à la casserole ou à la marmite.");
+        g.drawString(font, s, cx - font.width(s) / 2, cy + 36, 0xFF9DA1A8, false);
+        Component s2 = Ui.modern("Chaque case pourra prendre n'importe quel item du mod.");
+        g.drawString(font, s2, cx - font.width(s2) / 2, cy + 48, 0xFF9DA1A8, false);
+        return cy + 70;
+    }
+
+    // ---- Blocs de cuisson ----
+
+    private int renderBlocs(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        g.drawString(font, Ui.modernBold("Méthodes de cuisson"), ex, y, Ui.TEXT, false);
+        y += 13;
+        int cw = (ew - 8) / 3;
+        String[][] methods = {
+                {"Grill", "Viande et poisson posés sur la grille", "pandoramc:ck_grill", "1"},
+                {"Casserole", "Pâtes, riz, soupes : tout ce qui bout", "pandoramc:cm_electric_stove|pandoramc:feu_de_camp_gamelle", "0"},
+                {"Marmite", "Ragoûts et plats qui mijotent", "pandoramc:cm_electric_pot|pandoramc:cm_rice_pot", "0"}};
+        for (int i = 0; i < 3; i++) {
+            String[] m = methods[i];
+            boolean live = m[3].equals("1");
+            int cx = ex + i * (cw + 4);
+            Ui.smoothRound(g, cx, y, cw, 96, 8, live ? 0x1A34C759 : 0x12FFFFFF);
+            g.drawString(font, Ui.modernBig(m[0]), cx + 8, y + 7, Ui.TEXT, false);
+            badge(g, live ? "En jeu" : "Bientôt", cx + 8, y + 21, live);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, m[1], cw - 14)), cx + 8, y + 37, 0xFF9DA1A8, false);
+            int by = y + 50;
+            for (String id : m[2].split("\\|")) {
+                ResourceLocation rl = ResourceLocation.parse(id);
+                if (!BuiltInRegistries.BLOCK.containsKey(rl)) continue;
+                Block block = BuiltInRegistries.BLOCK.get(rl);
+                g.renderItem(new ItemStack(block.asItem()), cx + 6, by);
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 30)), cx + 25, by + 4, Ui.TEXT, false);
+                by += 20;
+            }
+        }
+        return y + 102;
+    }
+
+    // ---- petits éléments ----
+
+    private interface Step {
+        void apply(int delta);
+    }
+
+    private void label(GuiGraphics g, String text, int x, int y) {
+        g.drawString(font, Ui.modern(text), x, y, 0xFFB4B8BE, false);
+    }
+
+    private void stepper(GuiGraphics g, String label, String value, int x, int y, int w, int mx, int my, Step step) {
+        label(g, label, x, y);
+        inline(g, value, x, y + 10, w, mx, my, step);
+    }
+
+    /** « − valeur + » ; Maj = par 10. */
+    private void inline(GuiGraphics g, String value, int x, int y, int w, int mx, int my, Step step) {
+        int h = 16;
+        Ui.smoothRound(g, x, y, w, h, 5, 0x16FFFFFF);
+        boolean lh = SystemsScreen.in(mx, my, x, y, 16, h), rh = SystemsScreen.in(mx, my, x + w - 16, y, 16, h);
+        Ui.smoothRound(g, x + 2, y + 2, 12, 12, 6, lh ? 0x40FFFFFF : 0x20FFFFFF);
+        Ui.smoothRound(g, x + w - 14, y + 2, 12, 12, 6, rh ? 0x40FFFFFF : 0x20FFFFFF);
+        g.fill(x + 5, y + 7, x + 11, y + 9, 0xFFE6E8EB);
+        g.fill(x + w - 11, y + 7, x + w - 5, y + 9, 0xFFE6E8EB);
+        g.fill(x + w - 9, y + 5, x + w - 7, y + 11, 0xFFE6E8EB);
+        Component v = Ui.modern(SystemsScreen.fit(font, value, w - 34));
+        g.drawString(font, v, x + (w - font.width(v)) / 2, ty(y, h), Ui.TEXT, false);
+        hits.add(new Hit(x, y, 16, h, () -> {
+            step.apply(hasShiftDown() ? -10 : -1);
+            dirty = true;
+        }));
+        hits.add(new Hit(x + w - 16, y, 16, h, () -> {
+            step.apply(hasShiftDown() ? 10 : 1);
+            dirty = true;
+        }));
+    }
+
+    /** Interrupteur vert / gris, comme sur iPhone. */
+    private void toggle(GuiGraphics g, int x, int y, boolean on, Runnable flip) {
+        Ui.smoothRound(g, x, y, 22, 12, 6, on ? 0xFF34C759 : 0x40FFFFFF);
+        Ui.smoothRound(g, on ? x + 11 : x + 1, y + 1, 10, 10, 5, 0xFFFFFFFF);
+        hits.add(new Hit(x - 2, y - 2, 26, 16, () -> {
+            flip.run();
+            dirty = true;
+        }));
+    }
+
+    private void badge(GuiGraphics g, String text, int x, int y, boolean live) {
+        Component c = Ui.modernBold(text);
+        int w = font.width(c) + 10;
+        Ui.smoothRound(g, x, y, w, 12, 6, live ? 0x3034C759 : 0x22FFFFFF);
+        g.drawString(font, c, x + 5, y + 2, live ? 0xFF8BE0A8 : 0xFFC8CBD0, false);
+    }
+
+    private static int ty(int y, int h) {
+        return y + (h - 8) / 2 - 1;
+    }
+
+    private void pill(GuiGraphics g, Component text, int x, int y, int w, int h, int bg, int color) {
+        Ui.smoothRound(g, x, y, w, h, Math.min(6, h / 2), bg);
+        g.drawString(font, text, x + (w - font.width(text)) / 2, ty(y, h), color, false);
+    }
+
+    private int button(GuiGraphics g, String text, int x, int y, int w, int mx, int my, Runnable action) {
+        boolean h = SystemsScreen.in(mx, my, x, y, w, 18);
+        pill(g, Ui.modernBold(text), x, y, w, 18, h ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+        hits.add(new Hit(x, y, w, 18, action));
+        return y + 18;
+    }
+
+    private static String fmtDays(double d) {
+        double r = Math.round(d * 10) / 10.0;
+        String s = r == Math.floor(r) ? String.valueOf((long) r) : String.format(Locale.FRANCE, "%.1f", r);
+        return s + " j";
+    }
+
+    // ---- choix d'un bloc frigo ----
+
+    private void openPicker() {
+        picker = true;
+        pickScroll = 0;
+        pickSearch.setValue("");
+        pickSearch.focused = true;
+        search.focused = false;
+    }
+
+    private List<ResourceLocation> pickList() {
+        String q = pickSearch.value().toLowerCase(Locale.ROOT).strip();
+        List<ResourceLocation> mod = new ArrayList<>(), other = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block.asItem() == Items.AIR) continue;
+            ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(block);
+            if (!q.isEmpty() && !block.getName().getString().toLowerCase(Locale.ROOT).contains(q) && !rl.getPath().contains(q)) continue;
+            (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);
+        }
+        mod.addAll(other);
+        return mod;
+    }
+
+    private int pw() {
+        return Math.min(W() - 40, 300);
+    }
+
+    private int ph() {
+        return Math.min(H() - 30, 220);
+    }
+
+    private void renderPicker(GuiGraphics g, int mx, int my) {
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
+        int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
+        Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
+        g.drawString(font, Ui.modernBold("Blocs frigo"), x + 8, ty(y + 5, 16), Ui.TEXT, false);
+        int sw = 90, sx = x + w - sw - 60;
+        Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
+        pickSearch.render(g, font, sx + 6, ty(y + 5, 16), sw - 12, Ui.TEXT, false);
+        hits.add(new Hit(sx, y + 5, sw, 16, () -> pickSearch.focused = true));
+        Component ok = Ui.modernBold("Terminé");
+        int ow = font.width(ok) + 18, ox = x + w - ow - 6;
+        pill(g, ok, ox, y + 5, ow, 16, 0xFFE6E6E6, 0xFF111111);
+        hits.add(new Hit(ox, y + 5, ow, 16, () -> picker = false));
+        g.fill(x, y + 25, x + w, y + 26, 0x18FFFFFF);
+
+        List<ResourceLocation> list = pickList();
+        int cell = 22, cols = (w - 12) / cell, gx = x + 6 + ((w - 12) - cols * cell) / 2, gy = y + 30;
+        int viewH = h - 34;
+        g.enableScissor(x, gy, x + w, gy + viewH);
+        Component hover = null;
+        for (int i = 0; i < list.size(); i++) {
+            int cx = gx + (i % cols) * cell, cy = gy + (i / cols) * cell - pickScroll;
+            if (cy + cell < gy || cy > gy + viewH) continue;
+            ResourceLocation rl = list.get(i);
+            String key = rl.toString();
+            boolean on = fridges.contains(key);
+            Block block = BuiltInRegistries.BLOCK.get(rl);
+            boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
+            Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
+            if (on) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | BLUE);
+            g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
+            if (hv) hover = block.getName();
+            if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> {
+                if (!fridges.remove(key) && fridges.size() < 64) fridges.add(key);
+                dirty = true;
+            }));
+        }
+        g.disableScissor();
+        int rows = (list.size() + cols - 1) / cols;
+        pickMax = Math.max(0, rows * cell - viewH);
+        if (list.isEmpty()) g.drawCenteredString(font, Ui.modern("Rien ne correspond"), x + w / 2, gy + 20, 0xFF8E9298);
+        if (hover != null) g.renderTooltip(font, hover, mx, my);
+        g.pose().popPose();
+    }
+
+    // ---- toast ----
+
+    private void toast(String text) {
+        toastText = text;
+        toastAt = Util.getMillis();
+    }
+
+    private void renderToast(GuiGraphics g) {
+        long age = Util.getMillis() - toastAt;
+        if (age >= TOAST_MS) return;
+        float a = age < 150 ? age / 150F : age > TOAST_MS - 300 ? (TOAST_MS - age) / 300F : 1F;
+        if (a < 0.05F) return;
+        Component c = Ui.modernBold(toastText);
+        int w = font.width(c) + 20, x = (width - w) / 2;
+        int y = y0() + H() + 4;
+        if (y + 16 > height) y = y0() + H() - 22;
+        Ui.smoothRound(g, x, y, w, 16, 6, Ui.alpha(0x14301E, 0.95F * a));
+        g.drawString(font, c, x + 10, y + 4, Ui.alpha(0x9FE3BF, Math.max(0.1F, a)), false);
+    }
+
+    // ---- souris et clavier ----
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (button != 0) return super.mouseClicked(mx, my, button);
+        if (picker) {
+            int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
+            if (!SystemsScreen.in(mx, my, x, y, w, h)) {
+                picker = false;
+                click();
+                return true;
+            }
+        } else if (tab == Tab.PEREMPTION && my >= bodyTop() && my < bodyBottom()) {
+            // Curseur du frigo : position calculée au dernier dessin.
+            int sy = sliderY();
+            if (sy >= 0 && SystemsScreen.in(mx, my, sliderX - 4, sy - 5, sliderW + 8, 14)) {
+                dragging = true;
+                drag(mx);
+                return true;
+            }
+        }
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit h = hits.get(i);
+            if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                h.action().run();
+                click();
+                return true;
+            }
+        }
+        search.focused = false;
+        return super.mouseClicked(mx, my, button);
+    }
+
+    /** Hauteur du curseur du frigo (même calcul que renderPeremption). */
+    private int sliderY() {
+        return bodyTop() + 1 + 8 - scroll + 42 + 30 + 34 + 13;
+    }
+
+    private void drag(double mx) {
+        int v = (int) Math.round((mx - sliderX) * 100.0 / sliderW);
+        v = clamp(Math.round(v / 10F) * 10, 0, 100);
+        if (v != fridgePct) {
+            fridgePct = v;
+            dirty = true;
+        }
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (dragging) {
+            drag(mx);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (dragging) {
+            dragging = false;
+            return true;
+        }
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        int step = (int) Math.round(scrollY * 18);
+        if (picker) {
+            pickScroll = clamp(pickScroll - step, 0, pickMax);
+        } else if (tab == Tab.PLATS) {
+            gridScroll = clamp(gridScroll - step, 0, gridMax);
+        } else if (mx >= x0() + LEFT) {
+            int view = H() - HEAD - 5;
+            scroll = clamp(scroll - step, 0, Math.max(0, contentH - view));
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (picker) {
+            if (key == 256) {
+                picker = false;
+                return true;
+            }
+            if (pickSearch.keyPressed(key)) pickScroll = 0;
+            return true;
+        }
+        if (search.focused) {
+            if (key == 256) {
+                search.focused = false;
+                return true;
+            }
+            return search.keyPressed(key) || true;
+        }
+        return super.keyPressed(key, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        if (picker) {
+            if (pickSearch.charTyped(c)) pickScroll = 0;
+            return true;
+        }
+        return search.charTyped(c) || super.charTyped(c, modifiers);
+    }
+
+    private void click() {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+}

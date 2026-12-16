@@ -46,6 +46,8 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);

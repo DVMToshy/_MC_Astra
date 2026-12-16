@@ -5,7 +5,6 @@ import java.util.Map;
 
 import com.mojang.serialization.Codec;
 
-import fr.pandoramc.Config;
 import fr.pandoramc.PandoraMC;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -72,7 +71,7 @@ public final class Expiry {
         if (PandoraMC.MODID.equals(id.getNamespace()) && CONTENT_DAYS.containsKey(id.getPath())) {
             return CONTENT_DAYS.get(id.getPath());
         }
-        return Config.SPEC.isLoaded() ? Config.FOOD_DEFAULT_EXPIRY_DAYS.get() : 3.0;
+        return FoodSettings.defaultDays();
     }
 
     /** Même item et mêmes données, sans tenir compte de la date de péremption. */
