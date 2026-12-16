@@ -59,6 +59,13 @@ public final class Cuisine {
         RECIPES.put(rawId, new Content(id, Math.max(20, (int) Math.round(seconds * 20))));
     }
 
+    /** Recettes du grill venues de la plateforme, pour le menu Systèmes › Nourriture : cru → [cuit, secondes]. */
+    public static Map<String, String[]> contentRecipes() {
+        Map<String, String[]> out = new java.util.TreeMap<>();
+        RECIPES.forEach((raw, c) -> out.put(raw, new String[] {c.result().toString(), String.valueOf(c.ticks() / 20)}));
+        return out;
+    }
+
     /** La recette de cuisson de cet item, ou null s'il ne se cuit pas. */
     public static Recipe recipe(Level level, ItemStack stack) {
         if (stack.isEmpty()) return null;

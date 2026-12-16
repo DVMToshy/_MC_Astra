@@ -182,6 +182,8 @@ public class SystemsScreen extends Screen {
                     toast("Aucun autre système pour l’instant", "D’autres arrivent bientôt.");
                 } else if (SYSTEMS.get(i).name().equals("Items")) {
                     minecraft.setScreen(new ItemsScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Nourriture")) {
+                    minecraft.setScreen(new NourritureScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Loot")) {
                     minecraft.setScreen(new LootScreen(this));
                 } else {

@@ -69,6 +69,10 @@ public class PandoraMC {
         // Péremption des aliments.
         Expiry.register(modEventBus);
         NeoForge.EVENT_BUS.register(Expiry.class);
+        // Système Nourriture : réglages en jeu (péremption par défaut, frigo) et rangement des frigos.
+        modEventBus.addListener(fr.pandoramc.food.FoodSettings::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
 
         // Soif : barre au-dessus de la faim, remplie en buvant.
         fr.pandoramc.thirst.Thirst.register(modEventBus);

@@ -1,0 +1,201 @@
+package fr.pandoramc.food;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import fr.pandoramc.Config;
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.content.ItemEditsNetwork;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+/**
+ * Réglages du système Nourriture (menu Systèmes › Nourriture), gardés dans la sauvegarde du monde
+ * et envoyés à tous les joueurs : durée de péremption par défaut, info-bulle, et frigo
+ * (les aliments rangés dans un frigo périment moins vite).
+ */
+public final class FoodSettings {
+    /** Frigos du mod, comptés comme frigo tant qu'on n'a rien changé. */
+    public static final List<String> DEFAULT_FRIDGES = List.of(
+            "pandoramc:ck_fridge", "pandoramc:ck_fridge_white", "pandoramc:ck_fridge_with_dish", "pandoramc:cm_fridge");
+
+    /** Les réglages : -1 jour = celui de la config. */
+    public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges) {
+        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES);
+
+        public JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("jours", days);
+            o.addProperty("bulle", tooltip);
+            o.addProperty("frigo", fridge);
+            o.addProperty("frigoPct", fridgePct);
+            JsonArray list = new JsonArray();
+            fridges.forEach(list::add);
+            o.add("frigos", list);
+            return o;
+        }
+
+        public static Settings fromJson(String json) {
+            if (json == null || json.isBlank()) return DEFAULT;
+            try {
+                JsonObject o = JsonParser.parseString(json).getAsJsonObject();
+                List<String> fridges = new ArrayList<>();
+                if (o.has("frigos")) {
+                    for (JsonElement e : o.getAsJsonArray("frigos")) {
+                        String id = e.getAsString();
+                        if (ResourceLocation.tryParse(id) != null && !fridges.contains(id) && fridges.size() < 64) fridges.add(id);
+                    }
+                } else {
+                    fridges.addAll(DEFAULT_FRIDGES);
+                }
+                double days = o.has("jours") ? o.get("jours").getAsDouble() : -1;
+                return new Settings(days < 0 ? -1 : Math.min(365, days),
+                        !o.has("bulle") || o.get("bulle").getAsBoolean(),
+                        !o.has("frigo") || o.get("frigo").getAsBoolean(),
+                        o.has("frigoPct") ? Math.clamp(o.get("frigoPct").getAsInt(), 0, 100) : 50,
+                        List.copyOf(fridges));
+            } catch (Exception e) {
+                PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
+                return DEFAULT;
+            }
+        }
+    }
+
+    private static volatile Settings current = Settings.DEFAULT;
+    /** Côté client : appelé quand de nouveaux réglages arrivent (pour rafraîchir le menu ouvert). */
+    public static Runnable listener = () -> {};
+
+    private FoodSettings() {}
+
+    public static Settings get() {
+        return current;
+    }
+
+    public static void set(Settings settings) {
+        current = settings;
+    }
+
+    /** Durée de péremption par défaut, en jours de jeu (réglage en jeu, sinon la config). */
+    public static double defaultDays() {
+        if (current.days() >= 0) return current.days();
+        return Config.SPEC.isLoaded() ? Config.FOOD_DEFAULT_EXPIRY_DAYS.get() : 3.0;
+    }
+
+    public static boolean isFridge(ResourceLocation block) {
+        return current.fridges().contains(block.toString());
+    }
+
+    // ---- sauvegarde ----
+
+    static class Data extends SavedData {
+        private String json = "";
+
+        static Data get(MinecraftServer server) {
+            return server.overworld().getDataStorage().computeIfAbsent(
+                    new SavedData.Factory<>(Data::new, Data::load, null), "pandoramc_nourriture");
+        }
+
+        private static Data load(CompoundTag tag, HolderLookup.Provider registries) {
+            Data data = new Data();
+            data.json = tag.getString("Reglages");
+            return data;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            tag.putString("Reglages", json);
+            return tag;
+        }
+    }
+
+    // ---- réseau ----
+
+    /** Serveur → client : les réglages. */
+    public record AllPayload(String json) implements CustomPacketPayload {
+        public static final Type<AllPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "nourriture_reglages"));
+        public static final StreamCodec<ByteBuf, AllPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(1 << 16), AllPayload::json, AllPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → serveur : un administrateur actualise les réglages. */
+    public record SavePayload(String json) implements CustomPacketPayload {
+        public static final Type<SavePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "nourriture_actualiser"));
+        public static final StreamCodec<ByteBuf, SavePayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(1 << 16), SavePayload::json, SavePayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void register(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            current = Settings.fromJson(p.json());
+            listener.run();
+        }));
+        registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, FoodSettings::handleSave);
+    }
+
+    private static void handleSave(SavePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            if (!ItemEditsNetwork.canEdit(player)) {
+                player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent modifier la nourriture."), true);
+                return;
+            }
+            current = Settings.fromJson(payload.json());
+            String json = current.toJson().toString();
+            Data data = Data.get(player.server);
+            data.json = json;
+            data.setDirty();
+            PandoraMC.LOGGER.info("PandoraMC : {} a actualisé les réglages de nourriture", player.getGameProfile().getName());
+            PacketDistributor.sendToAllPlayers(new AllPayload(json));
+        });
+    }
+
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        current = Settings.fromJson(Data.get(event.getServer()).json);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        current = Settings.DEFAULT;
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PacketDistributor.sendToPlayer(player, new AllPayload(current.toJson().toString()));
+        }
+    }
+}
