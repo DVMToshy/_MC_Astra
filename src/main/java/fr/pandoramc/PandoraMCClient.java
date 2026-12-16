@@ -48,6 +48,11 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));
+        // Carnet de recettes : écran (clic droit sur le carnet) et petites notifications.
+        fr.pandoramc.carnet.Carnet.openBook = fr.pandoramc.carnet.client.CarnetScreen::open;
+        fr.pandoramc.carnet.Carnet.showToast = fr.pandoramc.carnet.client.CarnetToast::show;
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.carnet.Recipes.set(java.util.List.of()));
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);

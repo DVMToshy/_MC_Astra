@@ -5,9 +5,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.google.gson.JsonObject;
 
+import fr.pandoramc.carnet.Recipes;
 import fr.pandoramc.content.ItemEdits;
 import fr.pandoramc.content.ItemEditsNetwork;
 import fr.pandoramc.cuisine.Cuisine;
@@ -20,6 +22,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -76,6 +79,15 @@ public class NourritureScreen extends Screen {
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
     private final Map<String, JsonObject> pending = new HashMap<>();
     private boolean dirty = false;
+    /** Recettes du carnet en cours de modification (onglet Recettes). */
+    private final List<Rec> recipes = new ArrayList<>();
+    private boolean recipesTouched = false;
+    /** Recette ouverte (-1 = la liste). */
+    private int recSel = -1;
+    private final ModernField recName = new ModernField(40, "Nom (sinon celui du plat)", c -> true);
+    /** Choix d'un item pour une recette : que faire de l'item choisi (null = autre choix). */
+    private Consumer<String> pickItem = null;
+    private String pickTitle = "", pickCurrent = "";
 
     private boolean dragging = false;
     private int sliderX = 0, sliderW = 1;
@@ -94,6 +106,16 @@ public class NourritureScreen extends Screen {
         List<String> foods = foods("");
         if (!foods.isEmpty()) sel = foods.get(0);
         search.onChange = v -> gridScroll = 0;
+        reloadRecipes();
+        Recipes.listener = () -> {
+            if (minecraft != null && minecraft.screen == this && !recipesTouched) reloadRecipes();
+        };
+        recName.onChange = v -> {
+            if (recSel >= 0 && recSel < recipes.size()) {
+                recipes.get(recSel).name = v;
+                touchRecipes();
+            }
+        };
     }
 
     private void reloadSettings() {
@@ -235,6 +257,12 @@ public class NourritureScreen extends Screen {
             PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(id, edit.toString()));
         }
         pending.clear();
+        if (recipesTouched) {
+            List<Recipes.Recipe> list = new ArrayList<>();
+            for (Rec r : recipes) list.add(r.toRecipe());
+            PacketDistributor.sendToServer(new Recipes.SavePayload(Recipes.toJson(list)));
+            recipesTouched = false;
+        }
         cooksTouched = false;
         dirty = false;
         toast("Nourriture actualisée pour tout le serveur");
@@ -274,6 +302,7 @@ public class NourritureScreen extends Screen {
     @Override
     public void onClose() {
         FoodSettings.listener = () -> {};
+        Recipes.listener = () -> {};
         minecraft.setScreen(parent);
     }
 
@@ -297,6 +326,7 @@ public class NourritureScreen extends Screen {
         if (tab == Tab.PLATS) hover = renderPlats(g, vx, vy);
         else {
             g.enableScissor(x0 + LEFT, top, x0 + W, bottom);
+            int before = hits.size();
             int y = top + 8 - scroll;
             int end = switch (tab) {
                 case NUTRITION -> renderNutrition(g, y, vx, vy);
@@ -307,6 +337,13 @@ public class NourritureScreen extends Screen {
             };
             contentH = end + scroll - top + 6;
             g.disableScissor();
+            // Ce qui défile sous l'en-tête ne doit pas prendre les clics : on coupe les zones cliquables au cadre visible.
+            List<Hit> content = new ArrayList<>(hits.subList(before, hits.size()));
+            hits.subList(before, hits.size()).clear();
+            for (Hit h : content) {
+                int a = Math.max(h.y(), top), b = Math.min(h.y() + h.h(), bottom);
+                if (b > a) hits.add(new Hit(h.x(), a, h.w(), b - a, h.action()));
+            }
         }
         renderToast(g);
         if (picker) {
@@ -339,7 +376,8 @@ public class NourritureScreen extends Screen {
             boolean on = t == tab, hover = SystemsScreen.in(mx, my, x, y, w, 18);
             if (on || hover) Ui.smoothRound(g, x, y, w, 18, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, t.label, w - 22)), x + 7, ty(y, 18), Ui.TEXT, false);
-            String count = t == Tab.PLATS ? String.valueOf(foods("").size()) : t == Tab.CUISSON ? String.valueOf(cooks.size()) : "";
+            String count = t == Tab.PLATS ? String.valueOf(foods("").size()) : t == Tab.CUISSON ? String.valueOf(cooks.size())
+                    : t == Tab.RECETTES ? String.valueOf(recipes.size()) : "";
             if (!count.isEmpty()) {
                 Component c = Ui.modern(count);
                 g.drawString(font, c, x + w - font.width(c) - 6, ty(y, 18), 0xFF8E9298, false);
@@ -347,6 +385,7 @@ public class NourritureScreen extends Screen {
             hits.add(new Hit(x, y, w, 18, () -> {
                 tab = t;
                 scroll = 0;
+                recName.focused = false;
             }));
             y += 20;
         }
@@ -672,19 +711,365 @@ public class NourritureScreen extends Screen {
         return y + 30;
     }
 
-    // ---- Recettes (à venir) ----
+    // ---- Recettes du carnet ----
+
+    /** Une recette en cours de modification. */
+    private static final class Rec {
+        final String id;
+        String name, result, method, tool, learn, rarity;
+        int count, seconds;
+        final String[] ing = {"", "", "", "", "", ""};
+        final int[] qty = {1, 1, 1, 1, 1, 1};
+        /** Astuces : {ingrédient en plus, bonus}. */
+        final List<String[]> tips = new ArrayList<>();
+
+        Rec(Recipes.Recipe r) {
+            id = r.id();
+            name = r.name();
+            result = r.result();
+            method = r.method();
+            tool = r.tool();
+            learn = r.learn();
+            rarity = r.rarity();
+            count = r.count();
+            seconds = r.seconds();
+            for (int i = 0; i < r.ingredients().size() && i < 6; i++) {
+                ing[i] = r.ingredients().get(i).item();
+                qty[i] = r.ingredients().get(i).count();
+            }
+            for (Recipes.Tip t : r.tips()) tips.add(new String[] {t.item(), t.bonus()});
+        }
+
+        Recipes.Recipe toRecipe() {
+            List<Recipes.Ing> list = new ArrayList<>();
+            for (int i = 0; i < 6; i++) if (!ing[i].isEmpty()) list.add(new Recipes.Ing(ing[i], qty[i]));
+            List<Recipes.Tip> t = new ArrayList<>();
+            for (String[] x : tips) if (!x[0].isEmpty()) t.add(new Recipes.Tip(x[0], x[1]));
+            return new Recipes.Recipe(id, name.strip(), result, count, method, seconds, tool, List.copyOf(list), learn, rarity, List.copyOf(t));
+        }
+    }
+
+    private static final String[][] LEARN = {
+            {"base", "De base", "Déjà écrite dans chaque carnet de recettes, dès le début."},
+            {"page", "Page à trouver", "Tirée au hasard sur une page de recette (trouvée dans le loot), selon sa rareté."},
+            {"cache", "Cachée", "Jamais tirée sur une page : personne ne l'a dans son carnet. On peut quand même cuisiner le plat."}};
+
+    private void reloadRecipes() {
+        recipes.clear();
+        for (Recipes.Recipe r : Recipes.all()) recipes.add(new Rec(r));
+        recipesTouched = false;
+        if (recSel >= recipes.size()) recSel = -1;
+        if (recSel >= 0) recName.setValue(recipes.get(recSel).name);
+    }
+
+    private void touchRecipes() {
+        recipesTouched = true;
+        dirty = true;
+    }
+
+    private void openRecipe(int i) {
+        recSel = i;
+        scroll = 0;
+        recName.setValue(i >= 0 ? recipes.get(i).name : "");
+        recName.focused = false;
+    }
+
+    private String newId() {
+        String id;
+        boolean used;
+        do {
+            id = "r" + Long.toString(System.currentTimeMillis() % 2_000_000_000L, 36) + Integer.toString((int) (Math.random() * 1296), 36);
+            used = false;
+            for (Rec r : recipes) used |= r.id.equals(id);
+        } while (used);
+        return id;
+    }
+
+    private static String itemName(String fullId) {
+        ItemStack s = itemStack(fullId);
+        return s.isEmpty() ? "" : s.getHoverName().getString();
+    }
+
+    private static String recTitle(Rec r) {
+        if (!r.name.isBlank()) return r.name;
+        String n = itemName(r.result);
+        return n.isEmpty() ? "Nouvelle recette" : n;
+    }
+
+    private static int learnColor(String learn) {
+        return switch (learn) {
+            case "base" -> 0x8BE0A8;
+            case "page" -> 0xFFD27A;
+            default -> 0xC8CBD0;
+        };
+    }
+
+    private static String[] learnOf(String learn) {
+        for (String[] l : LEARN) if (l[0].equals(learn)) return l;
+        return LEARN[1];
+    }
+
+    /** Chance (en %) qu'une page tire cette recette. */
+    private int pagePct(Rec r) {
+        int total = 0;
+        for (Rec x : recipes) if (x.learn.equals("page")) total += Recipes.weight(x.rarity);
+        return total == 0 ? 0 : Math.round(Recipes.weight(r.rarity) * 100F / total);
+    }
 
     private int renderRecettes(GuiGraphics g, int y, int mx, int my) {
-        int cx = x0() + LEFT + (W() - LEFT) / 2, cy = y + 50;
-        Ui.smoothRound(g, cx - 14, cy - 14, 28, 28, 8, Ui.alpha(BLUE, 0.2F));
-        g.renderItem(new ItemStack(Items.BOOK), cx - 8, cy - 8);
-        Component t = Ui.modernBig("Recettes : bientôt");
-        g.drawString(font, t, cx - font.width(t) / 2, cy + 22, Ui.TEXT, false);
-        Component s = Ui.modern("Plusieurs ingrédients cuits à la casserole ou à la marmite.");
-        g.drawString(font, s, cx - font.width(s) / 2, cy + 36, 0xFF9DA1A8, false);
-        Component s2 = Ui.modern("Chaque case pourra prendre n'importe quel item du mod.");
-        g.drawString(font, s2, cx - font.width(s2) / 2, cy + 48, 0xFF9DA1A8, false);
-        return cy + 70;
+        if (recSel >= 0 && recSel < recipes.size()) return renderRecipe(g, recipes.get(recSel), y, mx, my);
+        recSel = -1;
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        g.drawString(font, Ui.modernBold("Recettes du carnet"), ex, y, Ui.TEXT, false);
+        int base = 0, page = 0, hidden = 0;
+        for (Rec r : recipes) {
+            switch (r.learn) {
+                case "base" -> base++;
+                case "page" -> page++;
+                default -> hidden++;
+            }
+        }
+        String sub = "Carnet : " + base + " de base · " + page + " à trouver" + (hidden > 0 ? " · " + hidden + (hidden > 1 ? " cachées" : " cachée") : "");
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, sub, ew)), ex, y + 11, 0xFF8E9298, false);
+        y += 25;
+        if (page == 0) {
+            Ui.smoothRound(g, ex, y, ew, 20, 6, Ui.alpha(ORANGE, 0.16F));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Aucune recette « à trouver » : les pages de recette restent vierges.", ew - 16)),
+                    ex + 8, ty(y, 20), 0xFFFFD27A, false);
+            y += 24;
+        }
+        if (recipes.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucune recette pour l'instant."), ex, y + 2, 0xFF8E9298, false);
+            y += 14;
+        }
+        for (int i = 0; i < recipes.size(); i++) {
+            Rec r = recipes.get(i);
+            int row = i;
+            boolean hv = SystemsScreen.in(mx, my, ex, y, ew, 24);
+            Ui.smoothRound(g, ex, y, ew, 24, 6, hv ? 0x22FFFFFF : 0x12FFFFFF);
+            ItemStack st = itemStack(r.result);
+            if (st.isEmpty()) g.drawString(font, Ui.modernBold("?"), ex + 10, ty(y, 24), 0xFFFFD27A, false);
+            else g.renderItem(st, ex + 4, y + 4);
+            int n = 0;
+            for (String s : r.ing) if (!s.isEmpty()) n++;
+            String how = Recipes.methodName(r.method) + (r.method.equals("main") ? "" : " · " + r.seconds + " s") + " · " + n + (n > 1 ? " ingrédients" : " ingrédient");
+            Component badge = Ui.modernBold(learnOf(r.learn)[1] + (r.learn.equals("page") ? " · " + pagePct(r) + " %" : ""));
+            int bw = font.width(badge) + 10, nw = ew - 26 - bw - 12;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, recTitle(r), nw)), ex + 24, y + 4, r.result.isEmpty() ? 0xFFFFD27A : Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, how, nw)), ex + 24, y + 13, 0xFF8E9298, false);
+            int bx = ex + ew - bw - 6;
+            Ui.smoothRound(g, bx, y + 6, bw, 12, 6, Ui.alpha(learnColor(r.learn), 0.18F));
+            g.drawString(font, badge, bx + 5, y + 8, 0xFF000000 | learnColor(r.learn), false);
+            hits.add(new Hit(ex, y, ew, 24, () -> openRecipe(row)));
+            y += 26;
+        }
+        if (recipes.size() < Recipes.MAX_RECIPES) {
+            y = button(g, "+ Nouvelle recette", ex, y + 2, ew, mx, my, () -> {
+                recipes.add(new Rec(new Recipes.Recipe(newId(), "", "", 1, "marmite", 30, "", List.of(), "page", "peu", List.of())));
+                touchRecipes();
+                openRecipe(recipes.size() - 1);
+                Rec r = recipes.get(recSel);
+                openItemChoice("Plat (le résultat)", r.result, id -> r.result = id);
+            }) + 8;
+        }
+        y = note(g, "Les pages de recette se trouvent dans le loot. Quand une page arrive dans l'inventaire d'un joueur, "
+                + "une recette « à trouver » y est tirée au hasard selon sa rareté. Il la lâche ensuite sur son carnet.", ex, y, ew);
+        return y + 4;
+    }
+
+    /** Fiche d'une recette : plat, méthode, 6 ingrédients dans l'ordre, ustensile, comment on l'apprend, rareté, astuces. */
+    private int renderRecipe(GuiGraphics g, Rec r, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        Component back = Ui.modernBold("‹ Toutes les recettes");
+        int bw = font.width(back) + 16;
+        pill(g, back, ex, y, bw, 16, SystemsScreen.in(mx, my, ex, y, bw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+        hits.add(new Hit(ex, y, bw, 16, () -> openRecipe(-1)));
+        Component del = Ui.modernBold("Supprimer");
+        int dw = font.width(del) + 16, dx = ex + ew - dw;
+        pill(g, del, dx, y, dw, 16, SystemsScreen.in(mx, my, dx, y, dw, 16) ? 0x50FF453A : 0x28FF453A, 0xFFFF8A80);
+        hits.add(new Hit(dx, y, dw, 16, () -> {
+            recipes.remove(r);
+            touchRecipes();
+            openRecipe(-1);
+        }));
+        y += 24;
+
+        // Plat : résultat, nom, quantité
+        label(g, "Plat", ex, y);
+        y += 10;
+        slot(g, r.result, ex, y, 22, mx, my, () -> openItemChoice("Plat (le résultat)", r.result, id -> r.result = id));
+        int qw = 64, fx = ex + 28, fw = ew - 28 - qw - 6;
+        Ui.smoothRound(g, fx, y + 3, fw, 16, 5, recName.focused ? 0x2EFFFFFF : 0x16FFFFFF);
+        recName.render(g, font, fx + 6, ty(y + 3, 16), fw - 12, Ui.TEXT, false);
+        hits.add(new Hit(fx, y + 3, fw, 16, () -> recName.focused = true));
+        inline(g, "Donne ×" + r.count, ex + ew - qw, y + 3, qw, mx, my, d -> {
+            r.count = clamp(r.count + d, 1, 64);
+            recipesTouched = true;
+        });
+        y += 30;
+
+        // Méthode + temps
+        label(g, "Méthode", ex, y);
+        y += 10;
+        int pw4 = (ew - 9) / 4;
+        for (int i = 0; i < Recipes.METHODS.size(); i++) {
+            String m = Recipes.METHODS.get(i);
+            choice(g, Recipes.methodName(m), ex + i * (pw4 + 3), y, pw4, r.method.equals(m), ORANGE, mx, my, () -> {
+                r.method = m;
+                touchRecipes();
+            });
+        }
+        y += 22;
+        if (!r.method.equals("main")) {
+            stepper(g, "Temps de cuisson (Maj = par 50 s)", r.seconds + " s", ex, y, 110, mx, my, d -> {
+                r.seconds = clamp(r.seconds + d * 5, 5, 3600);
+                recipesTouched = true;
+            });
+            y += 32;
+        }
+
+        // 6 ingrédients, dans l'ordre
+        label(g, "Ingrédients, dans l'ordre où on les met", ex, y);
+        y += 11;
+        int cw = (ew - 5 * 4) / 6;
+        for (int i = 0; i < 6; i++) {
+            int k = i, cx = ex + i * (cw + 4);
+            Ui.smoothRound(g, cx, y, cw, 46, 6, 0x10FFFFFF);
+            g.drawString(font, Ui.modern(String.valueOf(i + 1)), cx + 4, y + 3, 0xFF6E727A, false);
+            slot(g, r.ing[i], cx + (cw - 22) / 2, y + 3, 22, mx, my, () -> openItemChoice("Ingrédient n° " + (k + 1), r.ing[k], id -> r.ing[k] = id));
+            if (!r.ing[i].isEmpty()) {
+                boolean xh = SystemsScreen.in(mx, my, cx + cw - 10, y + 1, 10, 10);
+                g.drawString(font, Ui.modernBold("×"), cx + cw - 8, y + 2, xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+                hits.add(new Hit(cx + cw - 10, y + 1, 10, 10, () -> {
+                    r.ing[k] = "";
+                    r.qty[k] = 1;
+                    touchRecipes();
+                }));
+                inline(g, "×" + r.qty[i], cx + 1, y + 28, cw - 2, mx, my, d -> {
+                    r.qty[k] = clamp(r.qty[k] + d, 1, 64);
+                    recipesTouched = true;
+                });
+            }
+        }
+        y += 52;
+
+        // Ustensile
+        label(g, "Ustensile (pas consommé, facultatif)", ex, y);
+        y += 10;
+        slot(g, r.tool, ex, y, 20, mx, my, () -> openItemChoice("Ustensile", r.tool, id -> r.tool = id));
+        String tn = r.tool.isEmpty() ? "Aucun" : itemName(r.tool);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, tn, ew - 60)), ex + 26, ty(y, 20), r.tool.isEmpty() ? 0xFF8E9298 : Ui.TEXT, false);
+        if (!r.tool.isEmpty()) {
+            int tx = ex + 30 + font.width(Ui.modern(SystemsScreen.fit(font, tn, ew - 60)));
+            boolean xh = SystemsScreen.in(mx, my, tx, y + 4, 12, 12);
+            g.drawString(font, Ui.modernBold("×"), tx + 3, ty(y, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            hits.add(new Hit(tx, y + 4, 12, 12, () -> {
+                r.tool = "";
+                touchRecipes();
+            }));
+        }
+        y += 28;
+
+        // Comment on l'apprend + rareté
+        label(g, "Dans le carnet", ex, y);
+        y += 10;
+        int pw3 = (ew - 6) / 3;
+        for (int i = 0; i < 3; i++) {
+            String[] l = LEARN[i];
+            choice(g, l[1], ex + i * (pw3 + 3), y, pw3, r.learn.equals(l[0]), learnColor(l[0]), mx, my, () -> {
+                r.learn = l[0];
+                touchRecipes();
+            });
+        }
+        y += 20;
+        y = note(g, learnOf(r.learn)[2], ex, y, ew) + 6;
+        if (r.learn.equals("page")) {
+            label(g, "Rareté sur les pages", ex, y);
+            y += 10;
+            for (int i = 0; i < 3; i++) {
+                String ra = Recipes.RARITIES.get(i);
+                choice(g, Recipes.rarityName(ra), ex + i * (pw3 + 3), y, pw3, r.rarity.equals(ra), BLUE, mx, my, () -> {
+                    r.rarity = ra;
+                    touchRecipes();
+                });
+            }
+            y += 20;
+            g.drawString(font, Ui.modern("Sort sur " + pagePct(r) + " % des pages de recette"), ex, y, 0xFFFFD27A, false);
+            y += 16;
+        }
+
+        // Astuces du carnet
+        label(g, "Astuces du carnet (3 au plus)", ex, y);
+        y += 11;
+        for (int i = 0; i < r.tips.size(); i++) {
+            String[] t = r.tips.get(i);
+            int k = i;
+            Ui.smoothRound(g, ex, y, ew, 24, 6, 0x12FFFFFF);
+            g.drawString(font, Ui.modernBold("✦"), ex + 6, ty(y, 24), 0xFFFFD27A, false);
+            slot(g, t[0], ex + 16, y + 2, 20, mx, my, () -> openItemChoice("Astuce : l'ingrédient en plus", t[0], id -> t[0] = id));
+            int bw2 = Math.min(150, ew / 2 - 10), bx = ex + ew - bw2 - 18;
+            String nm = t[0].isEmpty() ? "Choisis l'ingrédient en plus" : "1 " + itemName(t[0]).toLowerCase(Locale.ROOT) + " en plus";
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, nm, bx - ex - 48)), ex + 42, ty(y, 24), t[0].isEmpty() ? 0xFFFFD27A : Ui.TEXT, false);
+            boolean bh = SystemsScreen.in(mx, my, bx, y + 4, bw2, 16);
+            Ui.smoothRound(g, bx, y + 4, bw2, 16, 5, bh ? 0x34FFFFFF : 0x1CFFFFFF);
+            Component bn = Ui.modern(SystemsScreen.fit(font, "= " + Recipes.bonusName(t[1]), bw2 - 10));
+            g.drawString(font, bn, bx + (bw2 - font.width(bn)) / 2, ty(y + 4, 16), 0xFFFFD08A, false);
+            hits.add(new Hit(bx, y + 4, bw2, 16, () -> {
+                int idx = Recipes.BONUSES.indexOf(t[1]);
+                t[1] = Recipes.BONUSES.get((idx + 1) % Recipes.BONUSES.size());
+                touchRecipes();
+            }));
+            boolean xh = SystemsScreen.in(mx, my, ex + ew - 14, y, 14, 24);
+            g.drawString(font, Ui.modernBold("×"), ex + ew - 10, ty(y, 24), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            hits.add(new Hit(ex + ew - 14, y, 14, 24, () -> {
+                r.tips.remove(k);
+                touchRecipes();
+            }));
+            y += 26;
+        }
+        if (r.tips.size() < Recipes.MAX_TIPS) {
+            y = button(g, "+ Ajouter une astuce", ex, y + 2, ew, mx, my, () -> {
+                String[] t = {"", "nut2"};
+                r.tips.add(t);
+                touchRecipes();
+                openItemChoice("Astuce : l'ingrédient en plus", "", id -> t[0] = id);
+            }) + 6;
+        }
+        y = note(g, "Un clic sur le bonus passe au suivant. Les astuces s'affichent dans le carnet de ceux qui ont la recette ; "
+                + "leur effet viendra avec la cuisson à la marmite.", ex, y + 4, ew);
+        return y + 4;
+    }
+
+    /** Case d'item cliquable (« + » si vide). */
+    private void slot(GuiGraphics g, String id, int x, int y, int s, int mx, int my, Runnable action) {
+        boolean hv = SystemsScreen.in(mx, my, x, y, s, s);
+        Ui.smoothRound(g, x, y, s, s, 5, hv ? 0x30FFFFFF : 0x16FFFFFF);
+        ItemStack st = itemStack(id);
+        if (st.isEmpty()) {
+            Component c = Ui.modernBold("+");
+            g.drawString(font, c, x + (s - font.width(c)) / 2, ty(y, s), 0xFF8E9298, false);
+        } else {
+            g.renderItem(st, x + (s - 16) / 2, y + (s - 16) / 2);
+        }
+        hits.add(new Hit(x, y, s, s, action));
+    }
+
+    /** Bouton d'un choix (allumé dans sa couleur s'il est choisi). */
+    private void choice(GuiGraphics g, String text, int x, int y, int w, boolean on, int rgb, int mx, int my, Runnable action) {
+        boolean hv = SystemsScreen.in(mx, my, x, y, w, 16);
+        Ui.smoothRound(g, x, y, w, 16, 5, on ? Ui.alpha(rgb, 0.26F) : hv ? 0x24FFFFFF : 0x12FFFFFF);
+        Component c = Ui.modern(SystemsScreen.fit(font, text, w - 8));
+        g.drawString(font, c, x + (w - font.width(c)) / 2, ty(y, 16), on ? 0xFF000000 | rgb : 0xFFC8CBD0, false);
+        hits.add(new Hit(x, y, w, 16, action));
+    }
+
+    /** Petit texte gris sur plusieurs lignes ; renvoie le bas. */
+    private int note(GuiGraphics g, String text, int x, int y, int w) {
+        for (FormattedCharSequence l : font.split(Ui.modern(text), w)) {
+            g.drawString(font, l, x, y, 0xFF8A8E95, false);
+            y += 10;
+        }
+        return y;
     }
 
     // ---- Blocs de cuisson ----
@@ -803,8 +1188,21 @@ public class NourritureScreen extends Screen {
         pickField = field;
     }
 
+    /** Choix d'un item pour une recette : {@code set} reçoit l'id complet de l'item choisi. */
+    private void openItemChoice(String title, String current, Consumer<String> set) {
+        openPicker(false);
+        pickTitle = title;
+        pickCurrent = current;
+        pickItem = id -> {
+            set.accept(id);
+            touchRecipes();
+        };
+        recName.focused = false;
+    }
+
     private void openPicker(boolean forFreezer) {
         pickRow = -1;
+        pickItem = null;
         pickFreezer = forFreezer;
         picker = true;
         pickScroll = 0;
@@ -816,7 +1214,7 @@ public class NourritureScreen extends Screen {
     private List<ResourceLocation> pickList() {
         String q = pickSearch.value().toLowerCase(Locale.ROOT).strip();
         List<ResourceLocation> mod = new ArrayList<>(), other = new ArrayList<>();
-        if (pickRow >= 0) {
+        if (pickRow >= 0 || pickItem != null) {
             for (Item item : BuiltInRegistries.ITEM) {
                 if (item == Items.AIR) continue;
                 ResourceLocation rl = BuiltInRegistries.ITEM.getKey(item);
@@ -850,7 +1248,8 @@ public class NourritureScreen extends Screen {
         g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
         int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
         Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
-        g.drawString(font, Ui.modernBold(pickRow >= 0 ? (pickField == 0 ? "Item cru" : "Item cuit") : pickFreezer ? "Blocs congélateur" : "Blocs frigo"), x + 8, ty(y + 5, 16), Ui.TEXT, false);
+        String title = pickItem != null ? pickTitle : pickRow >= 0 ? (pickField == 0 ? "Item cru" : "Item cuit") : pickFreezer ? "Blocs congélateur" : "Blocs frigo";
+        g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, title, w - 170)), x + 8, ty(y + 5, 16), Ui.TEXT, false);
         int sw = 90, sx = x + w - sw - 60;
         Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
         pickSearch.render(g, font, sx + 6, ty(y + 5, 16), sw - 12, Ui.TEXT, false);
@@ -872,8 +1271,9 @@ public class NourritureScreen extends Screen {
             if (cy + cell < gy || cy > gy + viewH) continue;
             ResourceLocation rl = list.get(i);
             String key = rl.toString();
-            boolean items = pickRow >= 0 && pickRow < cooks.size();
-            boolean on = items ? cooks.get(pickRow)[pickField].equals(key) : chosen.contains(key);
+            boolean recipe = pickItem != null;
+            boolean items = recipe || (pickRow >= 0 && pickRow < cooks.size());
+            boolean on = recipe ? key.equals(pickCurrent) : items ? cooks.get(pickRow)[pickField].equals(key) : chosen.contains(key);
             ItemStack shown = items ? new ItemStack(BuiltInRegistries.ITEM.get(rl)) : new ItemStack(BuiltInRegistries.BLOCK.get(rl).asItem());
             boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
             Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
@@ -881,6 +1281,13 @@ public class NourritureScreen extends Screen {
             g.renderItem(shown, cx + 2, cy + 2);
             if (hv) hover = shown.getHoverName();
             if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> {
+                if (recipe) {
+                    Consumer<String> set = pickItem;
+                    picker = false;
+                    pickItem = null;
+                    set.accept(key);
+                    return;
+                }
                 if (items) {
                     cooks.get(pickRow)[pickField] = key;
                     touchCooks();
@@ -942,6 +1349,7 @@ public class NourritureScreen extends Screen {
                 return true;
             }
         }
+        if (!picker) recName.focused = false;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
@@ -1010,6 +1418,13 @@ public class NourritureScreen extends Screen {
             if (pickSearch.keyPressed(key)) pickScroll = 0;
             return true;
         }
+        if (recName.focused) {
+            if (key == 256 || key == 257 || key == 335) {
+                recName.focused = false;
+                return true;
+            }
+            return recName.keyPressed(key) || true;
+        }
         if (search.focused) {
             if (key == 256) {
                 search.focused = false;
@@ -1026,6 +1441,7 @@ public class NourritureScreen extends Screen {
             if (pickSearch.charTyped(c)) pickScroll = 0;
             return true;
         }
+        if (recName.charTyped(c)) return true;
         return search.charTyped(c) || super.charTyped(c, modifiers);
     }
 

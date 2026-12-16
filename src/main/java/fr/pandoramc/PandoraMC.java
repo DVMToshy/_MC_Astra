@@ -73,6 +73,10 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.food.FoodSettings::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
+        // Carnet de recettes : recettes réglées en jeu, pages tirées au hasard, page lâchée sur le carnet.
+        fr.pandoramc.carnet.Carnet.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.carnet.Carnet.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.carnet.Recipes.class);
 
         // Soif : barre au-dessus de la faim, remplie en buvant.
         fr.pandoramc.thirst.Thirst.register(modEventBus);
