@@ -34,7 +34,7 @@ public class LootScreen extends Screen {
     /** Catégorie en cours de modification. */
     private static final class Cat {
         String id, name;
-        int color, rollsMin, rollsMax, reveal, slots, respawn;
+        int color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn;
         final List<String> blocks = new ArrayList<>();
         final List<int[]> nums = new ArrayList<>(); // pct, min, max pour chaque item
         final List<String> items = new ArrayList<>();
@@ -42,7 +42,7 @@ public class LootScreen extends Screen {
         Loot.Category freeze() {
             List<Loot.Entry> entries = new ArrayList<>();
             for (int i = 0; i < items.size(); i++) entries.add(new Loot.Entry(items.get(i), nums.get(i)[0], nums.get(i)[1], nums.get(i)[2]));
-            return new Loot.Category(id, name, color, rollsMin, rollsMax, reveal, slots, respawn, List.copyOf(blocks), entries);
+            return new Loot.Category(id, name, color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn, List.copyOf(blocks), entries);
         }
     }
 
@@ -99,6 +99,7 @@ public class LootScreen extends Screen {
             d.rollsMin = c.rollsMin();
             d.rollsMax = c.rollsMax();
             d.reveal = c.reveal();
+            d.slotsMin = c.slotsMin();
             d.slots = c.slots();
             d.respawn = c.respawn();
             d.blocks.addAll(c.blocks());
@@ -137,6 +138,7 @@ public class LootScreen extends Screen {
         c.rollsMin = 1;
         c.rollsMax = 2;
         c.reveal = 15;
+        c.slotsMin = 9;
         c.slots = 9;
         c.respawn = 10;
         cats.add(c);
@@ -307,20 +309,27 @@ public class LootScreen extends Screen {
         y += 32;
 
         // Réglages de la fouille
-        int q = (ew - 12) / 4;
+        int q = (ew - 8) / 3;
         stepper(g, "Fouille d'une case", tenths(c.reveal), ex, y, q, hx, hy,
                 d -> c.reveal = clamp(c.reveal + d * 5, Loot.MIN_REVEAL, Loot.MAX_REVEAL));
-        stepper(g, "Cases du coffre", String.valueOf(c.slots), ex + q + 4, y, q, hx, hy, d -> {
+        // Cases du coffre : tirées à chaque fouille entre un minimum et un maximum.
+        stepper(g, "Cases du coffre min", String.valueOf(c.slotsMin), ex + q + 4, y, q, hx, hy, d -> {
+            c.slotsMin = clamp(c.slotsMin + d, Loot.MIN_SLOTS, Loot.MAX_SLOTS);
+            c.slots = Math.max(c.slots, c.slotsMin);
+        });
+        stepper(g, "Cases du coffre max", String.valueOf(c.slots), ex + 2 * (q + 4), y, q, hx, hy, d -> {
             c.slots = clamp(c.slots + d, Loot.MIN_SLOTS, Loot.MAX_SLOTS);
+            c.slotsMin = Math.min(c.slotsMin, c.slots);
             c.rollsMax = Math.min(c.rollsMax, c.slots);
             c.rollsMin = Math.min(c.rollsMin, c.rollsMax);
         });
+        y += 32;
         // Items par fouille : un minimum et un maximum, chacun réglable.
-        stepper(g, "Items min", String.valueOf(c.rollsMin), ex + 2 * (q + 4), y, q, hx, hy, d -> {
+        stepper(g, "Items min", String.valueOf(c.rollsMin), ex, y, q, hx, hy, d -> {
             c.rollsMin = clamp(c.rollsMin + d, 0, c.slots);
             c.rollsMax = Math.max(c.rollsMax, c.rollsMin);
         });
-        stepper(g, "Items max", String.valueOf(c.rollsMax), ex + 3 * (q + 4), y, q, hx, hy, d -> {
+        stepper(g, "Items max", String.valueOf(c.rollsMax), ex + q + 4, y, q, hx, hy, d -> {
             c.rollsMax = clamp(c.rollsMax + d, 0, c.slots);
             c.rollsMin = Math.min(c.rollsMin, c.rollsMax);
         });

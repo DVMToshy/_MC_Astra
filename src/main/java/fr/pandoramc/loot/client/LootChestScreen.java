@@ -215,13 +215,13 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
      */
     private void veil(GuiGraphics g, float p, boolean active) {
         int t = -BOX / 2, e = BOX / 2;
-        // Fond noir opaque (coins arrondis faits à la main) : cache l'item ET son nombre.
-        g.fill(t + 2, t, e - 2, e, 0xFF000000);
-        g.fill(t + 1, t + 1, e - 1, e - 1, 0xFF000000);
-        g.fill(t, t + 2, e, e - 2, 0xFF000000);
+        // Fond gris très foncé opaque (coins arrondis faits à la main) : cache l'item ET son nombre.
+        g.fill(t + 2, t, e - 2, e, 0xFF1E2126);
+        g.fill(t + 1, t + 1, e - 1, e - 1, 0xFF1E2126);
+        g.fill(t, t + 2, e, e - 2, 0xFF1E2126);
         if (!active) {
             Component q = Ui.modernBold("?");
-            g.drawString(font, q, -font.width(q) / 2 + 1, -4, 0xFFE6E8EB, false);
+            g.drawString(font, q, -font.width(q) / 2, -5, 0xFFE6E8EB, false);
             return;
         }
         // Cercle de progression : 16 petits points, ceux déjà passés en blanc.
