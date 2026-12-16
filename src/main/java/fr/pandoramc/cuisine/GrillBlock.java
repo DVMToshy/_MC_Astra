@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -117,7 +118,7 @@ public class GrillBlock extends ContentBlock implements EntityBlock {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if (!level.isClientSide) {
-            grill.put(slot, stack.copyWithCount(1), recipe);
+            grill.put(slot, stack.copyWithCount(1), Cuisine.start(player, recipe));
             if (!player.getAbilities().instabuild) stack.shrink(1);
             // Tsss : l'aliment touche la grille chaude.
             level.playSound(null, pos, SoundEvents.GENERIC_EXTINGUISH_FIRE, SoundSource.BLOCKS, 0.35F, 1.7F + level.random.nextFloat() * 0.2F);
@@ -133,6 +134,9 @@ public class GrillBlock extends ContentBlock implements EntityBlock {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (slot >= 0) {
             ItemStack cooked = grill.take(slot);
+            if (BuiltInRegistries.ITEM.getKey(cooked.getItem()).equals(Cuisine.BURNT)) {
+                player.displayClientMessage(Component.literal("Raté… c'est brûlé ! Plus tu cuisines, moins tu rates."), true);
+            }
             if (!player.addItem(cooked)) player.drop(cooked, false);
             level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
         } else {

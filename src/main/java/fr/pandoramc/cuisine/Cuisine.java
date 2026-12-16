@@ -7,6 +7,11 @@ import java.util.Map;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.food.FoodSettings;
+import java.util.function.Supplier;
+import com.mojang.serialization.Codec;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -42,7 +47,37 @@ public final class Cuisine {
             BLOCK_ENTITIES.register("grill", () -> BlockEntityType.Builder.of(GrillBlockEntity::new,
                     GRILLS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
 
+    public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
+            DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, PandoraMC.MODID);
+
+    /** Expérience de cuisine : nombre de cuissons faites par le joueur (gardée à la mort). */
+    public static final Supplier<AttachmentType<Integer>> XP = ATTACHMENTS.register("cuisine_xp",
+            () -> AttachmentType.builder(() -> 0).serialize(Codec.INT).copyOnDeath().build());
+
+    /** Ce que devient un aliment quand la cuisson rate. */
+    public static final ResourceLocation BURNT = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "nourriture_brulee");
+
     private Cuisine() {}
+
+    /** Chance de rater (0 à 1) pour un joueur : forte au début, nulle une fois qu'il a assez cuisiné. */
+    public static double failChance(Player player) {
+        FoodSettings.Settings s = FoodSettings.get();
+        if (!s.burn() || s.burnPct() <= 0) return 0;
+        int xp = player.getData(XP);
+        return s.burnPct() / 100.0 * Math.max(0, 1 - xp / (double) s.burnXp());
+    }
+
+    /**
+     * Une cuisson commence : on décide si elle rate (l'aliment finira brûlé) et le joueur gagne un point d'expérience.
+     * Renvoie la recette à suivre.
+     */
+    public static Recipe start(Player player, Recipe recipe) {
+        boolean fail = player.getRandom().nextDouble() < failChance(player);
+        player.setData(XP, player.getData(XP) + 1);
+        if (!fail) return recipe;
+        ItemStack burnt = new ItemStack(BuiltInRegistries.ITEM.get(BURNT));
+        return burnt.isEmpty() || burnt.is(Items.AIR) ? recipe : new Recipe(burnt, recipe.ticks());
+    }
 
     private record Content(ResourceLocation result, int ticks) {}
 

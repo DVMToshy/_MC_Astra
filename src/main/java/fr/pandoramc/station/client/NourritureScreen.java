@@ -68,6 +68,9 @@ public class NourritureScreen extends Screen {
     /** Cuissons en cours de modification : {cru, cuit, secondes, bloc} (ids complets, bloc "" = tous). */
     private final List<String[]> cooks = new ArrayList<>();
     private boolean cooksTouched = false;
+    /** Cuisson ratée : activée, chance au début (%), cuissons pour ne plus rater. */
+    private boolean burn;
+    private int burnPct, burnXp;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
@@ -107,6 +110,9 @@ public class NourritureScreen extends Screen {
         cooks.clear();
         for (FoodSettings.Cook c : Cuisine.cooks()) cooks.add(new String[] {c.raw(), c.result(), String.valueOf(c.seconds()), c.block()});
         cooksTouched = false;
+        burn = s.burn();
+        burnPct = s.burnPct();
+        burnXp = s.burnXp();
     }
 
     /** Cuisson (en cours de modification) de cet item cru, ou null. */
@@ -213,7 +219,8 @@ public class NourritureScreen extends Screen {
             }
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
-                freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList));
+                freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
+                burn, burnPct, burnXp);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -634,6 +641,30 @@ public class NourritureScreen extends Screen {
             touchCooks();
             openItemPicker(cooks.size() - 1, 0);
         }) + 8;
+        // Cuisson ratée selon l'expérience
+        Ui.smoothRound(g, ex, y, ew, burn ? 98 : 34, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
+        g.renderItem(itemStack("pandoramc:nourriture_brulee"), ex + 9, y + 9);
+        g.drawString(font, Ui.modernBold("Cuisson ratée"), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, burn ? "Si ça rate, l'aliment devient de la nourriture brûlée"
+                : "Désactivé : la cuisson réussit toujours", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
+        toggle(g, ex + ew - 30, y + 11, burn, () -> burn = !burn);
+        y += 34;
+        if (burn) {
+            int hw = (ew - 24) / 2;
+            stepper(g, "Chance de rater au début", burnPct + " %", ex + 8, y, hw, mx, my, d -> burnPct = clamp(burnPct + d * 5, 0, 100));
+            stepper(g, "Cuissons pour ne plus rater", String.valueOf(burnXp), ex + 16 + hw, y, hw, mx, my, d -> burnXp = clamp(burnXp + d * 5, 5, 1000));
+            y += 32;
+            int mid = Math.round(burnPct / 2F);
+            String ex1 = burnPct == 0 ? "La cuisson ne rate jamais."
+                    : "Débutant : " + burnPct + " % de rater · après " + burnXp / 2 + " cuissons : " + mid + " % · après " + burnXp + " : 0 %";
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, ex1, ew - 16)), ex + 8, y, 0xFF9DA1A8, false);
+            y += 12;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Chaque joueur gagne 1 point d'expérience à chaque aliment posé sur le grill.", ew - 16)),
+                    ex + 8, y, 0xFF8A8E95, false);
+            y += 20;
+        }
+        y += 6;
         Ui.smoothRound(g, ex, y, ew, 24, 6, 0x0CFFFFFF);
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Casserole et marmite : on les ajoutera ici.", ew - 60)),
                 ex + 8, ty(y, 24), 0xFF9DA1A8, false);
