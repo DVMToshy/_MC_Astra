@@ -29,6 +29,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Un bloc de contenu qui s'ouvre au clic droit (coffre-fort...). Il existe en deux blocs, fermé et ouvert :
@@ -66,11 +69,38 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
 
     private final Door door;
     private final MapCodec<ContentDoorBlock> codec;
+    /** Coffre de deux blocs de haut : hitbox de la moitié du haut (bloc invisible {@link SafeTopBlock}), sinon null. */
+    private final VoxelShape[] topShapes;
 
     public ContentDoorBlock(Properties properties, double[][] boxes, Door door) {
+        this(properties, boxes, door, null);
+    }
+
+    public ContentDoorBlock(Properties properties, double[][] boxes, Door door, double[][] topBoxes) {
         super(properties, boxes);
         this.door = door;
-        this.codec = simpleCodec(p -> new ContentDoorBlock(p, boxes, door));
+        this.topShapes = topBoxes == null ? null : rotatedShapes(topBoxes);
+        this.codec = simpleCodec(p -> new ContentDoorBlock(p, boxes, door, topBoxes));
+    }
+
+    public boolean hasTop() {
+        return topShapes != null;
+    }
+
+    VoxelShape topShape(BlockState state) {
+        return topShapes[shapeIndex(state)];
+    }
+
+    /** Coffre de deux blocs de haut : il faut de la place au-dessus. */
+    @Override
+    @Nullable
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        if (hasTop()) {
+            BlockPos pos = context.getClickedPos();
+            Level level = context.getLevel();
+            if (pos.getY() >= level.getMaxBuildHeight() - 1 || !level.getBlockState(pos.above()).canBeReplaced(context)) return null;
+        }
+        return super.getStateForPlacement(context);
     }
 
     public Door door() {
@@ -91,6 +121,7 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
+        if (hasTop()) level.setBlock(pos.above(), ContentDoors.TOP.get().defaultBlockState(), Block.UPDATE_ALL);
         if (!level.isClientSide && placer instanceof Player player && level.getBlockEntity(pos) instanceof DoorBlockEntity entity) {
             entity.setOwner(player.getUUID());
         }
@@ -191,6 +222,7 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
             // Cassé : son contenu tombe par terre.
             if (level.getBlockEntity(pos) instanceof DoorBlockEntity entity) Containers.dropContents(level, pos, entity.items());
             if (level instanceof ServerLevel server) Safes.remove(server, pos);
+            if (level.getBlockState(pos.above()).is(ContentDoors.TOP.get())) level.removeBlock(pos.above(), false);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
