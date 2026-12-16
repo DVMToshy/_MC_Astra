@@ -15,12 +15,14 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.ModelEvent;
 
 /** Dessine la porte des blocs qui s'ouvrent (coffre-fort...), tournée autour de sa charnière. */
@@ -73,6 +75,13 @@ public class DoorRenderer implements BlockEntityRenderer<DoorBlockEntity> {
             }
         }
         pose.popPose();
+    }
+
+    /** La porte dépasse du bloc en s'ouvrant, et l'armoire forte fait deux blocs de haut : on ne la cache pas trop tôt. */
+    @Override
+    public AABB getRenderBoundingBox(DoorBlockEntity entity) {
+        BlockPos p = entity.getBlockPos();
+        return new AABB(p.getX() - 1, p.getY(), p.getZ() - 1, p.getX() + 2, p.getY() + 2, p.getZ() + 2);
     }
 
     /** Visible de loin, comme le reste du bloc. */

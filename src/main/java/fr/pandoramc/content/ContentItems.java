@@ -174,7 +174,8 @@ public final class ContentItems {
             for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
         }
         if (json.has("tall") && json.get("tall").getAsBoolean()) return new ContentTallBlock(props, box, boxes(json.getAsJsonArray("boxesHaut")));
-        if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")));
+        if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")),
+                json.has("boxesHaut") ? boxes(json.getAsJsonArray("boxesHaut")) : null);
         boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
         double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
         return new ContentBlock(props, box, flames, steam);

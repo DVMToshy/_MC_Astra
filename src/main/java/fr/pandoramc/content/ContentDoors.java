@@ -9,6 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -39,6 +41,10 @@ public final class ContentDoors {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DoorBlockEntity>> DOOR =
             BLOCK_ENTITIES.register("porte", () -> BlockEntityType.Builder.of(DoorBlockEntity::new,
                     BLOCKS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
+    /** Moitié du haut (invisible) des coffres de deux blocs de haut. */
+    public static final DeferredBlock<SafeTopBlock> TOP = PandoraMC.BLOCKS.register("coffre_haut",
+            () -> new SafeTopBlock(BlockBehaviour.Properties.of().strength(5f).sound(SoundType.METAL).noOcclusion().noLootTable()));
 
     private ContentDoors() {}
 

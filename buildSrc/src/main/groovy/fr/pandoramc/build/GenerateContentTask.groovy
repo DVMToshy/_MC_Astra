@@ -208,7 +208,17 @@ abstract class GenerateContentTask extends DefaultTask {
                 doorModels[id] = model
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.bodyModel("${modId}:block/${id}", 'minecraft:block/block'))
                 write(new File(out, "assets/${modId}/models/block/porte/${id}.json"), model.doorModel("${modId}:block/${id}"))
-                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+                Map itemModel = model.model("${modId}:block/${id}", 'minecraft:block/block')
+                if (model.max[1] > 16.01) {
+                    // Coffre de deux blocs de haut : réduit dans l'inventaire et en main pour tenir dans une case.
+                    itemModel.display = [gui                 : [rotation: [30, 225, 0], translation: [0, -3, 0], scale: [0.4, 0.4, 0.4]],
+                                         ground              : [rotation: [0, 0, 0], translation: [0, 2, 0], scale: [0.2, 0.2, 0.2]],
+                                         fixed               : [rotation: [0, 0, 0], translation: [0, -4, 0], scale: [0.35, 0.35, 0.35]],
+                                         thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 1, 0], scale: [0.25, 0.25, 0.25]],
+                                         firstperson_righthand: [rotation: [0, 45, 0], translation: [0, -2, 0], scale: [0.25, 0.25, 0.25]],
+                                         firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, -2, 0], scale: [0.25, 0.25, 0.25]]]
+                }
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), itemModel)
             } else if (model.tall) {
                 // Le bloc du haut dessine tout le modèle ; le bloc du bas n'affiche rien. L'item garde le modèle recentré.
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
@@ -244,6 +254,10 @@ abstract class GenerateContentTask extends DefaultTask {
             // Hitbox précise : suit les cubes du modèle (forme en L, pieds de table...) au lieu d'une seule boîte.
             block.boxes = model.hitboxes()
             if (!block.boxes) block.boxes = [block.shape]
+            if (opening && model.max[1] > 16.01) {
+                // Coffre qui s'ouvre et fait deux blocs de haut (modèle de 0 à 32 px) : un bloc invisible au-dessus porte la hitbox du haut.
+                block.boxesHaut = model.hitboxes(-16d) ?: [[0d, 0d, 0d, 16d, 16d, 16d]]
+            }
             if (model.tall) {
                 // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
                 block.tall = true
