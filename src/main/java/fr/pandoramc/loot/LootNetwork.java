@@ -161,8 +161,10 @@ public final class LootNetwork {
             if (hasLoot(spot)) {
                 open(sp, level, pos, category, spot);
             } else {
-                long left = (spot.until() - level.getGameTime() + 19) / 20;
-                sp.displayClientMessage(Component.literal("Déjà fouillé · de nouveau fouillable dans " + later(left)), true);
+                // Déjà vidé : le même coffre s'ouvre, avec seulement des cases vides (pointillés).
+                Spot empty = new Spot(new SimpleContainer(spot.box().getContainerSize()), spot.seed(), spot.until(),
+                        new int[]{(1 << spot.box().getContainerSize()) - 1});
+                open(sp, level, pos, category, empty);
             }
             return;
         }
@@ -188,13 +190,6 @@ public final class LootNetwork {
             if (!stack.isEmpty() && !LootMenu.isDust(stack)) return true;
         }
         return false;
-    }
-
-    private static String later(long secs) {
-        if (secs < 60) return secs + " s";
-        long min = (secs + 59) / 60;
-        if (min < 60) return min + " min";
-        return min / 60 + " h" + (min % 60 == 0 ? "" : " " + min % 60);
     }
 
     /** Dixièmes de seconde → ticks. */

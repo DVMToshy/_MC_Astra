@@ -179,6 +179,12 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
                 g.pose().translate(x0 + slot.x + 8, y0 + slot.y + 8, 0);
                 g.pose().mulPose(Axis.ZP.rotationDegrees(tilt[slot.index]));
                 Ui.smoothRound(g, -BOX / 2, -BOX / 2, BOX, BOX, 5, slot.hasItem() ? 0x26FFFFFF : 0x0CFFFFFF);
+                if (!slot.hasItem() && menu.isRevealed(slot.index)) {
+                    // Case vide : petits points derrière.
+                    for (int dy = -6; dy <= 6; dy += 4) {
+                        for (int dx = -6; dx <= 6; dx += 4) g.fill(dx, dy, dx + 1, dy + 1, 0x40FFFFFF);
+                    }
+                }
                 g.pose().popPose();
             } else {
                 int color = slot.index == selected ? 0x30FFFFFF : 0x12FFFFFF;
