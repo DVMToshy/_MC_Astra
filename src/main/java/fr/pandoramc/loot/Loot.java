@@ -35,7 +35,7 @@ public final class Loot {
 
     public record Entry(String item, int pct, int min, int max) {}
 
-    public record Category(String id, String name, int color, int rollsMin, int rollsMax, int reveal, int slots,
+    public record Category(String id, String name, int color, int rollsMin, int rollsMax, int reveal, int slotsMin, int slots,
                            int respawn, List<String> blocks, List<Entry> items) {}
 
     /** Catégories actuelles (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
@@ -94,6 +94,7 @@ public final class Loot {
             o.addProperty("rollsMin", c.rollsMin());
             o.addProperty("rollsMax", c.rollsMax());
             o.addProperty("reveal", c.reveal());
+            o.addProperty("slotsMin", c.slotsMin());
             o.addProperty("slots", c.slots());
             o.addProperty("respawn", c.respawn());
             JsonArray blocks = new JsonArray();
@@ -131,6 +132,7 @@ public final class Loot {
         int rollsMax = clamp(num(o, "rollsMax", 2), rollsMin, MAX_SLOTS);
         int reveal = clamp(num(o, "reveal", 15), MIN_REVEAL, MAX_REVEAL);
         int slots = clamp(num(o, "slots", 9), MIN_SLOTS, MAX_SLOTS);
+        int slotsMin = clamp(num(o, "slotsMin", slots), MIN_SLOTS, slots);
         int respawn = clamp(num(o, "respawn", 10), 0, 1440);
         List<String> blocks = new ArrayList<>();
         if (o.has("blocks") && o.get("blocks").isJsonArray()) {
@@ -153,7 +155,7 @@ public final class Loot {
                 items.add(new Entry(rl.toString(), clamp(num(i, "pct", 25), 0, 100), min, clamp(num(i, "max", min), min, 64)));
             }
         }
-        return new Category(id, name, color, rollsMin, rollsMax, reveal, slots, respawn, List.copyOf(blocks), List.copyOf(items));
+        return new Category(id, name, color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn, List.copyOf(blocks), List.copyOf(items));
     }
 
     private static String str(JsonObject o, String key, String fallback) {
@@ -184,13 +186,15 @@ public final class Loot {
      * placés dans des cases au hasard. Toutes les autres cases reçoivent de la Poussière.
      */
     public static SimpleContainer roll(Category c, RandomSource random) {
-        SimpleContainer box = new SimpleContainer(c.slots());
+        // Nombre de cases tiré à chaque fouille entre le minimum et le maximum.
+        int size = c.slotsMin() + (c.slots() > c.slotsMin() ? random.nextInt(c.slots() - c.slotsMin() + 1) : 0);
+        SimpleContainer box = new SimpleContainer(size);
         List<Entry> got = new ArrayList<>();
         for (Entry e : c.items()) if (random.nextInt(100) < e.pct()) got.add(e);
         Collections.shuffle(got, new java.util.Random(random.nextLong()));
         int keep = c.rollsMin() + (c.rollsMax() > c.rollsMin() ? random.nextInt(c.rollsMax() - c.rollsMin() + 1) : 0);
         List<Integer> cells = new ArrayList<>();
-        for (int i = 0; i < c.slots(); i++) cells.add(i);
+        for (int i = 0; i < size; i++) cells.add(i);
         Collections.shuffle(cells, new java.util.Random(random.nextLong()));
         int next = 0;
         for (Entry e : got) {

@@ -768,7 +768,7 @@ public class ItemsScreen extends Screen {
                 }
             }
             out.add(new fr.pandoramc.loot.Loot.Category(c.id(), c.name(), c.color(), c.rollsMin(), c.rollsMax(), c.reveal(),
-                    c.slots(), c.respawn(), blocks, items));
+                    c.slotsMin(), c.slots(), c.respawn(), blocks, items));
         }
         String json = fr.pandoramc.loot.Loot.toJson(out).toString();
         PacketDistributor.sendToServer(new fr.pandoramc.loot.LootNetwork.SavePayload(json));
