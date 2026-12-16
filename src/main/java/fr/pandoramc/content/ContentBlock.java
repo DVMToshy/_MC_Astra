@@ -8,7 +8,15 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -33,6 +41,19 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     private final boolean flames;
     /** Hauteur (en pixels) d'où sort la vapeur d'une marmite ; 0 = pas de vapeur. */
     private final double steam;
+
+    /** Échange de bloc : avec cet item (marmite...), le bloc devient {@code block}. */
+    public record Swap(ResourceLocation item, ResourceLocation block) {}
+
+    /** Clic droit avec l'item : le bloc devient un autre (feu de camp vide -> avec marmite). */
+    private Swap put;
+    /** Clic droit main vide : on reprend l'item et le bloc devient un autre (avec marmite -> vide). */
+    private Swap take;
+
+    public void setSwaps(Swap put, Swap take) {
+        this.put = put;
+        this.take = take;
+    }
 
     /** boxes = boîtes x1, y1, z1, x2, y2, z2 en pixels (0 à 16) qui suivent le modèle tourné vers le nord. */
     public ContentBlock(Properties properties, double[][] boxes) {
@@ -91,6 +112,43 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return shapes[shapeIndex(state)];
+    }
+
+    /** Le bloc cible, tourné comme celui-ci. */
+    private static BlockState swapped(BlockState state, ResourceLocation id) {
+        Block target = BuiltInRegistries.BLOCK.get(id);
+        if (!(target instanceof ContentBlock)) return null;
+        return target.defaultBlockState().setValue(FACING, state.getValue(FACING));
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+        if (put == null || !BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(put.item())) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        BlockState next = swapped(state, put.block());
+        if (next == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (!level.isClientSide) {
+            level.setBlock(pos, next, Block.UPDATE_ALL);
+            if (!player.getAbilities().instabuild) stack.shrink(1);
+            level.playSound(null, pos, SoundEvents.LANTERN_PLACE, SoundSource.BLOCKS, 0.8F, 0.9F);
+        }
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (take == null || !player.getMainHandItem().isEmpty()) return InteractionResult.PASS;
+        BlockState next = swapped(state, take.block());
+        ItemStack item = new ItemStack(BuiltInRegistries.ITEM.get(take.item()));
+        if (next == null || item.isEmpty()) return InteractionResult.PASS;
+        if (!level.isClientSide) {
+            level.setBlock(pos, next, Block.UPDATE_ALL);
+            if (!player.addItem(item)) player.drop(item, false);
+            level.playSound(null, pos, SoundEvents.LANTERN_BREAK, SoundSource.BLOCKS, 0.8F, 1.0F);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override
