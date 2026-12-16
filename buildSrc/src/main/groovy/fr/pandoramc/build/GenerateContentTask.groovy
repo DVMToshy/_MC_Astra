@@ -312,8 +312,10 @@ abstract class GenerateContentTask extends DefaultTask {
         // Échanges "poser" / "retirer" : le bloc cible doit exister.
         blocks.each { Map b ->
             ['poser', 'retirer'].each { String k ->
-                String target = (b[k] as Map)?.bloc
-                if (target && !blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"${k}.bloc\" : le bloc « ${target} » n'existe pas."
+                (b[k] as List)?.each { Map m ->
+                    String target = m.bloc
+                    if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"${k}.bloc\" : le bloc « ${target} » n'existe pas."
+                }
             }
         }
 
@@ -475,16 +477,23 @@ abstract class GenerateContentTask extends DefaultTask {
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
         // Échange : clic droit avec un item (marmite) = le bloc devient un autre bloc ("poser"),
         // clic droit main vide = on reprend l'item et le bloc redevient l'autre ("retirer").
+        // "poser" peut être une liste (plusieurs items : marmite ou poêle) ; toujours écrit en liste.
         ['poser', 'retirer'].each { String k ->
             if (data[k] == null) return
-            Map m = data[k] instanceof Map ? data[k] as Map : [:]
-            String item = m.item instanceof String ? (m.item as String).trim() : ''
-            String bloc = m.bloc instanceof String ? (m.bloc as String).trim() : ''
-            if (!(item ==~ /([a-z0-9_.-]+:)?[a-z0-9_.\/-]+/) || !(bloc ==~ /[a-z0-9_]+/)) {
-                errors << "${where} : \"${k}\" doit avoir \"item\" et \"bloc\" (identifiants)."
-            } else {
-                block[k] = [item: item, bloc: bloc]
+            List list = data[k] instanceof List ? data[k] as List : [data[k]]
+            if (k == 'retirer' && list.size() != 1) errors << "${where} : \"retirer\" : un seul item."
+            List out = []
+            list.each { def entry ->
+                Map m = entry instanceof Map ? entry as Map : [:]
+                String item = m.item instanceof String ? (m.item as String).trim() : ''
+                String bloc = m.bloc instanceof String ? (m.bloc as String).trim() : ''
+                if (!(item ==~ /([a-z0-9_.-]+:)?[a-z0-9_.\/-]+/) || !(bloc ==~ /[a-z0-9_]+/)) {
+                    errors << "${where} : \"${k}\" doit avoir \"item\" et \"bloc\" (identifiants)."
+                } else {
+                    out << [item: item, bloc: bloc]
+                }
             }
+            if (out) block[k] = out
         }
         if (data.grill != null) {
             // Grill : on pose dessus les items à cuire (voir "cuisson" des items). Pixels, modèle tourné vers le nord.

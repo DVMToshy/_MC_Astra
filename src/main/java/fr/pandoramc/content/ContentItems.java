@@ -194,13 +194,19 @@ public final class ContentItems {
         return new ContentBlock(props, box, flames, steam);
     }
 
-    /** "poser" / "retirer" : item + bloc (id de contenu), ou null. */
-    private static ContentBlock.Swap swap(JsonObject json, String key) {
-        if (!json.has(key)) return null;
-        JsonObject o = json.getAsJsonObject(key);
-        String item = o.get("item").getAsString();
-        return new ContentBlock.Swap(item.contains(":") ? ResourceLocation.parse(item) : ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, item),
-                ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, o.get("bloc").getAsString()));
+    /** "poser" / "retirer" : liste de item + bloc (id de contenu). */
+    private static List<ContentBlock.Swap> swap(JsonObject json, String key) {
+        List<ContentBlock.Swap> out = new ArrayList<>();
+        if (!json.has(key)) return out;
+        JsonArray list = json.get(key).isJsonArray() ? json.getAsJsonArray(key) : new JsonArray();
+        if (json.get(key).isJsonObject()) list.add(json.get(key));
+        for (JsonElement e : list) {
+            JsonObject o = e.getAsJsonObject();
+            String item = o.get("item").getAsString();
+            out.add(new ContentBlock.Swap(item.contains(":") ? ResourceLocation.parse(item) : ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, item),
+                    ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, o.get("bloc").getAsString())));
+        }
+        return out;
     }
 
     /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */
