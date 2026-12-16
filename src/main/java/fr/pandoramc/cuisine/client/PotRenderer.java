@@ -25,14 +25,21 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
     public void render(PotBlockEntity pot, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         PotBlock.Spec spec = pot.spec();
         List<ItemStack> list = pot.items();
-        if (spec == null || list.isEmpty()) return;
+        if (spec == null || (list.isEmpty() && !pot.cooking())) return;
+        float t = pot.progress(partialTick);
+        boolean done = pot.done();
+        long time = pot.getLevel() == null ? 0 : pot.getLevel().getGameTime();
         float yRot = switch (pot.getBlockState().getValue(PotBlock.FACING)) {
             case EAST -> 90f;
             case SOUTH -> 180f;
             case WEST -> 270f;
             default -> 0f;
         };
-        int n = list.size();
+        int n = done ? 0 : list.size();
+        // Pendant la cuisson : les ingrédients brunissent et disparaissent, le plat apparaît au milieu.
+        float fade = pot.cooking() ? Math.min(1f, t * 1.2f) : 0f;
+        float smooth = fade * fade * (3f - 2f * fade);
+        float[] tint = pot.cooking() ? new float[] {1f - 0.35f * t, 1f - 0.5f * t, 1f - 0.6f * t} : null;
         float r = spec.radius() / 16f;
         // Un seul : au milieu, assez grand. Plusieurs : en rond, plus petits.
         float size = n == 1 ? r * 1.4f : n <= 3 ? r * 1.0f : r * 0.8f;
@@ -46,7 +53,17 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             // Chaque nouvel ingrédient un tout petit peu au-dessus du précédent (ils se chevauchent sans clignoter).
             pose.translate(spec.x() / 16f + Math.cos(a) * ring, spec.height() / 16f + 0.003f + i * 0.004f, spec.z() / 16f + Math.sin(a) * ring);
             pose.mulPose(Axis.YP.rotationDegrees(i * 137.5f + 20f));
-            GrillRenderer.draw(items, list.get(i), pose, buffers, light, overlay, size, size, 1f, 1f, null, i);
+            if (pot.cooking()) pose.translate(0, Math.max(0, Math.sin((time + partialTick) * 0.6 + i * 2)) * 0.006, 0);
+            GrillRenderer.draw(items, list.get(i), pose, buffers, light, overlay, size, size, 1f, 1f - smooth, tint, i);
+            pose.popPose();
+        }
+        if (pot.cooking() && smooth > 0.01f) {
+            pose.pushPose();
+            pose.translate(0.5, 0, 0.5);
+            pose.mulPose(Axis.YP.rotationDegrees(-yRot));
+            pose.translate(-0.5, 0, -0.5);
+            pose.translate(spec.x() / 16f, spec.height() / 16f + 0.03f, spec.z() / 16f);
+            GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth, null, 99);
             pose.popPose();
         }
     }
