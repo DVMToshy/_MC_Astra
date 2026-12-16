@@ -3,6 +3,8 @@ package fr.pandoramc.station.client;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -62,7 +64,13 @@ public class ItemsScreen extends Screen {
     private String folder = "";
     private String selected = "";
     private JsonObject draft = new JsonObject();
-    private boolean dirty = false;
+    /** Modifications pas encore envoyées, item par item : « Actualiser » les envoie toutes d'un coup. */
+    private final Map<String, JsonObject> drafts = new LinkedHashMap<>();
+    /** Catégories de loot choisies pour un item (ou un bloc), pas encore envoyées. */
+    private final Map<String, Set<String>> pendingLoot = new LinkedHashMap<>();
+    /** Heure (ms) où chaque item vient d'être actualisé : petit carré vert pendant quelques secondes. */
+    private final Map<String, Long> flashed = new HashMap<>();
+    private static final long FLASH_MS = 4000;
     private int folderScroll = 0;
     private int gridScroll = 0;
     private int editScroll = 0;
@@ -94,6 +102,8 @@ public class ItemsScreen extends Screen {
     private List<String[]> dropOptions = List.of();
     private String dropValue = "";
     private @Nullable Consumer<String> dropPick;
+    /** Liste à choix multiples (valeur = ids séparés par des virgules) : elle reste ouverte après un clic. */
+    private boolean dropMulti, dropIsMulti;
 
     public ItemsScreen(Screen parent) {
         super(Component.literal("Items"));
@@ -170,10 +180,29 @@ public class ItemsScreen extends Screen {
         return ItemEdits.TOOL_TYPES.contains(type());
     }
 
+    private boolean dirty() {
+        return !drafts.isEmpty() || !pendingLoot.isEmpty();
+    }
+
+    private int pendingCount() {
+        Set<String> ids = new LinkedHashSet<>(drafts.keySet());
+        ids.addAll(pendingLoot.keySet());
+        return ids.size();
+    }
+
+    private String actualiserLabel() {
+        int n = pendingCount();
+        return n == 0 ? "Actualiser" : "Actualiser (" + n + ")";
+    }
+
+    private void markDirty() {
+        if (!selected.isEmpty()) drafts.put(selected, draft);
+    }
+
     private void select(String id) {
         selected = id;
-        draft = ItemEdits.current(id).deepCopy();
-        dirty = false;
+        JsonObject pending = drafts.get(id);
+        draft = pending != null ? pending : ItemEdits.current(id).deepCopy();
         editScroll = 0;
         buildFields();
     }
@@ -203,7 +232,7 @@ public class ItemsScreen extends Screen {
         f.setValue(read(key));
         f.onChange = v -> {
             write(key, v);
-            dirty = true;
+            markDirty();
         };
         fields.put(key, f);
     }
@@ -248,12 +277,12 @@ public class ItemsScreen extends Screen {
 
     private void set(String key, String value) {
         draft.addProperty(key, value);
-        dirty = true;
+        markDirty();
     }
 
     private void set(String key, boolean value) {
         draft.addProperty(key, value);
-        dirty = true;
+        markDirty();
     }
 
     private void onEditsChanged() {
@@ -272,8 +301,8 @@ public class ItemsScreen extends Screen {
             ItemEdits.lastChanged = "";
             return;
         }
-        if (ItemEdits.lastChanged.equals(selected) && !ItemEdits.lastChanged.isEmpty()) {
-            toast(byMe ? "Modification actualisée pour tous les joueurs" : by + " vient de modifier cet item", true);
+        if (ItemEdits.lastChanged.equals(selected) && !ItemEdits.lastChanged.isEmpty() && !drafts.containsKey(selected)) {
+            if (!byMe) toast(by + " vient de modifier cet item", true);
             select(selected);
         }
         ItemEdits.lastChanged = "";
@@ -296,19 +325,35 @@ public class ItemsScreen extends Screen {
         renameField.focused = false;
     }
 
+    /** Envoie toutes les modifications de la page (tous les items touchés), puis le loot. */
     private void actualiser() {
-        if (selected.isEmpty()) return;
-        JsonObject send = draft.deepCopy();
-        for (String k : List.of("id", "kind", "door", "hardness", "light", "sound", "collision", "shape", "boxes",
-                "flammes", "ouvert", "code", "handheld", "keepDisplay")) send.remove(k);
-        PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(selected, send.toString()));
-        dirty = false;
+        if (!dirty()) {
+            toast("Rien à actualiser", true);
+            return;
+        }
+        int n = pendingCount();
+        long now = Util.getMillis();
+        for (Map.Entry<String, JsonObject> e : drafts.entrySet()) {
+            JsonObject send = e.getValue().deepCopy();
+            for (String k : List.of("id", "kind", "door", "hardness", "light", "sound", "collision", "shape", "boxes",
+                    "flammes", "ouvert", "code", "handheld", "keepDisplay")) send.remove(k);
+            PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(e.getKey(), send.toString()));
+            flashed.put(e.getKey(), now);
+        }
+        if (!pendingLoot.isEmpty()) {
+            sendLoot();
+            pendingLoot.keySet().forEach(id -> flashed.put(id, now));
+        }
+        drafts.clear();
+        pendingLoot.clear();
+        toast(n == 1 ? "1 item actualisé pour tous les joueurs" : n + " items actualisés pour tous les joueurs", true);
     }
 
     private void retablir() {
         if (selected.isEmpty()) return;
+        drafts.remove(selected);
+        pendingLoot.remove(selected);
         PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(selected, ""));
-        dirty = false;
     }
 
     // ---- géométrie ----
@@ -402,7 +447,7 @@ public class ItemsScreen extends Screen {
         g.drawCenteredString(font, Ui.modernBold("Items"), tx + 17, y0 + 9, blocks ? 0xFF9DA1A8 : Ui.TEXT);
         g.drawCenteredString(font, Ui.modernBold("Blocs"), tx + 48, y0 + 9, blocks ? Ui.TEXT : 0xFF9DA1A8);
         // Actualiser
-        Component label = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
+        Component label = Ui.modernBold(actualiserLabel());
         int bw = font.width(label) + 16;
         int bx = x0 + W - bw - 8;
         boolean hover = SystemsScreen.in(mx, my, bx, y0 + 5, bw, 16);
@@ -470,7 +515,13 @@ public class ItemsScreen extends Screen {
             String name = str(ItemEdits.current(id), "name", id);
             Component c = Ui.modern(SystemsScreen.fit(font, name, CARD_W - 4));
             g.drawCenteredString(font, c, cx + CARD_W / 2, cy + CARD_H - 13, Ui.TEXT);
-            if (ItemEdits.isEdited(id)) g.fill(cx + CARD_W - 6, cy + 4, cx + CARD_W - 3, cy + 7, 0xFF5FD38A);
+            // Point blanc : modifié, pas encore actualisé. Carré vert : actualisé il y a quelques secondes.
+            if (drafts.containsKey(id) || pendingLoot.containsKey(id)) {
+                Ui.smoothRound(g, cx + CARD_W - 7, cy + 3, 4, 4, 2, 0xFFE6E8EB);
+            } else {
+                Long at = flashed.get(id);
+                if (at != null && Util.getMillis() - at < FLASH_MS) g.fill(cx + CARD_W - 6, cy + 4, cx + CARD_W - 3, cy + 7, 0xFF5FD38A);
+            }
             if (hover) hovered = id;
         }
         // Rappel : les nouveaux items et les images se font sur la plateforme.
@@ -572,8 +623,22 @@ public class ItemsScreen extends Screen {
         // Catégories créées dans Systèmes › Loot : choisir ici ajoute l'item (ou le bloc fouillable) à la catégorie.
         for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) loots.add(new String[]{c.id(), c.name()});
         int lx = isBlock(selected) ? ex : ex + half + 6;
-        dropdown(g, "loot", isBlock(selected) ? "Fouillable (loot)" : "Catégorie de loot", lootOf(selected), loots, lx, y, half, mx, my,
-                v -> setLoot(selected, v));
+        if (isBlock(selected)) {
+            // Un bloc ne se fouille que dans une catégorie.
+            Set<String> cur = lootsOf(selected);
+            dropdown(g, "loot", "Fouillable (loot)", cur.isEmpty() ? "" : cur.iterator().next(), loots, lx, y, half, mx, my,
+                    v -> setLoot(selected, v.isEmpty() ? Set.of() : Set.of(v)));
+        } else {
+            // Un item peut être dans autant de catégories qu'on veut : la liste reste ouverte, chaque clic coche ou décoche.
+            dropMulti = true;
+            dropdown(g, "loot", "Catégories de loot", String.join(",", lootsOf(selected)), loots, lx, y, half, mx, my, v -> {
+                Set<String> next = new LinkedHashSet<>(lootsOf(selected));
+                if (v.isEmpty()) next.clear();
+                else if (!next.remove(v)) next.add(v);
+                setLoot(selected, next);
+            });
+            dropMulti = false;
+        }
         y += 27;
         List<String[]> tabs = new ArrayList<>();
         ItemEdits.folders().forEach((k, v) -> tabs.add(new String[]{k, v}));
@@ -666,40 +731,49 @@ public class ItemsScreen extends Screen {
     }
 
     /** Bouton qui passe au choix suivant à chaque clic. */
-    /** Catégorie de loot qui contient cet item (ou ce bloc), "" sinon. */
-    private String lootOf(String id) {
+    /** Catégories de loot qui contiennent cet item (ou ce bloc), y compris les choix pas encore actualisés. */
+    private Set<String> lootsOf(String id) {
+        Set<String> pending = pendingLoot.get(id);
+        if (pending != null) return pending;
         String key = "pandoramc:" + id;
         boolean block = isBlock(id);
+        Set<String> out = new LinkedHashSet<>();
         for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) {
-            if (block ? c.blocks().contains(key) : c.items().stream().anyMatch(e -> e.item().equals(key))) return c.id();
+            if (block ? c.blocks().contains(key) : c.items().stream().anyMatch(e -> e.item().equals(key))) out.add(c.id());
         }
-        return "";
+        return out;
     }
 
-    /** Range l'item (ou le bloc) dans une catégorie de loot, l'enlève des autres, et l'envoie au serveur aussitôt. */
-    private void setLoot(String id, String catId) {
-        String key = "pandoramc:" + id;
-        boolean block = isBlock(id);
+    /** Choix des catégories de loot : gardé jusqu'à « Actualiser ». */
+    private void setLoot(String id, Set<String> catIds) {
+        pendingLoot.put(id, new LinkedHashSet<>(catIds));
+    }
+
+    /** Envoie au serveur les catégories de loot avec tous les choix en attente. */
+    private void sendLoot() {
         List<fr.pandoramc.loot.Loot.Category> out = new ArrayList<>();
         for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) {
             List<String> blocks = new ArrayList<>(c.blocks());
             List<fr.pandoramc.loot.Loot.Entry> items = new ArrayList<>(c.items());
-            if (block) {
-                blocks.remove(key);
-                if (c.id().equals(catId)) blocks.add(key);
-            } else {
-                fr.pandoramc.loot.Loot.Entry old = null;
-                for (fr.pandoramc.loot.Loot.Entry e : items) if (e.item().equals(key)) old = e;
-                if (old != null && !c.id().equals(catId)) items.remove(old);
-                if (old == null && c.id().equals(catId)) items.add(new fr.pandoramc.loot.Loot.Entry(key, 25, 1, 1));
+            for (Map.Entry<String, Set<String>> p : pendingLoot.entrySet()) {
+                String key = "pandoramc:" + p.getKey();
+                boolean in = p.getValue().contains(c.id());
+                if (isBlock(p.getKey())) {
+                    blocks.remove(key);
+                    if (in) blocks.add(key);
+                } else {
+                    boolean had = items.stream().anyMatch(e -> e.item().equals(key));
+                    if (had && !in) items.removeIf(e -> e.item().equals(key));
+                    if (!had && in) items.add(new fr.pandoramc.loot.Loot.Entry(key, 25, 1, 1));
+                }
             }
             out.add(new fr.pandoramc.loot.Loot.Category(c.id(), c.name(), c.color(), c.rollsMin(), c.rollsMax(), c.reveal(),
                     c.slots(), c.respawn(), blocks, items));
         }
-        PacketDistributor.sendToServer(new fr.pandoramc.loot.LootNetwork.SavePayload(fr.pandoramc.loot.Loot.toJson(out).toString()));
+        String json = fr.pandoramc.loot.Loot.toJson(out).toString();
+        PacketDistributor.sendToServer(new fr.pandoramc.loot.LootNetwork.SavePayload(json));
         // Copie locale tout de suite (le serveur renverra la même chose).
-        fr.pandoramc.loot.Loot.load(fr.pandoramc.loot.Loot.toJson(out).toString());
-        toast(catId.isEmpty() ? "Retiré du loot" : "Ajouté au loot « " + nameOfLoot(catId) + " »", true);
+        fr.pandoramc.loot.Loot.load(json);
     }
 
     private static String nameOfLoot(String catId) {
@@ -712,8 +786,15 @@ public class ItemsScreen extends Screen {
                           int x, int y, int w, int mx, int my, @Nullable Consumer<String> pick) {
         label(g, label, x, y);
         String shown = value;
-        for (String[] o : options) if (o[0].equals(value)) shown = o[1];
+        if (dropMulti) {
+            List<String> names = new ArrayList<>();
+            for (String[] o : options) if (!o[0].isEmpty() && isOn(value, o[0], true)) names.add(o[1]);
+            shown = String.join(", ", names);
+        } else {
+            for (String[] o : options) if (o[0].equals(value)) shown = o[1];
+        }
         if (shown.isEmpty()) shown = "Aucune";
+        boolean multi = dropMulti;
         boolean open = id.equals(dropId);
         boolean hover = pick != null && SystemsScreen.in(mx, my, x, y + 9, w, 14) && dropId.isEmpty();
         Ui.smoothRound(g, x, y + 9, w, 14, 4, open ? 0x30FFFFFF : hover ? 0x1EFFFFFF : 0x12FFFFFF);
@@ -735,11 +816,18 @@ public class ItemsScreen extends Screen {
             dropOptions = options;
             dropValue = value;
             dropPick = pick;
+            dropIsMulti = multi;
             dropScroll = 0;
         }));
     }
 
     private static final int DROP_ROW = 13, DROP_MAX = 9;
+
+    private static boolean isOn(String value, String option, boolean multi) {
+        if (!multi) return option.equals(value);
+        if (option.isEmpty()) return value.isEmpty();
+        return ("," + value + ",").contains("," + option + ",");
+    }
 
     private int dropHeight() {
         return Math.min(dropOptions.size(), DROP_MAX) * DROP_ROW + 4;
@@ -759,7 +847,7 @@ public class ItemsScreen extends Screen {
         for (int i = 0; i < Math.min(DROP_MAX, dropOptions.size() - first); i++) {
             String[] o = dropOptions.get(first + i);
             int ry = dropY + 2 + i * DROP_ROW;
-            boolean on = o[0].equals(dropValue);
+            boolean on = isOn(dropValue, o[0], dropIsMulti);
             boolean hover = SystemsScreen.in(mx, my, dropX + 2, ry, dropW - 4, DROP_ROW);
             if (hover || on) Ui.smoothRound(g, dropX + 2, ry, dropW - 4, DROP_ROW, 3, hover ? 0x26FFFFFF : 0x14FFFFFF);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, o[1], dropW - 18)), dropX + 6, ry + 3, on ? 0xFFFFFFFF : 0xFFC8CBD0, false);
@@ -779,6 +867,10 @@ public class ItemsScreen extends Screen {
         if (SystemsScreen.in(mx, my, dropX, dropY, dropW, dropHeight())) {
             int i = dropScroll + (int) ((my - dropY - 2) / DROP_ROW);
             if (i >= 0 && i < dropOptions.size() && dropPick != null) dropPick.accept(dropOptions.get(i)[0]);
+            if (dropIsMulti) {
+                click();
+                return true;
+            }
         }
         dropId = "";
         click();
@@ -851,7 +943,7 @@ public class ItemsScreen extends Screen {
             click();
             return true;
         }
-        Component label = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
+        Component label = Ui.modernBold(actualiserLabel());
         int bw = font.width(label) + 16, bx = x0 + W - bw - 8;
         if (SystemsScreen.in(mx, my, bx, y0 + 5, bw, 16)) {
             click();
