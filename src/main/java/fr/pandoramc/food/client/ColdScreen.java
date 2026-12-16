@@ -1,5 +1,7 @@
 package fr.pandoramc.food.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import fr.pandoramc.food.FridgeMenu;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.station.client.Ui;
@@ -11,11 +13,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 
 /**
- * Coffre congélateur (maquette, version F) : un bac blanc émaillé vu de dessus, avec une poignée,
- * un voyant vert « −18 °C », un panier en grillage d'une seule ligne (9 cases),
- * puis l'inventaire du joueur dans un cadre sombre en dessous.
+ * Frigo et congélateur (maquette « coffre congélateur » et « Frigo 1 ») : un bac blanc émaillé, une poignée,
+ * un voyant vert et la température, un panier en grillage (1 ligne au congélateur, 3 au frigo),
+ * puis l'inventaire du joueur dans un cadre sombre en dessous. Les aliments rangés sont bleutés, comme figés.
  */
-public class FreezerScreen extends AbstractContainerScreen<FridgeMenu> {
+public class ColdScreen extends AbstractContainerScreen<FridgeMenu> {
     private static final int W = 220;
     private static final int X = 12;        // début des cases
     private static final int BOX = 20;
@@ -27,12 +29,16 @@ public class FreezerScreen extends AbstractContainerScreen<FridgeMenu> {
     private static final int BLUE = 0xFF1F6FA8;
 
     private final Player player;
+    private final boolean freezer;
+    private final int rows;
     private int places = -1;
     private int basinY, basketY, rowY, invY, invH, bagY, rowsY;
 
-    public FreezerScreen(FridgeMenu menu, Inventory inventory, Component title) {
+    public ColdScreen(FridgeMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         this.player = inventory.player;
+        this.freezer = menu.size <= 9;
+        this.rows = Math.max(1, (menu.size + 8) / 9);
         this.imageWidth = W;
     }
 
@@ -48,7 +54,7 @@ public class FreezerScreen extends AbstractContainerScreen<FridgeMenu> {
         basinY = HEAD;
         basketY = basinY + 6;
         rowY = basketY + 4;
-        invY = basketY + BOX + 8 + 6 + 4;
+        invY = basketY + rows * PITCH - 2 + 8 + 6 + 4;
         bagY = places > 0 ? invY + 18 : 0;
         rowsY = places > 0 ? bagY + BOX + 6 : invY + 8;
         invH = rowsY + BOX + 4 + BOX + 8 - invY;
@@ -111,22 +117,23 @@ public class FreezerScreen extends AbstractContainerScreen<FridgeMenu> {
 
         // En-tête : flocon + nom, poignée au milieu, voyant vert et température.
         flake(g, x0 + 13, y0 + 11, BLUE);
-        g.drawString(font, Ui.modernBold("Congélateur"), x0 + 22, y0 + 7, DARK, false);
+        g.drawString(font, Ui.modernBold(freezer ? "Congélateur" : "Frigo"), x0 + 22, y0 + 7, DARK, false);
         Ui.smoothRound(g, x0 + w / 2 - 22, y0 + 9, 44, 4, 2, 0xFFAAB6C0);
         g.fill(x0 + w / 2 - 21, y0 + 12, x0 + w / 2 + 21, y0 + 13, 0x40000000);
-        Component temp = Ui.modernBold("−18 °C");
+        Component temp = Ui.modernBold(freezer ? "−18 °C" : "4 °C");
         int tx = x0 + w - 8 - font.width(temp);
         g.drawString(font, temp, tx, y0 + 7, BLUE, false);
         Ui.smoothRound(g, tx - 8, y0 + 9, 5, 5, 2, 0xFF34C759);
 
         // Bac : bleu très clair, bord gris, reflet en haut.
-        int bx = x0 + 4, by = y0 + basinY, bw = w - 8, bh = BOX + 8 + 12;
+        int basketH = rows * PITCH - 2 + 8;
+        int bx = x0 + 4, by = y0 + basinY, bw = w - 8, bh = basketH + 12;
         Ui.smoothRound(g, bx, by, bw, bh, 8, 0xFFBFCCD6);
         Ui.smoothRound(g, bx + 2, by + 2, bw - 4, bh - 4, 7, 0xFFDCEAF3);
         g.fillGradient(bx + 4, by + 2, bx + bw - 4, by + 10, 0x80FFFFFF, 0x00FFFFFF);
         // Panier en grillage.
-        Ui.smoothRound(g, x0 + X - 4, y0 + basketY, 9 * PITCH + 6, BOX + 8, 6, 0xFFB7C6D2);
-        Ui.smoothRound(g, x0 + X - 3, y0 + basketY + 1, 9 * PITCH + 4, BOX + 6, 5, 0xFFD2E0EA);
+        Ui.smoothRound(g, x0 + X - 4, y0 + basketY, 9 * PITCH + 6, basketH, 6, 0xFFB7C6D2);
+        Ui.smoothRound(g, x0 + X - 3, y0 + basketY + 1, 9 * PITCH + 4, basketH - 2, 5, 0xFFD2E0EA);
 
         // Cadre sombre de l'inventaire.
         Ui.smoothRound(g, x0 + 4, y0 + invY, w - 8, invH, 8, 0xEB121418);
@@ -160,6 +167,22 @@ public class FreezerScreen extends AbstractContainerScreen<FridgeMenu> {
             g.fill(cx + k, cy + k, cx + k + 1, cy + k + 1, c);
             g.fill(cx + k, cy - k, cx + k + 1, cy - k + 1, c);
         }
+    }
+
+    /** Les aliments rangés au froid sont dessinés bleutés, avec un petit reflet de givre. */
+    @Override
+    protected void renderSlot(GuiGraphics g, Slot slot) {
+        boolean cold = slot.index < menu.size && slot.hasItem();
+        if (cold) RenderSystem.setShaderColor(0.70F, 0.84F, 1.0F, 1.0F);
+        super.renderSlot(g, slot);
+        if (!cold) return;
+        g.flush();
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        g.fill(slot.x + 1, slot.y + 2, slot.x + 4, slot.y + 3, 0xC8FFFFFF);
+        g.fill(slot.x + 2, slot.y + 1, slot.x + 3, slot.y + 2, 0x96FFFFFF);
+        g.pose().popPose();
     }
 
     @Override
