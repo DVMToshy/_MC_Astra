@@ -111,6 +111,7 @@ public final class ContentItems {
                 ContentDoors.add(block, ResourceLocation.parse(json.getAsJsonObject("door").get("model").getAsString()));
             }
             if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
+            if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             blocks++;
@@ -188,6 +189,9 @@ public final class ContentItems {
                 json.has("boxesHaut") ? boxes(json.getAsJsonArray("boxesHaut")) : null);
         boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
         double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
+        if (json.has("contenant")) {
+            return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
+        }
         if (json.has("grill")) {
             return new fr.pandoramc.cuisine.GrillBlock(props, box, flames, steam, fr.pandoramc.cuisine.GrillBlock.Spec.fromJson(json.getAsJsonObject("grill")));
         }

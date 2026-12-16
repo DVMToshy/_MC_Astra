@@ -57,6 +57,17 @@ public final class Cuisine {
     /** Ce que devient un aliment quand la cuisson rate. */
     public static final ResourceLocation BURNT = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "nourriture_brulee");
 
+    private static final List<DeferredBlock<? extends Block>> POTS = new ArrayList<>();
+
+    /** Marmite ou poêle posée sur un feu : les ingrédients ajoutés dedans. */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PotBlockEntity>> POT =
+            BLOCK_ENTITIES.register("contenant", () -> BlockEntityType.Builder.of(PotBlockEntity::new,
+                    POTS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
+    public static void addPot(DeferredBlock<? extends Block> block) {
+        POTS.add(block);
+    }
+
     private Cuisine() {}
 
     /** Chance de rater (0 à 1) pour un joueur : forte au début, nulle une fois qu'il a assez cuisiné. */
