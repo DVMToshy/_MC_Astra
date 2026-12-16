@@ -336,7 +336,7 @@ public class ItemsScreen extends Screen {
         for (Map.Entry<String, JsonObject> e : drafts.entrySet()) {
             JsonObject send = e.getValue().deepCopy();
             for (String k : List.of("id", "kind", "door", "hardness", "light", "sound", "collision", "shape", "boxes",
-                    "flammes", "grill", "cuisson", "ouvert", "code", "handheld", "keepDisplay")) send.remove(k);
+                    "flammes", "grill", "cuisson", "poser", "retirer", "ouvert", "code", "handheld", "keepDisplay")) send.remove(k);
             PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(e.getKey(), send.toString()));
             flashed.put(e.getKey(), now);
         }

@@ -360,7 +360,7 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
   const it = { id, kind, name: d.name || id, description: d.description || "", tab: d.tab || defaultTab, type, loot: d.loot || "",
                hardness: d.hardness ?? 1.5, sound: d.sound || "wood", light: d.light || 0, collision: d.collision !== false,
                model: null, newModel: false, removeModel: false, files: new Set(),
-               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, rangement: d.rangement !== false, verrouille: !!d.verrouille, flammes: !!d.flammes, vapeur: d.vapeur || 0, grill: d.grill || null, cuisson: d.cuisson || null,
+               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, rangement: d.rangement !== false, verrouille: !!d.verrouille, flammes: !!d.flammes, vapeur: d.vapeur || 0, grill: d.grill || null, poser: d.poser || null, retirer: d.retirer || null, cuisson: d.cuisson || null,
                equipement: d.equipement || "", places: d.places || 2,
                food: withThirst({ ...clone(FOOD_DEFAULT), ...(d.food || {}) }),
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
@@ -1118,7 +1118,9 @@ function blockJson(it) {
   if (it.ouvert && it.rangement === false) d.rangement = false;  // s'ouvre, mais rien à ranger dedans
   if (it.ouvert && it.verrouille) d.verrouille = true;  // bloqué : le clic droit ne fait rien
   if (it.flammes) d.flammes = true;
-  if (it.grill) d.grill = it.grill;  // grill : on y pose les aliments à cuire (cuisine interactive)
+  if (it.grill) d.grill = it.grill;
+  if (it.poser) d.poser = it.poser;  // clic droit avec un item (marmite) : devient un autre bloc
+  if (it.retirer) d.retirer = it.retirer;  // clic droit main vide : on reprend l'item  // grill : on y pose les aliments à cuire (cuisine interactive)
   if (it.vapeur > 0) d.vapeur = it.vapeur;  // hauteur (px) d'où sort la vapeur d'une marmite  // feu (feu de camp) : flammes, fumée et crépitements en jeu
   return JSON.stringify(d, null, 2) + "\n";
 }
