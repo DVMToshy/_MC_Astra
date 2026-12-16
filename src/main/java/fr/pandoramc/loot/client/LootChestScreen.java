@@ -18,7 +18,7 @@ import net.minecraft.world.inventory.Slot;
  * Coffre fouillé (maquette « Coffre fouillé ») : les cases sont éparpillées et un peu penchées,
  * à des places différentes à chaque fouille (graine envoyée par le serveur). Toutes sont remplies :
  * du loot, ou de la poussière, chacune cachée sous un voile. Le joueur garde la souris sur une case
- * pour la fouiller : le voile se lève peu à peu (et ses bras fouillent en jeu), puis l'item apparaît.
+ * pour la fouiller : un petit cercle se remplit (et ses bras fouillent en jeu), puis l'item apparaît d'un coup.
  * En dessous, l'inventaire du joueur comme dans le coffre-fort.
  */
 public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
@@ -194,7 +194,7 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
             if (menu.isRevealed(i)) continue;
             Slot slot = menu.slots.get(i);
             float p = 0F;
-            if (i == fouille) p = Math.min(1F, (System.currentTimeMillis() - fouilleDepuis) / (menu.reveal * 50F));
+            if (i == fouille) p = Math.min(0.98F, (System.currentTimeMillis() - fouilleDepuis) / (menu.reveal * 50F));
             g.pose().pushPose();
             g.pose().translate(slot.x + 8, slot.y + 8, 300);
             g.pose().mulPose(Axis.ZP.rotationDegrees(tilt[i]));
@@ -203,22 +203,29 @@ public class LootChestScreen extends AbstractContainerScreen<LootMenu> {
         }
     }
 
-    /** Voile qui cache une case ; il se lève vers le haut pendant la fouille ({@code p} de 0 à 1). */
+    /**
+     * Voile qui cache une case : il reste fermé pendant toute la fouille, un petit cercle se remplit
+     * ({@code p} de 0 à 1) et l'item n'apparaît qu'une fois la case dévoilée par le serveur.
+     */
     private void veil(GuiGraphics g, float p, boolean active) {
-        int h = Math.round(BOX * (1F - p));
         int top = -BOX / 2;
-        if (h <= 0) return;
-        if (p == 0F) {
-            Ui.smoothRound(g, top, top, BOX, BOX, 5, active ? 0xFF4A505A : 0xFF353941);
-            Ui.smoothRound(g, top + 2, top + 2, BOX - 4, BOX / 2 - 2, 4, 0x14FFFFFF);
+        Ui.smoothRound(g, top, top, BOX, BOX, 5, active ? 0xFF41464F : 0xFF353941);
+        Ui.smoothRound(g, top + 2, top + 2, BOX - 4, BOX / 2 - 2, 4, 0x14FFFFFF);
+        if (!active) {
             Component q = Ui.modernBold("?");
             g.drawString(font, q, -font.width(q) / 2, -5, 0x80FFFFFF, false);
-        } else {
-            // Partie encore voilée (en haut), avec un bord clair qui remonte.
-            g.fill(top + 1, top, top + BOX - 1, top + h, 0xFF4A505A);
-            g.fill(top + 1, top + h - 1, top + BOX - 1, top + h, 0xFFE6E8EB);
+            return;
+        }
+        // Cercle de progression : 16 petits points, ceux déjà passés en blanc.
+        int n = 16;
+        for (int k = 0; k < n; k++) {
+            double a = -Math.PI / 2 + k * 2 * Math.PI / n;
+            int x = (int) Math.round(Math.cos(a) * 6.0), y = (int) Math.round(Math.sin(a) * 6.0);
+            int color = (k + 0.5F) / n <= p ? 0xFFF2F3F5 : 0x40FFFFFF;
+            g.fill(x - 1, y - 1, x + 1, y + 1, color);
         }
     }
+
 
     @Override
     protected void renderSlotHighlight(GuiGraphics g, Slot slot, int mouseX, int mouseY, float partialTick) {
