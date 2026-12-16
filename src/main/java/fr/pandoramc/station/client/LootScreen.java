@@ -307,7 +307,7 @@ public class LootScreen extends Screen {
         y += 32;
 
         // Réglages de la fouille
-        int q = (ew - 8) / 3;
+        int q = (ew - 12) / 4;
         stepper(g, "Fouille d'une case", tenths(c.reveal), ex, y, q, hx, hy,
                 d -> c.reveal = clamp(c.reveal + d * 5, Loot.MIN_REVEAL, Loot.MAX_REVEAL));
         stepper(g, "Cases du coffre", String.valueOf(c.slots), ex + q + 4, y, q, hx, hy, d -> {
@@ -315,13 +315,15 @@ public class LootScreen extends Screen {
             c.rollsMax = Math.min(c.rollsMax, c.slots);
             c.rollsMin = Math.min(c.rollsMin, c.rollsMax);
         });
-        stepper(g, "Items par fouille", c.rollsMin == c.rollsMax ? String.valueOf(c.rollsMax) : c.rollsMin + " à " + c.rollsMax,
-                ex + 2 * (q + 4), y, q, hx, hy, d -> {
-                    // + : monte le maximum ; − : baisse le maximum puis le minimum.
-                    if (d > 0) c.rollsMax = clamp(c.rollsMax + 1, 1, c.slots);
-                    else if (c.rollsMax > c.rollsMin) c.rollsMax--;
-                    else c.rollsMin = c.rollsMax = clamp(c.rollsMax - 1, 0, c.slots);
-                });
+        // Items par fouille : un minimum et un maximum, chacun réglable.
+        stepper(g, "Items min", String.valueOf(c.rollsMin), ex + 2 * (q + 4), y, q, hx, hy, d -> {
+            c.rollsMin = clamp(c.rollsMin + d, 0, c.slots);
+            c.rollsMax = Math.max(c.rollsMax, c.rollsMin);
+        });
+        stepper(g, "Items max", String.valueOf(c.rollsMax), ex + 3 * (q + 4), y, q, hx, hy, d -> {
+            c.rollsMax = clamp(c.rollsMax + d, 0, c.slots);
+            c.rollsMin = Math.min(c.rollsMin, c.rollsMax);
+        });
         y += 32;
 
         // Réapparition : temps avant qu'un bloc fouillé puisse être refouillé
