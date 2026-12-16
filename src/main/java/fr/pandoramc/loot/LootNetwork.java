@@ -26,6 +26,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -57,6 +58,8 @@ public final class LootNetwork {
     private record Spot(SimpleContainer box, long seed, long until, int[] revealed) {}
 
     private static final Map<String, Spot> SPOTS = new HashMap<>();
+    /** Distance max (pieds du joueur → bas du bloc) pour fouiller, et pour garder le coffre ouvert. */
+    static final double REACH = 2.0, KEEP = 3.0;
 
     private LootNetwork() {}
 
@@ -155,6 +158,11 @@ public final class LootNetwork {
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!(player instanceof ServerPlayer sp) || !(event.getLevel() instanceof ServerLevel level)) return;
         BlockPos pos = event.getPos().immutable();
+        // Il faut être tout contre le bloc (à un bloc au plus), pour que l'animation soit logique.
+        if (sp.position().distanceToSqr(Vec3.atBottomCenterOf(pos)) > REACH * REACH) {
+            sp.displayClientMessage(Component.literal("Approche-toi pour fouiller"), true);
+            return;
+        }
         Spot spot = SPOTS.get(key(level, pos));
         if (spot != null && level.getGameTime() < spot.until()) {
             // Pas de nouvelle fouille avant la réapparition ; s'il reste du loot, on peut le reprendre.
@@ -200,7 +208,7 @@ public final class LootNetwork {
     private static void open(ServerPlayer player, ServerLevel level, BlockPos pos, Loot.Category category, Spot spot) {
         level.playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5F, 1.1F);
         Component title = level.getBlockState(pos).getBlock().getName();
-        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LootMenu(id, inv, spot.box(), spot.seed(), reveal(category), spot.revealed()), title), buf -> {
+        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LootMenu(id, inv, spot.box(), spot.seed(), reveal(category), spot.revealed(), pos), title), buf -> {
             buf.writeVarInt(spot.box().getContainerSize());
             buf.writeLong(spot.seed());
             buf.writeVarInt(reveal(category));
