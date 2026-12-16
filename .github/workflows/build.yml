@@ -61,4 +61,21 @@ jobs:
               --notes "**Installeur** : télécharge PandoraMC-Installer-$VERSION.jar, double-clique dessus, puis Installer. Ouvre ensuite le launcher Minecraft et choisis le profil PandoraMC.
 
           **Mod seul** : pandoramc-$VERSION.jar, à mettre dans le dossier mods d'une installation NeoForge 1.21.1."
+            # Le mod se met à jour tout seul au lancement du jeu ; seul un changement de
+            # l'installeur ou de l'updater oblige les joueurs à relancer l'installeur.
+            PRECEDENTE=$(git tag -l 'v*' | grep -vx "v$VERSION" | sort -V | tail -1)
+            if [ -n "$PRECEDENTE" ] && ! git diff --quiet "$PRECEDENTE" HEAD -- installer updater; then
+              echo "INSTALLEUR_CHANGE=1" >> "$GITHUB_ENV"
+            fi
           fi
+
+      # Annonce Discord courte, seulement quand l'installeur a changé.
+      - name: Annonce Discord (installeur mis à jour)
+        if: env.INSTALLEUR_CHANGE == '1'
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
+          COULEUR: "16766720"
+          TITRE: "🔄 Installeur mis à jour"
+          TEXTE: "Téléchargez le nouvel installeur (lien ci-dessus) et relancez-le pour continuer à recevoir les mises à jour."
+        run: .github/scripts/discord-annonce.sh
