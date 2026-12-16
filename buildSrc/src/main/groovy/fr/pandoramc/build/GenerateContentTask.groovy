@@ -165,12 +165,18 @@ abstract class GenerateContentTask extends DefaultTask {
         // "code": true -> il faut taper un code (pavé numérique) pour l'ouvrir.
         Map<String, String> openOf = [:]
         Set<String> withCode = [] as Set
+        Set<String> noStorage = [] as Set
+        Set<String> locked = [] as Set
         blockFiles.each { File json ->
             try {
                 def d = new JsonSlurper().parse(json, 'UTF-8')
                 if (d instanceof Map && d.ouvert instanceof String && (d.ouvert as String).trim()) {
                     openOf[json.name[0..<-'.json'.length()]] = (d.ouvert as String).trim()
                     if (d.code == true) withCode << json.name[0..<-'.json'.length()]
+                    // "rangement": false -> la porte s'ouvre et se ferme, mais on ne peut rien y ranger.
+                    if (d.rangement == false) noStorage << json.name[0..<-'.json'.length()]
+                    // "verrouille": true -> clic droit sans effet (coffre délabré, bloqué) : la porte ne s'ouvre pas.
+                    if (d.verrouille == true) locked << json.name[0..<-'.json'.length()]
                 }
             } catch (Exception ignored) {}   // l'erreur sera signalée plus bas
         }
@@ -295,10 +301,12 @@ abstract class GenerateContentTask extends DefaultTask {
             BbModel mc = doorModels[closed], mo = doorModels[open]
             if (c == null || o == null || mc == null || mo == null) return   // erreur déjà signalée
             boolean code = closed in withCode
+            boolean storage = !(closed in noStorage)
+            boolean isLocked = closed in locked
             c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
-                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle, code: code]
+                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle, code: code, storage: storage, locked: isLocked]
             o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),
-                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code]
+                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code, storage: storage, locked: isLocked]
         }
 
         // ---- Tenues (portées dans les emplacements d'armure) ----
