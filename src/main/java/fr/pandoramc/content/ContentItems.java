@@ -100,7 +100,11 @@ public final class ContentItems {
         for (JsonElement element : readIndex("blocks.json")) {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
-            DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> createBlock(json));
+            DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> {
+                ContentBlock b = createBlock(json);
+                b.setSwaps(swap(json, "poser"), swap(json, "retirer"));
+                return b;
+            });
             ItemEdits.remember(json, "block");
             if (json.has("door")) {
                 // Bloc qui s'ouvre au clic droit (coffre-fort...) : sa porte est un modèle à part.
@@ -188,6 +192,21 @@ public final class ContentItems {
             return new fr.pandoramc.cuisine.GrillBlock(props, box, flames, steam, fr.pandoramc.cuisine.GrillBlock.Spec.fromJson(json.getAsJsonObject("grill")));
         }
         return new ContentBlock(props, box, flames, steam);
+    }
+
+    /** "poser" / "retirer" : liste de item + bloc (id de contenu). */
+    private static List<ContentBlock.Swap> swap(JsonObject json, String key) {
+        List<ContentBlock.Swap> out = new ArrayList<>();
+        if (!json.has(key)) return out;
+        JsonArray list = json.get(key).isJsonArray() ? json.getAsJsonArray(key) : new JsonArray();
+        if (json.get(key).isJsonObject()) list.add(json.get(key));
+        for (JsonElement e : list) {
+            JsonObject o = e.getAsJsonObject();
+            String item = o.get("item").getAsString();
+            out.add(new ContentBlock.Swap(item.contains(":") ? ResourceLocation.parse(item) : ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, item),
+                    ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, o.get("bloc").getAsString())));
+        }
+        return out;
     }
 
     /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */

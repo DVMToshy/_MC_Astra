@@ -309,6 +309,16 @@ abstract class GenerateContentTask extends DefaultTask {
                       pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code, storage: storage, locked: isLocked]
         }
 
+        // Échanges "poser" / "retirer" : le bloc cible doit exister.
+        blocks.each { Map b ->
+            ['poser', 'retirer'].each { String k ->
+                (b[k] as List)?.each { Map m ->
+                    String target = m.bloc
+                    if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"${k}.bloc\" : le bloc « ${target} » n'existe pas."
+                }
+            }
+        }
+
         // ---- Tenues (portées dans les emplacements d'armure) ----
         List<Map> outfits = generateOutfits(content, out, modId, tabIds, defaultTab, itemIds + (blocks.collect { it.id as String } as Set))
 
@@ -465,6 +475,26 @@ abstract class GenerateContentTask extends DefaultTask {
                      flammes    : data.flammes == true,
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
+        // Échange : clic droit avec un item (marmite) = le bloc devient un autre bloc ("poser"),
+        // clic droit main vide = on reprend l'item et le bloc redevient l'autre ("retirer").
+        // "poser" peut être une liste (plusieurs items : marmite ou poêle) ; toujours écrit en liste.
+        ['poser', 'retirer'].each { String k ->
+            if (data[k] == null) return
+            List list = data[k] instanceof List ? data[k] as List : [data[k]]
+            if (k == 'retirer' && list.size() != 1) errors << "${where} : \"retirer\" : un seul item."
+            List out = []
+            list.each { def entry ->
+                Map m = entry instanceof Map ? entry as Map : [:]
+                String item = m.item instanceof String ? (m.item as String).trim() : ''
+                String bloc = m.bloc instanceof String ? (m.bloc as String).trim() : ''
+                if (!(item ==~ /([a-z0-9_.-]+:)?[a-z0-9_.\/-]+/) || !(bloc ==~ /[a-z0-9_]+/)) {
+                    errors << "${where} : \"${k}\" doit avoir \"item\" et \"bloc\" (identifiants)."
+                } else {
+                    out << [item: item, bloc: bloc]
+                }
+            }
+            if (out) block[k] = out
+        }
         if (data.grill != null) {
             // Grill : on pose dessus les items à cuire (voir "cuisson" des items). Pixels, modèle tourné vers le nord.
             Map g = data.grill instanceof Map ? data.grill as Map : [:]
