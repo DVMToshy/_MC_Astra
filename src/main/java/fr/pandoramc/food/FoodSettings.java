@@ -43,8 +43,8 @@ public final class FoodSettings {
 
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
-                           boolean freezer, List<String> freezers) {
-        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of());
+                           boolean freezer, List<String> freezers, List<Cook> cooks) {
+        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -59,6 +59,18 @@ public final class FoodSettings {
             JsonArray cl = new JsonArray();
             freezers.forEach(cl::add);
             o.add("congels", cl);
+            if (cooks != null) {
+                JsonArray ck = new JsonArray();
+                for (Cook c : cooks) {
+                    JsonObject e = new JsonObject();
+                    e.addProperty("cru", c.raw());
+                    e.addProperty("cuit", c.result());
+                    e.addProperty("sec", c.seconds());
+                    e.addProperty("bloc", c.block());
+                    ck.add(e);
+                }
+                o.add("cuissons", ck);
+            }
             return o;
         }
 
@@ -82,6 +94,21 @@ public final class FoodSettings {
                         if (ResourceLocation.tryParse(id) != null && !freezers.contains(id) && freezers.size() < 64) freezers.add(id);
                     }
                 }
+                List<Cook> cooks = null;
+                if (o.has("cuissons")) {
+                    cooks = new ArrayList<>();
+                    for (JsonElement e : o.getAsJsonArray("cuissons")) {
+                        JsonObject c = e.getAsJsonObject();
+                        String raw = c.has("cru") ? c.get("cru").getAsString() : "";
+                        String res = c.has("cuit") ? c.get("cuit").getAsString() : "";
+                        String block = c.has("bloc") ? c.get("bloc").getAsString() : "";
+                        if (ResourceLocation.tryParse(raw) == null || ResourceLocation.tryParse(res) == null || raw.isEmpty() || res.isEmpty()) continue;
+                        if (!block.isEmpty() && ResourceLocation.tryParse(block) == null) block = "";
+                        int sec = c.has("sec") ? Math.clamp(c.get("sec").getAsInt(), 1, 3600) : 30;
+                        if (cooks.size() < 512) cooks.add(new Cook(raw, res, sec, block));
+                    }
+                    cooks = List.copyOf(cooks);
+                }
                 double days = o.has("jours") ? o.get("jours").getAsDouble() : -1;
                 return new Settings(days < 0 ? -1 : Math.min(365, days),
                         !o.has("bulle") || o.get("bulle").getAsBoolean(),
@@ -89,13 +116,20 @@ public final class FoodSettings {
                         o.has("frigoPct") ? Math.clamp(o.get("frigoPct").getAsInt(), 0, 100) : 50,
                         List.copyOf(fridges),
                         !o.has("congel") || o.get("congel").getAsBoolean(),
-                        List.copyOf(freezers));
+                        List.copyOf(freezers),
+                        cooks);
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;
             }
         }
     }
+
+    /**
+     * Une cuisson réglée en jeu : item cru → item cuit (ids complets), durée en secondes,
+     * et le bloc de cuisson où ça marche ("" = tous les blocs de cuisson).
+     */
+    public record Cook(String raw, String result, int seconds, String block) {}
 
     private static volatile Settings current = Settings.DEFAULT;
     /** Côté client : appelé quand de nouveaux réglages arrivent (pour rafraîchir le menu ouvert). */

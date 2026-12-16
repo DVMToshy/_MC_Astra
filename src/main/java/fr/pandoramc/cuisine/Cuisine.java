@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.food.FoodSettings;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -66,17 +67,45 @@ public final class Cuisine {
         return out;
     }
 
-    /** La recette de cuisson de cet item, ou null s'il ne se cuit pas. */
-    public static Recipe recipe(Level level, ItemStack stack) {
+    /**
+     * Les cuissons en vigueur : celles réglées en jeu (Systèmes › Nourriture › Cuisson) si on y a touché,
+     * sinon celles de la plateforme. Les aliments Minecraft absents de la liste cuisent comme au feu de camp.
+     */
+    public static List<FoodSettings.Cook> cooks() {
+        List<FoodSettings.Cook> set = FoodSettings.get().cooks();
+        if (set != null) return set;
+        List<FoodSettings.Cook> out = new ArrayList<>();
+        new java.util.TreeMap<>(RECIPES).forEach((raw, c) ->
+                out.add(new FoodSettings.Cook(PandoraMC.MODID + ":" + raw, c.result().toString(), Math.max(1, c.ticks() / 20), "")));
+        return out;
+    }
+
+    /** La cuisson de cet item cru (id complet), ou null. */
+    public static FoodSettings.Cook cookOf(String raw) {
+        for (FoodSettings.Cook c : cooks()) if (c.raw().equals(raw)) return c;
+        return null;
+    }
+
+    /** Les blocs où l'on peut cuire (ceux qui ont une grille). */
+    public static List<ResourceLocation> cookingBlocks() {
+        List<ResourceLocation> out = new ArrayList<>();
+        for (DeferredBlock<? extends Block> b : GRILLS) out.add(b.getId());
+        return out;
+    }
+
+    /** La recette de cuisson de cet item sur ce bloc, ou null s'il ne s'y cuit pas. */
+    public static Recipe recipe(Level level, ItemStack stack, Block block) {
         if (stack.isEmpty()) return null;
         ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (PandoraMC.MODID.equals(key.getNamespace())) {
-            Content c = RECIPES.get(key.getPath());
-            if (c != null) {
-                ItemStack out = new ItemStack(BuiltInRegistries.ITEM.get(c.result()));
-                return out.is(Items.AIR) ? null : new Recipe(out, c.ticks());
-            }
+        FoodSettings.Cook c = cookOf(key.toString());
+        if (c != null) {
+            if (!c.block().isEmpty() && !c.block().equals(BuiltInRegistries.BLOCK.getKey(block).toString())) return null;
+            ResourceLocation res = ResourceLocation.tryParse(c.result());
+            ItemStack out = res == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(res));
+            return out.isEmpty() || out.is(Items.AIR) ? null : new Recipe(out, Math.max(20, c.seconds() * 20));
         }
+        // Un item du mod sans cuisson ne se cuit pas (même s'il en avait une, retirée en jeu).
+        if (PandoraMC.MODID.equals(key.getNamespace())) return null;
         // Aliments Minecraft : recettes du feu de camp, deux fois plus rapides (15 s au lieu de 30).
         SingleRecipeInput input = new SingleRecipeInput(stack.copyWithCount(1));
         return level.getRecipeManager().getRecipeFor(RecipeType.CAMPFIRE_COOKING, input, level)
