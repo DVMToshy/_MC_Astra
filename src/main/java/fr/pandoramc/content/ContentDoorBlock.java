@@ -53,9 +53,11 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
      * @param partnerAngle angle de la porte dans l'autre version
      * @param pivot        charnière, en pixels (modèle tourné vers le nord)
      * @param code         true : un pavé numérique demande un code pour l'ouvrir
+     * @param storage      false : la porte s'ouvre et se ferme, mais il n'y a rien à l'intérieur (pas d'écran)
+     * @param locked       true : bloqué (coffre délabré), le clic droit ne fait rien
      */
     public record Door(boolean open, ResourceLocation partner, ResourceLocation model, float angle, float partnerAngle,
-                       float[] pivot, boolean code) {
+                       float[] pivot, boolean code, boolean storage, boolean locked) {
         static Door fromJson(JsonObject json) {
             JsonArray p = json.getAsJsonArray("pivot");
             return new Door(json.get("open").getAsBoolean(),
@@ -63,7 +65,9 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
                     ResourceLocation.parse(json.get("model").getAsString()),
                     json.get("angle").getAsFloat(), json.get("partnerAngle").getAsFloat(),
                     new float[] {p.get(0).getAsFloat(), p.get(1).getAsFloat(), p.get(2).getAsFloat()},
-                    json.has("code") && json.get("code").getAsBoolean());
+                    json.has("code") && json.get("code").getAsBoolean(),
+                    !json.has("storage") || json.get("storage").getAsBoolean(),
+                    json.has("locked") && json.get("locked").getAsBoolean());
         }
     }
 
@@ -129,6 +133,7 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (door.locked() && !door.open()) return InteractionResult.PASS;   // bloqué : rien ne se passe
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity) || entity.busy(level)) return InteractionResult.CONSUME;
         if (!(BuiltInRegistries.BLOCK.get(door.partner()) instanceof ContentDoorBlock)) return InteractionResult.PASS;
@@ -146,6 +151,9 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
                 }
             }
             openFor(player, level, pos, state);
+        } else if (!door.storage()) {
+            // Rien à ranger dedans : un clic sur la porte ouverte la referme.
+            if (level instanceof ServerLevel server) closeDoor(server, pos, entity);
         } else if (player instanceof ServerPlayer serverPlayer) {
             // Déjà ouvert : on voit tout de suite son contenu.
             showContents(serverPlayer, entity, state);
@@ -161,8 +169,10 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
         if (door.open() || !swap(level, pos, state)) return;
         if (level.getBlockEntity(pos) instanceof DoorBlockEntity opened) {
             opened.busyUntil = level.getGameTime() + ANIMATION_TICKS;
-            opened.pendingViewer = player.getUUID();
-            level.scheduleTick(pos, level.getBlockState(pos).getBlock(), ANIMATION_TICKS);
+            if (door.storage()) {   // sans rangement, la porte reste simplement ouverte
+                opened.pendingViewer = player.getUUID();
+                level.scheduleTick(pos, level.getBlockState(pos).getBlock(), ANIMATION_TICKS);
+            }
         }
         level.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 1f, 0.9f);
     }
