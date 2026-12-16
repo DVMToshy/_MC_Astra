@@ -65,6 +65,11 @@ public class NourritureScreen extends Screen {
     private final List<String> freezers = new ArrayList<>();
     /** La fenêtre de choix de blocs remplit la liste du congélateur (sinon celle du frigo). */
     private boolean pickFreezer = false;
+    /** Cuissons en cours de modification : {cru, cuit, secondes, bloc} (ids complets, bloc "" = tous). */
+    private final List<String[]> cooks = new ArrayList<>();
+    private boolean cooksTouched = false;
+    /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
+    private int pickRow = -1, pickField = 0;
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
     private final Map<String, JsonObject> pending = new HashMap<>();
     private boolean dirty = false;
@@ -99,6 +104,33 @@ public class NourritureScreen extends Screen {
         freezer = s.freezer();
         freezers.clear();
         freezers.addAll(s.freezers());
+        cooks.clear();
+        for (FoodSettings.Cook c : Cuisine.cooks()) cooks.add(new String[] {c.raw(), c.result(), String.valueOf(c.seconds()), c.block()});
+        cooksTouched = false;
+    }
+
+    /** Cuisson (en cours de modification) de cet item cru, ou null. */
+    private String[] cookOf(String raw) {
+        for (String[] c : cooks) if (c[0].equals(raw)) return c;
+        return null;
+    }
+
+    private void touchCooks() {
+        cooksTouched = true;
+        dirty = true;
+    }
+
+    private static ItemStack itemStack(String fullId) {
+        ResourceLocation rl = ResourceLocation.tryParse(fullId);
+        return fullId.isEmpty() || rl == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(rl));
+    }
+
+    private static String blockName(String fullId) {
+        if (fullId.isEmpty()) return "Tous les grills";
+        ResourceLocation rl = ResourceLocation.tryParse(fullId);
+        if (rl == null) return fullId;
+        Block block = BuiltInRegistries.BLOCK.get(rl);
+        return block.asItem() == Items.AIR ? rl.getPath() : new ItemStack(block.asItem()).getHoverName().getString();
     }
 
     // ---- données ----
@@ -172,8 +204,16 @@ public class NourritureScreen extends Screen {
     }
 
     private void actualiser() {
+        List<FoodSettings.Cook> cookList = FoodSettings.get().cooks();
+        if (cooksTouched) {
+            cookList = new ArrayList<>();
+            for (String[] c : cooks) {
+                if (c[0].isEmpty() || c[1].isEmpty()) continue;
+                cookList.add(new FoodSettings.Cook(c[0], c[1], Integer.parseInt(c[2]), c[3]));
+            }
+        }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
-                freezer, List.copyOf(freezers));
+                freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList));
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -188,6 +228,7 @@ public class NourritureScreen extends Screen {
             PacketDistributor.sendToServer(new ItemEditsNetwork.SavePayload(id, edit.toString()));
         }
         pending.clear();
+        cooksTouched = false;
         dirty = false;
         toast("Nourriture actualisée pour tout le serveur");
     }
@@ -291,7 +332,7 @@ public class NourritureScreen extends Screen {
             boolean on = t == tab, hover = SystemsScreen.in(mx, my, x, y, w, 18);
             if (on || hover) Ui.smoothRound(g, x, y, w, 18, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, t.label, w - 22)), x + 7, ty(y, 18), Ui.TEXT, false);
-            String count = t == Tab.PLATS ? String.valueOf(foods("").size()) : t == Tab.CUISSON ? String.valueOf(Cuisine.contentRecipes().size()) : "";
+            String count = t == Tab.PLATS ? String.valueOf(foods("").size()) : t == Tab.CUISSON ? String.valueOf(cooks.size()) : "";
             if (!count.isEmpty()) {
                 Component c = Ui.modern(count);
                 g.drawString(font, c, x + w - font.width(c) - 6, ty(y, 18), 0xFF8E9298, false);
@@ -376,7 +417,7 @@ public class NourritureScreen extends Screen {
         });
         y += 30;
         // Cuisson : une seule ligne, qui reste dans le cadre.
-        String[] cook = Cuisine.contentRecipes().get(id);
+        String[] cook = cookOf(fullId(id));
         int ch = 18;
         y = Math.min(y, bodyBottom() - ch - 4);
         Ui.smoothRound(g, fx, y, ficheW, ch, 6, 0x12FFFFFF);
@@ -384,8 +425,8 @@ public class NourritureScreen extends Screen {
         g.drawString(font, cl, fx + 6, ty(y, ch), Ui.TEXT, false);
         int tx = fx + 10 + font.width(cl), tw = ficheW - (tx - fx) - 6;
         if (cook != null) {
-            ItemStack out = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(cook[0])));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Grill " + cook[1] + " s → " + out.getHoverName().getString(), tw)),
+            ItemStack out = itemStack(cook[1]);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, cook[2] + " s → " + out.getHoverName().getString(), tw)),
                     tx, ty(y, ch), 0xFFFFD08A, false);
         } else {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, "aucune pour l'instant", tw)), tx, ty(y, ch), 0xFF8E9298, false);
@@ -527,32 +568,74 @@ public class NourritureScreen extends Screen {
 
     // ---- Cuisson ----
 
+    private static String fullId(String contentId) {
+        return contentId.contains(":") ? contentId : "pandoramc:" + contentId;
+    }
+
     private int renderCuisson(GuiGraphics g, int y, int mx, int my) {
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
         g.drawString(font, Ui.modernBold("Ce qui se cuit, et comment"), ex, y, Ui.TEXT, false);
-        y += 13;
-        Map<String, String[]> recipes = Cuisine.contentRecipes();
-        if (recipes.isEmpty()) {
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Clique sur un item pour le changer, sur le bloc pour en choisir un autre.", ew)),
+                ex, y + 11, 0xFF8E9298, false);
+        y += 25;
+        if (cooks.isEmpty()) {
             g.drawString(font, Ui.modern("Aucune cuisson pour l'instant."), ex, y + 2, 0xFF8E9298, false);
             y += 14;
         }
-        for (Map.Entry<String, String[]> e : recipes.entrySet()) {
+        List<ResourceLocation> blocks = Cuisine.cookingBlocks();
+        int bw = 96, sw = 62;
+        for (int i = 0; i < cooks.size(); i++) {
+            String[] c = cooks.get(i);
+            int row = i;
             Ui.smoothRound(g, ex, y, ew, 24, 6, 0x12FFFFFF);
-            ItemStack raw = stack(e.getKey());
-            ItemStack out = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getValue()[0])));
-            g.renderItem(raw, ex + 4, y + 4);
+            // Cru → cuit : deux cases cliquables.
+            for (int f = 0; f < 2; f++) {
+                int cx = ex + 3 + f * 30;
+                boolean hv = SystemsScreen.in(mx, my, cx, y + 2, 20, 20);
+                Ui.smoothRound(g, cx, y + 2, 20, 20, 5, hv ? 0x30FFFFFF : 0x16FFFFFF);
+                ItemStack st = itemStack(c[f]);
+                if (st.isEmpty()) g.drawString(font, Ui.modernBold("?"), cx + 8, ty(y, 24), 0xFFC8CBD0, false);
+                else g.renderItem(st, cx + 2, y + 4);
+                int field = f;
+                hits.add(new Hit(cx, y + 2, 20, 20, () -> openItemPicker(row, field)));
+            }
             g.drawString(font, Ui.modern("→"), ex + 24, ty(y, 24), 0xFF8E9298, false);
-            g.renderItem(out, ex + 33, y + 4);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, raw.getHoverName().getString() + " → " + out.getHoverName().getString(), ew - 170)),
-                    ex + 54, ty(y, 24), Ui.TEXT, false);
-            g.drawString(font, Ui.modern("Grill"), ex + ew - 108, ty(y, 24), 0xFFC8CBD0, false);
-            g.drawString(font, Ui.modern(e.getValue()[1] + " s"), ex + ew - 74, ty(y, 24), 0xFFC8CBD0, false);
-            badge(g, "En jeu", ex + ew - 42, y + 6, true);
+            String rawName = c[0].isEmpty() ? "Choisis l'item cru" : itemStack(c[0]).getHoverName().getString();
+            String outName = c[1].isEmpty() ? "choisis l'item cuit" : itemStack(c[1]).getHoverName().getString();
+            int nx = ex + 58, nw = ew - 58 - bw - sw - 26;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, rawName + " → " + outName, nw)), nx, ty(y, 24), Ui.TEXT, false);
+            // Bloc de cuisson : un clic passe au suivant.
+            int bx = ex + ew - bw - sw - 20;
+            boolean bh = SystemsScreen.in(mx, my, bx, y + 4, bw, 16);
+            Ui.smoothRound(g, bx, y + 4, bw, 16, 5, bh ? 0x34FFFFFF : 0x1CFFFFFF);
+            Component bn = Ui.modern(SystemsScreen.fit(font, blockName(c[3]), bw - 10));
+            g.drawString(font, bn, bx + (bw - font.width(bn)) / 2, ty(y + 4, 16), 0xFFFFD08A, false);
+            hits.add(new Hit(bx, y + 4, bw, 16, () -> {
+                int idx = c[3].isEmpty() ? -1 : blocks.indexOf(ResourceLocation.tryParse(c[3]));
+                c[3] = idx + 1 >= blocks.size() ? "" : blocks.get(idx + 1).toString();
+                touchCooks();
+            }));
+            // Durée en secondes (par 5 s, Maj = par 50 s).
+            inline(g, c[2] + " s", ex + ew - sw - 16, y + 4, sw, mx, my, d -> {
+                c[2] = String.valueOf(clamp(Integer.parseInt(c[2]) + d * 5, 5, 3600));
+                cooksTouched = true;
+            });
+            // Supprimer
+            boolean xh = SystemsScreen.in(mx, my, ex + ew - 13, y, 13, 24);
+            g.drawString(font, Ui.modernBold("×"), ex + ew - 10, ty(y, 24), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            hits.add(new Hit(ex + ew - 13, y, 13, 24, () -> {
+                cooks.remove(row);
+                touchCooks();
+            }));
             y += 26;
         }
-        y += 4;
+        y = button(g, "+ Ajouter une cuisson", ex, y + 2, ew, mx, my, () -> {
+            cooks.add(new String[] {"", "", "30", ""});
+            touchCooks();
+            openItemPicker(cooks.size() - 1, 0);
+        }) + 8;
         Ui.smoothRound(g, ex, y, ew, 24, 6, 0x0CFFFFFF);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Casserole et marmite : on les ajoutera ici. Durées : réglées sur la plateforme.", ew - 60)),
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Casserole et marmite : on les ajoutera ici.", ew - 60)),
                 ex + 8, ty(y, 24), 0xFF9DA1A8, false);
         badge(g, "Bientôt", ex + ew - 48, y + 6, false);
         return y + 30;
@@ -683,7 +766,14 @@ public class NourritureScreen extends Screen {
 
     // ---- choix d'un bloc frigo ----
 
+    private void openItemPicker(int row, int field) {
+        openPicker(false);
+        pickRow = row;
+        pickField = field;
+    }
+
     private void openPicker(boolean forFreezer) {
+        pickRow = -1;
         pickFreezer = forFreezer;
         picker = true;
         pickScroll = 0;
@@ -695,6 +785,16 @@ public class NourritureScreen extends Screen {
     private List<ResourceLocation> pickList() {
         String q = pickSearch.value().toLowerCase(Locale.ROOT).strip();
         List<ResourceLocation> mod = new ArrayList<>(), other = new ArrayList<>();
+        if (pickRow >= 0) {
+            for (Item item : BuiltInRegistries.ITEM) {
+                if (item == Items.AIR) continue;
+                ResourceLocation rl = BuiltInRegistries.ITEM.getKey(item);
+                if (!q.isEmpty() && !rl.getPath().contains(q) && !new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
+                (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);
+            }
+            mod.addAll(other);
+            return mod;
+        }
         for (Block block : BuiltInRegistries.BLOCK) {
             if (block.asItem() == Items.AIR) continue;
             ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(block);
@@ -719,7 +819,7 @@ public class NourritureScreen extends Screen {
         g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
         int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
         Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
-        g.drawString(font, Ui.modernBold(pickFreezer ? "Blocs congélateur" : "Blocs frigo"), x + 8, ty(y + 5, 16), Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold(pickRow >= 0 ? (pickField == 0 ? "Item cru" : "Item cuit") : pickFreezer ? "Blocs congélateur" : "Blocs frigo"), x + 8, ty(y + 5, 16), Ui.TEXT, false);
         int sw = 90, sx = x + w - sw - 60;
         Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
         pickSearch.render(g, font, sx + 6, ty(y + 5, 16), sw - 12, Ui.TEXT, false);
@@ -741,14 +841,23 @@ public class NourritureScreen extends Screen {
             if (cy + cell < gy || cy > gy + viewH) continue;
             ResourceLocation rl = list.get(i);
             String key = rl.toString();
-            boolean on = chosen.contains(key);
-            Block block = BuiltInRegistries.BLOCK.get(rl);
+            boolean items = pickRow >= 0 && pickRow < cooks.size();
+            boolean on = items ? cooks.get(pickRow)[pickField].equals(key) : chosen.contains(key);
+            ItemStack shown = items ? new ItemStack(BuiltInRegistries.ITEM.get(rl)) : new ItemStack(BuiltInRegistries.BLOCK.get(rl).asItem());
             boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
             Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
             if (on) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | BLUE);
-            g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
-            if (hv) hover = block.getName();
+            g.renderItem(shown, cx + 2, cy + 2);
+            if (hv) hover = shown.getHoverName();
             if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> {
+                if (items) {
+                    cooks.get(pickRow)[pickField] = key;
+                    touchCooks();
+                    picker = false;
+                    // Juste après l'item cru d'une nouvelle cuisson, on choisit l'item cuit.
+                    if (pickField == 0 && cooks.get(pickRow)[1].isEmpty()) openItemPicker(pickRow, 1);
+                    return;
+                }
                 if (!chosen.remove(key) && chosen.size() < 64) chosen.add(key);
                 dirty = true;
             }));
