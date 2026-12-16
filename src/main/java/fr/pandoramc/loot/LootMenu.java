@@ -1,5 +1,6 @@
 package fr.pandoramc.loot;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,6 +14,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Coffre fouillé : ses cases (3 à 18) puis l'inventaire du joueur (mêmes numéros que SafeMenu).
@@ -38,10 +41,13 @@ public class LootMenu extends AbstractContainerMenu {
     /** Côté client : la taille, la graine et le temps arrivent avec l'ouverture. */
     public LootMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buf) {
         this(id, inventory, new SimpleContainer(Math.max(1, Math.min(Loot.MAX_SLOTS, buf.readVarInt()))), buf.readLong(), buf.readVarInt(),
-                new int[]{0});
+                new int[]{0}, null);
     }
 
-    public LootMenu(int id, Inventory inventory, Container box, long seed, int reveal, int[] revealed) {
+    /** Bloc fouillé (serveur seulement) : on ferme le coffre si le joueur s'en éloigne. */
+    private final @Nullable BlockPos pos;
+
+    public LootMenu(int id, Inventory inventory, Container box, long seed, int reveal, int[] revealed, @Nullable BlockPos pos) {
         super(LootNetwork.MENU.get(), id);
         this.size = box.getContainerSize();
         this.seed = seed;
@@ -49,6 +55,7 @@ public class LootMenu extends AbstractContainerMenu {
         this.box = box;
         this.revealed = revealed;
         this.player = inventory.player;
+        this.pos = pos;
         // Deux nombres de 9 bits (les données de menu voyagent sur 16 bits).
         this.data = new ContainerData() {
             @Override
@@ -136,7 +143,7 @@ public class LootMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player p) {
-        return box.stillValid(p);
+        return pos == null || p.position().distanceToSqr(Vec3.atBottomCenterOf(pos)) <= LootNetwork.KEEP * LootNetwork.KEEP;
     }
 
     @Override

@@ -26,6 +26,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -57,6 +58,8 @@ public final class LootNetwork {
     private record Spot(SimpleContainer box, long seed, long until, int[] revealed) {}
 
     private static final Map<String, Spot> SPOTS = new HashMap<>();
+    /** Distance max (pieds du joueur → bas du bloc) pour fouiller, et pour garder le coffre ouvert. */
+    static final double REACH = 2.0, KEEP = 3.0;
 
     private LootNetwork() {}
 
@@ -155,14 +158,21 @@ public final class LootNetwork {
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!(player instanceof ServerPlayer sp) || !(event.getLevel() instanceof ServerLevel level)) return;
         BlockPos pos = event.getPos().immutable();
+        // Il faut être tout contre le bloc (à un bloc au plus), pour que l'animation soit logique.
+        if (sp.position().distanceToSqr(Vec3.atBottomCenterOf(pos)) > REACH * REACH) {
+            sp.displayClientMessage(Component.literal("Approche-toi pour fouiller"), true);
+            return;
+        }
         Spot spot = SPOTS.get(key(level, pos));
         if (spot != null && level.getGameTime() < spot.until()) {
             // Pas de nouvelle fouille avant la réapparition ; s'il reste du loot, on peut le reprendre.
             if (hasLoot(spot)) {
                 open(sp, level, pos, category, spot);
             } else {
-                long left = (spot.until() - level.getGameTime() + 19) / 20;
-                sp.displayClientMessage(Component.literal("Déjà fouillé · de nouveau fouillable dans " + later(left)), true);
+                // Déjà vidé : le même coffre s'ouvre, avec seulement des cases vides (pointillés).
+                Spot empty = new Spot(new SimpleContainer(spot.box().getContainerSize()), spot.seed(), spot.until(),
+                        new int[]{(1 << spot.box().getContainerSize()) - 1});
+                open(sp, level, pos, category, empty);
             }
             return;
         }
@@ -190,13 +200,6 @@ public final class LootNetwork {
         return false;
     }
 
-    private static String later(long secs) {
-        if (secs < 60) return secs + " s";
-        long min = (secs + 59) / 60;
-        if (min < 60) return min + " min";
-        return min / 60 + " h" + (min % 60 == 0 ? "" : " " + min % 60);
-    }
-
     /** Dixièmes de seconde → ticks. */
     private static int reveal(Loot.Category category) {
         return Math.max(1, category.reveal() * 2);
@@ -205,7 +208,7 @@ public final class LootNetwork {
     private static void open(ServerPlayer player, ServerLevel level, BlockPos pos, Loot.Category category, Spot spot) {
         level.playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5F, 1.1F);
         Component title = level.getBlockState(pos).getBlock().getName();
-        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LootMenu(id, inv, spot.box(), spot.seed(), reveal(category), spot.revealed()), title), buf -> {
+        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LootMenu(id, inv, spot.box(), spot.seed(), reveal(category), spot.revealed(), pos), title), buf -> {
             buf.writeVarInt(spot.box().getContainerSize());
             buf.writeLong(spot.seed());
             buf.writeVarInt(reveal(category));
