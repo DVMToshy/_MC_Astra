@@ -359,13 +359,13 @@ public class NourritureScreen extends Screen {
         int y = fy + 48;
         String id = sel;
         stepper(g, "Nutrition (sur 20)", nutrition(id) + " / 20", fx, y, ficheW, mx, my, d -> change(id, "nutrition", clamp(nutrition(id) + d, 0, 20)));
-        y += 30;
+        y += 28;
         stepper(g, "Saturation", String.format(Locale.FRANCE, "%.1f", saturation(id)), fx, y, ficheW, mx, my,
                 d -> change(id, "saturation", Math.round(Math.max(0F, Math.min(2F, saturation(id) + d * 0.1F)) * 10F) / 10F));
-        y += 30;
+        y += 28;
         stepper(g, "Soif rendue (sur 20)", thirst(id) == 0 ? "aucune" : "+" + thirst(id), fx, y, ficheW, mx, my,
                 d -> change(id, "thirst", clamp(thirst(id) + d, 0, 20)));
-        y += 30;
+        y += 28;
         double exp = expiry(id);
         String expLabel = exp < 0 ? "Défaut (" + days + " j)" : exp == 0 ? "Ne périme pas" : fmtDays(exp);
         stepper(g, "Péremption", expLabel, fx, y, ficheW, mx, my, d -> {
@@ -374,16 +374,21 @@ public class NourritureScreen extends Screen {
             int next = clamp((int) Math.round(now) + (d > 0 ? Math.max(1, d / 10 * 5) : Math.min(-1, d / 10 * 5)), min, 60);
             change(id, "expiryDays", next);
         });
-        y += 32;
+        y += 30;
+        // Cuisson : une seule ligne, qui reste dans le cadre.
         String[] cook = Cuisine.contentRecipes().get(id);
-        Ui.smoothRound(g, fx, y, ficheW, 30, 6, 0x12FFFFFF);
-        g.drawString(font, Ui.modernBold("Cuisson"), fx + 6, y + 4, Ui.TEXT, false);
+        int ch = 18;
+        y = Math.min(y, bodyBottom() - ch - 4);
+        Ui.smoothRound(g, fx, y, ficheW, ch, 6, 0x12FFFFFF);
+        Component cl = Ui.modernBold("Cuisson");
+        g.drawString(font, cl, fx + 6, ty(y, ch), Ui.TEXT, false);
+        int tx = fx + 10 + font.width(cl), tw = ficheW - (tx - fx) - 6;
         if (cook != null) {
             ItemStack out = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(cook[0])));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Grill · " + cook[1] + " s → " + out.getHoverName().getString(), ficheW - 12)),
-                    fx + 6, y + 16, 0xFFFFD08A, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Grill " + cook[1] + " s → " + out.getHoverName().getString(), tw)),
+                    tx, ty(y, ch), 0xFFFFD08A, false);
         } else {
-            g.drawString(font, Ui.modern("Ne se cuit pas pour l'instant"), fx + 6, y + 16, 0xFF8E9298, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "aucune pour l'instant", tw)), tx, ty(y, ch), 0xFF8E9298, false);
         }
         return hover;
     }

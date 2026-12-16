@@ -1,6 +1,5 @@
 package fr.pandoramc.food.client;
 
-import fr.pandoramc.food.FoodSettings;
 import fr.pandoramc.food.FridgeMenu;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.station.client.Ui;
@@ -12,15 +11,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 
 /**
- * Frigo « Givre » (maquette, version A) : un panneau de verre bleu givré, des traces de givre
- * dans les coins, les 27 cases du frigo en verre glacé, puis l'inventaire du joueur en dessous.
+ * Frigo « Givre » (maquette, version A) : un panneau de verre bleu givré, les 27 cases du frigo en verre glacé, puis l'inventaire du joueur en dessous.
  */
 public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
     private static final int W = 212;
     private static final int PAD = 8;
     private static final int BOX = 20;
     private static final int PITCH = 22;
-    private static final int HEAD = 30;
+    private static final int HEAD = 26;
     private static final int OFF = -10000;
 
     private static final int ICE = 0xFFE8F7FF;
@@ -28,7 +26,7 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
 
     private final Player player;
     private int places = -1;
-    private int gridY, footY, lineY, bagY, rowsY;
+    private int gridY, lineY, bagY, rowsY;
 
     public FridgeScreen(FridgeMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -46,8 +44,7 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
     private void layout() {
         places = Equipment.bagPlaces(player);
         gridY = PAD + HEAD;
-        footY = gridY + 3 * PITCH + 2;
-        lineY = footY + 14;
+        lineY = gridY + 3 * PITCH + 4;
         bagY = lineY + 18;
         rowsY = places > 0 ? bagY + BOX + 6 : lineY + 8;
         imageHeight = rowsY + BOX + 4 + BOX + PAD;
@@ -98,18 +95,6 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
         renderBg(g, partialTick, mouseX, mouseY);
     }
 
-    /** Ce que fait le froid, d'après les réglages de Systèmes › Nourriture. */
-    private static String coldText() {
-        FoodSettings.Settings s = FoodSettings.get();
-        if (!s.fridge() || s.fridgePct() <= 0) return "Le froid est coupé";
-        int pct = Math.min(100, s.fridgePct());
-        if (pct >= 100) return "Ne périme plus · −100 %";
-        double factor = 100.0 / (100 - pct);
-        String f = Math.abs(factor - Math.round(factor)) < 0.05 ? String.valueOf(Math.round(factor))
-                : String.format(java.util.Locale.FRANCE, "%.1f", factor);
-        return "Périme " + f + "× moins vite · −" + pct + " %";
-    }
-
     @Override
     protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         int x0 = leftPos, y0 = topPos, w = imageWidth, h = imageHeight, r = 10;
@@ -122,28 +107,14 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
         // Lueur intérieure le long des bords.
         g.fillGradient(x0 + 1, y0 + 1, x0 + w - 1, y0 + 14, 0x30FFFFFF, 0x00FFFFFF);
 
-        // Traces de givre dans les coins (taches blanches très douces).
-        frost(g, x0 + 2, y0 + 2, 46, 30, 0x2EFFFFFF);
-        frost(g, x0 + w - 52, y0 + footY - 30, 50, 30, 0x22FFFFFF);
-        frost(g, x0 + 2, y0 + h - 26, 38, 24, 0x18FFFFFF);
-
-        // En-tête : flocon, nom du frigo, effet du froid, pastille « −4 °C ».
+        // En-tête : flocon et pastille « −4 °C ».
         Ui.smoothRound(g, x0 + PAD, y0 + PAD, 22, 22, 6, 0x38FFFFFF);
         flake(g, x0 + PAD + 11, y0 + PAD + 11, ICE);
-        g.drawString(font, Ui.modernBold(title.getString()), x0 + PAD + 28, y0 + PAD + 2, ICE, false);
-        g.drawString(font, Ui.modern(coldText()), x0 + PAD + 28, y0 + PAD + 13, SOFT, false);
         Component temp = Ui.modernBold("−4 °C");
         int tw = font.width(temp) + 12;
         int tx = x0 + w - PAD - tw;
-        Ui.smoothRound(g, tx, y0 + PAD, tw, 12, 6, 0x2EFFFFFF);
-        g.drawString(font, temp, tx + 6, y0 + PAD + 2, ICE, false);
-
-        // Bas du frigo : places prises, petite légende.
-        int used = 0;
-        for (int i = 0; i < menu.size; i++) if (menu.slots.get(i).hasItem()) used++;
-        g.drawString(font, Ui.modern(used + " / " + menu.size + " places"), x0 + PAD, y0 + footY, SOFT, false);
-        Component legend = Ui.modern("Au frais");
-        g.drawString(font, legend, x0 + w - PAD - font.width(legend), y0 + footY, SOFT, false);
+        Ui.smoothRound(g, tx, y0 + PAD + 5, tw, 12, 6, 0x2EFFFFFF);
+        g.drawString(font, temp, tx + 6, y0 + PAD + 7, ICE, false);
 
         g.fill(x0 + PAD, y0 + lineY, x0 + w - PAD, y0 + lineY + 1, 0x38FFFFFF);
         if (places > 0) g.drawString(font, Ui.modern("Sac"), x0 + PAD, y0 + bagY - 10, SOFT, false);
@@ -164,12 +135,6 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
                 Ui.smoothRound(g, sx, sy, BOX, BOX, 5, slot.index == selected ? 0x36FFFFFF : 0x14FFFFFF);
             }
         }
-    }
-
-    /** Tache de givre : quelques ovales blancs transparents empilés. */
-    private static void frost(GuiGraphics g, int x, int y, int w, int h, int argb) {
-        Ui.smoothRound(g, x, y, w, h, Math.min(w, h) / 2, argb);
-        Ui.smoothRound(g, x + w / 5, y + h / 5, w * 3 / 5, h * 3 / 5, Math.min(w, h) / 3, argb);
     }
 
     /** Petit flocon de neige en pixels (11×11), centré sur (cx, cy). */
