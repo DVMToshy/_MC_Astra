@@ -1177,7 +1177,7 @@ public class NourritureScreen extends Screen {
         Ui.smoothRound(g, fx, y + 3, fw, 16, 5, recName.focused ? 0x2EFFFFFF : 0x16FFFFFF);
         recName.render(g, font, fx + 6, ty(y + 3, 16), fw - 12, Ui.TEXT, false);
         hits.add(new Hit(fx, y + 3, fw, 16, () -> recName.focused = true));
-        inline(g, "Donne ×" + r.count, ex + ew - qw, y + 3, qw, mx, my, d -> {
+        inline(g, ("marmite".equals(r.method) ? "Bols ×" : "Donne ×") + r.count, ex + ew - qw, y + 3, qw, mx, my, d -> {
             r.count = clamp(r.count + d, 1, 64);
             recipesTouched = true;
         });

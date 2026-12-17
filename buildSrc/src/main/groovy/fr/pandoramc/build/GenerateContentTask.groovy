@@ -322,6 +322,23 @@ abstract class GenerateContentTask extends DefaultTask {
         // ---- Tenues (portées dans les emplacements d'armure) ----
         List<Map> outfits = generateOutfits(content, out, modId, tabIds, defaultTab, itemIds + (blocks.collect { it.id as String } as Set))
 
+        // ---- Plats en cuisson : content/cuisson/<plat>_marmite|_poele.bbmodel = le contenu seul, dessiné dans la marmite ou la poêle ----
+        List<String> cuisson = []
+        File cuissonDir = new File(content, 'cuisson')
+        File[] cuissonFiles = cuissonDir.isDirectory() ? cuissonDir.listFiles({ File f -> f.name.endsWith('.bbmodel') } as FileFilter) : new File[0]
+        cuissonFiles.sort { it.name }.each { File f ->
+            String id = f.name[0..<-'.bbmodel'.length()]
+            if (!(id ==~ /[a-z0-9_]{1,60}/)) {
+                errors << "content/cuisson/${f.name} : le nom doit contenir seulement a-z, 0-9 et _."
+                return
+            }
+            BbModel model = readModel(f, "content/cuisson/${f.name}", true, true, false)
+            if (model == null) return
+            writeTextures(model, out, modId, 'block', "cuisson/${id}")
+            write(new File(out, "assets/${modId}/models/cuisson/${id}.json"), model.model("${modId}:block/cuisson/${id}", null))
+            cuisson << id
+        }
+
         if (errors) {
             throw new GradleException("Le contenu PandoraMC contient des erreurs :\n - " + errors.join('\n - '))
         }
@@ -331,6 +348,7 @@ abstract class GenerateContentTask extends DefaultTask {
         write(new File(out, 'fr/pandoramc/content/blocks.json'), blocks)
         write(new File(out, 'fr/pandoramc/content/loot.json'), loot)
         write(new File(out, 'fr/pandoramc/content/outfits.json'), outfits)
+        write(new File(out, 'fr/pandoramc/content/cuisson.json'), cuisson)
         logger.lifecycle("PandoraMC : ${index.size()} item(s), ${blocks.size()} bloc(s) et ${outfits.size()} tenue(s) dans ${tabs.size()} dossier(s).")
     }
 

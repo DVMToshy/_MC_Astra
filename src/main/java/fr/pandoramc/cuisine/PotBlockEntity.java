@@ -30,6 +30,8 @@ public class PotBlockEntity extends BlockEntity {
     /** Plat en train de cuire (ou cuit) : vide si aucun. */
     private ItemStack result = ItemStack.EMPTY;
     private int progress, total;
+    /** Marmite : parts restantes (une par bol) et parts au départ. */
+    private int portions, servings;
 
     public PotBlockEntity(BlockPos pos, BlockState state) {
         super(Cuisine.POT.get(), pos, state);
@@ -100,7 +102,15 @@ public class PotBlockEntity extends BlockEntity {
                 if (out.isEmpty()) continue;
                 // Recette obligatoire : il faut l'avoir dans son carnet.
                 if (fr.pandoramc.food.FoodSettings.get().needRecipe() && !knows(player, r)) return 2;
-                out.setCount(Math.max(1, r.count()));
+                PotBlock.Spec spec = spec();
+                if (spec != null && spec.liquid()) {
+                    // Marmite : « Donne ×N » = nombre de bols qu'on pourra se servir.
+                    servings = portions = Math.max(1, r.count());
+                    out.setCount(1);
+                } else {
+                    servings = portions = 0;
+                    out.setCount(Math.max(1, r.count()));
+                }
                 result = out;
                 progress = 0;
                 total = Math.max(20, r.seconds() * 20);
@@ -134,12 +144,41 @@ public class PotBlockEntity extends BlockEntity {
         return out;
     }
 
+    /** Marmite cuite : il reste des parts à servir dans des bols. */
+    public boolean servable() {
+        return done() && portions > 0;
+    }
+
+    /** Hauteur du plat dans l'ustensile, de 0 (vide) à 1 : il monte pendant la cuisson, baisse à chaque bol servi. */
+    public float level(float partialTick) {
+        if (!cooking()) return 0f;
+        if (!done()) return progress(partialTick);
+        return servings > 0 ? Math.max(0.12f, portions / (float) servings) : 1f;
+    }
+
+    /** Une part servie dans un bol : le plat (version gamelle si on tend une gamelle). */
+    ItemStack serve(boolean gamelle) {
+        ItemStack out = result.copyWithCount(1);
+        if (gamelle) {
+            net.minecraft.resources.ResourceLocation id = BuiltInRegistries.ITEM.getKey(result.getItem());
+            var g = BuiltInRegistries.ITEM.getOptional(id.withPath(id.getPath() + "_gamelle"));
+            if (g.isPresent()) out = new ItemStack(g.get());
+        }
+        if (--portions <= 0) {
+            result = ItemStack.EMPTY;
+            items.clear();
+            progress = total = servings = portions = 0;
+        }
+        changed();
+        return out;
+    }
+
     /** Le plat cuit, à reprendre : la marmite redevient vide. */
     ItemStack takeResult() {
         ItemStack out = result.copy();
         result = ItemStack.EMPTY;
         items.clear();
-        progress = total = 0;
+        progress = total = servings = portions = 0;
         changed();
         return out;
     }
@@ -147,12 +186,12 @@ public class PotBlockEntity extends BlockEntity {
     /** Tout ce qu'il y a dedans : le plat s'il est cuit, sinon les ingrédients. */
     List<ItemStack> clear() {
         List<ItemStack> out = new ArrayList<>();
-        if (done()) out.add(result.copy());
+        if (done()) out.add(portions > 0 ? result.copyWithCount(portions) : result.copy());
         else out.addAll(items);
         boolean any = !items.isEmpty() || cooking();
         items.clear();
         result = ItemStack.EMPTY;
-        progress = total = 0;
+        progress = total = servings = portions = 0;
         if (any) changed();
         return out;
     }
@@ -233,6 +272,8 @@ public class PotBlockEntity extends BlockEntity {
             tag.put("Plat", result.save(registries));
             tag.putInt("Progres", progress);
             tag.putInt("Duree", total);
+            tag.putInt("Parts", portions);
+            tag.putInt("PartsDepart", servings);
         }
     }
 
@@ -248,6 +289,8 @@ public class PotBlockEntity extends BlockEntity {
         result = ItemStack.parseOptional(registries, tag.getCompound("Plat"));
         progress = tag.getInt("Progres");
         total = Math.max(1, tag.getInt("Duree"));
+        portions = tag.getInt("Parts");
+        servings = tag.getInt("PartsDepart");
     }
 
     @Override

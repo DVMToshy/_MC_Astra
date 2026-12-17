@@ -26,7 +26,9 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Feu de camp avec une marmite ou une poêle : clic droit avec un item = on l'ajoute dedans (on le voit),
+ * Feu de camp avec une marmite ou une poêle : clic droit avec un item = on l'ajoute dedans (dans la marmite il disparaît),
+ * le plat monte petit à petit pendant la cuisson ; marmite cuite = on se sert avec un bol (une part par bol),
+ * poêle cuite = le plat revient servi dans une assiette,
  * clic droit main vide = on reprend le dernier ajouté, shift + clic droit main vide = on reprend l'ustensile
  * (et tout ce qu'il y avait dedans).
  */
@@ -92,8 +94,25 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         PotBlockEntity pot = entity(level, pos);
         if (pot == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (pot.cooking()) {
-            // Ça cuit déjà : on ne rajoute rien, on voit où en est la cuisson.
-            if (!level.isClientSide) player.displayClientMessage(Component.literal(pot.done() ? "C'est prêt ! Clic droit main vide pour le prendre."
+            if (pot.servable() && isBowl(stack)) {
+                // Marmite cuite : on se sert avec un bol (ou une gamelle), une part à la fois.
+                if (!level.isClientSide) {
+                    boolean gamelle = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().equals("gamelle_militaire");
+                    if (!player.getAbilities().instabuild) stack.shrink(1);
+                    give(player, pot.serve(gamelle));
+                    level.playSound(null, pos, SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.5F, 0.8F);
+                }
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if (pot.done() && !spec.liquid()) {
+                // Poêle : on récupère le plat, servi dans une assiette.
+                if (!level.isClientSide) {
+                    give(player, pot.takeResult());
+                    level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
+                }
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if (!level.isClientSide) player.displayClientMessage(Component.literal(pot.done() ? "Il te faut un bol pour te servir."
                     : "Cuisson… " + pot.percent() + " %"), true);
             return ItemInteractionResult.CONSUME;
         }
@@ -105,13 +124,8 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             if (found == 1) {
                 player.displayClientMessage(Component.literal("La cuisson commence…"), true);
                 level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 0.3F, 1.6F);
-            } else if (found == 2) {
-                player.displayClientMessage(Component.literal("Tu n'as pas les compétences pour cette recette : elle n'est pas dans ton carnet.")
-                        .withStyle(net.minecraft.ChatFormatting.RED), true);
-                level.playSound(null, pos, SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.5F, 1.0F);
-            } else if (found == -1) {
-                player.displayClientMessage(Component.literal("Aucune recette ne commence comme ça."), true);
             }
+            // Pas une recette (ou pas dans le carnet) : rien ne se passe, au joueur de trouver.
             if (spec.liquid()) {
                 level.playSound(null, pos, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.25F, 1.4F + level.random.nextFloat() * 0.3F);
             } else {
@@ -131,7 +145,9 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         }
         if (pot != null && pot.cooking()) {
             if (!level.isClientSide) {
-                if (pot.done()) {
+                if (pot.done() && spec.liquid()) {
+                    player.displayClientMessage(Component.literal("Il te faut un bol pour te servir."), true);
+                } else if (pot.done()) {
                     give(player, pot.takeResult());
                     level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
                 } else {
@@ -146,6 +162,12 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Bol en bois ou gamelle militaire : de quoi se servir dans une marmite. */
+    static boolean isBowl(ItemStack stack) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id.getNamespace().equals("pandoramc") && (id.getPath().equals("bol") || id.getPath().equals("gamelle_militaire"));
     }
 
     private static void give(Player player, ItemStack stack) {
