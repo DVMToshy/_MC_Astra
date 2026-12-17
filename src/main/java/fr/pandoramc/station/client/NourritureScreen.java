@@ -42,7 +42,7 @@ public class NourritureScreen extends Screen {
     private static final int ORANGE = 0xFFB340, BLUE = 0x5AC8FA;
 
     private enum Tab {
-        PLATS("Plats"), NUTRITION("Nutrition"), PEREMPTION("Péremption"), CUISSON("Cuisson"), RECETTES("Recettes"), BLOCS("Blocs de cuisson");
+        PLATS("Plats"), NUTRITION("Nutrition"), EAU("Eau"), PEREMPTION("Péremption"), CUISSON("Cuisson"), RECETTES("Recettes"), BLOCS("Blocs de cuisson");
         final String label;
 
         Tab(String label) {
@@ -76,6 +76,9 @@ public class NourritureScreen extends Screen {
     private boolean burn;
     /** Recette obligatoire : sans la recette dans son carnet, pas de cuisson. */
     private boolean needRecipe;
+    /** Eau : soif active, minutes de plein à vide, fois plus vite en courant. */
+    private boolean water;
+    private int waterMinutes, waterSprint;
     private int burnPct, burnXp;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
@@ -153,6 +156,9 @@ public class NourritureScreen extends Screen {
         cooksTouched = false;
         burn = s.burn();
         needRecipe = s.needRecipe();
+        water = s.water();
+        waterMinutes = (int) Math.round(FoodSettings.waterMinutes());
+        waterSprint = s.waterSprint();
         burnPct = s.burnPct();
         burnXp = s.burnXp();
     }
@@ -262,7 +268,7 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp, needRecipe);
+                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -354,6 +360,7 @@ public class NourritureScreen extends Screen {
                 case NUTRITION -> renderNutrition(g, y, vx, vy);
                 case PEREMPTION -> renderPeremption(g, y, vx, vy);
                 case CUISSON -> renderCuisson(g, y, vx, vy);
+                case EAU -> renderEau(g, y, vx, vy);
                 case RECETTES -> renderRecettes(g, y, vx, vy);
                 default -> renderBlocs(g, y, vx, vy);
             };
@@ -505,6 +512,68 @@ public class NourritureScreen extends Screen {
     }
 
     // ---- Nutrition ----
+
+    // ---- Eau (soif) ----
+
+    private static String fmtMinutes(double m) {
+        if (m < 60) return Math.round(m) + " min";
+        long h = (long) m / 60, r = Math.round(m - h * 60);
+        return h + " h" + (r > 0 ? " " + r : "");
+    }
+
+    private int renderEau(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        // Soif active
+        Ui.smoothRound(g, ex, y, ew, 34, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(BLUE, 0.2F));
+        g.renderItem(stack("bouteille_eau"), ex + 9, y + 9);
+        g.drawString(font, Ui.modernBold("Barre de soif"), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, water ? "Les joueurs doivent boire pour ne pas perdre de vie"
+                : "Désactivée : la barre de soif est cachée", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
+        toggle(g, ex + ew - 30, y + 11, water, () -> water = !water);
+        y += 40;
+        if (water) {
+            // Vitesse
+            Ui.smoothRound(g, ex, y, ew, 70, 8, 0x12FFFFFF);
+            int hw = (ew - 24) / 2;
+            stepper(g, "Barre pleine → vide en", fmtMinutes(waterMinutes), ex + 8, y + 6, hw, mx, my,
+                    d -> waterMinutes = clamp(waterMinutes + (waterMinutes > 60 || (waterMinutes == 60 && d > 0) ? d * 10 : d * 5), 5, 600));
+            stepper(g, "En courant", "×" + waterSprint + (waterSprint == 1 ? " (pareil)" : " plus vite"), ex + 16 + hw, y + 6, hw, mx, my,
+                    d -> waterSprint = clamp(waterSprint + Integer.signum(d), 1, 5));
+            double perDrop = waterMinutes / 10.0;
+            String ex1 = "Une goutte se vide toutes les " + (perDrop < 1 ? Math.round(perDrop * 60) + " s" : fmtMinutes(perDrop))
+                    + " · 1 jour de jeu = 20 min";
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, ex1, ew - 16)), ex + 8, y + 40, 0xFF9DA1A8, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "À 0 : lenteur, plus de course, puis perte de vie.", ew - 16)),
+                    ex + 8, y + 52, 0xFF8A8E95, false);
+            y += 76;
+        }
+
+        // Boissons : soif rendue par chacune (sur 20 = 10 gouttes)
+        g.drawString(font, Ui.modernBold("Ce que rend chaque boisson"), ex, y + 2, Ui.TEXT, false);
+        y += 15;
+        List<String> drinks = new ArrayList<>();
+        for (String id : ItemEdits.ids()) if (ItemEdits.typeOf(id).equals("drink") || thirst(id) > 0) drinks.add(id);
+        if (drinks.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucune boisson pour l'instant."), ex, y + 2, 0xFF8E9298, false);
+            return y + 16;
+        }
+        int cw = (ew - 6) / 2;
+        for (int i = 0; i < drinks.size(); i++) {
+            String id = drinks.get(i);
+            int cx = ex + (i % 2) * (cw + 6), cy = y + (i / 2) * 24;
+            Ui.smoothRound(g, cx, cy, cw, 22, 6, pending.containsKey(id) ? 0x1CFFB340 : 0x12FFFFFF);
+            g.renderItem(stack(id), cx + 3, cy + 3);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name(id), cw - 98)), cx + 22, ty(cy, 22), Ui.TEXT, false);
+            int t = thirst(id);
+            inline(g, t == 0 ? "0" : (t % 2 == 0 ? t / 2 + " g" : t / 2 + ",5 g"), cx + cw - 72, cy + 3, 68, mx, my,
+                    d -> change(id, "thirst", clamp(thirst(id) + Integer.signum(d), 0, 20)));
+        }
+        y += ((drinks.size() + 1) / 2) * 24 + 2;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "g = gouttes rendues (la barre en a 10). Un clic = une demi-goutte.", ew)),
+                ex, y, 0xFF8A8E95, false);
+        return y + 14;
+    }
 
     private int renderNutrition(GuiGraphics g, int y, int mx, int my) {
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
