@@ -114,3 +114,7 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - `installer/` : l'installeur (fenêtre Java simple)
 - `updater/` : la mise à jour automatique (agent Java lancé par le launcher juste avant le jeu)
 - `gradle.properties` : versions et infos du mod
+
+## Crédits
+
+- Sons du Fossoyeur : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
