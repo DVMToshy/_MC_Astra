@@ -46,9 +46,9 @@ public final class FoodSettings {
                            boolean freezer, List<String> freezers, List<Cook> cooks,
                            boolean burn, int burnPct, int burnXp, boolean needRecipe,
                            boolean water, int waterMinutes, int waterSprint,
-                           boolean scorch, int scorchSec, boolean qte, int qtePct) {
+                           boolean scorch, int scorchSec, boolean qte, int qtePct, int thawSec) {
         public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40, false,
-                true, -1, 2, true, 10, true, 30);
+                true, -1, 2, true, 10, true, 30, 10);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -78,6 +78,8 @@ public final class FoodSettings {
             // Mini-jeux : touiller la marmite, faire sauter la poêle (chance par cuisson), découper sur la planche.
             o.addProperty("qte", qte);
             o.addProperty("qtePct", qtePct);
+            // Décongélation : secondes pour qu'un aliment sorti du congélateur dégèle.
+            o.addProperty("degel", thawSec);
             if (cooks != null) {
                 JsonArray ck = new JsonArray();
                 for (Cook c : cooks) {
@@ -147,7 +149,8 @@ public final class FoodSettings {
                         !o.has("crame") || o.get("crame").getAsBoolean(),
                         o.has("crameSec") ? Math.clamp(o.get("crameSec").getAsInt(), 1, 3600) : 10,
                         !o.has("qte") || o.get("qte").getAsBoolean(),
-                        o.has("qtePct") ? Math.clamp(o.get("qtePct").getAsInt(), 0, 100) : 30);
+                        o.has("qtePct") ? Math.clamp(o.get("qtePct").getAsInt(), 0, 100) : 30,
+                        o.has("degel") ? Math.clamp(o.get("degel").getAsInt(), 1, 7200) : 10);
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;
