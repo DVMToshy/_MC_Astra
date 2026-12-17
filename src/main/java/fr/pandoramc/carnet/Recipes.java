@@ -258,6 +258,18 @@ public final class Recipes {
         };
     }
 
+    /** Le bonus en mots RP, pour le carnet (Ethan : pas de « effet Force (30 s) »). */
+    public static String bonusRp(String b) {
+        return switch (b) {
+            case "nut4" -> "cale vraiment l'estomac";
+            case "jours2" -> "se garde plus longtemps";
+            case "vit30" -> "boost d'énergie";
+            case "regen10" -> "aide à guérir";
+            case "force30" -> "plus de force";
+            default -> "plus nourrissant";
+        };
+    }
+
     public static String toJson(State state) {
         JsonArray rar = new JsonArray();
         for (Rarity r : state.rarities()) {
