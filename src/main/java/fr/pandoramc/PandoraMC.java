@@ -87,6 +87,9 @@ public class PandoraMC {
         // Autres ordinateurs : portables en coloris, VEKTA, PC fixes anciens et récents.
         fr.pandoramc.computer.Computers.register(modEventBus);
 
+        // Personnage RP des joueurs : /creer personnage, skin créé visible par tous.
+        fr.pandoramc.personnage.Personnage.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.Personnage.class);
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
