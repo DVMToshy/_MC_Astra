@@ -83,9 +83,9 @@ public class PersonnageScreen extends Screen {
     /** Lignes « ‹ valeur › » de la case Visage. */
     private static final int[] VISAGE = {CharacterLook.FACE, CharacterLook.EYE, CharacterLook.EYE_COLOR,
             CharacterLook.BROW, CharacterLook.NOSE, CharacterLook.MOUTH, CharacterLook.LIP, CharacterLook.MARK,
-            CharacterLook.BEARD};
+            CharacterLook.BEARD, CharacterLook.MAKEUP};
     private static final String[] VISAGE_NAMES = {"Forme", "Yeux", "Couleur des yeux", "Sourcils", "Nez", "Bouche",
-            "Lèvres", "Détails", "Barbe"};
+            "Lèvres", "Détails", "Barbe", "Maquillage"};
 
     /** Zone cliquable, en coordonnées de la maquette (refaite à chaque image). */
     private record Hit(float x, float y, float w, float h, Runnable action) {
@@ -140,8 +140,10 @@ public class PersonnageScreen extends Screen {
         age = data.contains("age") ? data.getInt("age") : 25;
         femme = "femme".equals(data.getString("sexe"));
         int[] values = data.getIntArray("look");
-        if (values.length == CharacterLook.FIELDS) {
-            for (int i = 0; i < values.length; i++) look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
+        if (values.length > 0) { // les anciens personnages n'ont pas les catégories ajoutées depuis
+            for (int i = 0; i < Math.min(values.length, CharacterLook.FIELDS); i++) {
+                look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
+            }
             look.slim = data.getBoolean("slim");
         }
         focus = fields[1].isEmpty() ? 1 : 0;
@@ -549,7 +551,7 @@ public class PersonnageScreen extends Screen {
 
     private void renderLook(GuiGraphics g) {
         float avail = vh - 28 - TOP;
-        float need = Math.max(TEINT_H + GAP + 66 + 9 * 36 + 16, HAIR_H + GAP + CORPS_H);
+        float need = Math.max(TEINT_H + GAP + 66 + VISAGE.length * 36 + 16, HAIR_H + GAP + CORPS_H);
         sc = Math.min(1F, avail / need);
         ox = 720 - 720 * sc;
         oy = TOP - TOP * sc;

@@ -73,7 +73,7 @@ public class CharacterLook {
             "Asymétrique", "Pixie", "Dégradé bouclé", "Chignon bas", "Carré bouclé",
             // Coiffures pour les filles (tout sur la tête, rien dans le dos).
             "Longs lisses", "Longs ondulés", "Longs frangés", "Carré plongeant", "Carré frangé", "Queue basse",
-            "Demi-queue", "Deux chignons", "Tresse couronne", "Longs méchés", "Longs raie de côté", "Grandes boucles",
+            "Demi-queue", "Deux chignons", "Longs méchés", "Longs raie de côté", "Grandes boucles",
             "Frange rideau", "Tresse sur l'épaule", "Garçonne"};
     public static final String[] HAIR_COLOR_NAMES = {"Noir", "Brun noir", "Brun foncé", "Brun", "Châtain",
             "Châtain clair", "Blond foncé", "Blond", "Blond platine", "Roux", "Cuivré", "Auburn", "Gris", "Blanc",
@@ -85,6 +85,9 @@ public class CharacterLook {
             0xFFC8A060, 0xFFC04820, 0xFF6A2A22, 0xFF6E6C6A, 0xFFB8B8BC, 0xFF3A6AB0, 0xFF3A8A5A, 0xFF6A3A9A, 0xFFB02A30,
             0xFF3AA0A8};
 
+    public static final String[] MAKEUPS = {"Aucun", "Naturel", "Eye-liner", "Smoky noir", "Smoky brun", "Fard rose",
+            "Fard doré", "Fard bleu", "Fard vert", "Fard violet", "Rouge à joues", "Pommettes dorées", "Glamour",
+            "Paillettes", "Gothique", "Arc-en-ciel"};
     public static final String[] BEARDS = {"Aucune", "De 3 jours", "Moustache", "Moustache fine", "Bouc",
             "Collier", "Courte", "Pleine", "Longue", "Favoris", "Mouche", "Barbiche", "Moustache épaisse", "Ancre",
             "Fer à cheval", "Naissante", "3 jours et moustache", "Collier fin", "Hollywood", "En pointe", "Guidon",
@@ -130,13 +133,13 @@ public class CharacterLook {
 
     public static final int SKIN = 0, FACE = 1, EYE = 2, EYE_COLOR = 3, BROW = 4, NOSE = 5, MOUTH = 6, LIP = 7,
             MARK = 8, HAIR_STYLE = 9, HAIR_COLOR = 10, BEARD = 11, BODY_SHAPE = 12, UNDERWEAR_STYLE = 13,
-            UNDERWEAR_COLOR = 14;
-    public static final int FIELDS = 15;
+            UNDERWEAR_COLOR = 14, MAKEUP = 15;
+    public static final int FIELDS = 16;
     private static final String[][] OPTIONS = {SKIN_NAMES, FACES, EYES, EYE_COLOR_NAMES, BROWS, NOSES, MOUTHS,
-            LIP_NAMES, MARKS, HAIR, HAIR_COLOR_NAMES, BEARDS, BODIES, UNDERWEAR, COLOR_NAMES};
+            LIP_NAMES, MARKS, HAIR, HAIR_COLOR_NAMES, BEARDS, BODIES, UNDERWEAR, COLOR_NAMES, MAKEUPS};
 
     /** Par défaut : le personnage de référence d'Ethan (peau beige, cheveux bruns courts, athlétique, boxer). */
-    public final int[] value = {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2};
+    public final int[] value = {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2, 0};
     public boolean slim = false;
 
     public static int count(int field) {
@@ -188,7 +191,9 @@ public class CharacterLook {
             if (random.nextInt(5) > 0) value[BEARD] = 0;
             if (random.nextInt(3) > 0) value[UNDERWEAR_STYLE] = TOPS[random.nextInt(TOPS.length)];
             if (hasTop(value[UNDERWEAR_STYLE])) value[BEARD] = 0;
+            if (random.nextInt(2) == 0) value[MAKEUP] = 0;
         } else {
+            value[MAKEUP] = 0;
             if (random.nextInt(2) == 0) value[BEARD] = 0;
             if (hasTop(value[UNDERWEAR_STYLE])) value[UNDERWEAR_STYLE] = BOTTOMS[random.nextInt(BOTTOMS.length)];
         }
@@ -250,6 +255,7 @@ public class CharacterLook {
         paintLeg(LEFT_LEG, false);
         paintMarks(false);
         paintEyes();
+        paintMakeup();
         paintBrows();
         paintNose();
         paintMouth();
@@ -921,6 +927,103 @@ public class CharacterLook {
                     for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 8, -0.06F);
                 }
             }
+        }
+    }
+
+    // --- Maquillage ------------------------------------------------------------------------
+
+    /** Fard à paupières au-dessus des deux yeux (et un peu au coin extérieur). */
+    private void shadow(int color, float a) {
+        a = Math.min(1F, a * 1.5F);
+        for (int e = 0; e < 2; e++) {
+            int x0 = e == 0 ? 2 : 10;
+            int outer = e == 0 ? x0 - 1 : x0 + 4;
+            for (int x = x0 - 1; x < x0 + 5; x++) {
+                blend(H, FR, x, 4, color, a);
+                blend(H, FR, x, 3, color, a * 0.4F);
+            }
+            blend(H, FR, outer, 5, color, a * 0.7F);
+            blend(H, FR, x0 + 1, 5, color, a * 0.45F);
+            blend(H, FR, x0 + 2, 5, color, a * 0.45F);
+        }
+    }
+
+    /** Trait d'eye-liner avec une petite virgule vers l'extérieur. */
+    private void liner(float a) {
+        for (int e = 0; e < 2; e++) {
+            int x0 = e == 0 ? 2 : 10;
+            int outer = e == 0 ? x0 - 1 : x0 + 4;
+            for (int x = x0; x < x0 + 4; x++) blend(H, FR, x, 5, 0xFF141012, a);
+            blend(H, FR, outer, 5, 0xFF141012, a);
+            blend(H, FR, e == 0 ? outer - 1 : outer + 1, 4, 0xFF141012, a * 0.8F);
+        }
+    }
+
+    /** Fard sous les yeux. */
+    private void under(int color, float a) {
+        for (int x = 1; x < 15; x++) if (x < 7 || x > 8) blend(H, FR, x, 8, color, a);
+    }
+
+    private void blush(int color, float a) {
+        for (int x = 0; x < 16; x++) for (int y = 8; y < 13; y++) {
+            float d = Math.min(sq((x + 0.5F - 3.5F) / 2.4F), sq((x + 0.5F - 12.5F) / 2.4F)) + sq((y + 0.5F - 10F) / 1.4F);
+            if (d < 1) blend(H, FR, x, y, color, a * (1 - d));
+        }
+    }
+
+    private void paintMakeup() {
+        switch (value[MAKEUP]) {
+            case 1 -> { // naturel
+                shadow(0xFF9A6A50, 0.22F);
+                blush(0xFFD8808A, 0.12F);
+            }
+            case 2 -> liner(0.85F);
+            case 3, 14 -> { // smoky noir, gothique
+                boolean goth = value[MAKEUP] == 14;
+                shadow(0xFF201A20, goth ? 0.75F : 0.5F);
+                liner(0.9F);
+                under(0xFF201A20, goth ? 0.5F : 0.25F);
+            }
+            case 4 -> { // smoky brun
+                shadow(0xFF5A3A2A, 0.5F);
+                liner(0.7F);
+                under(0xFF5A3A2A, 0.22F);
+            }
+            case 5 -> shadow(0xFFE07A9A, 0.45F);
+            case 6 -> shadow(0xFFD8B050, 0.5F);
+            case 7 -> shadow(0xFF4A7AD0, 0.45F);
+            case 8 -> shadow(0xFF4AA070, 0.45F);
+            case 9 -> shadow(0xFF8A5AB8, 0.45F);
+            case 10 -> blush(0xFFE06A80, 0.3F);
+            case 11 -> { // pommettes dorées
+                for (int x = 0; x < 16; x++) for (int y = 7; y < 10; y++) {
+                    float d = Math.min(sq((x + 0.5F - 3.5F) / 2.2F), sq((x + 0.5F - 12.5F) / 2.2F)) + sq((y + 0.5F - 8.5F) / 1F);
+                    if (d < 1) blend(H, FR, x, y, 0xFFF0D088, 0.35F * (1 - d));
+                }
+            }
+            case 12 -> { // glamour : liner, fard brun doré, joues
+                shadow(0xFFB08050, 0.4F);
+                liner(0.9F);
+                blush(0xFFD8707A, 0.18F);
+            }
+            case 13 -> { // paillettes
+                shadow(0xFFC8A8D8, 0.4F);
+                for (int x = 1; x < 15; x++) for (int y = 3; y < 5; y++) {
+                    if (noise(x, y, 99) > 0.4F) blend(H, FR, x, y, 0xFFFFFFFF, 0.6F);
+                }
+            }
+            case 15 -> { // arc-en-ciel
+                int[] colors = {0xFFE04A4A, 0xFFE0A040, 0xFFE0D040, 0xFF50B060, 0xFF4A80D8, 0xFF8A5AB8};
+                for (int e = 0; e < 2; e++) {
+                    int x0 = e == 0 ? 1 : 9;
+                    for (int i = 0; i < 6; i++) {
+                        int x = e == 0 ? x0 + 5 - i : x0 + i;
+                        blend(H, FR, x, 4, colors[i], 0.5F);
+                        blend(H, FR, x, 3, colors[i], 0.2F);
+                    }
+                }
+            }
+            default -> { }
         }
     }
 
@@ -1833,15 +1936,15 @@ public class CharacterLook {
      * extérieur et deux mèches qui encadrent le visage.
      */
     private void longHair(int style) {
-        boolean curly = style == 35 || style == 45;
+        boolean curly = style == 35 || style == 44;
         int[] front = switch (style) {
             case 36 -> all(3);                                   // longs frangés
-            case 46 -> new int[] {8, 4, 3, 2, 2, 3, 4, 8};       // frange rideau
-            case 44 -> new int[] {8, 4, 3, 2, 1, 1, 1, 8};       // raie de côté
+            case 45 -> new int[] {8, 4, 3, 2, 2, 3, 4, 8};       // frange rideau
+            case 43 -> new int[] {8, 4, 3, 2, 1, 1, 1, 8};       // raie de côté
             default -> new int[] {8, 3, 1, 1, 1, 1, 3, 8};
         };
         hairSides(front, all(8), all(8), curly, 0);
-        hairTop(style == 44 ? 2 : style == 36 ? -1 : 4, 0, curly);
+        hairTop(style == 43 ? 2 : style == 36 ? -1 : 4, 0, curly);
         for (Face f : new Face[] {Face.RIGHT, Face.LEFT, Face.BACK}) {
             for (int x = 0; x < 16; x++) for (int y = 4; y < 16; y++) {
                 if (curly && (x + y) % 3 == 2) continue;
@@ -1855,7 +1958,7 @@ public class CharacterLook {
             for (int x = 6; x <= 9; x++) for (int y = 1; y < 5; y++) hat(Face.BACK, x, y, curlColor(x, y, 51));
             for (int x = 6; x <= 9; x++) for (int y = 0; y < 3; y++) hat(Face.TOP, x, y, curlColor(x, y, 52));
         }
-        if (style == 43) { // mèches claires
+        if (style == 42) { // mèches claires
             for (Face f : AROUND) for (int x = 1; x < 16; x += 4) for (int y = 0; y < 16; y++) {
                 int i = index(HEAD, f, x, y);
                 if (i >= 0 && hairMask[i]) px[i] = mix(h[4], 0xFFF0E0B0, 0.4F);
@@ -2166,7 +2269,7 @@ public class CharacterLook {
                 }
                 for (int x = 0; x < 16; x++) if (x % 3 != 2) hat(Face.FRONT, x, 0, curlColor(x, 0, 40));
             }
-            case 34, 35, 36, 40, 43, 44, 45, 46 -> longHair(value[HAIR_STYLE]);
+            case 34, 35, 36, 40, 42, 43, 44, 45 -> longHair(value[HAIR_STYLE]);
             case 37, 38 -> { // carré plongeant / carré frangé : plus long devant que derrière
                 boolean fringe = value[HAIR_STYLE] == 38;
                 hairSides(fringe ? all(3) : new int[] {6, 2, 1, 1, 1, 1, 2, 6}, new int[] {7, 7, 7, 6, 6, 5, 5, 4}, all(4),
@@ -2196,14 +2299,7 @@ public class CharacterLook {
                     for (int x = c[0]; x < c[0] + 5; x++) for (int y = c[1]; y < c[1] + 5; y++) hat(Face.TOP, x, y, curlColor(x, y, 44));
                 }
             }
-            case 42 -> { // tresse couronne autour de la tête
-                hairSides(slick, tiedSide, all(6), false, 2);
-                hairTop(-1, 0, false);
-                for (Face f : AROUND) for (int x = 0; x < 16; x++) for (int y = 1; y < 4; y++) {
-                    hat(f, x, y, ((x + y) / 2) % 2 == 0 ? h[3] : h[1]);
-                }
-            }
-            case 47 -> { // tresse posée sur l'épaule droite (sur le côté de la tête)
+            case 46 -> { // tresse posée sur l'épaule droite (sur le côté de la tête)
                 hairSides(new int[] {4, 3, 2, 1, 1, 1, 2, 3}, all(6), all(7), false, 0);
                 hairTop(2, 0, false);
                 for (int y = 4; y < 16; y++) for (int x = 0; x < 3; x++) {
@@ -2211,7 +2307,7 @@ public class CharacterLook {
                 }
                 for (int y = 4; y < 16; y++) for (int x = 12; x < 16; x++) hat(Face.RIGHT, x, y, ((y / 2) % 2 == 0) ? h[3] : h[1]);
             }
-            case 48 -> { // garçonne : courte, mèche longue sur le côté
+            case 47 -> { // garçonne : courte, mèche longue sur le côté
                 hairSides(new int[] {5, 4, 3, 2, 1, 1, 1, 2}, new int[] {3, 3, 3, 2, 2, 3, 3, 3}, all(4), false, 2);
                 hairTop(6, 0, false);
                 for (int x = 0; x < 9; x++) hat(Face.FRONT, x, 0, hairColor(x, 0, 2, 45));
