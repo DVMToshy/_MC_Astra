@@ -342,7 +342,8 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
 
     @Override
     protected SoundEvent getAmbientSound() {
-        return Mobs.FOSSOYEUR_BREATH.get();
+        // Au repos : souffle rauque ou grognement rauque, au hasard.
+        return random.nextBoolean() ? Mobs.FOSSOYEUR_GROWL.get() : Mobs.FOSSOYEUR_BREATH.get();
     }
 
     @Override
