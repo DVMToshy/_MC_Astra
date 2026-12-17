@@ -3,48 +3,71 @@ package fr.pandoramc.cuisine.client;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.cuisine.PotBlock;
 import fr.pandoramc.cuisine.PotBlockEntity;
 import fr.pandoramc.cuisine.Qte;
+import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Mini-jeu de cuisine, vu de près :
- * marmite = touiller en rond avec une cuillère en bois (clic maintenu), ni trop lent ni trop vite ;
+ * Mini-jeu de cuisine, vu de près avec les vrais modèles (le feu de camp, la marmite, la poêle, la planche) :
+ * marmite = touiller en rond avec la cuillère en bois (clic maintenu), ni trop lent ni trop vite ;
  * poêle = la secouer de gauche à droite (clic maintenu) pour faire sauter ce qu'il y a dedans ;
- * planche = découper l'aliment au couteau (clic maintenu, on tranche d'un bord à l'autre).
+ * planche = trancher au couteau, un coup de couteau (clic) sur chaque trait, de gauche à droite.
  */
 public class QteScreen extends Screen {
+    /** Ustensile du mini-jeu ouvert (le rendu du bloc s'en sert pour touiller / faire sauter / cacher). */
+    public static BlockPos activePos;
+    public static float activeSwirl, activeJump;
+    public static boolean hideItems;
+
+    private static final ResourceLocation SPOON = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "cuillere_en_bois");
+    private static final ResourceLocation KNIFE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cuisine");
+    private static final int MAX_MISSES = 3;
+
     private final BlockPos pos;
     private final int kind;
     private final List<ItemStack> shown = new ArrayList<>();
-    private final String boardWood;
     private final float limit;
 
     private long last = System.nanoTime();
-    private float elapsed, progress, speed, swirl, jump, splash;
+    private float elapsed, progress, speed, swirl, jump, splash, shake;
     private boolean holding, sent;
     private double lastAngle = Double.NaN, lastX = Double.NaN;
     private String hint = "";
     private int hintColor = 0xFFE6E8EB;
+    private float endTimer = -1f;
+    private boolean endOk;
 
-    // Planche : coupes faites et trait en cours
-    private final List<float[]> cuts = new ArrayList<>();
-    private float enterX, enterY;
-    private boolean inside, strokeValid;
-    private int needCuts;
+    // Planche : positions des coupes (0..1 le long de la rangée), coupes faites, coup de couteau en cours
+    private final List<Float> marks = new ArrayList<>();
+    private int done, misses;
+    private float chop;          // 0 = couteau levé ; >0 = il descend (animation)
+    private final float[] apart; // écart de chaque tranche après la coupe
+
+    // Vue : centre de l'ustensile dans le bloc, échelle (pixels par bloc), inclinaison
+    private float px, py, pz, scale, tilt;
 
     public static void open(Qte.Start start) {
         Minecraft.getInstance().setScreen(new QteScreen(start.pos(), start.kind()));
@@ -55,17 +78,15 @@ public class QteScreen extends Screen {
         this.pos = pos;
         this.kind = kind;
         var level = Minecraft.getInstance().level;
-        String wood = "bois";
         if (level != null && level.getBlockEntity(pos) instanceof PotBlockEntity pot) {
             for (ItemStack s : pot.items()) if (!s.isEmpty()) shown.add(s);
-            if (shown.isEmpty() && !pot.dish().isEmpty()) shown.add(pot.dish());
-            String path = BuiltInRegistries.BLOCK.getKey(pot.getBlockState().getBlock()).getPath();
-            if (path.endsWith("noire")) wood = "noire";
-            else if (path.endsWith("blanche")) wood = "blanche";
         }
-        this.boardWood = wood;
         this.limit = kind == Qte.PLANCHE ? 14f : 15f;
-        this.needCuts = Math.min(8, 3 + shown.size());
+        int cuts = Math.min(8, 3 + shown.size());
+        for (int i = 1; i <= cuts; i++) marks.add(i / (float) (cuts + 1));
+        this.apart = new float[cuts + 1];
+        activePos = pos;
+        hideItems = kind == Qte.PLANCHE;
     }
 
     @Override
@@ -78,15 +99,59 @@ public class QteScreen extends Screen {
         holding = true;
         lastAngle = Double.NaN;
         lastX = Double.NaN;
-        inside = false;
+        if (kind == Qte.PLANCHE && endTimer < 0 && chop <= 0f) chopAt(mx);
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         holding = false;
-        inside = false;
         return true;
+    }
+
+    // ---- vue 3D ----
+
+    private PotBlockEntity pot() {
+        var level = Minecraft.getInstance().level;
+        return level != null && level.getBlockEntity(pos) instanceof PotBlockEntity p ? p : null;
+    }
+
+    private boolean setupView(PotBlockEntity pot) {
+        PotBlock.Spec spec = pot.spec();
+        if (spec == null) return false;
+        float[] c = PotBlockEntity.worldCentre(pot.getBlockState(), spec);
+        px = c[0];
+        py = spec.height() / 16f;
+        pz = c[1];
+        float r = spec.radius() / 16f;
+        if (kind == Qte.PLANCHE) {
+            tilt = 52f;
+            scale = Math.min(width * 0.78f / 0.9f, height * 0.62f / (0.6f * Mth.sin(tilt * Mth.DEG_TO_RAD) + 0.1f));
+        } else {
+            tilt = 62f;
+            scale = Math.min(width, height) * 0.30f / r;
+        }
+        return true;
+    }
+
+    /** Point de l'écran → point sur le plan de l'ustensile (en blocs, par rapport à son centre). */
+    private float[] toPlane(double mx, double my) {
+        float u = (float) (mx - width / 2.0) / scale;
+        float v = (float) (my - viewY()) / (scale * Mth.sin(tilt * Mth.DEG_TO_RAD));
+        return new float[] {u, v};
+    }
+
+    private int viewY() {
+        return height / 2 + 14;
+    }
+
+    private void beginView(GuiGraphics g, float sway) {
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(width / 2f + sway, viewY(), 400);
+        ps.scale(scale, -scale, scale);
+        ps.mulPose(Axis.XP.rotationDegrees(tilt));
+        ps.translate(-px, -py, -pz);
     }
 
     @Override
@@ -95,24 +160,74 @@ public class QteScreen extends Screen {
         long now = System.nanoTime();
         float dt = Math.min(0.1f, (now - last) / 1e9f);
         last = now;
-        if (!sent) {
+        PotBlockEntity pot = pot();
+        if (pot == null || !setupView(pot)) {
+            if (!sent) finish(false);
+            return;
+        }
+        if (endTimer < 0) {
             elapsed += dt;
             switch (kind) {
                 case Qte.MARMITE -> tickStir(mx, my, dt);
                 case Qte.POELE -> tickToss(mx, dt);
-                default -> tickCut(mx, my);
+                default -> tickCut(dt);
             }
-            if (progress >= 1f) finish(true);
-            else if (elapsed >= limit) finish(false);
+            if (progress >= 1f) end(true);
+            else if (elapsed >= limit || misses >= MAX_MISSES) end(false);
+        } else {
+            endTimer += dt;
+            if (endTimer > 0.9f) finish(endOk);
         }
-        int cx = width / 2, cy = height / 2 + 6;
-        int r = (int) (Math.min(width, height) * 0.30f);
-        switch (kind) {
-            case Qte.MARMITE -> drawPot(g, cx, cy, r, mx, my);
-            case Qte.POELE -> drawPan(g, cx, cy, r);
-            default -> drawBoard(g, cx, cy, r, mx, my);
+        activeSwirl = swirl;
+        activeJump = jump;
+        drawScene(g, pot, mx, my, partialTick);
+        drawHud(g);
+    }
+
+    private void drawScene(GuiGraphics g, PotBlockEntity pot, int mx, int my, float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        float sway = kind == Qte.POELE && holding && !Double.isNaN(lastX)
+                ? Mth.clamp((float) (lastX - width / 2.0) * 0.06f, -18f, 18f) : 0f;
+        Lighting.setupFor3DItems();
+        beginView(g, sway);
+        PoseStack ps = g.pose();
+        var buffers = g.bufferSource();
+        int light = LightTexture.FULL_BRIGHT;
+        BlockState state = pot.getBlockState();
+        mc.getBlockRenderer().renderSingleBlock(state, ps, buffers, light, OverlayTexture.NO_OVERLAY);
+        mc.getBlockEntityRenderDispatcher().renderItem(pot, ps, buffers, light, OverlayTexture.NO_OVERLAY);
+        g.flush();
+        if (kind == Qte.MARMITE) drawSpoon(g, mc, mx, my);
+        ps.popPose();
+        if (kind == Qte.PLANCHE) drawBoardItems(g, mc, mx, my);
+        g.flush();
+        Lighting.setupFor3DItems();
+    }
+
+    /** La cuillère en bois : le cuilleron dans la soupe sous la souris, le manche penché vers l'extérieur. */
+    private void drawSpoon(GuiGraphics g, Minecraft mc, int mx, int my) {
+        float[] p = toPlane(mx, my);
+        PotBlockEntity pot = pot();
+        float r = pot == null || pot.spec() == null ? 0.2f : pot.spec().radius() / 16f;
+        float d = Mth.sqrt(p[0] * p[0] + p[1] * p[1]);
+        if (d > r * 0.85f) {
+            p[0] *= r * 0.85f / d;
+            p[1] *= r * 0.85f / d;
         }
-        drawHud(g, cx, cy, r);
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(px + p[0], py + 0.01f, pz + p[1]);
+        float out = (float) Math.toDegrees(Math.atan2(p[0], p[1] + 0.05f));
+        ps.mulPose(Axis.YP.rotationDegrees(out));
+        ps.mulPose(Axis.XP.rotationDegrees(28f + (holding ? Mth.sin(elapsed * 14f) * 3f : 0f)));
+        ps.mulPose(Axis.ZP.rotationDegrees(180f));
+        ps.scale(0.75f, 0.75f, 0.75f);
+        ps.translate(0, -12.2f / 16f, 0.75f / 16f);
+        ItemStack spoon = new ItemStack(BuiltInRegistries.ITEM.get(SPOON));
+        mc.getItemRenderer().renderStatic(spoon, ItemDisplayContext.NONE, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                ps, g.bufferSource(), mc.level, 0);
+        ps.popPose();
+        g.flush();
     }
 
     // ---- marmite : touiller en rond ----
@@ -123,19 +238,20 @@ public class QteScreen extends Screen {
     }
 
     private void tickStir(int mx, int my, float dt) {
-        int cx = width / 2, cy = height / 2 + 6;
-        float r = Math.min(width, height) * 0.30f;
-        double dx = mx - cx, dy = my - cy, dist = Math.sqrt(dx * dx + dy * dy);
+        PotBlockEntity pot = pot();
+        float r = pot == null || pot.spec() == null ? 0.2f : pot.spec().radius() / 16f;
+        float[] p = toPlane(mx, my);
+        double dist = Math.sqrt(p[0] * p[0] + p[1] * p[1]);
         float inst = 0f;
-        boolean edge = dist > r * 0.92f, centre = dist < r * 0.25f;
+        boolean edge = dist > r * 1.05f, centre = dist < r * 0.2f;
         if (holding && !edge && !centre) {
-            double a = Math.atan2(dy, dx);
+            double a = Math.atan2(p[1], p[0]);
             if (!Double.isNaN(lastAngle)) {
                 double d = a - lastAngle;
                 while (d > Math.PI) d -= Math.PI * 2;
                 while (d < -Math.PI) d += Math.PI * 2;
                 inst = (float) (Math.abs(d) / Math.max(dt, 1e-3));
-                swirl += (float) d;
+                swirl += (float) Math.toDegrees(d) * 0.6f;
             }
             lastAngle = a;
         } else {
@@ -147,76 +263,42 @@ public class QteScreen extends Screen {
             setHint("Maintiens le clic droit et touille en rond", 0xFFE6E8EB);
             progress = Math.max(0f, progress - dt * 0.06f);
         } else if (edge) {
-            setHint("Pas contre le bord !", 0xFFFFB86B);
+            setHint("Reste dans la marmite !", 0xFFFFB86B);
         } else if (centre) {
             setHint("Touille plus large", 0xFFFFB86B);
         } else if (speed < lo) {
-            setHint("Plus vite !", 0xFFFFB86B);
+            setHint("Plus vite, ça attache !", 0xFFFFB86B);
             progress = Math.max(0f, progress - dt * 0.06f);
         } else if (speed > hi) {
             setHint("Trop fort, ça déborde !", 0xFFFF8A80);
             progress = Math.max(0f, progress - dt * 0.22f);
-            if (splash <= 0f) sound(SoundEvents.GENERIC_SPLASH, 1.4f);
+            if (splash <= 0f) sound(SoundEvents.GENERIC_SPLASH, 1.4f, 0.4f);
             splash = 0.4f;
         } else {
             setHint("Parfait, continue comme ça", 0xFF9BE59B);
             progress += dt / 4.5f;
+            if ((int) (elapsed * 2) != (int) ((elapsed - dt) * 2)) sound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 0.8f, 0.5f);
         }
         splash = Math.max(0f, splash - dt);
     }
 
-    private void drawPot(GuiGraphics g, int cx, int cy, int r, int mx, int my) {
-        disc(g, cx, cy + 6, r + 14, 0x66000000);
-        disc(g, cx, cy, r + 12, 0xFF2E3136);
-        disc(g, cx, cy, r + 6, 0xFF4C5057);
-        disc(g, cx, cy, r, 0xFF9A4F1F);
-        disc(g, cx, cy, (int) (r * 0.8f), 0xFFAA5A25);
-        // Remous : petits arcs clairs qui tournent avec la cuillère
-        for (int i = 0; i < 18; i++) {
-            float a = swirl * 0.6f + i * 0.35f;
-            float rr = r * (0.25f + 0.04f * i);
-            int px = cx + (int) (Math.cos(a) * rr), py = cy + (int) (Math.sin(a) * rr);
-            g.fill(px - 2, py - 1, px + 2, py + 1, 0x55FFD3A0);
-        }
-        // Ingrédients qui tournent dans la soupe
-        for (int i = 0; i < shown.size(); i++) {
-            float a = swirl * 0.5f + i * (float) (Math.PI * 2 / shown.size());
-            float rr = shown.size() == 1 ? 0f : r * 0.5f;
-            item(g, shown.get(i), cx + Mth.cos(a) * rr, cy + Mth.sin(a) * rr + Mth.sin(elapsed * 3 + i) * 3, 2.6f, a * 40f);
-        }
-        if (splash > 0f) {
-            for (int i = 0; i < 10; i++) {
-                float a = i * 0.63f + elapsed * 5;
-                float rr = r + 10 + splash * 40 * ((i % 3) + 1) / 3f;
-                int px = cx + (int) (Math.cos(a) * rr), py = cy + (int) (Math.sin(a) * rr);
-                g.fill(px - 2, py - 2, px + 2, py + 2, 0xCCB5652A);
-            }
-        }
-        // Cuillère en bois : la tête sous la souris, le manche vers l'extérieur
-        double ang = Math.toDegrees(Math.atan2(my - cy, mx - cx)) + 90;
-        g.pose().pushPose();
-        g.pose().translate(mx, my, 400);
-        g.pose().mulPose(Axis.ZP.rotationDegrees((float) ang));
-        g.fill(-3, -r - 30, 3, -6, 0xFF8B5A2B);
-        g.fill(-1, -r - 30, 1, -6, 0xFFA06A35);
-        disc(g, 0, 0, 9, 0xFF9C6A38);
-        disc(g, -1, -1, 6, 0xFFB07A44);
-        g.pose().popPose();
-    }
-
     // ---- poêle : secouer de gauche à droite ----
 
+    private float panTarget() {
+        return 4.5f + 1.5f * Mth.sin(elapsed * 0.8f);
+    }
+
     private void tickToss(int mx, float dt) {
-        float r = Math.min(width, height) * 0.30f;
         float inst = 0f;
+        float ref = Math.min(width, height) * 0.30f;
         if (holding) {
-            if (!Double.isNaN(lastX)) inst = (float) (Math.abs(mx - lastX) / Math.max(dt, 1e-3) / r);
+            if (!Double.isNaN(lastX)) inst = (float) (Math.abs(mx - lastX) / Math.max(dt, 1e-3) / ref);
             lastX = mx;
         } else {
             lastX = Double.NaN;
         }
         speed = speed * 0.9f + inst * 0.1f;
-        float t = 4.5f + 1.5f * Mth.sin(elapsed * 0.8f), lo = t - 1.8f, hi = t + 1.8f;
+        float t = panTarget(), lo = t - 1.8f, hi = t + 1.8f;
         if (!holding) {
             setHint("Maintiens le clic et secoue la poêle de gauche à droite", 0xFFE6E8EB);
             progress = Math.max(0f, progress - dt * 0.06f);
@@ -229,144 +311,183 @@ public class QteScreen extends Screen {
         } else {
             setHint("Ça saute bien, continue", 0xFF9BE59B);
             progress += dt / 4.5f;
-            if (jump <= 0.05f) sound(SoundEvents.FIRE_EXTINGUISH, 1.8f);
         }
         // Les ingrédients sautent quand on secoue au bon rythme
         float push = Math.min(1f, speed / Math.max(1f, hi));
         jump = Math.max(0f, jump - dt * 2.2f);
-        if (push > 0.5f && jump <= 0f) jump = 0.6f + push * 0.4f;
-    }
-
-    private void drawPan(GuiGraphics g, int cx, int cy, int r) {
-        float sway = holding && !Double.isNaN(lastX) ? Mth.clamp((float) (lastX - cx) * 0.15f, -r * 0.3f, r * 0.3f) : 0f;
-        int px = cx + (int) sway;
-        disc(g, px, cy + 6, r + 10, 0x66000000);
-        g.fill(px + r, cy - 8, px + r + (int) (r * 0.9f), cy + 8, 0xFF2A2A2D);
-        g.fill(px + r + (int) (r * 0.55f), cy - 9, px + r + (int) (r * 0.9f), cy + 9, 0xFF6B4423);
-        disc(g, px, cy, r + 8, 0xFF2A2A2D);
-        disc(g, px, cy, r, 0xFF3D3E43);
-        disc(g, px, cy, (int) (r * 0.75f), 0xFF45464C);
-        float h = jump <= 0f ? 0f : Mth.sin(jump / 1f * (float) Math.PI) * r * 0.35f;
-        for (int i = 0; i < shown.size(); i++) {
-            float a = i * (float) (Math.PI * 2 / Math.max(1, shown.size())) + elapsed * 0.3f;
-            float rr = shown.size() == 1 ? 0f : r * 0.45f;
-            float s = 2.4f + h / r;   // plus gros en l'air (plus près de nous)
-            item(g, shown.get(i), px + Mth.cos(a) * rr, cy + Mth.sin(a) * rr - h * (0.7f + 0.3f * (i % 2)), s, jump * 360f * (i % 2 == 0 ? 1 : -1));
+        if (push > 0.5f && jump <= 0f) {
+            jump = 0.6f + push * 0.4f;
+            sound(SoundEvents.FIRE_EXTINGUISH, 1.8f, 0.25f);
         }
     }
 
-    // ---- planche : découper ----
+    // ---- planche : trancher au couteau ----
 
-    private int[] itemBox() {
-        int s = 16 * 4;
-        int n = Math.max(1, shown.size());
-        int w = n * s + (n - 1) * 6;
-        int x = width / 2 - w / 2, y = height / 2 + 6 - s / 2;
-        return new int[] {x - 6, y - 6, x + w + 6, y + s + 6};
+    /** Largeur de la rangée d'ingrédients sur la planche (en blocs). */
+    private float rowWidth() {
+        return Math.min(0.62f, 0.2f * Math.max(1, shown.size()) + 0.04f);
     }
 
-    private void tickCut(int mx, int my) {
-        int[] b = itemBox();
-        boolean in = mx >= b[0] && mx <= b[2] && my >= b[1] && my <= b[3];
-        if (!holding) {
-            setHint("Maintiens le clic et tranche l'aliment d'un bord à l'autre", 0xFFE6E8EB);
-            inside = false;
-            return;
+    private float markX(int i) {
+        return px - rowWidth() / 2f + rowWidth() * marks.get(i);
+    }
+
+    /** Coup de couteau à la position de la souris : sur le trait suivant = tranche, sinon raté. */
+    private void chopAt(double mx) {
+        chop = 1f;
+        if (done >= marks.size()) return;
+        float wx = px + toPlane(mx, viewY())[0];
+        float gap = Math.abs(wx - markX(done));
+        float tol = rowWidth() / (marks.size() + 1) * 0.35f;
+        if (gap <= tol) {
+            done++;
+            progress = done / (float) marks.size();
+            sound(SoundEvents.SHEEP_SHEAR, 1.1f + done * 0.06f, 0.7f);
+            sound(SoundEvents.WOOD_HIT, 1.4f, 0.4f);
+            setHint(done < marks.size() ? "Tchac ! Encore " + (marks.size() - done) : "Tchac !", 0xFF9BE59B);
+        } else {
+            misses++;
+            shake = 0.25f;
+            sound(SoundEvents.WOOD_HIT, 0.8f, 0.7f);
+            setHint("À côté ! (" + misses + " / " + MAX_MISSES + ")", 0xFFFF8A80);
         }
-        if (in && !inside) {
-            inside = true;
-            enterX = mx;
-            enterY = my;
-            // Un trait qui commence au milieu ne compte pas : il faut entrer par un bord.
-            strokeValid = Math.min(Math.min(mx - b[0], b[2] - mx), Math.min(my - b[1], b[3] - my)) < 14;
-        } else if (!in && inside) {
-            inside = false;
-            float len = Mth.sqrt((mx - enterX) * (mx - enterX) + (my - enterY) * (my - enterY));
-            float min = Math.min(b[2] - b[0], b[3] - b[1]) * 0.8f;
-            if (strokeValid && len >= min) {
-                float midX = (enterX + mx) / 2f, midY = (enterY + my) / 2f;
-                boolean near = false;
-                for (float[] c : cuts) {
-                    float ox = (c[0] + c[2]) / 2f - midX, oy = (c[1] + c[3]) / 2f - midY;
-                    if (ox * ox + oy * oy < 100) near = true;
-                }
-                if (near) {
-                    setHint("Coupe à un autre endroit", 0xFFFFB86B);
-                } else {
-                    cuts.add(new float[] {enterX, enterY, mx, my});
-                    sound(SoundEvents.SHEEP_SHEAR, 1.2f + cuts.size() * 0.05f);
-                    progress = cuts.size() / (float) needCuts;
-                    setHint("Tranche ! " + cuts.size() + " / " + needCuts, 0xFF9BE59B);
-                }
-            } else {
-                setHint("Coupe d'un bord à l'autre", 0xFFFFB86B);
+    }
+
+    private void tickCut(float dt) {
+        if (done == 0 && misses == 0) setHint("Clique pour trancher sur le trait, de gauche à droite", 0xFFE6E8EB);
+        chop = Math.max(0f, chop - dt * 5f);
+        shake = Math.max(0f, shake - dt);
+        for (int i = 0; i <= done && i < apart.length; i++) {
+            // chaque tranche coupée glisse un peu sur la gauche
+            float goal = (done - i) * 0.012f;
+            apart[i] += (goal - apart[i]) * Math.min(1f, dt * 10f);
+        }
+    }
+
+    /** Les ingrédients sur la planche, coupés en tranches qui s'écartent, les traits à couper et le couteau. */
+    private void drawBoardItems(GuiGraphics g, Minecraft mc, int mx, int my) {
+        PotBlockEntity pot = pot();
+        if (pot == null) return;
+        float row = rowWidth();
+        float each = row / Math.max(1, shown.size());
+        float shakeX = shake > 0f ? Mth.sin(elapsed * 90f) * shake * 8f : 0f;
+        int n = marks.size();
+        float sinT = Mth.sin(tilt * Mth.DEG_TO_RAD);
+        int top = (int) (viewY() - each * scale * sinT * 0.8f) - 20, bottom = (int) (viewY() + each * scale * sinT * 0.8f) + 20;
+        for (int s = 0; s <= n; s++) {
+            // Tranche s : entre le trait s-1 et le trait s (les traits pas encore coupés ne séparent rien).
+            float from = s == 0 ? -1f : marks.get(s - 1), to = s == n ? 2f : marks.get(s);
+            if (s > done) {
+                if (s > done + 1) continue;            // déjà dessinée avec la précédente
+                to = 2f;
             }
+            float off = -apart[Math.min(s, apart.length - 1)];
+            int x0 = (int) (width / 2f + shakeX + (px - row / 2f + row * Math.max(-1f, from) - px + off) * scale);
+            int x1 = (int) (width / 2f + shakeX + (px - row / 2f + row * Math.min(2f, to) - px + off) * scale);
+            if (s == 0) x0 = 0;
+            if (to >= 2f) x1 = width;
+            g.enableScissor(Math.max(0, x0), Math.max(0, top), Math.min(width, x1), Math.min(height, bottom));
+            beginView(g, shakeX + off * scale);
+            for (int i = 0; i < shown.size(); i++) {
+                PoseStack ps = g.pose();
+                ps.pushPose();
+                ps.translate(px - row / 2f + each * (i + 0.5f), py + 0.004f, pz);
+                GrillRenderer.draw(mc.getItemRenderer(), shown.get(i), ps, g.bufferSource(), LightTexture.FULL_BRIGHT,
+                        OverlayTexture.NO_OVERLAY, each * 1.05f, each * 1.05f, 1f, 1f, null, i);
+                ps.popPose();
+            }
+            g.flush();
+            g.pose().popPose();
+            g.disableScissor();
         }
-    }
-
-    private void drawBoard(GuiGraphics g, int cx, int cy, int r, int mx, int my) {
-        int base = switch (boardWood) {
-            case "noire" -> 0xFF26272B;
-            case "blanche" -> 0xFFE8E6DF;
-            default -> 0xFFB98A55;
-        };
-        int line = switch (boardWood) {
-            case "noire" -> 0xFF303136;
-            case "blanche" -> 0xFFD8D5CC;
-            default -> 0xFFA97A48;
-        };
-        int w = (int) (r * 1.6f), h = (int) (r * 1.0f);
-        g.fill(cx - w + 6, cy - h + 8, cx + w + 6, cy + h + 8, 0x66000000);
-        g.fill(cx - w, cy - h, cx + w, cy + h, base);
-        for (int i = -h + 6; i < h; i += 9) g.fill(cx - w + 4, cy + i, cx + w - 4, cy + i + 1, line);
-        int[] b = itemBox();
-        int s = 64;
-        for (int i = 0; i < shown.size(); i++) item(g, shown.get(i), b[0] + 6 + i * (s + 6) + s / 2f, b[1] + 6 + s / 2f, 4f, 0f);
-        // Traits de coupe
-        for (float[] c : cuts) thickLine(g, c[0], c[1], c[2], c[3], 0xEEFFFFFF);
-        if (holding && inside) thickLine(g, enterX, enterY, mx, my, 0x88FFFFFF);
-        // Couteau sous la souris
-        g.pose().pushPose();
-        g.pose().translate(mx, my, 400);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(-35f));
-        g.fill(-2, -46, 4, 0, 0xFFD5D9DE);
-        g.fill(-2, -46, 0, 0, 0xFFF3F5F7);
-        g.fill(-3, 0, 5, 26, 0xFF2B2B2E);
+        // Traits à couper (le prochain clignote)
+        for (int i = done; i < n; i++) {
+            int sx = (int) (width / 2f + (markX(i) - px) * scale);
+            boolean next = i == done;
+            int col = next ? Ui.alpha(0xFFFFFF, 0.55f + 0.4f * Mth.sin(elapsed * 8f)) : 0x55FFFFFF;
+            for (int y = top + 14; y < bottom - 14; y += 6) g.fill(sx, y, sx + 1, y + 3, col);
+        }
+        // Couteau : suit la souris en x, descend d'un coup quand on clique
+        float[] p = toPlane(mx, viewY());
+        float lift = 0.16f * (1f - chop) + 0.005f;
+        beginView(g, shakeX);
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(px + p[0], py + lift, pz + 0.02f);
+        // Lame couchée dans la longueur de la planche (manche vers nous), tranchant en bas.
+        ps.mulPose(Axis.XP.rotationDegrees(-90f));
+        ps.scale(0.9f, 0.9f, 0.9f);
+        ps.translate(0, -8.5f / 16f, 4.64f / 16f);
+        ItemStack knife = new ItemStack(BuiltInRegistries.ITEM.get(KNIFE));
+        mc.getItemRenderer().renderStatic(knife, ItemDisplayContext.NONE, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                ps, g.bufferSource(), mc.level, 0);
+        ps.popPose();
+        g.flush();
         g.pose().popPose();
     }
 
     // ---- commun ----
 
-    private void drawHud(GuiGraphics g, int cx, int cy, int r) {
-        g.drawCenteredString(font, title, cx, 14, 0xFFFFFFFF);
-        g.drawCenteredString(font, hint, cx, 28, hintColor);
-        // Temps restant
-        int bw = 160, bx = cx - bw / 2, by = 42;
+    private void drawHud(GuiGraphics g) {
+        int cx = width / 2;
+        // Bandeau du haut : titre, conseil, temps restant
+        Ui.smoothRound(g, cx - 130, 6, 260, 46, 10, 0xB0101216);
+        Component t = Ui.modernBold(title.getString());
+        g.drawString(font, t, cx - font.width(t) / 2, 12, 0xFFFFFFFF, false);
+        Component h = Ui.modern(hint);
+        g.drawString(font, h, cx - font.width(h) / 2, 25, hintColor, false);
+        int bw = 200, bx = cx - bw / 2, by = 40;
         float left = Math.max(0f, 1f - elapsed / limit);
-        g.fill(bx, by, bx + bw, by + 4, 0x55000000);
-        g.fill(bx, by, bx + (int) (bw * left), by + 4, left < 0.25f ? 0xFFFF6B5E : 0xFFE6E8EB);
-        // Préparation réussie à …
-        int py = height - 26;
-        g.fill(bx, py, bx + bw, py + 8, 0x55000000);
-        g.fill(bx, py, bx + (int) (bw * Math.min(1f, progress)), py + 8, 0xFF7BD389);
-        g.drawCenteredString(font, Component.literal("Préparation"), cx, py - 11, 0xFFB4B8BE);
-        if (kind == Qte.PLANCHE) return;
-        // Jauge de vitesse : la zone verte bouge, il faut rester dedans.
-        int gx = cx + r + 40, gy = cy - r, gh = r * 2;
-        float max = kind == Qte.MARMITE ? 14f : 10f;
-        float t = kind == Qte.MARMITE ? target() : 4.5f + 1.5f * Mth.sin(elapsed * 0.8f);
-        float band = kind == Qte.MARMITE ? 2.2f : 1.8f;
-        g.fill(gx, gy, gx + 12, gy + gh, 0x66000000);
-        int zTop = gy + gh - (int) (gh * Math.min(1f, (t + band) / max)), zBot = gy + gh - (int) (gh * Math.max(0f, (t - band) / max));
-        g.fill(gx, zTop, gx + 12, zBot, 0xAA7BD389);
-        int ny = gy + gh - (int) (gh * Math.min(1f, speed / max));
-        g.fill(gx - 4, ny - 1, gx + 16, ny + 2, 0xFFFFFFFF);
-        g.drawCenteredString(font, Component.literal(kind == Qte.MARMITE ? "Vitesse" : "Rythme"), gx + 6, gy + gh + 6, 0xFFB4B8BE);
+        Ui.smoothRound(g, bx, by, bw, 5, 2, 0x40FFFFFF);
+        if (left > 0f) Ui.smoothRound(g, bx, by, Math.max(4, (int) (bw * left)), 5, 2, left < 0.25f ? 0xFFFF6B5E : 0xFFE6E8EB);
+        // Préparation
+        int py2 = height - 22;
+        Ui.smoothRound(g, bx - 8, py2 - 14, bw + 16, 30, 8, 0xB0101216);
+        Component pr = Ui.modern("Préparation");
+        g.drawString(font, pr, cx - font.width(pr) / 2, py2 - 10, 0xFFB4B8BE, false);
+        Ui.smoothRound(g, bx, py2 + 2, bw, 7, 3, 0x40FFFFFF);
+        if (progress > 0.01f) Ui.smoothRound(g, bx, py2 + 2, Math.max(6, (int) (bw * Math.min(1f, progress))), 7, 3, 0xFF7BD389);
+        if (kind == Qte.PLANCHE) {
+            // Ratés restants
+            for (int i = 0; i < MAX_MISSES; i++) {
+                int x = bx + bw + 18 + i * 12;
+                Ui.smoothRound(g, x, py2 + 1, 9, 9, 4, i < misses ? 0xFFFF6B5E : 0x40FFFFFF);
+            }
+        } else {
+            // Jauge de vitesse : la zone verte bouge, il faut rester dedans.
+            int gh = 120, gx = width - 46, gy = viewY() - gh / 2;
+            float max = kind == Qte.MARMITE ? 14f : 10f;
+            float tg = kind == Qte.MARMITE ? target() : panTarget();
+            float band = kind == Qte.MARMITE ? 2.2f : 1.8f;
+            Ui.smoothRound(g, gx - 8, gy - 8, 30, gh + 30, 8, 0xB0101216);
+            g.fill(gx, gy, gx + 14, gy + gh, 0x40FFFFFF);
+            int zTop = gy + gh - (int) (gh * Math.min(1f, (tg + band) / max));
+            int zBot = gy + gh - (int) (gh * Math.max(0f, (tg - band) / max));
+            g.fill(gx, zTop, gx + 14, zBot, 0xCC7BD389);
+            int ny = gy + gh - (int) (gh * Math.min(1f, speed / max));
+            g.fill(gx - 4, ny - 1, gx + 18, ny + 2, 0xFFFFFFFF);
+            Component lb = Ui.modern(kind == Qte.MARMITE ? "Vitesse" : "Rythme");
+            g.drawString(font, lb, gx + 7 - font.width(lb) / 2, gy + gh + 5, 0xFFB4B8BE, false);
+        }
+        if (endTimer >= 0) {
+            float a = Math.min(1f, endTimer * 4f);
+            Ui.smoothRound(g, cx - 120, viewY() - 18, 240, 36, 10, Ui.alpha(0x101216, 0.85f * a));
+            String msg = endOk ? (kind == Qte.PLANCHE ? "Joli travail !" : "Parfait, la cuisson continue !")
+                    : (kind == Qte.PLANCHE ? "Découpe ratée…" : "Raté… le plat est fichu.");
+            Component m = Ui.modernBold(msg);
+            g.drawString(font, m, cx - font.width(m) / 2, viewY() - 4, endOk ? 0xFF9BE59B : 0xFFFF8A80, false);
+        }
     }
 
     private void setHint(String text, int color) {
         hint = text;
         hintColor = color;
+    }
+
+    private void end(boolean ok) {
+        endTimer = 0f;
+        endOk = ok;
+        sound(ok ? SoundEvents.PLAYER_LEVELUP : SoundEvents.FIRE_EXTINGUISH, ok ? 1.6f : 0.8f, 0.5f);
     }
 
     private void finish(boolean ok) {
@@ -381,40 +502,15 @@ public class QteScreen extends Screen {
         // Fermé avant la fin (Échap) : c'est raté.
         if (!sent) {
             sent = true;
-            PacketDistributor.sendToServer(new Qte.Result(pos, false));
+            PacketDistributor.sendToServer(new Qte.Result(pos, endTimer >= 0 && endOk));
         }
+        activePos = null;
+        activeSwirl = activeJump = 0f;
+        hideItems = false;
         super.removed();
     }
 
-    private static void sound(SoundEvent event, float pitch) {
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, 0.5f));
-    }
-
-    private void item(GuiGraphics g, ItemStack stack, float x, float y, float scale, float rot) {
-        g.pose().pushPose();
-        g.pose().translate(x, y, 100);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(rot));
-        g.pose().scale(scale, scale, 1f);
-        g.renderItem(stack, -8, -8);
-        g.pose().popPose();
-    }
-
-    private static void disc(GuiGraphics g, int cx, int cy, int r, int color) {
-        for (int dy = -r; dy <= r; dy++) {
-            int w = (int) Math.sqrt((double) r * r - (double) dy * dy);
-            g.fill(cx - w, cy + dy, cx + w + 1, cy + dy + 1, color);
-        }
-    }
-
-    private static void thickLine(GuiGraphics g, float x1, float y1, float x2, float y2, int color) {
-        float dx = x2 - x1, dy = y2 - y1;
-        int steps = (int) Math.max(1, Math.max(Math.abs(dx), Math.abs(dy)) / 2);
-        for (int i = 0; i <= steps; i++) {
-            int x = (int) (x1 + dx * i / steps), y = (int) (y1 + dy * i / steps);
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 300);
-            g.fill(x - 1, y - 1, x + 2, y + 2, color);
-            g.pose().popPose();
-        }
+    private static void sound(SoundEvent event, float pitch, float volume) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume));
     }
 }

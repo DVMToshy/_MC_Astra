@@ -30,6 +30,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -95,7 +96,8 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         String modelName = pot.cooking() && !spec.board() ? modelFor(pot.dish(), spec.liquid()) : null;
 
         // Dans la marmite, les ingrédients disparaissent dans le fond : on ne les dessine pas.
-        int n = done || spec.liquid() ? 0 : list.size();
+        boolean qte = pot.getBlockPos().equals(QteScreen.activePos);
+        int n = done || spec.liquid() || (qte && QteScreen.hideItems) ? 0 : list.size();
         float fade = pot.cooking() ? Math.min(1f, t * 1.2f) : 0f;
         float smooth = fade * fade * (3f - 2f * fade);
         float[] tint = pot.cooking() ? new float[] {1f - 0.35f * t, 1f - 0.5f * t, 1f - 0.6f * t} : null;
@@ -113,6 +115,12 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(spec.x() / 16f + Math.cos(a) * ring, spec.height() / 16f + 0.003f + i * 0.004f, spec.z() / 16f + Math.sin(a) * ring);
             double bob = Math.sin(tt * 0.18 + i * 1.7) * 0.012 + Math.max(0, Math.sin(tt * 0.9 + i * 2.3)) * 0.008 * (pot.cooking() ? 1 : 0);
             pose.translate(0, (0.012 + bob) * k, 0);
+            if (qte && QteScreen.activeJump > 0f) {
+                // Mini-jeu de la poêle : ça saute !
+                float j = QteScreen.activeJump;
+                pose.translate(0, Mth.sin(j * (float) Math.PI) * r * (0.9f + 0.4f * (i % 2)), 0);
+                pose.mulPose(Axis.XP.rotationDegrees(j * 360f * (i % 2 == 0 ? 1 : -1)));
+            }
             pose.mulPose(Axis.YP.rotationDegrees(i * 137.5f + 20f + tt * (i % 2 == 0 ? 1.6f : -1.3f) * k));
             pose.mulPose(Axis.XP.rotationDegrees((float) Math.sin(tt * 0.13 + i) * 7f * k));
             pose.mulPose(Axis.ZP.rotationDegrees((float) Math.cos(tt * 0.11 + i * 1.3) * 7f * k));
@@ -131,6 +139,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(-0.5, 0, -0.5);
             // Le fond du plat posé au fond de l'ustensile ; il « monte » en grandissant vers le haut.
             pose.translate(spec.x() / 16f, (spec.height() - (ref[2] - ref[3]) * s) / 16f, spec.z() / 16f);
+            if (qte) pose.mulPose(Axis.YP.rotationDegrees(QteScreen.activeSwirl));   // mini-jeu : on touille
             pose.scale(s, s * level, s);
             pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
             // Il crame : le plat noircit petit à petit, puis devient tout noir.
@@ -146,7 +155,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             float tt = time + partialTick;
             float mv = spec.board() ? 0f : 1f;   // sur la planche, le plat ne bouge pas
             pose.translate(spec.x() / 16f, spec.height() / 16f + 0.003f + 0.03f * mv + Math.sin(tt * 0.15) * 0.01 * mv, spec.z() / 16f);
-            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f * mv));
+            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f * mv + (qte ? QteScreen.activeSwirl : 0f)));
             float dk = pot.burnt() ? 1f : 1f - pot.scorching() * 0.45f;
             GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth,
                     dk >= 1f ? null : new float[] {dk, dk, dk}, 99);
