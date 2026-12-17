@@ -44,8 +44,8 @@ public final class FoodSettings {
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
                            boolean freezer, List<String> freezers, List<Cook> cooks,
-                           boolean burn, int burnPct, int burnXp) {
-        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40);
+                           boolean burn, int burnPct, int burnXp, boolean needRecipe) {
+        public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40, false);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -63,6 +63,8 @@ public final class FoodSettings {
             o.addProperty("rate", burn);
             o.addProperty("ratePct", burnPct);
             o.addProperty("rateXp", burnXp);
+            // Recette obligatoire : sans la recette dans son carnet, on ne peut pas la cuisiner.
+            o.addProperty("recetteCarnet", needRecipe);
             if (cooks != null) {
                 JsonArray ck = new JsonArray();
                 for (Cook c : cooks) {
@@ -124,7 +126,8 @@ public final class FoodSettings {
                         cooks,
                         !o.has("rate") || o.get("rate").getAsBoolean(),
                         o.has("ratePct") ? Math.clamp(o.get("ratePct").getAsInt(), 0, 100) : 30,
-                        o.has("rateXp") ? Math.clamp(o.get("rateXp").getAsInt(), 1, 1000) : 40);
+                        o.has("rateXp") ? Math.clamp(o.get("rateXp").getAsInt(), 1, 1000) : 40,
+                        o.has("recetteCarnet") && o.get("recetteCarnet").getAsBoolean());
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;

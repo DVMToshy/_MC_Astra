@@ -101,10 +101,14 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         if (!level.isClientSide) {
             pot.add(stack.copyWithCount(1));
             if (!player.getAbilities().instabuild) stack.shrink(1);
-            int found = pot.check();
+            int found = pot.check(player);
             if (found == 1) {
                 player.displayClientMessage(Component.literal("La cuisson commence…"), true);
                 level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 0.3F, 1.6F);
+            } else if (found == 2) {
+                player.displayClientMessage(Component.literal("Tu n'as pas les compétences pour cette recette : elle n'est pas dans ton carnet.")
+                        .withStyle(net.minecraft.ChatFormatting.RED), true);
+                level.playSound(null, pos, SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.5F, 1.0F);
             } else if (found == -1) {
                 player.displayClientMessage(Component.literal("Aucune recette ne commence comme ça."), true);
             }
