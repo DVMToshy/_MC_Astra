@@ -210,8 +210,13 @@ public final class Fridges {
         Data data = Data.get(event.getServer().overworld());
         if (data.boxes.isEmpty()) return;
         boolean changed = false;
+        long now = event.getServer().overworld().getGameTime();
         for (Iterator<Box> it = data.boxes.values().iterator(); it.hasNext(); ) {
             Box box = it.next();
+            // Congélateur : les aliments y sont gelés (bleus), et dégèleront une fois sortis.
+            if (box.freezer && freezerGain > 0) {
+                for (int i = 0; i < box.getContainerSize(); i++) if (Frozen.freeze(box.getItem(i), now)) changed = true;
+            }
             long gained = box.freezer ? freezerGain : fridgeGain;
             if (gained <= 0) continue;
             for (int i = 0; i < box.getContainerSize(); i++) {

@@ -86,6 +86,8 @@ public class NourritureScreen extends Screen {
     /** Mini-jeux de cuisine : activés, chance (%) qu'une cuisson en marmite / poêle en demande un. */
     private boolean qte;
     private int qtePct;
+    /** Secondes pour qu'un aliment sorti du congélateur dégèle. */
+    private int thawSec;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
@@ -171,6 +173,7 @@ public class NourritureScreen extends Screen {
         scorchSec = s.scorchSec();
         qte = s.qte();
         qtePct = s.qtePct();
+        thawSec = s.thawSec();
     }
 
     /** Cuisson (en cours de modification) de cet item cru, ou null. */
@@ -278,7 +281,7 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct);
+                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct, thawSec);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -681,7 +684,7 @@ public class NourritureScreen extends Screen {
         y += 6;
 
         // Congélateur : rien n'y périme.
-        Ui.smoothRound(g, ex, y, ew, 66 + ((freezers.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex, y, ew, 66 + (freezer ? 44 : 0) + ((freezers.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
         Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(BLUE, 0.2F));
         g.fill(ex + 16, y + 11, ex + 18, y + 23, 0xFFCFEEFF);
         g.fill(ex + 11, y + 16, ex + 23, y + 18, 0xFFCFEEFF);
@@ -694,6 +697,16 @@ public class NourritureScreen extends Screen {
                 ex + 32, y + 19, 0xFF8A8E95, false);
         toggle(g, ex + ew - 30, y + 11, freezer, () -> freezer = !freezer);
         y += 34;
+        if (freezer) {
+            // Décongélation : un aliment sorti reste gelé (bleu) un moment ; le manger gelé = gelé sur place + 1 cœur.
+            stepper(g, "Décongélation une fois sorti", fmtSeconds(thawSec), ex + 8, y, Math.min(150, ew - 16), mx, my, d -> {
+                int step = thawSec < 60 || (thawSec == 60 && d < 0) ? 5 : thawSec < 600 || (thawSec == 600 && d < 0) ? 30 : 300;
+                thawSec = clamp(thawSec + Integer.signum(d) * step * (Math.abs(d) >= 10 ? 4 : 1), 5, 7200);
+            });
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Manger un aliment encore gelé : figé ~10 s et 1 cœur de dégâts.", ew - 16)),
+                    ex + 8, y + 31, 0xFF8A8E95, false);
+            y += 44;
+        }
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Blocs qui comptent comme congélateur (clic droit = rangement)", ew - 16)), ex + 8, y, 0xFFB4B8BE, false);
         y += 12;
         for (int i = 0; i < freezers.size(); i++) {
@@ -713,6 +726,13 @@ public class NourritureScreen extends Screen {
         y += ((freezers.size() + 1) / 2) * 24;
         y = button(g, "+ Ajouter un bloc congélateur", ex + 8, y, ew - 16, mx, my, () -> openPicker(true)) + 14;
         return y;
+    }
+
+    private static String fmtSeconds(int s) {
+        if (s < 60) return s + " s";
+        int m = s / 60, r = s % 60;
+        if (m < 60) return m + " min" + (r > 0 ? " " + r + " s" : "");
+        return m / 60 + " h" + (m % 60 > 0 ? " " + m % 60 : "");
     }
 
     // ---- Cuisson ----

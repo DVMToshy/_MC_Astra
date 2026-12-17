@@ -1,7 +1,5 @@
 package fr.pandoramc.food.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
 import fr.pandoramc.food.FridgeMenu;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.station.client.Ui;
@@ -15,7 +13,7 @@ import net.minecraft.world.inventory.Slot;
 /**
  * Frigo et congélateur (maquette « coffre congélateur » et « Frigo 1 ») : un bac blanc émaillé, une poignée,
  * un voyant vert et la température, un panier en grillage (1 ligne au congélateur, 3 au frigo),
- * puis l'inventaire du joueur dans un cadre sombre en dessous. Les aliments rangés sont bleutés, comme figés.
+ * puis l'inventaire du joueur dans un cadre sombre en dessous. Au congélateur, les aliments gèlent (bleus, voir Frozen).
  */
 public class ColdScreen extends AbstractContainerScreen<FridgeMenu> {
     private static final int W = 220;
@@ -167,22 +165,6 @@ public class ColdScreen extends AbstractContainerScreen<FridgeMenu> {
             g.fill(cx + k, cy + k, cx + k + 1, cy + k + 1, c);
             g.fill(cx + k, cy - k, cx + k + 1, cy - k + 1, c);
         }
-    }
-
-    /** Les aliments rangés au froid sont dessinés bleutés, avec un petit reflet de givre. */
-    @Override
-    protected void renderSlot(GuiGraphics g, Slot slot) {
-        boolean cold = slot.index < menu.size && slot.hasItem();
-        if (cold) RenderSystem.setShaderColor(0.70F, 0.84F, 1.0F, 1.0F);
-        super.renderSlot(g, slot);
-        if (!cold) return;
-        g.flush();
-        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 300);
-        g.fill(slot.x + 1, slot.y + 2, slot.x + 4, slot.y + 3, 0xC8FFFFFF);
-        g.fill(slot.x + 2, slot.y + 1, slot.x + 3, slot.y + 2, 0x96FFFFFF);
-        g.pose().popPose();
     }
 
     @Override
