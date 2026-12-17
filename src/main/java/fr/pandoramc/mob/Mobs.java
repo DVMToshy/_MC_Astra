@@ -1,0 +1,222 @@
+package fr.pandoramc.mob;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import fr.pandoramc.PandoraMC;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Système Mob : les monstres du mod et leurs réglages (vie, dégâts, vitesse…), modifiables en jeu
+ * dans le menu Systèmes › Mob. Les réglages sont gardés dans la sauvegarde du monde et appliqués
+ * tout de suite aux monstres déjà présents.
+ * Pour ajouter un monstre : son entité, son œuf, puis une ligne dans {@link #DEFS}.
+ */
+public final class Mobs {
+    public static final DeferredRegister<EntityType<?>> ENTITIES =
+            DeferredRegister.create(Registries.ENTITY_TYPE, PandoraMC.MODID);
+
+    // --- Fossoyeur ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Fossoyeur>> FOSSOYEUR =
+            ENTITIES.register(Fossoyeur.ID, () -> EntityType.Builder.of(Fossoyeur::new, MobCategory.MONSTER)
+                    .sized(1.3F, 1.5F)
+                    .eyeHeight(1.15F)
+                    .clientTrackingRange(10)
+                    .build(Fossoyeur.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> FOSSOYEUR_EGG =
+            PandoraMC.ITEMS.register("fossoyeur_spawn_egg",
+                    () -> new DeferredSpawnEggItem(FOSSOYEUR, 0x3B3435, 0x9A3F3B, new Item.Properties()));
+
+    // --- Réglages ---
+
+    /** Réglage spécial : les couleurs qui peuvent apparaître (un bit par couleur). */
+    public static final String VARIANTS = "couleurs";
+
+    /** Un réglage d'un monstre. La valeur est un entier ; {@code div} = 10 quand elle compte des dixièmes. */
+    public record Stat(String key, String label, String unit, int min, int max, int def, int div) {}
+
+    /** Une animation qu'on peut regarder dans l'aperçu du menu. */
+    public record Anim(String id, String label) {}
+
+    /** Une couleur du monstre : son nom et une teinte pour la reconnaître dans le menu. */
+    public record Variant(String name, int color) {}
+
+    public record Def(String id, String name, String desc, int color,
+                      Supplier<? extends EntityType<? extends LivingEntity>> type,
+                      List<Variant> variants, List<Anim> anims, List<Stat> stats) {
+        public @Nullable Stat stat(String key) {
+            for (Stat s : stats) if (s.key().equals(key)) return s;
+            return null;
+        }
+
+        /** Valeur de base d'un réglage (toutes les couleurs pour {@link #VARIANTS}). */
+        public int base(String key) {
+            if (key.equals(VARIANTS)) return (1 << variants.size()) - 1;
+            Stat s = stat(key);
+            return s == null ? 0 : s.def();
+        }
+
+        /** Remet une valeur dans ses bornes. */
+        public int clamp(String key, int value) {
+            if (key.equals(VARIANTS)) {
+                int v = value & ((1 << variants.size()) - 1);
+                return v == 0 ? 1 : v;
+            }
+            Stat s = stat(key);
+            return s == null ? 0 : Math.max(s.min(), Math.min(s.max(), value));
+        }
+    }
+
+    /** Ce que le système Mob demande à un monstre du mod. */
+    public interface Custom {
+        /** Relit ses réglages (vie, vitesse…) et les applique. */
+        void applyStats();
+
+        /** Change sa couleur. */
+        void setVariant(int variant);
+
+        /** Aperçu dans le menu : animation jouée, temps écoulé (en ticks) et couleur. */
+        void preview(String anim, float ticks, int variant);
+    }
+
+    public static final List<Def> DEFS = List.of(
+            new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
+                    List.of(new Variant("Standard", 0x8A4A47), new Variant("Blessé", 0xC2352F),
+                            new Variant("Muté", 0x9C8A45), new Variant("Cendré", 0xC4BCBD)),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
+                            new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
+                    List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 40, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 4, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 50, 1),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 8, 1),
+                            new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 6, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 10, 100, 16, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 9, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10),
+                            new Stat("detection", "Détection", "blocs", 4, 64, 24, 1))));
+
+    /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
+    private static volatile Map<String, Map<String, Integer>> values = Map.of();
+
+    /** Appelé quand les réglages changent (écran Mob ouvert). */
+    public static Runnable listener = () -> {};
+
+    private Mobs() {}
+
+    public static void register(IEventBus modEventBus) {
+        ENTITIES.register(modEventBus);
+        modEventBus.addListener(Mobs::attributes);
+        modEventBus.addListener(Mobs::creativeTab);
+        modEventBus.addListener(MobNetwork::register);
+    }
+
+    private static void attributes(EntityAttributeCreationEvent event) {
+        event.put(FOSSOYEUR.get(), Fossoyeur.createAttributes().build());
+    }
+
+    /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
+    private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) event.accept(FOSSOYEUR_EGG.get());
+    }
+
+    public static @Nullable Def def(String id) {
+        for (Def d : DEFS) if (d.id().equals(id)) return d;
+        return null;
+    }
+
+    /** Valeur actuelle d'un réglage d'un monstre. */
+    public static int get(String mob, String key) {
+        Map<String, Integer> m = values.get(mob);
+        Integer v = m == null ? null : m.get(key);
+        if (v != null) return v;
+        Def d = def(mob);
+        return d == null ? 0 : d.base(key);
+    }
+
+    // ---- JSON ----
+
+    public static void load(String json) {
+        Map<String, Map<String, Integer>> all = new LinkedHashMap<>();
+        if (json != null && !json.isBlank()) {
+            try {
+                JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+                JsonObject mobs = root.has("mobs") && root.get("mobs").isJsonObject() ? root.getAsJsonObject("mobs") : new JsonObject();
+                for (Def d : DEFS) {
+                    if (!mobs.has(d.id()) || !mobs.get(d.id()).isJsonObject()) continue;
+                    JsonObject o = mobs.getAsJsonObject(d.id());
+                    Map<String, Integer> m = new LinkedHashMap<>();
+                    for (Map.Entry<String, JsonElement> e : o.entrySet()) {
+                        String key = e.getKey();
+                        if (!key.equals(VARIANTS) && d.stat(key) == null) continue;
+                        try {
+                            m.put(key, d.clamp(key, (int) Math.round(e.getValue().getAsDouble())));
+                        } catch (Exception ignored) {
+                            // valeur illisible : on garde celle de base
+                        }
+                    }
+                    all.put(d.id(), Map.copyOf(m));
+                }
+            } catch (Exception ignored) {
+                // JSON abîmé : réglages de base plutôt que de planter.
+            }
+        }
+        values = Map.copyOf(all);
+    }
+
+    public static String json() {
+        Map<String, Map<String, Integer>> all = new LinkedHashMap<>();
+        for (Def d : DEFS) {
+            Map<String, Integer> m = new LinkedHashMap<>();
+            for (Stat s : d.stats()) m.put(s.key(), get(d.id(), s.key()));
+            m.put(VARIANTS, get(d.id(), VARIANTS));
+            all.put(d.id(), m);
+        }
+        return toJson(all);
+    }
+
+    public static String toJson(Map<String, Map<String, Integer>> all) {
+        JsonObject mobs = new JsonObject();
+        for (Map.Entry<String, Map<String, Integer>> e : all.entrySet()) {
+            JsonObject o = new JsonObject();
+            for (Map.Entry<String, Integer> v : e.getValue().entrySet()) o.addProperty(v.getKey(), v.getValue());
+            mobs.add(e.getKey(), o);
+        }
+        JsonObject root = new JsonObject();
+        root.add("mobs", mobs);
+        return root.toString();
+    }
+
+    /** Applique les réglages actuels à tous les monstres du mod déjà dans le monde. */
+    public static void applyAll(MinecraftServer server) {
+        for (ServerLevel level : server.getAllLevels()) {
+            for (Entity entity : level.getAllEntities()) {
+                if (entity instanceof Custom custom) custom.applyStats();
+            }
+        }
+    }
+}

@@ -33,6 +33,7 @@ public class SystemsScreen extends Screen {
             new Sys("Items", "Objets, armes, outils", "items", 0xFF8A65, false),
             new Sys("Nourriture", "Plats, nutrition, péremption", "nourriture", 0xFFB340, false),
             new Sys("Loot", "Catégories et fouille", "loot", 0xFFD60A, false),
+            new Sys("Mob", "Monstres, vie, dégâts", "mob", 0xFF6B6B, false),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
             new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
@@ -186,6 +187,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new NourritureScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Loot")) {
                     minecraft.setScreen(new LootScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Mob")) {
+                    minecraft.setScreen(new MobScreen(this));
                 } else {
                     toast("Système « " + SYSTEMS.get(i).name() + " » pas encore disponible", "Il arrive dans une prochaine mise à jour.");
                 }

@@ -115,6 +115,9 @@ public class PandoraMC {
         fr.pandoramc.food.Fridges.MENUS.register(modEventBus);
         modEventBus.addListener(fr.pandoramc.loot.LootNetwork::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.loot.LootNetwork.class);
+        // Système Mob : monstres du mod (Fossoyeur) et leurs réglages faits en jeu.
+        fr.pandoramc.mob.Mobs.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.MobNetwork.class);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
