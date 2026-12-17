@@ -62,6 +62,8 @@ public class QteScreen extends Screen {
 
     private long last = System.nanoTime();
     private float elapsed, progress, speed, swirl, jump, splash, shake;
+    /** Vitesse affichée sur la jauge de droite (suit la vraie vitesse en douceur). */
+    private float gauge;
     private boolean holding, sent;
     private double lastAngle = Double.NaN, lastX = Double.NaN;
     private String hint = "";
@@ -225,8 +227,12 @@ public class QteScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float partialTick) {
-        super.render(g, mx, my, partialTick);
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        // Position exacte de la souris (pas arrondie au pixel de l'interface) : mouvements plus fluides
+        Minecraft mc0 = Minecraft.getInstance();
+        double mx = mc0.mouseHandler.xpos() * width / Math.max(1, mc0.getWindow().getScreenWidth());
+        double my = mc0.mouseHandler.ypos() * height / Math.max(1, mc0.getWindow().getScreenHeight());
         long now = System.nanoTime();
         float dt = Math.min(0.1f, (now - last) / 1e9f);
         last = now;
@@ -249,6 +255,7 @@ public class QteScreen extends Screen {
             endTimer += dt;
             if (endTimer > 0.9f) finish(endOk);
         }
+        gauge += (speed - gauge) * ease(dt, 0.1f);
         tickBits(dt);
         switch (kind) {
             case Qte.MARMITE -> drawPot(g, mx, my);
@@ -286,7 +293,7 @@ public class QteScreen extends Screen {
 
     // ---- marmite : vue de haut, on touille ----
 
-    private void drawPot(GuiGraphics g, int mx, int my) {
+    private void drawPot(GuiGraphics g, double mx, double my) {
         Minecraft mc = Minecraft.getInstance();
         // Lueur chaude sous la marmite, puis son ombre
         glow(g, px, 0f, pz, radius * 3.2f);
@@ -321,7 +328,7 @@ public class QteScreen extends Screen {
     }
 
     /** La cuillère en bois : le cuilleron dans la soupe sous la souris, le manche qui vient vers nous. */
-    private void drawSpoon(GuiGraphics g, Minecraft mc, int mx, int my) {
+    private void drawSpoon(GuiGraphics g, Minecraft mc, double mx, double my) {
         float[] p = toPlane(mx, my);
         float d = Mth.sqrt(p[0] * p[0] + p[1] * p[1]);
         if (d > radius * 0.8f) {
@@ -351,7 +358,7 @@ public class QteScreen extends Screen {
         return 6.5f + 2f * Mth.sin(elapsed * 0.7f);
     }
 
-    private void tickStir(int mx, int my, float dt) {
+    private void tickStir(double mx, double my, float dt) {
         float[] p = toPlane(mx, my);
         double dist = Math.sqrt(p[0] * p[0] + p[1] * p[1]);
         float inst = 0f;
@@ -369,7 +376,8 @@ public class QteScreen extends Screen {
         } else {
             lastAngle = Double.NaN;
         }
-        speed = speed * 0.88f + inst * 0.12f;
+        // Moyenne sur environ un quart de seconde, quelle que soit la fluidité du jeu (images par seconde)
+        speed += (inst - speed) * ease(dt, 0.25f);
         float t = target(), lo = t - 2.2f, hi = t + 2.2f;
         boolean good = false;
         if (!holding) {
@@ -421,7 +429,7 @@ public class QteScreen extends Screen {
         return 4.5f + 1.5f * Mth.sin(elapsed * 0.8f);
     }
 
-    private void tickToss(int mx, float dt) {
+    private void tickToss(double mx, float dt) {
         float inst = 0f;
         float ref = Math.min(width, height) * 0.30f;
         float vx = 0f;
@@ -434,11 +442,12 @@ public class QteScreen extends Screen {
         } else {
             lastX = Double.NaN;
         }
-        speed = speed * 0.9f + inst * 0.1f;
+        // Moyenne sur un aller-retour de poêle : la jauge ne saute pas à chaque changement de sens
+        speed += (inst - speed) * ease(dt, 0.4f);
         // La poêle suit la main (un peu) et penche dans le sens du mouvement
         float goalX = holding ? Mth.clamp((float) ((mx - width / 2.0) / scale) * 0.45f, -0.12f, 0.12f) : 0f;
         panX += (goalX - panX) * Math.min(1f, dt * 14f);
-        panVel = panVel * 0.8f + vx * 0.2f;
+        panVel += (vx - panVel) * ease(dt, 0.06f);
         float goalRoll = Mth.clamp(-panVel / ref * 3.5f, -12f, 12f);
         panRoll += (goalRoll - panRoll) * Math.min(1f, dt * 12f);
         float t = panTarget(), lo = t - 1.8f, hi = t + 1.8f;
@@ -559,7 +568,7 @@ public class QteScreen extends Screen {
         }
     }
 
-    private void drawBoard(GuiGraphics g, int mx) {
+    private void drawBoard(GuiGraphics g, double mx) {
         Minecraft mc = Minecraft.getInstance();
         float shakeX = shake > 0f ? Mth.sin(elapsed * 90f) * shake * 8f : 0f;
         shadow(g, px + shakeX / scale + 0.01f, 0f, pz + 0.035f, 0.45f, 0.29f, 0.26f, 0.2f);
@@ -700,17 +709,18 @@ public class QteScreen extends Screen {
             }
         } else {
             // Jauge de vitesse : la zone verte bouge, il faut rester dedans.
+            // Positions en fractions de pixel : la zone et le curseur glissent au lieu de sauter.
             int gh = 120, gx = width - 46, gy = viewY() - gh / 2;
             float max = kind == Qte.MARMITE ? 14f : 10f;
             float tg = kind == Qte.MARMITE ? target() : panTarget();
             float band = kind == Qte.MARMITE ? 2.2f : 1.8f;
             Ui.smoothRound(g, gx - 8, gy - 8, 30, gh + 30, 8, 0xB0101216);
             g.fill(gx, gy, gx + 14, gy + gh, 0x40FFFFFF);
-            int zTop = gy + gh - (int) (gh * Math.min(1f, (tg + band) / max));
-            int zBot = gy + gh - (int) (gh * Math.max(0f, (tg - band) / max));
-            g.fill(gx, zTop, gx + 14, zBot, 0xCC7BD389);
-            int ny = gy + gh - (int) (gh * Math.min(1f, speed / max));
-            g.fill(gx - 4, ny - 1, gx + 18, ny + 2, 0xFFFFFFFF);
+            float zTop = gy + gh - gh * Math.min(1f, (tg + band) / max);
+            float zBot = gy + gh - gh * Math.max(0f, (tg - band) / max);
+            fillF(g, gx, zTop, 14, zBot - zTop, 0xCC7BD389);
+            float ny = gy + gh - gh * Mth.clamp(gauge / max, 0f, 1f);
+            fillF(g, gx - 4, ny - 1.5f, 22, 3, 0xFFFFFFFF);
             Component lb = Ui.modern(kind == Qte.MARMITE ? "Vitesse" : "Rythme");
             g.drawString(font, lb, gx + 7 - font.width(lb) / 2, gy + gh + 5, 0xFFB4B8BE, false);
         }
@@ -723,6 +733,22 @@ public class QteScreen extends Screen {
             g.drawString(font, m, cx - font.width(m) / 2, viewY() - 4, endOk ? 0xFF9BE59B : 0xFFFF8A80, false);
         }
         g.pose().popPose();
+    }
+
+    /** Part du chemin à faire en dt secondes pour suivre une valeur (lissage qui ne dépend pas des images par seconde). */
+    private static float ease(float dt, float tau) {
+        return 1f - (float) Math.exp(-dt / tau);
+    }
+
+    /** Rectangle plein à une position en fractions de pixel. */
+    private static void fillF(GuiGraphics g, float x, float y, float w, float h, int color) {
+        if (w <= 0f || h <= 0f) return;
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(x, y, 0f);
+        ps.scale(w, h, 1f);
+        g.fill(0, 0, 1, 1, color);
+        ps.popPose();
     }
 
     private void setHint(String text, int color) {
