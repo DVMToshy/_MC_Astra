@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Random;
 
 import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
@@ -48,6 +49,8 @@ public class QteScreen extends Screen {
     /** Centre (x, z) et rayon intérieur des modèles seuls, en pixels : marmite et poêle. */
     private static final float[] POT = {7.67f, 7.5f, 4.2f};
     private static final float[] PAN = {4.97f, 7.5f, 4.2f};
+    /** La poêle est tournée pour que le manche vienne vers nous, en bas à droite. */
+    private static final float PAN_YAW = -30f;
 
     private final BlockPos pos;
     private final int kind;
@@ -79,7 +82,7 @@ public class QteScreen extends Screen {
     private final List<float[]> bits = new ArrayList<>();
 
     // Vue : point regardé (en blocs, dans le modèle), échelle (pixels par bloc), inclinaison, rayon intérieur
-    private float px, py, pz, scale, tilt, radius;
+    private float px, py, pz, scale, tilt, radius, ox;
     private BlockState viewState = Blocks.AIR.defaultBlockState();
 
     public static void open(Qte.Start start) {
@@ -153,15 +156,17 @@ public class QteScreen extends Screen {
                 py = PotRenderer.dishTop(true, fill);
                 radius = POT[2] / 16f;
                 tilt = 76f;
-                scale = m * 0.30f / radius;
+                scale = m * 0.24f / radius;
+                ox = 0f;
             }
             case Qte.POELE -> {
                 px = PAN[0] / 16f;
                 pz = PAN[1] / 16f;
                 py = 1.0f / 16f;
                 radius = PAN[2] / 16f;
-                tilt = 64f;
-                scale = Math.min(width * 0.78f / (20.6f / 16f), m * 0.30f / radius);
+                tilt = 60f;
+                scale = m * 0.25f / radius;
+                ox = -24f;
             }
             default -> {
                 PotBlock.Spec spec = pot.spec();
@@ -171,6 +176,7 @@ public class QteScreen extends Screen {
                 radius = (spec == null ? 4.2f : spec.radius()) / 16f;
                 tilt = 60f;
                 scale = Math.min(width * 0.8f / 0.9f, height * 0.62f / (0.6f * Mth.sin(tilt * Mth.DEG_TO_RAD) + 0.1f));
+                ox = 0f;
             }
         }
     }
@@ -187,21 +193,32 @@ public class QteScreen extends Screen {
         return height / 2 + 14;
     }
 
+    /** Centre de la vue sur l'écran (la poêle est un peu décalée pour laisser la place au manche). */
+    private float cx() {
+        return width / 2f + ox;
+    }
+
+    /** Ce qui est déjà dessiné en 3D ne cache plus rien : la suite passe par-dessus. */
+    private static void clearDepth(GuiGraphics g) {
+        g.flush();
+        RenderSystem.clear(256, Minecraft.ON_OSX);
+    }
+
     /** Point de l'écran → point sur le plan regardé (en blocs, par rapport au point regardé). */
     private float[] toPlane(double mx, double my) {
-        return new float[] {(float) (mx - width / 2.0) / scale, (float) (my - viewY()) / (scale * sinT())};
+        return new float[] {(float) (mx - cx()) / scale, (float) (my - viewY()) / (scale * sinT())};
     }
 
     /** Point du modèle (en blocs) → point de l'écran. */
     private float[] toScreen(float x, float y, float z) {
         float dx = x - px, dy = y - py, dz = z - pz;
-        return new float[] {width / 2f + dx * scale, viewY() - (dy * cosT() - dz * sinT()) * scale};
+        return new float[] {cx() + dx * scale, viewY() - (dy * cosT() - dz * sinT()) * scale};
     }
 
     private void beginView(GuiGraphics g, float sway) {
         PoseStack ps = g.pose();
         ps.pushPose();
-        ps.translate(width / 2f + sway, viewY(), 400);
+        ps.translate(cx() + sway, viewY(), 400);
         ps.scale(scale, -scale, scale);
         ps.mulPose(Axis.XP.rotationDegrees(tilt));
         ps.translate(-px, -py, -pz);
@@ -242,13 +259,24 @@ public class QteScreen extends Screen {
         drawHud(g);
     }
 
-    /** Ombre douce sous un objet (ovale aplati par l'inclinaison). */
-    private void shadow(GuiGraphics g, float x, float z, float rx, float rz, float alpha) {
-        float[] c = toScreen(x, 0f, z);
+    /** Ombre douce sous un objet, posée à la hauteur y (ovale aplati par l'inclinaison). */
+    private void shadow(GuiGraphics g, float x, float y, float z, float rx, float rz, float alpha, float round) {
+        float[] c = toScreen(x, y, z);
         for (int k = 0; k < 3; k++) {
-            float grow = 1f + k * 0.12f;
+            float grow = 1f + k * 0.04f;
             int w = (int) (rx * 2 * scale * grow), h = (int) (rz * 2 * scale * sinT() * grow);
-            Ui.smoothRound(g, (int) c[0] - w / 2, (int) c[1] - h / 2, w, h, Math.min(w, h) / 2, Ui.alpha(0x000000, alpha / (k + 1)));
+            Ui.smoothRound(g, (int) c[0] - w / 2, (int) c[1] - h / 2, w, h, (int) (Math.min(w, h) / 2 * round), Ui.alpha(0x000000, alpha / (k + 1)));
+        }
+    }
+
+    /** Lueur chaude sous l'ustensile : ça chauffe. */
+    private void glow(GuiGraphics g, float x, float y, float z, float size) {
+        float[] c = toScreen(x, y, z);
+        int glow = (int) (size * scale);
+        for (int k = 0; k < 4; k++) {
+            int w = glow - k * glow / 5, h = (int) (w * sinT());
+            Ui.smoothRound(g, (int) c[0] - w / 2, (int) c[1] - h / 2, w, h, h / 2,
+                    Ui.alpha(0xFF8A2A, 0.05f + 0.02f * Mth.sin(elapsed * 6f + k)));
         }
     }
 
@@ -260,15 +288,9 @@ public class QteScreen extends Screen {
 
     private void drawPot(GuiGraphics g, int mx, int my) {
         Minecraft mc = Minecraft.getInstance();
-        // Lueur chaude du feu sous la marmite, puis son ombre
-        float[] c = toScreen(px, 0f, pz);
-        int glow = (int) (radius * scale * 3.2f);
-        for (int k = 0; k < 4; k++) {
-            int w = glow - k * glow / 5;
-            Ui.smoothRound(g, (int) c[0] - w / 2, (int) c[1] - w / 2, w, w, w / 2,
-                    Ui.alpha(0xFF8A2A, 0.05f + 0.02f * Mth.sin(elapsed * 6f + k)));
-        }
-        shadow(g, px, pz, radius * 1.35f, radius * 1.35f, 0.45f);
+        // Lueur chaude sous la marmite, puis son ombre
+        glow(g, px, 0f, pz, radius * 3.2f);
+        shadow(g, px, 0f, pz, radius * 1.35f, radius * 1.35f, 0.45f, 1f);
         Lighting.setupFor3DItems();
         beginView(g, 0f);
         PoseStack ps = g.pose();
@@ -285,17 +307,20 @@ public class QteScreen extends Screen {
             ps.mulPose(Axis.YP.rotationDegrees(-swirl * 1.4f + i * 67f));
             ps.mulPose(Axis.XP.rotationDegrees(Mth.sin(elapsed * 3f + i) * 6f));
             GrillRenderer.draw(mc.getItemRenderer(), shown.get(i), ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                    radius * 0.55f, radius * 0.55f, 1f, 1f, null, i);
+                    radius * 0.75f, radius * 0.75f, 1f, 1f, null, i);
             ps.popPose();
         }
-        g.flush();
-        drawSpoon(g, mc, mx, my);
         ps.popPose();
+        // La cuillère passe par-dessus le bord de la marmite
+        clearDepth(g);
+        beginView(g, 0f);
+        drawSpoon(g, mc, mx, my);
+        g.pose().popPose();
         g.flush();
         Lighting.setupFor3DItems();
     }
 
-    /** La cuillère en bois : le cuilleron dans la soupe sous la souris, le manche penché vers l'extérieur. */
+    /** La cuillère en bois : le cuilleron dans la soupe sous la souris, le manche qui vient vers nous. */
     private void drawSpoon(GuiGraphics g, Minecraft mc, int mx, int my) {
         float[] p = toPlane(mx, my);
         float d = Mth.sqrt(p[0] * p[0] + p[1] * p[1]);
@@ -306,9 +331,11 @@ public class QteScreen extends Screen {
         PoseStack ps = g.pose();
         ps.pushPose();
         ps.translate(px + p[0], py + 0.004f, pz + p[1]);
-        float out = (float) Math.toDegrees(Math.atan2(p[0], p[1] + 0.05f));
+        // Manche vers nous (on tient la cuillère), un peu en éventail selon le côté ; le creux du cuilleron vers le haut.
+        float out = (float) Math.toDegrees(Math.atan2(p[0], radius * 1.6f));
         ps.mulPose(Axis.YP.rotationDegrees(out));
-        ps.mulPose(Axis.XP.rotationDegrees(50f + (holding ? Mth.sin(elapsed * 14f) * 3f : 0f)));
+        ps.mulPose(Axis.XP.rotationDegrees(40f + (holding ? Mth.sin(elapsed * 14f) * 3f : 0f)));
+        ps.mulPose(Axis.YP.rotationDegrees(-90f));
         ps.mulPose(Axis.ZP.rotationDegrees(180f));
         ps.scale(0.62f, 0.62f, 0.62f);
         ps.translate(0, -12.2f / 16f, 0.75f / 16f);
@@ -429,8 +456,9 @@ public class QteScreen extends Screen {
             progress += dt / 4.5f;
         }
         float push = Math.min(1f, speed / Math.max(1f, hi));
-        jump = Math.max(0f, jump - dt * 2.2f);
-        if (push > 0.5f && jump <= 0f) {
+        // Un saut, puis un petit temps posés dans la poêle avant le suivant
+        jump = Math.max(-0.3f, jump - dt * 2.2f);
+        if (push > 0.5f && jump <= -0.3f) {
             jump = 0.6f + push * 0.4f;
             sound(SoundEvents.FIRE_EXTINGUISH, 1.8f, 0.25f);
             // Gouttes d'huile qui grésillent
@@ -449,13 +477,15 @@ public class QteScreen extends Screen {
 
     private void drawPan(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        shadow(g, px + panX + 0.12f, pz, radius * 1.5f + 0.18f, radius * 1.3f, 0.45f);
+        glow(g, px + panX, -0.3f, pz, radius * 3f);
+        shadow(g, px + panX + 0.04f, -0.3f, pz, radius * 1.2f, radius * 1.1f, 0.28f, 1f);
         Lighting.setupFor3DItems();
         beginView(g, 0f);
         PoseStack ps = g.pose();
-        // La poêle : décalée et penchée autour de son centre
+        // La poêle : décalée et penchée autour de son centre, manche vers nous
         ps.translate(px + panX, py, pz);
         ps.mulPose(Axis.ZP.rotationDegrees(panRoll));
+        ps.mulPose(Axis.YP.rotationDegrees(PAN_YAW));
         ps.translate(-px, -py, -pz);
         renderBlock(g, mc);
         g.flush();
@@ -532,7 +562,7 @@ public class QteScreen extends Screen {
     private void drawBoard(GuiGraphics g, int mx) {
         Minecraft mc = Minecraft.getInstance();
         float shakeX = shake > 0f ? Mth.sin(elapsed * 90f) * shake * 8f : 0f;
-        shadow(g, 8f / 16f + shakeX / scale + 0.02f, 8.4f / 16f, 0.5f, 0.32f, 0.45f);
+        shadow(g, px + shakeX / scale + 0.01f, 0f, pz + 0.035f, 0.45f, 0.29f, 0.26f, 0.2f);
         Lighting.setupFor3DItems();
         beginView(g, shakeX);
         renderBlock(g, mc);
@@ -550,8 +580,8 @@ public class QteScreen extends Screen {
                 to = 2f;
             }
             float off = -apart[Math.min(s, apart.length - 1)];
-            int x0 = (int) (width / 2f + shakeX + (-row / 2f + row * Math.max(-1f, from) + off) * scale);
-            int x1 = (int) (width / 2f + shakeX + (-row / 2f + row * Math.min(2f, to) + off) * scale);
+            int x0 = (int) (cx() + shakeX + (-row / 2f + row * Math.max(-1f, from) + off) * scale);
+            int x1 = (int) (cx() + shakeX + (-row / 2f + row * Math.min(2f, to) + off) * scale);
             if (s == 0) x0 = 0;
             if (to >= 2f) x1 = width;
             g.enableScissor(Math.max(0, x0), Math.max(0, top), Math.min(width, x1), Math.min(height, bottom));
@@ -568,9 +598,10 @@ public class QteScreen extends Screen {
             g.pose().popPose();
             g.disableScissor();
         }
-        // Traits à couper (le prochain clignote)
+        // Traits à couper (le prochain clignote), par-dessus la planche
+        clearDepth(g);
         for (int i = done; i < n; i++) {
-            int sx = (int) (width / 2f + shakeX + (markX(i) - px) * scale);
+            int sx = (int) (cx() + shakeX + (markX(i) - px) * scale);
             boolean next = i == done;
             int col = next ? Ui.alpha(0xFFFFFF, 0.55f + 0.4f * Mth.sin(elapsed * 8f)) : 0x55FFFFFF;
             for (int y = top + 14; y < bottom - 14; y += 6) g.fill(sx, y, sx + 1, y + 3, col);
@@ -579,8 +610,8 @@ public class QteScreen extends Screen {
         float[] p = toPlane(mx, viewY());
         float lift = 0.1f * (1f - chop) + 0.004f;
         float[] sh = toScreen(px + p[0] + lift * 0.4f, py, pz + 0.02f);
-        int sw = Math.max(2, (int) (0.05f * scale)), shh = (int) (0.4f * scale * sinT());
-        Ui.smoothRound(g, (int) sh[0] - sw / 2, (int) sh[1] - shh / 2, sw, shh, sw / 2, Ui.alpha(0x000000, Math.max(0.1f, 0.35f - lift)));
+        int sw = Math.max(2, (int) (0.035f * scale)), shh = (int) (0.4f * scale * sinT());
+        Ui.smoothRound(g, (int) sh[0] - sw / 2, (int) sh[1] - shh / 2, sw, shh, sw / 2, Ui.alpha(0x000000, Math.max(0.08f, 0.22f - lift * 1.5f)));
         beginView(g, shakeX);
         PoseStack ps = g.pose();
         ps.pushPose();
@@ -684,7 +715,7 @@ public class QteScreen extends Screen {
             g.drawString(font, lb, gx + 7 - font.width(lb) / 2, gy + gh + 5, 0xFFB4B8BE, false);
         }
         if (endTimer >= 0) {
-            float a = Math.min(1f, endTimer * 4f);
+            float a = Math.min(1f, 0.5f + endTimer * 4f);
             Ui.smoothRound(g, cx - 120, viewY() - 18, 240, 36, 10, Ui.alpha(0x101216, 0.85f * a));
             String msg = endOk ? (kind == Qte.PLANCHE ? "Joli travail !" : "Parfait, la cuisson continue !")
                     : (kind == Qte.PLANCHE ? "Découpe ratée…" : "Raté… le plat est fichu.");
