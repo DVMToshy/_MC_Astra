@@ -21,6 +21,7 @@ public class Mulot extends Rat {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 2.0)
+                .add(Attributes.ATTACK_DAMAGE, 1.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.3)
                 .add(Attributes.STEP_HEIGHT, 1.0);
     }
