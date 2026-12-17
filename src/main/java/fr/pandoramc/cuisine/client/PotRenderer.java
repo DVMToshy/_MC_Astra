@@ -151,7 +151,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             if (qte) {
                 // Mini-jeu : on touille (le plat tourne, un peu plus petit pour ne pas passer à travers la marmite).
                 pose.mulPose(Axis.YP.rotationDegrees(QteScreen.activeSwirl));
-                pose.scale(0.9f, 1f, 0.9f);
+                pose.scale(0.72f, 1f, 0.72f);
             }
             pose.scale(s, s * level, s);
             pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
