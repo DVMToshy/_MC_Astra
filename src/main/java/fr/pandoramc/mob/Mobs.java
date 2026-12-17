@@ -113,12 +113,12 @@ public final class Mobs {
                             new Stat("vie", "Vie", "PV", 1, 1000, 40, 1),
                             new Stat("armure", "Armure", "", 0, 30, 4, 1),
                             new Stat("recul", "Résistance au recul", "%", 0, 100, 50, 1),
-                            new Stat("morsure", "Dégâts de la morsure", "PV", 0, 200, 8, 1),
-                            new Stat("griffe", "Dégâts de la griffe", "PV", 0, 200, 6, 1),
-                            new Stat("cadence", "Temps entre 2 attaques", "s", 10, 100, 16, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 8, 1),
+                            new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 6, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 10, 100, 16, 10),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 9, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10),
-                            new Stat("detection", "Distance de détection", "blocs", 4, 64, 24, 1))));
+                            new Stat("detection", "Détection", "blocs", 4, 64, 24, 1))));
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();

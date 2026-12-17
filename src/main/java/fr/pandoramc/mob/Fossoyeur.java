@@ -34,6 +34,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -313,6 +314,12 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
     }
 
     // ---- divers ----
+
+    /** Le corps dépasse de sa boîte de collision (museau, queue, corps couché) : on le dessine dès qu'un bout est à l'écran. */
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(1.3, 0.5, 1.3);
+    }
 
     /** Posé par un admin (œuf ou menu Mob) : il ne disparaît pas quand les joueurs s'éloignent. */
     @Override
