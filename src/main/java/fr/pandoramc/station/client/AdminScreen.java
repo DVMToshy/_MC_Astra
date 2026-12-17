@@ -145,6 +145,11 @@ public class AdminScreen extends Screen {
                 String sub = targetId >= 0 ? "Pour " + targetName : "Regarde un PNJ avant F6";
                 rows.add(new Row(ICON_PERSON, "Créateur de personnage", sub, () -> minecraft.setScreen(
                         new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.entity(targetId, targetName)))));
+                // Admins : toutes les recettes dans le carnet de recettes de son inventaire.
+                if (fr.pandoramc.staff.ClientStaff.grade == fr.pandoramc.staff.Grade.ADMINISTRATEUR) {
+                    rows.add(new Row(ICON_KEY, "Débloquer les recettes", "Carnet de ton inventaire",
+                            () -> PacketDistributor.sendToServer(new fr.pandoramc.carnet.Carnet.UnlockAllPayload())));
+                }
             }
             case SERVER -> {
                 List<SafeAdmin.Entry> safes = ClientSafes.safes;
