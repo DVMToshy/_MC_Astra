@@ -322,7 +322,7 @@ public class CarnetScreen extends Screen {
         List<String> chips = new ArrayList<>();
         chips.add(Recipes.methodName(r.method()));
         if (!r.method().equals("main") && r.seconds() > 0) chips.add(r.seconds() + " s");
-        chips.add("Donne ×" + r.count());
+        chips.add(r.method().equals("marmite") ? r.count() + (r.count() > 1 ? " bols" : " bol") : "Donne ×" + r.count());
         for (String c : chips) {
             int cw = width(c, F_TEXT) + 6;
             if (cx + cw > x + w) break;
