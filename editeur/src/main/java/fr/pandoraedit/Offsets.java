@@ -112,6 +112,11 @@ public final class Offsets {
     /** Reconnaît la zone de chunk que le client prépare pour l'affichage (classe client uniquement). */
     public static volatile Predicate<BlockGetter> clientRegion = g -> false;
 
+    /** Vrai dès qu'un bloc a été décalé (dans ce monde ou un autre depuis le lancement). */
+    public static boolean anyMoved() {
+        return any;
+    }
+
     public static void markUsed() {
         any = true;
     }

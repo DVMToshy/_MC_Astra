@@ -14,7 +14,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -241,25 +240,50 @@ public class EditorScreen extends Screen {
         return s.toAabbs().size();
     }
 
-    /** Petite vue 3D : le bloc, la hitbox actuelle (orange) et la nouvelle (bleu). */
+    /**
+     * Petite vue 3D : le bloc, la hitbox actuelle (orange) et la nouvelle (bleu), cadrés sur le tout
+     * (un modèle qui dépasse de son bloc reste dans le cadre).
+     */
     private void preview(GuiGraphics g, BlockState state, int x, int y, VoxelShape current, VoxelShape next) {
         g.fill(x, y, x + 100, y + 100, 0x40000000);
+        AABB box = new AABB(0, 0, 0, 1, 1, 1);
+        if (!current.isEmpty()) box = box.minmax(current.bounds());
+        if (!next.isEmpty()) box = box.minmax(next.bounds());
+        double ext = Math.max(box.getXsize(), Math.max(box.getYsize(), box.getZsize()));
+        Vec3 c = box.getCenter();
         PoseStack ps = g.pose();
+        g.enableScissor(x, y, x + 100, y + 100);
         ps.pushPose();
-        ps.translate(x + 50, y + 54, 150);
-        float s = 38f;
+        ps.translate(x + 50, y + 50, 150);
+        float s = (float) (36 / Math.max(1, ext));
         ps.scale(s, -s, s);
         ps.mulPose(Axis.XP.rotationDegrees(30));
         ps.mulPose(Axis.YP.rotationDegrees(225));
-        ps.translate(-0.5, -0.5, -0.5);
+        ps.translate(-c.x, -c.y, -c.z);
         Lighting.setupFor3DItems();
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         g.flush();
         VertexConsumer lines = g.bufferSource().getBuffer(RenderType.lines());
-        for (AABB a : current.toAabbs()) LevelRenderer.renderLineBox(ps, lines, a.inflate(0.004), 1f, 0.70f, 0.36f, 1f);
-        for (AABB a : next.toAabbs()) LevelRenderer.renderLineBox(ps, lines, a, 0.49f, 0.78f, 1f, 1f);
+        edges(ps, lines, current, 255, 179, 92);
+        edges(ps, lines, next, 124, 200, 255);   // par-dessus l'orange là où elles sont pareilles
         g.flush();
         ps.popPose();
+        g.disableScissor();
+    }
+
+    /** Contour d'une forme, comme le contour de sélection du jeu (les boîtes collées ne font qu'un seul contour). */
+    private static void edges(PoseStack ps, VertexConsumer vc, VoxelShape shape, int r, int gr, int b) {
+        PoseStack.Pose pose = ps.last();
+        shape.forAllEdges((x1, y1, z1, x2, y2, z2) -> {
+            float dx = (float) (x2 - x1), dy = (float) (y2 - y1), dz = (float) (z2 - z1);
+            float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 1e-6f) return;
+            dx /= len;
+            dy /= len;
+            dz /= len;
+            vc.addVertex(pose, (float) x1, (float) y1, (float) z1).setColor(r, gr, b, 255).setNormal(pose, dx, dy, dz);
+            vc.addVertex(pose, (float) x2, (float) y2, (float) z2).setColor(r, gr, b, 255).setNormal(pose, dx, dy, dz);
+        });
     }
 
     /** Bouton plat, dans le style des autres menus PandoraMC. */
