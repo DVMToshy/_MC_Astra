@@ -22,15 +22,8 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -39,8 +32,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Fossoyeur : bête mutante à quatre pattes, hostile. Elle rôde au pas, fonce au galop sur les joueurs,
- * puis mord ou donne un coup de griffe. Elle ne brûle pas au soleil et reste là où on l'a posée.
+ * Fossoyeur : bête mutante à quatre pattes. Par défaut agressive (comportement réglable dans Systèmes › Mob) :
+ * elle rôde au pas, fonce au galop sur les joueurs, puis mord ou donne un coup de griffe. Elle ne brûle pas au soleil et reste là où on l'a posée.
  * Ses réglages (vie, dégâts, vitesses…) viennent du système Mob ; 3 couleurs possibles.
  */
 public class Fossoyeur extends Monster implements Mobs.Custom {
@@ -94,21 +87,17 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
                 .add(Attributes.STEP_HEIGHT, 1.0);
     }
 
+    /** Ses comportements (agressif, fuyant…) et ses sens, réglés dans Systèmes › Mob. */
+    private Cerveau brain;
+
+    private Cerveau brain() {
+        if (brain == null) brain = new Cerveau(this, ID, () -> walkFactor);
+        return brain;
+    }
+
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(2, new HuntGoal());
-        goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 1.0) {
-            // Il rôde au pas : la vitesse de marche vient du système Mob.
-            @Override
-            public void start() {
-                mob.getNavigation().moveTo(wantedX, wantedY, wantedZ, walkFactor);
-            }
-        });
-        goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 10.0F));
-        goalSelector.addGoal(8, new RandomLookAroundGoal(this));
-        targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        brain().install(goalSelector, targetSelector, new HuntGoal());
     }
 
     @Override
@@ -127,11 +116,17 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         setBase(Attributes.MAX_HEALTH, Mobs.get(ID, "vie"));
         setBase(Attributes.ARMOR, Mobs.get(ID, "armure"));
         setBase(Attributes.KNOCKBACK_RESISTANCE, Mobs.get(ID, "recul") / 100.0);
-        setBase(Attributes.FOLLOW_RANGE, Mobs.get(ID, "detection"));
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
         // Il garde la même part de vie (un monstre blessé à moitié le reste).
         if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
+        // Le comportement a pu changer : on refait ses objectifs.
+        if (!level().isClientSide) {
+            goalSelector.removeAllGoals(goal -> true);
+            targetSelector.removeAllGoals(goal -> true);
+            registerGoals();
+            setBase(Attributes.FOLLOW_RANGE, brain().range());
+        }
     }
 
     private void setBase(Holder<Attribute> attribute, double value) {
@@ -233,7 +228,9 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         super.aiStep();
         if (level().isClientSide) {
             runO = run;
-            boolean galloping = isAggressive() && walkAnimation.speed() > 0.25F;
+            // Il galope quand il chasse, ou dès qu'il va vite (quand il fuit, par exemple).
+            float speed = walkAnimation.speed();
+            boolean galloping = (isAggressive() && speed > 0.25F) || speed > 0.55F;
             run += ((galloping ? 1F : 0F) - run) * 0.3F;
             if (animAttack != NONE && tickCount - animAttackStart > (animAttack == BITE ? BITE_TICKS : CLAW_TICKS)) {
                 animAttack = NONE;
@@ -259,8 +256,7 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         }
 
         private boolean valid(@Nullable LivingEntity target) {
-            if (target == null || !target.isAlive()) return false;
-            return !(target instanceof Player player) || (!player.isCreative() && !player.isSpectator());
+            return brain().validTarget(target);
         }
 
         @Override

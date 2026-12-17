@@ -84,10 +84,19 @@ public final class Mobs {
 
     public record Def(String id, String name, String desc, int color,
                       Supplier<? extends EntityType<? extends LivingEntity>> type,
-                      List<Variant> variants, List<Anim> anims, List<Stat> stats) {
+                      List<Variant> variants, List<Anim> anims, List<Stat> stats,
+                      List<Comportement.Setting> ai) {
         public @Nullable Stat stat(String key) {
             for (Stat s : stats) if (s.key().equals(key)) return s;
+            for (Comportement.Setting a : ai) if (a.stat().key().equals(key)) return a.stat();
             return null;
+        }
+
+        /** Tous les réglages : ceux du monstre puis ceux de son comportement. */
+        public List<Stat> all() {
+            List<Stat> list = new java.util.ArrayList<>(stats);
+            for (Comportement.Setting a : ai) list.add(a.stat());
+            return list;
         }
 
         /** Valeur de base d'un réglage (toutes les couleurs pour {@link #VARIANTS}). */
@@ -134,9 +143,9 @@ public final class Mobs {
                             new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 6, 1),
                             new Stat("cadence", "Délai entre attaques", "s", 10, 100, 16, 10),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 9, 10),
-                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10),
-                            new Stat("detection", "Détection", "blocs", 4, 64, 24, 1))),
-            new Def(Rat.ID, "Rat", "Petit animal inoffensif, fuit les joueurs", 0xD9908A, RAT,
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
+                    Comportement.settings(Comportement.AGRESSIF, 24, 16, 5, 8, 12, 40)),
+            new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
                             new Variant("Albinos", 0xE6E2DC)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"),
@@ -145,8 +154,9 @@ public final class Mobs {
                             new Stat("vie", "Vie", "PV", 1, 100, 4, 1),
                             new Stat("taille", "Taille", "%", 50, 400, 100, 1),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 8, 10),
-                            new Stat("course", "Vitesse de fuite", "blocs/s", 5, 100, 40, 10),
-                            new Stat("peur", "Distance de fuite", "blocs", 0, 16, 5, 1))));
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 100, 40, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
+                    Comportement.settings(Comportement.FUYANT, 12, 10, 5, 6, 12, 24)));
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();
@@ -206,6 +216,8 @@ public final class Mobs {
                 for (Def d : DEFS) {
                     if (!mobs.has(d.id()) || !mobs.get(d.id()).isJsonObject()) continue;
                     JsonObject o = mobs.getAsJsonObject(d.id());
+                    // Avant les comportements, la « détection » du Fossoyeur était sa vue.
+                    if (o.has("detection") && !o.has("vue")) o.add("vue", o.get("detection"));
                     Map<String, Integer> m = new LinkedHashMap<>();
                     for (Map.Entry<String, JsonElement> e : o.entrySet()) {
                         String key = e.getKey();
@@ -233,7 +245,7 @@ public final class Mobs {
         Map<String, Map<String, Integer>> all = new LinkedHashMap<>();
         for (Def d : DEFS) {
             Map<String, Integer> m = new LinkedHashMap<>();
-            for (Stat s : d.stats()) m.put(s.key(), get(d.id(), s.key()));
+            for (Stat s : d.all()) m.put(s.key(), get(d.id(), s.key()));
             m.put(VARIANTS, get(d.id(), VARIANTS));
             all.put(d.id(), m);
         }

@@ -23,13 +23,8 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.PanicGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -37,8 +32,8 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Rat : petit animal d'ambiance, inoffensif. Il trottine, se dresse de temps en temps pour renifler,
- * et détale quand un joueur approche ou quand on le frappe.
+ * Rat : petit animal d'ambiance. Il trottine et se dresse de temps en temps pour renifler.
+ * Par défaut fuyant (il détale quand on le regarde et reste caché) ; comportement réglable dans Systèmes › Mob.
  * Ses réglages (vie, taille, vitesses, distance de fuite) viennent du système Mob ; 3 pelages possibles.
  */
 public class Rat extends PathfinderMob implements Mobs.Custom {
@@ -75,25 +70,33 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 4.0)
+                .add(Attributes.ATTACK_DAMAGE, 1.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.3)
                 .add(Attributes.STEP_HEIGHT, 1.0);
     }
 
+    /** Ses comportements (fuyant par défaut, curieux, agressif…) et ses sens, réglés dans Systèmes › Mob. */
+    private Cerveau brain;
+
+    private Cerveau brain() {
+        if (brain == null) brain = new Cerveau(this, ID, () -> walkFactor);
+        return brain;
+    }
+
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new PanicGoal(this, 1.0));
-        int fear = Mobs.get(ID, "peur");
-        if (fear > 0) goalSelector.addGoal(2, new AvoidEntityGoal<>(this, Player.class, (float) fear, 1.0, 1.0));
-        goalSelector.addGoal(4, new SniffGoal());
-        goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 1.0) {
-            // Il trottine : la vitesse de marche vient du système Mob.
+        brain().install(goalSelector, targetSelector, new MeleeAttackGoal(this, 1.0, false) {
             @Override
-            public void start() {
-                mob.getNavigation().moveTo(wantedX, wantedY, wantedZ, walkFactor);
+            public boolean canUse() {
+                return brain().validTarget(getTarget()) && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return brain().validTarget(getTarget()) && super.canContinueToUse();
             }
         });
-        goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+        goalSelector.addGoal(5, new SniffGoal());
     }
 
     @Override
@@ -111,13 +114,16 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
         setBase(Attributes.MAX_HEALTH, Mobs.get(ID, "vie"));
         setBase(Attributes.SCALE, Mobs.get(ID, "taille") / 100.0);
+        setBase(Attributes.ATTACK_DAMAGE, Mobs.get(ID, "morsure"));
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
         if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
-        // La distance de fuite est fixée à la création des comportements : on les refait.
+        // Le comportement a pu changer : on refait ses objectifs.
         if (!level().isClientSide) {
             goalSelector.removeAllGoals(goal -> true);
+            targetSelector.removeAllGoals(goal -> true);
             registerGoals();
+            setBase(Attributes.FOLLOW_RANGE, brain().range());
         }
     }
 
