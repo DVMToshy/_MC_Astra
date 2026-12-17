@@ -1,14 +1,19 @@
 package fr.pandoramc.carnet;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import fr.pandoramc.PandoraMC;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -48,6 +53,23 @@ public final class Carnet {
             COMPONENTS.registerComponentType("carnet_recettes", builder -> builder
                     .persistent(Codec.STRING.listOf())
                     .networkSynchronized(ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())));
+
+    /** Propriétaire d'un carnet : le joueur (uuid) et le nom de son personnage, écrit sur la première page. */
+    public record Owner(UUID id, String name) {
+        public static final Codec<Owner> CODEC = RecordCodecBuilder.create(i -> i.group(
+                UUIDUtil.CODEC.fieldOf("id").forGetter(Owner::id),
+                Codec.STRING.fieldOf("nom").forGetter(Owner::name)).apply(i, Owner::new));
+        public static final StreamCodec<ByteBuf, Owner> STREAM_CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, Owner::id,
+                ByteBufCodecs.STRING_UTF8, Owner::name,
+                Owner::new);
+    }
+
+    /** À qui est le carnet (absent = à personne, il devient à celui qui l'ouvre en premier). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Owner>> BOOK_OWNER =
+            COMPONENTS.registerComponentType("carnet_proprietaire", builder -> builder
+                    .persistent(Owner.CODEC)
+                    .networkSynchronized(Owner.STREAM_CODEC));
 
     /** Recette écrite sur une page (id) ; absente = page vierge. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> PAGE_RECIPE =
@@ -136,6 +158,57 @@ public final class Carnet {
     /** Bruit de page pour un clic dans l'inventaire, joué une seule fois (client en créatif, sinon serveur). */
     static void clickSound(Player player) {
         if (player.level().isClientSide == player.isCreative()) pageSound(player);
+    }
+
+    // ---- propriétaire ----
+
+    /** Nom RP du joueur : prénom + nom de son personnage, sinon son pseudo. */
+    public static String rpName(Player player) {
+        CompoundTag d = player.getData(fr.pandoramc.personnage.Personnage.DATA.get());
+        String prenom = d.getString("prenom").strip(), nom = d.getString("nom").strip();
+        if (!prenom.isEmpty() && !nom.isEmpty()) return prenom + " " + nom;
+        return player.getGameProfile().getName();
+    }
+
+    /**
+     * Serveur : un carnet sans propriétaire devient celui du joueur (son nom RP est écrit dedans) ;
+     * si c'est déjà le sien, on remet son nom à jour.
+     */
+    static void bind(ItemStack book, Player player) {
+        if (player.level().isClientSide) return;
+        Owner o = book.get(BOOK_OWNER.get());
+        if (o != null && !o.id().equals(player.getUUID())) return;
+        String name = rpName(player);
+        if (o == null || !o.name().equals(name)) {
+            book.set(BOOK_OWNER.get(), new Owner(player.getUUID(), name));
+            player.containerMenu.broadcastChanges();
+        }
+    }
+
+    /** Le carnet est à ce joueur (un carnet à personne ne débloque rien). */
+    public static boolean isOwner(ItemStack book, Player player) {
+        Owner o = book.get(BOOK_OWNER.get());
+        return o != null && o.id().equals(player.getUUID());
+    }
+
+    /**
+     * Serveur : le joueur vient de cuisiner une recette cachée ; elle s'écrit dans son carnet (s'il en a un sur lui),
+     * avec la mention « trouvée moi-même » dans le carnet.
+     */
+    public static void discover(Player player, Recipes.Recipe r) {
+        if (player.level().isClientSide || !r.learn().equals("cache")) return;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (!(s.getItem() instanceof RecipeBookItem) || !isOwner(s, player)) continue;
+            List<String> list = new ArrayList<>(RecipeBookItem.learned(s));
+            if (list.contains(r.id())) return;
+            list.add(r.id());
+            s.set(BOOK_RECIPES.get(), List.copyOf(list));
+            pageSound(player);
+            toast(player, "Recette secrète !", "Tu notes « " + Recipes.displayName(r) + " » dans ton carnet.", r.result(), GOLD);
+            return;
+        }
     }
 
     // ---- tirage des pages ----

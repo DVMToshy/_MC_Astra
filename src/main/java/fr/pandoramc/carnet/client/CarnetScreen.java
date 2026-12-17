@@ -8,6 +8,7 @@ import com.mojang.math.Axis;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.carnet.RecipeBookItem;
+import fr.pandoramc.carnet.Carnet;
 import fr.pandoramc.carnet.Recipes;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.Minecraft;
@@ -20,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 
@@ -89,6 +91,17 @@ public class CarnetScreen extends Screen {
         Minecraft.getInstance().setScreen(new CarnetScreen(recipe));
     }
 
+    /** Le carnet tenu en main, à jour (le serveur y écrit le propriétaire juste après l'ouverture). */
+    private ItemStack liveBook() {
+        if (minecraft != null && minecraft.player != null) {
+            for (InteractionHand hand : InteractionHand.values()) {
+                ItemStack s = minecraft.player.getItemInHand(hand);
+                if (s.getItem() instanceof RecipeBookItem) return s;
+            }
+        }
+        return book;
+    }
+
     private void reload() {
         if (pageOnly != null) return;
         known.clear();
@@ -156,7 +169,8 @@ public class CarnetScreen extends Screen {
 
         int spread = sel + 1;
         Recipes.Recipe shown = sel >= 0 ? entries.get(sel) : null;
-        boolean glued = shown != null && learned.contains(shown.id()) && !shown.learn().equals("base");
+        // Page collée seulement pour une recette trouvée sur une page ; une recette cachée est écrite à la main.
+        boolean glued = shown != null && learned.contains(shown.id()) && shown.learn().equals("page");
         if (sel < 0) {
             titlePage(g);
             sommaire(g, RX + 12, 0, mx, my);
@@ -215,12 +229,16 @@ public class CarnetScreen extends Screen {
         centered(g, "Recettes", F_BIG, cx, y + 11, INK);
         g.fill((int) cx - 34, y + 36, (int) cx + 34, y + 37, 0x80463720);
         centered(g, "Ce carnet appartient à :", F_TEXT, cx, y + 44, INK);
-        // Nom du propriétaire : « X » pour l'instant (plus tard, le nom de chaque joueur).
+        // Nom du personnage à qui est le carnet (écrit la première fois qu'on l'ouvre).
+        Carnet.Owner owner = liveBook().get(Carnet.BOOK_OWNER.get());
+        String who = owner == null ? "" : owner.name();
+        ResourceLocation wf = width(who, F_PENCIL_BIG) <= PW - 30 ? F_PENCIL_BIG : F_PENCIL;
+        int half = Math.max(26, width(who, wf) / 2 + 6);
         g.pose().pushPose();
         g.pose().translate(cx, y + 58, 0);
         g.pose().mulPose(Axis.ZP.rotationDegrees(-2));
-        centered(g, "X", F_PENCIL_BIG, 0, 0, PENCIL);
-        g.fill(-26, 15, 26, 16, 0x66463720);
+        centered(g, who, wf, 0, wf == F_PENCIL_BIG ? 0 : 4, PENCIL);
+        g.fill(-half, 15, half, 16, 0x66463720);
         g.pose().popPose();
         int py = y + 82;
         py = paragraph(g, "Tu peux cuisiner n'importe quel plat. Ce carnet t'aide à t'en souvenir… et garde quelques astuces.", LX + 16, py, PW - 32, INK, true);
@@ -263,7 +281,11 @@ public class CarnetScreen extends Screen {
                 item(g, Recipes.stack(r.result()), x + 2, ry + 1, 12);
                 String m = Recipes.methodName(r.method());
                 int mw = width(m, F_TEXT);
-                text(g, fit(Recipes.displayName(r), F_TEXT, w - mw - 26), F_TEXT, x + 18, ry + 4, INK);
+                boolean secret = r.learn().equals("cache");
+                String nm = fit(Recipes.displayName(r), F_TEXT, w - mw - 26 - (secret ? 10 : 0));
+                text(g, nm, F_TEXT, x + 18, ry + 4, INK);
+                // Recette cachée trouvée soi-même : une petite étoile au crayon.
+                if (secret) text(g, "✦", F_TEXT, x + 18 + width(nm, F_TEXT) + 3, ry + 4, PENCIL);
                 text(g, m, F_TEXT, x + w - 4 - mw, ry + 4, MUTED);
             }
             int target = idx;
@@ -311,6 +333,11 @@ public class CarnetScreen extends Screen {
     /** Fiche d'une recette : nom, méthode, ingrédients dans l'ordre (✓ si on les a sur soi), ustensile, préparation, astuces. */
     private void detail(GuiGraphics g, Recipes.Recipe r, int x, int y, int w, int bottom, boolean note, String header) {
         text(g, header, F_TEXT, x, y, MUTED);
+        if (r.learn().equals("cache")) {
+            // Recette cachée : on l'a trouvée soi-même (mot au crayon du propriétaire).
+            text(g, "✦", F_TEXT, x + width(header, F_TEXT) + 6, y, PENCIL);
+            pencil(g, "trouvée moi-même !", x + width(header, F_TEXT) + 16, y - 1, -2, PENCIL, F_PENCIL);
+        }
         y += 11;
         // Plat + nom + méthode / temps / quantité
         g.fill(x, y, x + 30, y + 30, 0x2EFFF5D7);
