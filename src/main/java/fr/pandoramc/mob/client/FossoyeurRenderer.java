@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 /** Dessine le Fossoyeur : une texture par couleur, des yeux qui brillent, et une mort animée (pas de bascule). */
 public class FossoyeurRenderer extends MobRenderer<Fossoyeur, FossoyeurModel> {
     private static final ResourceLocation[] TEXTURES = {
-            texture("standard"), texture("blesse"), texture("mute"), texture("cendre")};
+            texture("standard"), texture("mute"), texture("cendre")};
 
     public FossoyeurRenderer(EntityRendererProvider.Context context) {
         super(context, new FossoyeurModel(), 0.9F);

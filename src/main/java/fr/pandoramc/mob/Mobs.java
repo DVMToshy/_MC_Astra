@@ -105,8 +105,8 @@ public final class Mobs {
 
     public static final List<Def> DEFS = List.of(
             new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
-                    List.of(new Variant("Standard", 0x8A4A47), new Variant("Blessé", 0xC2352F),
-                            new Variant("Muté", 0x9C8A45), new Variant("Cendré", 0xC4BCBD)),
+                    List.of(new Variant("Standard", 0x8A4A47), new Variant("Muté", 0x9C8A45),
+                            new Variant("Cendré", 0xC4BCBD)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
                             new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     List.of(
@@ -166,6 +166,7 @@ public final class Mobs {
             try {
                 JsonObject root = JsonParser.parseString(json).getAsJsonObject();
                 JsonObject mobs = root.has("mobs") && root.get("mobs").isJsonObject() ? root.getAsJsonObject("mobs") : new JsonObject();
+                boolean fourColors = !root.has("v");   // réglages d'avant le retrait de la couleur « blessé »
                 for (Def d : DEFS) {
                     if (!mobs.has(d.id()) || !mobs.get(d.id()).isJsonObject()) continue;
                     JsonObject o = mobs.getAsJsonObject(d.id());
@@ -174,7 +175,11 @@ public final class Mobs {
                         String key = e.getKey();
                         if (!key.equals(VARIANTS) && d.stat(key) == null) continue;
                         try {
-                            m.put(key, d.clamp(key, (int) Math.round(e.getValue().getAsDouble())));
+                            int value = (int) Math.round(e.getValue().getAsDouble());
+                            if (fourColors && key.equals(VARIANTS) && d.id().equals(Fossoyeur.ID)) {
+                                value = (value & 1) | ((value >> 2 & 1) << 1) | ((value >> 3 & 1) << 2);
+                            }
+                            m.put(key, d.clamp(key, value));
                         } catch (Exception ignored) {
                             // valeur illisible : on garde celle de base
                         }
@@ -207,6 +212,7 @@ public final class Mobs {
             mobs.add(e.getKey(), o);
         }
         JsonObject root = new JsonObject();
+        root.addProperty("v", 2);
         root.add("mobs", mobs);
         return root.toString();
     }
