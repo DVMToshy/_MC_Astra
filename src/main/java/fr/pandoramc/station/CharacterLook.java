@@ -238,31 +238,47 @@ public class CharacterLook {
         value[slot + 3] = Math.min(cy, r[3] - 1);
     }
 
-    /** Face du skin où se trouve le tatouage {@code slot} : x, y, largeur, hauteur en pixels de l'image. */
-    public int[] tattooArea(int slot) {
-        int place = value[TATTOO + 4 * slot + 1];
-        return rect(placeBox(place), placeFace(place));
+    /** Parties du modèle : 0 tête, 1 corps, 2 bras droit, 3 bras gauche, 4 jambe droite, 5 jambe gauche. */
+    private static final int[] PLACE_PART = {1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5};
+    /** Faces : 0 devant, 1 dos, 2 côté droit, 3 côté gauche. */
+    private static final int[] PLACE_FACE = {0, 1, 0, 2, 1, 0, 3, 1, 0, 2, 1, 0, 3, 1, 2, 3, 1, 0, 2, 3, 3, 2, 3, 2};
+    private static final Face[] SIDES = {Face.FRONT, Face.BACK, Face.RIGHT, Face.LEFT};
+
+    /** Endroit (index de {@link Tattoos#PLACES}) d'une face d'une partie du modèle, ou -1. */
+    public static int place(int part, int face) {
+        for (int p = 0; p < PLACE_PART.length; p++) {
+            if (PLACE_PART[p] == part && PLACE_FACE[p] == face) return p;
+        }
+        return -1;
+    }
+
+    /** Largeur et hauteur (pixels HD) d'un motif de tatouage ; un bracelet fait tout le tour. */
+    public static int[] tattooSize(int design) {
+        if (design <= 0 || design > Tattoos.ALL.length) return new int[] {0, 0};
+        Tattoos.Design t = Tattoos.ALL[design - 1];
+        return new int[] {t.zone() == Tattoos.BAND ? 64 : t.width(), t.art().length};
+    }
+
+    /** Largeur et hauteur (pixels HD) d'un endroit du corps. */
+    public int[] placeSize(int place) {
+        int[] r = rect(placeBox(place), placeFace(place));
+        return new int[] {r[2], r[3]};
     }
 
     private Box placeBox(int place) {
         int a = slim ? 3 : 4;
-        return switch (place) {
-            case 0, 1 -> BODY;
-            case 2, 3, 4 -> new Box(40, 16, a, 12, 4);
-            case 5, 6, 7 -> new Box(32, 48, a, 12, 4);
-            case 8, 9, 10 -> RIGHT_LEG;
-            case 11, 12, 13 -> LEFT_LEG;
+        return switch (PLACE_PART[Math.floorMod(place, PLACE_PART.length)]) {
+            case 1 -> BODY;
+            case 2 -> new Box(40, 16, a, 12, 4);
+            case 3 -> new Box(32, 48, a, 12, 4);
+            case 4 -> RIGHT_LEG;
+            case 5 -> LEFT_LEG;
             default -> HEAD;
         };
     }
 
     private static Face placeFace(int place) {
-        return switch (place) {
-            case 1, 4, 7, 10, 13, 16 -> Face.BACK;
-            case 3, 9, 14 -> Face.RIGHT;
-            case 6, 12, 15 -> Face.LEFT;
-            default -> Face.FRONT;
-        };
+        return SIDES[PLACE_FACE[Math.floorMod(place, PLACE_FACE.length)]];
     }
 
     // --- Géométrie du skin -----------------------------------------------------------------
