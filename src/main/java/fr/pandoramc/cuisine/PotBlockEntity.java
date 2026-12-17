@@ -70,12 +70,6 @@ public class PotBlockEntity extends BlockEntity {
         return Math.round(progress(0f) * 100);
     }
 
-    /** Méthode des recettes qui se font ici : marmite (liquide) ou poêle. */
-    private String method() {
-        PotBlock.Spec spec = spec();
-        return spec != null && !spec.liquid() ? "poele" : "marmite";
-    }
-
     /** Les ingrédients d'une recette, un par un, dans l'ordre (2 tomates = tomate, tomate). */
     private static List<String> sequence(Recipes.Recipe r) {
         List<String> out = new ArrayList<>();
@@ -97,7 +91,8 @@ public class PotBlockEntity extends BlockEntity {
         List<String> now = current();
         boolean prefix = false;
         for (Recipes.Recipe r : Recipes.all()) {
-            if (!r.method().equals(method())) continue;
+            // Marmite et poêle acceptent les recettes « marmite » comme « poêle » (pas le grill ni « à la main »).
+            if (!r.method().equals("marmite") && !r.method().equals("poele")) continue;
             List<String> seq = sequence(r);
             if (seq.equals(now)) {
                 ItemStack out = Recipes.stack(r.result());
@@ -152,7 +147,20 @@ public class PotBlockEntity extends BlockEntity {
         if (!pot.cooking() || pot.done()) return;
         pot.progress++;
         if (pot.done()) {
-            level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.25F, 1.9F);
+            // Fini : « ding » de minuteur de cuisine et petites étincelles autour de l'ustensile.
+            level.playSound(null, pos, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 1.0F, 1.6F);
+            level.playSound(null, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.6F, 2.0F);
+            PotBlock.Spec spec = pot.spec();
+            if (spec != null && level instanceof net.minecraft.server.level.ServerLevel server) {
+                float[] c = worldCentre(state, spec);
+                double x = pos.getX() + c[0], y = pos.getY() + spec.height() / 16.0 + 0.15, z = pos.getZ() + c[1];
+                double r = spec.radius() / 16.0 + 0.1;
+                for (int i = 0; i < 16; i++) {
+                    double a = Math.PI * 2 * i / 16;
+                    server.sendParticles(ParticleTypes.HAPPY_VILLAGER, x + Math.cos(a) * r, y, z + Math.sin(a) * r, 1, 0, 0.05, 0, 0);
+                }
+                server.sendParticles(ParticleTypes.WAX_ON, x, y + 0.2, z, 12, r * 0.6, 0.15, r * 0.6, 0.02);
+            }
             pot.changed();
         } else if (pot.progress % 100 == 0) {
             pot.setChanged();
