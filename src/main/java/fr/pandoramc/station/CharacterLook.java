@@ -133,16 +133,28 @@ public class CharacterLook {
 
     public static final int SKIN = 0, FACE = 1, EYE = 2, EYE_COLOR = 3, BROW = 4, NOSE = 5, MOUTH = 6, LIP = 7,
             MARK = 8, HAIR_STYLE = 9, HAIR_COLOR = 10, BEARD = 11, BODY_SHAPE = 12, UNDERWEAR_STYLE = 13,
-            UNDERWEAR_COLOR = 14, MAKEUP = 15, TATTOO_ARM = 16, TATTOO_CHEST = 17, TATTOO_BACK = 18,
-            TATTOO_SMALL = 19;
-    public static final int FIELDS = 20;
+            UNDERWEAR_COLOR = 14, MAKEUP = 15;
+    /**
+     * Tatouages : {@link #TATTOO_SLOTS} emplacements de 4 valeurs à partir de {@link #TATTOO} — motif, endroit du
+     * corps, puis x et y du centre du motif (pixels HD de la face).
+     */
+    public static final int TATTOO = 16, TATTOO_SLOTS = 4;
+    public static final int FIELDS = TATTOO + 4 * TATTOO_SLOTS;
     private static final String[][] OPTIONS = {SKIN_NAMES, FACES, EYES, EYE_COLOR_NAMES, BROWS, NOSES, MOUTHS,
             LIP_NAMES, MARKS, HAIR, HAIR_COLOR_NAMES, BEARDS, BODIES, UNDERWEAR, COLOR_NAMES, MAKEUPS,
-            Tattoos.names(Tattoos.ARMS), Tattoos.names(Tattoos.CHESTS), Tattoos.names(Tattoos.BACKS),
-            Tattoos.names(Tattoos.SMALLS)};
+            Tattoos.names(Tattoos.ALL), Tattoos.PLACES, numbers(32), numbers(32),
+            Tattoos.names(Tattoos.ALL), Tattoos.PLACES, numbers(32), numbers(32),
+            Tattoos.names(Tattoos.ALL), Tattoos.PLACES, numbers(32), numbers(32),
+            Tattoos.names(Tattoos.ALL), Tattoos.PLACES, numbers(32), numbers(32)};
+
+    private static String[] numbers(int n) {
+        String[] s = new String[n];
+        for (int i = 0; i < n; i++) s[i] = Integer.toString(i);
+        return s;
+    }
 
     /** Par défaut : le personnage de référence d'Ethan (peau beige, cheveux bruns courts, athlétique, boxer). */
-    public final int[] value = {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2, 0, 0, 0, 0, 0};
+    public final int[] value = java.util.Arrays.copyOf(new int[] {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2, 0}, FIELDS);
     public boolean slim = false;
 
     public static int count(int field) {
@@ -200,10 +212,57 @@ public class CharacterLook {
             if (random.nextInt(2) == 0) value[BEARD] = 0;
             if (hasTop(value[UNDERWEAR_STYLE])) value[UNDERWEAR_STYLE] = BOTTOMS[random.nextInt(BOTTOMS.length)];
         }
-        // Les tatouages restent rares.
-        for (int t = TATTOO_ARM; t <= TATTOO_SMALL; t++) {
-            if (random.nextInt(4) > 0) value[t] = 0;
+        // Les tatouages restent rares : au plus un, à son endroit habituel.
+        for (int t = TATTOO; t < FIELDS; t++) value[t] = 0;
+        if (random.nextInt(4) == 0) {
+            value[TATTOO] = 1 + random.nextInt(Tattoos.ALL.length);
+            changed(TATTOO);
         }
+    }
+
+    /** À appeler après avoir changé un choix : un nouveau motif ou endroit recentre le tatouage. */
+    public void changed(int field) {
+        if (field < TATTOO || field >= FIELDS) return;
+        int slot = TATTOO + (field - TATTOO) / 4 * 4;
+        int part = (field - TATTOO) % 4;
+        if (part > 1) return;
+        int design = value[slot];
+        if (design <= 0 || design > Tattoos.ALL.length) return;
+        Tattoos.Design t = Tattoos.ALL[design - 1];
+        if (part == 0) value[slot + 1] = Tattoos.defaultPlace(t);
+        int[] r = rect(placeBox(value[slot + 1]), placeFace(value[slot + 1]));
+        boolean usual = value[slot + 1] == Tattoos.defaultPlace(t) && t.zone() != Tattoos.BAND;
+        int cx = usual && t.x() >= 0 ? t.x() + t.width() / 2 : r[2] / 2;
+        int cy = usual || t.zone() == Tattoos.BAND ? t.y() + t.art().length / 2 : r[3] / 2;
+        value[slot + 2] = Math.min(cx, r[2] - 1);
+        value[slot + 3] = Math.min(cy, r[3] - 1);
+    }
+
+    /** Face du skin où se trouve le tatouage {@code slot} : x, y, largeur, hauteur en pixels de l'image. */
+    public int[] tattooArea(int slot) {
+        int place = value[TATTOO + 4 * slot + 1];
+        return rect(placeBox(place), placeFace(place));
+    }
+
+    private Box placeBox(int place) {
+        int a = slim ? 3 : 4;
+        return switch (place) {
+            case 0, 1 -> BODY;
+            case 2, 3, 4 -> new Box(40, 16, a, 12, 4);
+            case 5, 6, 7 -> new Box(32, 48, a, 12, 4);
+            case 8, 9, 10 -> RIGHT_LEG;
+            case 11, 12, 13 -> LEFT_LEG;
+            default -> HEAD;
+        };
+    }
+
+    private static Face placeFace(int place) {
+        return switch (place) {
+            case 1, 4, 7, 10, 13, 16 -> Face.BACK;
+            case 3, 9, 14 -> Face.RIGHT;
+            case 6, 12, 15 -> Face.LEFT;
+            default -> Face.FRONT;
+        };
     }
 
     // --- Géométrie du skin -----------------------------------------------------------------
@@ -982,45 +1041,40 @@ public class CharacterLook {
     // --- Tatouages ---------------------------------------------------------------------------
 
     private void paintTattoos() {
-        drawTattoo(Tattoos.ARMS, value[TATTOO_ARM]);
-        drawTattoo(Tattoos.CHESTS, value[TATTOO_CHEST]);
-        drawTattoo(Tattoos.BACKS, value[TATTOO_BACK]);
-        drawTattoo(Tattoos.SMALLS, value[TATTOO_SMALL]);
+        for (int slot = 0; slot < TATTOO_SLOTS; slot++) {
+            int f = TATTOO + 4 * slot;
+            int design = value[f];
+            if (design <= 0 || design > Tattoos.ALL.length) continue;
+            drawTattoo(Tattoos.ALL[design - 1], value[f + 1], value[f + 2], value[f + 3]);
+        }
     }
 
-    private void drawTattoo(Tattoos.Design[] designs, int choice) {
-        if (choice <= 0 || choice > designs.length) return;
-        Tattoos.Design t = designs[choice - 1];
+    /** Dessine un motif centré en (cx, cy) sur un endroit du corps ; ce qui dépasse de la face est coupé. */
+    private void drawTattoo(Tattoos.Design t, int place, int cx, int cy) {
+        Box box = placeBox(place);
+        Face face = placeFace(place);
+        int[] r = rect(box, face);
+        cx = Math.min(cx, r[2] - 1);
+        cy = Math.min(cy, r[3] - 1);
+        int y0 = cy - t.art().length / 2;
         if (t.zone() == Tattoos.BAND) {
-            // Motif répété tout autour du bras.
+            // Motif répété tout autour du membre.
             int x = 0;
             for (Face f : AROUND) {
-                int w = rect(rightArm, f)[2];
+                int w = rect(box, f)[2];
                 for (int i = 0; i < w; i++, x++) {
                     for (int y = 0; y < t.art().length; y++) {
                         String row = t.art()[y];
-                        inkAt(rightArm, f, i, t.y() + y, row.charAt(x % t.width() % row.length()));
+                        inkAt(box, f, i, y0 + y, row.charAt(x % row.length()));
                     }
                 }
             }
             return;
         }
-        Box box;
-        Face face;
-        switch (t.zone()) {
-            case Tattoos.ARM, Tattoos.HAND -> { box = rightArm; face = Face.FRONT; }
-            case Tattoos.CHEST -> { box = BODY; face = Face.FRONT; }
-            case Tattoos.BACK -> { box = BODY; face = Face.BACK; }
-            case Tattoos.NECK -> { box = HEAD; face = Face.RIGHT; }
-            case Tattoos.NAPE -> { box = HEAD; face = Face.BACK; }
-            default -> { box = HEAD; face = Face.LEFT; }
-        }
-        int w = rect(box, face)[2];
-        int x0 = t.x() < 0 ? Math.floorDiv(w - t.width(), 2) : t.x();
-        if (t.zone() == Tattoos.HAND && w < 8) x0 = Math.max(0, x0 - 1);
+        int x0 = cx - t.width() / 2;
         for (int y = 0; y < t.art().length; y++) {
             String row = t.art()[y];
-            for (int x = 0; x < row.length(); x++) inkAt(box, face, x0 + x, t.y() + y, row.charAt(x));
+            for (int x = 0; x < row.length(); x++) inkAt(box, face, x0 + x, y0 + y, row.charAt(x));
         }
     }
 
