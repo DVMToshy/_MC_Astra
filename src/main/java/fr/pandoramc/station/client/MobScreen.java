@@ -68,24 +68,22 @@ public class MobScreen extends Screen {
         int id;
         String name;
         int color;
-        boolean all;
-        Set<String> list;
+        boolean hostiles, passives;
+        Set<String> blocked;
+        int rate;
 
         Cat(Zones.Category c) {
             id = c.id();
             name = c.name();
             color = c.color();
-            all = c.all();
-            list = new LinkedHashSet<>(c.list());
+            hostiles = c.hostiles();
+            passives = c.passives();
+            blocked = new LinkedHashSet<>(c.blocked());
+            rate = c.rate();
         }
 
         Zones.Category freeze() {
-            return new Zones.Category(id, name, color, all, Set.copyOf(list));
-        }
-
-        boolean blocks(EntityType<?> type) {
-            String key = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
-            return all ? !list.contains(key) : list.contains(key);
+            return new Zones.Category(id, name, color, hostiles, passives, Set.copyOf(blocked), rate);
         }
     }
 
@@ -94,8 +92,6 @@ public class MobScreen extends Screen {
     private final ModernField nameField = new ModernField(32, "Nom de la catégorie", c -> true);
     private boolean namePending = false;
     private long deleteAskedAt = -10_000;
-    /** Tous les monstres du jeu (Minecraft et mods), triés par nom. */
-    private final List<EntityType<?>> monsters = new ArrayList<>();
 
     public MobScreen(Screen parent) {
         super(Component.literal("Mob"));
@@ -108,8 +104,6 @@ public class MobScreen extends Screen {
         Zones.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !namePending) reloadCats();
         };
-        for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) if (t.getCategory() == MobCategory.MONSTER) monsters.add(t);
-        monsters.sort((a, b) -> a.getDescription().getString().compareToIgnoreCase(b.getDescription().getString()));
         nameField.onChange = v -> {
             if (cat >= 0 && cat < cats.size()) {
                 cats.get(cat).name = v.isBlank() ? "Zone" : v.trim();
@@ -316,12 +310,12 @@ public class MobScreen extends Screen {
             toast("24 catégories au maximum");
             return;
         }
-        Cat c = new Cat(new Zones.Category(0, "Zone " + (cats.size() + 1), Zones.COLORS[cats.size() % Zones.COLORS.length], true, Set.of()));
+        Cat c = new Cat(new Zones.Category(0, "Zone " + (cats.size() + 1), Zones.COLORS[cats.size() % Zones.COLORS.length], false, true, Zones.defaultBlocked(), 100));
         cats.add(c);
         openCat(cats.size() - 1);
         nameField.focused = true;
         pushCats();
-        toast("Catégorie créée : tous les monstres y sont bloqués");
+        toast("Catégorie créée : monstres bloqués, animaux autorisés");
     }
 
     private void renderEditor(GuiGraphics g, int mx, int my) {
@@ -574,51 +568,59 @@ public class MobScreen extends Screen {
                 ex, by + 20, 0xFF8A8E95, false);
         y = by + 38;
 
-        // Mode.
-        g.drawString(font, Ui.modernBold("Monstres bloqués dans ces zones"), ex, y, Ui.TEXT, false);
+        // Qui peut apparaître : mobs de Minecraft (hostiles / passifs), puis chaque mob du mod.
+        g.drawString(font, Ui.modernBold("Qui peut apparaître dans ces zones"), ex, y, Ui.TEXT, false);
         y += 13;
         int half = (ew - 4) / 2;
-        String[] modes = {"Tous, sauf ceux autorisés", "Seulement ceux choisis"};
-        for (int i = 0; i < 2; i++) {
-            boolean on = (i == 0) == c.all;
-            int mx0 = ex + i * (half + 4);
-            boolean h = SystemsScreen.in(hx, hy, mx0, y, half, 16);
-            pill(g, Ui.modern(SystemsScreen.fit(font, modes[i], half - 8)), mx0, y, half, 16,
-                    on ? 0xFFE6E6E6 : h ? 0x30FFFFFF : 0x1CFFFFFF, on ? 0xFF111111 : Ui.TEXT);
-            boolean all = i == 0;
-            vis(top, bottom, new Hit(mx0, y, half, 16, () -> {
-                if (c.all == all) return;
-                c.all = all;
-                c.list.clear();
+        y = yesNo(g, hx, hy, ex, y, half, "Mobs hostiles vanilla", c.hostiles, () -> {
+            c.hostiles = !c.hostiles;
+            pushCats();
+        });
+        y -= 18;
+        yesNo(g, hx, hy, ex + half + 4, y, half, "Mobs passifs vanilla", c.passives, () -> {
+            c.passives = !c.passives;
+            pushCats();
+        });
+        y += 22;
+        g.drawString(font, Ui.modernBold("Mobs du mod"), ex, y, 0xFFB4B8BE, false);
+        y += 12;
+        for (int i = 0; i < Mobs.DEFS.size(); i++) {
+            Mobs.Def d = Mobs.DEFS.get(i);
+            String key = fr.pandoramc.PandoraMC.MODID + ":" + d.id();
+            int sx = ex + (i % 2) * (half + 4), sy = y + (i / 2) * 18;
+            boolean allowed = !c.blocked.contains(key);
+            yesNo(g, hx, hy, sx, sy, half, d.name(), allowed, () -> {
+                if (!c.blocked.remove(key)) c.blocked.add(key);
                 pushCats();
-            }));
+            });
         }
-        y += 20;
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
-                "Rouge = n'apparaît pas · Vert = peut apparaître. Œufs et « Faire apparaître » marchent toujours.", ew)),
-                ex, y, 0xFF8A8E95, false);
-        y += 13;
+        y += ((Mobs.DEFS.size() + 1) / 2) * 18 + 6;
 
-        // Les monstres, 3 par ligne.
-        int q = (ew - 8) / 3;
-        for (int i = 0; i < monsters.size(); i++) {
-            EntityType<?> t = monsters.get(i);
-            int sx = ex + (i % 3) * (q + 4), sy = y + (i / 3) * 16;
-            boolean blocked = c.blocks(t);
-            boolean h = SystemsScreen.in(hx, hy, sx, sy, q, 14);
-            Ui.smoothRound(g, sx, sy, q, 14, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, t.getDescription().getString(), q - 26)), sx + 5, ty(sy, 14),
-                    blocked ? 0xFF8E9298 : Ui.TEXT, false);
-            int sw = sx + q - 18;
-            Ui.smoothRound(g, sw, sy + 3, 14, 8, 4, blocked ? 0xFFD0464B : 0xFF30A55E);
-            Ui.smoothRound(g, blocked ? sw + 1 : sw + 7, sy + 4, 6, 6, 3, 0xFFFFFFFF);
-            String key = BuiltInRegistries.ENTITY_TYPE.getKey(t).toString();
-            vis(top, bottom, new Hit(sx, sy, q, 14, () -> {
-                if (!c.list.remove(key)) c.list.add(key);
-                pushCats();
-            }));
-        }
-        y += ((monsters.size() + 2) / 3) * 16 + 8;
+        // Taux d'apparition.
+        g.drawString(font, Ui.modernBold("Taux d'apparition"), ex, y, Ui.TEXT, false);
+        Component hint = Ui.modern("Maj + clic : par 50 %");
+        g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF8A8E95, false);
+        y += 12;
+        int rw = Math.min(150, ew);
+        int before = hits.size();
+        stepper(g, "Pour les mobs autorisés", c.rate + " %", ex, y, rw, hx, hy, delta -> {
+            int step = Math.abs(delta) >= 10 ? 50 : 10;
+            c.rate = Math.max(0, Math.min(Zones.RATE_MAX, c.rate + Integer.signum(delta) * step));
+            pushCats();
+        });
+        // Les boutons du stepper ne doivent compter que s'ils sont visibles.
+        List<Hit> added = new ArrayList<>(hits.subList(before, hits.size()));
+        hits.subList(before, hits.size()).clear();
+        for (Hit h : added) vis(top, bottom, h);
+        String rateText = c.rate == 0 ? "Aucune apparition naturelle dans ces zones."
+                : c.rate < 100 ? "Moins de mobs que d'habitude (" + c.rate + " % des apparitions)."
+                : c.rate == 100 ? "Comme d'habitude."
+                : "Plus de mobs que d'habitude (environ " + String.valueOf(c.rate / 100.0).replace('.', ',') + " fois plus).";
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, rateText, ew - rw - 8)), ex + rw + 8, y + 14, 0xFF9DA1A8, false);
+        y += 32;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                "Œufs, commandes et « Faire apparaître » marchent toujours.", ew)), ex, y, 0xFF8A8E95, false);
+        y += 16;
 
         // Zones posées.
         List<Zones.Zone> mine = new ArrayList<>();
@@ -688,6 +690,18 @@ public class MobScreen extends Screen {
             toast(blocked ? title + " : autorisés" : title + " : bloqués partout");
         }));
         return y + 32;
+    }
+
+    /** Case « nom … Oui / Non » ; renvoie le y suivant. */
+    private int yesNo(GuiGraphics g, int mx, int my, int x, int y, int w, String label, boolean yes, Runnable flip) {
+        boolean h = SystemsScreen.in(mx, my, x, y, w, 16);
+        Ui.smoothRound(g, x, y, w, 16, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, label, w - 44)), x + 6, ty(y, 16), Ui.TEXT, false);
+        Component state = Ui.modernBold(yes ? "Oui" : "Non");
+        int pw = 30, px = x + w - pw - 3;
+        pill(g, state, px, y + 2, pw, 12, yes ? 0xFF30A55E : 0xFFD0464B, 0xFFFFFFFF);
+        if (y + 16 > bodyTop() + 1 && y < y0() + H() - 4) hits.add(new Hit(x, y, w, 16, flip));
+        return y + 18;
     }
 
     /** Ajoute une zone cliquable seulement si elle est visible (pas cachée par le défilement). */
