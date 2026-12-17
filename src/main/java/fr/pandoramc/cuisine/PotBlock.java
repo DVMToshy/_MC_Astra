@@ -41,12 +41,14 @@ public class PotBlock extends ContentBlock implements EntityBlock {
      * @param radius  rayon de l'intérieur
      * @param places  nombre d'ingrédients maximum
      * @param liquid  true = marmite (plouf), false = poêle (grésille)
+     * @param board   planche à découper : rien ne cuit, on découpe (recettes « planche »)
      */
-    public record Spec(float x, float z, float height, float radius, int places, boolean liquid) {
+    public record Spec(float x, float z, float height, float radius, int places, boolean liquid, boolean board) {
         public static Spec fromJson(JsonObject json) {
             JsonArray c = json.getAsJsonArray("centre");
             return new Spec(c.get(0).getAsFloat(), c.get(1).getAsFloat(), json.get("hauteur").getAsFloat(),
-                    json.get("rayon").getAsFloat(), json.get("places").getAsInt(), json.get("liquide").getAsBoolean());
+                    json.get("rayon").getAsFloat(), json.get("places").getAsInt(), json.get("liquide").getAsBoolean(),
+                    json.has("planche") && json.get("planche").getAsBoolean());
         }
     }
 
@@ -93,6 +95,19 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         if (player.isShiftKeyDown()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         PotBlockEntity pot = entity(level, pos);
         if (pot == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (pot.waiting()) {
+            // Ça attache : on touille / fait sauter (mini-jeu), quoi qu'on ait en main.
+            if (player instanceof net.minecraft.server.level.ServerPlayer sp) pot.startQte(sp);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (spec.board() && !pot.cooking()) {
+            var r = pot.cutRecipe();
+            if (r != null && !r.tool().isEmpty() && toolId(stack).equals(r.tool())) {
+                // Planche prête et bon ustensile en main (un couteau…) : on découpe.
+                if (player instanceof net.minecraft.server.level.ServerPlayer sp) pot.startQte(sp);
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+        }
         if (pot.cooking()) {
             if (pot.servable() && isBowl(stack)) {
                 // Marmite cuite : on se sert avec un bol (ou une gamelle), une part à la fois.
@@ -124,9 +139,20 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             if (found == 1) {
                 player.displayClientMessage(Component.literal("La cuisson commence…"), true);
                 level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 0.3F, 1.6F);
+            } else if (found == 3) {
+                var r = pot.cutRecipe();
+                if (r != null && r.tool().isEmpty()) {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer sp) pot.startQte(sp);
+                } else if (r != null) {
+                    ItemStack tool = fr.pandoramc.carnet.Recipes.stack(r.tool());
+                    player.displayClientMessage(Component.literal("Tout est prêt : prends " + (tool.isEmpty() ? "le bon ustensile"
+                            : tool.getHoverName().getString().toLowerCase()) + " pour découper."), true);
+                }
             }
             // Pas une recette (ou pas dans le carnet) : rien ne se passe, au joueur de trouver.
-            if (spec.liquid()) {
+            if (spec.board()) {
+                level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.4F, 1.4F);
+            } else if (spec.liquid()) {
                 level.playSound(null, pos, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.25F, 1.4F + level.random.nextFloat() * 0.3F);
             } else {
                 level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.3F, 1.7F + level.random.nextFloat() * 0.2F);
@@ -142,6 +168,10 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             // On reprend l'ustensile : ce qu'il y avait dedans revient au joueur.
             if (!level.isClientSide && pot != null) for (ItemStack s : pot.clear()) give(player, s);
             return super.useWithoutItem(state, level, pos, player, hit);
+        }
+        if (pot != null && pot.waiting()) {
+            if (player instanceof net.minecraft.server.level.ServerPlayer sp) pot.startQte(sp);
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (pot != null && pot.cooking()) {
             if (!level.isClientSide) {
@@ -163,6 +193,10 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static String toolId(ItemStack stack) {
+        return stack.isEmpty() ? "" : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
     /** Bol en bois ou gamelle militaire : de quoi se servir dans une marmite. */

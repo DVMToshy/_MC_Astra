@@ -71,6 +71,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(Expiry.class);
         // Système Nourriture : réglages en jeu (péremption par défaut, frigo) et rangement des frigos.
         modEventBus.addListener(fr.pandoramc.food.FoodSettings::register);
+        modEventBus.addListener(fr.pandoramc.cuisine.Qte::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
         // Carnet de recettes : recettes réglées en jeu, pages tirées au hasard, page lâchée sur le carnet.

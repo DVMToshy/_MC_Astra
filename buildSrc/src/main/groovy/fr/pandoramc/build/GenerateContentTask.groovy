@@ -522,7 +522,8 @@ abstract class GenerateContentTask extends DefaultTask {
                                hauteur: number(c.hauteur, 8, 0, 32, false, "${where} : \"contenant.hauteur\""),
                                rayon  : number(c.rayon, 4, 0.5, 16, false, "${where} : \"contenant.rayon\""),
                                places : number(c.places, 4, 1, 12, true, "${where} : \"contenant.places\""),
-                               liquide: c.liquide == true]
+                               liquide: c.liquide == true,
+                               planche: c.planche == true]
         }
         if (data.grill != null) {
             // Grill : on pose dessus les items à cuire (voir "cuisson" des items). Pixels, modèle tourné vers le nord.
