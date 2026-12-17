@@ -64,6 +64,19 @@ public final class Mobs {
             PandoraMC.ITEMS.register("rat_spawn_egg",
                     () -> new DeferredSpawnEggItem(RAT, 0x4A4343, 0xD9908A, new Item.Properties()));
 
+    // --- Mulot ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Mulot>> MULOT =
+            ENTITIES.register(Mulot.ID, () -> EntityType.Builder.of(Mulot::new, MobCategory.CREATURE)
+                    .sized(0.16F, 0.1F)
+                    .eyeHeight(0.06F)
+                    .clientTrackingRange(8)
+                    .build(Mulot.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> MULOT_EGG =
+            PandoraMC.ITEMS.register("mulot_spawn_egg",
+                    () -> new DeferredSpawnEggItem(MULOT, 0x7A5A42, 0xE0A39C, new Item.Properties()));
+
     /** Délimiteur de zone : pose les zones anti-spawn (catégories réglées dans Systèmes › Mob). */
     public static final DeferredItem<ZoneWandItem> ZONE_WAND =
             PandoraMC.ITEMS.register("delimiteur_zone", () -> new ZoneWandItem(new Item.Properties()));
@@ -146,6 +159,17 @@ public final class Mobs {
                             new Stat("taille", "Taille", "%", 50, 400, 100, 1),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 8, 10),
                             new Stat("course", "Vitesse de fuite", "blocs/s", 5, 100, 40, 10),
+                            new Stat("peur", "Distance de fuite", "blocs", 0, 16, 5, 1))),
+            new Def(Mulot.ID, "Mulot", "Petite souris inoffensive, fuit les joueurs", 0xE0A39C, MULOT,
+                    List.of(new Variant("Sauvage", 0x7A5A42), new Variant("Gris", 0x8A8A8E),
+                            new Variant("Noir", 0x2E2D2F), new Variant("Albinos", 0xE6E2DC)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"),
+                            new Anim("course", "Course"), new Anim("mort", "Mort")),
+                    List.of(
+                            new Stat("vie", "Vie", "PV", 1, 100, 2, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 6, 10),
+                            new Stat("course", "Vitesse de fuite", "blocs/s", 5, 100, 35, 10),
                             new Stat("peur", "Distance de fuite", "blocs", 0, 16, 5, 1))));
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
@@ -167,6 +191,7 @@ public final class Mobs {
     private static void attributes(EntityAttributeCreationEvent event) {
         event.put(FOSSOYEUR.get(), Fossoyeur.createAttributes().build());
         event.put(RAT.get(), Rat.createAttributes().build());
+        event.put(MULOT.get(), Mulot.createAttributes().build());
     }
 
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
@@ -174,6 +199,7 @@ public final class Mobs {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             event.accept(FOSSOYEUR_EGG.get());
             event.accept(RAT_EGG.get());
+            event.accept(MULOT_EGG.get());
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
             event.accept(ZONE_WAND.get());

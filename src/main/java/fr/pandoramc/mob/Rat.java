@@ -43,7 +43,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public class Rat extends PathfinderMob implements Mobs.Custom {
     public static final String ID = "rat";
-    public static final int VARIANTS = 3;
     private static final String[] COLORS = {"classique", "urbain", "albinos"};
     /** Durée du reniflement, en ticks (l'animation est à 24 images par seconde). */
     public static final int SNIFF_TICKS = 40;
@@ -66,6 +65,21 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     public @Nullable String previewAnim = null;
     public float previewTicks = 0F;
 
+    /** Nom du mob dans le système Mob (le mulot, bâti sur le rat, donne le sien). */
+    public String id() {
+        return ID;
+    }
+
+    /** Noms des pelages dans la sauvegarde, dans l'ordre des textures. */
+    public String[] colors() {
+        return COLORS;
+    }
+
+    /** Taille par rapport au rat : règle la cadence des pattes. */
+    public float stride() {
+        return 1F;
+    }
+
     public Rat(EntityType<? extends Rat> type, Level level) {
         super(type, level);
         xpReward = 1;
@@ -83,7 +97,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new PanicGoal(this, 1.0));
-        int fear = Mobs.get(ID, "peur");
+        int fear = Mobs.get(id(), "peur");
         if (fear > 0) goalSelector.addGoal(2, new AvoidEntityGoal<>(this, Player.class, (float) fear, 1.0, 1.0));
         goalSelector.addGoal(4, new SniffGoal());
         goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 1.0) {
@@ -106,11 +120,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     @Override
     public void applyStats() {
-        double runSpeed = Mobs.get(ID, "course") / 10.0;
-        double walkSpeed = Math.min(runSpeed, Mobs.get(ID, "marche") / 10.0);
+        double runSpeed = Mobs.get(id(), "course") / 10.0;
+        double walkSpeed = Math.min(runSpeed, Mobs.get(id(), "marche") / 10.0);
         float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
-        setBase(Attributes.MAX_HEALTH, Mobs.get(ID, "vie"));
-        setBase(Attributes.SCALE, Mobs.get(ID, "taille") / 100.0);
+        setBase(Attributes.MAX_HEALTH, Mobs.get(id(), "vie"));
+        setBase(Attributes.SCALE, Mobs.get(id(), "taille") / 100.0);
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
         if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
@@ -129,12 +143,12 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     // ---- pelage ----
 
     public int getVariant() {
-        return Mth.clamp(entityData.get(VARIANT), 0, VARIANTS - 1);
+        return Mth.clamp(entityData.get(VARIANT), 0, colors().length - 1);
     }
 
     @Override
     public void setVariant(int variant) {
-        entityData.set(VARIANT, Mth.clamp(variant, 0, VARIANTS - 1));
+        entityData.set(VARIANT, Mth.clamp(variant, 0, colors().length - 1));
     }
 
     @Override
@@ -148,10 +162,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     @Override
     public @Nullable SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
                                                   MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
-        int mask = Mobs.get(ID, Mobs.VARIANTS) & ((1 << VARIANTS) - 1);
+        int count = colors().length;
+        int mask = Mobs.get(id(), Mobs.VARIANTS) & ((1 << count) - 1);
         if (mask == 0) mask = 1;
-        int pick = random.nextInt(VARIANTS);
-        while ((mask & (1 << pick)) == 0) pick = (pick + 1) % VARIANTS;
+        int pick = random.nextInt(count);
+        while ((mask & (1 << pick)) == 0) pick = (pick + 1) % count;
         setVariant(pick);
         return super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
     }
@@ -159,14 +174,15 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putString("Couleur", COLORS[getVariant()]);
+        tag.putString("Couleur", colors()[getVariant()]);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         String color = tag.getString("Couleur");
-        for (int i = 0; i < COLORS.length; i++) if (COLORS[i].equals(color)) setVariant(i);
+        String[] names = colors();
+        for (int i = 0; i < names.length; i++) if (names[i].equals(color)) setVariant(i);
     }
 
     // ---- reniflement ----
