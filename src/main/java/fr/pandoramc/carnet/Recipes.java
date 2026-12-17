@@ -43,7 +43,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * Les raretés sont aussi créées en jeu : un nom et un taux (chance qu'une page tire cette rareté).
  */
 public final class Recipes {
-    public static final List<String> METHODS = List.of("marmite", "poele", "grill", "main");
+    public static final List<String> METHODS = List.of("marmite", "poele", "grill", "planche", "main");
     public static final List<String> LEARNS = List.of("base", "page", "cache");
     public static final List<String> BONUSES = List.of("nut2", "nut4", "jours2", "vit30", "regen10", "force30");
     public static final int MAX_RECIPES = 100, MAX_INGREDIENTS = 6, MAX_TIPS = 3, MAX_RARITIES = 8;
@@ -242,6 +242,7 @@ public final class Recipes {
         return switch (m) {
             case "poele" -> "Poêle";
             case "grill" -> "Grill";
+            case "planche" -> "Planche";
             case "main" -> "Sans cuisson";
             default -> "Marmite";
         };

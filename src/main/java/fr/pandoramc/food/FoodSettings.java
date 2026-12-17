@@ -46,9 +46,9 @@ public final class FoodSettings {
                            boolean freezer, List<String> freezers, List<Cook> cooks,
                            boolean burn, int burnPct, int burnXp, boolean needRecipe,
                            boolean water, int waterMinutes, int waterSprint,
-                           boolean scorch, int scorchSec) {
+                           boolean scorch, int scorchSec, boolean qte, int qtePct) {
         public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40, false,
-                true, -1, 2, true, 10);
+                true, -1, 2, true, 10, true, 30);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -75,6 +75,9 @@ public final class FoodSettings {
             // Plat qui crame : laissé trop longtemps dans la marmite / poêle après la cuisson.
             o.addProperty("crame", scorch);
             o.addProperty("crameSec", scorchSec);
+            // Mini-jeux : touiller la marmite, faire sauter la poêle (chance par cuisson), découper sur la planche.
+            o.addProperty("qte", qte);
+            o.addProperty("qtePct", qtePct);
             if (cooks != null) {
                 JsonArray ck = new JsonArray();
                 for (Cook c : cooks) {
@@ -142,7 +145,9 @@ public final class FoodSettings {
                         o.has("eauMinutes") ? (o.get("eauMinutes").getAsInt() < 0 ? -1 : Math.clamp(o.get("eauMinutes").getAsInt(), 1, 600)) : -1,
                         o.has("eauCourse") ? Math.clamp(o.get("eauCourse").getAsInt(), 1, 5) : 2,
                         !o.has("crame") || o.get("crame").getAsBoolean(),
-                        o.has("crameSec") ? Math.clamp(o.get("crameSec").getAsInt(), 1, 3600) : 10);
+                        o.has("crameSec") ? Math.clamp(o.get("crameSec").getAsInt(), 1, 3600) : 10,
+                        !o.has("qte") || o.get("qte").getAsBoolean(),
+                        o.has("qtePct") ? Math.clamp(o.get("qtePct").getAsInt(), 0, 100) : 30);
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;

@@ -348,7 +348,7 @@ public class CarnetScreen extends Screen {
         int cy = ny + Math.min(2, name.size()) * 12 + 1, cx = x + 36;
         List<String> chips = new ArrayList<>();
         chips.add(Recipes.methodName(r.method()));
-        if (!r.method().equals("main") && r.seconds() > 0) chips.add(r.seconds() + " s");
+        if (!r.method().equals("main") && !r.method().equals("planche") && r.seconds() > 0) chips.add(r.seconds() + " s");
         chips.add(r.method().equals("marmite") ? r.count() + (r.count() > 1 ? " bols" : " bol") : "Donne ×" + r.count());
         for (String c : chips) {
             int cw = width(c, F_TEXT) + 6;
@@ -448,8 +448,15 @@ public class CarnetScreen extends Screen {
             case "poele" -> "Poêle sur un petit feu de camp : mets les ingrédients dans l'ordre, puis laisse cuire " + t + ".";
             case "grill" -> "Pose les ingrédients sur le grill et laisse cuire " + t + ".";
             case "main" -> "Rien à cuire : assemble les ingrédients.";
+            case "planche" -> "Sur une planche à découper : pose les ingrédients dans l'ordre, puis découpe-les"
+                    + (r.tool().isEmpty() ? "." : " avec " + toolName(r.tool()) + ".");
             default -> "Marmite sur un feu de camp : mets les ingrédients dans l'ordre, puis laisse cuire " + t + ".";
         };
+    }
+
+    private static String toolName(String id) {
+        ItemStack s = Recipes.stack(id);
+        return s.isEmpty() ? "le bon ustensile" : "ton " + s.getHoverName().getString().toLowerCase();
     }
 
     private static int count(Inventory inv, Item item) {

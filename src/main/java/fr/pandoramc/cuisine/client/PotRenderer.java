@@ -92,7 +92,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         long time = pot.getLevel() == null ? 0 : pot.getLevel().getGameTime();
         int quarter = (pot.getBlockState().getValue(PotBlock.FACING).get2DDataValue() + 2) % 4;
         float yRot = 90f * quarter;
-        String modelName = pot.cooking() ? modelFor(pot.dish(), spec.liquid()) : null;
+        String modelName = pot.cooking() && !spec.board() ? modelFor(pot.dish(), spec.liquid()) : null;
 
         // Dans la marmite, les ingrédients disparaissent dans le fond : on ne les dessine pas.
         int n = done || spec.liquid() ? 0 : list.size();
@@ -104,7 +104,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         float ring = n == 1 ? 0f : r * 0.5f;
         for (int i = 0; i < n; i++) {
             float tt = time + partialTick;
-            float k = (pot.cooking() ? 1f : 0.5f) * 0.6f;
+            float k = spec.board() ? 0f : (pot.cooking() ? 1f : 0.5f) * 0.6f;   // sur la planche, rien ne bouge
             double a = Math.PI * 2 * i / n + 0.4 + tt * 0.012 * k;
             pose.pushPose();
             pose.translate(0.5, 0, 0.5);
@@ -144,8 +144,9 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.mulPose(Axis.YP.rotationDegrees(-yRot));
             pose.translate(-0.5, 0, -0.5);
             float tt = time + partialTick;
-            pose.translate(spec.x() / 16f, spec.height() / 16f + 0.03f + Math.sin(tt * 0.15) * 0.01, spec.z() / 16f);
-            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f));
+            float mv = spec.board() ? 0f : 1f;   // sur la planche, le plat ne bouge pas
+            pose.translate(spec.x() / 16f, spec.height() / 16f + 0.003f + 0.03f * mv + Math.sin(tt * 0.15) * 0.01 * mv, spec.z() / 16f);
+            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f * mv));
             float dk = pot.burnt() ? 1f : 1f - pot.scorching() * 0.45f;
             GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth,
                     dk >= 1f ? null : new float[] {dk, dk, dk}, 99);

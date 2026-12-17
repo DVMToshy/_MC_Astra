@@ -83,6 +83,9 @@ public class NourritureScreen extends Screen {
     /** Plat qui crame : activé, secondes après la fin de la cuisson. */
     private boolean scorch;
     private int scorchSec;
+    /** Mini-jeux de cuisine : activés, chance (%) qu'une cuisson en marmite / poêle en demande un. */
+    private boolean qte;
+    private int qtePct;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
@@ -166,6 +169,8 @@ public class NourritureScreen extends Screen {
         burnXp = s.burnXp();
         scorch = s.scorch();
         scorchSec = s.scorchSec();
+        qte = s.qte();
+        qtePct = s.qtePct();
     }
 
     /** Cuisson (en cours de modification) de cet item cru, ou null. */
@@ -273,7 +278,7 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec);
+                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -818,6 +823,23 @@ public class NourritureScreen extends Screen {
                     ex + 16 + hw, y + 10, 0xFF9DA1A8, false);
             y += 32;
         }
+        y += 6;
+        // Mini-jeux : touiller, faire sauter, découper.
+        Ui.smoothRound(g, ex, y, ew, qte ? 78 : 34, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
+        g.renderItem(itemStack("pandoramc:planche_a_decouper"), ex + 9, y + 9);
+        g.drawString(font, Ui.modernBold("Mini-jeux de cuisine"), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, qte ? "Touiller la marmite, faire sauter la poêle, découper sur la planche"
+                : "Désactivé : tout se fait tout seul", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
+        toggle(g, ex + ew - 30, y + 11, qte, () -> qte = !qte);
+        y += 34;
+        if (qte) {
+            int hw = (ew - 24) / 2;
+            stepper(g, "Chance par cuisson (marmite, poêle)", qtePct + " %", ex + 8, y, hw, mx, my, d -> qtePct = clamp(qtePct + d * 5, 0, 100));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Raté = plat fichu.", hw)), ex + 16 + hw, y + 10, 0xFF9DA1A8, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Sur la planche, il faut toujours découper.", hw)), ex + 16 + hw, y + 21, 0xFF9DA1A8, false);
+            y += 44;
+        }
         return y + 6;
     }
 
@@ -1143,7 +1165,7 @@ public class NourritureScreen extends Screen {
             else g.renderItem(st, ex + 4, y + 4);
             int n = 0;
             for (String s : r.ing) if (!s.isEmpty()) n++;
-            String how = Recipes.methodName(r.method) + (r.method.equals("main") ? "" : " · " + r.seconds + " s") + " · " + n + (n > 1 ? " ingrédients" : " ingrédient");
+            String how = Recipes.methodName(r.method) + (r.method.equals("main") || r.method.equals("planche") ? "" : " · " + r.seconds + " s") + " · " + n + (n > 1 ? " ingrédients" : " ingrédient");
             if (r.learn.equals("page")) how = rarOf(r.rarity).name + " · " + how;
             Component badge = Ui.modernBold(learnOf(r.learn)[1] + (r.learn.equals("page") ? " · " + pagePct(r) + " %" : ""));
             int bw = font.width(badge) + 10, nw = ew - 26 - bw - 12;
@@ -1203,7 +1225,7 @@ public class NourritureScreen extends Screen {
         // Méthode + temps
         label(g, "Méthode", ex, y);
         y += 10;
-        int pw4 = (ew - 9) / 4;
+        int pw4 = (ew - 3 * (Recipes.METHODS.size() - 1)) / Recipes.METHODS.size();
         for (int i = 0; i < Recipes.METHODS.size(); i++) {
             String m = Recipes.METHODS.get(i);
             choice(g, Recipes.methodName(m), ex + i * (pw4 + 3), y, pw4, r.method.equals(m), ORANGE, mx, my, () -> {
@@ -1212,7 +1234,7 @@ public class NourritureScreen extends Screen {
             });
         }
         y += 22;
-        if (!r.method.equals("main")) {
+        if (!r.method.equals("main") && !r.method.equals("planche")) {
             stepper(g, "Temps de cuisson (Maj = par 50 s)", r.seconds + " s", ex, y, 110, mx, my, d -> {
                 r.seconds = clamp(r.seconds + d * 5, 5, 3600);
                 recipesTouched = true;

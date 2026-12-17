@@ -50,6 +50,8 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.client.PlayerSkins.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));
+        // Mini-jeux de cuisine (touiller, faire sauter, découper).
+        fr.pandoramc.cuisine.Qte.opener = fr.pandoramc.cuisine.client.QteScreen::open;
         // Carnet de recettes : écran (clic droit sur le carnet) et petites notifications.
         fr.pandoramc.carnet.Carnet.openBook = fr.pandoramc.carnet.client.CarnetScreen::open;
         fr.pandoramc.carnet.Carnet.openPage = fr.pandoramc.carnet.client.CarnetScreen::openPage;
