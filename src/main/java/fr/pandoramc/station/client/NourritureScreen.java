@@ -85,6 +85,13 @@ public class NourritureScreen extends Screen {
     /** Recette ouverte (-1 = la liste). */
     private int recSel = -1;
     private final ModernField recName = new ModernField(40, "Nom (sinon celui du plat)", c -> true);
+    /** Raretés des pages en cours de modification. */
+    private final List<Rar> rars = new ArrayList<>();
+    /** Écran des raretés ouvert (sinon la liste ou une recette). */
+    private boolean rarView = false;
+    /** Rareté dont on modifie le nom (-1 = aucune). */
+    private int rarEdit = -1;
+    private final ModernField rarName = new ModernField(24, "Nom de la rareté", c -> true);
     /** Choix d'un item pour une recette : que faire de l'item choisi (null = autre choix). */
     private Consumer<String> pickItem = null;
     private String pickTitle = "", pickCurrent = "";
@@ -113,6 +120,12 @@ public class NourritureScreen extends Screen {
         recName.onChange = v -> {
             if (recSel >= 0 && recSel < recipes.size()) {
                 recipes.get(recSel).name = v;
+                touchRecipes();
+            }
+        };
+        rarName.onChange = v -> {
+            if (rarEdit >= 0 && rarEdit < rars.size()) {
+                rars.get(rarEdit).name = v;
                 touchRecipes();
             }
         };
@@ -260,7 +273,9 @@ public class NourritureScreen extends Screen {
         if (recipesTouched) {
             List<Recipes.Recipe> list = new ArrayList<>();
             for (Rec r : recipes) list.add(r.toRecipe());
-            PacketDistributor.sendToServer(new Recipes.SavePayload(Recipes.toJson(list)));
+            List<Recipes.Rarity> rl = new ArrayList<>();
+            for (Rar r : rars) rl.add(new Recipes.Rarity(r.id, r.name.isBlank() ? "Rareté" : r.name.strip(), r.rate));
+            PacketDistributor.sendToServer(new Recipes.SavePayload(Recipes.toJson(new Recipes.State(List.copyOf(rl), List.copyOf(list)))));
             recipesTouched = false;
         }
         cooksTouched = false;
@@ -386,6 +401,7 @@ public class NourritureScreen extends Screen {
                 tab = t;
                 scroll = 0;
                 recName.focused = false;
+                rarName.focused = false;
             }));
             y += 20;
         }
@@ -757,6 +773,10 @@ public class NourritureScreen extends Screen {
     private void reloadRecipes() {
         recipes.clear();
         for (Recipes.Recipe r : Recipes.all()) recipes.add(new Rec(r));
+        rars.clear();
+        for (Recipes.Rarity r : Recipes.rarities()) rars.add(new Rar(r.id(), r.name(), r.rate()));
+        rarEdit = -1;
+        rarName.focused = false;
         recipesTouched = false;
         if (recSel >= recipes.size()) recSel = -1;
         if (recSel >= 0) recName.setValue(recipes.get(recSel).name);
@@ -769,6 +789,7 @@ public class NourritureScreen extends Screen {
 
     private void openRecipe(int i) {
         recSel = i;
+        rarView = false;
         scroll = 0;
         recName.setValue(i >= 0 ? recipes.get(i).name : "");
         recName.focused = false;
@@ -809,16 +830,157 @@ public class NourritureScreen extends Screen {
         return LEARN[1];
     }
 
-    /** Chance (en %) qu'une page tire cette recette. */
-    private int pagePct(Rec r) {
+    /** Une rareté en cours de modification. */
+    private static final class Rar {
+        final String id;
+        String name;
+        int rate;
+
+        Rar(String id, String name, int rate) {
+            this.id = id;
+            this.name = name;
+            this.rate = rate;
+        }
+    }
+
+    private static final int[] RAR_COLORS = {0xC8CBD0, 0x8BE0A8, 0x5AC8FA, 0xBF8BFF, 0xFFD27A, 0xFF8A80, 0xFFB340, 0x7FE3E0};
+
+    private Rar rarOf(String id) {
+        for (Rar r : rars) if (r.id.equals(id)) return r;
+        return rars.get(0);
+    }
+
+    private int rarColor(Rar r) {
+        return RAR_COLORS[Math.max(0, rars.indexOf(r)) % RAR_COLORS.length];
+    }
+
+    /** Recettes « à trouver » de cette rareté. */
+    private int pageCount(Rar ra) {
+        int n = 0;
+        for (Rec x : recipes) if (x.learn.equals("page") && rarOf(x.rarity) == ra) n++;
+        return n;
+    }
+
+    /** Part des pages (en %) qui tirent cette rareté : son taux parmi les raretés qui ont au moins une recette. */
+    private float rarShare(Rar ra) {
+        if (pageCount(ra) == 0) return 0;
         int total = 0;
-        for (Rec x : recipes) if (x.learn.equals("page")) total += Recipes.weight(x.rarity);
-        return total == 0 ? 0 : Math.round(Recipes.weight(r.rarity) * 100F / total);
+        for (Rar x : rars) if (pageCount(x) > 0) total += x.rate;
+        return total == 0 ? 0 : ra.rate * 100F / total;
+    }
+
+    /** Chance (en %) qu'une page tire cette recette. */
+    private String pagePct(Rec r) {
+        Rar ra = rarOf(r.rarity);
+        int n = pageCount(ra);
+        return pct(n == 0 ? 0 : rarShare(ra) / n);
+    }
+
+    private static String pct(float v) {
+        if (v <= 0) return "0";
+        if (v >= 10 || Math.abs(v - Math.round(v)) < 0.05F) return String.valueOf(Math.round(v));
+        return String.format(Locale.FRANCE, "%.1f", v);
+    }
+
+    private void openRarities() {
+        rarView = true;
+        scroll = 0;
+        rarEdit = -1;
+        recName.focused = false;
+        rarName.focused = false;
+    }
+
+    /** Raretés des pages : nom, taux, part des pages ; on en ajoute ou en supprime. */
+    private int renderRarities(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        Component back = Ui.modernBold(recSel >= 0 ? "‹ Retour à la recette" : "‹ Toutes les recettes");
+        int bw = font.width(back) + 16;
+        pill(g, back, ex, y, bw, 16, SystemsScreen.in(mx, my, ex, y, bw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+        hits.add(new Hit(ex, y, bw, 16, () -> {
+            rarView = false;
+            rarEdit = -1;
+            rarName.focused = false;
+            scroll = 0;
+        }));
+        y += 24;
+        g.drawString(font, Ui.modernBold("Raretés des pages de recette"), ex, y, Ui.TEXT, false);
+        y += 12;
+        y = note(g, "Quand une page arrive dans l'inventaire, on tire une rareté selon son taux, puis une recette « à trouver » de cette rareté.",
+                ex, y, ew) + 6;
+        int total = 0;
+        for (int i = 0; i < rars.size(); i++) {
+            Rar ra = rars.get(i);
+            int k = i, col = rarColor(ra);
+            total += ra.rate;
+            Ui.smoothRound(g, ex, y, ew, 26, 6, 0x12FFFFFF);
+            Ui.smoothRound(g, ex + 7, y + 9, 8, 8, 4, 0xFF000000 | col);
+            // Nom (clic pour l'écrire)
+            int nw = Math.min(130, ew - 200), nx = ex + 20;
+            boolean editing = rarEdit == i && rarName.focused;
+            boolean nh = SystemsScreen.in(mx, my, nx, y + 5, nw, 16);
+            Ui.smoothRound(g, nx, y + 5, nw, 16, 5, editing ? 0x2EFFFFFF : nh ? 0x1CFFFFFF : 0x0AFFFFFF);
+            if (editing) rarName.render(g, font, nx + 6, ty(y + 5, 16), nw - 12, Ui.TEXT, false);
+            else g.drawString(font, Ui.modern(SystemsScreen.fit(font, ra.name, nw - 12)), nx + 6, ty(y + 5, 16), 0xFF000000 | col, false);
+            hits.add(new Hit(nx, y + 5, nw, 16, () -> {
+                rarEdit = k;
+                rarName.setValue(ra.name);
+                rarName.focused = true;
+                recName.focused = false;
+            }));
+            // Taux (Maj = par 10)
+            int sx = nx + nw + 8, sw = 70;
+            inline(g, "Taux " + ra.rate, sx, y + 5, sw, mx, my, d -> {
+                ra.rate = clamp(ra.rate + d, 1, 100);
+                recipesTouched = true;
+            });
+            int n = pageCount(ra);
+            String info = n == 0 ? "aucune recette : jamais tirée" : pct(rarShare(ra)) + " % des pages · " + n + (n > 1 ? " recettes" : " recette");
+            int ix = sx + sw + 8;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, info, ex + ew - ix - 18)), ix, ty(y + 5, 16), n == 0 ? 0xFF8A8E95 : 0xFFFFD27A, false);
+            if (rars.size() > 1) {
+                boolean xh = SystemsScreen.in(mx, my, ex + ew - 14, y, 14, 26);
+                g.drawString(font, Ui.modernBold("×"), ex + ew - 10, ty(y + 1, 24), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+                hits.add(new Hit(ex + ew - 14, y, 14, 26, () -> {
+                    rars.remove(k);
+                    // Les recettes de cette rareté passent à la première.
+                    for (Rec x : recipes) if (x.rarity.equals(ra.id)) x.rarity = rars.get(0).id;
+                    rarEdit = -1;
+                    rarName.focused = false;
+                    touchRecipes();
+                }));
+            }
+            y += 28;
+        }
+        if (rars.size() < Recipes.MAX_RARITIES) {
+            y = button(g, "+ Ajouter une rareté", ex, y + 2, ew, mx, my, () -> {
+                Rar ra = new Rar(newRarId(), "Nouvelle rareté", 10);
+                rars.add(ra);
+                rarEdit = rars.size() - 1;
+                rarName.setValue("");
+                rarName.focused = true;
+                touchRecipes();
+            }) + 6;
+        }
+        y = note(g, "Total des taux : " + total + ". Pas besoin de faire 100 : chaque taux compte par rapport aux autres "
+                + "(une rareté sans recette n'est jamais tirée). Clique sur un nom pour l'écrire.", ex, y + 2, ew);
+        return y + 4;
+    }
+
+    private String newRarId() {
+        String id;
+        boolean used;
+        do {
+            id = "k" + Integer.toString((int) (Math.random() * 1_679_616), 36);
+            used = false;
+            for (Rar r : rars) used |= r.id.equals(id);
+        } while (used);
+        return id;
     }
 
     private int renderRecettes(GuiGraphics g, int y, int mx, int my) {
-        if (recSel >= 0 && recSel < recipes.size()) return renderRecipe(g, recipes.get(recSel), y, mx, my);
-        recSel = -1;
+        if (recSel >= recipes.size()) recSel = -1;
+        if (rarView) return renderRarities(g, y, mx, my);
+        if (recSel >= 0) return renderRecipe(g, recipes.get(recSel), y, mx, my);
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
         g.drawString(font, Ui.modernBold("Recettes du carnet"), ex, y, Ui.TEXT, false);
         int base = 0, page = 0, hidden = 0;
@@ -832,6 +994,29 @@ public class NourritureScreen extends Screen {
         String sub = "Carnet : " + base + " de base · " + page + " à trouver" + (hidden > 0 ? " · " + hidden + (hidden > 1 ? " cachées" : " cachée") : "");
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, sub, ew)), ex, y + 11, 0xFF8E9298, false);
         y += 25;
+        // Raretés des pages : résumé + bouton pour les modifier
+        {
+            boolean hv = SystemsScreen.in(mx, my, ex, y, ew, 24);
+            Ui.smoothRound(g, ex, y, ew, 24, 6, hv ? 0x22FFFFFF : 0x12FFFFFF);
+            g.drawString(font, Ui.modernBold("Raretés"), ex + 8, ty(y, 24), Ui.TEXT, false);
+            Component mod = Ui.modernBold("Modifier ›");
+            int mw = font.width(mod);
+            int tx = ex + 14 + font.width(Ui.modernBold("Raretés")), tmax = ex + ew - mw - 14;
+            for (Rar ra : rars) {
+                String t = ra.name + " " + ra.rate;
+                int w = font.width(Ui.modern(t));
+                if (tx + 12 + w > tmax) {
+                    g.drawString(font, Ui.modern("…"), tx, ty(y, 24), 0xFF8E9298, false);
+                    break;
+                }
+                Ui.smoothRound(g, tx, y + 9, 6, 6, 3, 0xFF000000 | rarColor(ra));
+                g.drawString(font, Ui.modern(t), tx + 9, ty(y, 24), 0xFFC8CBD0, false);
+                tx += 9 + w + 8;
+            }
+            g.drawString(font, mod, ex + ew - mw - 8, ty(y, 24), 0xFFFFD27A, false);
+            hits.add(new Hit(ex, y, ew, 24, this::openRarities));
+            y += 28;
+        }
         if (page == 0) {
             Ui.smoothRound(g, ex, y, ew, 20, 6, Ui.alpha(ORANGE, 0.16F));
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Aucune recette « à trouver » : les pages de recette restent vierges.", ew - 16)),
@@ -853,6 +1038,7 @@ public class NourritureScreen extends Screen {
             int n = 0;
             for (String s : r.ing) if (!s.isEmpty()) n++;
             String how = Recipes.methodName(r.method) + (r.method.equals("main") ? "" : " · " + r.seconds + " s") + " · " + n + (n > 1 ? " ingrédients" : " ingrédient");
+            if (r.learn.equals("page")) how = rarOf(r.rarity).name + " · " + how;
             Component badge = Ui.modernBold(learnOf(r.learn)[1] + (r.learn.equals("page") ? " · " + pagePct(r) + " %" : ""));
             int bw = font.width(badge) + 10, nw = ew - 26 - bw - 12;
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, recTitle(r), nw)), ex + 24, y + 4, r.result.isEmpty() ? 0xFFFFD27A : Ui.TEXT, false);
@@ -865,7 +1051,7 @@ public class NourritureScreen extends Screen {
         }
         if (recipes.size() < Recipes.MAX_RECIPES) {
             y = button(g, "+ Nouvelle recette", ex, y + 2, ew, mx, my, () -> {
-                recipes.add(new Rec(new Recipes.Recipe(newId(), "", "", 1, "marmite", 30, "", List.of(), "page", "peu", List.of())));
+                recipes.add(new Rec(new Recipes.Recipe(newId(), "", "", 1, "marmite", 30, "", List.of(), "page", rars.get(0).id, List.of())));
                 touchRecipes();
                 openRecipe(recipes.size() - 1);
                 Rec r = recipes.get(recSel);
@@ -985,15 +1171,24 @@ public class NourritureScreen extends Screen {
         y = note(g, learnOf(r.learn)[2], ex, y, ew) + 6;
         if (r.learn.equals("page")) {
             label(g, "Rareté sur les pages", ex, y);
-            y += 10;
-            for (int i = 0; i < 3; i++) {
-                String ra = Recipes.RARITIES.get(i);
-                choice(g, Recipes.rarityName(ra), ex + i * (pw3 + 3), y, pw3, r.rarity.equals(ra), BLUE, mx, my, () -> {
-                    r.rarity = ra;
+            Component mod = Ui.modernBold("Gérer les raretés ›");
+            int mw = font.width(mod) + 12, mxx = ex + ew - mw;
+            boolean mh = SystemsScreen.in(mx, my, mxx, y - 3, mw, 13);
+            Ui.smoothRound(g, mxx, y - 3, mw, 13, 5, mh ? 0x30FFFFFF : 0x16FFFFFF);
+            g.drawString(font, mod, mxx + 6, y - 1, 0xFFFFD27A, false);
+            hits.add(new Hit(mxx, y - 3, mw, 13, this::openRarities));
+            y += 12;
+            int per = Math.min(4, rars.size()), cw2 = (ew - (per - 1) * 3) / per;
+            Rar cur = rarOf(r.rarity);
+            for (int i = 0; i < rars.size(); i++) {
+                Rar ra = rars.get(i);
+                int cx = ex + (i % per) * (cw2 + 3), cy = y + (i / per) * 19;
+                choice(g, ra.name + " · " + ra.rate, cx, cy, cw2, ra == cur, rarColor(ra), mx, my, () -> {
+                    r.rarity = ra.id;
                     touchRecipes();
                 });
             }
-            y += 20;
+            y += ((rars.size() + per - 1) / per) * 19 + 2;
             g.drawString(font, Ui.modern("Sort sur " + pagePct(r) + " % des pages de recette"), ex, y, 0xFFFFD27A, false);
             y += 16;
         }
@@ -1349,7 +1544,10 @@ public class NourritureScreen extends Screen {
                 return true;
             }
         }
-        if (!picker) recName.focused = false;
+        if (!picker) {
+            recName.focused = false;
+            rarName.focused = false;
+        }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
@@ -1425,6 +1623,13 @@ public class NourritureScreen extends Screen {
             }
             return recName.keyPressed(key) || true;
         }
+        if (rarName.focused) {
+            if (key == 256 || key == 257 || key == 335) {
+                rarName.focused = false;
+                return true;
+            }
+            return rarName.keyPressed(key) || true;
+        }
         if (search.focused) {
             if (key == 256) {
                 search.focused = false;
@@ -1441,7 +1646,7 @@ public class NourritureScreen extends Screen {
             if (pickSearch.charTyped(c)) pickScroll = 0;
             return true;
         }
-        if (recName.charTyped(c)) return true;
+        if (recName.charTyped(c) || rarName.charTyped(c)) return true;
         return search.charTyped(c) || super.charTyped(c, modifiers);
     }
 

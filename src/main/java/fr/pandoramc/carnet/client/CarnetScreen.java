@@ -27,6 +27,7 @@ import net.minecraft.world.item.Item;
  * Le carnet de recettes ouvert (style « abîmé » choisi sur la maquette) : couverture en cuir, deux pages
  * déchirées et tachées (taches différentes à chaque double page), sommaire à gauche et recette à droite.
  * Les recettes trouvées sur une page sont « collées » dans le carnet.
+ * Sert aussi à lire une page de recette seule (clic droit sur la page) : on voit la page telle qu'elle sera collée.
  */
 public class CarnetScreen extends Screen {
     private static final int INK = 0xFF3A2D1B, MUTED = 0xFF64563C, ACC = 0xFF5A2E18, PENCIL = 0xFF4D4842, RED = 0xFF8E2414,
@@ -45,6 +46,10 @@ public class CarnetScreen extends Screen {
     private record Hit(float x, float y, float w, float h, Runnable action) {}
 
     private final ItemStack book;
+    /** Page de recette lue seule (clic droit sur la page) ; null = le carnet. */
+    private final Recipes.Recipe pageOnly;
+    /** Taille de la page collée. */
+    private static final int GW = 165, GH = 190;
     private final List<Recipes.Recipe> known = new ArrayList<>();
     /** Recettes du sommaire : celles connues, puis null pour chaque page encore vierge. */
     private final List<Recipes.Recipe> entries = new ArrayList<>();
@@ -57,7 +62,14 @@ public class CarnetScreen extends Screen {
     public CarnetScreen(ItemStack book) {
         super(Component.literal("Carnet de recettes"));
         this.book = book;
+        this.pageOnly = null;
         reload();
+    }
+
+    private CarnetScreen(Recipes.Recipe page) {
+        super(Component.literal("Page de recette"));
+        this.book = ItemStack.EMPTY;
+        this.pageOnly = page;
     }
 
     private static ResourceLocation tex(String name) {
@@ -72,7 +84,13 @@ public class CarnetScreen extends Screen {
         Minecraft.getInstance().setScreen(new CarnetScreen(book));
     }
 
+    /** Lit une page de recette seule (la même image que celle collée dans le carnet). */
+    public static void openPage(Recipes.Recipe recipe) {
+        Minecraft.getInstance().setScreen(new CarnetScreen(recipe));
+    }
+
     private void reload() {
+        if (pageOnly != null) return;
         known.clear();
         known.addAll(RecipeBookItem.known(book));
         learned.clear();
@@ -85,9 +103,10 @@ public class CarnetScreen extends Screen {
 
     @Override
     protected void init() {
-        zoom = Math.max(0.5F, Math.min(1.6F, Math.min((width - 16) / (float) BW, (height - 16) / (float) BH)));
-        ox = (width - BW * zoom) / 2;
-        oy = (height - BH * zoom) / 2;
+        int bw = pageOnly != null ? GW + 24 : BW, bh = pageOnly != null ? GH + 16 : BH;
+        zoom = Math.max(0.5F, Math.min(pageOnly != null ? 2.2F : 1.6F, Math.min((width - 16) / (float) bw, (height - 16) / (float) bh)));
+        ox = (width - bw * zoom) / 2;
+        oy = (height - bh * zoom) / 2;
         for (ResourceLocation t : List.of(COVER, PAGE_G, PAGE_D, COLLE, COLLE_SALE)) smooth(t);
         for (int i = 1; i <= 12; i++) smooth(tex("sale_" + i));
         Recipes.listener = () -> {
@@ -119,6 +138,17 @@ public class CarnetScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(ox, oy, 0);
         g.pose().scale(zoom, zoom, 1);
+        if (pageOnly != null) {
+            // Page seule, un peu de travers, comme posée sur la table
+            for (int i = 1; i <= 5; i++) g.fill(12 - i, 8 - i + 4, 12 + GW + i, 8 + GH + i + 4, (0x10 << 24));
+            gluedPage(g, pageOnly, 12, 8, "Page de recette");
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 400);
+            button(g, 'x', GW + 2, 2, mx, my, this::onClose);
+            g.pose().popPose();
+            g.pose().popPose();
+            return;
+        }
         // Ombre, couverture, pages
         for (int i = 1; i <= 6; i++) g.fill(-i + 4, -i + 10, BW + i - 4, BH + i + 4, (0x0E << 24));
         blit(g, COVER, 0, 0, BW, BH, 1080, 680);
@@ -134,8 +164,8 @@ public class CarnetScreen extends Screen {
         } else {
             sommaire(g, LX + 13, sel / ROWS, mx, my);
             if (shown == null) blankPage(g);
-            else if (glued) gluedPage(g, shown);
-            else detail(g, shown, RX + 12, PY + 10, 150, PY + PH - 18, true);
+            else if (glued) gluedPage(g, shown, RX + 5, PY + 6, "Recette n° " + (sel + 1));
+            else detail(g, shown, RX + 12, PY + 10, 150, PY + PH - 18, true, "Recette n° " + (sel + 1));
         }
 
         // Taches (au-dessus du texte), ombre de la reliure, numéros de page
@@ -162,9 +192,9 @@ public class CarnetScreen extends Screen {
         // Boutons
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
-        button(g, "×", BW - 24, 5, mx, my, this::onClose);
-        if (sel >= 0) button(g, "‹", 5, BH - 16, mx, my, () -> go(sel - 1));
-        if (sel + 1 < entries.size()) button(g, "›", BW - 20, BH - 16, mx, my, () -> go(sel + 1));
+        button(g, 'x', BW - 24, 5, mx, my, this::onClose);
+        if (sel >= 0) button(g, 'l', 5, BH - 16, mx, my, () -> go(sel - 1));
+        if (sel + 1 < entries.size()) button(g, 'r', BW - 20, BH - 16, mx, my, () -> go(sel + 1));
         g.pose().popPose();
 
         g.pose().popPose();
@@ -210,8 +240,9 @@ public class CarnetScreen extends Screen {
         int w = 150, y = PY + 10;
         int count = known.size(), total = entries.size();
         text(g, "Sommaire", F_TITLE, x, y, INK);
-        String c = count + " / " + total + (total > 1 ? " recettes" : " recette");
-        text(g, c, F_TEXT, x + w - width(c, F_TEXT), y + 4, MUTED);
+        // Juste les chiffres, à côté du titre (à droite, le ruban adhésif et le bouton le cacheraient).
+        String c = count + " / " + total;
+        text(g, c, F_TEXT, x + width("Sommaire", F_TITLE) + 7, y + 3, MUTED);
         g.fill(x, y + 15, x + w, y + 16, 0x66463720);
         y += 20;
         if (entries.isEmpty()) {
@@ -262,15 +293,15 @@ public class CarnetScreen extends Screen {
     }
 
     /** Recette trouvée sur une page : la page est collée dans le carnet, un peu de travers. */
-    private void gluedPage(GuiGraphics g, Recipes.Recipe r) {
-        int px = RX + 5, py = PY + 6, pw = 165, ph = 190;
+    private void gluedPage(GuiGraphics g, Recipes.Recipe r, int px, int py, String header) {
+        int pw = GW, ph = GH;
         g.pose().pushPose();
         g.pose().translate(px + pw / 2F, py + ph / 2F, 0);
         g.pose().mulPose(Axis.ZP.rotationDegrees(-1.2F));
         g.pose().translate(-pw / 2F, -ph / 2F, 0);
         g.fill(2, 3, pw + 2, ph + 3, 0x33000000);
         blit(g, COLLE, 0, 0, pw, ph, 627, 643);
-        detail(g, r, 11, 8, pw - 20, ph - 6, false);
+        detail(g, r, 11, 8, pw - 20, ph - 6, false, header);
         g.pose().pushPose();
         g.pose().translate(0, 0, 300);
         blit(g, COLLE_SALE, 0, 0, pw, ph, 627, 643);
@@ -279,8 +310,8 @@ public class CarnetScreen extends Screen {
     }
 
     /** Fiche d'une recette : nom, méthode, ingrédients dans l'ordre (✓ si on les a sur soi), ustensile, préparation, astuces. */
-    private void detail(GuiGraphics g, Recipes.Recipe r, int x, int y, int w, int bottom, boolean note) {
-        text(g, "Recette n° " + (sel + 1), F_TEXT, x, y, MUTED);
+    private void detail(GuiGraphics g, Recipes.Recipe r, int x, int y, int w, int bottom, boolean note, String header) {
+        text(g, header, F_TEXT, x, y, MUTED);
         y += 11;
         // Plat + nom + méthode / temps / quantité
         g.fill(x, y, x + 30, y + 30, 0x2EFFF5D7);
@@ -488,14 +519,34 @@ public class CarnetScreen extends Screen {
         g.pose().popPose();
     }
 
-    /** Bouton rond en cuir sombre (fermer, page précédente, page suivante). */
-    private void button(GuiGraphics g, String label, int x, int y, float mx, float my, Runnable action) {
+    /** Bouton rond en cuir sombre : x = fermer, l = page précédente, r = page suivante (dessinés, bien centrés). */
+    private void button(GuiGraphics g, char kind, int x, int y, float mx, float my, Runnable action) {
         boolean hover = in(mx, my, x, y, 15, 15);
         Ui.smoothRound(g, x - 1, y - 1, 17, 17, 8, hover ? 0x80E2D6B4 : 0x59E2D6B4);
         Ui.smoothRound(g, x, y, 15, 15, 7, hover ? 0xF2302416 : 0xE618120A);
-        Component c = styled(label, F_TITLE);
-        g.drawString(font, c, x + (15 - font.width(c)) / 2 + 1, y + 2, 0xFFE2D6B4, false);
+        float cx = x + 7.5F, cy = y + 7.5F;
+        int c = 0xFFE2D6B4;
+        if (kind == 'x') {
+            bar(g, cx, cy, 45, 7.4F, c);
+            bar(g, cx, cy, -45, 7.4F, c);
+        } else {
+            // Chevron : pointe à droite (r) ou à gauche (l), centré dans le rond
+            float s = kind == 'r' ? 1 : -1;
+            bar(g, cx, cy - 1.6F, 45 * s, 5.2F, c);
+            bar(g, cx, cy + 1.6F, -45 * s, 5.2F, c);
+        }
         hits.add(new Hit(x, y, 15, 15, action));
+    }
+
+    /** Petit trait épais de 1,3, centré en (cx, cy), tourné de {@code deg} degrés. */
+    private static void bar(GuiGraphics g, float cx, float cy, float deg, float len, int color) {
+        g.pose().pushPose();
+        g.pose().translate(cx, cy, 0);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(deg));
+        g.pose().scale(0.1F, 0.1F, 1);
+        int h = Math.round(len * 5), t = 7;
+        g.fill(-h, -t, h, t, color);
+        g.pose().popPose();
     }
 
     private static boolean in(float mx, float my, float x, float y, float w, float h) {
