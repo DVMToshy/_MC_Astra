@@ -78,6 +78,9 @@ public class PandoraMCClient {
                 }
             }
         });
+        // Système Mob : en quittant un serveur, les monstres reprennent leurs réglages de base.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.mob.Mobs.load(""));
         // Menu Systèmes › Items : en quittant un serveur, les items redeviennent comme sur la plateforme.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.content.ItemEdits.loadState(""));
@@ -98,6 +101,7 @@ public class PandoraMCClient {
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
+        event.registerEntityRenderer(fr.pandoramc.mob.Mobs.FOSSOYEUR.get(), fr.pandoramc.mob.client.FossoyeurRenderer::new);
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
