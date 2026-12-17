@@ -9,7 +9,9 @@
     "SlotMixin"
   ],
   "client": [
-    "client.HumanoidModelMixin"
+    "client.AbstractClientPlayerMixin",
+    "client.HumanoidModelMixin",
+    "client.PlayerInfoMixin"
   ],
   "injectors": {
     "defaultRequire": 1

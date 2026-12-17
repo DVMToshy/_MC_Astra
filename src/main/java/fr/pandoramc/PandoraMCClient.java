@@ -47,6 +47,7 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.client.PlayerSkins.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));
         // Carnet de recettes : écran (clic droit sur le carnet) et petites notifications.

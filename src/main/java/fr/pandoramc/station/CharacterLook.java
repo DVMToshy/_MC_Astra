@@ -81,6 +81,11 @@ public class CharacterLook {
         return OPTIONS[field].length;
     }
 
+    /** Nom de l'option {@code i} d'un champ. */
+    public static String option(int field, int i) {
+        return OPTIONS[field][Math.floorMod(i, OPTIONS[field].length)];
+    }
+
     public String name(int field) {
         return OPTIONS[field][value[field]];
     }
