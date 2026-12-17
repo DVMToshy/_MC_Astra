@@ -224,7 +224,7 @@ public class CarnetScreen extends Screen {
         g.pose().popPose();
         int py = y + 82;
         py = paragraph(g, "Tu peux cuisiner n'importe quel plat. Ce carnet t'aide à t'en souvenir… et garde quelques astuces.", LX + 16, py, PW - 32, INK, true);
-        paragraph(g, "Trouve des pages de recette en fouillant, puis glisse-les sur ce carnet dans ton inventaire.", LX + 16, py + 5, PW - 32, INK, true);
+        paragraph(g, "Trouve des pages de recette en fouillant, puis colle-les dans ce carnet.", LX + 16, py + 5, PW - 32, INK, true);
         // Une page de recette dessinée en bas, avec une note au crayon
         g.pose().pushPose();
         g.pose().translate(LX + 40, PY + 172, 0);
@@ -376,7 +376,7 @@ public class CarnetScreen extends Screen {
         int tipsH = 0;
         for (Recipes.Tip tip : r.tips()) {
             ItemStack ts = Recipes.stack(tip.item());
-            String txt = "1 " + (ts.isEmpty() ? "?" : ts.getHoverName().getString().toLowerCase()) + " en plus = " + Recipes.bonusName(tip.bonus());
+            String txt = "1 " + (ts.isEmpty() ? "?" : ts.getHoverName().getString().toLowerCase()) + " " + moment(r, tip) + " = " + Recipes.bonusName(tip.bonus());
             List<FormattedCharSequence> l = font.split(styled(txt, F_PENCIL), w - 56);
             tipLines.add(l);
             tipsH += Math.max(14, l.size() * 9 + 5) + 3;
@@ -404,13 +404,24 @@ public class CarnetScreen extends Screen {
         if (note && y + 12 <= bottom && !ings.isEmpty()) pencil(g, "Les ✓ = ce que tu as sur toi", x + 40, bottom - 8, -2, PENCIL, F_PENCIL);
     }
 
+    /** Quand mettre l'ingrédient en plus : « en plus », « en premier », « après le n°2 (laitue) », « à la fin ». */
+    private static String moment(Recipes.Recipe r, Recipes.Tip tip) {
+        int n = r.ingredients().size(), w = tip.when(n);
+        if (w == Recipes.Tip.ANY) return "en plus";
+        if (w == 0) return "en premier";
+        if (w == Recipes.Tip.END) return "à la fin";
+        ItemStack s = Recipes.stack(r.ingredients().get(w - 1).item());
+        return "après le n°" + w + (s.isEmpty() ? "" : " (" + s.getHoverName().getString().toLowerCase() + ")");
+    }
+
+    /** Texte RP uniquement (Ethan : pas de « clic droit » ni de mots de jeu). */
     private static String preparation(Recipes.Recipe r) {
-        String t = r.seconds() + " s";
+        String t = r.seconds() + (r.seconds() > 1 ? " secondes" : " seconde");
         return switch (r.method()) {
-            case "poele" -> "Poêle sur un petit feu de camp : mets les ingrédients dans l'ordre (clic droit), puis attends " + t + ".";
-            case "grill" -> "Pose les ingrédients sur le grill et attends " + t + ".";
+            case "poele" -> "Poêle sur un petit feu de camp : mets les ingrédients dans l'ordre, puis laisse cuire " + t + ".";
+            case "grill" -> "Pose les ingrédients sur le grill et laisse cuire " + t + ".";
             case "main" -> "Rien à cuire : assemble les ingrédients.";
-            default -> "Marmite sur un feu de camp : mets les ingrédients dans l'ordre (clic droit), puis attends " + t + ".";
+            default -> "Marmite sur un feu de camp : mets les ingrédients dans l'ordre, puis laisse cuire " + t + ".";
         };
     }
 
