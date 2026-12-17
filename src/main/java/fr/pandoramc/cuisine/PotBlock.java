@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
@@ -18,6 +19,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
@@ -68,6 +71,14 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         return new PotBlockEntity(pos, state);
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (type != Cuisine.POT.get()) return null;
+        BlockEntityTicker<PotBlockEntity> ticker = level.isClientSide ? PotBlockEntity::clientTick : PotBlockEntity::serverTick;
+        return (BlockEntityTicker<T>) ticker;
+    }
+
     private static PotBlockEntity entity(Level level, BlockPos pos) {
         BlockEntity be = level.isClientSide ? level.getBlockEntity(pos)
                 : level.getChunkAt(pos).getBlockEntity(pos, LevelChunk.EntityCreationType.IMMEDIATE);
@@ -80,10 +91,23 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         if (player.isShiftKeyDown()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         PotBlockEntity pot = entity(level, pos);
         if (pot == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (pot.cooking()) {
+            // Ça cuit déjà : on ne rajoute rien, on voit où en est la cuisson.
+            if (!level.isClientSide) player.displayClientMessage(Component.literal(pot.done() ? "C'est prêt ! Clic droit main vide pour le prendre."
+                    : "Cuisson… " + pot.percent() + " %"), true);
+            return ItemInteractionResult.CONSUME;
+        }
         if (pot.size() >= spec.places()) return ItemInteractionResult.CONSUME;   // plein
         if (!level.isClientSide) {
             pot.add(stack.copyWithCount(1));
             if (!player.getAbilities().instabuild) stack.shrink(1);
+            int found = pot.check();
+            if (found == 1) {
+                player.displayClientMessage(Component.literal("La cuisson commence…"), true);
+                level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 0.3F, 1.6F);
+            } else if (found == -1) {
+                player.displayClientMessage(Component.literal("Aucune recette ne commence comme ça."), true);
+            }
             if (spec.liquid()) {
                 level.playSound(null, pos, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.25F, 1.4F + level.random.nextFloat() * 0.3F);
             } else {
@@ -100,6 +124,17 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             // On reprend l'ustensile : ce qu'il y avait dedans revient au joueur.
             if (!level.isClientSide && pot != null) for (ItemStack s : pot.clear()) give(player, s);
             return super.useWithoutItem(state, level, pos, player, hit);
+        }
+        if (pot != null && pot.cooking()) {
+            if (!level.isClientSide) {
+                if (pot.done()) {
+                    give(player, pot.takeResult());
+                    level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
+                } else {
+                    player.displayClientMessage(Component.literal("Cuisson… " + pot.percent() + " %"), true);
+                }
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (pot == null || pot.size() == 0) return InteractionResult.PASS;
         if (!level.isClientSide) {

@@ -3,6 +3,14 @@ package fr.pandoramc.cuisine;
 import java.util.ArrayList;
 import java.util.List;
 
+import fr.pandoramc.carnet.Recipes;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -19,6 +27,9 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Les ingrédients mis dans une marmite ou une poêle, dans l'ordre où on les a ajoutés. */
 public class PotBlockEntity extends BlockEntity {
     private final List<ItemStack> items = new ArrayList<>();
+    /** Plat en train de cuire (ou cuit) : vide si aucun. */
+    private ItemStack result = ItemStack.EMPTY;
+    private int progress, total;
 
     public PotBlockEntity(BlockPos pos, BlockState state) {
         super(Cuisine.POT.get(), pos, state);
@@ -36,6 +47,68 @@ public class PotBlockEntity extends BlockEntity {
         return items;
     }
 
+    /** Une recette cuit (ou est cuite) : on ne peut plus rien ajouter. */
+    public boolean cooking() {
+        return !result.isEmpty();
+    }
+
+    public boolean done() {
+        return cooking() && progress >= total;
+    }
+
+    public ItemStack result() {
+        return result;
+    }
+
+    /** Avancement de la cuisson, de 0 à 1. */
+    public float progress(float partialTick) {
+        if (!cooking() || total <= 0) return 0f;
+        return Math.min(1f, (progress + (done() ? 0f : partialTick)) / total);
+    }
+
+    public int percent() {
+        return Math.round(progress(0f) * 100);
+    }
+
+    /** Les ingrédients d'une recette, un par un, dans l'ordre (2 tomates = tomate, tomate). */
+    private static List<String> sequence(Recipes.Recipe r) {
+        List<String> out = new ArrayList<>();
+        for (Recipes.Ing ing : r.ingredients()) for (int i = 0; i < Math.max(1, ing.count()); i++) out.add(ing.item());
+        return out;
+    }
+
+    private List<String> current() {
+        List<String> out = new ArrayList<>();
+        for (ItemStack s : items) out.add(BuiltInRegistries.ITEM.getKey(s.getItem()).toString());
+        return out;
+    }
+
+    /**
+     * Après un ajout : si les ingrédients sont exactement ceux d'une recette, dans le bon ordre, la cuisson démarre.
+     * @return 1 = cuisson lancée, 0 = début d'une recette (continuer), -1 = aucune recette ne commence comme ça
+     */
+    int check() {
+        List<String> now = current();
+        boolean prefix = false;
+        for (Recipes.Recipe r : Recipes.all()) {
+            // Marmite et poêle acceptent les recettes « marmite » comme « poêle » (pas le grill ni « à la main »).
+            if (!r.method().equals("marmite") && !r.method().equals("poele")) continue;
+            List<String> seq = sequence(r);
+            if (seq.equals(now)) {
+                ItemStack out = Recipes.stack(r.result());
+                if (out.isEmpty()) continue;
+                out.setCount(Math.max(1, r.count()));
+                result = out;
+                progress = 0;
+                total = Math.max(20, r.seconds() * 20);
+                changed();
+                return 1;
+            }
+            if (seq.size() > now.size() && seq.subList(0, now.size()).equals(now)) prefix = true;
+        }
+        return prefix ? 0 : -1;
+    }
+
     void add(ItemStack stack) {
         items.add(stack);
         changed();
@@ -47,11 +120,88 @@ public class PotBlockEntity extends BlockEntity {
         return out;
     }
 
-    List<ItemStack> clear() {
-        List<ItemStack> out = new ArrayList<>(items);
+    /** Le plat cuit, à reprendre : la marmite redevient vide. */
+    ItemStack takeResult() {
+        ItemStack out = result.copy();
+        result = ItemStack.EMPTY;
         items.clear();
-        if (!out.isEmpty()) changed();
+        progress = total = 0;
+        changed();
         return out;
+    }
+
+    /** Tout ce qu'il y a dedans : le plat s'il est cuit, sinon les ingrédients. */
+    List<ItemStack> clear() {
+        List<ItemStack> out = new ArrayList<>();
+        if (done()) out.add(result.copy());
+        else out.addAll(items);
+        boolean any = !items.isEmpty() || cooking();
+        items.clear();
+        result = ItemStack.EMPTY;
+        progress = total = 0;
+        if (any) changed();
+        return out;
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, PotBlockEntity pot) {
+        if (!pot.cooking() || pot.done()) return;
+        pot.progress++;
+        if (pot.done()) {
+            // Fini : « ding » de minuteur de cuisine et petites étincelles autour de l'ustensile.
+            level.playSound(null, pos, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 1.0F, 1.6F);
+            level.playSound(null, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.6F, 2.0F);
+            PotBlock.Spec spec = pot.spec();
+            if (spec != null && level instanceof net.minecraft.server.level.ServerLevel server) {
+                float[] c = worldCentre(state, spec);
+                double x = pos.getX() + c[0], y = pos.getY() + spec.height() / 16.0 + 0.15, z = pos.getZ() + c[1];
+                double r = spec.radius() / 16.0 + 0.1;
+                for (int i = 0; i < 16; i++) {
+                    double a = Math.PI * 2 * i / 16;
+                    server.sendParticles(ParticleTypes.HAPPY_VILLAGER, x + Math.cos(a) * r, y, z + Math.sin(a) * r, 1, 0, 0.05, 0, 0);
+                }
+                server.sendParticles(ParticleTypes.WAX_ON, x, y + 0.2, z, 12, r * 0.6, 0.15, r * 0.6, 0.02);
+            }
+            pot.changed();
+        } else if (pot.progress % 100 == 0) {
+            pot.setChanged();
+        }
+    }
+
+    public static void clientTick(Level level, BlockPos pos, BlockState state, PotBlockEntity pot) {
+        PotBlock.Spec spec = pot.spec();
+        if (spec == null || !pot.cooking()) return;
+        RandomSource random = level.random;
+        if (!pot.done()) pot.progress = Math.min(pot.progress + 1, pot.total - 1);
+        float[] c = PotBlockEntity.worldCentre(state, spec);
+        double x = pos.getX() + c[0], y = pos.getY() + spec.height() / 16.0 + 0.05, z = pos.getZ() + c[1];
+        double r = spec.radius() / 16.0;
+        if (pot.done()) {
+            if (random.nextInt(20) == 0) level.addParticle(ParticleTypes.WHITE_SMOKE, x, y + 0.05, z, 0, 0.015, 0);
+            return;
+        }
+        // Ça mijote : bulles et vapeur dans la marmite, grésillement et fumée dans la poêle.
+        if (spec.liquid()) {
+            if (random.nextInt(3) == 0) level.addParticle(ParticleTypes.BUBBLE_POP, x + (random.nextDouble() - 0.5) * r * 1.4, y,
+                    z + (random.nextDouble() - 0.5) * r * 1.4, 0, 0.02, 0);
+            if (random.nextInt(5) == 0) level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * r, y + 0.05,
+                    z + (random.nextDouble() - 0.5) * r, 0, 0.03, 0);
+            if (random.nextInt(40) == 0) level.playLocalSound(x, y, z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, SoundSource.BLOCKS, 0.4F, 0.9F + random.nextFloat() * 0.2F, false);
+        } else {
+            if (random.nextInt(4) == 0) level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * r * 1.4, y,
+                    z + (random.nextDouble() - 0.5) * r * 1.4, 0, 0.02, 0);
+            if (random.nextInt(30) == 0) level.playLocalSound(x, y, z, SoundEvents.SMOKER_SMOKE, SoundSource.BLOCKS, 0.8F, 1.0F + random.nextFloat() * 0.2F, false);
+        }
+    }
+
+    /** Centre de l'ustensile dans le bloc (0 à 1), tourné comme le bloc. */
+    public static float[] worldCentre(BlockState state, PotBlock.Spec spec) {
+        float x = spec.x() / 16f, z = spec.z() / 16f;
+        return switch (state.getValue(PotBlock.FACING)) {
+            case EAST -> new float[] {1 - z, x};
+            case SOUTH -> new float[] {1 - x, 1 - z};
+            case WEST -> new float[] {z, 1 - x};
+            default -> new float[] {x, z};
+        };
     }
 
     private void changed() {
@@ -65,6 +215,11 @@ public class PotBlockEntity extends BlockEntity {
         ListTag list = new ListTag();
         for (ItemStack stack : items) if (!stack.isEmpty()) list.add(stack.save(registries));
         tag.put("Ingredients", list);
+        if (cooking()) {
+            tag.put("Plat", result.save(registries));
+            tag.putInt("Progres", progress);
+            tag.putInt("Duree", total);
+        }
     }
 
     @Override
@@ -76,6 +231,9 @@ public class PotBlockEntity extends BlockEntity {
             ItemStack stack = ItemStack.parseOptional(registries, list.getCompound(i));
             if (!stack.isEmpty()) items.add(stack);
         }
+        result = ItemStack.parseOptional(registries, tag.getCompound("Plat"));
+        progress = tag.getInt("Progres");
+        total = Math.max(1, tag.getInt("Duree"));
     }
 
     @Override
