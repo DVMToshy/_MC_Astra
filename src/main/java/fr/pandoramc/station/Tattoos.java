@@ -3,8 +3,8 @@ package fr.pandoramc.station;
 /**
  * Tatouages du créateur de personnage, dessinés en pixel art (pixels du skin 128 × 128).
  *
- * <p>Quatre emplacements, chacun avec « Aucun » puis ses motifs : le bras droit (avant du bras ou bracelet
- * tout autour), le torse, le dos et de petits tatouages (cou, nuque, main, derrière l'oreille).
+ * <p>Chaque motif a un endroit proposé (bras, torse, dos, cou…) mais le joueur peut le poser sur n'importe
+ * quelle partie du corps ({@link #PLACES}) et le faire glisser où il veut.
  *
  * <p>Lettres des dessins : {@code k} encre noire, {@code d} ombre grise, {@code r} rouge, {@code o} orange,
  * {@code y} jaune, {@code g} vert, {@code b} bleu, {@code p} violet, {@code n} brun, {@code w} blanc ;
@@ -380,6 +380,37 @@ public final class Tattoos {
                     "kk.."),
     };
 
+    /** Les 30 motifs, dans l'ordre des listes ci-dessus (le choix 0 = « Aucun »). */
+    public static final Design[] ALL = concat(ARMS, CHESTS, BACKS, SMALLS);
+
+    /** Endroits du corps où poser un tatouage. */
+    public static final String[] PLACES = {"Torse", "Dos", "Bras droit", "Bras droit (côté)", "Bras droit (dos)",
+            "Bras gauche", "Bras gauche (côté)", "Bras gauche (dos)", "Jambe droite", "Jambe droite (côté)",
+            "Mollet droit", "Jambe gauche", "Jambe gauche (côté)", "Mollet gauche", "Tête (côté droit)",
+            "Tête (côté gauche)", "Nuque"};
+    public static final int P_TORSE = 0, P_DOS = 1, P_BRAS = 2, P_TETE_DROITE = 14, P_TETE_GAUCHE = 15, P_NUQUE = 16;
+
+    /** Endroit proposé quand on choisit un motif. */
+    public static int defaultPlace(Design d) {
+        return switch (d.zone()) {
+            case CHEST -> P_TORSE;
+            case BACK -> P_DOS;
+            case NECK -> P_TETE_DROITE;
+            case NAPE -> P_NUQUE;
+            case EAR -> P_TETE_GAUCHE;
+            default -> P_BRAS;
+        };
+    }
+
+    private static Design[] concat(Design[]... lists) {
+        int n = 0;
+        for (Design[] l : lists) n += l.length;
+        Design[] all = new Design[n];
+        int i = 0;
+        for (Design[] l : lists) for (Design d : l) all[i++] = d;
+        return all;
+    }
+
     /** Couleur et force d'encre d'une lettre du dessin (alpha 0 = rien). */
     public static int color(char c) {
         return switch (c) {
@@ -406,7 +437,7 @@ public final class Tattoos {
         };
     }
 
-    /** Noms d'un emplacement, « Aucun » en premier. */
+    /** Noms des motifs, « Aucun » en premier. */
     public static String[] names(Design[] designs) {
         String[] names = new String[designs.length + 1];
         names[0] = "Aucun";

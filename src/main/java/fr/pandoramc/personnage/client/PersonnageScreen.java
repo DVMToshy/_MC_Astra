@@ -108,6 +108,13 @@ public class PersonnageScreen extends Screen {
     private float yaw = -18;
     private int hairPage;
     private boolean dragging;
+    private int tattooSlot;
+    private boolean tattooDrag;
+    private float padX;
+    private float padY;
+    private float padCell;
+    private int padW;
+    private int padH;
     private String error = "";
 
     // Identité. focus : 0 aucun, 1 prénom, 2 nom, 3 ville, 4 histoire.
@@ -546,12 +553,11 @@ public class PersonnageScreen extends Screen {
     private static final float HAIR_H = 336;
     private static final float ROW = 34;
     private static final float CORPS_H = 50 + 4 * ROW + 12;
-    private static final float TATTOO_H = 50 + 4 * ROW + 12;
+    private static final float TATTOO_H = 50 + 104 + 12;
+    /** Taille d'un pixel du skin sur le petit dessin où l'on fait glisser le tatouage. */
+    private static final float CELL = 4;
     /** Coupes de cheveux par page (4 lignes de 3). */
     private static final int HAIR_PAGE = 12;
-    private static final int[] TATTOOS = {CharacterLook.TATTOO_ARM, CharacterLook.TATTOO_CHEST,
-            CharacterLook.TATTOO_BACK, CharacterLook.TATTOO_SMALL};
-    private static final String[] TATTOO_NAMES = {"Bras", "Torse", "Dos", "Petit"};
     private static final float GAP = 20;
 
     private void renderLook(GuiGraphics g) {
@@ -648,10 +654,7 @@ public class PersonnageScreen extends Screen {
         float ty = cy + CORPS_H + GAP;
         float tattooH = next ? TATTOO_H : colH - HAIR_H - GAP - CORPS_H - GAP;
         card(g, rx, ty, COL, tattooH);
-        header(g, rx, ty, "Tatouages", null);
-        for (int i = 0; i < TATTOOS.length; i++) {
-            listRow(g, rx + PAD, ty + 50 + i * ROW, ROW, TATTOO_NAMES[i], TATTOOS[i]);
-        }
+        renderTattoos(g, rx, ty);
 
         if (next) {
             float ny = ty + TATTOO_H + GAP;
@@ -671,6 +674,70 @@ public class PersonnageScreen extends Screen {
 
     private void set(int field, int value) {
         look.value[field] = Math.floorMod(value, CharacterLook.count(field));
+        look.changed(field);
+        refresh();
+    }
+
+    /**
+     * Case Tatouages : 4 emplacements (pastilles 1 à 4), le motif, l'endroit du corps, et à gauche cette partie
+     * du corps en grand : on y fait glisser le tatouage à la souris.
+     */
+    private void renderTattoos(GuiGraphics g, float x, float y) {
+        text(g, "Tatouages", SEMI, 13, x + PAD, y + PAD + 8, WHITE);
+        for (int i = CharacterLook.TATTOO_SLOTS - 1; i >= 0; i--) {
+            int slot = i;
+            float bx = x + COL - PAD - 26 - (CharacterLook.TATTOO_SLOTS - 1 - i) * 32;
+            boolean on = tattooSlot == i;
+            boolean used = look.value[CharacterLook.TATTOO + 4 * i] > 0;
+            rect(g, bx, y + PAD - 5, 26, 26, 13, on ? WHITE : hover(bx, y + PAD - 5, 26, 26) ? CHIP_HOVER : CHIP);
+            textCentered(g, Integer.toString(i + 1), used || on ? SEMI : MEDIUM, 13, bx + 13, y + PAD + 8,
+                    on ? INK : used ? WHITE : DIM);
+            hit(bx, y + PAD - 5, 26, 26, () -> tattooSlot = slot);
+        }
+
+        int f = CharacterLook.TATTOO + 4 * tattooSlot;
+        int[] area = look.tattooArea(tattooSlot);
+        float boxW = 16 * CELL;
+        float px0 = x + PAD + (boxW - area[2] * CELL) / 2;
+        float py0 = y + 50 + (96 - area[3] * CELL) / 2;
+        for (int j = 0; j < area[3]; j++) {
+            for (int i = 0; i < area[2]; i++) {
+                int c = pixels[(area[1] + j) * CharacterLook.RES + area[0] + i];
+                if ((c >>> 24) == 0) continue;
+                float cx = px0 + i * CELL;
+                float cy = py0 + j * CELL;
+                g.fill(Math.round(cx), Math.round(cy), Math.round(cx + CELL), Math.round(cy + CELL), c | 0xFF000000);
+            }
+        }
+        padX = ox + px0 * sc;
+        padY = oy + py0 * sc;
+        padCell = CELL * sc;
+        padW = area[2];
+        padH = area[3];
+        if (look.value[f] > 0) {
+            hit(px0, py0, area[2] * CELL, area[3] * CELL, () -> {
+                tattooDrag = true;
+                moveTattoo(mx, my);
+            });
+        }
+
+        float lx = x + PAD + boxW + 18;
+        float lw = INNER - boxW - 18;
+        listRow(g, lx, y + 50, lw, ROW, "Motif", f);
+        listRow(g, lx, y + 50 + ROW, lw, ROW, "Endroit", f + 1);
+        String hint = look.value[f] > 0 ? "Fais-le glisser sur le dessin" : "Choisis un motif";
+        text(g, hint, MEDIUM, 11, lx, y + 50 + 2 * ROW + 16, DIM);
+    }
+
+    /** Pose le centre du tatouage choisi sous la souris (coordonnées de la maquette). */
+    private void moveTattoo(float vx, float vy) {
+        if (padCell <= 0) return;
+        int f = CharacterLook.TATTOO + 4 * tattooSlot;
+        int tx = Math.max(0, Math.min(padW - 1, (int) Math.floor((vx - padX) / padCell)));
+        int ty = Math.max(0, Math.min(padH - 1, (int) Math.floor((vy - padY) / padCell)));
+        if (look.value[f + 2] == tx && look.value[f + 3] == ty) return;
+        look.value[f + 2] = tx;
+        look.value[f + 3] = ty;
         refresh();
     }
 
@@ -723,10 +790,14 @@ public class PersonnageScreen extends Screen {
 
     /** Ligne « Nom ‹ valeur › » : flèche de gauche = choix précédent, le reste = suivant. */
     private void listRow(GuiGraphics g, float x, float y, float h, String label, int field) {
-        g.fill(Math.round(x), Math.round(y), Math.round(x + INNER), Math.round(y) + 1, LINE);
+        listRow(g, x, y, INNER, h, label, field);
+    }
+
+    private void listRow(GuiGraphics g, float x, float y, float w, float h, String label, int field) {
+        g.fill(Math.round(x), Math.round(y), Math.round(x + w), Math.round(y) + 1, LINE);
         float cy = y + h / 2;
         text(g, label, MEDIUM, 13, x, cy, MUTED);
-        float right = x + INNER;
+        float right = x + w;
         float valueW = 122;
         float vx = right - 16 - valueW;
         boolean overPrev = hover(vx - 22, y, 22 + valueW / 2, h);
@@ -797,6 +868,8 @@ public class PersonnageScreen extends Screen {
         if (button == 0 && k > 0) {
             double vx = mouseX / k;
             double vy = mouseY / k;
+            mx = (float) vx;
+            my = (float) vy;
             for (int i = hits.size() - 1; i >= 0; i--) {
                 Hit hit = hits.get(i);
                 if (hit.contains(vx, vy)) {
@@ -816,12 +889,17 @@ public class PersonnageScreen extends Screen {
             yaw += (float) (dragX / k) * 0.6F;
             return true;
         }
+        if (tattooDrag && k > 0) {
+            moveTattoo((float) (mouseX / k), (float) (mouseY / k));
+            return true;
+        }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         dragging = false;
+        tattooDrag = false;
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
