@@ -87,6 +87,7 @@ public final class StationRegistry {
                         output.accept(STATION_ITEM.get());
                         output.accept(MERCHANT_EGG.get());
                         output.accept(fr.pandoramc.mob.Mobs.FOSSOYEUR_EGG.get());
+                        output.accept(fr.pandoramc.mob.Mobs.RAT_EGG.get());
                     })
                     .build());
 

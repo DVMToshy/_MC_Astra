@@ -1,0 +1,267 @@
+package fr.pandoramc.mob;
+
+import java.util.EnumSet;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.PanicGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Rat : petit animal d'ambiance, inoffensif. Il trottine, se dresse de temps en temps pour renifler,
+ * et détale quand un joueur approche ou quand on le frappe.
+ * Ses réglages (vie, taille, vitesses, distance de fuite) viennent du système Mob ; 3 pelages possibles.
+ */
+public class Rat extends PathfinderMob implements Mobs.Custom {
+    public static final String ID = "rat";
+    public static final int VARIANTS = 3;
+    private static final String[] COLORS = {"classique", "urbain", "albinos"};
+    /** Durée du reniflement, en ticks (l'animation est à 24 images par seconde). */
+    public static final int SNIFF_TICKS = 40;
+    /** La mort dure 50 ticks, puis le corps reste un moment au sol avant de disparaître. */
+    public static final int DEATH_TICKS = 80;
+    private static final byte EVENT_SNIFF = 82;
+    /** Un mob qui marche au sol avance de 43,17 × (attribut de vitesse)² blocs par seconde. */
+    private static final double SPEED_K = 43.17;
+
+    private static final EntityDataAccessor<Integer> VARIANT =
+            SynchedEntityData.defineId(Rat.class, EntityDataSerializers.INT);
+
+    /** Vitesse de marche par rapport à la course (multiplie l'attribut de vitesse). */
+    private double walkFactor = 0.45;
+
+    // Côté client : ce que le modèle doit jouer.
+    /** Tick où le reniflement a commencé (-1000 = aucun). */
+    public int sniffStart = -1000;
+    /** Aperçu du menu Mob : animation imposée (null en jeu) et temps écoulé en ticks. */
+    public @Nullable String previewAnim = null;
+    public float previewTicks = 0F;
+
+    public Rat(EntityType<? extends Rat> type, Level level) {
+        super(type, level);
+        xpReward = 1;
+        if (!level.isClientSide) applyStats();
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 4.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.3)
+                .add(Attributes.STEP_HEIGHT, 1.0);
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(1, new PanicGoal(this, 1.0));
+        int fear = Mobs.get(ID, "peur");
+        if (fear > 0) goalSelector.addGoal(2, new AvoidEntityGoal<>(this, Player.class, (float) fear, 1.0, 1.0));
+        goalSelector.addGoal(4, new SniffGoal());
+        goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 1.0) {
+            // Il trottine : la vitesse de marche vient du système Mob.
+            @Override
+            public void start() {
+                mob.getNavigation().moveTo(wantedX, wantedY, wantedZ, walkFactor);
+            }
+        });
+        goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(VARIANT, 0);
+    }
+
+    // ---- réglages du système Mob ----
+
+    @Override
+    public void applyStats() {
+        double runSpeed = Mobs.get(ID, "course") / 10.0;
+        double walkSpeed = Math.min(runSpeed, Mobs.get(ID, "marche") / 10.0);
+        float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
+        setBase(Attributes.MAX_HEALTH, Mobs.get(ID, "vie"));
+        setBase(Attributes.SCALE, Mobs.get(ID, "taille") / 100.0);
+        setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
+        walkFactor = Math.sqrt(walkSpeed / runSpeed);
+        if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
+        // La distance de fuite est fixée à la création des comportements : on les refait.
+        if (!level().isClientSide) {
+            goalSelector.removeAllGoals(goal -> true);
+            registerGoals();
+        }
+    }
+
+    private void setBase(Holder<Attribute> attribute, double value) {
+        AttributeInstance instance = getAttribute(attribute);
+        if (instance != null && instance.getBaseValue() != value) instance.setBaseValue(value);
+    }
+
+    // ---- pelage ----
+
+    public int getVariant() {
+        return Mth.clamp(entityData.get(VARIANT), 0, VARIANTS - 1);
+    }
+
+    @Override
+    public void setVariant(int variant) {
+        entityData.set(VARIANT, Mth.clamp(variant, 0, VARIANTS - 1));
+    }
+
+    @Override
+    public void preview(String anim, float ticks, int variant) {
+        previewAnim = anim;
+        previewTicks = ticks;
+        setVariant(variant);
+    }
+
+    /** À l'apparition : un pelage au hasard parmi ceux cochés dans le système Mob. */
+    @Override
+    public @Nullable SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
+                                                  MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
+        int mask = Mobs.get(ID, Mobs.VARIANTS) & ((1 << VARIANTS) - 1);
+        if (mask == 0) mask = 1;
+        int pick = random.nextInt(VARIANTS);
+        while ((mask & (1 << pick)) == 0) pick = (pick + 1) % VARIANTS;
+        setVariant(pick);
+        return super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putString("Couleur", COLORS[getVariant()]);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        String color = tag.getString("Couleur");
+        for (int i = 0; i < COLORS.length; i++) if (COLORS[i].equals(color)) setVariant(i);
+    }
+
+    // ---- reniflement ----
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id == EVENT_SNIFF) sniffStart = tickCount;
+        else super.handleEntityEvent(id);
+    }
+
+    /** De temps en temps, à l'arrêt, il se dresse sur ses pattes arrière et renifle. La fuite passe avant. */
+    private class SniffGoal extends Goal {
+        private int left = 0;
+
+        SniffGoal() {
+            setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return getNavigation().isDone() && onGround() && getRandom().nextInt(140) == 0;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return left > 0;
+        }
+
+        @Override
+        public void start() {
+            left = SNIFF_TICKS;
+            getNavigation().stop();
+            level().broadcastEntityEvent(Rat.this, EVENT_SNIFF);
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            left--;
+        }
+    }
+
+    // ---- mort ----
+
+    /** La mort est animée (il tombe sur le flanc) : le corps reste un peu plus longtemps. */
+    @Override
+    protected void tickDeath() {
+        ++deathTime;
+        if (deathTime >= DEATH_TICKS && !level().isClientSide() && !isRemoved()) {
+            level().broadcastEntityEvent(this, (byte) 60);
+            remove(Entity.RemovalReason.KILLED);
+        }
+    }
+
+    // ---- divers ----
+
+    /** La queue dépasse de sa boîte de collision : on le dessine dès qu'un bout est à l'écran. */
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        double s = getScale();
+        return getBoundingBox().inflate(0.4 * s, 0.25 * s, 0.4 * s);
+    }
+
+    /** Posé par un admin (œuf ou menu Mob) : il ne disparaît pas quand les joueurs s'éloignent. */
+    @Override
+    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
+        return false;
+    }
+
+    @Override
+    protected @Nullable SoundEvent getAmbientSound() {
+        return null;
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return SoundEvents.RABBIT_HURT;
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return SoundEvents.RABBIT_DEATH;
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState state) {
+        // pas de bruit de pas : il est trop léger
+    }
+
+    @Override
+    public float getVoicePitch() {
+        return 1.5F + (random.nextFloat() - 0.5F) * 0.2F;
+    }
+}

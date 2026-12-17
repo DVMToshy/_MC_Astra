@@ -151,7 +151,7 @@ public final class MobNetwork {
             }
             if (entity instanceof Mobs.Custom custom && payload.variant() >= 0) custom.setVariant(payload.variant());
             level.addFreshEntity(entity);
-            if (level.getDifficulty() == Difficulty.PEACEFUL) {
+            if (level.getDifficulty() == Difficulty.PEACEFUL && entity instanceof net.minecraft.world.entity.monster.Enemy) {
                 player.displayClientMessage(Component.literal("Difficulté Paisible : les monstres hostiles disparaissent aussitôt."), false);
             }
         });
