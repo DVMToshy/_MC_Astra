@@ -265,7 +265,8 @@ abstract class GenerateContentTask extends DefaultTask {
             block.shape = (0..2).collect { Math.max(0d, Math.min(16d, model.min[it])) } + (0..2).collect { Math.max(0d, Math.min(16d, model.max[it])) }
             if ((0..2).any { block.shape[it + 3] - block.shape[it] < 0.5 }) block.shape = [0d, 0d, 0d, 16d, 16d, 16d]
             // Hitbox précise : suit les cubes du modèle (forme en L, pieds de table...) au lieu d'une seule boîte.
-            block.boxes = model.hitboxes()
+            // Elle suit aussi ce qui dépasse sur les côtés (plan de travail sur 1,5 bloc...) et jusqu'à un bloc au-dessus.
+            block.boxes = model.hitboxes(0d, opening && model.max[1] > 16.01 ? 16 : 32)
             if (!block.boxes) block.boxes = [block.shape]
             if (opening && model.max[1] > 16.01) {
                 // Coffre qui s'ouvre et fait deux blocs de haut (modèle de 0 à 32 px) : un bloc invisible au-dessus porte la hitbox du haut.

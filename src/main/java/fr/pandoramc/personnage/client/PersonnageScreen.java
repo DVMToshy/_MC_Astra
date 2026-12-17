@@ -83,9 +83,9 @@ public class PersonnageScreen extends Screen {
     /** Lignes « ‹ valeur › » de la case Visage. */
     private static final int[] VISAGE = {CharacterLook.FACE, CharacterLook.EYE, CharacterLook.EYE_COLOR,
             CharacterLook.BROW, CharacterLook.NOSE, CharacterLook.MOUTH, CharacterLook.LIP, CharacterLook.MARK,
-            CharacterLook.BEARD};
+            CharacterLook.BEARD, CharacterLook.MAKEUP};
     private static final String[] VISAGE_NAMES = {"Forme", "Yeux", "Couleur des yeux", "Sourcils", "Nez", "Bouche",
-            "Lèvres", "Détails", "Barbe"};
+            "Lèvres", "Détails", "Barbe", "Maquillage"};
 
     /** Zone cliquable, en coordonnées de la maquette (refaite à chaque image). */
     private record Hit(float x, float y, float w, float h, Runnable action) {
@@ -106,6 +106,7 @@ public class PersonnageScreen extends Screen {
 
     private int step;
     private float yaw = -18;
+    private int hairPage;
     private boolean dragging;
     private String error = "";
 
@@ -139,8 +140,10 @@ public class PersonnageScreen extends Screen {
         age = data.contains("age") ? data.getInt("age") : 25;
         femme = "femme".equals(data.getString("sexe"));
         int[] values = data.getIntArray("look");
-        if (values.length == CharacterLook.FIELDS) {
-            for (int i = 0; i < values.length; i++) look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
+        if (values.length > 0) { // les anciens personnages n'ont pas les catégories ajoutées depuis
+            for (int i = 0; i < Math.min(values.length, CharacterLook.FIELDS); i++) {
+                look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
+            }
             look.slim = data.getBoolean("slim");
         }
         focus = fields[1].isEmpty() ? 1 : 0;
@@ -539,14 +542,16 @@ public class PersonnageScreen extends Screen {
     private static final float PAD = 22;
     private static final float COL = 360;
     private static final float INNER = COL - 2 * PAD;
-    private static final float TEINT_H = 138;
-    private static final float HAIR_H = 414;
-    private static final float CORPS_H = 232;
+    private static final float TEINT_H = 164;
+    private static final float HAIR_H = 372;
+    private static final float CORPS_H = 220;
+    /** Coupes de cheveux par page (5 lignes de 3). */
+    private static final int HAIR_PAGE = 15;
     private static final float GAP = 20;
 
     private void renderLook(GuiGraphics g) {
         float avail = vh - 28 - TOP;
-        float need = Math.max(TEINT_H + GAP + 66 + 9 * 36 + 16, HAIR_H + GAP + CORPS_H);
+        float need = Math.max(TEINT_H + GAP + 66 + VISAGE.length * 36 + 16, HAIR_H + GAP + CORPS_H);
         sc = Math.min(1F, avail / need);
         ox = 720 - 720 * sc;
         oy = TOP - TOP * sc;
@@ -559,7 +564,7 @@ public class PersonnageScreen extends Screen {
         float lx = 40;
         card(g, lx, TOP, COL, TEINT_H);
         header(g, lx, TOP, "Teint", look.name(CharacterLook.SKIN));
-        swatchGrid(g, CharacterLook.SKIN, lx + PAD, TOP + 50, 7, 28, 10);
+        swatchGrid(g, CharacterLook.SKIN, lx + PAD, TOP + 50, 10, 24, 10);
         float vy = TOP + TEINT_H + GAP;
         float visH = colH - TEINT_H - GAP;
         card(g, lx, vy, COL, visH);
@@ -594,21 +599,31 @@ public class PersonnageScreen extends Screen {
         // Droite : cheveux, corps, puis l'étape suivante s'il reste de la place.
         float rx = 1040;
         card(g, rx, TOP, COL, HAIR_H);
-        header(g, rx, TOP, "Cheveux", look.name(CharacterLook.HAIR_STYLE));
+        String style = look.name(CharacterLook.HAIR_STYLE);
+        text(g, "Cheveux", SEMI, 13, rx + PAD, TOP + PAD + 8, WHITE);
+        text(g, style, MEDIUM, 13, rx + PAD + width("Cheveux", SEMI, 13) + 10, TOP + PAD + 8, MUTED);
         int styles = CharacterLook.count(CharacterLook.HAIR_STYLE);
+        int pages = (styles + HAIR_PAGE - 1) / HAIR_PAGE;
+        hairPage = Math.floorMod(hairPage, pages);
+        String pageLabel = (hairPage + 1) + " / " + pages;
+        float pr = rx + COL - PAD;
+        circleSmall(g, pr - 26, TOP + PAD - 5, "›", () -> hairPage++);
+        textCentered(g, pageLabel, MEDIUM, 12, pr - 52, TOP + PAD + 8, MUTED);
+        circleSmall(g, pr - 104, TOP + PAD - 5, "‹", () -> hairPage--);
         float cw = (INNER - 12) / 3;
-        for (int i = 0; i < styles; i++) {
-            float chx = rx + PAD + (i % 3) * (cw + 6);
-            float chy = TOP + 50 + (i / 3) * 36;
-            int index = i;
+        for (int k = 0; k < HAIR_PAGE; k++) {
+            int i = hairPage * HAIR_PAGE + k;
+            if (i >= styles) break;
+            float chx = rx + PAD + (k % 3) * (cw + 6);
+            float chy = TOP + 50 + (k / 3) * 36;
             gridChip(g, chx, chy, cw, 30, CharacterLook.option(CharacterLook.HAIR_STYLE, i),
-                    look.value[CharacterLook.HAIR_STYLE] == i, () -> set(CharacterLook.HAIR_STYLE, index));
+                    look.value[CharacterLook.HAIR_STYLE] == i, () -> set(CharacterLook.HAIR_STYLE, i));
         }
-        float hy = TOP + 50 + 7 * 36 + 8;
+        float hy = TOP + 50 + 5 * 36 + 8;
         text(g, "Couleur", MEDIUM, 12, rx + PAD, hy + 8, MUTED);
         String hairColor = look.name(CharacterLook.HAIR_COLOR);
         text(g, hairColor, MEDIUM, 12, rx + COL - PAD - width(hairColor, MEDIUM, 12), hy + 8, WHITE);
-        swatchGrid(g, CharacterLook.HAIR_COLOR, rx + PAD, hy + 26, 8, 24, 10);
+        swatchGrid(g, CharacterLook.HAIR_COLOR, rx + PAD, hy + 26, 11, 22, 10);
 
         float cy = TOP + HAIR_H + GAP;
         float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP);
@@ -616,26 +631,14 @@ public class PersonnageScreen extends Screen {
         float corpsH = next ? CORPS_H : colH - HAIR_H - GAP;
         card(g, rx, cy, COL, corpsH);
         header(g, rx, cy, "Corps", null);
-        int shapes = CharacterLook.count(CharacterLook.BODY_SHAPE);
-        rect(g, rx + PAD, cy + 50, INNER, 38, 10, INPUT);
-        float segW = (INNER - 6) / shapes;
-        for (int i = 0; i < shapes; i++) {
-            float sx = rx + PAD + 3 + i * segW;
-            boolean on = look.value[CharacterLook.BODY_SHAPE] == i;
-            if (on) rect(g, sx, cy + 53, segW, 32, 8, SEG_ON);
-            else if (hover(sx, cy + 53, segW, 32)) rect(g, sx, cy + 53, segW, 32, 8, 0x0CFFFFFF);
-            textCentered(g, CharacterLook.option(CharacterLook.BODY_SHAPE, i), on ? SEMI : MEDIUM, 12, sx + segW / 2,
-                    cy + 69, on ? WHITE : SOFT);
-            int index = i;
-            hit(sx, cy + 53, segW, 32, () -> set(CharacterLook.BODY_SHAPE, index));
-        }
-        float ry = cy + 100;
-        toggleRow(g, rx + PAD, ry, 38, "Bras fins", look.slim, () -> {
+        float ry = cy + 50;
+        listRow(g, rx + PAD, ry, 38, "Corpulence", CharacterLook.BODY_SHAPE);
+        toggleRow(g, rx + PAD, ry + 38, 38, "Bras fins", look.slim, () -> {
             look.slim = !look.slim;
             refresh();
         });
-        listRow(g, rx + PAD, ry + 38, 38, "Sous-vêtement", CharacterLook.UNDERWEAR_STYLE);
-        listRow(g, rx + PAD, ry + 76, 38, "Couleur", CharacterLook.UNDERWEAR_COLOR);
+        listRow(g, rx + PAD, ry + 76, 38, "Sous-vêtement", CharacterLook.UNDERWEAR_STYLE);
+        listRow(g, rx + PAD, ry + 114, 38, "Couleur", CharacterLook.UNDERWEAR_COLOR);
 
         if (next) {
             float ny = cy + CORPS_H + GAP;
@@ -668,6 +671,13 @@ public class PersonnageScreen extends Screen {
     private void header(GuiGraphics g, float x, float y, String title, String value) {
         text(g, title, SEMI, 13, x + PAD, y + PAD + 8, WHITE);
         if (value != null) text(g, value, MEDIUM, 13, x + COL - PAD - width(value, MEDIUM, 13), y + PAD + 8, MUTED);
+    }
+
+    /** Petit bouton rond de 26 (pages des coupes). */
+    private void circleSmall(GuiGraphics g, float x, float y, String label, Runnable action) {
+        rect(g, x, y, 26, 26, 13, hover(x, y, 26, 26) ? CHIP_HOVER : CHIP);
+        textCentered(g, label, MEDIUM, 14, x + 13, y + 13, WHITE);
+        hit(x, y, 26, 26, action);
     }
 
     private void circleButton(GuiGraphics g, float x, float y, String label, Runnable action) {
