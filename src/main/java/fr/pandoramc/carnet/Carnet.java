@@ -123,8 +123,22 @@ public final class Carnet {
         }
     }
 
+    /** Client → serveur (admins) : toutes les recettes dans les carnets de son inventaire (F6 › Actions personnelles). */
+    public record UnlockAllPayload() implements CustomPacketPayload {
+        public static final Type<UnlockAllPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "carnet_tout_debloquer"));
+        public static final StreamCodec<ByteBuf, UnlockAllPayload> STREAM_CODEC = StreamCodec.unit(new UnlockAllPayload());
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToServer(UnlockAllPayload.TYPE, UnlockAllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer sp) unlockAll(sp);
+        }));
         registrar.playToClient(ToastPayload.TYPE, ToastPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> showToast.accept(p)));
         registrar.playToClient(OpenPagePayload.TYPE, OpenPagePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             Recipes.Recipe r = Recipes.get(p.id());
@@ -209,6 +223,33 @@ public final class Carnet {
             toast(player, "Recette secrète !", "Tu notes « " + Recipes.displayName(r) + " » dans ton carnet.", r.result(), GOLD);
             return;
         }
+    }
+
+    /** Admin : ajoute toutes les recettes (à trouver et cachées) aux carnets de son inventaire ; un carnet à personne devient le sien. */
+    static void unlockAll(ServerPlayer player) {
+        if (!fr.pandoramc.content.ItemEditsNetwork.canEdit(player)) {
+            toast(player, "Réservé aux administrateurs", "Tu ne peux pas débloquer les recettes.", "pandoramc:livre_de_recettes", RED);
+            return;
+        }
+        var inv = player.getInventory();
+        int books = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (!(s.getItem() instanceof RecipeBookItem)) continue;
+            books++;
+            List<String> list = new ArrayList<>(RecipeBookItem.learned(s));
+            for (Recipes.Recipe r : Recipes.all()) if (!r.learn().equals("base") && !list.contains(r.id())) list.add(r.id());
+            s.set(BOOK_RECIPES.get(), List.copyOf(list));
+            if (s.get(BOOK_OWNER.get()) == null) s.set(BOOK_OWNER.get(), new Owner(player.getUUID(), rpName(player)));
+        }
+        if (books == 0) {
+            toast(player, "Aucun carnet", "Prends un carnet de recettes dans ton inventaire.", "pandoramc:livre_de_recettes", RED);
+            return;
+        }
+        player.containerMenu.broadcastChanges();
+        pageSound(player);
+        toast(player, "Recettes débloquées", "Toutes les recettes sont dans " + (books > 1 ? "tes " + books + " carnets." : "ton carnet."),
+                "pandoramc:livre_de_recettes", GOLD);
     }
 
     // ---- tirage des pages ----
