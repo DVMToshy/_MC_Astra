@@ -45,15 +45,22 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         float size = n == 1 ? r * 1.4f : n <= 3 ? r * 1.0f : r * 0.8f;
         float ring = n == 1 ? 0f : r * 0.5f;
         for (int i = 0; i < n; i++) {
-            double a = Math.PI * 2 * i / n + 0.4;
+            // Les ingrédients flottent : le cercle tourne doucement, chacun tourne sur lui-même,
+            // monte et descend et se penche un peu (plus fort pendant la cuisson, ça bout).
+            float tt = time + partialTick;
+            float k = (pot.cooking() ? 1f : 0.5f) * (spec.liquid() ? 1f : 0.6f);
+            double a = Math.PI * 2 * i / n + 0.4 + tt * 0.012 * k;
             pose.pushPose();
             pose.translate(0.5, 0, 0.5);
             pose.mulPose(Axis.YP.rotationDegrees(-yRot));
             pose.translate(-0.5, 0, -0.5);
             // Chaque nouvel ingrédient un tout petit peu au-dessus du précédent (ils se chevauchent sans clignoter).
             pose.translate(spec.x() / 16f + Math.cos(a) * ring, spec.height() / 16f + 0.003f + i * 0.004f, spec.z() / 16f + Math.sin(a) * ring);
-            pose.mulPose(Axis.YP.rotationDegrees(i * 137.5f + 20f));
-            if (pot.cooking()) pose.translate(0, Math.max(0, Math.sin((time + partialTick) * 0.6 + i * 2)) * 0.006, 0);
+            double bob = Math.sin(tt * 0.18 + i * 1.7) * 0.012 + Math.max(0, Math.sin(tt * 0.9 + i * 2.3)) * 0.008 * (pot.cooking() ? 1 : 0);
+            pose.translate(0, (0.012 + bob) * k, 0);
+            pose.mulPose(Axis.YP.rotationDegrees(i * 137.5f + 20f + tt * (i % 2 == 0 ? 1.6f : -1.3f) * k));
+            pose.mulPose(Axis.XP.rotationDegrees((float) Math.sin(tt * 0.13 + i) * 7f * k));
+            pose.mulPose(Axis.ZP.rotationDegrees((float) Math.cos(tt * 0.11 + i * 1.3) * 7f * k));
             GrillRenderer.draw(items, list.get(i), pose, buffers, light, overlay, size, size, 1f, 1f - smooth, tint, i);
             pose.popPose();
         }
@@ -62,7 +69,9 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(0.5, 0, 0.5);
             pose.mulPose(Axis.YP.rotationDegrees(-yRot));
             pose.translate(-0.5, 0, -0.5);
-            pose.translate(spec.x() / 16f, spec.height() / 16f + 0.03f, spec.z() / 16f);
+            float tt = time + partialTick;
+            pose.translate(spec.x() / 16f, spec.height() / 16f + 0.03f + Math.sin(tt * 0.15) * 0.01, spec.z() / 16f);
+            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f));
             GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth, null, 99);
             pose.popPose();
         }
