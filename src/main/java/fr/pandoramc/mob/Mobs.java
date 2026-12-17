@@ -11,8 +11,10 @@ import com.google.gson.JsonParser;
 
 import fr.pandoramc.PandoraMC;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -37,6 +39,21 @@ import org.jetbrains.annotations.Nullable;
 public final class Mobs {
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(Registries.ENTITY_TYPE, PandoraMC.MODID);
+
+    /** Sons du mod (fichiers dans assets/pandoramc/sounds, déclarés dans sounds.json). */
+    public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, PandoraMC.MODID);
+
+    // Sons du Fossoyeur, créés avec elevenlabs.io.
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_BREATH = sound("mob.fossoyeur.souffle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_ROAR = sound("mob.fossoyeur.rugissement");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_CLAW = sound("mob.fossoyeur.griffe");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_HURT = sound("mob.fossoyeur.blessure");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_DEATH = sound("mob.fossoyeur.mort");
+
+    private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
+        return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
+                ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, name)));
+    }
 
     // --- Fossoyeur ---
 
@@ -182,6 +199,7 @@ public final class Mobs {
 
     public static void register(IEventBus modEventBus) {
         ENTITIES.register(modEventBus);
+        SOUNDS.register(modEventBus);
         Zones.COMPONENTS.register(modEventBus);
         modEventBus.addListener(Mobs::attributes);
         modEventBus.addListener(Mobs::creativeTab);

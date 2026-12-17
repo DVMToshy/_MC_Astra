@@ -64,6 +64,8 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
     private int attackType = NONE;
     private int attackLeft = 0;
     private int cooldown = 0;
+    /** Ticks avant de pouvoir rugir à nouveau en repérant une proie. */
+    private int roarWait = 0;
     /** Vitesse de marche par rapport à la course (multiplie l'attribut de vitesse). */
     private double walkFactor = 0.41;
 
@@ -202,7 +204,8 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         yBodyRot = yaw;
         yHeadRot = yaw;
         level().broadcastEntityEvent(this, attackType == BITE ? EVENT_BITE : EVENT_CLAW);
-        playSound(SoundEvents.RAVAGER_ATTACK, 1.0F, attackType == BITE ? 1.35F : 1.15F);
+        if (attackType == BITE) playSound(SoundEvents.RAVAGER_ATTACK, 1.0F, 1.35F);
+        else playSound(Mobs.FOSSOYEUR_CLAW.get(), 1.0F, 0.95F + random.nextFloat() * 0.1F);
     }
 
     /** Moment du coup : la cible doit encore être devant lui, à portée. */
@@ -215,7 +218,6 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         if (to.horizontalDistanceSqr() > 0.25 && to.x * forward.x + to.z * forward.z < 0.0) return;
         setBase(Attributes.ATTACK_DAMAGE, Mobs.get(ID, attackType == BITE ? "morsure" : "griffe"));
         doHurtTarget(target);
-        if (attackType == CLAW) playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.8F);
     }
 
     @Override
@@ -242,6 +244,7 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         }
         if (!isAlive()) return;
         if (cooldown > 0) cooldown--;
+        if (roarWait > 0) roarWait--;
         if (attackLeft > 0) {
             int total = attackType == BITE ? BITE_TICKS : CLAW_TICKS;
             if (total - attackLeft == (attackType == BITE ? BITE_HIT : CLAW_HIT)) strike();
@@ -277,6 +280,11 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         public void start() {
             setAggressive(true);
             repath = 0;
+            // Il rugit en repérant sa proie (pas plus d'une fois toutes les 10 secondes).
+            if (roarWait <= 0) {
+                roarWait = 200;
+                playSound(Mobs.FOSSOYEUR_ROAR.get(), 1.4F, 0.95F + random.nextFloat() * 0.1F);
+            }
         }
 
         @Override
@@ -338,17 +346,17 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
 
     @Override
     protected SoundEvent getAmbientSound() {
-        return SoundEvents.RAVAGER_AMBIENT;
+        return Mobs.FOSSOYEUR_BREATH.get();
     }
 
     @Override
     protected SoundEvent getHurtSound(DamageSource source) {
-        return SoundEvents.RAVAGER_HURT;
+        return Mobs.FOSSOYEUR_HURT.get();
     }
 
     @Override
     protected SoundEvent getDeathSound() {
-        return SoundEvents.RAVAGER_DEATH;
+        return Mobs.FOSSOYEUR_DEATH.get();
     }
 
     @Override
@@ -358,6 +366,12 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
 
     @Override
     public float getVoicePitch() {
-        return 1.25F + (random.nextFloat() - 0.5F) * 0.15F;
+        return 1.0F + (random.nextFloat() - 0.5F) * 0.1F;
+    }
+
+    /** Son de repos long (6 s) : on l'espace pour qu'il ne se chevauche pas. */
+    @Override
+    public int getAmbientSoundInterval() {
+        return 240;
     }
 }
