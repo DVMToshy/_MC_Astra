@@ -44,6 +44,7 @@ public final class ThirstHud {
         Minecraft mc = Minecraft.getInstance();
         if (mc.options.hideGui || mc.gameMode == null || !mc.gameMode.canHurtPlayer()) return;
         if (!(mc.getCameraEntity() instanceof Player player)) return;
+        if (!fr.pandoramc.food.FoodSettings.get().water()) return; // soif coupée dans Systèmes › Nourriture › Eau
 
         int level = Thirst.clientLevel;
         boolean bad = player.hasEffect(MobEffects.POISON);

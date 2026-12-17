@@ -125,7 +125,7 @@ public final class Thirst {
     @SubscribeEvent
     public static void onTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!Config.THIRST_ENABLED.get()) {
+        if (!Config.THIRST_ENABLED.get() || !fr.pandoramc.food.FoodSettings.get().water()) {
             sync(player, MAX);
             return;
         }
@@ -137,9 +137,9 @@ public final class Thirst {
         if (player.level().getDifficulty() == Difficulty.PEACEFUL) {
             if (level < MAX && player.tickCount % 10 == 0) set(player, ++level);
         } else if (level > 0) {
-            // Pleine → vide en "minutesToEmpty" minutes (x2 en courant).
-            double perTick = MAX / (Config.THIRST_MINUTES.get() * 1200.0);
-            if (player.isSprinting()) perTick *= 2;
+            // Pleine → vide en X minutes (Systèmes › Nourriture › Eau, sinon la config), plus vite en courant.
+            double perTick = MAX / (fr.pandoramc.food.FoodSettings.waterMinutes() * 1200.0);
+            if (player.isSprinting()) perTick *= fr.pandoramc.food.FoodSettings.get().waterSprint();
             double drain = DRAIN.getOrDefault(player, 0.0) + perTick;
             if (drain >= 1) {
                 drain -= 1;
