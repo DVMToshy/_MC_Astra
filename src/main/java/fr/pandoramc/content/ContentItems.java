@@ -147,6 +147,11 @@ public final class ContentItems {
         }
     }
 
+    /** Items d'un onglet de l'inventaire créatif (ex. « plats », « ingredients »), avec les déplacements faits en jeu. */
+    public static List<Item> itemsInTab(String tabId) {
+        return tabItems(tabId, ITEMS_BY_TAB.getOrDefault(tabId, List.of()));
+    }
+
     /** Items d'un onglet : ceux de la plateforme qui n'ont pas été déplacés, puis ceux déplacés dedans en jeu. */
     private static List<Item> tabItems(String tabId, List<DeferredItem<? extends Item>> items) {
         List<Item> out = new ArrayList<>();

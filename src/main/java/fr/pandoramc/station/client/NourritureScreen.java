@@ -1161,7 +1161,7 @@ public class NourritureScreen extends Screen {
                 touchRecipes();
                 openRecipe(recipes.size() - 1);
                 Rec r = recipes.get(recSel);
-                openItemChoice("Plat (le résultat)", r.result, id -> r.result = id);
+                openItemChoice("Plat (le résultat)", "plats", r.result, id -> r.result = id);
             }) + 8;
         }
         y = note(g, "Les pages de recette se trouvent dans le loot. Quand une page arrive dans l'inventaire d'un joueur, "
@@ -1189,7 +1189,7 @@ public class NourritureScreen extends Screen {
         // Plat : résultat, nom, quantité
         label(g, "Plat", ex, y);
         y += 10;
-        slot(g, r.result, ex, y, 22, mx, my, () -> openItemChoice("Plat (le résultat)", r.result, id -> r.result = id));
+        slot(g, r.result, ex, y, 22, mx, my, () -> openItemChoice("Plat (le résultat)", "plats", r.result, id -> r.result = id));
         int qw = 64, fx = ex + 28, fw = ew - 28 - qw - 6;
         Ui.smoothRound(g, fx, y + 3, fw, 16, 5, recName.focused ? 0x2EFFFFFF : 0x16FFFFFF);
         recName.render(g, font, fx + 6, ty(y + 3, 16), fw - 12, Ui.TEXT, false);
@@ -1228,7 +1228,7 @@ public class NourritureScreen extends Screen {
             int k = i, cx = ex + i * (cw + 4);
             Ui.smoothRound(g, cx, y, cw, 46, 6, 0x10FFFFFF);
             g.drawString(font, Ui.modern(String.valueOf(i + 1)), cx + 4, y + 3, 0xFF6E727A, false);
-            slot(g, r.ing[i], cx + (cw - 22) / 2, y + 3, 22, mx, my, () -> openItemChoice("Ingrédient n° " + (k + 1), r.ing[k], id -> r.ing[k] = id));
+            slot(g, r.ing[i], cx + (cw - 22) / 2, y + 3, 22, mx, my, () -> openItemChoice("Ingrédient n° " + (k + 1), "ingredients", r.ing[k], id -> r.ing[k] = id));
             if (!r.ing[i].isEmpty()) {
                 boolean xh = SystemsScreen.in(mx, my, cx + cw - 10, y + 1, 10, 10);
                 g.drawString(font, Ui.modernBold("×"), cx + cw - 8, y + 2, xh ? 0xFFFF8A80 : 0xFF8E9298, false);
@@ -1248,7 +1248,7 @@ public class NourritureScreen extends Screen {
         // Ustensile
         label(g, "Ustensile (pas consommé, facultatif)", ex, y);
         y += 10;
-        slot(g, r.tool, ex, y, 20, mx, my, () -> openItemChoice("Ustensile", r.tool, id -> r.tool = id));
+        slot(g, r.tool, ex, y, 20, mx, my, () -> openItemChoice("Ustensile", null, r.tool, id -> r.tool = id));
         String tn = r.tool.isEmpty() ? "Aucun" : itemName(r.tool);
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, tn, ew - 60)), ex + 26, ty(y, 20), r.tool.isEmpty() ? 0xFF8E9298 : Ui.TEXT, false);
         if (!r.tool.isEmpty()) {
@@ -1325,7 +1325,7 @@ public class NourritureScreen extends Screen {
             int k = i;
             Ui.smoothRound(g, ex, y, ew, 46, 6, 0x12FFFFFF);
             g.drawString(font, Ui.modernBold("✦"), ex + 6, ty(y, 24), 0xFFFFD27A, false);
-            slot(g, t[0], ex + 16, y + 2, 20, mx, my, () -> openItemChoice("Astuce : l'ingrédient en plus", t[0], id -> t[0] = id));
+            slot(g, t[0], ex + 16, y + 2, 20, mx, my, () -> openItemChoice("Astuce : l'ingrédient en plus", "ingredients", t[0], id -> t[0] = id));
             String nm = t[0].isEmpty() ? "Choisis l'ingrédient en plus" : "1 " + itemName(t[0]).toLowerCase(Locale.ROOT) + " en plus";
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, nm, ew - 60)), ex + 42, ty(y, 24), t[0].isEmpty() ? 0xFFFFD27A : Ui.TEXT, false);
             boolean xh = SystemsScreen.in(mx, my, ex + ew - 14, y, 14, 24);
@@ -1353,7 +1353,7 @@ public class NourritureScreen extends Screen {
                 String[] t = {"", "nut2", String.valueOf(Recipes.Tip.ANY)};
                 r.tips.add(t);
                 touchRecipes();
-                openItemChoice("Astuce : l'ingrédient en plus", "", id -> t[0] = id);
+                openItemChoice("Astuce : l'ingrédient en plus", "ingredients", "", id -> t[0] = id);
             }) + 6;
         }
         y = note(g, "« Quand » dit à quel moment mettre l'ingrédient en plus (par exemple juste après le 2e ingrédient). "
@@ -1559,9 +1559,13 @@ public class NourritureScreen extends Screen {
         pickField = field;
     }
 
-    /** Choix d'un item pour une recette : {@code set} reçoit l'id complet de l'item choisi. */
-    private void openItemChoice(String title, String current, Consumer<String> set) {
+    /**
+     * Choix d'un item pour une recette : {@code set} reçoit l'id complet de l'item choisi.
+     * {@code tab} = onglet de l'inventaire créatif dont on propose les items (« plats », « ingredients »), null = tous.
+     */
+    private void openItemChoice(String title, String tab, String current, Consumer<String> set) {
         openPicker(false);
+        pickTab = tab;
         pickTitle = title;
         pickCurrent = current;
         pickItem = id -> {
@@ -1571,7 +1575,11 @@ public class NourritureScreen extends Screen {
         recName.focused = false;
     }
 
+    /** Onglet créatif dont le choix d'item propose les items (null = tous). */
+    private String pickTab;
+
     private void openPicker(boolean forFreezer) {
+        pickTab = null;
         pickRow = -1;
         pickItem = null;
         pickFreezer = forFreezer;
@@ -1585,6 +1593,16 @@ public class NourritureScreen extends Screen {
     private List<ResourceLocation> pickList() {
         String q = pickSearch.value().toLowerCase(Locale.ROOT).strip();
         List<ResourceLocation> mod = new ArrayList<>(), other = new ArrayList<>();
+        if (pickItem != null && pickTab != null) {
+            // Seulement les items de l'onglet voulu (Ethan : plat = onglet Plats, ingrédients = onglet Ingrédients).
+            List<Item> inTab = fr.pandoramc.content.ContentItems.itemsInTab(pickTab);
+            for (Item item : inTab) {
+                ResourceLocation rl = BuiltInRegistries.ITEM.getKey(item);
+                if (!q.isEmpty() && !rl.getPath().contains(q) && !new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
+                mod.add(rl);
+            }
+            if (!inTab.isEmpty()) return mod;
+        }
         if (pickRow >= 0 || pickItem != null) {
             for (Item item : BuiltInRegistries.ITEM) {
                 if (item == Items.AIR) continue;

@@ -138,6 +138,8 @@ public class PotBlockEntity extends BlockEntity {
                 burnt = false;
                 total = Math.max(20, r.seconds() * 20);
                 changed();
+                // Recette cachée trouvée par le joueur : elle s'écrit dans son carnet.
+                fr.pandoramc.carnet.Carnet.discover(player, r);
                 return 1;
             }
             if (seq.size() > now.size() && seq.subList(0, now.size()).equals(now)) prefix = true;
@@ -145,13 +147,17 @@ public class PotBlockEntity extends BlockEntity {
         return prefix ? 0 : -1;
     }
 
-    /** Le joueur connaît la recette : de base, ou dans un carnet de son inventaire. */
+    /**
+     * Le joueur connaît la recette : de base, cachée (ouverte à tous), ou dans un carnet de son inventaire
+     * qui est le sien (Ethan : seul le propriétaire du carnet profite de ses recettes).
+     */
     static boolean knows(net.minecraft.world.entity.player.Player player, Recipes.Recipe r) {
-        if (r.learn().equals("base")) return true;
+        if (r.learn().equals("base") || r.learn().equals("cache")) return true;
         var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
-            if (s.getItem() instanceof fr.pandoramc.carnet.RecipeBookItem && fr.pandoramc.carnet.RecipeBookItem.learned(s).contains(r.id())) return true;
+            if (s.getItem() instanceof fr.pandoramc.carnet.RecipeBookItem && fr.pandoramc.carnet.Carnet.isOwner(s, player)
+                    && fr.pandoramc.carnet.RecipeBookItem.learned(s).contains(r.id())) return true;
         }
         return false;
     }

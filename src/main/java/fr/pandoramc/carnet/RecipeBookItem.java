@@ -43,7 +43,11 @@ public class RecipeBookItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (level.isClientSide) Carnet.openBook.accept(stack);
-        else Carnet.pageSound(player);
+        else {
+            // La première fois qu'on l'ouvre, le carnet devient le nôtre (nom du personnage écrit dedans).
+            Carnet.bind(stack, player);
+            Carnet.pageSound(player);
+        }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
@@ -51,6 +55,8 @@ public class RecipeBookItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         int n = known(stack).size();
         lines.add(Component.literal(n == 0 ? "Aucune recette pour l'instant" : n == 1 ? "1 recette" : n + " recettes").withStyle(ChatFormatting.GRAY));
+        Carnet.Owner o = stack.get(Carnet.BOOK_OWNER.get());
+        if (o != null) lines.add(Component.literal("Appartient à " + o.name()).withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
     }
 
     /**
@@ -67,6 +73,11 @@ public class RecipeBookItem extends Item {
             return true;
         }
         String name = Recipes.displayName(r);
+        Carnet.Owner o = book.get(Carnet.BOOK_OWNER.get());
+        if (o != null && !o.id().equals(player.getUUID())) {
+            Carnet.notify(player, "Pas ton carnet", "Ce carnet appartient à " + o.name() + ".", "pandoramc:livre_de_recettes", Carnet.RED, false);
+            return true;
+        }
         if (known(book).contains(r)) {
             Carnet.notify(player, "Déjà dans ton carnet", "Tu connais déjà « " + name + " »", r.result(), Carnet.RED, false);
             return true;
@@ -75,6 +86,7 @@ public class RecipeBookItem extends Item {
         list.add(r.id());
         book.set(Carnet.BOOK_RECIPES.get(), List.copyOf(list));
         other.shrink(1);
+        Carnet.bind(book, player);
         slot.setChanged();
         // Pas de notification (Ethan) : juste le bruit de page.
         Carnet.clickSound(player);
