@@ -8,6 +8,7 @@ import java.util.Map;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import fr.pandoramc.mob.Comportement;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
 import fr.pandoramc.mob.Zones;
@@ -148,7 +149,7 @@ public class MobScreen extends Screen {
         edit.clear();
         for (Mobs.Def d : Mobs.DEFS) {
             Map<String, Integer> m = new LinkedHashMap<>();
-            for (Mobs.Stat s : d.stats()) m.put(s.key(), Mobs.get(d.id(), s.key()));
+            for (Mobs.Stat s : d.all()) m.put(s.key(), Mobs.get(d.id(), s.key()));
             m.put(Mobs.VARIANTS, Mobs.get(d.id(), Mobs.VARIANTS));
             edit.put(d.id(), m);
         }
@@ -413,7 +414,9 @@ public class MobScreen extends Screen {
         y += ((d.stats().size() + 2) / 3) * 32 + 2;
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "2 PV = 1 cœur. Un joueur qui sprinte court à 5,6 blocs/s.", ew)),
                 ex, y, 0xFF8A8E95, false);
-        y += 16;
+        y += 18;
+
+        y = renderBehaviour(g, d, ex, y, ew, hx, hy);
 
         // Retour aux valeurs de base.
         Component reset = Ui.modernBold("Valeurs de base");
@@ -421,12 +424,92 @@ public class MobScreen extends Screen {
         boolean rh = SystemsScreen.in(hx, hy, ex, y, rw, 16);
         pill(g, reset, ex, y, rw, 16, rh ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
         hits.add(new Hit(ex, y, rw, 16, () -> {
-            for (Mobs.Stat s : d.stats()) set(d, s.key(), s.def());
+            for (Mobs.Stat s : d.all()) set(d, s.key(), s.def());
             set(d, Mobs.VARIANTS, d.base(Mobs.VARIANTS));
         }));
         y += 24;
         contentH = y + scroll - top;
         g.disableScissor();
+    }
+
+    /** Comportement tout prêt (fuyant, curieux…), sens (sourd, aveugle) et ses réglages. */
+    private int renderBehaviour(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
+        if (d.ai().isEmpty()) return y;
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        g.drawString(font, Ui.modernBold("Comportement"), ex, y, Ui.TEXT, false);
+        y += 13;
+        Comportement current = Comportement.of(value(d, Comportement.KEY));
+        int cx = ex;
+        for (Comportement c : Comportement.values()) {
+            Component text = Ui.modern(c.label);
+            int cw = font.width(text) + 14;
+            if (cx + cw > ex + ew) {
+                cx = ex;
+                y += 18;
+            }
+            boolean on = c == current, hover = SystemsScreen.in(hx, hy, cx, y, cw, 15);
+            int accent = c.fights() ? (c == Comportement.NEUTRE ? 0xFFE6E6E6 : 0xFFE0787C) : 0xFF9FE3BF;
+            pill(g, text, cx, y, cw, 15, on ? accent : hover ? 0x30FFFFFF : 0x1CFFFFFF, on ? 0xFF111111 : Ui.TEXT);
+            vis(top, bottom, new Hit(cx, y, cw, 15, () -> set(d, Comportement.KEY, c.ordinal())));
+            cx += cw + 3;
+        }
+        y += 19;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, current.desc + ".", ew)), ex, y, 0xFF9DA1A8, false);
+        y += 13;
+
+        // Les sens : deux interrupteurs.
+        int half = (ew - 4) / 2;
+        String[][] senses = {{Comportement.DEAF, "Sourd", "N'entend pas les pas"}, {Comportement.BLIND, "Aveugle", "Ne voit rien"}};
+        for (int i = 0; i < 2; i++) {
+            String key = senses[i][0];
+            boolean on = value(d, key) != 0;
+            int sx = ex + i * (half + 4);
+            boolean hover = SystemsScreen.in(hx, hy, sx, y, half, 16);
+            Ui.smoothRound(g, sx, y, half, 16, 6, hover ? 0x26FFFFFF : 0x16FFFFFF);
+            g.drawString(font, Ui.modernBold(senses[i][1]), sx + 6, ty(y, 16), on ? Ui.TEXT : 0xFFB4B8BE, false);
+            int lw = font.width(Ui.modernBold(senses[i][1])) + 12;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, senses[i][2], half - lw - 28)), sx + lw, ty(y, 16), 0xFF8A8E95, false);
+            int tx = sx + half - 20;
+            Ui.smoothRound(g, tx, y + 4, 14, 8, 4, on ? 0xFFD08A3A : 0x30FFFFFF);
+            Ui.smoothRound(g, on ? tx + 7 : tx + 1, y + 5, 6, 6, 3, 0xFFFFFFFF);
+            vis(top, bottom, new Hit(sx, y, half, 16, () -> set(d, key, on ? 0 : 1)));
+        }
+        y += 20;
+        boolean deaf = value(d, Comportement.DEAF) != 0, blind = value(d, Comportement.BLIND) != 0;
+        String senseHint = deaf && blind ? "Sourd et aveugle : il ne sent un joueur que s'il le touche presque ou le frappe."
+                : blind ? "Aveugle : il se repère au bruit. Un joueur accroupi passe presque inaperçu."
+                : deaf ? "Sourd : il ne réagit qu'à ce qu'il voit (et au toucher)."
+                : "Il voit et entend. Accroupi, on fait moins de bruit ; en sprint, beaucoup plus.";
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, senseHint, ew)), ex, y, 0xFF8A8E95, false);
+        y += 14;
+
+        // Réglages utiles pour ce comportement.
+        List<Mobs.Stat> shown = new ArrayList<>();
+        for (Comportement.Setting a : d.ai()) {
+            if (!a.shownFor(current)) continue;
+            if (a.stat().key().equals("vue") && blind) continue;
+            if (a.stat().key().equals("ouie") && deaf) continue;
+            shown.add(a.stat());
+        }
+        int q = (ew - 8) / 3;
+        for (int i = 0; i < shown.size(); i++) {
+            Mobs.Stat s = shown.get(i);
+            int sx = ex + (i % 3) * (q + 4), sy = y + (i / 3) * 32;
+            stepper(g, s.label(), show(s, value(d, s.key())), sx, sy, q, hx, hy, delta -> set(d, s.key(), value(d, s.key()) + delta));
+        }
+        y += ((shown.size() + 2) / 3) * 32 + 2;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, hint(current), ew)), ex, y, 0xFF8A8E95, false);
+        return y + 18;
+    }
+
+    private static String hint(Comportement c) {
+        return switch (c) {
+            case FUYANT -> "Il fuit dès qu'un joueur le regarde ou s'approche à la distance de fuite.";
+            case CURIEUX -> "Il suit les joueurs de loin et détale s'ils s'approchent à la distance de fuite.";
+            case NEUTRE -> "Il ignore les joueurs, mais riposte si on le frappe.";
+            case AGRESSIF -> "Il attaque ce qu'il voit ou entend, puis cherche encore un moment.";
+            case TRES_AGRESSIF -> "Une fois lancé, il ne lâche qu'à la distance d'abandon.";
+        };
     }
 
     /** Une catégorie de zones : nom, couleur, monstres bloqués, zones posées. */
