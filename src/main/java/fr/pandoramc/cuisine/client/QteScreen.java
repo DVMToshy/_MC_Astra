@@ -129,7 +129,7 @@ public class QteScreen extends Screen {
             scale = Math.min(width * 0.78f / 0.9f, height * 0.62f / (0.6f * Mth.sin(tilt * Mth.DEG_TO_RAD) + 0.1f));
         } else {
             tilt = 62f;
-            scale = Math.min(width, height) * 0.30f / r;
+            scale = Math.min(width, height) * 0.22f / r;
         }
         return true;
     }
@@ -216,10 +216,11 @@ public class QteScreen extends Screen {
         }
         PoseStack ps = g.pose();
         ps.pushPose();
-        ps.translate(px + p[0], py + 0.01f, pz + p[1]);
+        float y = pot == null ? py : PotRenderer.surface(pot, 0f);
+        ps.translate(px + p[0], y + 0.005f, pz + p[1]);
         float out = (float) Math.toDegrees(Math.atan2(p[0], p[1] + 0.05f));
         ps.mulPose(Axis.YP.rotationDegrees(out));
-        ps.mulPose(Axis.XP.rotationDegrees(28f + (holding ? Mth.sin(elapsed * 14f) * 3f : 0f)));
+        ps.mulPose(Axis.XP.rotationDegrees(55f + (holding ? Mth.sin(elapsed * 14f) * 3f : 0f)));
         ps.mulPose(Axis.ZP.rotationDegrees(180f));
         ps.scale(0.75f, 0.75f, 0.75f);
         ps.translate(0, -12.2f / 16f, 0.75f / 16f);
@@ -325,7 +326,7 @@ public class QteScreen extends Screen {
 
     /** Largeur de la rangée d'ingrédients sur la planche (en blocs). */
     private float rowWidth() {
-        return Math.min(0.62f, 0.2f * Math.max(1, shown.size()) + 0.04f);
+        return Math.min(0.72f, 0.3f * Math.max(1, shown.size()) + 0.04f);
     }
 
     private float markX(int i) {
@@ -359,7 +360,7 @@ public class QteScreen extends Screen {
         shake = Math.max(0f, shake - dt);
         for (int i = 0; i <= done && i < apart.length; i++) {
             // chaque tranche coupée glisse un peu sur la gauche
-            float goal = (done - i) * 0.012f;
+            float goal = (done - i) * 0.022f;
             apart[i] += (goal - apart[i]) * Math.min(1f, dt * 10f);
         }
     }
@@ -409,14 +410,15 @@ public class QteScreen extends Screen {
         }
         // Couteau : suit la souris en x, descend d'un coup quand on clique
         float[] p = toPlane(mx, viewY());
-        float lift = 0.16f * (1f - chop) + 0.005f;
+        float lift = 0.1f * (1f - chop) + 0.004f;
         beginView(g, shakeX);
         PoseStack ps = g.pose();
         ps.pushPose();
         ps.translate(px + p[0], py + lift, pz + 0.02f);
-        // Lame couchée dans la longueur de la planche (manche vers nous), tranchant en bas.
+        // Lame dans la longueur du trait (manche vers nous), tranchant en bas, un peu tournée pour qu'on voie le plat de la lame.
+        ps.mulPose(Axis.ZP.rotationDegrees(40f));
         ps.mulPose(Axis.XP.rotationDegrees(-90f));
-        ps.scale(0.9f, 0.9f, 0.9f);
+        ps.scale(0.34f, 0.34f, 0.34f);
         ps.translate(0, -8.5f / 16f, 4.64f / 16f);
         ItemStack knife = new ItemStack(BuiltInRegistries.ITEM.get(KNIFE));
         mc.getItemRenderer().renderStatic(knife, ItemDisplayContext.NONE, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,

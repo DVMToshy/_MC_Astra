@@ -72,6 +72,15 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         }
     }
 
+    /** Hauteur (en blocs) du dessus de la soupe dans la marmite, selon où en est la cuisson. */
+    public static float surface(PotBlockEntity pot, float partialTick) {
+        PotBlock.Spec spec = pot.spec();
+        if (spec == null) return 0f;
+        float s = spec.radius() / MARMITE[4];
+        float level = Math.max(0.03f, pot.level(partialTick));
+        return (spec.height() - (MARMITE[2] - MARMITE[3]) * s * (1f - level)) / 16f;
+    }
+
     /** Le modèle du plat pour cet ustensile (sinon celui de l'autre ustensile), ou null. */
     private static String modelFor(ItemStack result, boolean liquid) {
         if (result.isEmpty()) return null;
@@ -139,7 +148,11 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(-0.5, 0, -0.5);
             // Le fond du plat posé au fond de l'ustensile ; il « monte » en grandissant vers le haut.
             pose.translate(spec.x() / 16f, (spec.height() - (ref[2] - ref[3]) * s) / 16f, spec.z() / 16f);
-            if (qte) pose.mulPose(Axis.YP.rotationDegrees(QteScreen.activeSwirl));   // mini-jeu : on touille
+            if (qte) {
+                // Mini-jeu : on touille (le plat tourne, un peu plus petit pour ne pas passer à travers la marmite).
+                pose.mulPose(Axis.YP.rotationDegrees(QteScreen.activeSwirl));
+                pose.scale(0.9f, 1f, 0.9f);
+            }
             pose.scale(s, s * level, s);
             pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
             // Il crame : le plat noircit petit à petit, puis devient tout noir.
