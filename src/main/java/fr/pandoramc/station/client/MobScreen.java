@@ -10,6 +10,12 @@ import org.joml.Vector3f;
 
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
+import fr.pandoramc.mob.Zones;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -56,6 +62,40 @@ public class MobScreen extends Screen {
     private long toastAt = -TOAST_MS;
     private String toastText = "";
 
+    /** Zones anti-spawn : catégorie ouverte (index dans {@link #cats}, -1 = un monstre est ouvert). */
+    private static final class Cat {
+        int id;
+        String name;
+        int color;
+        boolean all;
+        Set<String> list;
+
+        Cat(Zones.Category c) {
+            id = c.id();
+            name = c.name();
+            color = c.color();
+            all = c.all();
+            list = new LinkedHashSet<>(c.list());
+        }
+
+        Zones.Category freeze() {
+            return new Zones.Category(id, name, color, all, Set.copyOf(list));
+        }
+
+        boolean blocks(EntityType<?> type) {
+            String key = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
+            return all ? !list.contains(key) : list.contains(key);
+        }
+    }
+
+    private final List<Cat> cats = new ArrayList<>();
+    private int cat = -1;
+    private final ModernField nameField = new ModernField(32, "Nom de la catégorie", c -> true);
+    private boolean namePending = false;
+    private long deleteAskedAt = -10_000;
+    /** Tous les monstres du jeu (Minecraft et mods), triés par nom. */
+    private final List<EntityType<?>> monsters = new ArrayList<>();
+
     public MobScreen(Screen parent) {
         super(Component.literal("Mob"));
         this.parent = parent;
@@ -63,6 +103,45 @@ public class MobScreen extends Screen {
         Mobs.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !dirty) reload();
         };
+        reloadCats();
+        Zones.listener = () -> {
+            if (minecraft != null && minecraft.screen == this && !namePending) reloadCats();
+        };
+        for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) if (t.getCategory() == MobCategory.MONSTER) monsters.add(t);
+        monsters.sort((a, b) -> a.getDescription().getString().compareToIgnoreCase(b.getDescription().getString()));
+        nameField.onChange = v -> {
+            if (cat >= 0 && cat < cats.size()) {
+                cats.get(cat).name = v.isBlank() ? "Zone" : v.trim();
+                namePending = true;
+            }
+        };
+        nameField.onEnter = () -> {
+            nameField.focused = false;
+            pushCats();
+        };
+    }
+
+    private void reloadCats() {
+        cats.clear();
+        for (Zones.Category c : Zones.categories()) cats.add(new Cat(c));
+        if (cat >= cats.size()) cat = cats.size() - 1;
+        if (cat >= 0 && !nameField.focused) nameField.setValue(cats.get(cat).name);
+    }
+
+    /** Envoie les catégories au serveur (qui les garde et les renvoie à tout le monde). */
+    private void pushCats() {
+        List<Zones.Category> list = new ArrayList<>();
+        for (Cat c : cats) list.add(c.freeze());
+        PacketDistributor.sendToServer(new MobNetwork.ZoneActionPayload("categories", Zones.categoriesJson(list)));
+        namePending = false;
+    }
+
+    private void openCat(int i) {
+        if (namePending) pushCats();
+        cat = i;
+        scroll = 0;
+        nameField.focused = false;
+        nameField.setValue(cats.get(i).name);
     }
 
     private void reload() {
@@ -129,6 +208,8 @@ public class MobScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (namePending) pushCats();
+        Zones.listener = () -> {};
         Mobs.listener = () -> {};
         minecraft.setScreen(parent);
     }
@@ -164,6 +245,7 @@ public class MobScreen extends Screen {
         pill(g, act, bx, by, bw, 16, SystemsScreen.in(mx, my, bx, by, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
         hits.add(new Hit(bx, by, bw, 16, this::actualiser));
 
+        if (cat >= 0) return;
         Component add = Ui.modernBold("Faire apparaître");
         int aw = font.width(add) + 20, ax = bx - aw - 6;
         pill(g, add, ax, by, aw, 16, SystemsScreen.in(mx, my, ax, by, aw, 16) ? 0x38FFFFFF : 0x22FFFFFF, Ui.TEXT);
@@ -176,12 +258,15 @@ public class MobScreen extends Screen {
         y += 12;
         for (int i = 0; i < Mobs.DEFS.size(); i++) {
             Mobs.Def d = Mobs.DEFS.get(i);
-            boolean on = i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
+            boolean on = cat < 0 && i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
             if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
             Ui.smoothRound(g, x + 6, y + 6, 4, 4, 2, 0xFF000000 | d.color());
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, d.name(), w - 20)), x + 14, ty(y, 16), Ui.TEXT, false);
             int idx = i;
             hits.add(new Hit(x, y, w, 16, () -> {
+                if (namePending) pushCats();
+                cat = -1;
+                nameField.focused = false;
                 sel = idx;
                 scroll = 0;
                 look = 0;
@@ -190,9 +275,45 @@ public class MobScreen extends Screen {
             }));
             y += 17;
         }
+
+        // Zones anti-spawn : une ligne par catégorie.
+        y += 8;
+        g.drawString(font, Ui.modernBold("ZONES"), x + 4, y, 0xFF8A8E95, false);
+        y += 12;
+        for (int i = 0; i < cats.size(); i++) {
+            Cat c = cats.get(i);
+            boolean on = i == cat, hover = SystemsScreen.in(mx, my, x, y, w, 16);
+            if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+            Ui.smoothRound(g, x + 5, y + 5, 6, 6, 2, 0xFF000000 | c.color);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.name, w - 20)), x + 14, ty(y, 16), Ui.TEXT, false);
+            int idx = i;
+            hits.add(new Hit(x, y, w, 16, () -> openCat(idx)));
+            y += 17;
+        }
+        boolean hover = SystemsScreen.in(mx, my, x, y, w, 16);
+        if (hover) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
+        g.drawString(font, Ui.modern("+ Nouvelle catégorie"), x + 4, ty(y, 16), 0xFF9FE3BF, false);
+        hits.add(new Hit(x, y, w, 16, this::newCat));
+    }
+
+    private void newCat() {
+        if (cats.size() >= 24) {
+            toast("24 catégories au maximum");
+            return;
+        }
+        Cat c = new Cat(new Zones.Category(0, "Zone " + (cats.size() + 1), Zones.COLORS[cats.size() % Zones.COLORS.length], true, Set.of()));
+        cats.add(c);
+        openCat(cats.size() - 1);
+        nameField.focused = true;
+        pushCats();
+        toast("Catégorie créée : tous les monstres y sont bloqués");
     }
 
     private void renderEditor(GuiGraphics g, int mx, int my) {
+        if (cat >= 0 && cat < cats.size()) {
+            renderCategory(g, mx, my, cats.get(cat));
+            return;
+        }
         Mobs.Def d = def();
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
         int top = bodyTop() + 1, bottom = y0() + H() - 4;
@@ -290,6 +411,150 @@ public class MobScreen extends Screen {
         g.disableScissor();
     }
 
+    /** Une catégorie de zones : nom, couleur, monstres bloqués, zones posées. */
+    private void renderCategory(GuiGraphics g, int mx, int my, Cat c) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        boolean inView = my >= top && my < bottom;
+        int hx = inView ? mx : -1, hy = inView ? my : -1;
+        g.enableScissor(x0() + LEFT, top, x0() + W(), bottom);
+        int y = top + 6 - scroll;
+
+        // Nom + couleur (clic sur la pastille : couleur suivante).
+        label(g, "Nom de la catégorie", ex, y);
+        int nw = Math.min(170, ew - 30);
+        Ui.smoothRound(g, ex, y + 10, nw, 16, 5, nameField.focused ? 0x2EFFFFFF : 0x16FFFFFF);
+        nameField.render(g, font, ex + 6, ty(y + 10, 16), nw - 12, Ui.TEXT, false);
+        vis(top, bottom, new Hit(ex, y + 10, nw, 16, () -> nameField.focused = true));
+        int dx = ex + nw + 6;
+        boolean dh = SystemsScreen.in(hx, hy, dx, y + 10, 16, 16);
+        Ui.smoothRound(g, dx, y + 10, 16, 16, 5, dh ? 0x30FFFFFF : 0x16FFFFFF);
+        Ui.smoothRound(g, dx + 4, y + 14, 8, 8, 4, 0xFF000000 | c.color);
+        vis(top, bottom, new Hit(dx, y + 10, 16, 16, () -> {
+            int i = 0;
+            while (i < Zones.COLORS.length && Zones.COLORS[i] != c.color) i++;
+            c.color = Zones.COLORS[(i + 1) % Zones.COLORS.length];
+            pushCats();
+        }));
+
+        // Délimiteur + suppression.
+        int by = y + 32;
+        Component take = Ui.modernBold("Prendre le délimiteur");
+        int tw = font.width(take) + 20;
+        pill(g, take, ex, by, tw, 16, SystemsScreen.in(hx, hy, ex, by, tw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
+        vis(top, bottom, new Hit(ex, by, tw, 16, () -> {
+            if (namePending) pushCats();
+            if (c.id <= 0) {
+                toast("Un instant, la catégorie s'enregistre…");
+                return;
+            }
+            PacketDistributor.sendToServer(new MobNetwork.ZoneActionPayload("delimiteur", String.valueOf(c.id)));
+            toast("Délimiteur « " + c.name + " » dans ta main");
+        }));
+        boolean asking = Util.getMillis() - deleteAskedAt < 3000;
+        Component del = Ui.modernBold(asking ? "Confirmer la suppression" : "Supprimer la catégorie");
+        int dw = font.width(del) + 20, delX = ex + tw + 6;
+        pill(g, del, delX, by, dw, 16, asking ? 0xFFB83A3F : SystemsScreen.in(hx, hy, delX, by, dw, 16) ? 0x30FFFFFF : 0x1CFFFFFF,
+                asking ? 0xFFFFFFFF : Ui.TEXT);
+        vis(top, bottom, new Hit(delX, by, dw, 16, () -> {
+            if (Util.getMillis() - deleteAskedAt >= 3000) {
+                deleteAskedAt = Util.getMillis();
+                return;
+            }
+            deleteAskedAt = -10_000;
+            cats.remove(c);
+            cat = -1;
+            nameField.focused = false;
+            pushCats();
+            toast("Catégorie et ses zones supprimées");
+        }));
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                "Clic droit sur 2 blocs = 2 coins (toute la hauteur). Maj + clic droit : autre catégorie.", ew)),
+                ex, by + 20, 0xFF8A8E95, false);
+        y = by + 38;
+
+        // Mode.
+        g.drawString(font, Ui.modernBold("Monstres bloqués dans ces zones"), ex, y, Ui.TEXT, false);
+        y += 13;
+        int half = (ew - 4) / 2;
+        String[] modes = {"Tous, sauf ceux autorisés", "Seulement ceux choisis"};
+        for (int i = 0; i < 2; i++) {
+            boolean on = (i == 0) == c.all;
+            int mx0 = ex + i * (half + 4);
+            boolean h = SystemsScreen.in(hx, hy, mx0, y, half, 16);
+            pill(g, Ui.modern(SystemsScreen.fit(font, modes[i], half - 8)), mx0, y, half, 16,
+                    on ? 0xFFE6E6E6 : h ? 0x30FFFFFF : 0x1CFFFFFF, on ? 0xFF111111 : Ui.TEXT);
+            boolean all = i == 0;
+            vis(top, bottom, new Hit(mx0, y, half, 16, () -> {
+                if (c.all == all) return;
+                c.all = all;
+                c.list.clear();
+                pushCats();
+            }));
+        }
+        y += 20;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                "Rouge = n'apparaît pas · Vert = peut apparaître. Œufs et « Faire apparaître » marchent toujours.", ew)),
+                ex, y, 0xFF8A8E95, false);
+        y += 13;
+
+        // Les monstres, 3 par ligne.
+        int q = (ew - 8) / 3;
+        for (int i = 0; i < monsters.size(); i++) {
+            EntityType<?> t = monsters.get(i);
+            int sx = ex + (i % 3) * (q + 4), sy = y + (i / 3) * 16;
+            boolean blocked = c.blocks(t);
+            boolean h = SystemsScreen.in(hx, hy, sx, sy, q, 14);
+            Ui.smoothRound(g, sx, sy, q, 14, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, t.getDescription().getString(), q - 26)), sx + 5, ty(sy, 14),
+                    blocked ? 0xFF8E9298 : Ui.TEXT, false);
+            int sw = sx + q - 18;
+            Ui.smoothRound(g, sw, sy + 3, 14, 8, 4, blocked ? 0xFFD0464B : 0xFF30A55E);
+            Ui.smoothRound(g, blocked ? sw + 1 : sw + 7, sy + 4, 6, 6, 3, 0xFFFFFFFF);
+            String key = BuiltInRegistries.ENTITY_TYPE.getKey(t).toString();
+            vis(top, bottom, new Hit(sx, sy, q, 14, () -> {
+                if (!c.list.remove(key)) c.list.add(key);
+                pushCats();
+            }));
+        }
+        y += ((monsters.size() + 2) / 3) * 16 + 8;
+
+        // Zones posées.
+        List<Zones.Zone> mine = new ArrayList<>();
+        for (Zones.Zone z : Zones.zones()) if (z.category() == c.id) mine.add(z);
+        g.drawString(font, Ui.modernBold("Zones posées (" + mine.size() + ")"), ex, y, Ui.TEXT, false);
+        y += 13;
+        if (mine.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucune : prends le délimiteur et clique 2 coins."), ex, y, 0xFF8A8E95, false);
+            y += 14;
+        }
+        for (Zones.Zone z : mine) {
+            Ui.smoothRound(g, ex, y, ew, 15, 5, 0x12FFFFFF);
+            String dim = z.dim().endsWith("the_nether") ? " · Nether" : z.dim().endsWith("the_end") ? " · End"
+                    : z.dim().equals("minecraft:overworld") ? "" : " · " + z.dim();
+            String text = "x " + z.x1() + " → " + z.x2() + ", z " + z.z1() + " → " + z.z2() + "  ("
+                    + (z.x2() - z.x1() + 1) + " × " + (z.z2() - z.z1() + 1) + ")" + dim;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, text, ew - 30)), ex + 6, ty(y, 15), Ui.TEXT, false);
+            int xb = ex + ew - 18;
+            boolean h = SystemsScreen.in(hx, hy, xb, y + 1, 14, 13);
+            Ui.smoothRound(g, xb, y + 1, 14, 13, 4, h ? 0xFFB83A3F : 0x22FFFFFF);
+            g.drawString(font, Ui.modern("×"), xb + 4, ty(y + 1, 13), 0xFFFFFFFF, false);
+            vis(top, bottom, new Hit(xb, y + 1, 14, 13, () -> {
+                PacketDistributor.sendToServer(new MobNetwork.ZoneActionPayload("supprimer", String.valueOf(z.id())));
+                toast("Zone supprimée");
+            }));
+            y += 17;
+        }
+        y += 8;
+        contentH = y + scroll - top;
+        g.disableScissor();
+    }
+
+    /** Ajoute une zone cliquable seulement si elle est visible (pas cachée par le défilement). */
+    private void vis(int top, int bottom, Hit hit) {
+        if (hit.y() + hit.h() > top && hit.y() < bottom) hits.add(hit);
+    }
+
     /** Le monstre, dans l'animation et la couleur choisies. */
     private void drawFigure(GuiGraphics g, Mobs.Def d, int x, int y) {
         if (minecraft == null || minecraft.level == null || pvH <= 0) return;
@@ -379,6 +644,10 @@ public class MobScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0) return super.mouseClicked(mx, my, button);
+        if (nameField.focused) {
+            nameField.focused = false;
+            if (namePending) pushCats();
+        }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
@@ -419,6 +688,22 @@ public class MobScreen extends Screen {
             scroll = Math.max(0, Math.min(Math.max(0, contentH - view), scroll - (int) Math.round(scrollY * 18)));
         }
         return true;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        if (nameField.focused) {
+            boolean was = nameField.focused;
+            nameField.keyPressed(key);
+            if (was && !nameField.focused && namePending) pushCats();
+            return true;
+        }
+        return super.keyPressed(key, scan, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        return nameField.charTyped(c) || super.charTyped(c, modifiers);
     }
 
     private void click() {

@@ -3,7 +3,11 @@ package fr.pandoramc.mob;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ItemEditsNetwork;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -68,6 +72,34 @@ public final class MobNetwork {
         }
     }
 
+    /** Serveur → client : catégories et zones anti-spawn. */
+    public record ZonesPayload(String json) implements CustomPacketPayload {
+        public static final Type<ZonesPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "mob_zones"));
+        public static final StreamCodec<ByteBuf, ZonesPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(1 << 20), ZonesPayload::json, ZonesPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Client → serveur : un administrateur agit sur les zones. {@code action} : « categories » (arg = JSON des
+     * catégories), « supprimer » (arg = id de la zone), « delimiteur » (arg = id de la catégorie : donne l'item).
+     */
+    public record ZoneActionPayload(String action, String arg) implements CustomPacketPayload {
+        public static final Type<ZoneActionPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "mob_zone_action"));
+        public static final StreamCodec<ByteBuf, ZoneActionPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(32), ZoneActionPayload::action, ByteBufCodecs.stringUtf8(1 << 18), ZoneActionPayload::arg,
+                ZoneActionPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -76,6 +108,11 @@ public final class MobNetwork {
         }));
         registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, MobNetwork::handleSave);
         registrar.playToServer(SpawnPayload.TYPE, SpawnPayload.STREAM_CODEC, MobNetwork::handleSpawn);
+        registrar.playToClient(ZonesPayload.TYPE, ZonesPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            Zones.load(p.json());
+            Zones.listener.run();
+        }));
+        registrar.playToServer(ZoneActionPayload.TYPE, ZoneActionPayload.STREAM_CODEC, MobNetwork::handleZoneAction);
     }
 
     private static void handleSave(SavePayload payload, IPayloadContext context) {
@@ -120,20 +157,89 @@ public final class MobNetwork {
         });
     }
 
+    private static void handleZoneAction(ZoneActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            if (!ItemEditsNetwork.canEdit(player)) {
+                player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent modifier les zones."), true);
+                return;
+            }
+            switch (payload.action()) {
+                case "categories" -> {
+                    Zones.setCategories(payload.arg());
+                    saveZones(player.server);
+                }
+                case "supprimer" -> {
+                    try {
+                        Zones.removeZone(Integer.parseInt(payload.arg()));
+                    } catch (NumberFormatException ignored) {
+                        return;
+                    }
+                    saveZones(player.server);
+                }
+                case "delimiteur" -> {
+                    int id;
+                    try {
+                        id = Integer.parseInt(payload.arg());
+                    } catch (NumberFormatException ignored) {
+                        return;
+                    }
+                    if (Zones.category(id) == null) return;
+                    ItemStack held = player.getMainHandItem();
+                    if (held.is(Mobs.ZONE_WAND.get())) {
+                        held.set(Zones.WAND_CATEGORY.get(), id);
+                    } else {
+                        ItemStack stack = new ItemStack(Mobs.ZONE_WAND.get());
+                        stack.set(Zones.WAND_CATEGORY.get(), id);
+                        if (!player.getInventory().add(stack)) player.drop(stack, false);
+                    }
+                }
+                default -> {}
+            }
+        });
+    }
+
+    /** Crée une zone (délimiteur) et prévient tout le monde. */
+    static Zones.Zone createZone(ServerPlayer player, int category, BlockPos a, BlockPos b) {
+        Zones.Zone zone = Zones.addZone(category, player.level().dimension().location().toString(), a, b);
+        PandoraMC.LOGGER.info("PandoraMC : {} a créé une zone anti-spawn {} → {}", player.getGameProfile().getName(), a, b);
+        saveZones(player.server);
+        return zone;
+    }
+
+    private static void saveZones(MinecraftServer server) {
+        MobData.get(server).storeZones(Zones.json());
+        PacketDistributor.sendToAllPlayers(new ZonesPayload(Zones.json()));
+    }
+
+    /** Zones anti-spawn : un monstre interdit dans la zone n'apparaît pas (sauf œuf, commande, menu Mob…). */
+    @SubscribeEvent
+    public static void onFinalizeSpawn(FinalizeSpawnEvent event) {
+        if (!Zones.blockable(event.getSpawnType()) || Zones.zones().isEmpty()) return;
+        Mob mob = event.getEntity();
+        String dim = event.getLevel().getLevel().dimension().location().toString();
+        if (Zones.blocked(mob.getType(), dim, event.getX(), event.getZ())) event.setSpawnCancelled(true);
+    }
+
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
         Mobs.load(MobData.get(event.getServer()).state());
+        Zones.load(MobData.get(event.getServer()).zones());
         Mobs.applyAll(event.getServer());
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         Mobs.load("");
+        Zones.load("");
     }
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, new AllPayload(Mobs.json()));
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PacketDistributor.sendToPlayer(player, new AllPayload(Mobs.json()));
+            PacketDistributor.sendToPlayer(player, new ZonesPayload(Zones.json()));
+        }
     }
 
     /** Un monstre du mod qui arrive dans le monde (apparition ou chargement) prend les réglages actuels. */

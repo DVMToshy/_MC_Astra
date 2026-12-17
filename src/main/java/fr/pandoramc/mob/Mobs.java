@@ -51,6 +51,10 @@ public final class Mobs {
             PandoraMC.ITEMS.register("fossoyeur_spawn_egg",
                     () -> new DeferredSpawnEggItem(FOSSOYEUR, 0x3B3435, 0x9A3F3B, new Item.Properties()));
 
+    /** Délimiteur de zone : pose les zones anti-spawn (catégories réglées dans Systèmes › Mob). */
+    public static final DeferredItem<ZoneWandItem> ZONE_WAND =
+            PandoraMC.ITEMS.register("delimiteur_zone", () -> new ZoneWandItem(new Item.Properties()));
+
     // --- Réglages ---
 
     /** Réglage spécial : les couleurs qui peuvent apparaître (un bit par couleur). */
@@ -130,6 +134,7 @@ public final class Mobs {
 
     public static void register(IEventBus modEventBus) {
         ENTITIES.register(modEventBus);
+        Zones.COMPONENTS.register(modEventBus);
         modEventBus.addListener(Mobs::attributes);
         modEventBus.addListener(Mobs::creativeTab);
         modEventBus.addListener(MobNetwork::register);
@@ -142,6 +147,9 @@ public final class Mobs {
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
     private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) event.accept(FOSSOYEUR_EGG.get());
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
+            event.accept(ZONE_WAND.get());
+        }
     }
 
     public static @Nullable Def def(String id) {

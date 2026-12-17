@@ -58,6 +58,10 @@ public class PandoraMCClient {
         fr.pandoramc.carnet.Carnet.showToast = fr.pandoramc.carnet.client.CarnetToast::show;
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.carnet.Recipes.set(fr.pandoramc.carnet.Recipes.State.EMPTY));
+        // Zones anti-spawn : visibles en tenant le délimiteur ; oubliées à la déconnexion.
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.ZoneRenderer.class);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.mob.Zones.load(""));
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);
