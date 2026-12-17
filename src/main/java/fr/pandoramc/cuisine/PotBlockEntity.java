@@ -220,7 +220,7 @@ public class PotBlockEntity extends BlockEntity {
             return;
         }
         qte = 2;
-        qteTimer = 60 * 20;
+        qteTimer = Math.max(60, fr.pandoramc.food.FoodSettings.get().qteTuning().longest() + 15) * 20;
         qtePlayer = player.getUUID();
         changed();
         Qte.start(player, worldPosition, sp.board() ? Qte.PLANCHE : sp.liquid() ? Qte.MARMITE : Qte.POELE);
@@ -397,7 +397,7 @@ public class PotBlockEntity extends BlockEntity {
         if (!pot.done() && pot.qte == 2) return;
         if (!pot.done() && pot.qte == 0 && pot.qteAt >= 0 && pot.progress >= pot.qteAt) {
             pot.qte = 1;
-            pot.qteTimer = 20 * 20;
+            pot.qteTimer = fr.pandoramc.food.FoodSettings.get().qteTuning().startSec() * 20;
             level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.6F, 1.4F);
             pot.warn(level);
             pot.changed();

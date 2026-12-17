@@ -45,7 +45,6 @@ public class QteScreen extends Screen {
     private static final ResourceLocation KNIFE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cuisine");
     private static final ResourceLocation MARMITE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "marmite");
     private static final ResourceLocation POELE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "poele");
-    private static final int MAX_MISSES = 3;
     /** Centre (x, z) et rayon intérieur des modèles seuls, en pixels : marmite et poêle. */
     private static final float[] POT = {7.67f, 7.5f, 4.2f};
     private static final float[] PAN = {4.97f, 7.5f, 4.2f};
@@ -59,6 +58,9 @@ public class QteScreen extends Screen {
     private final float fill;
     private final float limit;
     private final Random random = new Random();
+    /** Difficulté réglée par les administrateurs (Systèmes › Nourriture › Mini-jeux). */
+    private final fr.pandoramc.food.FoodSettings.QteTuning tune = fr.pandoramc.food.FoodSettings.get().qteTuning();
+    private final int maxMisses;
 
     private long last = System.nanoTime();
     private float elapsed, progress, speed, swirl, jump, splash, shake;
@@ -111,8 +113,9 @@ public class QteScreen extends Screen {
         }
         this.dish = d;
         this.fill = f;
-        this.limit = kind == Qte.PLANCHE ? 14f : 15f;
-        int cuts = Math.min(8, 3 + shown.size());
+        this.limit = kind == Qte.PLANCHE ? tune.cutTime() : kind == Qte.MARMITE ? tune.potTime() : tune.panTime();
+        this.maxMisses = tune.cutMiss();
+        int cuts = tune.cutCount() > 0 ? tune.cutCount() : Math.min(8, 3 + shown.size());
         for (int i = 1; i <= cuts; i++) marks.add(i / (float) (cuts + 1));
         this.apart = new float[cuts + 1];
     }
@@ -250,7 +253,7 @@ public class QteScreen extends Screen {
                 default -> tickCut(dt);
             }
             if (progress >= 1f) end(true);
-            else if (elapsed >= limit || misses >= MAX_MISSES) end(false);
+            else if (elapsed >= limit || misses >= maxMisses) end(false);
         } else {
             endTimer += dt;
             if (endTimer > 0.9f) finish(endOk);
@@ -355,7 +358,16 @@ public class QteScreen extends Screen {
 
     /** Vitesse visée (en radians par seconde) : elle bouge un peu, pour suivre le rythme. */
     private float target() {
-        return 6.5f + 2f * Mth.sin(elapsed * 0.7f);
+        return (6.5f + 2f * Mth.sin(elapsed * 0.7f)) * tune.potSpeed() / 100f;
+    }
+
+    /** Demi-largeur de la zone verte (marmite) : elle suit la vitesse demandée et le réglage de largeur. */
+    private float potBand() {
+        return 2.2f * tune.potSpeed() / 100f * tune.potZone() / 100f;
+    }
+
+    private float panBand() {
+        return 1.8f * tune.panSpeed() / 100f * tune.panZone() / 100f;
     }
 
     private void tickStir(double mx, double my, float dt) {
@@ -378,7 +390,7 @@ public class QteScreen extends Screen {
         }
         // Moyenne sur environ un quart de seconde, quelle que soit la fluidité du jeu (images par seconde)
         speed += (inst - speed) * ease(dt, 0.25f);
-        float t = target(), lo = t - 2.2f, hi = t + 2.2f;
+        float t = target(), band = potBand(), lo = t - band, hi = t + band;
         boolean good = false;
         if (!holding) {
             setHint("Maintiens le clic droit et touille en rond", 0xFFE6E8EB);
@@ -405,7 +417,7 @@ public class QteScreen extends Screen {
             splash = 0.4f;
         } else {
             setHint("Parfait, continue comme ça", 0xFF9BE59B);
-            progress += dt / 4.5f;
+            progress += dt / (tune.potHold() / 10f);
             good = true;
         }
         splash = Math.max(0f, splash - dt);
@@ -426,7 +438,7 @@ public class QteScreen extends Screen {
     // ---- poêle : c'est la poêle qui bouge ----
 
     private float panTarget() {
-        return 4.5f + 1.5f * Mth.sin(elapsed * 0.8f);
+        return (4.5f + 1.5f * Mth.sin(elapsed * 0.8f)) * tune.panSpeed() / 100f;
     }
 
     private void tickToss(double mx, float dt) {
@@ -450,7 +462,7 @@ public class QteScreen extends Screen {
         panVel += (vx - panVel) * ease(dt, 0.06f);
         float goalRoll = Mth.clamp(-panVel / ref * 3.5f, -12f, 12f);
         panRoll += (goalRoll - panRoll) * Math.min(1f, dt * 12f);
-        float t = panTarget(), lo = t - 1.8f, hi = t + 1.8f;
+        float t = panTarget(), band = panBand(), lo = t - band, hi = t + band;
         if (!holding) {
             setHint("Maintiens le clic et secoue la poêle de gauche à droite", 0xFFE6E8EB);
             progress = Math.max(0f, progress - dt * 0.06f);
@@ -462,7 +474,7 @@ public class QteScreen extends Screen {
             progress = Math.max(0f, progress - dt * 0.22f);
         } else {
             setHint("Ça saute bien, continue", 0xFF9BE59B);
-            progress += dt / 4.5f;
+            progress += dt / (tune.panHold() / 10f);
         }
         float push = Math.min(1f, speed / Math.max(1f, hi));
         // Un saut, puis un petit temps posés dans la poêle avant le suivant
@@ -536,7 +548,7 @@ public class QteScreen extends Screen {
         if (done >= marks.size()) return;
         float wx = px + toPlane(mx, viewY())[0];
         float gap = Math.abs(wx - markX(done));
-        float tol = rowWidth() / (marks.size() + 1) * 0.35f;
+        float tol = rowWidth() / (marks.size() + 1) * Math.min(0.5f, 0.35f * tune.cutTol() / 100f);
         if (gap <= tol) {
             float[] s = toScreen(markX(done), py, pz);
             done++;
@@ -554,7 +566,7 @@ public class QteScreen extends Screen {
             misses++;
             shake = 0.25f;
             sound(SoundEvents.WOOD_HIT, 0.8f, 0.7f);
-            setHint("À côté ! (" + misses + " / " + MAX_MISSES + ")", 0xFFFF8A80);
+            setHint("À côté ! (" + misses + " / " + maxMisses + ")", 0xFFFF8A80);
         }
     }
 
@@ -703,7 +715,7 @@ public class QteScreen extends Screen {
         Ui.smoothRound(g, bx, py2 + 2, bw, 7, 3, 0x40FFFFFF);
         if (progress > 0.01f) Ui.smoothRound(g, bx, py2 + 2, Math.max(6, (int) (bw * Math.min(1f, progress))), 7, 3, 0xFF7BD389);
         if (kind == Qte.PLANCHE) {
-            for (int i = 0; i < MAX_MISSES; i++) {
+            for (int i = 0; i < maxMisses; i++) {
                 int x = bx + bw + 18 + i * 12;
                 Ui.smoothRound(g, x, py2 + 1, 9, 9, 4, i < misses ? 0xFFFF6B5E : 0x40FFFFFF);
             }
@@ -711,9 +723,11 @@ public class QteScreen extends Screen {
             // Jauge de vitesse : la zone verte bouge, il faut rester dedans.
             // Positions en fractions de pixel : la zone et le curseur glissent au lieu de sauter.
             int gh = 120, gx = width - 46, gy = viewY() - gh / 2;
-            float max = kind == Qte.MARMITE ? 14f : 10f;
             float tg = kind == Qte.MARMITE ? target() : panTarget();
-            float band = kind == Qte.MARMITE ? 2.2f : 1.8f;
+            float band = kind == Qte.MARMITE ? potBand() : panBand();
+            // Haut de la jauge : 14 (marmite) / 10 (poêle) avec les réglages normaux, sinon assez pour voir toute la zone.
+            float sp = (kind == Qte.MARMITE ? tune.potSpeed() : tune.panSpeed()) / 100f;
+            float max = Math.max((kind == Qte.MARMITE ? 14f : 10f) * sp, ((kind == Qte.MARMITE ? 8.5f : 6f) * sp + band) * 1.15f);
             Ui.smoothRound(g, gx - 8, gy - 8, 30, gh + 30, 8, 0xB0101216);
             g.fill(gx, gy, gx + 14, gy + gh, 0x40FFFFFF);
             float zTop = gy + gh - gh * Math.min(1f, (tg + band) / max);
