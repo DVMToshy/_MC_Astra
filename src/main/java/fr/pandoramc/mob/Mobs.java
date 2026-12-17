@@ -45,6 +45,7 @@ public final class Mobs {
 
     // Sons du Fossoyeur, créés avec elevenlabs.io.
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_BREATH = sound("mob.fossoyeur.souffle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_GROWL = sound("mob.fossoyeur.grognement");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_ROAR = sound("mob.fossoyeur.rugissement");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_CLAW = sound("mob.fossoyeur.griffe");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_HURT = sound("mob.fossoyeur.blessure");
