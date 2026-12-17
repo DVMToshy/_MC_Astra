@@ -34,6 +34,8 @@ public class SystemsScreen extends Screen {
             new Sys("Nourriture", "Plats, nutrition, péremption", "nourriture", 0xFFB340, false),
             new Sys("Loot", "Catégories et fouille", "loot", 0xFFD60A, false),
             new Sys("Mob", "Monstres, vie, dégâts", "mob", 0xFF6B6B, false),
+            new Sys("Médical", "Soins, kits, hôpital", "medical", 0x4CD9C0, false),
+            new Sys("Blessure", "Plaies, saignements, fractures", "blessure", 0xFF6E8C, false),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
             new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
