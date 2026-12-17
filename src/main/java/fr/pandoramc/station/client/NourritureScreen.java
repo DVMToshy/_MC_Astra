@@ -73,6 +73,8 @@ public class NourritureScreen extends Screen {
     private boolean cooksTouched = false;
     /** Cuisson ratée : activée, chance au début (%), cuissons pour ne plus rater. */
     private boolean burn;
+    /** Recette obligatoire : sans la recette dans son carnet, pas de cuisson. */
+    private boolean needRecipe;
     private int burnPct, burnXp;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
@@ -146,6 +148,7 @@ public class NourritureScreen extends Screen {
         for (FoodSettings.Cook c : Cuisine.cooks()) cooks.add(new String[] {c.raw(), c.result(), String.valueOf(c.seconds()), c.block()});
         cooksTouched = false;
         burn = s.burn();
+        needRecipe = s.needRecipe();
         burnPct = s.burnPct();
         burnXp = s.burnXp();
     }
@@ -255,7 +258,7 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp);
+                burn, burnPct, burnXp, needRecipe);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -1016,6 +1019,18 @@ public class NourritureScreen extends Screen {
             g.drawString(font, mod, ex + ew - mw - 8, ty(y, 24), 0xFFFFD27A, false);
             hits.add(new Hit(ex, y, ew, 24, this::openRarities));
             y += 28;
+        }
+        // Recette obligatoire pour cuisiner
+        {
+            Ui.smoothRound(g, ex, y, ew, 34, 8, 0x14FFFFFF);
+            Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
+            g.renderItem(itemStack("pandoramc:livre_de_recettes"), ex + 9, y + 9);
+            g.drawString(font, Ui.modernBold("Recette obligatoire"), ex + 32, y + 8, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, needRecipe
+                    ? "Sans la recette dans son carnet, on n'a pas les compétences pour la cuisiner"
+                    : "Désactivé : tout le monde peut cuisiner toutes les recettes", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
+            toggle(g, ex + ew - 30, y + 11, needRecipe, () -> needRecipe = !needRecipe);
+            y += 38;
         }
         if (page == 0) {
             Ui.smoothRound(g, ex, y, ew, 20, 6, Ui.alpha(ORANGE, 0.16F));

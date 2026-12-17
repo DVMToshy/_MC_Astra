@@ -85,9 +85,10 @@ public class PotBlockEntity extends BlockEntity {
 
     /**
      * Après un ajout : si les ingrédients sont exactement ceux d'une recette, dans le bon ordre, la cuisson démarre.
-     * @return 1 = cuisson lancée, 0 = début d'une recette (continuer), -1 = aucune recette ne commence comme ça
+     * @return 1 = cuisson lancée, 2 = bonne recette mais pas dans le carnet du joueur, 0 = début d'une recette (continuer),
+     *         -1 = aucune recette ne commence comme ça
      */
-    int check() {
+    int check(net.minecraft.world.entity.player.Player player) {
         List<String> now = current();
         boolean prefix = false;
         for (Recipes.Recipe r : Recipes.all()) {
@@ -97,6 +98,8 @@ public class PotBlockEntity extends BlockEntity {
             if (seq.equals(now)) {
                 ItemStack out = Recipes.stack(r.result());
                 if (out.isEmpty()) continue;
+                // Recette obligatoire : il faut l'avoir dans son carnet.
+                if (fr.pandoramc.food.FoodSettings.get().needRecipe() && !knows(player, r)) return 2;
                 out.setCount(Math.max(1, r.count()));
                 result = out;
                 progress = 0;
@@ -107,6 +110,17 @@ public class PotBlockEntity extends BlockEntity {
             if (seq.size() > now.size() && seq.subList(0, now.size()).equals(now)) prefix = true;
         }
         return prefix ? 0 : -1;
+    }
+
+    /** Le joueur connaît la recette : de base, ou dans un carnet de son inventaire. */
+    static boolean knows(net.minecraft.world.entity.player.Player player, Recipes.Recipe r) {
+        if (r.learn().equals("base")) return true;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.getItem() instanceof fr.pandoramc.carnet.RecipeBookItem && fr.pandoramc.carnet.RecipeBookItem.learned(s).contains(r.id())) return true;
+        }
+        return false;
     }
 
     void add(ItemStack stack) {
