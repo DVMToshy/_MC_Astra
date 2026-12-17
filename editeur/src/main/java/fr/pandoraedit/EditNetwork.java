@@ -148,7 +148,7 @@ public final class EditNetwork {
     static double[][] readBoxes(FriendlyByteBuf buf) {
         int n = Math.min(buf.readVarInt(), 512);
         double[][] boxes = new double[n][6];
-        for (int j = 0; j < n; j++) for (int i = 0; i < 6; i++) boxes[j][i] = Math.max(0, Math.min(16, buf.readFloat()));
+        for (int j = 0; j < n; j++) for (int i = 0; i < 6; i++) boxes[j][i] = Math.max(-16, Math.min(32, buf.readFloat()));
         return boxes;
     }
 

@@ -78,7 +78,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 
 **Bloc qui s'ouvre** : les deux modèles (fermé et ouvert) rangent les cubes de la porte dans un groupe (dossier Blockbench) nommé `porte`, dont l'origine est sur la charnière. Dans le modèle ouvert, ces cubes sont tournés autour de Y depuis cette origine (22,5° ou 45°). En jeu, un clic droit fait pivoter la porte et change de version ; cassé, le bloc ouvert redonne le bloc fermé.
 
-Les collisions suivent la forme du modèle, limitée à un bloc (un casier de 2,5 blocs de haut ne bloque que sur 1 bloc).
+Les collisions et le contour suivent les cubes du modèle, y compris ce qui dépasse sur les côtés (jusqu'à un bloc) et jusqu'à un bloc au-dessus.
 
 À la compilation, `./gradlew build` vérifie ces fichiers (message d'erreur en français si quelque chose cloche) et les range dans le mod.
 

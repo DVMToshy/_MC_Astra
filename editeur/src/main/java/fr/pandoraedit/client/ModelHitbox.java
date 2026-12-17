@@ -125,7 +125,9 @@ final class ModelHitbox {
             // Les cubes sans ombrage (flammes, lueurs) sont décoratifs : on ne s'y cogne pas.
             if (!o.has("shade") || o.get("shade").getAsBoolean()) solid.add(o);
         }
-        boolean[][][] full = new boolean[16][16][16];
+        // x et z : de -16 à 32 px (ce qui dépasse sur les blocs voisins compte aussi), y : de 0 à 32 px.
+        final int O = 16, N = 48, H = 32;
+        boolean[][][] full = new boolean[N][H][N];
         for (JsonObject el : solid.isEmpty() ? all : solid) {
             double[] from = vec(el.getAsJsonArray("from")), to = vec(el.getAsJsonArray("to"));
             double[][] corners = new double[8][];
@@ -151,31 +153,32 @@ final class ModelHitbox {
             int[] lo = new int[3], hi = new int[3];
             boolean outside = false;
             for (int i = 0; i < 3; i++) {
+                int off = i == 1 ? 0 : O, size = i == 1 ? H : N;
                 double mn = Double.MAX_VALUE, mx = -Double.MAX_VALUE;
                 for (double[] p : corners) {
-                    mn = Math.min(mn, p[i]);
-                    mx = Math.max(mx, p[i]);
+                    mn = Math.min(mn, p[i] + off);
+                    mx = Math.max(mx, p[i] + off);
                 }
-                if (mx <= 0 || mn >= 16) outside = true;
+                if (mx <= 0 || mn >= size) outside = true;
                 lo[i] = Math.max(0, (int) Math.floor(mn + 0.01));
-                hi[i] = Math.min(15, (int) Math.ceil(mx - 0.01) - 1);
-                if (hi[i] < lo[i]) hi[i] = lo[i] = Math.max(0, Math.min(15, (int) Math.floor(mn)));   // cube plat
+                hi[i] = Math.min(size - 1, (int) Math.ceil(mx - 0.01) - 1);
+                if (hi[i] < lo[i]) hi[i] = lo[i] = Math.max(0, Math.min(size - 1, (int) Math.floor(mn)));   // cube plat
             }
             if (outside) continue;
             for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) full[x][y][z] = true;
         }
         // Regroupement : on étire chaque boîte en x, puis en z, puis en y.
         List<double[]> boxes = new ArrayList<>();
-        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < H; y++) for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
             if (!full[x][y][z]) continue;
             int x2 = x;
-            while (x2 + 1 < 16 && full[x2 + 1][y][z]) x2++;
+            while (x2 + 1 < N && full[x2 + 1][y][z]) x2++;
             int z2 = z;
-            while (z2 + 1 < 16 && row(full, x, x2, y, z2 + 1)) z2++;
+            while (z2 + 1 < N && row(full, x, x2, y, z2 + 1)) z2++;
             int y2 = y;
-            while (y2 + 1 < 16 && layer(full, x, x2, y2 + 1, z, z2)) y2++;
+            while (y2 + 1 < H && layer(full, x, x2, y2 + 1, z, z2)) y2++;
             for (int a = x; a <= x2; a++) for (int b = y; b <= y2; b++) for (int c = z; c <= z2; c++) full[a][b][c] = false;
-            boxes.add(new double[] {x, y, z, x2 + 1, y2 + 1, z2 + 1});
+            boxes.add(new double[] {x - O, y, z - O, x2 + 1 - O, y2 + 1, z2 + 1 - O});
         }
         return boxes.toArray(new double[0][]);
     }
