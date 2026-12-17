@@ -77,7 +77,8 @@ public class RecipeBookItem extends Item {
         book.set(Carnet.BOOK_RECIPES.get(), List.copyOf(list));
         other.shrink(1);
         slot.setChanged();
-        Carnet.notify(player, "Recette apprise !", name + " a été ajoutée à ton carnet", r.result(), Carnet.GOLD, true);
+        // Pas de notification (Ethan) : juste le bruit de page.
+        Carnet.clickSound(player);
         return true;
     }
 }

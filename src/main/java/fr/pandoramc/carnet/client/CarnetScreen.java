@@ -51,7 +51,7 @@ public class CarnetScreen extends Screen {
     /** Taille de la page collée. */
     private static final int GW = 165, GH = 190;
     private final List<Recipes.Recipe> known = new ArrayList<>();
-    /** Recettes du sommaire : celles connues, puis null pour chaque page encore vierge. */
+    /** Recettes du sommaire : seulement celles connues (le joueur ne doit pas savoir combien il en reste à trouver). */
     private final List<Recipes.Recipe> entries = new ArrayList<>();
     private final List<String> learned = new ArrayList<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -97,7 +97,6 @@ public class CarnetScreen extends Screen {
         learned.addAll(RecipeBookItem.learned(book));
         entries.clear();
         entries.addAll(known);
-        for (Recipes.Recipe r : Recipes.pageRecipes()) if (!known.contains(r)) entries.add(null);
         if (sel >= entries.size()) sel = entries.size() - 1;
     }
 
@@ -240,8 +239,8 @@ public class CarnetScreen extends Screen {
         int w = 150, y = PY + 10;
         int count = known.size(), total = entries.size();
         text(g, "Sommaire", F_TITLE, x, y, INK);
-        // Juste les chiffres, à côté du titre (à droite, le ruban adhésif et le bouton le cacheraient).
-        String c = count + " / " + total;
+        // Juste les chiffres, à côté du titre ; on ne compte que les recettes du carnet (rien sur celles à trouver).
+        String c = count + " / " + count;
         text(g, c, F_TEXT, x + width("Sommaire", F_TITLE) + 7, y + 3, MUTED);
         g.fill(x, y + 15, x + w, y + 16, 0x66463720);
         y += 20;
