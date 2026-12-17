@@ -116,6 +116,11 @@ public final class Carnet {
         if (sound) pageSound(player);
     }
 
+    /** Bruit de page pour un clic dans l'inventaire, joué une seule fois (client en créatif, sinon serveur). */
+    static void clickSound(Player player) {
+        if (player.level().isClientSide == player.isCreative()) pageSound(player);
+    }
+
     // ---- tirage des pages ----
 
     public static boolean isBlankPage(ItemStack stack) {
