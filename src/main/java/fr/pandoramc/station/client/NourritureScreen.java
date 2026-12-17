@@ -42,7 +42,7 @@ public class NourritureScreen extends Screen {
     private static final int ORANGE = 0xFFB340, BLUE = 0x5AC8FA;
 
     private enum Tab {
-        PLATS("Plats"), NUTRITION("Nutrition"), EAU("Eau"), PEREMPTION("Péremption"), CUISSON("Cuisson"), RECETTES("Recettes"), BLOCS("Blocs de cuisson");
+        PLATS("Plats"), NUTRITION("Nutrition"), EAU("Eau"), PEREMPTION("Péremption"), CUISSON("Cuisson"), MINI_JEUX("Mini-jeux"), RECETTES("Recettes"), BLOCS("Blocs de cuisson");
         final String label;
 
         Tab(String label) {
@@ -86,6 +86,8 @@ public class NourritureScreen extends Screen {
     /** Mini-jeux de cuisine : activés, chance (%) qu'une cuisson en marmite / poêle en demande un. */
     private boolean qte;
     private int qtePct;
+    /** Difficulté de chaque mini-jeu. */
+    private FoodSettings.QteTuning tune = FoodSettings.QteTuning.NORMAL;
     /** Secondes pour qu'un aliment sorti du congélateur dégèle. */
     private int thawSec;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
@@ -173,6 +175,7 @@ public class NourritureScreen extends Screen {
         scorchSec = s.scorchSec();
         qte = s.qte();
         qtePct = s.qtePct();
+        tune = s.qteTuning();
         thawSec = s.thawSec();
     }
 
@@ -281,7 +284,7 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct, thawSec);
+                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct, thawSec, tune);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -373,6 +376,7 @@ public class NourritureScreen extends Screen {
                 case NUTRITION -> renderNutrition(g, y, vx, vy);
                 case PEREMPTION -> renderPeremption(g, y, vx, vy);
                 case CUISSON -> renderCuisson(g, y, vx, vy);
+                case MINI_JEUX -> renderMiniJeux(g, y, vx, vy);
                 case EAU -> renderEau(g, y, vx, vy);
                 case RECETTES -> renderRecettes(g, y, vx, vy);
                 default -> renderBlocs(g, y, vx, vy);
@@ -844,8 +848,28 @@ public class NourritureScreen extends Screen {
             y += 32;
         }
         y += 6;
-        // Mini-jeux : touiller, faire sauter, découper.
-        Ui.smoothRound(g, ex, y, ew, qte ? 78 : 34, 8, 0x14FFFFFF);
+        return y + 6;
+    }
+
+    // ---- Mini-jeux ----
+
+    private interface TuneEdit {
+        FoodSettings.QteTuning apply(FoodSettings.QteTuning t, int d);
+    }
+
+    private void tuneStepper(GuiGraphics g, String label, String value, int x, int y, int w, int mx, int my, TuneEdit edit) {
+        stepper(g, label, value, x, y, w, mx, my, d -> tune = edit.apply(tune, d).clamped());
+    }
+
+    private static String fmtTenths(int tenths) {
+        return tenths % 10 == 0 ? (tenths / 10) + " s" : String.format(Locale.FRANCE, "%.1f s", tenths / 10F);
+    }
+
+    private int renderMiniJeux(GuiGraphics g, int y, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        int hw = (ew - 24) / 2;
+        // Activés + chance + délai pour commencer.
+        Ui.smoothRound(g, ex, y, ew, qte ? 66 : 34, 8, 0x14FFFFFF);
         Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
         g.renderItem(itemStack("pandoramc:planche_a_decouper"), ex + 9, y + 9);
         g.drawString(font, Ui.modernBold("Mini-jeux de cuisine"), ex + 32, y + 8, Ui.TEXT, false);
@@ -853,14 +877,106 @@ public class NourritureScreen extends Screen {
                 : "Désactivé : tout se fait tout seul", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
         toggle(g, ex + ew - 30, y + 11, qte, () -> qte = !qte);
         y += 34;
-        if (qte) {
-            int hw = (ew - 24) / 2;
-            stepper(g, "Chance par cuisson (marmite, poêle)", qtePct + " %", ex + 8, y, hw, mx, my, d -> qtePct = clamp(qtePct + d * 5, 0, 100));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Raté = plat fichu.", hw)), ex + 16 + hw, y + 10, 0xFF9DA1A8, false);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Sur la planche, il faut toujours découper.", hw)), ex + 16 + hw, y + 21, 0xFF9DA1A8, false);
-            y += 44;
+        if (!qte) return y + 6;
+        stepper(g, "Chance par cuisson (marmite, poêle)", qtePct + " %", ex + 8, y, hw, mx, my, d -> qtePct = clamp(qtePct + d * 5, 0, 100));
+        tuneStepper(g, "Délai pour lancer le mini-jeu", tune.startSec() + " s", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec() + d));
+        y += 38;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Passé ce délai sans jouer, ou si c'est raté : le plat est fichu. Sur la planche, il faut toujours découper.", ew)),
+                ex, y, 0xFF9DA1A8, false);
+        y += 16;
+        // Niveaux tout prêts.
+        label(g, "Difficulté", ex, y);
+        y += 11;
+        String[] names = {"Facile", "Normal", "Difficile"};
+        FoodSettings.QteTuning[] presets = {FoodSettings.QteTuning.EASY, FoodSettings.QteTuning.NORMAL, FoodSettings.QteTuning.HARD};
+        int cx = ex;
+        boolean custom = true;
+        for (int i = 0; i < 3; i++) {
+            boolean on = tune.equals(presets[i]);
+            if (on) custom = false;
+            Component c = Ui.modernBold(names[i]);
+            int w = font.width(c) + 18;
+            boolean hv = SystemsScreen.in(mx, my, cx, y, w, 16);
+            pill(g, c, cx, y, w, 16, on ? 0xFF30A55E : hv ? 0x34FFFFFF : 0x1CFFFFFF, on ? 0xFFFFFFFF : 0xFFC8CBD0);
+            FoodSettings.QteTuning p = presets[i];
+            hits.add(new Hit(cx, y, w, 16, () -> {
+                tune = p;
+                dirty = true;
+            }));
+            cx += w + 6;
         }
-        return y + 6;
+        if (custom) {
+            Component c = Ui.modernBold("Personnalisé");
+            pill(g, c, cx, y, font.width(c) + 18, 16, 0x30FFB340, 0xFFFFD08A);
+        }
+        y += 24;
+        // Marmite
+        y = gameCard(g, "pandoramc:marmite", "Marmite : touiller", "Garder la cuillère dans la zone verte de vitesse", ex, y, ew);
+        tuneStepper(g, "Vitesse demandée", tune.potSpeed() + " %", ex + 8, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed() + d * 10, t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        tuneStepper(g, "Largeur de la zone verte", tune.potZone() + " %", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone() + d * 10, t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        y += 30;
+        tuneStepper(g, "Temps à tenir dans la zone", fmtTenths(tune.potHold()), ex + 8, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold() + d * 5, t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        tuneStepper(g, "Temps limite", tune.potTime() + " s", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime() + d, t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        y += 38;
+        // Poêle
+        y = gameCard(g, "pandoramc:poele", "Poêle : faire sauter", "Secouer la poêle au bon rythme", ex, y, ew);
+        tuneStepper(g, "Rythme demandé", tune.panSpeed() + " %", ex + 8, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed() + d * 10, t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        tuneStepper(g, "Largeur de la zone verte", tune.panZone() + " %", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone() + d * 10, t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        y += 30;
+        tuneStepper(g, "Temps à tenir dans la zone", fmtTenths(tune.panHold()), ex + 8, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold() + d * 5,
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        tuneStepper(g, "Temps limite", tune.panTime() + " s", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime() + d, t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec()));
+        y += 38;
+        // Planche
+        y = gameCard(g, "pandoramc:planche_a_decouper", "Planche : découper", "Un clic sur chaque trait, de gauche à droite", ex, y, ew);
+        tuneStepper(g, "Nombre de traits", tune.cutCount() == 0 ? "Selon les ingrédients" : String.valueOf(tune.cutCount()), ex + 8, y, hw, mx, my,
+                (t, d) -> {
+                    int n = t.cutCount() + Integer.signum(d);
+                    n = n < 2 ? (d < 0 ? 0 : 2) : n;
+                    return new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                            t.panTime(), n, t.cutTol(), t.cutMiss(), t.cutTime(), t.startSec());
+                });
+        tuneStepper(g, "Largeur de la zone de coupe", tune.cutTol() + " %", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol() + d * 10, t.cutMiss(), t.cutTime(), t.startSec()));
+        y += 30;
+        tuneStepper(g, "Coups ratés avant l'échec", String.valueOf(tune.cutMiss()), ex + 8, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss() + Integer.signum(d), t.cutTime(), t.startSec()));
+        tuneStepper(g, "Temps limite", tune.cutTime() + " s", ex + 16 + hw, y, hw, mx, my,
+                (t, d) -> new FoodSettings.QteTuning(t.potSpeed(), t.potZone(), t.potHold(), t.potTime(), t.panSpeed(), t.panZone(), t.panHold(),
+                        t.panTime(), t.cutCount(), t.cutTol(), t.cutMiss(), t.cutTime() + d, t.startSec()));
+        y += 36;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "100 % et « Normal » = réglages d'origine. Pense à « Actualiser ».", ew)),
+                ex, y, 0xFF9DA1A8, false);
+        return y + 18;
+    }
+
+    /** En-tête d'une carte de mini-jeu ; renvoie le y où mettre les réglages. */
+    private int gameCard(GuiGraphics g, String icon, String title, String sub, int ex, int y, int ew) {
+        Ui.smoothRound(g, ex, y, ew, 96, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
+        g.renderItem(itemStack(icon), ex + 9, y + 9);
+        g.drawString(font, Ui.modernBold(title), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, sub, ew - 40)), ex + 32, y + 19, 0xFF8A8E95, false);
+        return y + 34;
     }
 
     // ---- Recettes du carnet ----
