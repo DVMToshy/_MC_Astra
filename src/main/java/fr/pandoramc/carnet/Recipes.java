@@ -40,13 +40,25 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * du monde et envoyées à tous les joueurs. Une recette : un plat (item + quantité), une méthode de cuisson,
  * jusqu'à 6 ingrédients dans l'ordre, un ustensile, comment on l'apprend (de base, page à trouver, cachée),
  * la rareté sur les pages et jusqu'à 3 astuces (un ingrédient en plus donne un bonus).
+ * Les raretés sont aussi créées en jeu : un nom et un taux (chance qu'une page tire cette rareté).
  */
 public final class Recipes {
     public static final List<String> METHODS = List.of("marmite", "poele", "grill", "main");
     public static final List<String> LEARNS = List.of("base", "page", "cache");
-    public static final List<String> RARITIES = List.of("commune", "peu", "rare");
     public static final List<String> BONUSES = List.of("nut2", "nut4", "jours2", "vit30", "regen10", "force30");
-    public static final int MAX_RECIPES = 100, MAX_INGREDIENTS = 6, MAX_TIPS = 3;
+    public static final int MAX_RECIPES = 100, MAX_INGREDIENTS = 6, MAX_TIPS = 3, MAX_RARITIES = 8;
+
+    /** Une rareté des pages : nom et taux (1 à 100) ; les taux sont comparés entre eux au tirage. */
+    public record Rarity(String id, String name, int rate) {}
+
+    /** Raretés de départ (gardées tant qu'on n'en a pas créé d'autres). */
+    public static final List<Rarity> DEFAULT_RARITIES = List.of(
+            new Rarity("commune", "Commune", 60), new Rarity("peu", "Peu commune", 30), new Rarity("rare", "Rare", 10));
+
+    /** Tout ce que règle le menu : les raretés puis les recettes. */
+    public record State(List<Rarity> rarities, List<Recipe> recipes) {
+        public static final State EMPTY = new State(DEFAULT_RARITIES, List.of());
+    }
 
     /** Un ingrédient (id complet) et sa quantité. */
     public record Ing(String item, int count) {}
@@ -87,7 +99,7 @@ public final class Recipes {
             return o;
         }
 
-        static Recipe fromJson(JsonObject o) {
+        static Recipe fromJson(JsonObject o, List<String> rarityIds) {
             String id = str(o, "id", "");
             if (id.isEmpty() || id.length() > 32) return null;
             String result = item(str(o, "plat", ""));
@@ -114,7 +126,7 @@ public final class Recipes {
                     oneOf(str(o, "meth", ""), METHODS),
                     o.has("sec") ? Math.clamp(o.get("sec").getAsInt(), 0, 3600) : 30,
                     item(str(o, "ust", "")),
-                    List.copyOf(ing), oneOf(str(o, "app", "page"), LEARNS), oneOf(str(o, "rar", "peu"), RARITIES), List.copyOf(tips));
+                    List.copyOf(ing), oneOf(str(o, "app", "page"), LEARNS), oneOf(str(o, "rar", ""), rarityIds), List.copyOf(tips));
         }
     }
 
@@ -132,52 +144,69 @@ public final class Recipes {
         return rl == null ? "" : rl.toString();
     }
 
-    private static volatile List<Recipe> current = List.of();
+    private static volatile State current = State.EMPTY;
     /** Côté client : appelé quand de nouvelles recettes arrivent (pour rafraîchir le menu ouvert). */
     public static Runnable listener = () -> {};
 
     private Recipes() {}
 
     public static List<Recipe> all() {
-        return current;
+        return current.recipes();
+    }
+
+    public static List<Rarity> rarities() {
+        return current.rarities();
     }
 
     public static Recipe get(String id) {
         if (id == null) return null;
-        for (Recipe r : current) if (r.id().equals(id)) return r;
+        for (Recipe r : current.recipes()) if (r.id().equals(id)) return r;
         return null;
     }
 
-    public static void set(List<Recipe> recipes) {
-        current = List.copyOf(recipes);
+    /** La rareté de cet id (la première s'il n'existe plus). */
+    public static Rarity rarity(String id) {
+        for (Rarity r : current.rarities()) if (r.id().equals(id)) return r;
+        return current.rarities().get(0);
+    }
+
+    public static void set(State state) {
+        current = state;
     }
 
     /** Les recettes qu'on peut trouver sur une page. */
     public static List<Recipe> pageRecipes() {
-        return current.stream().filter(r -> r.learn().equals("page")).toList();
+        return current.recipes().stream().filter(r -> r.learn().equals("page")).toList();
     }
 
-    /** Poids d'une rareté pour le tirage : commune 3, peu commune 2, rare 1. */
-    public static int weight(String rarity) {
-        return switch (rarity) {
-            case "commune" -> 3;
-            case "rare" -> 1;
-            default -> 2;
-        };
-    }
-
-    /** Une recette « page à trouver » au hasard, selon sa rareté ; null s'il n'y en a aucune. */
+    /**
+     * Une recette « page à trouver » au hasard ; null s'il n'y en a aucune.
+     * On tire d'abord une rareté selon son taux (parmi celles qui ont au moins une recette), puis une de ses recettes.
+     */
     public static Recipe draw(RandomSource random) {
         List<Recipe> pages = pageRecipes();
+        if (pages.isEmpty()) return null;
+        List<Rarity> used = new ArrayList<>();
         int total = 0;
-        for (Recipe r : pages) total += weight(r.rarity());
-        if (total <= 0) return null;
-        int n = random.nextInt(total);
-        for (Recipe r : pages) {
-            n -= weight(r.rarity());
-            if (n < 0) return r;
+        for (Rarity ra : current.rarities()) {
+            if (pages.stream().anyMatch(r -> r.rarity().equals(ra.id()))) {
+                used.add(ra);
+                total += ra.rate();
+            }
         }
-        return pages.get(pages.size() - 1);
+        if (total <= 0) return pages.get(random.nextInt(pages.size()));
+        int n = random.nextInt(total);
+        Rarity picked = used.get(used.size() - 1);
+        for (Rarity ra : used) {
+            n -= ra.rate();
+            if (n < 0) {
+                picked = ra;
+                break;
+            }
+        }
+        String id = picked.id();
+        List<Recipe> same = pages.stream().filter(r -> r.rarity().equals(id)).toList();
+        return same.get(random.nextInt(same.size()));
     }
 
     public static ItemStack stack(String fullId) {
@@ -203,14 +232,6 @@ public final class Recipes {
         };
     }
 
-    public static String rarityName(String r) {
-        return switch (r) {
-            case "commune" -> "Commune";
-            case "rare" -> "Rare";
-            default -> "Peu commune";
-        };
-    }
-
     public static String bonusName(String b) {
         return switch (b) {
             case "nut4" -> "plus nourrissant (+4)";
@@ -222,30 +243,59 @@ public final class Recipes {
         };
     }
 
-    public static String toJson(List<Recipe> recipes) {
+    public static String toJson(State state) {
+        JsonArray rar = new JsonArray();
+        for (Rarity r : state.rarities()) {
+            JsonObject e = new JsonObject();
+            e.addProperty("id", r.id());
+            e.addProperty("nom", r.name());
+            e.addProperty("taux", r.rate());
+            rar.add(e);
+        }
         JsonArray list = new JsonArray();
-        for (Recipe r : recipes) list.add(r.toJson());
+        for (Recipe r : state.recipes()) list.add(r.toJson());
         JsonObject o = new JsonObject();
+        o.add("raretes", rar);
         o.add("recettes", list);
         return o.toString();
     }
 
-    public static List<Recipe> fromJson(String json) {
-        if (json == null || json.isBlank()) return List.of();
+    public static State fromJson(String json) {
+        if (json == null || json.isBlank()) return State.EMPTY;
         try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
+            List<Rarity> rarities = new ArrayList<>();
+            List<String> rarityIds = new ArrayList<>();
+            if (o.has("raretes")) {
+                for (JsonElement e : o.getAsJsonArray("raretes")) {
+                    JsonObject r = e.getAsJsonObject();
+                    String id = str(r, "id", "");
+                    if (id.isEmpty() || id.length() > 16 || rarityIds.contains(id) || rarities.size() >= MAX_RARITIES) continue;
+                    String name = str(r, "nom", "").strip();
+                    if (name.isEmpty()) name = "Rareté";
+                    if (name.length() > 24) name = name.substring(0, 24);
+                    rarities.add(new Rarity(id, name, r.has("taux") ? Math.clamp(r.get("taux").getAsInt(), 1, 100) : 10));
+                    rarityIds.add(id);
+                }
+            }
+            if (rarities.isEmpty()) {
+                rarities.addAll(DEFAULT_RARITIES);
+                for (Rarity r : DEFAULT_RARITIES) rarityIds.add(r.id());
+            }
             List<Recipe> out = new ArrayList<>();
             List<String> ids = new ArrayList<>();
-            for (JsonElement e : o.getAsJsonArray("recettes")) {
-                Recipe r = Recipe.fromJson(e.getAsJsonObject());
-                if (r == null || ids.contains(r.id()) || out.size() >= MAX_RECIPES) continue;
-                ids.add(r.id());
-                out.add(r);
+            if (o.has("recettes")) {
+                for (JsonElement e : o.getAsJsonArray("recettes")) {
+                    Recipe r = Recipe.fromJson(e.getAsJsonObject(), rarityIds);
+                    if (r == null || ids.contains(r.id()) || out.size() >= MAX_RECIPES) continue;
+                    ids.add(r.id());
+                    out.add(r);
+                }
             }
-            return List.copyOf(out);
+            return new State(List.copyOf(rarities), List.copyOf(out));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : recettes illisibles", e);
-            return List.of();
+            return State.EMPTY;
         }
     }
 
@@ -319,7 +369,7 @@ public final class Recipes {
             Data data = Data.get(player.server);
             data.json = json;
             data.setDirty();
-            PandoraMC.LOGGER.info("PandoraMC : {} a actualisé les recettes ({})", player.getGameProfile().getName(), current.size());
+            PandoraMC.LOGGER.info("PandoraMC : {} a actualisé les recettes ({})", player.getGameProfile().getName(), current.recipes().size());
             PacketDistributor.sendToAllPlayers(new AllPayload(json));
         });
     }
@@ -331,7 +381,7 @@ public final class Recipes {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        current = List.of();
+        current = State.EMPTY;
     }
 
     @SubscribeEvent

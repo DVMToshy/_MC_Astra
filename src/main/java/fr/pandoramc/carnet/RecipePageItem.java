@@ -25,16 +25,23 @@ public class RecipePageItem extends Item {
     @Override
     public Component getName(ItemStack stack) {
         Recipes.Recipe r = recipe(stack);
-        Component base = super.getName(stack);
-        return r == null ? base : base.copy().append(" : " + Recipes.displayName(r));
+        return r == null ? super.getName(stack) : Component.literal("Recette de " + lowerFirst(Recipes.displayName(r)));
+    }
+
+    /** « Salade de poulet » → « salade de poulet » (un nom tout en majuscules passe en minuscules). */
+    private static String lowerFirst(String name) {
+        if (name.isEmpty()) return name;
+        if (name.equals(name.toUpperCase(java.util.Locale.ROOT)) && !name.equals(name.toLowerCase(java.util.Locale.ROOT))) {
+            return name.toLowerCase(java.util.Locale.ROOT);
+        }
+        if (name.length() > 1 && Character.isUpperCase(name.charAt(1))) return name;
+        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
     }
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         Recipes.Recipe r = recipe(stack);
         if (r != null) {
-            lines.add(Component.literal(Recipes.methodName(r.method()) + (r.seconds() > 0 && !r.method().equals("main") ? " · " + r.seconds() + " s" : ""))
-                    .withStyle(ChatFormatting.GRAY));
             lines.add(Component.literal("Glisse-la sur ton carnet de recettes").withStyle(ChatFormatting.GOLD));
         } else if (Recipes.pageRecipes().isEmpty()) {
             lines.add(Component.literal(Carnet.NO_RECIPE).withStyle(ChatFormatting.RED));
@@ -47,10 +54,15 @@ public class RecipePageItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (!level.isClientSide && recipe(stack) == null && Recipes.pageRecipes().isEmpty()) {
+        Recipes.Recipe r = recipe(stack);
+        if (r != null) {
+            // Clic droit : on lit la page (la même image que celle collée dans le carnet).
+            if (level.isClientSide) Carnet.openPage.accept(r);
+            else Carnet.pageSound(player);
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+        if (!level.isClientSide && Recipes.pageRecipes().isEmpty()) {
             player.displayClientMessage(Component.literal(Carnet.NO_RECIPE).withStyle(ChatFormatting.RED), true);
-        } else if (!level.isClientSide && recipe(stack) != null) {
-            player.displayClientMessage(Component.literal("Ouvre ton inventaire et lâche la page sur ton carnet.").withStyle(ChatFormatting.GOLD), true);
         }
         return InteractionResultHolder.pass(stack);
     }

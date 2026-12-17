@@ -57,6 +57,8 @@ public final class Carnet {
 
     /** Côté client : ouvre l'écran du carnet (branché par le client, rien sur un serveur). */
     public static Consumer<ItemStack> openBook = stack -> {};
+    /** Côté client : lit une page de recette seule (branché par le client, rien sur un serveur). */
+    public static Consumer<Recipes.Recipe> openPage = r -> {};
     /** Côté client : affiche une petite notification (branché par le client). */
     public static Consumer<ToastPayload> showToast = p -> {};
 
@@ -145,7 +147,6 @@ public final class Carnet {
         Recipes.Recipe r = Recipes.draw(player.getRandom());
         if (r == null) return;
         stack.set(PAGE_RECIPE.get(), r.id());
-        toast(player, "Page de recette trouvée !", Recipes.displayName(r) + " : glisse-la sur ton carnet", r.result(), GOLD);
         pageSound(player);
     }
 }
