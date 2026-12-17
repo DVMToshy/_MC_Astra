@@ -41,11 +41,13 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Fossoyeur : bête mutante à quatre pattes, hostile. Elle rôde au pas, fonce au galop sur les joueurs,
  * puis mord ou donne un coup de griffe. Elle ne brûle pas au soleil et reste là où on l'a posée.
- * Ses réglages (vie, dégâts, vitesses…) viennent du système Mob ; 4 couleurs possibles.
+ * Ses réglages (vie, dégâts, vitesses…) viennent du système Mob ; 3 couleurs possibles.
  */
 public class Fossoyeur extends Monster implements Mobs.Custom {
     public static final String ID = "fossoyeur";
-    public static final int VARIANTS = 4;
+    public static final int VARIANTS = 3;
+    /** Nom de chaque couleur dans la sauvegarde (la couleur « blessé » a été retirée). */
+    private static final String[] COLORS = {"standard", "mute", "cendre"};
     public static final int NONE = 0, BITE = 1, CLAW = 2;
     /** Durée de chaque attaque et moment du coup, en ticks (les animations sont à 24 images par seconde). */
     public static final int BITE_TICKS = 20, BITE_HIT = 9, CLAW_TICKS = 27, CLAW_HIT = 12;
@@ -170,13 +172,20 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putInt("Variante", getVariant());
+        tag.putString("Couleur", COLORS[getVariant()]);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        setVariant(tag.getInt("Variante"));
+        if (tag.contains("Couleur")) {
+            String color = tag.getString("Couleur");
+            for (int i = 0; i < COLORS.length; i++) if (COLORS[i].equals(color)) setVariant(i);
+        } else if (tag.contains("Variante")) {
+            // Ancienne sauvegarde à 4 couleurs (standard, blessé, muté, cendré) : le blessé redevient standard.
+            int old = tag.getInt("Variante");
+            setVariant(old <= 1 ? 0 : old - 1);
+        }
     }
 
     // ---- attaques ----
