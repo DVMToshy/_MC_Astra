@@ -5,6 +5,8 @@ import fr.pandoramc.content.ItemEditsNetwork;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.util.RandomSource;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
@@ -221,11 +223,57 @@ public final class MobNetwork {
     /** Zones anti-spawn : un monstre interdit dans la zone n'apparaît pas (sauf œuf, commande, menu Mob…). */
     @SubscribeEvent
     public static void onFinalizeSpawn(FinalizeSpawnEvent event) {
-        if (!Zones.blockable(event.getSpawnType())) return;
+        if (extraSpawn || !Zones.blockable(event.getSpawnType())) return;
         if (Zones.zones().isEmpty() && !Zones.vanillaMonsters() && !Zones.vanillaOthers()) return;
         Mob mob = event.getEntity();
-        String dim = event.getLevel().getLevel().dimension().location().toString();
-        if (Zones.blocked(mob.getType(), dim, event.getX(), event.getZ())) event.setSpawnCancelled(true);
+        ServerLevel level = event.getLevel().getLevel();
+        String dim = level.dimension().location().toString();
+        if (Zones.blocked(mob.getType(), dim, event.getX(), event.getZ())) {
+            event.setSpawnCancelled(true);
+            return;
+        }
+        // Taux d'apparition de la zone : en dessous de 100 %, une partie des apparitions est annulée ;
+        // au-dessus, des mobs en plus apparaissent à côté (apparitions naturelles seulement).
+        int rate = Zones.rate(dim, event.getX(), event.getZ());
+        if (rate == 100) return;
+        RandomSource random = level.getRandom();
+        if (rate < 100) {
+            if (random.nextInt(100) >= rate) event.setSpawnCancelled(true);
+            return;
+        }
+        MobSpawnType type = event.getSpawnType();
+        if (type != MobSpawnType.NATURAL && type != MobSpawnType.CHUNK_GENERATION) return;
+        int extra = (rate - 100) / 100 + (random.nextInt(100) < (rate - 100) % 100 ? 1 : 0);
+        if (extra <= 0) return;
+        EntityType<?> kind = mob.getType();
+        double x = event.getX(), y = event.getY(), z = event.getZ();
+        level.getServer().execute(() -> {
+            for (int i = 0; i < extra; i++) spawnExtra(level, kind, x, y, z);
+        });
+    }
+
+    /** Vrai pendant qu'on fait apparaître les mobs « en plus » d'une zone (ils ne repassent pas par le taux). */
+    private static boolean extraSpawn = false;
+
+    private static void spawnExtra(ServerLevel level, EntityType<?> kind, double x, double y, double z) {
+        if (!(kind.create(level) instanceof Mob extra)) return;
+        RandomSource random = level.getRandom();
+        double px = x + random.nextInt(3) - 1, pz = z + random.nextInt(3) - 1;
+        extra.moveTo(px, y, pz, random.nextFloat() * 360F, 0F);
+        if (!level.noCollision(extra) || !extra.checkSpawnObstruction(level)) {
+            extra.moveTo(x, y, z, random.nextFloat() * 360F, 0F);
+            if (!level.noCollision(extra)) {
+                extra.discard();
+                return;
+            }
+        }
+        extraSpawn = true;
+        try {
+            extra.finalizeSpawn(level, level.getCurrentDifficultyAt(extra.blockPosition()), MobSpawnType.NATURAL, null);
+            level.addFreshEntityWithPassengers(extra);
+        } finally {
+            extraSpawn = false;
+        }
     }
 
     @SubscribeEvent
