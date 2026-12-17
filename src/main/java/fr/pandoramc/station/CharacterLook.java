@@ -133,13 +133,16 @@ public class CharacterLook {
 
     public static final int SKIN = 0, FACE = 1, EYE = 2, EYE_COLOR = 3, BROW = 4, NOSE = 5, MOUTH = 6, LIP = 7,
             MARK = 8, HAIR_STYLE = 9, HAIR_COLOR = 10, BEARD = 11, BODY_SHAPE = 12, UNDERWEAR_STYLE = 13,
-            UNDERWEAR_COLOR = 14, MAKEUP = 15;
-    public static final int FIELDS = 16;
+            UNDERWEAR_COLOR = 14, MAKEUP = 15, TATTOO_ARM = 16, TATTOO_CHEST = 17, TATTOO_BACK = 18,
+            TATTOO_SMALL = 19;
+    public static final int FIELDS = 20;
     private static final String[][] OPTIONS = {SKIN_NAMES, FACES, EYES, EYE_COLOR_NAMES, BROWS, NOSES, MOUTHS,
-            LIP_NAMES, MARKS, HAIR, HAIR_COLOR_NAMES, BEARDS, BODIES, UNDERWEAR, COLOR_NAMES, MAKEUPS};
+            LIP_NAMES, MARKS, HAIR, HAIR_COLOR_NAMES, BEARDS, BODIES, UNDERWEAR, COLOR_NAMES, MAKEUPS,
+            Tattoos.names(Tattoos.ARMS), Tattoos.names(Tattoos.CHESTS), Tattoos.names(Tattoos.BACKS),
+            Tattoos.names(Tattoos.SMALLS)};
 
     /** Par défaut : le personnage de référence d'Ethan (peau beige, cheveux bruns courts, athlétique, boxer). */
-    public final int[] value = {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2, 0};
+    public final int[] value = {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2, 0, 0, 0, 0, 0};
     public boolean slim = false;
 
     public static int count(int field) {
@@ -196,6 +199,10 @@ public class CharacterLook {
             value[MAKEUP] = 0;
             if (random.nextInt(2) == 0) value[BEARD] = 0;
             if (hasTop(value[UNDERWEAR_STYLE])) value[UNDERWEAR_STYLE] = BOTTOMS[random.nextInt(BOTTOMS.length)];
+        }
+        // Les tatouages restent rares.
+        for (int t = TATTOO_ARM; t <= TATTOO_SMALL; t++) {
+            if (random.nextInt(4) > 0) value[t] = 0;
         }
     }
 
@@ -260,6 +267,7 @@ public class CharacterLook {
         paintNose();
         paintMouth();
         paintMarks(true);
+        paintTattoos();
         paintUnderwear();
         paintBeard();
         paintHair();
@@ -969,6 +977,56 @@ public class CharacterLook {
             float d = Math.min(sq((x + 0.5F - 3.5F) / 2.4F), sq((x + 0.5F - 12.5F) / 2.4F)) + sq((y + 0.5F - 10F) / 1.4F);
             if (d < 1) blend(H, FR, x, y, color, a * (1 - d));
         }
+    }
+
+    // --- Tatouages ---------------------------------------------------------------------------
+
+    private void paintTattoos() {
+        drawTattoo(Tattoos.ARMS, value[TATTOO_ARM]);
+        drawTattoo(Tattoos.CHESTS, value[TATTOO_CHEST]);
+        drawTattoo(Tattoos.BACKS, value[TATTOO_BACK]);
+        drawTattoo(Tattoos.SMALLS, value[TATTOO_SMALL]);
+    }
+
+    private void drawTattoo(Tattoos.Design[] designs, int choice) {
+        if (choice <= 0 || choice > designs.length) return;
+        Tattoos.Design t = designs[choice - 1];
+        if (t.zone() == Tattoos.BAND) {
+            // Motif répété tout autour du bras.
+            int x = 0;
+            for (Face f : AROUND) {
+                int w = rect(rightArm, f)[2];
+                for (int i = 0; i < w; i++, x++) {
+                    for (int y = 0; y < t.art().length; y++) {
+                        String row = t.art()[y];
+                        inkAt(rightArm, f, i, t.y() + y, row.charAt(x % t.width() % row.length()));
+                    }
+                }
+            }
+            return;
+        }
+        Box box;
+        Face face;
+        switch (t.zone()) {
+            case Tattoos.ARM, Tattoos.HAND -> { box = rightArm; face = Face.FRONT; }
+            case Tattoos.CHEST -> { box = BODY; face = Face.FRONT; }
+            case Tattoos.BACK -> { box = BODY; face = Face.BACK; }
+            case Tattoos.NECK -> { box = HEAD; face = Face.RIGHT; }
+            case Tattoos.NAPE -> { box = HEAD; face = Face.BACK; }
+            default -> { box = HEAD; face = Face.LEFT; }
+        }
+        int w = rect(box, face)[2];
+        int x0 = t.x() < 0 ? Math.floorDiv(w - t.width(), 2) : t.x();
+        if (t.zone() == Tattoos.HAND && w < 8) x0 = Math.max(0, x0 - 1);
+        for (int y = 0; y < t.art().length; y++) {
+            String row = t.art()[y];
+            for (int x = 0; x < row.length(); x++) inkAt(box, face, x0 + x, t.y() + y, row.charAt(x));
+        }
+    }
+
+    private void inkAt(Box b, Face f, int x, int y, char c) {
+        float a = Tattoos.alpha(c);
+        if (a > 0) blend(b, f, x, y, Tattoos.color(c), a);
     }
 
     private void paintMakeup() {

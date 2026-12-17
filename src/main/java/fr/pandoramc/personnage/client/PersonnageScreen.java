@@ -543,15 +543,20 @@ public class PersonnageScreen extends Screen {
     private static final float COL = 360;
     private static final float INNER = COL - 2 * PAD;
     private static final float TEINT_H = 164;
-    private static final float HAIR_H = 372;
-    private static final float CORPS_H = 220;
-    /** Coupes de cheveux par page (5 lignes de 3). */
-    private static final int HAIR_PAGE = 15;
+    private static final float HAIR_H = 336;
+    private static final float ROW = 34;
+    private static final float CORPS_H = 50 + 4 * ROW + 12;
+    private static final float TATTOO_H = 50 + 4 * ROW + 12;
+    /** Coupes de cheveux par page (4 lignes de 3). */
+    private static final int HAIR_PAGE = 12;
+    private static final int[] TATTOOS = {CharacterLook.TATTOO_ARM, CharacterLook.TATTOO_CHEST,
+            CharacterLook.TATTOO_BACK, CharacterLook.TATTOO_SMALL};
+    private static final String[] TATTOO_NAMES = {"Bras", "Torse", "Dos", "Petit"};
     private static final float GAP = 20;
 
     private void renderLook(GuiGraphics g) {
         float avail = vh - 28 - TOP;
-        float need = Math.max(TEINT_H + GAP + 66 + VISAGE.length * 36 + 16, HAIR_H + GAP + CORPS_H);
+        float need = Math.max(TEINT_H + GAP + 66 + VISAGE.length * 36 + 16, HAIR_H + GAP + CORPS_H + GAP + TATTOO_H);
         sc = Math.min(1F, avail / need);
         ox = 720 - 720 * sc;
         oy = TOP - TOP * sc;
@@ -619,30 +624,38 @@ public class PersonnageScreen extends Screen {
             gridChip(g, chx, chy, cw, 30, CharacterLook.option(CharacterLook.HAIR_STYLE, i),
                     look.value[CharacterLook.HAIR_STYLE] == i, () -> set(CharacterLook.HAIR_STYLE, i));
         }
-        float hy = TOP + 50 + 5 * 36 + 8;
+        float hy = TOP + 50 + 4 * 36 + 8;
         text(g, "Couleur", MEDIUM, 12, rx + PAD, hy + 8, MUTED);
         String hairColor = look.name(CharacterLook.HAIR_COLOR);
         text(g, hairColor, MEDIUM, 12, rx + COL - PAD - width(hairColor, MEDIUM, 12), hy + 8, WHITE);
         swatchGrid(g, CharacterLook.HAIR_COLOR, rx + PAD, hy + 26, 11, 22, 10);
 
         float cy = TOP + HAIR_H + GAP;
-        float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP);
+        float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP - TATTOO_H - GAP);
         boolean next = nextH >= 96;
-        float corpsH = next ? CORPS_H : colH - HAIR_H - GAP;
-        card(g, rx, cy, COL, corpsH);
+        card(g, rx, cy, COL, CORPS_H);
         header(g, rx, cy, "Corps", null);
         float ry = cy + 50;
-        listRow(g, rx + PAD, ry, 38, "Corpulence", CharacterLook.BODY_SHAPE);
-        toggleRow(g, rx + PAD, ry + 38, 38, "Bras fins", look.slim, () -> {
+        listRow(g, rx + PAD, ry, ROW, "Corpulence", CharacterLook.BODY_SHAPE);
+        toggleRow(g, rx + PAD, ry + ROW, ROW, "Bras fins", look.slim, () -> {
             look.slim = !look.slim;
             refresh();
         });
-        listRow(g, rx + PAD, ry + 76, 38, "Sous-vêtement", CharacterLook.UNDERWEAR_STYLE);
-        listRow(g, rx + PAD, ry + 114, 38, "Couleur", CharacterLook.UNDERWEAR_COLOR);
+        listRow(g, rx + PAD, ry + 2 * ROW, ROW, "Sous-vêtement", CharacterLook.UNDERWEAR_STYLE);
+        listRow(g, rx + PAD, ry + 3 * ROW, ROW, "Couleur", CharacterLook.UNDERWEAR_COLOR);
+
+        // Tatouages : un choix par emplacement (« Aucun » pour rien).
+        float ty = cy + CORPS_H + GAP;
+        float tattooH = next ? TATTOO_H : colH - HAIR_H - GAP - CORPS_H - GAP;
+        card(g, rx, ty, COL, tattooH);
+        header(g, rx, ty, "Tatouages", null);
+        for (int i = 0; i < TATTOOS.length; i++) {
+            listRow(g, rx + PAD, ty + 50 + i * ROW, ROW, TATTOO_NAMES[i], TATTOOS[i]);
+        }
 
         if (next) {
-            float ny = cy + CORPS_H + GAP;
-            float nh = colH - CORPS_H - GAP - HAIR_H - GAP;
+            float ny = ty + TATTOO_H + GAP;
+            float nh = colH - HAIR_H - GAP - CORPS_H - GAP - TATTOO_H - GAP;
             rect(g, rx, ny, COL, nh, 24, hover(rx, ny, COL, nh) ? 0xFFFFFFFF : WHITE);
             text(g, "Étape suivante", MEDIUM, 13, rx + 24, ny + 32, DIM);
             text(g, "Son histoire", HUGE, 28, rx + 24, ny + nh - 40, INK);
