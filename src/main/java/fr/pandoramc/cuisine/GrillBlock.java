@@ -139,8 +139,6 @@ public class GrillBlock extends ContentBlock implements EntityBlock {
             }
             if (!player.addItem(cooked)) player.drop(cooked, false);
             level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
-        } else {
-            player.displayClientMessage(Component.literal("Cuisson… " + grill.percent() + " %"), true);
         }
         return InteractionResult.CONSUME;
     }

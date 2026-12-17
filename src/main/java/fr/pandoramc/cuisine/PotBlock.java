@@ -127,8 +127,7 @@ public class PotBlock extends ContentBlock implements EntityBlock {
                 }
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
             }
-            if (!level.isClientSide) player.displayClientMessage(Component.literal(pot.done() ? "Il te faut un bol pour te servir."
-                    : "Cuisson… " + pot.percent() + " %"), true);
+            if (!level.isClientSide && pot.done()) player.displayClientMessage(Component.literal("Il te faut un bol pour te servir."), true);
             return ItemInteractionResult.CONSUME;
         }
         if (pot.size() >= spec.places()) return ItemInteractionResult.CONSUME;   // plein
@@ -181,8 +180,6 @@ public class PotBlock extends ContentBlock implements EntityBlock {
                     if (pot.burnt()) player.displayClientMessage(Component.literal("Trop tard… le plat a cramé.").withStyle(net.minecraft.ChatFormatting.DARK_GRAY), true);
                     give(player, pot.takeResult());
                     level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
-                } else {
-                    player.displayClientMessage(Component.literal("Cuisson… " + pot.percent() + " %"), true);
                 }
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
