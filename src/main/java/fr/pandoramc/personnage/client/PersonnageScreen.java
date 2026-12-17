@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.platform.Lighting;
@@ -26,6 +28,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -34,6 +37,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -109,12 +113,20 @@ public class PersonnageScreen extends Screen {
     private int hairPage;
     private boolean dragging;
     private int tattooSlot;
+    private int tattooPage;
     private boolean tattooDrag;
-    private float padX;
-    private float padY;
-    private float padCell;
-    private int padW;
-    private int padH;
+    /** Décalage entre la souris et le centre du tatouage qu'on fait glisser (pixels du skin). */
+    private int grabX;
+    private int grabY;
+    /** Souris au dernier clic, en pixels de l'interface (ceux du modèle 3D). */
+    private double gx;
+    private double gy;
+    /** Parties du modèle 3D telles que dessinées à la dernière image, pour savoir ce qui est sous la souris. */
+    private final List<Pick> picks = new ArrayList<>();
+    private static final RandomSource PICK_RANDOM = RandomSource.create();
+
+    /** Une partie du modèle : matrice vers l'écran et pavé (en 1/16 de bloc). */
+    private record Pick(int part, Matrix4f matrix, float x0, float y0, float z0, float x1, float y1, float z1) {}
     private String error = "";
 
     // Identité. focus : 0 aucun, 1 prénom, 2 nom, 3 ville, 4 histoire.
@@ -331,7 +343,9 @@ public class PersonnageScreen extends Screen {
         image(g, PLATEAU, cx - 220 * p, feetY - 56 * p, 440 * p, 180 * p, 880, 360);
         float s = figureH / 32F;
         renderModel(g, cx, feetY, s);
-        hit(cx - 9 * s, feetY - 33 * s, 18 * s, 33 * s, () -> dragging = true);
+        hit(cx - 9 * s, feetY - 33 * s, 18 * s, 33 * s, () -> {
+            if (step != 1 || !grabTattoo()) dragging = true;
+        });
         if (arrows) {
             float ay = feetY - figureH * 0.5F;
             roundButton(g, cx - 300, ay, "‹", () -> yaw -= 30);
@@ -365,6 +379,17 @@ public class PersonnageScreen extends Screen {
         pose.scale(s * 16, s * 16, -s * 16);
         pose.mulPose(Axis.YP.rotationDegrees(yaw));
         pose.translate(0, -1.5F, 0);
+        // Retient où chaque partie est dessinée (même ordre que CharacterLook.place : tête, corps, bras, jambes).
+        picks.clear();
+        ModelPart[] parts = {model.head, model.body, model.rightArm, model.leftArm, model.rightLeg, model.leftLeg};
+        for (int i = 0; i < parts.length; i++) {
+            pose.pushPose();
+            parts[i].translateAndRotate(pose);
+            ModelPart.Cube c = parts[i].getRandomCube(PICK_RANDOM);
+            picks.add(new Pick(i, new Matrix4f(pose.last().pose()), c.minX / 16F, c.minY / 16F, c.minZ / 16F,
+                    c.maxX / 16F, c.maxY / 16F, c.maxZ / 16F));
+            pose.popPose();
+        }
         Lighting.setupForEntityInInventory();
         VertexConsumer consumer = g.bufferSource().getBuffer(model.renderType(textureId));
         model.renderToBuffer(pose, consumer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
@@ -553,9 +578,9 @@ public class PersonnageScreen extends Screen {
     private static final float HAIR_H = 336;
     private static final float ROW = 34;
     private static final float CORPS_H = 50 + 4 * ROW + 12;
-    private static final float TATTOO_H = 50 + 104 + 12;
-    /** Taille d'un pixel du skin sur le petit dessin où l'on fait glisser le tatouage. */
-    private static final float CELL = 4;
+    private static final float TATTOO_H = 50 + 3 * 36 + 40;
+    /** Motifs de tatouage par page (3 lignes de 3). */
+    private static final int TATTOO_PAGE = 9;
     /** Coupes de cheveux par page (4 lignes de 3). */
     private static final int HAIR_PAGE = 12;
     private static final float GAP = 20;
@@ -679,12 +704,12 @@ public class PersonnageScreen extends Screen {
     }
 
     /**
-     * Case Tatouages : 4 emplacements (pastilles 1 à 4), le motif, l'endroit du corps, et à gauche cette partie
-     * du corps en grand : on y fait glisser le tatouage à la souris.
+     * Case Tatouages : 4 tatouages (pastilles 1 à 4) et la liste des motifs. Le motif choisi apparaît sur le
+     * personnage ; on le fait ensuite glisser à la souris directement sur le personnage, où on veut.
      */
     private void renderTattoos(GuiGraphics g, float x, float y) {
         text(g, "Tatouages", SEMI, 13, x + PAD, y + PAD + 8, WHITE);
-        for (int i = CharacterLook.TATTOO_SLOTS - 1; i >= 0; i--) {
+        for (int i = 0; i < CharacterLook.TATTOO_SLOTS; i++) {
             int slot = i;
             float bx = x + COL - PAD - 26 - (CharacterLook.TATTOO_SLOTS - 1 - i) * 32;
             boolean on = tattooSlot == i;
@@ -692,50 +717,118 @@ public class PersonnageScreen extends Screen {
             rect(g, bx, y + PAD - 5, 26, 26, 13, on ? WHITE : hover(bx, y + PAD - 5, 26, 26) ? CHIP_HOVER : CHIP);
             textCentered(g, Integer.toString(i + 1), used || on ? SEMI : MEDIUM, 13, bx + 13, y + PAD + 8,
                     on ? INK : used ? WHITE : DIM);
-            hit(bx, y + PAD - 5, 26, 26, () -> tattooSlot = slot);
+            hit(bx, y + PAD - 5, 26, 26, () -> selectTattoo(slot));
         }
 
         int f = CharacterLook.TATTOO + 4 * tattooSlot;
-        int[] area = look.tattooArea(tattooSlot);
-        float boxW = 16 * CELL;
-        float px0 = x + PAD + (boxW - area[2] * CELL) / 2;
-        float py0 = y + 50 + (96 - area[3] * CELL) / 2;
-        for (int j = 0; j < area[3]; j++) {
-            for (int i = 0; i < area[2]; i++) {
-                int c = pixels[(area[1] + j) * CharacterLook.RES + area[0] + i];
-                if ((c >>> 24) == 0) continue;
-                float cx = px0 + i * CELL;
-                float cy = py0 + j * CELL;
-                g.fill(Math.round(cx), Math.round(cy), Math.round(cx + CELL), Math.round(cy + CELL), c | 0xFF000000);
-            }
-        }
-        padX = ox + px0 * sc;
-        padY = oy + py0 * sc;
-        padCell = CELL * sc;
-        padW = area[2];
-        padH = area[3];
-        if (look.value[f] > 0) {
-            hit(px0, py0, area[2] * CELL, area[3] * CELL, () -> {
-                tattooDrag = true;
-                moveTattoo(mx, my);
-            });
+        int count = CharacterLook.count(f);
+        int pages = (count + TATTOO_PAGE - 1) / TATTOO_PAGE;
+        tattooPage = Math.floorMod(tattooPage, pages);
+        float cw = (INNER - 12) / 3;
+        for (int k = 0; k < TATTOO_PAGE; k++) {
+            int i = tattooPage * TATTOO_PAGE + k;
+            if (i >= count) break;
+            float chx = x + PAD + (k % 3) * (cw + 6);
+            float chy = y + 50 + (k / 3) * 36;
+            gridChip(g, chx, chy, cw, 30, CharacterLook.option(f, i), look.value[f] == i, () -> set(f, i));
         }
 
-        float lx = x + PAD + boxW + 18;
-        float lw = INNER - boxW - 18;
-        listRow(g, lx, y + 50, lw, ROW, "Motif", f);
-        listRow(g, lx, y + 50 + ROW, lw, ROW, "Endroit", f + 1);
-        String hint = look.value[f] > 0 ? "Fais-le glisser sur le dessin" : "Choisis un motif";
-        text(g, hint, MEDIUM, 11, lx, y + 50 + 2 * ROW + 16, DIM);
+        float by = y + 50 + 3 * 36 + 4;
+        String hint = look.value[f] > 0 ? "Glisse-le sur le personnage" : "Choisis un motif";
+        text(g, hint, MEDIUM, 12, x + PAD, by + 13, DIM);
+        float pr = x + COL - PAD;
+        circleSmall(g, pr - 26, by, "›", () -> tattooPage++);
+        textCentered(g, (tattooPage + 1) + " / " + pages, MEDIUM, 12, pr - 52, by + 13, MUTED);
+        circleSmall(g, pr - 104, by, "‹", () -> tattooPage--);
     }
 
-    /** Pose le centre du tatouage choisi sous la souris (coordonnées de la maquette). */
-    private void moveTattoo(float vx, float vy) {
-        if (padCell <= 0) return;
+    private void selectTattoo(int slot) {
+        tattooSlot = slot;
+        tattooPage = look.value[CharacterLook.TATTOO + 4 * slot] / TATTOO_PAGE;
+    }
+
+    /** Ce qu'il y a sous la souris sur le personnage 3D : {endroit, x, y} en pixels du skin, ou null. */
+    private int[] pick(double mouseX, double mouseY) {
+        int[] best = null;
+        float bestZ = Float.NEGATIVE_INFINITY;
+        for (Pick p : picks) {
+            for (int face = 0; face < 4; face++) {
+                // Coins de la face : origine (haut gauche de la texture), droite, bas.
+                Vector3f o;
+                Vector3f u;
+                Vector3f v;
+                switch (face) {
+                    case 0 -> { o = vec(p.x0, p.y0, p.z0); u = vec(p.x1, p.y0, p.z0); v = vec(p.x0, p.y1, p.z0); }
+                    case 1 -> { o = vec(p.x1, p.y0, p.z1); u = vec(p.x0, p.y0, p.z1); v = vec(p.x1, p.y1, p.z1); }
+                    case 2 -> { o = vec(p.x0, p.y0, p.z1); u = vec(p.x0, p.y0, p.z0); v = vec(p.x0, p.y1, p.z1); }
+                    default -> { o = vec(p.x1, p.y0, p.z0); u = vec(p.x1, p.y0, p.z1); v = vec(p.x1, p.y1, p.z0); }
+                }
+                p.matrix.transformPosition(o);
+                p.matrix.transformPosition(u);
+                p.matrix.transformPosition(v);
+                float ux = u.x - o.x;
+                float uy = u.y - o.y;
+                float vx = v.x - o.x;
+                float vy = v.y - o.y;
+                float det = ux * vy - uy * vx;
+                if (Math.abs(det) < 1e-4F) continue;
+                float dx = (float) mouseX - o.x;
+                float dy = (float) mouseY - o.y;
+                float a = (dx * vy - dy * vx) / det;
+                float b = (ux * dy - uy * dx) / det;
+                if (a < 0 || a >= 1 || b < 0 || b >= 1) continue;
+                float z = o.z + a * (u.z - o.z) + b * (v.z - o.z);
+                if (z <= bestZ) continue;
+                int place = CharacterLook.place(p.part, face);
+                if (place < 0) continue;
+                int[] size = look.placeSize(place);
+                bestZ = z;
+                best = new int[] {place, (int) (a * size[0]), (int) (b * size[1])};
+            }
+        }
+        return best;
+    }
+
+    private static Vector3f vec(float x, float y, float z) {
+        return new Vector3f(x, y, z);
+    }
+
+    /** Clic sur le personnage : attrape le tatouage qui est sous la souris, s'il y en a un. */
+    private boolean grabTattoo() {
+        int[] at = pick(gx, gy);
+        if (at == null) return false;
+        int found = -1;
+        for (int n = 0; n < CharacterLook.TATTOO_SLOTS; n++) {
+            int slot = (tattooSlot + n) % CharacterLook.TATTOO_SLOTS;
+            int f = CharacterLook.TATTOO + 4 * slot;
+            int design = look.value[f];
+            if (design <= 0 || look.value[f + 1] != at[0]) continue;
+            int[] size = look.tattooSize(design);
+            if (Math.abs(at[1] - look.value[f + 2]) <= size[0] / 2 + 1
+                    && Math.abs(at[2] - look.value[f + 3]) <= size[1] / 2 + 1) {
+                found = slot;
+                break;
+            }
+        }
+        if (found < 0) return false;
+        if (found != tattooSlot) selectTattoo(found);
+        int f = CharacterLook.TATTOO + 4 * found;
+        grabX = look.value[f + 2] - at[1];
+        grabY = look.value[f + 3] - at[2];
+        tattooDrag = true;
+        return true;
+    }
+
+    /** Fait suivre la souris au tatouage attrapé, sur n'importe quelle partie du corps. */
+    private void dragTattoo(double mouseX, double mouseY) {
+        int[] at = pick(mouseX, mouseY);
+        if (at == null) return;
         int f = CharacterLook.TATTOO + 4 * tattooSlot;
-        int tx = Math.max(0, Math.min(padW - 1, (int) Math.floor((vx - padX) / padCell)));
-        int ty = Math.max(0, Math.min(padH - 1, (int) Math.floor((vy - padY) / padCell)));
-        if (look.value[f + 2] == tx && look.value[f + 3] == ty) return;
+        int[] size = look.placeSize(at[0]);
+        int tx = Math.max(0, Math.min(size[0] - 1, at[1] + grabX));
+        int ty = Math.max(0, Math.min(size[1] - 1, at[2] + grabY));
+        if (look.value[f + 1] == at[0] && look.value[f + 2] == tx && look.value[f + 3] == ty) return;
+        look.value[f + 1] = at[0];
         look.value[f + 2] = tx;
         look.value[f + 3] = ty;
         refresh();
@@ -870,6 +963,8 @@ public class PersonnageScreen extends Screen {
             double vy = mouseY / k;
             mx = (float) vx;
             my = (float) vy;
+            gx = mouseX;
+            gy = mouseY;
             for (int i = hits.size() - 1; i >= 0; i--) {
                 Hit hit = hits.get(i);
                 if (hit.contains(vx, vy)) {
@@ -889,8 +984,8 @@ public class PersonnageScreen extends Screen {
             yaw += (float) (dragX / k) * 0.6F;
             return true;
         }
-        if (tattooDrag && k > 0) {
-            moveTattoo((float) (mouseX / k), (float) (mouseY / k));
+        if (tattooDrag) {
+            dragTattoo(mouseX, mouseY);
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
