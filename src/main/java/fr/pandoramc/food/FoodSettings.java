@@ -46,9 +46,9 @@ public final class FoodSettings {
                            boolean freezer, List<String> freezers, List<Cook> cooks,
                            boolean burn, int burnPct, int burnXp, boolean needRecipe,
                            boolean water, int waterMinutes, int waterSprint,
-                           boolean scorch, int scorchSec, boolean qte, int qtePct, int thawSec) {
+                           boolean scorch, int scorchSec, boolean qte, int qtePct, int thawSec, QteTuning qteTuning) {
         public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40, false,
-                true, -1, 2, true, 10, true, 30, 10);
+                true, -1, 2, true, 10, true, 30, 10, QteTuning.NORMAL);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -80,6 +80,8 @@ public final class FoodSettings {
             o.addProperty("qtePct", qtePct);
             // Décongélation : secondes pour qu'un aliment sorti du congélateur dégèle.
             o.addProperty("degel", thawSec);
+            // Difficulté des mini-jeux (menu Nourriture › Mini-jeux).
+            o.add("qteJeux", qteTuning.toJson());
             if (cooks != null) {
                 JsonArray ck = new JsonArray();
                 for (Cook c : cooks) {
@@ -150,11 +152,76 @@ public final class FoodSettings {
                         o.has("crameSec") ? Math.clamp(o.get("crameSec").getAsInt(), 1, 3600) : 10,
                         !o.has("qte") || o.get("qte").getAsBoolean(),
                         o.has("qtePct") ? Math.clamp(o.get("qtePct").getAsInt(), 0, 100) : 30,
-                        o.has("degel") ? Math.clamp(o.get("degel").getAsInt(), 1, 7200) : 10);
+                        o.has("degel") ? Math.clamp(o.get("degel").getAsInt(), 1, 7200) : 10,
+                        o.has("qteJeux") && o.get("qteJeux").isJsonObject() ? QteTuning.fromJson(o.getAsJsonObject("qteJeux")) : QteTuning.NORMAL);
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;
             }
+        }
+    }
+
+    /**
+     * Difficulté des mini-jeux de cuisine.
+     * Marmite / poêle : vitesse demandée (% de la normale), largeur de la zone verte (%), temps à tenir dans la zone
+     * (dixièmes de seconde), temps limite (s). Planche : nombre de traits (0 = selon les ingrédients), précision
+     * (largeur de la zone de coupe, %), coups ratés avant l'échec, temps limite (s).
+     * Plus le délai (s) pour lancer le mini-jeu avant que le plat soit fichu.
+     */
+    public record QteTuning(int potSpeed, int potZone, int potHold, int potTime,
+                            int panSpeed, int panZone, int panHold, int panTime,
+                            int cutCount, int cutTol, int cutMiss, int cutTime, int startSec) {
+        public static final QteTuning EASY = new QteTuning(100, 150, 35, 20, 100, 150, 35, 20, 0, 150, 5, 20, 30);
+        /** Le comportement d'origine. */
+        public static final QteTuning NORMAL = new QteTuning(100, 100, 45, 15, 100, 100, 45, 15, 0, 100, 3, 14, 20);
+        public static final QteTuning HARD = new QteTuning(100, 70, 60, 12, 100, 70, 60, 12, 0, 70, 2, 10, 15);
+
+        /** Remet chaque valeur dans ses bornes. */
+        public QteTuning clamped() {
+            return new QteTuning(Math.clamp(potSpeed, 50, 200), Math.clamp(potZone, 40, 250), Math.clamp(potHold, 10, 150), Math.clamp(potTime, 5, 120),
+                    Math.clamp(panSpeed, 50, 200), Math.clamp(panZone, 40, 250), Math.clamp(panHold, 10, 150), Math.clamp(panTime, 5, 120),
+                    cutCount <= 0 ? 0 : Math.clamp(cutCount, 2, 8), Math.clamp(cutTol, 40, 250), Math.clamp(cutMiss, 1, 10), Math.clamp(cutTime, 5, 120),
+                    Math.clamp(startSec, 5, 120));
+        }
+
+        /** Le plus long des temps limite (pour que le serveur n'abandonne pas un mini-jeu en cours). */
+        public int longest() {
+            return Math.max(potTime, Math.max(panTime, cutTime));
+        }
+
+        public JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("marmiteVitesse", potSpeed);
+            o.addProperty("marmiteZone", potZone);
+            o.addProperty("marmiteTenir", potHold);
+            o.addProperty("marmiteTemps", potTime);
+            o.addProperty("poeleVitesse", panSpeed);
+            o.addProperty("poeleZone", panZone);
+            o.addProperty("poeleTenir", panHold);
+            o.addProperty("poeleTemps", panTime);
+            o.addProperty("plancheTraits", cutCount);
+            o.addProperty("plancheZone", cutTol);
+            o.addProperty("plancheRates", cutMiss);
+            o.addProperty("plancheTemps", cutTime);
+            o.addProperty("delai", startSec);
+            return o;
+        }
+
+        private static int get(JsonObject o, String key, int def) {
+            try {
+                return o.has(key) ? o.get(key).getAsInt() : def;
+            } catch (Exception e) {
+                return def;
+            }
+        }
+
+        public static QteTuning fromJson(JsonObject o) {
+            QteTuning d = NORMAL;
+            return new QteTuning(get(o, "marmiteVitesse", d.potSpeed), get(o, "marmiteZone", d.potZone), get(o, "marmiteTenir", d.potHold),
+                    get(o, "marmiteTemps", d.potTime), get(o, "poeleVitesse", d.panSpeed), get(o, "poeleZone", d.panZone),
+                    get(o, "poeleTenir", d.panHold), get(o, "poeleTemps", d.panTime), get(o, "plancheTraits", d.cutCount),
+                    get(o, "plancheZone", d.cutTol), get(o, "plancheRates", d.cutMiss), get(o, "plancheTemps", d.cutTime),
+                    get(o, "delai", d.startSec)).clamped();
         }
     }
 
