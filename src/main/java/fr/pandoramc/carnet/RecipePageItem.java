@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -12,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
-/** Page de recette : vierge au départ, sa recette est tirée quand elle arrive dans l'inventaire. */
+/** Page de recette : pliée (vierge) au départ, sa recette est tirée la première fois qu'on la déplie (clic droit). */
 public class RecipePageItem extends Item {
     public RecipePageItem(Properties properties) {
         super(properties);
@@ -46,8 +47,9 @@ public class RecipePageItem extends Item {
         } else if (Recipes.pageRecipes().isEmpty()) {
             lines.add(Component.literal(Carnet.NO_RECIPE).withStyle(ChatFormatting.RED));
         } else {
-            lines.add(Component.literal("Page vierge : une recette s'y écrit").withStyle(ChatFormatting.GRAY));
-            lines.add(Component.literal("quand elle arrive dans ton inventaire.").withStyle(ChatFormatting.GRAY));
+            // Texte RP uniquement (Ethan : pas de « clic droit »).
+            lines.add(Component.literal("Une vieille page pliée en quatre.").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+            lines.add(Component.literal("Déplie-la pour la lire.").withStyle(ChatFormatting.GOLD));
         }
     }
 
@@ -61,9 +63,12 @@ public class RecipePageItem extends Item {
             else Carnet.pageSound(player);
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }
-        if (!level.isClientSide && Recipes.pageRecipes().isEmpty()) {
-            player.displayClientMessage(Component.literal(Carnet.NO_RECIPE).withStyle(ChatFormatting.RED), true);
+        // Page pliée : on la déplie, la recette est tirée maintenant (selon la rareté), puis la page s'ouvre.
+        if (Recipes.pageRecipes().isEmpty()) {
+            if (!level.isClientSide) player.displayClientMessage(Component.literal(Carnet.NO_RECIPE).withStyle(ChatFormatting.RED), true);
+            return InteractionResultHolder.pass(stack);
         }
-        return InteractionResultHolder.pass(stack);
+        if (player instanceof ServerPlayer sp) Carnet.unfold(sp, stack);
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 }

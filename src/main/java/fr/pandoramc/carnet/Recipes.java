@@ -63,8 +63,20 @@ public final class Recipes {
     /** Un ingrédient (id complet) et sa quantité. */
     public record Ing(String item, int count) {}
 
-    /** Une astuce : un ingrédient en plus (id complet) et le bonus qu'il donne. */
-    public record Tip(String item, String bonus) {}
+    /**
+     * Une astuce : un ingrédient en plus (id complet), le bonus qu'il donne et quand le mettre :
+     * {@link #ANY} = n'importe quand, 0 = en premier, k = après l'ingrédient k, {@link #END} = à la fin.
+     */
+    public record Tip(String item, String bonus, int when) {
+        public static final int ANY = -1, END = 99;
+
+        /** Le moment, ramené aux ingrédients de la recette (un « après k » trop loin devient « à la fin »). */
+        public int when(int ingredients) {
+            if (when < 0 || ingredients == 0) return ANY;
+            if (when == 0) return 0;
+            return when >= ingredients ? END : when;
+        }
+    }
 
     public record Recipe(String id, String name, String result, int count, String method, int seconds, String tool,
                          List<Ing> ingredients, String learn, String rarity, List<Tip> tips) {
@@ -93,6 +105,7 @@ public final class Recipes {
                 JsonArray e = new JsonArray();
                 e.add(t.item());
                 e.add(t.bonus());
+                e.add(t.when());
                 ast.add(e);
             }
             o.add("ast", ast);
@@ -117,7 +130,9 @@ public final class Recipes {
                     JsonArray a = e.getAsJsonArray();
                     String it = item(a.get(0).getAsString());
                     String b = a.get(1).getAsString();
-                    if (!it.isEmpty() && BONUSES.contains(b) && tips.size() < MAX_TIPS) tips.add(new Tip(it, b));
+                    int when = a.size() > 2 ? a.get(2).getAsInt() : Tip.ANY;
+                    when = when < 0 ? Tip.ANY : when > MAX_INGREDIENTS ? Tip.END : when;
+                    if (!it.isEmpty() && BONUSES.contains(b) && tips.size() < MAX_TIPS) tips.add(new Tip(it, b, when));
                 }
             }
             String name = str(o, "nom", "").strip();

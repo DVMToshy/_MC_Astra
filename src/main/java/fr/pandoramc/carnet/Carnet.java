@@ -19,7 +19,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
@@ -33,8 +32,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
  * Carnet de recettes et pages de recette.
- * - Une page vierge qui arrive dans l'inventaire tire au hasard une recette « page à trouver » (selon sa rareté).
- * - S'il n'existe aucune recette, la page reste vierge et un message d'erreur s'affiche quand on la tient.
+ * - Une page pliée (vierge) tire au hasard une recette « page à trouver » (selon sa rareté) au premier clic droit,
+ *   puis s'ouvre. Le pourcentage de loot ne décide que si une page tombe.
+ * - S'il n'existe aucune recette, la page reste pliée et un message d'erreur s'affiche quand on la tient.
  * - Dans l'inventaire, on lâche la page sur le carnet pour y ajouter sa recette (voir {@link RecipeBookItem}).
  */
 public final class Carnet {
@@ -88,9 +88,26 @@ public final class Carnet {
         }
     }
 
+    /** Serveur → client : ouvre la page qu'on vient de déplier (id de la recette tirée). */
+    public record OpenPagePayload(String id) implements CustomPacketPayload {
+        public static final Type<OpenPagePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "carnet_ouvrir_page"));
+        public static final StreamCodec<ByteBuf, OpenPagePayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(64), OpenPagePayload::id,
+                OpenPagePayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(ToastPayload.TYPE, ToastPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> showToast.accept(p)));
+        registrar.playToClient(OpenPagePayload.TYPE, OpenPagePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            Recipes.Recipe r = Recipes.get(p.id());
+            if (r != null) openPage.accept(r);
+        }));
     }
 
     public static final int GOLD = 0xFFD27A, RED = 0xFF8A80;
@@ -127,31 +144,26 @@ public final class Carnet {
         return stack.getItem() instanceof RecipePageItem && Recipes.get(stack.get(PAGE_RECIPE.get())) == null;
     }
 
-    /** Chaque seconde : les pages vierges de l'inventaire tirent une recette ; erreur si on en tient une et qu'il n'y en a aucune. */
+    /** Serveur : déplie une page vierge = tire sa recette (selon la rareté). Renvoie null s'il n'existe aucune recette. */
+    static Recipes.Recipe unfold(ServerPlayer player, ItemStack stack) {
+        Recipes.Recipe r = Recipes.draw(player.getRandom());
+        if (r == null) return null;
+        stack.set(PAGE_RECIPE.get(), r.id());
+        pageSound(player);
+        PacketDistributor.sendToPlayer(player, new OpenPagePayload(r.id()));
+        return r;
+    }
+
+    /** Chaque seconde : erreur si on tient une page vierge et qu'il n'existe aucune recette. */
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 20 != 0) return;
-        boolean any = !Recipes.pageRecipes().isEmpty();
-        if (any) {
-            Inventory inventory = player.getInventory();
-            for (int i = 0; i < inventory.getContainerSize(); i++) fill(player, inventory.getItem(i));
-            fill(player, player.containerMenu.getCarried());
-        }
-        if (!any) {
-            for (InteractionHand hand : InteractionHand.values()) {
-                if (isBlankPage(player.getItemInHand(hand))) {
-                    player.displayClientMessage(Component.literal(NO_RECIPE).withStyle(ChatFormatting.RED), true);
-                    break;
-                }
+        if (!Recipes.pageRecipes().isEmpty()) return;
+        for (InteractionHand hand : InteractionHand.values()) {
+            if (isBlankPage(player.getItemInHand(hand))) {
+                player.displayClientMessage(Component.literal(NO_RECIPE).withStyle(ChatFormatting.RED), true);
+                break;
             }
         }
-    }
-
-    private static void fill(ServerPlayer player, ItemStack stack) {
-        if (!isBlankPage(stack)) return;
-        Recipes.Recipe r = Recipes.draw(player.getRandom());
-        if (r == null) return;
-        stack.set(PAGE_RECIPE.get(), r.id());
-        pageSound(player);
     }
 }

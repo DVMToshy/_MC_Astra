@@ -51,7 +51,6 @@ public class RecipeBookItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         int n = known(stack).size();
         lines.add(Component.literal(n == 0 ? "Aucune recette pour l'instant" : n == 1 ? "1 recette" : n + " recettes").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.literal("Clic droit pour l'ouvrir").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     /**
@@ -63,8 +62,8 @@ public class RecipeBookItem extends Item {
         if (action != ClickAction.PRIMARY || !(other.getItem() instanceof RecipePageItem) || !slot.allowModification(player)) return false;
         Recipes.Recipe r = Recipes.get(other.get(Carnet.PAGE_RECIPE.get()));
         if (r == null) {
-            String text = Recipes.pageRecipes().isEmpty() ? Carnet.NO_RECIPE : "Cette page est encore vierge.";
-            Carnet.notify(player, "Page vierge", text, "pandoramc:page_de_recette", Carnet.RED, false);
+            String text = Recipes.pageRecipes().isEmpty() ? Carnet.NO_RECIPE : "Déplie-la d'abord pour la lire.";
+            Carnet.notify(player, "Page encore pliée", text, "pandoramc:page_de_recette", Carnet.RED, false);
             return true;
         }
         String name = Recipes.displayName(r);

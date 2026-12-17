@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 import com.google.gson.JsonObject;
 
@@ -117,7 +118,10 @@ public class NourritureScreen extends Screen {
         search.onChange = v -> gridScroll = 0;
         reloadRecipes();
         Recipes.listener = () -> {
-            if (minecraft != null && minecraft.screen == this && !recipesTouched) reloadRecipes();
+            if (minecraft != null && minecraft.screen == this && !recipesTouched) {
+                drop = null;
+                reloadRecipes();
+            }
         };
         recName.onChange = v -> {
             if (recSel >= 0 && recSel < recipes.size()) {
@@ -331,7 +335,7 @@ public class NourritureScreen extends Screen {
         super.render(g, mx, my, partialTick);
         hits.clear();
         int x0 = x0(), y0 = y0(), W = W(), H = H();
-        int hx = picker ? -1 : mx, hy = picker ? -1 : my;
+        int hx = picker || drop != null ? -1 : mx, hy = picker || drop != null ? -1 : my;
         Ui.smoothRound(g, x0, y0, W, H, 9, 0xE0141619);
         renderHeader(g, hx, hy);
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
@@ -364,6 +368,7 @@ public class NourritureScreen extends Screen {
             }
         }
         renderToast(g);
+        if (drop != null && !picker) renderDrop(g, mx, my);
         if (picker) {
             hits.clear();
             renderPicker(g, mx, my);
@@ -739,7 +744,7 @@ public class NourritureScreen extends Screen {
         int count, seconds;
         final String[] ing = {"", "", "", "", "", ""};
         final int[] qty = {1, 1, 1, 1, 1, 1};
-        /** Astuces : {ingrédient en plus, bonus}. */
+        /** Astuces : {ingrédient en plus, bonus, moment (voir Recipes.Tip)}. */
         final List<String[]> tips = new ArrayList<>();
 
         Rec(Recipes.Recipe r) {
@@ -756,14 +761,14 @@ public class NourritureScreen extends Screen {
                 ing[i] = r.ingredients().get(i).item();
                 qty[i] = r.ingredients().get(i).count();
             }
-            for (Recipes.Tip t : r.tips()) tips.add(new String[] {t.item(), t.bonus()});
+            for (Recipes.Tip t : r.tips()) tips.add(new String[] {t.item(), t.bonus(), String.valueOf(t.when())});
         }
 
         Recipes.Recipe toRecipe() {
             List<Recipes.Ing> list = new ArrayList<>();
             for (int i = 0; i < 6; i++) if (!ing[i].isEmpty()) list.add(new Recipes.Ing(ing[i], qty[i]));
             List<Recipes.Tip> t = new ArrayList<>();
-            for (String[] x : tips) if (!x[0].isEmpty()) t.add(new Recipes.Tip(x[0], x[1]));
+            for (String[] x : tips) if (!x[0].isEmpty()) t.add(new Recipes.Tip(x[0], x[1], Integer.parseInt(x[2])));
             return new Recipes.Recipe(id, name.strip(), result, count, method, seconds, tool, List.copyOf(list), learn, rarity, List.copyOf(t));
         }
     }
@@ -1208,46 +1213,116 @@ public class NourritureScreen extends Screen {
             y += 16;
         }
 
-        // Astuces du carnet
+        // Astuces du carnet : l'ingrédient en plus, quand le mettre et son bonus (menus déroulants).
         label(g, "Astuces du carnet (3 au plus)", ex, y);
         y += 11;
+        List<String> ings = new ArrayList<>();
+        for (String id : r.ing) if (!id.isEmpty()) ings.add(id);
+        List<Integer> whens = new ArrayList<>();
+        List<String> whenNames = new ArrayList<>();
+        whens.add(Recipes.Tip.ANY);
+        whenNames.add("N'importe quand");
+        if (!ings.isEmpty()) {
+            whens.add(0);
+            whenNames.add("En premier");
+            for (int k = 1; k < ings.size(); k++) {
+                whens.add(k);
+                whenNames.add("Après " + k + ". " + itemName(ings.get(k - 1)));
+            }
+            whens.add(Recipes.Tip.END);
+            whenNames.add("À la fin");
+        }
+        List<String> bonusNames = new ArrayList<>();
+        for (String b : Recipes.BONUSES) bonusNames.add(Recipes.bonusName(b));
         for (int i = 0; i < r.tips.size(); i++) {
             String[] t = r.tips.get(i);
             int k = i;
-            Ui.smoothRound(g, ex, y, ew, 24, 6, 0x12FFFFFF);
+            Ui.smoothRound(g, ex, y, ew, 46, 6, 0x12FFFFFF);
             g.drawString(font, Ui.modernBold("✦"), ex + 6, ty(y, 24), 0xFFFFD27A, false);
             slot(g, t[0], ex + 16, y + 2, 20, mx, my, () -> openItemChoice("Astuce : l'ingrédient en plus", t[0], id -> t[0] = id));
-            int bw2 = Math.min(150, ew / 2 - 10), bx = ex + ew - bw2 - 18;
             String nm = t[0].isEmpty() ? "Choisis l'ingrédient en plus" : "1 " + itemName(t[0]).toLowerCase(Locale.ROOT) + " en plus";
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, nm, bx - ex - 48)), ex + 42, ty(y, 24), t[0].isEmpty() ? 0xFFFFD27A : Ui.TEXT, false);
-            boolean bh = SystemsScreen.in(mx, my, bx, y + 4, bw2, 16);
-            Ui.smoothRound(g, bx, y + 4, bw2, 16, 5, bh ? 0x34FFFFFF : 0x1CFFFFFF);
-            Component bn = Ui.modern(SystemsScreen.fit(font, "= " + Recipes.bonusName(t[1]), bw2 - 10));
-            g.drawString(font, bn, bx + (bw2 - font.width(bn)) / 2, ty(y + 4, 16), 0xFFFFD08A, false);
-            hits.add(new Hit(bx, y + 4, bw2, 16, () -> {
-                int idx = Recipes.BONUSES.indexOf(t[1]);
-                t[1] = Recipes.BONUSES.get((idx + 1) % Recipes.BONUSES.size());
-                touchRecipes();
-            }));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, nm, ew - 60)), ex + 42, ty(y, 24), t[0].isEmpty() ? 0xFFFFD27A : Ui.TEXT, false);
             boolean xh = SystemsScreen.in(mx, my, ex + ew - 14, y, 14, 24);
             g.drawString(font, Ui.modernBold("×"), ex + ew - 10, ty(y, 24), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
             hits.add(new Hit(ex + ew - 14, y, 14, 24, () -> {
                 r.tips.remove(k);
                 touchRecipes();
             }));
-            y += 26;
+            // Deuxième ligne : « Quand » puis « Bonus », chacun en menu déroulant.
+            int ly = y + 26, half = (ew - 16 - 6) / 2;
+            int w = new Recipes.Tip("", "", Integer.parseInt(t[2])).when(ings.size());
+            int wi = Math.max(0, whens.indexOf(w));
+            dropdown(g, "Quand", whenNames, wi, ex + 8, ly, half, mx, my, idx -> {
+                t[2] = String.valueOf(whens.get(idx));
+                touchRecipes();
+            });
+            dropdown(g, "Bonus", bonusNames, Math.max(0, Recipes.BONUSES.indexOf(t[1])), ex + 8 + half + 6, ly, half, mx, my, idx -> {
+                t[1] = Recipes.BONUSES.get(idx);
+                touchRecipes();
+            });
+            y += 48;
         }
         if (r.tips.size() < Recipes.MAX_TIPS) {
             y = button(g, "+ Ajouter une astuce", ex, y + 2, ew, mx, my, () -> {
-                String[] t = {"", "nut2"};
+                String[] t = {"", "nut2", String.valueOf(Recipes.Tip.ANY)};
                 r.tips.add(t);
                 touchRecipes();
                 openItemChoice("Astuce : l'ingrédient en plus", "", id -> t[0] = id);
             }) + 6;
         }
-        y = note(g, "Un clic sur le bonus passe au suivant. Les astuces s'affichent dans le carnet de ceux qui ont la recette ; "
-                + "leur effet viendra avec la cuisson à la marmite.", ex, y + 4, ew);
+        y = note(g, "« Quand » dit à quel moment mettre l'ingrédient en plus (par exemple juste après le 2e ingrédient). "
+                + "Les astuces s'affichent dans le carnet de ceux qui ont la recette ; leur effet viendra avec la cuisson à la marmite.", ex, y + 4, ew);
         return y + 4;
+    }
+
+    // ---- menu déroulant ----
+
+    /** Menu déroulant ouvert (null = aucun) : sous le bouton (x, y, w), ses choix, celui qui est pris et l'action. */
+    private record Drop(int x, int y, int w, List<String> labels, int selected, IntConsumer pick) {}
+    private Drop drop;
+    /** Cadre du menu ouvert au dernier dessin (un clic en dehors le ferme). */
+    private int dropX, dropY, dropW, dropH;
+
+    /** Bouton « Titre : choix ▾ » qui ouvre un menu déroulant. */
+    private void dropdown(GuiGraphics g, String title, List<String> labels, int selected, int x, int y, int w, int mx, int my, IntConsumer pick) {
+        boolean open = drop != null && drop.x() == x && drop.y() == y + 17;
+        boolean hv = SystemsScreen.in(mx, my, x, y, w, 16);
+        Ui.smoothRound(g, x, y, w, 16, 5, open ? 0x38FFFFFF : hv ? 0x30FFFFFF : 0x1CFFFFFF);
+        Component head = Ui.modern(title + " : ");
+        g.drawString(font, head, x + 6, ty(y, 16), 0xFF8E9298, false);
+        int tx = x + 6 + font.width(head);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, labels.get(selected), x + w - 14 - tx)), tx, ty(y, 16), 0xFFFFD08A, false);
+        g.drawString(font, Ui.modern("▾"), x + w - 10, ty(y, 16), 0xFF8E9298, false);
+        hits.add(new Hit(x, y, w, 16, () -> drop = new Drop(x, y + 17, w, labels, selected, pick)));
+    }
+
+    private void renderDrop(GuiGraphics g, int mx, int my) {
+        Drop d = drop;
+        int n = d.labels().size(), rowH = 14, h = n * rowH + 4, x = d.x(), y = d.y();
+        int w = d.w();
+        for (String l : d.labels()) w = Math.max(w, font.width(Ui.modern(l)) + 14);
+        w = Math.min(w, width - 8);
+        x = Math.min(x, width - 4 - w);
+        if (y + h > height - 4) y = d.y() - 17 - 2 - h; // pas la place en dessous : au-dessus du bouton
+        dropX = x;
+        dropY = y;
+        dropW = w;
+        dropH = h;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        Ui.smoothRound(g, x - 1, y - 1, w + 2, h + 2, 7, 0x40FFFFFF);
+        Ui.smoothRound(g, x, y, w, h, 6, 0xFC2A2D33);
+        for (int i = 0; i < n; i++) {
+            int ry = y + 2 + i * rowH, k = i;
+            boolean sel = i == d.selected(), hv = SystemsScreen.in(mx, my, x + 2, ry, w - 4, rowH);
+            if (sel || hv) Ui.smoothRound(g, x + 2, ry, w - 4, rowH, 4, sel ? Ui.alpha(ORANGE, 0.24F) : 0x1CFFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, d.labels().get(i), w - 12)), x + 6, ty(ry, rowH), sel ? 0xFFFFD08A : Ui.TEXT, false);
+            hits.add(new Hit(x + 2, ry, w - 4, rowH, () -> {
+                drop = null;
+                d.pick().accept(k);
+            }));
+        }
+        g.pose().popPose();
     }
 
     /** Case d'item cliquable (« + » si vide). */
@@ -1543,6 +1618,11 @@ public class NourritureScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0) return super.mouseClicked(mx, my, button);
+        if (drop != null && !picker && !SystemsScreen.in(mx, my, dropX, dropY, dropW, dropH)) {
+            drop = null;
+            click();
+            return true;
+        }
         if (picker) {
             int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
             if (!SystemsScreen.in(mx, my, x, y, w, h)) {
@@ -1610,6 +1690,7 @@ public class NourritureScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int step = (int) Math.round(scrollY * 18);
+        drop = null;
         if (picker) {
             pickScroll = clamp(pickScroll - step, 0, pickMax);
         } else if (tab == Tab.PLATS) {
@@ -1623,6 +1704,10 @@ public class NourritureScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (drop != null && key == 256) { // Échap ferme le menu déroulant
+            drop = null;
+            return true;
+        }
         if (picker) {
             if (key == 256) {
                 picker = false;
