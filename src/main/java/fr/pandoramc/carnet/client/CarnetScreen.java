@@ -376,7 +376,7 @@ public class CarnetScreen extends Screen {
         int tipsH = 0;
         for (Recipes.Tip tip : r.tips()) {
             ItemStack ts = Recipes.stack(tip.item());
-            String txt = "1 " + (ts.isEmpty() ? "?" : ts.getHoverName().getString().toLowerCase()) + " " + moment(r, tip) + " = " + Recipes.bonusName(tip.bonus());
+            String txt = "1 " + (ts.isEmpty() ? "?" : ts.getHoverName().getString().toLowerCase()) + " " + moment(r, tip) + " = " + Recipes.bonusRp(tip.bonus());
             List<FormattedCharSequence> l = font.split(styled(txt, F_PENCIL), w - 56);
             tipLines.add(l);
             tipsH += Math.max(14, l.size() * 9 + 5) + 3;
