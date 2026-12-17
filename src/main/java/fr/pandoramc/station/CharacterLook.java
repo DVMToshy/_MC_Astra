@@ -1347,16 +1347,7 @@ public class CharacterLook {
                 for (int x = 6; x <= 9; x++) {
                     hairSet(HEAD, Face.BACK, x, 4, h[0]);
                     hairSet(HEAD, Face.BACK, x, 5, h[0]);
-                    for (int y = 4; y < 16; y++) hat(Face.BACK, x, y, y < 6 ? h[0] : hairColor(x, y - 6, 26, 6));
-                    // la queue continue dans le dos jusqu'au bas des omoplates, en s'affinant
-                    for (int y = 0; y < 15; y++) {
-                        if (y >= 11 && (x == 6 || x == 9)) continue;
-                        if (y == 14 && x == 8) continue;
-                        set(JACKET, Face.BACK, x, y, hairColor(x, y + 10, 26, 6));
-                    }
-                    if (x == 6 || x == 9) for (int y = 0; y < 7; y++) set(JACKET, Face.BACK, x == 6 ? 5 : 10, y, hairColor(x, y + 12, 26, 6));
-                    // et passe sur le haut des épaules, pour ne pas laisser de vide sous la tête
-                    for (int y = 0; y < 3; y++) set(JACKET, Face.TOP, x, y, hairColor(x, 9, 32, 6));
+                    for (int y = 4; y < 16; y++) hat(Face.BACK, x, y, y < 6 ? h[0] : hairColor(x, y - 6, 10, 6));
                 }
             }
             case 16 -> { // chignon
