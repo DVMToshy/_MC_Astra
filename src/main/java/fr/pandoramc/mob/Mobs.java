@@ -51,6 +51,19 @@ public final class Mobs {
             PandoraMC.ITEMS.register("fossoyeur_spawn_egg",
                     () -> new DeferredSpawnEggItem(FOSSOYEUR, 0x3B3435, 0x9A3F3B, new Item.Properties()));
 
+    // --- Rat ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Rat>> RAT =
+            ENTITIES.register(Rat.ID, () -> EntityType.Builder.of(Rat::new, MobCategory.CREATURE)
+                    .sized(0.3F, 0.18F)
+                    .eyeHeight(0.1F)
+                    .clientTrackingRange(8)
+                    .build(Rat.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> RAT_EGG =
+            PandoraMC.ITEMS.register("rat_spawn_egg",
+                    () -> new DeferredSpawnEggItem(RAT, 0x4A4343, 0xD9908A, new Item.Properties()));
+
     /** Délimiteur de zone : pose les zones anti-spawn (catégories réglées dans Systèmes › Mob). */
     public static final DeferredItem<ZoneWandItem> ZONE_WAND =
             PandoraMC.ITEMS.register("delimiteur_zone", () -> new ZoneWandItem(new Item.Properties()));
@@ -122,7 +135,18 @@ public final class Mobs {
                             new Stat("cadence", "Délai entre attaques", "s", 10, 100, 16, 10),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 9, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10),
-                            new Stat("detection", "Détection", "blocs", 4, 64, 24, 1))));
+                            new Stat("detection", "Détection", "blocs", 4, 64, 24, 1))),
+            new Def(Rat.ID, "Rat", "Petit animal inoffensif, fuit les joueurs", 0xD9908A, RAT,
+                    List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
+                            new Variant("Albinos", 0xE6E2DC)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"),
+                            new Anim("course", "Course"), new Anim("mort", "Mort")),
+                    List.of(
+                            new Stat("vie", "Vie", "PV", 1, 100, 4, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 8, 10),
+                            new Stat("course", "Vitesse de fuite", "blocs/s", 5, 100, 40, 10),
+                            new Stat("peur", "Distance de fuite", "blocs", 0, 16, 5, 1))));
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();
@@ -142,11 +166,15 @@ public final class Mobs {
 
     private static void attributes(EntityAttributeCreationEvent event) {
         event.put(FOSSOYEUR.get(), Fossoyeur.createAttributes().build());
+        event.put(RAT.get(), Rat.createAttributes().build());
     }
 
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
     private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) event.accept(FOSSOYEUR_EGG.get());
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(FOSSOYEUR_EGG.get());
+            event.accept(RAT_EGG.get());
+        }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
             event.accept(ZONE_WAND.get());
         }
