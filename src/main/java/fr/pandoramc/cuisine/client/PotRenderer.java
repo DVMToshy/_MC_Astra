@@ -92,7 +92,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         long time = pot.getLevel() == null ? 0 : pot.getLevel().getGameTime();
         int quarter = (pot.getBlockState().getValue(PotBlock.FACING).get2DDataValue() + 2) % 4;
         float yRot = 90f * quarter;
-        String modelName = pot.cooking() ? modelFor(pot.result(), spec.liquid()) : null;
+        String modelName = pot.cooking() ? modelFor(pot.dish(), spec.liquid()) : null;
 
         // Dans la marmite, les ingrédients disparaissent dans le fond : on ne les dessine pas.
         int n = done || spec.liquid() ? 0 : list.size();
@@ -133,7 +133,9 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(spec.x() / 16f, (spec.height() - (ref[2] - ref[3]) * s) / 16f, spec.z() / 16f);
             pose.scale(s, s * level, s);
             pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
-            drawModel(pot, modelName, quarter, pose, buffers, light, overlay);
+            // Il crame : le plat noircit petit à petit, puis devient tout noir.
+            float dark = pot.burnt() ? 0.8f : pot.scorching() * 0.45f;
+            drawModel(pot, modelName, quarter, pose, buffers, light, overlay, 1f - dark);
             pose.popPose();
         } else if (smooth > 0.01f) {
             // Pas de modèle de cuisson pour ce plat : l'objet du plat apparaît au milieu.
@@ -144,12 +146,14 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             float tt = time + partialTick;
             pose.translate(spec.x() / 16f, spec.height() / 16f + 0.03f + Math.sin(tt * 0.15) * 0.01, spec.z() / 16f);
             pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f));
-            GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth, null, 99);
+            float dk = pot.burnt() ? 1f : 1f - pot.scorching() * 0.45f;
+            GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth,
+                    dk >= 1f ? null : new float[] {dk, dk, dk}, 99);
             pose.popPose();
         }
     }
 
-    private void drawModel(PotBlockEntity pot, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    private void drawModel(PotBlockEntity pot, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float bright) {
         Level level = pot.getLevel();
         if (level == null) return;
         BakedModel model = Minecraft.getInstance().getModelManager()
@@ -162,7 +166,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             for (BakedQuad quad : model.getQuads(state, side, random)) {
                 Direction world = quad.getDirection();
                 if (world.getAxis().isHorizontal()) for (int i = 0; i < quarter; i++) world = world.getClockWise();
-                float shade = level.getShade(world, quad.isShade());
+                float shade = level.getShade(world, quad.isShade()) * bright;
                 consumer.putBulkData(last, quad, shade, shade, shade, 1f, light, overlay);
             }
         }

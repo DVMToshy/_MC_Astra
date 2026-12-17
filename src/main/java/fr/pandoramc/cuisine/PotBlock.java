@@ -104,7 +104,7 @@ public class PotBlock extends ContentBlock implements EntityBlock {
                 }
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
             }
-            if (pot.done() && !spec.liquid()) {
+            if (pot.done() && (!spec.liquid() || pot.burnt())) {
                 // Poêle : on récupère le plat, servi dans une assiette.
                 if (!level.isClientSide) {
                     give(player, pot.takeResult());
@@ -145,9 +145,10 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         }
         if (pot != null && pot.cooking()) {
             if (!level.isClientSide) {
-                if (pot.done() && spec.liquid()) {
+                if (pot.done() && spec.liquid() && !pot.burnt()) {
                     player.displayClientMessage(Component.literal("Il te faut un bol pour te servir."), true);
                 } else if (pot.done()) {
+                    if (pot.burnt()) player.displayClientMessage(Component.literal("Trop tard… le plat a cramé.").withStyle(net.minecraft.ChatFormatting.DARK_GRAY), true);
                     give(player, pot.takeResult());
                     level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
                 } else {

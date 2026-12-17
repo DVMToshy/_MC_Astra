@@ -80,6 +80,9 @@ public class NourritureScreen extends Screen {
     private boolean water;
     private int waterMinutes, waterSprint;
     private int burnPct, burnXp;
+    /** Plat qui crame : activé, secondes après la fin de la cuisson. */
+    private boolean scorch;
+    private int scorchSec;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
     /** Aliments modifiés pas encore envoyés : id → valeurs « food » (expiryDays -1 = durée par défaut). */
@@ -161,6 +164,8 @@ public class NourritureScreen extends Screen {
         waterSprint = s.waterSprint();
         burnPct = s.burnPct();
         burnXp = s.burnXp();
+        scorch = s.scorch();
+        scorchSec = s.scorchSec();
     }
 
     /** Cuisson (en cours de modification) de cet item cru, ou null. */
@@ -268,7 +273,7 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint);
+                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -797,11 +802,23 @@ public class NourritureScreen extends Screen {
             y += 20;
         }
         y += 6;
-        Ui.smoothRound(g, ex, y, ew, 24, 6, 0x0CFFFFFF);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Casserole et marmite : on les ajoutera ici.", ew - 60)),
-                ex + 8, ty(y, 24), 0xFF9DA1A8, false);
-        badge(g, "Bientôt", ex + ew - 48, y + 6, false);
-        return y + 30;
+        // Plat qui crame : oublié dans la marmite ou la poêle une fois prêt.
+        Ui.smoothRound(g, ex, y, ew, scorch ? 66 : 34, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(ORANGE, 0.2F));
+        g.renderItem(itemStack("pandoramc:marmite"), ex + 9, y + 9);
+        g.drawString(font, Ui.modernBold("Plat qui crame"), ex + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, scorch ? "Laissé trop longtemps sur le feu, le plat devient de la nourriture brûlée"
+                : "Désactivé : le plat attend sans brûler", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
+        toggle(g, ex + ew - 30, y + 11, scorch, () -> scorch = !scorch);
+        y += 34;
+        if (scorch) {
+            int hw = (ew - 24) / 2;
+            stepper(g, "Temps avant de cramer", scorchSec + " s", ex + 8, y, hw, mx, my, d -> scorchSec = clamp(scorchSec + d, 1, 3600));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Compté à partir du « ding » : récupère ton plat avant !", hw)),
+                    ex + 16 + hw, y + 10, 0xFF9DA1A8, false);
+            y += 32;
+        }
+        return y + 6;
     }
 
     // ---- Recettes du carnet ----
