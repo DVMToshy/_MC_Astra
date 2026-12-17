@@ -245,7 +245,7 @@ public class MobScreen extends Screen {
         pill(g, act, bx, by, bw, 16, SystemsScreen.in(mx, my, bx, by, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
         hits.add(new Hit(bx, by, bw, 16, this::actualiser));
 
-        if (cat >= 0) return;
+        if (cat >= 0 || cat == -2) return;
         Component add = Ui.modernBold("Faire apparaître");
         int aw = font.width(add) + 20, ax = bx - aw - 6;
         pill(g, add, ax, by, aw, 16, SystemsScreen.in(mx, my, ax, by, aw, 16) ? 0x38FFFFFF : 0x22FFFFFF, Ui.TEXT);
@@ -280,6 +280,20 @@ public class MobScreen extends Screen {
         y += 8;
         g.drawString(font, Ui.modernBold("ZONES"), x + 4, y, 0xFF8A8E95, false);
         y += 12;
+        {
+            boolean on = cat == -2, hover = SystemsScreen.in(mx, my, x, y, w, 16);
+            if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+            boolean any = Zones.vanillaMonsters() || Zones.vanillaOthers();
+            Ui.smoothRound(g, x + 5, y + 5, 6, 6, 3, any ? 0xFFD0464B : 0x40FFFFFF);
+            g.drawString(font, Ui.modern("Partout"), x + 14, ty(y, 16), Ui.TEXT, false);
+            hits.add(new Hit(x, y, w, 16, () -> {
+                if (namePending) pushCats();
+                cat = -2;
+                scroll = 0;
+                nameField.focused = false;
+            }));
+            y += 17;
+        }
         for (int i = 0; i < cats.size(); i++) {
             Cat c = cats.get(i);
             boolean on = i == cat, hover = SystemsScreen.in(mx, my, x, y, w, 16);
@@ -312,6 +326,10 @@ public class MobScreen extends Screen {
     private void renderEditor(GuiGraphics g, int mx, int my) {
         if (cat >= 0 && cat < cats.size()) {
             renderCategory(g, mx, my, cats.get(cat));
+            return;
+        }
+        if (cat == -2) {
+            renderEverywhere(g, mx, my);
             return;
         }
         Mobs.Def d = def();
@@ -548,6 +566,45 @@ public class MobScreen extends Screen {
         y += 8;
         contentH = y + scroll - top;
         g.disableScissor();
+    }
+
+    /** « Partout » : bloquer les mobs de Minecraft dans tout le monde. */
+    private void renderEverywhere(GuiGraphics g, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        int y = bodyTop() + 7;
+        g.drawString(font, Ui.modernBig("Partout dans le monde"), ex, y, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Bloque les mobs de Minecraft partout, même hors des zones.", ew)),
+                ex, y + 13, 0xFF9DA1A8, false);
+        y += 32;
+        boolean m = Zones.vanillaMonsters(), o = Zones.vanillaOthers();
+        y = toggleRow(g, mx, my, ex, y, ew, "Monstres de Minecraft", "Zombies, squelettes, creepers, araignées…", m,
+                () -> PacketDistributor.sendToServer(new MobNetwork.ZoneActionPayload("vanilla", (m ? "0" : "1") + "," + (o ? "1" : "0"))));
+        y = toggleRow(g, mx, my, ex, y, ew, "Autres créatures de Minecraft", "Animaux, villageois, poissons, chauves-souris…", o,
+                () -> PacketDistributor.sendToServer(new MobNetwork.ZoneActionPayload("vanilla", (m ? "1" : "0") + "," + (o ? "0" : "1"))));
+        y += 4;
+        for (String line : List.of("Rouge = n'apparaît plus nulle part. Les mobs déjà présents restent.",
+                "Œufs, commandes et « Faire apparaître » marchent toujours.",
+                "Les monstres du mod (Fossoyeur…) ne sont pas touchés.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+    }
+
+    private int toggleRow(GuiGraphics g, int mx, int my, int x, int y, int w, String title, String sub, boolean blocked, Runnable flip) {
+        boolean h = SystemsScreen.in(mx, my, x, y, w, 28);
+        Ui.smoothRound(g, x, y, w, 28, 6, h ? 0x26FFFFFF : 0x14FFFFFF);
+        g.drawString(font, Ui.modernBold(title), x + 8, y + 5, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, sub, w - 110)), x + 8, y + 16, 0xFF8A8E95, false);
+        Component state = Ui.modern(blocked ? "Bloqués" : "Autorisés");
+        int sx = x + w - 26;
+        g.drawString(font, state, sx - 6 - font.width(state), y + 10, blocked ? 0xFFE0787C : 0xFF9FE3BF, false);
+        Ui.smoothRound(g, sx, y + 9, 18, 10, 5, blocked ? 0xFFD0464B : 0xFF30A55E);
+        Ui.smoothRound(g, blocked ? sx + 1 : sx + 9, y + 10, 8, 8, 4, 0xFFFFFFFF);
+        hits.add(new Hit(x, y, w, 28, () -> {
+            flip.run();
+            toast(blocked ? title + " : autorisés" : title + " : bloqués partout");
+        }));
+        return y + 32;
     }
 
     /** Ajoute une zone cliquable seulement si elle est visible (pas cachée par le défilement). */

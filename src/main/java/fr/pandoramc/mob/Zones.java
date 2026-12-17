@@ -63,11 +63,26 @@ public final class Zones {
     private static volatile List<Category> categories = List.of();
     private static volatile List<Zone> zones = List.of();
     private static int nextId = 1;
+    /** Partout dans le monde : bloquer les monstres de Minecraft, et les autres créatures de Minecraft (animaux…). */
+    private static volatile boolean vanillaMonsters = false, vanillaOthers = false;
 
     /** Appelé quand les zones changent (écran Mob ouvert). */
     public static Runnable listener = () -> {};
 
     private Zones() {}
+
+    public static boolean vanillaMonsters() {
+        return vanillaMonsters;
+    }
+
+    public static boolean vanillaOthers() {
+        return vanillaOthers;
+    }
+
+    static void setVanilla(boolean monsters, boolean others) {
+        vanillaMonsters = monsters;
+        vanillaOthers = others;
+    }
 
     public static List<Category> categories() {
         return categories;
@@ -98,6 +113,10 @@ public final class Zones {
 
     /** Ce monstre est-il interdit à cet endroit ? */
     public static boolean blocked(EntityType<?> type, String dim, double x, double z) {
+        if ((vanillaMonsters || vanillaOthers) && BuiltInRegistries.ENTITY_TYPE.getKey(type).getNamespace().equals("minecraft")) {
+            boolean monster = type.getCategory() == MobCategory.MONSTER;
+            if (monster ? vanillaMonsters : vanillaOthers) return true;
+        }
         for (Zone zone : zones) {
             if (!zone.dim().equals(dim) || !zone.contains(x, z)) continue;
             Category c = category(zone.category());
@@ -149,9 +168,12 @@ public final class Zones {
         List<Category> cats = new ArrayList<>();
         List<Zone> list = new ArrayList<>();
         int max = 0;
+        boolean vm = false, vo = false;
         if (json != null && !json.isBlank()) {
             try {
                 JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+                vm = root.has("vanillaMonstres") && root.get("vanillaMonstres").getAsBoolean();
+                vo = root.has("vanillaAutres") && root.get("vanillaAutres").getAsBoolean();
                 for (JsonElement e : root.getAsJsonArray("categories")) {
                     Category c = readCategory(e.getAsJsonObject());
                     cats.add(c);
@@ -171,6 +193,8 @@ public final class Zones {
         categories = List.copyOf(cats);
         zones = List.copyOf(list);
         nextId = max + 1;
+        vanillaMonsters = vm;
+        vanillaOthers = vo;
     }
 
     private static Category readCategory(JsonObject o) {
@@ -203,6 +227,8 @@ public final class Zones {
 
     public static String json() {
         JsonObject root = new JsonObject();
+        root.addProperty("vanillaMonstres", vanillaMonsters);
+        root.addProperty("vanillaAutres", vanillaOthers);
         JsonArray cats = new JsonArray();
         for (Category c : categories) cats.add(categoryJson(c));
         root.add("categories", cats);

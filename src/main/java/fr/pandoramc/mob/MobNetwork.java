@@ -86,7 +86,7 @@ public final class MobNetwork {
 
     /**
      * Client → serveur : un administrateur agit sur les zones. {@code action} : « categories » (arg = JSON des
-     * catégories), « supprimer » (arg = id de la zone), « delimiteur » (arg = id de la catégorie : donne l'item).
+     * catégories), « vanilla » (arg = « 1,0 » : monstres, autres créatures de Minecraft bloqués partout), « supprimer » (arg = id de la zone), « delimiteur » (arg = id de la catégorie : donne l'item).
      */
     public record ZoneActionPayload(String action, String arg) implements CustomPacketPayload {
         public static final Type<ZoneActionPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "mob_zone_action"));
@@ -169,6 +169,12 @@ public final class MobNetwork {
                     Zones.setCategories(payload.arg());
                     saveZones(player.server);
                 }
+                case "vanilla" -> {
+                    String[] parts = payload.arg().split(",");
+                    if (parts.length != 2) return;
+                    Zones.setVanilla(parts[0].equals("1"), parts[1].equals("1"));
+                    saveZones(player.server);
+                }
                 case "supprimer" -> {
                     try {
                         Zones.removeZone(Integer.parseInt(payload.arg()));
@@ -215,7 +221,8 @@ public final class MobNetwork {
     /** Zones anti-spawn : un monstre interdit dans la zone n'apparaît pas (sauf œuf, commande, menu Mob…). */
     @SubscribeEvent
     public static void onFinalizeSpawn(FinalizeSpawnEvent event) {
-        if (!Zones.blockable(event.getSpawnType()) || Zones.zones().isEmpty()) return;
+        if (!Zones.blockable(event.getSpawnType())) return;
+        if (Zones.zones().isEmpty() && !Zones.vanillaMonsters() && !Zones.vanillaOthers()) return;
         Mob mob = event.getEntity();
         String dim = event.getLevel().getLevel().dimension().location().toString();
         if (Zones.blocked(mob.getType(), dim, event.getX(), event.getZ())) event.setSpawnCancelled(true);
