@@ -42,12 +42,28 @@ public final class Zones {
             COMPONENTS.registerComponentType("zone_coin",
                     b -> b.persistent(BlockPos.CODEC).networkSynchronized(BlockPos.STREAM_CODEC));
 
-    /** Une catégorie de zones. {@code all} : tous les monstres bloqués sauf ceux de {@code list} ; sinon seulement ceux de {@code list}. */
-    public record Category(int id, String name, int color, boolean all, Set<String> list) {
+    /**
+     * Une catégorie de zones. {@code hostiles} / {@code passives} : les mobs hostiles / passifs de Minecraft peuvent
+     * apparaître ; {@code blocked} : mobs du mod (« pandoramc:rat »…) qui n'apparaissent pas ; {@code rate} : taux
+     * d'apparition dans ces zones, en % (100 = normal, 0 = aucun, 300 = trois fois plus).
+     */
+    public record Category(int id, String name, int color, boolean hostiles, boolean passives, Set<String> blocked, int rate) {
         public boolean blocks(EntityType<?> type) {
             String key = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
-            return all ? type.getCategory() == MobCategory.MONSTER && !list.contains(key) : list.contains(key);
+            if (key.startsWith("minecraft:")) return type.getCategory() == MobCategory.MONSTER ? !hostiles : !passives;
+            return blocked.contains(key);
         }
+    }
+
+    public static final int RATE_MAX = 300;
+
+    /** Mobs du mod bloqués par défaut dans une nouvelle catégorie : les monstres hostiles. */
+    public static Set<String> defaultBlocked() {
+        Set<String> set = new LinkedHashSet<>();
+        for (Mobs.Def d : Mobs.DEFS) {
+            if (d.type().get().getCategory() == MobCategory.MONSTER) set.add(PandoraMC.MODID + ":" + d.id());
+        }
+        return set;
     }
 
     /** Une zone posée : un rectangle de colonnes (toute la hauteur) dans une dimension. */
@@ -111,6 +127,17 @@ public final class Zones {
         };
     }
 
+    /** Taux d'apparition (%) à cet endroit : le plus bas des zones qui le couvrent, 100 hors zone. */
+    public static int rate(String dim, double x, double z) {
+        int rate = -1;
+        for (Zone zone : zones) {
+            if (!zone.dim().equals(dim) || !zone.contains(x, z)) continue;
+            Category c = category(zone.category());
+            if (c != null) rate = rate < 0 ? c.rate() : Math.min(rate, c.rate());
+        }
+        return rate < 0 ? 100 : rate;
+    }
+
     /** Ce monstre est-il interdit à cet endroit ? */
     public static boolean blocked(EntityType<?> type, String dim, double x, double z) {
         if ((vanillaMonsters || vanillaOthers) && BuiltInRegistries.ENTITY_TYPE.getKey(type).getNamespace().equals("minecraft")) {
@@ -149,7 +176,7 @@ public final class Zones {
             JsonArray arr = JsonParser.parseString(json).getAsJsonArray();
             for (JsonElement e : arr) {
                 Category c = readCategory(e.getAsJsonObject());
-                if (c.id() <= 0) c = new Category(nextId++, c.name(), c.color(), c.all(), c.list());
+                if (c.id() <= 0) c = new Category(nextId++, c.name(), c.color(), c.hostiles(), c.passives(), c.blocked(), c.rate());
                 nextId = Math.max(nextId, c.id() + 1);
                 list.add(c);
             }
@@ -198,13 +225,31 @@ public final class Zones {
     }
 
     private static Category readCategory(JsonObject o) {
-        Set<String> set = new LinkedHashSet<>();
-        if (o.has("liste")) for (JsonElement m : o.getAsJsonArray("liste")) set.add(m.getAsString());
         String name = o.has("nom") ? o.get("nom").getAsString() : "Zone";
         if (name.length() > 32) name = name.substring(0, 32);
-        return new Category(o.has("id") ? o.get("id").getAsInt() : 0, name,
-                o.has("couleur") ? o.get("couleur").getAsInt() & 0xFFFFFF : COLORS[0],
-                !o.has("tous") || o.get("tous").getAsBoolean(), Set.copyOf(set));
+        int id = o.has("id") ? o.get("id").getAsInt() : 0;
+        int color = o.has("couleur") ? o.get("couleur").getAsInt() & 0xFFFFFF : COLORS[0];
+        boolean hostiles, passives;
+        Set<String> blocked = new LinkedHashSet<>();
+        if (o.has("bloques")) {
+            hostiles = o.has("hostiles") && o.get("hostiles").getAsBoolean();
+            passives = !o.has("passifs") || o.get("passifs").getAsBoolean();
+            for (JsonElement m : o.getAsJsonArray("bloques")) blocked.add(m.getAsString());
+        } else {
+            // Ancien format (« tous » sauf / seulement « liste ») : on garde l'idée générale.
+            Set<String> old = new LinkedHashSet<>();
+            if (o.has("liste")) for (JsonElement m : o.getAsJsonArray("liste")) old.add(m.getAsString());
+            boolean all = !o.has("tous") || o.get("tous").getAsBoolean();
+            hostiles = !all;
+            passives = true;
+            if (all) {
+                for (String k : defaultBlocked()) if (!old.contains(k)) blocked.add(k);
+            } else {
+                for (String k : old) if (!k.startsWith("minecraft:")) blocked.add(k);
+            }
+        }
+        int rate = o.has("taux") ? Math.max(0, Math.min(RATE_MAX, o.get("taux").getAsInt())) : 100;
+        return new Category(id, name, color, hostiles, passives, Set.copyOf(blocked), rate);
     }
 
     public static JsonObject categoryJson(Category c) {
@@ -212,10 +257,12 @@ public final class Zones {
         o.addProperty("id", c.id());
         o.addProperty("nom", c.name());
         o.addProperty("couleur", c.color());
-        o.addProperty("tous", c.all());
+        o.addProperty("hostiles", c.hostiles());
+        o.addProperty("passifs", c.passives());
         JsonArray l = new JsonArray();
-        for (String s : c.list()) l.add(s);
-        o.add("liste", l);
+        for (String s : c.blocked()) l.add(s);
+        o.add("bloques", l);
+        o.addProperty("taux", c.rate());
         return o;
     }
 
