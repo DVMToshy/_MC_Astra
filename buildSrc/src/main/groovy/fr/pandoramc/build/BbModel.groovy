@@ -46,11 +46,19 @@ class BbModel {
      * (tournés si besoin), puis on regroupe les pixels pleins en le moins de boîtes possible.
      * Résultat en pixels de bloc (x1, y1, z1, x2, y2, z2), modèle tourné vers le nord, limité à un bloc.
      */
-    List<List<Double>> hitboxes() { hitboxes(0d) }
+    List<List<Double>> hitboxes() { hitboxes(0d, 32) }
 
-    /** dy : décalage vertical des cubes (16 = la partie du modèle qui est dans le bloc du dessous, pour un bloc haut). */
-    List<List<Double>> hitboxes(double dy) {
-        boolean[][][] full = new boolean[16][16][16]
+    List<List<Double>> hitboxes(double dy) { hitboxes(dy, 16) }
+
+    /**
+     * dy : décalage vertical des cubes (16 = la partie du modèle qui est dans le bloc du dessous, pour un bloc haut).
+     * maxY : hauteur max de la hitbox en pixels (16 = un bloc, 32 = déborde jusqu'à un bloc au-dessus).
+     * Sur les côtés, la hitbox suit tout le modèle, même la partie qui dépasse sur les blocs voisins (-16 à 32 px).
+     */
+    List<List<Double>> hitboxes(double dy, int maxY) {
+        final int O = 16, N = 48               // x et z : de -16 à 32 px, rangés de 0 à 47
+        final int H = maxY                     // y : de 0 à maxY px
+        boolean[][][] full = new boolean[N][H][N]
         // Les cubes sans ombrage (flammes, lueurs) sont décoratifs : on ne s'y cogne pas.
         List<Map> solid = elements.findAll { it.shade != false }
         (solid ?: elements).each { Map el ->
@@ -73,26 +81,27 @@ class BbModel {
             }
             int[] lo = new int[3], hi = new int[3]
             for (int i = 0; i < 3; i++) {
-                double mn = corners.collect { it[i] }.min(), mx = corners.collect { it[i] }.max()
+                int off = i == 1 ? 0 : O, size = i == 1 ? H : N
+                double mn = corners.collect { it[i] }.min() + off, mx = corners.collect { it[i] }.max() + off
+                if (mx <= 0 || mn >= size) return   // hors de la zone
                 lo[i] = Math.max(0, (int) Math.floor(mn + 0.01))
-                hi[i] = Math.min(15, (int) Math.ceil(mx - 0.01) - 1)
-                if (hi[i] < lo[i]) hi[i] = lo[i] = Math.max(0, Math.min(15, (int) Math.floor(mn)))   // cube plat
-                if (mx <= 0 || mn >= 16) return   // hors du bloc
+                hi[i] = Math.min(size - 1, (int) Math.ceil(mx - 0.01) - 1)
+                if (hi[i] < lo[i]) hi[i] = lo[i] = Math.max(0, Math.min(size - 1, (int) Math.floor(mn)))   // cube plat
             }
             for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) full[x][y][z] = true
         }
         // Regroupement glouton : on étire chaque boîte en x, puis en z, puis en y.
         List<List<Double>> boxes = []
-        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < H; y++) for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
             if (!full[x][y][z]) continue
             int x2 = x
-            while (x2 + 1 < 16 && full[x2 + 1][y][z]) x2++
+            while (x2 + 1 < N && full[x2 + 1][y][z]) x2++
             int z2 = z
-            while (z2 + 1 < 16 && (x..x2).every { full[it][y][z2 + 1] }) z2++
+            while (z2 + 1 < N && (x..x2).every { full[it][y][z2 + 1] }) z2++
             int y2 = y
-            while (y2 + 1 < 16 && (x..x2).every { xx -> (z..z2).every { zz -> full[xx][y2 + 1][zz] } }) y2++
+            while (y2 + 1 < H && (x..x2).every { xx -> (z..z2).every { zz -> full[xx][y2 + 1][zz] } }) y2++
             for (int a = x; a <= x2; a++) for (int b = y; b <= y2; b++) for (int c = z; c <= z2; c++) full[a][b][c] = false
-            boxes << ([x, y, z, x2 + 1, y2 + 1, z2 + 1].collect { it as double })
+            boxes << ([x - O, y, z - O, x2 + 1 - O, y2 + 1, z2 + 1 - O].collect { it as double })
         }
         return boxes
     }

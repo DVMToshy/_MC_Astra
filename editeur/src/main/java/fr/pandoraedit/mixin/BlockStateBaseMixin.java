@@ -29,6 +29,15 @@ public abstract class BlockStateBaseMixin {
         return (BlockState) (Object) this;
     }
 
+    /**
+     * Minecraft ne cherche les collisions dans les blocs voisins que pour les formes qui dépassent de leur bloc.
+     * Une hitbox choisie dans l'éditeur ou un bloc décalé peuvent dépasser : on le signale.
+     */
+    @Inject(method = "hasLargeCollisionShape", at = @At("HEAD"), cancellable = true)
+    private void pandoraedit$large(CallbackInfoReturnable<Boolean> cir) {
+        if (Hitboxes.has(pandoraedit$state().getBlock()) || Offsets.anyMoved()) cir.setReturnValue(true);
+    }
+
     @Inject(method = "getOffset", at = @At("RETURN"), cancellable = true)
     private void pandoraedit$offset(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Vec3> cir) {
         Vec3 o = Offsets.offset(level, pos, pandoraedit$state());
