@@ -30,7 +30,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -72,17 +71,8 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         }
     }
 
-    /** Hauteur (en blocs) du dessus de la soupe dans la marmite, selon où en est la cuisson. */
-    public static float surface(PotBlockEntity pot, float partialTick) {
-        PotBlock.Spec spec = pot.spec();
-        if (spec == null) return 0f;
-        float s = spec.radius() / MARMITE[4];
-        float level = Math.max(0.03f, pot.level(partialTick));
-        return (spec.height() - (MARMITE[2] - MARMITE[3]) * s * (1f - level)) / 16f;
-    }
-
     /** Le modèle du plat pour cet ustensile (sinon celui de l'autre ustensile), ou null. */
-    private static String modelFor(ItemStack result, boolean liquid) {
+    static String modelFor(ItemStack result, boolean liquid) {
         if (result.isEmpty()) return null;
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(result.getItem());
         if (!PandoraMC.MODID.equals(id.getNamespace())) return null;
@@ -105,8 +95,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         String modelName = pot.cooking() && !spec.board() ? modelFor(pot.dish(), spec.liquid()) : null;
 
         // Dans la marmite, les ingrédients disparaissent dans le fond : on ne les dessine pas.
-        boolean qte = pot.getBlockPos().equals(QteScreen.activePos);
-        int n = done || spec.liquid() || (qte && QteScreen.hideItems) ? 0 : list.size();
+        int n = done || spec.liquid() ? 0 : list.size();
         float fade = pot.cooking() ? Math.min(1f, t * 1.2f) : 0f;
         float smooth = fade * fade * (3f - 2f * fade);
         float[] tint = pot.cooking() ? new float[] {1f - 0.35f * t, 1f - 0.5f * t, 1f - 0.6f * t} : null;
@@ -124,12 +113,6 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(spec.x() / 16f + Math.cos(a) * ring, spec.height() / 16f + 0.003f + i * 0.004f, spec.z() / 16f + Math.sin(a) * ring);
             double bob = Math.sin(tt * 0.18 + i * 1.7) * 0.012 + Math.max(0, Math.sin(tt * 0.9 + i * 2.3)) * 0.008 * (pot.cooking() ? 1 : 0);
             pose.translate(0, (0.012 + bob) * k, 0);
-            if (qte && QteScreen.activeJump > 0f) {
-                // Mini-jeu de la poêle : ça saute !
-                float j = QteScreen.activeJump;
-                pose.translate(0, Mth.sin(j * (float) Math.PI) * r * (0.9f + 0.4f * (i % 2)), 0);
-                pose.mulPose(Axis.XP.rotationDegrees(j * 360f * (i % 2 == 0 ? 1 : -1)));
-            }
             pose.mulPose(Axis.YP.rotationDegrees(i * 137.5f + 20f + tt * (i % 2 == 0 ? 1.6f : -1.3f) * k));
             pose.mulPose(Axis.XP.rotationDegrees((float) Math.sin(tt * 0.13 + i) * 7f * k));
             pose.mulPose(Axis.ZP.rotationDegrees((float) Math.cos(tt * 0.11 + i * 1.3) * 7f * k));
@@ -148,16 +131,11 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             pose.translate(-0.5, 0, -0.5);
             // Le fond du plat posé au fond de l'ustensile ; il « monte » en grandissant vers le haut.
             pose.translate(spec.x() / 16f, (spec.height() - (ref[2] - ref[3]) * s) / 16f, spec.z() / 16f);
-            if (qte) {
-                // Mini-jeu : on touille (le plat tourne, un peu plus petit pour ne pas passer à travers la marmite).
-                pose.mulPose(Axis.YP.rotationDegrees(QteScreen.activeSwirl));
-                pose.scale(0.72f, 1f, 0.72f);
-            }
             pose.scale(s, s * level, s);
             pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
             // Il crame : le plat noircit petit à petit, puis devient tout noir.
             float dark = pot.burnt() ? 0.8f : pot.scorching() * 0.45f;
-            drawModel(pot, modelName, quarter, pose, buffers, light, overlay, 1f - dark);
+            if (pot.getLevel() != null) drawModel(pot.getLevel(), modelName, quarter, pose, buffers, light, overlay, 1f - dark);
             pose.popPose();
         } else if (smooth > 0.01f) {
             // Pas de modèle de cuisson pour ce plat : l'objet du plat apparaît au milieu.
@@ -168,7 +146,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             float tt = time + partialTick;
             float mv = spec.board() ? 0f : 1f;   // sur la planche, le plat ne bouge pas
             pose.translate(spec.x() / 16f, spec.height() / 16f + 0.003f + 0.03f * mv + Math.sin(tt * 0.15) * 0.01 * mv, spec.z() / 16f);
-            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f * mv + (qte ? QteScreen.activeSwirl : 0f)));
+            pose.mulPose(Axis.YP.rotationDegrees(tt * 1.2f * mv));
             float dk = pot.burnt() ? 1f : 1f - pot.scorching() * 0.45f;
             GrillRenderer.draw(items, pot.result(), pose, buffers, light, overlay, r * 1.5f, r * 1.5f, 1f, smooth,
                     dk >= 1f ? null : new float[] {dk, dk, dk}, 99);
@@ -176,17 +154,40 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         }
     }
 
-    private void drawModel(PotBlockEntity pot, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float bright) {
-        Level level = pot.getLevel();
-        if (level == null) return;
+    /**
+     * Le plat dans une marmite seule (modèle « marmite », vue du mini-jeu) : posé au fond, monté jusqu'à level (0 à 1).
+     * La pose est celle du bloc (0 à 1).
+     */
+    public static void drawDish(Level level, ItemStack dish, boolean liquid, float fill, PoseStack pose, MultiBufferSource buffers,
+                                int light, int overlay) {
+        String name = modelFor(dish, liquid);
+        if (name == null || level == null) return;
+        float[] ref = liquid ? MARMITE : POELE;
+        pose.pushPose();
+        pose.translate(ref[0] / 16f, ref[3] / 16f, ref[1] / 16f);
+        pose.scale(1f, Math.max(0.03f, fill), 1f);
+        pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
+        drawModel(level, name, 0, pose, buffers, light, overlay, 1f);
+        pose.popPose();
+    }
+
+    /** Hauteur (en blocs) du dessus du plat dans une marmite seule, rempli à level (0 à 1). */
+    public static float dishTop(boolean liquid, float fill) {
+        float[] ref = liquid ? MARMITE : POELE;
+        return (ref[3] + (ref[2] - ref[3]) * Math.max(0.03f, fill)) / 16f;
+    }
+
+    private static final RandomSource MODEL_RANDOM = RandomSource.create();
+
+    private static void drawModel(Level level, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float bright) {
         BakedModel model = Minecraft.getInstance().getModelManager()
                 .getModel(ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "cuisson/" + name)));
-        BlockState state = pot.getBlockState();
         VertexConsumer consumer = buffers.getBuffer(RenderType.cutout());
         PoseStack.Pose last = pose.last();
+        RandomSource random = MODEL_RANDOM;
         for (Direction side : SIDES) {
             random.setSeed(42L);
-            for (BakedQuad quad : model.getQuads(state, side, random)) {
+            for (BakedQuad quad : model.getQuads(null, side, random)) {
                 Direction world = quad.getDirection();
                 if (world.getAxis().isHorizontal()) for (int i = 0; i < quarter; i++) world = world.getClockWise();
                 float shade = level.getShade(world, quad.isShade()) * bright;
