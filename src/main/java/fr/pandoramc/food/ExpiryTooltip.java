@@ -13,8 +13,15 @@ public final class ExpiryTooltip {
 
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
-        if (!FoodSettings.get().tooltip()) return;
         ItemStack stack = event.getItemStack();
+        float frozen = Frozen.amount(stack, Minecraft.getInstance().level);
+        if (frozen > 0F) {
+            Long until = stack.get(Frozen.UNTIL.get());
+            long left = until == null || Minecraft.getInstance().level == null ? 0 : (until - Minecraft.getInstance().level.getGameTime()) / 20;
+            event.getToolTip().add(Component.literal("Congelé · dégelé dans " + (left < 60 ? left + " s" : left / 60 + " min"))
+                    .withStyle(ChatFormatting.AQUA));
+        }
+        if (!FoodSettings.get().tooltip()) return;
         Long expires = stack.get(Expiry.EXPIRES_AT.get());
         if (expires == null) {
             double days = Expiry.daysFor(stack);

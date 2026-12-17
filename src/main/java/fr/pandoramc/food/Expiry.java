@@ -52,6 +52,7 @@ public final class Expiry {
     private Expiry() {}
 
     public static void register(IEventBus modEventBus) {
+        Frozen.init();
         COMPONENTS.register(modEventBus);
     }
 
