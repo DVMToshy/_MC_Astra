@@ -41,6 +41,12 @@ public class Mulot extends Rat {
         return 0.5F;
     }
 
+    /** À 100 %, le mulot fait la taille qu'avait le rat. */
+    @Override
+    public float grandeur() {
+        return 2.1F;
+    }
+
     @Override
     public float getVoicePitch() {
         return 1.8F + (random.nextFloat() - 0.5F) * 0.2F;

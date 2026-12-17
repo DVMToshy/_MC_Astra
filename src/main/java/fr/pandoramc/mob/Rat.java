@@ -75,6 +75,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         return 1F;
     }
 
+    /** Grossissement de base : la taille que donne le réglage « Taille » à 100 %. */
+    public float grandeur() {
+        return 1.3F;
+    }
+
     public Rat(EntityType<? extends Rat> type, Level level) {
         super(type, level);
         xpReward = 1;
@@ -127,7 +132,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         double walkSpeed = Math.min(runSpeed, Mobs.get(id(), "marche") / 10.0);
         float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
         setBase(Attributes.MAX_HEALTH, Mobs.get(id(), "vie"));
-        setBase(Attributes.SCALE, Mobs.get(id(), "taille") / 100.0);
+        setBase(Attributes.SCALE, Mobs.get(id(), "taille") / 100.0 * grandeur());
         setBase(Attributes.ATTACK_DAMAGE, Mobs.get(id(), "morsure"));
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
