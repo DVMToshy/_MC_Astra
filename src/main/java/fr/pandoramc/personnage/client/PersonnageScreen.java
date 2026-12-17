@@ -39,11 +39,12 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Création de personnage des joueurs, copie de la maquette « Studio sombre – dock » (1440 × 900).
+ * Création de personnage des joueurs, d'après les maquettes « Studio sombre » (1440 × 900) : identité et
+ * histoire avec le plateau au centre, apparence en cases (« bento »).
  *
  * <p>Tout est dessiné dans un canevas virtuel de 1440 de large, avec les mêmes positions, tailles et
  * couleurs que la maquette, puis mis à l'échelle de la fenêtre : l'écran a donc le même aspect quelle que
- * soit l'échelle de l'interface choisie dans les options. Étapes : Identité, Apparence, Corps, Histoire,
+ * soit l'échelle de l'interface choisie dans les options. Étapes : Identité, Apparence, Histoire,
  * puis « Bienvenue ». « Terminer » envoie le personnage et son skin au serveur.
  */
 public class PersonnageScreen extends Screen {
@@ -61,6 +62,12 @@ public class PersonnageScreen extends Screen {
     private static final int CHIP_HOVER = 0x24FFFFFF;
     private static final int TAB_ON = 0xFF2C2D33;
     private static final int RED = 0xFFE57373;
+    private static final int CARD = 0xFF141417;
+    private static final int CARD_EDGE = 0xFF1E1E22;
+    private static final int INPUT = 0xFF1F1F24;
+    private static final int INPUT_HOVER = 0xFF2A2A30;
+    private static final int SEG_ON = 0xFF34343B;
+    private static final int LINE = 0x0DFFFFFF;
 
     private static final ResourceLocation MEDIUM = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_medium");
     private static final ResourceLocation SEMI = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_semibold");
@@ -68,33 +75,17 @@ public class PersonnageScreen extends Screen {
     private static final String TEX = "textures/gui/personnage/";
     private static final ResourceLocation FOND = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "fond.png");
     private static final ResourceLocation PLATEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "plateau.png");
+    private static final ResourceLocation SCENE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "scene.png");
 
     private static final float VW = 1440F;
-    private static final String[] STEPS = {"Identité", "Apparence", "Corps", "Histoire"};
-    private static final int BRAS = -2;
+    private static final String[] STEPS = {"Identité", "Apparence", "Histoire"};
 
-    /** Une catégorie de la barre du bas : icône, options en pastilles et/ou couleurs. */
-    private record Cat(String label, String icon, int chips, int colors) {
-        ResourceLocation texture() {
-            return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "icone_" + icon + ".png");
-        }
-    }
-
-    private static final Cat[] APPARENCE = {
-            new Cat("Teint", "teint", -1, CharacterLook.SKIN),
-            new Cat("Visage", "visage", CharacterLook.FACE, -1),
-            new Cat("Yeux", "yeux", CharacterLook.EYE, CharacterLook.EYE_COLOR),
-            new Cat("Sourcils", "sourcils", CharacterLook.BROW, -1),
-            new Cat("Nez", "nez", CharacterLook.NOSE, -1),
-            new Cat("Bouche", "bouche", CharacterLook.MOUTH, CharacterLook.LIP),
-            new Cat("Détails", "details", CharacterLook.MARK, -1),
-            new Cat("Cheveux", "cheveux", CharacterLook.HAIR_STYLE, CharacterLook.HAIR_COLOR),
-            new Cat("Barbe", "barbe", CharacterLook.BEARD, -1)};
-    private static final Cat[] CORPS = {
-            new Cat("Corpulence", "corpulence", CharacterLook.BODY_SHAPE, -1),
-            new Cat("Bras", "bras", BRAS, -1),
-            new Cat("Sous-vêtement", "sousvetement", CharacterLook.UNDERWEAR_STYLE, CharacterLook.UNDERWEAR_COLOR)};
-    private static final Cat HASARD = new Cat("Hasard", "hasard", -1, -1);
+    /** Lignes « ‹ valeur › » de la case Visage. */
+    private static final int[] VISAGE = {CharacterLook.FACE, CharacterLook.EYE, CharacterLook.EYE_COLOR,
+            CharacterLook.BROW, CharacterLook.NOSE, CharacterLook.MOUTH, CharacterLook.LIP, CharacterLook.MARK,
+            CharacterLook.BEARD};
+    private static final String[] VISAGE_NAMES = {"Forme", "Yeux", "Couleur des yeux", "Sourcils", "Nez", "Bouche",
+            "Lèvres", "Détails", "Barbe"};
 
     /** Zone cliquable, en coordonnées de la maquette (refaite à chaque image). */
     private record Hit(float x, float y, float w, float h, Runnable action) {
@@ -114,9 +105,6 @@ public class PersonnageScreen extends Screen {
     private PlayerModel<LivingEntity> slimModel;
 
     private int step;
-    private int catApparence = 2;
-    private int catCorps = 2;
-    private int chipStart;
     private float yaw = -18;
     private boolean dragging;
     private String error = "";
@@ -132,6 +120,10 @@ public class PersonnageScreen extends Screen {
     private float vh;
     private float mx;
     private float my;
+    /** Mise à l'échelle des cases quand la fenêtre est trop basse : virtuel = o + local × sc. */
+    private float ox;
+    private float oy;
+    private float sc = 1;
 
     public static void open(CompoundTag data) {
         Minecraft.getInstance().setScreen(new PersonnageScreen(data));
@@ -194,9 +186,8 @@ public class PersonnageScreen extends Screen {
         } else {
             step = target;
             error = "";
-            focus = target == 3 ? 4 : 0;
+            focus = target == 2 ? 4 : 0;
         }
-        chipStart = 0;
     }
 
     private void finish() {
@@ -225,7 +216,7 @@ public class PersonnageScreen extends Screen {
             SkinCache.put(id, copy);
             if (minecraft.player != null) PlayerSkins.set(minecraft.player.getUUID(), id, look.slim);
             PacketDistributor.sendToServer(new Personnage.SavePayload(data, png));
-            step = 4;
+            step = 3;
             focus = 0;
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : personnage non envoyé : {}", e.toString());
@@ -272,7 +263,14 @@ public class PersonnageScreen extends Screen {
     }
 
     private boolean hover(float x, float y, float w, float h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
+        float lx = (mx - ox) / sc;
+        float ly = (my - oy) / sc;
+        return lx >= x && lx < x + w && ly >= y && ly < y + h;
+    }
+
+    /** Ajoute une zone cliquable (coordonnées locales, converties en coordonnées de la maquette). */
+    private void hit(float x, float y, float w, float h, Runnable action) {
+        hits.add(new Hit(ox + x * sc, oy + y * sc, w * sc, h * sc, action));
     }
 
     private static void image(GuiGraphics g, ResourceLocation tex, float x, float y, float w, float h, int texW, int texH) {
@@ -308,21 +306,22 @@ public class PersonnageScreen extends Screen {
 
         switch (step) {
             case 0 -> renderIdentity(g);
-            case 1 -> renderDockStep(g, APPARENCE, catApparence, true);
-            case 2 -> renderDockStep(g, CORPS, catCorps, false);
-            case 3 -> renderStory(g);
+            case 1 -> renderLook(g);
+            case 2 -> renderStory(g);
             default -> renderDone(g);
         }
-        if (step < 4) renderTop(g);
+        if (step < 3) renderTop(g);
         g.pose().popPose();
     }
 
     /** Plateau rond et personnage en 3D dont les pieds sont au centre du plateau. */
     private void stage(GuiGraphics g, float cx, float feetY, float figureH, boolean arrows) {
-        image(g, PLATEAU, cx - 250, feetY - 40 - 20, 500, 180, 1000, 360);
+        // Plateau de la maquette : ellipse de 320 × 72 pour un personnage de 440 de haut (texture 440 × 180).
+        float p = figureH / 440F;
+        image(g, PLATEAU, cx - 220 * p, feetY - 56 * p, 440 * p, 180 * p, 880, 360);
         float s = figureH / 32F;
         renderModel(g, cx, feetY, s);
-        hits.add(new Hit(cx - 9 * s, feetY - 33 * s, 18 * s, 33 * s, () -> dragging = true));
+        hit(cx - 9 * s, feetY - 33 * s, 18 * s, 33 * s, () -> dragging = true);
         if (arrows) {
             float ay = feetY - figureH * 0.5F;
             roundButton(g, cx - 300, ay, "‹", () -> yaw -= 30);
@@ -334,7 +333,7 @@ public class PersonnageScreen extends Screen {
         float y = cy - 24;
         rect(g, x, y, 48, 48, 24, hover(x, y, 48, 48) ? CHIP_HOVER : CHIP);
         textCentered(g, label, MEDIUM, 22, x + 24, cy, WHITE);
-        hits.add(new Hit(x, y, 48, 48, action));
+        hit(x, y, 48, 48, action);
     }
 
     private void renderModel(GuiGraphics g, float cx, float feetY, float s) {
@@ -364,13 +363,21 @@ public class PersonnageScreen extends Screen {
         pose.popPose();
     }
 
+    /** « 41 ans · Porto » */
+    private String subtitle() {
+        return age + " ans" + (fields[3].isBlank() ? "" : " · " + fields[3].strip());
+    }
+
     private void renderTop(GuiGraphics g) {
-        boolean named = !prenom().isEmpty() || !nom().isEmpty();
-        String title = named ? (prenom() + " " + nom()).strip() : "Nouveau personnage";
-        text(g, title, HUGE, 32, 48, 59, WHITE);
-        String sub = named ? age + " ans" + (fields[3].isBlank() ? "" : (femme ? " · Née à " : " · Né à ") + fields[3].strip())
-                : "Commence par qui il est";
-        text(g, sub, MEDIUM, 14, 48, 92, MUTED);
+        if (step == 1) {
+            // Le nom est déjà au-dessus du personnage, dans la case du milieu.
+            text(g, "Création de personnage", SEMI, 15, 48, 61, WHITE);
+        } else {
+            boolean named = !prenom().isEmpty() || !nom().isEmpty();
+            String title = named ? (prenom() + " " + nom()).strip() : "Nouveau personnage";
+            text(g, title, HUGE, 32, 48, 59, WHITE);
+            text(g, named ? subtitle() : "Commence par qui il est", MEDIUM, 14, 48, 92, MUTED);
+        }
 
         // Étapes : pilule de 500 × 42 centrée.
         float tx = 470;
@@ -385,19 +392,19 @@ public class PersonnageScreen extends Screen {
             String label = STEPS[i] + (i < step ? "  ✓" : "");
             textCentered(g, label, on ? SEMI : MEDIUM, 13, sx + seg / 2, ty + 21, on ? WHITE : i < step ? DIM : SOFT);
             int target = i;
-            hits.add(new Hit(sx, ty + 4, seg, 34, () -> go(target)));
+            hit(sx, ty + 4, seg, 34, () -> go(target));
         }
 
-        boolean last = step == 3;
+        boolean last = step == 2;
         String next = last ? "Terminer" : "Continuer";
         float bw = width(next, SEMI, 14) + 52;
         float bx = VW - 48 - bw;
         rect(g, bx, 40, bw, 44, 22, hover(bx, 40, bw, 44) ? 0xFFFFFFFF : WHITE);
         textCentered(g, next, SEMI, 14, bx + bw / 2, 62, INK);
-        hits.add(new Hit(bx, 40, bw, 44, () -> {
+        hit(bx, 40, bw, 44, () -> {
             if (last) finish();
             else go(step + 1);
-        }));
+        });
         if (!error.isEmpty()) {
             text(g, error, MEDIUM, 13, VW - 48 - width(error, MEDIUM, 13), 104, RED);
         }
@@ -416,8 +423,8 @@ public class PersonnageScreen extends Screen {
         rect(g, px, panelY, 840, panelH, 24, 0xF0101114);
         rect(g, px, panelY, 840, panelH, 24, GLASS);
         float colW = (840 - 48 - 32) / 3F;
-        String[] labels = {"Prénom", "Nom", "Ville de naissance"};
-        String[] hints = {"Clara", "Vidal", "Lyon"};
+        String[] labels = {"Prénom", "Nom", "Origine"};
+        String[] hints = {"Clara", "Vidal", "Portugal"};
         for (int i = 0; i < 3; i++) {
             float fx = px + 24 + i * (colW + 16);
             text(g, labels[i], MEDIUM, 12, fx, panelY + 31, MUTED);
@@ -442,13 +449,13 @@ public class PersonnageScreen extends Screen {
     private void square(GuiGraphics g, float x, float y, String label, Runnable action) {
         rect(g, x, y, 44, 44, 12, hover(x, y, 44, 44) ? CHIP_HOVER : CHIP);
         textCentered(g, label, MEDIUM, 15, x + 22, y + 22, WHITE);
-        hits.add(new Hit(x, y, 44, 44, action));
+        hit(x, y, 44, 44, action);
     }
 
     private void choice(GuiGraphics g, float x, float y, float w, String label, boolean on, Runnable action) {
         rect(g, x, y, w, 44, 12, on ? WHITE : hover(x, y, w, 44) ? CHIP_HOVER : CHIP);
         textCentered(g, label, on ? SEMI : MEDIUM, 13, x + w / 2, y + 22, on ? INK : CHIP_TEXT);
-        hits.add(new Hit(x, y, w, 44, action));
+        hit(x, y, w, 44, action);
     }
 
     /** Champ de texte d'une ligne (police Inter), avec curseur qui clignote quand il est actif. */
@@ -469,7 +476,7 @@ public class PersonnageScreen extends Screen {
                 g.fill(Math.round(cx), Math.round(cy - 9), Math.round(cx) + 1, Math.round(cy + 9), WHITE);
             }
         }
-        hits.add(new Hit(x, y, w, h, () -> focus = index));
+        hit(x, y, w, h, () -> focus = index);
     }
 
     // --- Histoire ------------------------------------------------------------------------------
@@ -495,7 +502,7 @@ public class PersonnageScreen extends Screen {
         boolean active = focus == 4;
         if (active) rect(g, ax - 1, ay - 1, aw + 2, ah + 2, 13, 0x40FFFFFF);
         rect(g, ax, ay, aw, ah, 12, active ? 0xFF1E1F24 : CHIP);
-        hits.add(new Hit(ax, ay, aw, ah, () -> focus = 4));
+        hit(ax, ay, aw, ah, () -> focus = 4);
         String value = fields[4];
         float scale = 15 / 6.5F;
         if (value.isEmpty() && !active) {
@@ -526,183 +533,212 @@ public class PersonnageScreen extends Screen {
         text(g, "Seuls toi et le staff pouvez lire ce texte.", MEDIUM, 12, px + 24, panelY + panelH - 26, DIM);
     }
 
-    // --- Apparence et Corps : plateau, pastilles et barre du bas ---------------------------------
+    // --- Apparence : cases (« bento ») autour du personnage -----------------------------------
 
-    private void renderDockStep(GuiGraphics g, Cat[] cats, int selected, boolean dice) {
-        float dockY = vh - 118;
-        float chipsY = dockY - 66;
-        Cat cat = cats[selected];
-        boolean twoRows = cat.chips() != -1 && cat.colors() >= 0;
-        float rowTop = twoRows ? chipsY - 46 : chipsY;
-        float feet = rowTop - 66;
-        stage(g, 720, feet, Math.min(540, feet - 110), true);
+    private static final float TOP = 112;
+    private static final float PAD = 22;
+    private static final float COL = 360;
+    private static final float INNER = COL - 2 * PAD;
+    private static final float TEINT_H = 138;
+    private static final float HAIR_H = 414;
+    private static final float CORPS_H = 232;
+    private static final float GAP = 20;
 
-        if (!dice) {
-            // Corps : rappel des choix à gauche.
-            float cardY = 300 - (900 - vh) / 2;
-            rect(g, 47, cardY - 1, 252, 158, 21, GLASS_EDGE);
-            rect(g, 48, cardY, 250, 156, 20, 0xF00C0D10);
-            text(g, "Corpulence", MEDIUM, 12, 66, cardY + 25, MUTED);
-            text(g, look.name(CharacterLook.BODY_SHAPE), SEMI, 17, 66, cardY + 52, WHITE);
-            text(g, "Bras", MEDIUM, 12, 66, cardY + 88, MUTED);
-            text(g, look.slim ? "Fins" : "Larges", SEMI, 17, 66, cardY + 115, WHITE);
+    private void renderLook(GuiGraphics g) {
+        float avail = vh - 28 - TOP;
+        float need = Math.max(TEINT_H + GAP + 66 + 9 * 36 + 16, HAIR_H + GAP + CORPS_H);
+        sc = Math.min(1F, avail / need);
+        ox = 720 - 720 * sc;
+        oy = TOP - TOP * sc;
+        float colH = avail / sc;
+        g.pose().pushPose();
+        g.pose().translate(ox, oy, 0);
+        g.pose().scale(sc, sc, 1);
+
+        // Gauche : teint puis visage (la case visage descend jusqu'en bas).
+        float lx = 40;
+        card(g, lx, TOP, COL, TEINT_H);
+        header(g, lx, TOP, "Teint", look.name(CharacterLook.SKIN));
+        swatchGrid(g, CharacterLook.SKIN, lx + PAD, TOP + 50, 7, 28, 10);
+        float vy = TOP + TEINT_H + GAP;
+        float visH = colH - TEINT_H - GAP;
+        card(g, lx, vy, COL, visH);
+        header(g, lx, vy, "Visage", null);
+        float rh = Math.min(44, (visH - 66) / VISAGE.length);
+        for (int i = 0; i < VISAGE.length; i++) {
+            listRow(g, lx + PAD, vy + 50 + i * rh, rh, VISAGE_NAMES[i], VISAGE[i]);
         }
 
-        // Barre du bas (dock) : icône + nom de chaque catégorie.
-        List<Cat> items = new ArrayList<>(List.of(cats));
-        if (dice) items.add(HASARD);
-        float itemW = 72;
-        float sep = dice ? 21 : 0;
-        float dockW = items.size() * itemW + (items.size() - 1) * 4 + 20 + sep;
-        float dx = 720 - dockW / 2;
-        rect(g, dx - 1, dockY - 1, dockW + 2, 78, 25, GLASS_EDGE);
-        rect(g, dx, dockY, dockW, 76, 24, 0xF0111215);
-        float x = dx + 10;
-        for (int i = 0; i < items.size(); i++) {
-            Cat item = items.get(i);
-            if (dice && item == HASARD) {
-                g.fill(Math.round(x + 8), Math.round(dockY + 18), Math.round(x + 9), Math.round(dockY + 58), 0xFF2C2D33);
-                x += sep;
-            }
-            boolean on = i == selected && item != HASARD;
-            boolean over = hover(x, dockY + 9, itemW, 58);
-            if (on) rect(g, x, dockY + 9, itemW, 58, 16, 0x1AFFFFFF);
-            else if (over) rect(g, x, dockY + 9, itemW, 58, 16, 0x0DFFFFFF);
-            int tint = on ? WHITE : SOFT;
-            RenderSystem.setShaderColor(((tint >> 16) & 0xFF) / 255F, ((tint >> 8) & 0xFF) / 255F, (tint & 0xFF) / 255F, 1F);
-            image(g, item.texture(), x + itemW / 2 - 11, dockY + 17, 22, 22, 64, 64);
-            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
-            textCentered(g, item.label(), MEDIUM, 11, x + itemW / 2, dockY + 52, tint);
+        // Milieu : le personnage sur son plateau.
+        float cx = 420;
+        image(g, SCENE, cx, TOP, 600, colH, 600, 780);
+        String name = (prenom() + " " + nom()).strip();
+        float size = Math.min(30, 30 * 540 / Math.max(1, width(name, HUGE, 30)));
+        textCentered(g, name, HUGE, size, 720, TOP + 46, WHITE);
+        textCentered(g, subtitle(), MEDIUM, 13, 720, TOP + 76, MUTED);
+        float by = TOP + colH - 30 - 42;
+        float feet = by - 56;
+        stage(g, 720, feet, Math.min(440, feet - TOP - 130), false);
+        String dice = "Au hasard";
+        float pw = width(dice, MEDIUM, 13) + 36;
+        float bx = 720 - (42 + 10 + pw + 10 + 42) / 2;
+        circleButton(g, bx, by, "‹", () -> yaw -= 30);
+        rect(g, bx + 52, by, pw, 42, 21, hover(bx + 52, by, pw, 42) ? CHIP_HOVER : CHIP);
+        textCentered(g, dice, MEDIUM, 13, bx + 52 + pw / 2, by + 21, WHITE);
+        hit(bx + 52, by, pw, 42, () -> {
+            look.randomize(random);
+            refresh();
+        });
+        circleButton(g, bx + 52 + pw + 10, by, "›", () -> yaw += 30);
+
+        // Droite : cheveux, corps, puis l'étape suivante s'il reste de la place.
+        float rx = 1040;
+        card(g, rx, TOP, COL, HAIR_H);
+        header(g, rx, TOP, "Cheveux", look.name(CharacterLook.HAIR_STYLE));
+        int styles = CharacterLook.count(CharacterLook.HAIR_STYLE);
+        float cw = (INNER - 12) / 3;
+        for (int i = 0; i < styles; i++) {
+            float chx = rx + PAD + (i % 3) * (cw + 6);
+            float chy = TOP + 50 + (i / 3) * 36;
             int index = i;
-            if (item == HASARD) {
-                hits.add(new Hit(x, dockY + 9, itemW, 58, () -> {
-                    look.randomize(random);
-                    refresh();
-                }));
-            } else {
-                hits.add(new Hit(x, dockY + 9, itemW, 58, () -> {
-                    if (dice) catApparence = index;
-                    else catCorps = index;
-                    chipStart = 0;
-                }));
-            }
-            x += itemW + 4;
+            gridChip(g, chx, chy, cw, 30, CharacterLook.option(CharacterLook.HAIR_STYLE, i),
+                    look.value[CharacterLook.HAIR_STYLE] == i, () -> set(CharacterLook.HAIR_STYLE, index));
         }
+        float hy = TOP + 50 + 7 * 36 + 8;
+        text(g, "Couleur", MEDIUM, 12, rx + PAD, hy + 8, MUTED);
+        String hairColor = look.name(CharacterLook.HAIR_COLOR);
+        text(g, hairColor, MEDIUM, 12, rx + COL - PAD - width(hairColor, MEDIUM, 12), hy + 8, WHITE);
+        swatchGrid(g, CharacterLook.HAIR_COLOR, rx + PAD, hy + 26, 8, 24, 10);
 
-        // Choix de la catégorie au-dessus de la barre.
-        if (cat.chips() == BRAS) {
-            chipsRow(g, cat.label(), List.of("Larges", "Fins"), look.slim ? 1 : 0, chipsY, i -> {
-                look.slim = i == 1;
-                refresh();
-            });
-        } else if (cat.chips() >= 0) {
-            List<String> names = new ArrayList<>();
-            for (int i = 0; i < CharacterLook.count(cat.chips()); i++) names.add(CharacterLook.option(cat.chips(), i));
-            int field = cat.chips();
-            chipsRow(g, cat.label(), names, look.value[field], chipsY, i -> {
-                look.value[field] = i;
-                refresh();
-            });
-        }
-        if (cat.colors() >= 0) {
-            swatches(g, cat.colors(), twoRows ? chipsY - 46 : chipsY, twoRows ? "Couleur" : cat.label());
-        }
-    }
-
-    /** Pastilles de 38 de haut, centrées, avec flèches quand toutes ne tiennent pas. */
-    private void chipsRow(GuiGraphics g, String label, List<String> names, int selected, float y,
-                          java.util.function.IntConsumer pick) {
-        float labW = width(label, MEDIUM, 13) + 16;
-        float arrowW = 38;
-        float avail = Math.min(VW - 120, 1100) - labW - 2 * (arrowW + 8);
-        if (chipStart >= names.size()) chipStart = 0;
-        int end = chipStart;
-        float used = 0;
-        while (end < names.size()) {
-            float w = chipW(names.get(end)) + 8;
-            if (used + w > avail && end > chipStart) break;
-            used += w;
-            end++;
-        }
-        boolean left = chipStart > 0;
-        boolean right = end < names.size();
-        float rowW = labW + used - 8 + (left ? arrowW + 8 : 0) + (right ? arrowW + 8 : 0);
-        float x = 720 - rowW / 2;
-        text(g, label, MEDIUM, 13, x, y + 19, MUTED);
-        x += labW;
-        if (left) {
-            int back = chipStart;
-            chip(g, x, y, arrowW, "‹", false, () -> chipStart = previousPage(names, back, avail));
-            x += arrowW + 8;
-        }
-        for (int i = chipStart; i < end; i++) {
-            float w = chipW(names.get(i));
+        float cy = TOP + HAIR_H + GAP;
+        float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP);
+        boolean next = nextH >= 96;
+        float corpsH = next ? CORPS_H : colH - HAIR_H - GAP;
+        card(g, rx, cy, COL, corpsH);
+        header(g, rx, cy, "Corps", null);
+        int shapes = CharacterLook.count(CharacterLook.BODY_SHAPE);
+        rect(g, rx + PAD, cy + 50, INNER, 38, 10, INPUT);
+        float segW = (INNER - 6) / shapes;
+        for (int i = 0; i < shapes; i++) {
+            float sx = rx + PAD + 3 + i * segW;
+            boolean on = look.value[CharacterLook.BODY_SHAPE] == i;
+            if (on) rect(g, sx, cy + 53, segW, 32, 8, SEG_ON);
+            else if (hover(sx, cy + 53, segW, 32)) rect(g, sx, cy + 53, segW, 32, 8, 0x0CFFFFFF);
+            textCentered(g, CharacterLook.option(CharacterLook.BODY_SHAPE, i), on ? SEMI : MEDIUM, 12, sx + segW / 2,
+                    cy + 69, on ? WHITE : SOFT);
             int index = i;
-            chip(g, x, y, w, names.get(i), i == selected, () -> pick.accept(index));
-            x += w + 8;
+            hit(sx, cy + 53, segW, 32, () -> set(CharacterLook.BODY_SHAPE, index));
         }
-        if (right) {
-            int next = end;
-            chip(g, x, y, arrowW, "›", false, () -> chipStart = next);
+        float ry = cy + 100;
+        toggleRow(g, rx + PAD, ry, 38, "Bras fins", look.slim, () -> {
+            look.slim = !look.slim;
+            refresh();
+        });
+        listRow(g, rx + PAD, ry + 38, 38, "Sous-vêtement", CharacterLook.UNDERWEAR_STYLE);
+        listRow(g, rx + PAD, ry + 76, 38, "Couleur", CharacterLook.UNDERWEAR_COLOR);
+
+        if (next) {
+            float ny = cy + CORPS_H + GAP;
+            float nh = colH - CORPS_H - GAP - HAIR_H - GAP;
+            rect(g, rx, ny, COL, nh, 24, hover(rx, ny, COL, nh) ? 0xFFFFFFFF : WHITE);
+            text(g, "Étape suivante", MEDIUM, 13, rx + 24, ny + 32, DIM);
+            text(g, "Son histoire", HUGE, 28, rx + 24, ny + nh - 40, INK);
+            text(g, "→", MEDIUM, 28, rx + COL - 24 - width("→", MEDIUM, 28), ny + nh - 40, INK);
+            hit(rx, ny, COL, nh, () -> go(2));
         }
+
+        g.pose().popPose();
+        ox = 0;
+        oy = 0;
+        sc = 1;
     }
 
-    private float chipW(String name) {
-        return width(name, MEDIUM, 13) + 36;
+    private void set(int field, int value) {
+        look.value[field] = Math.floorMod(value, CharacterLook.count(field));
+        refresh();
     }
 
-    private int previousPage(List<String> names, int start, float avail) {
-        float used = 0;
-        int i = start;
-        while (i > 0) {
-            float w = chipW(names.get(i - 1)) + 8;
-            if (used + w > avail) break;
-            used += w;
-            i--;
-        }
-        return i;
+    /** Case sombre arrondie avec un fin liseré clair. */
+    private static void card(GuiGraphics g, float x, float y, float w, float h) {
+        rect(g, x, y, w, h, 24, CARD_EDGE);
+        rect(g, x + 1, y + 1, w - 2, h - 2, 23, CARD);
     }
 
-    private void chip(GuiGraphics g, float x, float y, float w, String label, boolean on, Runnable action) {
-        rect(g, x, y, w, 38, 19, on ? WHITE : hover(x, y, w, 38) ? CHIP_HOVER : CHIP);
-        textCentered(g, label, on ? SEMI : MEDIUM, 13, x + w / 2, y + 19, on ? INK : CHIP_TEXT);
-        hits.add(new Hit(x, y, w, 38, action));
+    /** Titre de case, et à droite le choix actuel en gris. */
+    private void header(GuiGraphics g, float x, float y, String title, String value) {
+        text(g, title, SEMI, 13, x + PAD, y + PAD + 8, WHITE);
+        if (value != null) text(g, value, MEDIUM, 13, x + COL - PAD - width(value, MEDIUM, 13), y + PAD + 8, MUTED);
     }
 
-    /** Ronds de couleur de 26, celui choisi entouré de blanc. */
-    private void swatches(GuiGraphics g, int field, float y, String label) {
+    private void circleButton(GuiGraphics g, float x, float y, String label, Runnable action) {
+        rect(g, x, y, 42, 42, 21, hover(x, y, 42, 42) ? CHIP_HOVER : CHIP);
+        textCentered(g, label, MEDIUM, 18, x + 21, y + 21, WHITE);
+        hit(x, y, 42, 42, action);
+    }
+
+    /** Ronds de couleur sur plusieurs lignes, qui prennent toute la largeur de la case. */
+    private void swatchGrid(GuiGraphics g, int field, float x, float y, int perRow, float size, float rowGap) {
         int n = CharacterLook.count(field);
-        float size = 26;
-        float gap = 10;
-        String name = look.name(field);
-        float labW = width(label + "  ·  ", MEDIUM, 13);
-        float nameW = width(name, SEMI, 13);
-        float rowW = labW + nameW + 20 + n * (size + gap) - gap;
-        float x = 720 - rowW / 2;
-        float cy = y + 19;
-        text(g, label + "  ·  ", MEDIUM, 13, x, cy, MUTED);
-        text(g, name, SEMI, 13, x + labW, cy, WHITE);
-        x += labW + nameW + 20;
+        float gap = (INNER - perRow * size) / (perRow - 1);
         CharacterLook probe = look.copy();
         for (int i = 0; i < n; i++) {
+            float sx = x + (i % perRow) * (size + gap);
+            float sy = y + (i / perRow) * (size + rowGap);
             probe.value[field] = i;
             int color = probe.swatch(field) | 0xFF000000;
-            boolean on = look.value[field] == i;
-            float sy = cy - size / 2;
-            if (on) {
-                rect(g, x - 4, sy - 4, size + 8, size + 8, (size + 8) / 2, WHITE);
-                rect(g, x - 2, sy - 2, size + 4, size + 4, (size + 4) / 2, BG);
-            } else if (hover(x, sy, size, size)) {
-                rect(g, x - 3, sy - 3, size + 6, size + 6, (size + 6) / 2, 0x50FFFFFF);
+            if (look.value[field] == i) {
+                rect(g, sx - 4, sy - 4, size + 8, size + 8, (size + 8) / 2, WHITE);
+                rect(g, sx - 2, sy - 2, size + 4, size + 4, (size + 4) / 2, CARD);
+            } else if (hover(sx, sy, size, size)) {
+                rect(g, sx - 3, sy - 3, size + 6, size + 6, (size + 6) / 2, 0x50FFFFFF);
             }
-            rect(g, x, sy, size, size, size / 2, color);
+            rect(g, sx, sy, size, size, size / 2, color);
             int index = i;
-            hits.add(new Hit(x - 4, sy - 4, size + 8, size + 8, () -> {
-                look.value[field] = index;
-                refresh();
-            }));
-            x += size + gap;
+            hit(sx - 3, sy - 3, size + 6, size + 6, () -> set(field, index));
         }
+    }
+
+    /** Ligne « Nom ‹ valeur › » : flèche de gauche = choix précédent, le reste = suivant. */
+    private void listRow(GuiGraphics g, float x, float y, float h, String label, int field) {
+        g.fill(Math.round(x), Math.round(y), Math.round(x + INNER), Math.round(y) + 1, LINE);
+        float cy = y + h / 2;
+        text(g, label, MEDIUM, 13, x, cy, MUTED);
+        float right = x + INNER;
+        float valueW = 122;
+        float vx = right - 16 - valueW;
+        boolean overPrev = hover(vx - 22, y, 22 + valueW / 2, h);
+        boolean overNext = hover(vx + valueW / 2, y, valueW / 2 + 16, h);
+        textCentered(g, "‹", MEDIUM, 16, vx - 10, cy, overPrev ? WHITE : DIM);
+        textCentered(g, "›", MEDIUM, 16, right - 6, cy, overNext ? WHITE : DIM);
+        String value = look.name(field);
+        float size = Math.min(13, 13 * (valueW - 6) / Math.max(1, width(value, MEDIUM, 13)));
+        textCentered(g, value, MEDIUM, size, vx + valueW / 2, cy, WHITE);
+        if (field == CharacterLook.EYE_COLOR || field == CharacterLook.LIP || field == CharacterLook.UNDERWEAR_COLOR) {
+            float tw = width(value, MEDIUM, size);
+            rect(g, vx + valueW / 2 - tw / 2 - 18, cy - 6, 12, 12, 6, look.swatch(field) | 0xFF000000);
+        }
+        int current = look.value[field];
+        hit(vx - 22, y, 22 + valueW / 2, h, () -> set(field, current - 1));
+        hit(vx + valueW / 2, y, valueW / 2 + 16, h, () -> set(field, current + 1));
+    }
+
+    /** Ligne avec un interrupteur à droite. */
+    private void toggleRow(GuiGraphics g, float x, float y, float h, String label, boolean on, Runnable action) {
+        g.fill(Math.round(x), Math.round(y), Math.round(x + INNER), Math.round(y) + 1, LINE);
+        float cy = y + h / 2;
+        text(g, label, MEDIUM, 13, x, cy, MUTED);
+        float tx = x + INNER - 46;
+        rect(g, tx, cy - 14, 46, 28, 14, on ? WHITE : SEG_ON);
+        rect(g, on ? tx + 21 : tx + 3, cy - 11, 22, 22, 11, on ? INK : WHITE);
+        hit(x, y, INNER, h, action);
+    }
+
+    /** Pastille d'une grille (coupes de cheveux) ; le texte rétrécit s'il ne tient pas. */
+    private void gridChip(GuiGraphics g, float x, float y, float w, float h, String label, boolean on, Runnable action) {
+        rect(g, x, y, w, h, 10, on ? WHITE : hover(x, y, w, h) ? INPUT_HOVER : INPUT);
+        float size = Math.min(12, 12 * (w - 10) / Math.max(1, width(label, MEDIUM, 12)));
+        textCentered(g, label, on ? SEMI : MEDIUM, size, x + w / 2, y + h / 2, on ? INK : CHIP_TEXT);
+        hit(x, y, w, h, action);
     }
 
     // --- Fin -----------------------------------------------------------------------------------
@@ -724,11 +760,11 @@ public class PersonnageScreen extends Screen {
         float y = vh - 124;
         rect(g, x, y, w1, 50, 25, hover(x, y, w1, 50) ? CHIP_HOVER : CHIP);
         textCentered(g, edit, MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
-        hits.add(new Hit(x, y, w1, 50, () -> go(1)));
+        hit(x, y, w1, 50, () -> go(1));
         float x2 = x + w1 + 10;
         rect(g, x2, y, w2, 50, 25, WHITE);
         textCentered(g, enter, SEMI, 15, x2 + w2 / 2, y + 25, INK);
-        hits.add(new Hit(x2, y, w2, 50, this::onClose));
+        hit(x2, y, w2, 50, this::onClose);
     }
 
     // --- Entrées -------------------------------------------------------------------------------
