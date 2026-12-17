@@ -70,7 +70,11 @@ public class CharacterLook {
             "Frange droite", "Frange effilée", "Mi-long", "Long", "Carré", "Bouclés", "Afro", "Hérissé", "Crête",
             "Dégradé", "Queue haute", "Chignon", "Tresses", "Dégarni", "Brosse", "Banane", "Plaqués en arrière",
             "Raie au milieu", "Mulet", "Mi-long ondulé", "Coupe au bol", "Couettes", "Nattes fines", "Dreadlocks",
-            "Asymétrique", "Pixie", "Dégradé bouclé", "Chignon bas", "Carré bouclé"};
+            "Asymétrique", "Pixie", "Dégradé bouclé", "Chignon bas", "Carré bouclé",
+            // Coiffures pour les filles (tout sur la tête, rien dans le dos).
+            "Longs lisses", "Longs ondulés", "Longs frangés", "Carré plongeant", "Carré frangé", "Queue basse",
+            "Demi-queue", "Deux chignons", "Tresse couronne", "Longs méchés", "Longs raie de côté", "Grandes boucles",
+            "Frange rideau", "Tresse sur l'épaule", "Garçonne"};
     public static final String[] HAIR_COLOR_NAMES = {"Noir", "Brun noir", "Brun foncé", "Brun", "Châtain",
             "Châtain clair", "Blond foncé", "Blond", "Blond platine", "Roux", "Cuivré", "Auburn", "Gris", "Blanc",
             "Bleu nuit", "Rose", "Noir bleuté", "Brun chaud", "Châtain doré", "Blond vénitien", "Blond cendré",
@@ -1824,6 +1828,42 @@ public class CharacterLook {
         }
     }
 
+    /**
+     * Cheveux longs des filles, seulement sur la tête : longueurs sur les côtés et l'arrière, volume sur le calque
+     * extérieur et deux mèches qui encadrent le visage.
+     */
+    private void longHair(int style) {
+        boolean curly = style == 35 || style == 45;
+        int[] front = switch (style) {
+            case 36 -> all(3);                                   // longs frangés
+            case 46 -> new int[] {8, 4, 3, 2, 2, 3, 4, 8};       // frange rideau
+            case 44 -> new int[] {8, 4, 3, 2, 1, 1, 1, 8};       // raie de côté
+            default -> new int[] {8, 3, 1, 1, 1, 1, 3, 8};
+        };
+        hairSides(front, all(8), all(8), curly, 0);
+        hairTop(style == 44 ? 2 : style == 36 ? -1 : 4, 0, curly);
+        for (Face f : new Face[] {Face.RIGHT, Face.LEFT, Face.BACK}) {
+            for (int x = 0; x < 16; x++) for (int y = 4; y < 16; y++) {
+                if (curly && (x + y) % 3 == 2) continue;
+                hat(f, x, y, curly ? curlColor(x, y, 46 + f.ordinal()) : hairColor(x, y, 16, 46 + f.ordinal()));
+            }
+        }
+        for (int y = 3; y < 16; y++) {
+            for (int x : new int[] {0, 15}) hat(Face.FRONT, x, y, curly ? curlColor(x, y, 50) : hairColor(x, y, 16, 50));
+        }
+        if (style == 40) { // demi-queue : petit nœud à l'arrière du crâne
+            for (int x = 6; x <= 9; x++) for (int y = 1; y < 5; y++) hat(Face.BACK, x, y, curlColor(x, y, 51));
+            for (int x = 6; x <= 9; x++) for (int y = 0; y < 3; y++) hat(Face.TOP, x, y, curlColor(x, y, 52));
+        }
+        if (style == 43) { // mèches claires
+            for (Face f : AROUND) for (int x = 1; x < 16; x += 4) for (int y = 0; y < 16; y++) {
+                int i = index(HEAD, f, x, y);
+                if (i >= 0 && hairMask[i]) px[i] = mix(h[4], 0xFFF0E0B0, 0.4F);
+                if (y >= 4 && get(HAT, f, x, y) != 0) hat(f, x, y, mix(h[4], 0xFFF0E0B0, 0.4F));
+            }
+        }
+    }
+
     /** Cheveux ras : peau piquetée de cheveux. */
     private void buzz(int[] front, int[] side, int[] back, boolean top) {
         for (Face f : AROUND) {
@@ -2126,6 +2166,57 @@ public class CharacterLook {
                 }
                 for (int x = 0; x < 16; x++) if (x % 3 != 2) hat(Face.FRONT, x, 0, curlColor(x, 0, 40));
             }
+            case 34, 35, 36, 40, 43, 44, 45, 46 -> longHair(value[HAIR_STYLE]);
+            case 37, 38 -> { // carré plongeant / carré frangé : plus long devant que derrière
+                boolean fringe = value[HAIR_STYLE] == 38;
+                hairSides(fringe ? all(3) : new int[] {6, 2, 1, 1, 1, 1, 2, 6}, new int[] {7, 7, 7, 6, 6, 5, 5, 4}, all(4),
+                        false, 0);
+                hairTop(fringe ? -1 : 4, 0, false);
+                for (int x = 0; x < 16; x++) for (int y = 10; y < 15; y++) {
+                    hat(Face.RIGHT, x, y, hairColor(x, y, 15, 41));
+                    hat(Face.LEFT, x, y, hairColor(x, y, 15, 42));
+                }
+                for (int y = 6; y < 15; y++) {
+                    hat(Face.FRONT, 0, y, hairColor(0, y, 15, 41));
+                    hat(Face.FRONT, 15, y, hairColor(15, y, 15, 42));
+                }
+            }
+            case 39 -> { // queue basse : attachée sur la nuque, tombe derrière la tête
+                hairSides(slick, tiedSide, all(8), false, 0);
+                hairTop(4, 0, false);
+                for (int x = 6; x <= 9; x++) {
+                    hairSet(HEAD, Face.BACK, x, 10, h[0]);
+                    for (int y = 10; y < 16; y++) hat(Face.BACK, x, y, y == 10 ? h[0] : hairColor(x, y - 11, 5, 43));
+                }
+            }
+            case 41 -> { // deux chignons sur le dessus
+                hairSides(new int[] {3, 2, 1, 1, 1, 1, 2, 3}, tiedSide, all(6), false, 1);
+                hairTop(4, 0, false);
+                for (int[] c : new int[][] {{1, 2}, {10, 2}}) {
+                    for (int x = c[0]; x < c[0] + 5; x++) for (int y = c[1]; y < c[1] + 5; y++) hat(Face.TOP, x, y, curlColor(x, y, 44));
+                }
+            }
+            case 42 -> { // tresse couronne autour de la tête
+                hairSides(slick, tiedSide, all(6), false, 2);
+                hairTop(-1, 0, false);
+                for (Face f : AROUND) for (int x = 0; x < 16; x++) for (int y = 1; y < 4; y++) {
+                    hat(f, x, y, ((x + y) / 2) % 2 == 0 ? h[3] : h[1]);
+                }
+            }
+            case 47 -> { // tresse posée sur l'épaule droite (sur le côté de la tête)
+                hairSides(new int[] {4, 3, 2, 1, 1, 1, 2, 3}, all(6), all(7), false, 0);
+                hairTop(2, 0, false);
+                for (int y = 4; y < 16; y++) for (int x = 0; x < 3; x++) {
+                    hat(Face.FRONT, x, y, ((y / 2) % 2 == 0) == (x == 1) ? h[3] : h[1]);
+                }
+                for (int y = 4; y < 16; y++) for (int x = 12; x < 16; x++) hat(Face.RIGHT, x, y, ((y / 2) % 2 == 0) ? h[3] : h[1]);
+            }
+            case 48 -> { // garçonne : courte, mèche longue sur le côté
+                hairSides(new int[] {5, 4, 3, 2, 1, 1, 1, 2}, new int[] {3, 3, 3, 2, 2, 3, 3, 3}, all(4), false, 2);
+                hairTop(6, 0, false);
+                for (int x = 0; x < 9; x++) hat(Face.FRONT, x, 0, hairColor(x, 0, 2, 45));
+                for (int x = 0; x < 5; x++) hat(Face.FRONT, x, 1, hairColor(x, 1, 2, 45));
+            }
             default -> { } // chauve
         }
     }
@@ -2226,14 +2317,14 @@ public class CharacterLook {
                     beardAt(H, FR, 2, y, y == 8 ? 0.3F : 0.6F);
                     beardAt(H, FR, 13, y, y == 8 ? 0.3F : 0.6F);
                 }
-                for (int x = 4; x < 12; x++) for (int y = 0; y < 2; y++) beardAt(JACKET, Face.FRONT, x, y, 1F);
             }
         }
-        if (beard == 8) {
-            int[][] rows = {{3, 12}, {3, 12}, {4, 11}, {4, 11}, {5, 10}, {5, 10}, {6, 9}, {7, 8}};
-            for (int y = 0; y < rows.length; y++) {
-                for (int x = rows[y][0]; x <= rows[y][1]; x++) beardAt(JACKET, Face.FRONT, x, y, 1F);
+        if (beard == 8) { // longue : du volume sur le calque extérieur de la tête (rien sur le torse)
+            for (int x = 1; x < 15; x++) for (int y = 12; y < 16; y++) {
+                if (mouthArea(x, y) || y == 12 && x > 3 && x < 12) continue;
+                beardAt(HAT, FR, x, y, 1F);
             }
+            for (int x = 1; x < 15; x++) for (int y = 10; y < 16; y++) beardAt(HAT, Face.BOTTOM, x, y, 1F);
         }
         if (beard == 10) { // mouche : sous la lèvre
             for (int y = 14; y < 16; y++) {
@@ -2328,12 +2419,11 @@ public class CharacterLook {
                 beardAt(H, Face.LEFT, i, y, y < 9 ? 0.5F : 0.95F);
             }
             for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) beardAt(H, Face.BOTTOM, x, y, 1F);
-            if (beard == 19) {
-                int[][] point = {{5, 10}, {5, 10}, {6, 9}, {7, 8}};
-                for (int y = 0; y < point.length; y++) for (int x = point[y][0]; x <= point[y][1]; x++) beardAt(JACKET, Face.FRONT, x, y, 1F);
-            } else {
-                for (int y = 0; y < 5; y++) for (int x = 3 + y / 2; x <= 12 - y / 2; x++) beardAt(JACKET, Face.FRONT, x, y, 1F);
-            }
+            // Volume sur le calque extérieur de la tête (rien sur le torse) : pointe au menton ou barbe épaisse.
+            int from = beard == 19 ? 5 : 2;
+            int to = beard == 19 ? 10 : 13;
+            for (int x = from; x <= to; x++) for (int y = 14; y < 16; y++) beardAt(HAT, FR, x, y, 1F);
+            for (int x = from; x <= to; x++) for (int y = 12; y < 16; y++) beardAt(HAT, Face.BOTTOM, x, y, 1F);
         }
         if (beard == 24) { // rouflaquettes jusqu'à la mâchoire
             for (int y = 5; y < 16; y++) {
