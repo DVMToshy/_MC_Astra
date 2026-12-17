@@ -609,6 +609,9 @@ public class LootScreen extends Screen {
             boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
             Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
             if (on) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | c.color);
+            // Bloc déjà fouillable dans une autre catégorie : pastille à sa couleur.
+            Cat other = picker.equals("items") ? null : owner(key, c);
+            if (other != null) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | other.color);
             g.renderItem(stack, cx + 2, cy + 2);
             if (hv) {
                 hover = key;
@@ -622,12 +625,26 @@ public class LootScreen extends Screen {
         if (list.isEmpty()) g.drawCenteredString(font, Ui.modern("Rien ne correspond"), x + w / 2, gy + 20, 0xFF8E9298);
         if (hover != null) {
             if (picker.equals("items")) g.renderTooltip(font, hoverStack, mx, my);
-            else g.renderTooltip(font, BuiltInRegistries.BLOCK.get(ResourceLocation.parse(hover)).getName(), mx, my);
+            else {
+                Component name = hoverStack.isEmpty() ? BuiltInRegistries.BLOCK.get(ResourceLocation.parse(hover)).getName() : hoverStack.getHoverName();
+                Cat other = owner(hover, c);
+                List<Component> lines = new ArrayList<>();
+                lines.add(name);
+                if (other != null) lines.add(Component.literal("Déjà dans « " + other.name + " »").withColor(other.color));
+                else if (c.blocks.contains(hover)) lines.add(Component.literal("Dans cette catégorie").withColor(c.color));
+                g.renderComponentTooltip(font, lines, mx, my);
+            }
         }
         g.pose().popPose();
     }
 
     private int pickMax = 0;
+
+    /** Autre catégorie où ce bloc est déjà fouillable, ou null. */
+    private Cat owner(String key, Cat current) {
+        for (Cat o : cats) if (o != current && o.blocks.contains(key)) return o;
+        return null;
+    }
 
     private void toggle(Cat c, String key) {
         if (picker.equals("items")) {
