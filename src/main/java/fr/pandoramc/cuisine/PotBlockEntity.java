@@ -32,6 +32,11 @@ public class PotBlockEntity extends BlockEntity {
     private int progress, total;
     /** Marmite : parts restantes (une par bol) et parts au départ. */
     private int portions, servings;
+    /** Ticks passés depuis la fin de la cuisson (le plat crame au bout d'un moment). */
+    private int over;
+    private boolean burnt;
+    /** Le plat d'avant qu'il crame (pour garder son modèle, noirci). */
+    private ItemStack dish = ItemStack.EMPTY;
 
     public PotBlockEntity(BlockPos pos, BlockState state) {
         super(Cuisine.POT.get(), pos, state);
@@ -60,6 +65,23 @@ public class PotBlockEntity extends BlockEntity {
 
     public ItemStack result() {
         return result;
+    }
+
+    /** Le plat a cramé (oublié trop longtemps sur le feu). */
+    public boolean burnt() {
+        return burnt;
+    }
+
+    /** Le plat à dessiner : celui de la recette, même s'il a cramé. */
+    public ItemStack dish() {
+        return burnt && !dish.isEmpty() ? dish : result;
+    }
+
+    /** De 0 à 1 : le plat prêt commence à cramer (fumée de plus en plus forte). */
+    public float scorching() {
+        var s = fr.pandoramc.food.FoodSettings.get();
+        if (!done() || burnt || !s.scorch()) return 0f;
+        return Math.min(1f, over / (float) Math.max(20, s.scorchSec() * 20));
     }
 
     /** Avancement de la cuisson, de 0 à 1. */
@@ -112,7 +134,8 @@ public class PotBlockEntity extends BlockEntity {
                     out.setCount(Math.max(1, r.count()));
                 }
                 result = out;
-                progress = 0;
+                progress = over = 0;
+                burnt = false;
                 total = Math.max(20, r.seconds() * 20);
                 changed();
                 // Recette cachée trouvée par le joueur : elle s'écrit dans son carnet.
@@ -173,7 +196,8 @@ public class PotBlockEntity extends BlockEntity {
         if (--portions <= 0) {
             result = ItemStack.EMPTY;
             items.clear();
-            progress = total = servings = portions = 0;
+            progress = total = servings = portions = over = 0;
+            burnt = false;
         }
         changed();
         return out;
@@ -184,7 +208,8 @@ public class PotBlockEntity extends BlockEntity {
         ItemStack out = result.copy();
         result = ItemStack.EMPTY;
         items.clear();
-        progress = total = servings = portions = 0;
+        progress = total = servings = portions = over = 0;
+        burnt = false;
         changed();
         return out;
     }
@@ -197,13 +222,40 @@ public class PotBlockEntity extends BlockEntity {
         boolean any = !items.isEmpty() || cooking();
         items.clear();
         result = ItemStack.EMPTY;
-        progress = total = servings = portions = 0;
+        progress = total = servings = portions = over = 0;
+        burnt = false;
         if (any) changed();
         return out;
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, PotBlockEntity pot) {
-        if (!pot.cooking() || pot.done()) return;
+        if (!pot.cooking()) return;
+        if (pot.done()) {
+            // Oublié sur le feu : au bout du temps réglé, le plat crame.
+            var s = fr.pandoramc.food.FoodSettings.get();
+            if (pot.burnt || !s.scorch()) return;
+            pot.over++;
+            if (pot.over >= Math.max(20, s.scorchSec() * 20)) {
+                var burntItem = BuiltInRegistries.ITEM.getOptional(Cuisine.BURNT);
+                // Marmite : toutes les parts restantes crament (on les reprend d'un coup, sans bol).
+                int n = pot.portions > 0 ? pot.portions : pot.result.getCount();
+                pot.dish = pot.result.copyWithCount(1);
+                if (burntItem.isPresent()) pot.result = new ItemStack(burntItem.get(), Math.max(1, n));
+                pot.portions = pot.servings = 0;
+                pot.burnt = true;
+                level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8F, 0.7F);
+                PotBlock.Spec spec = pot.spec();
+                if (spec != null && level instanceof net.minecraft.server.level.ServerLevel server) {
+                    float[] c = worldCentre(state, spec);
+                    server.sendParticles(ParticleTypes.LARGE_SMOKE, pos.getX() + c[0], pos.getY() + spec.height() / 16.0 + 0.1,
+                            pos.getZ() + c[1], 14, spec.radius() / 32.0, 0.1, spec.radius() / 32.0, 0.02);
+                }
+                pot.changed();
+            } else if (pot.over % 20 == 0) {
+                pot.changed();
+            }
+            return;
+        }
         pot.progress++;
         if (pot.done()) {
             // Fini : « ding » de minuteur de cuisine et petites étincelles autour de l'ustensile.
@@ -235,6 +287,19 @@ public class PotBlockEntity extends BlockEntity {
         double x = pos.getX() + c[0], y = pos.getY() + spec.height() / 16.0 + 0.05, z = pos.getZ() + c[1];
         double r = spec.radius() / 16.0;
         if (pot.done()) {
+            if (pot.burnt) {
+                // Cramé : fumée noire.
+                if (random.nextInt(3) == 0) level.addParticle(ParticleTypes.LARGE_SMOKE, x + (random.nextDouble() - 0.5) * r, y + 0.05,
+                        z + (random.nextDouble() - 0.5) * r, 0, 0.03, 0);
+                return;
+            }
+            float sc = pot.scorching();
+            if (sc > 0.4f) {
+                // Ça commence à attacher : fumée grise de plus en plus forte, petit grésillement.
+                if (random.nextFloat() < (sc - 0.4f) * 0.8f) level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * r, y + 0.05,
+                        z + (random.nextDouble() - 0.5) * r, 0, 0.03, 0);
+                if (random.nextInt(25) == 0) level.playLocalSound(x, y, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.15F + sc * 0.2F, 1.6F, false);
+            }
             if (random.nextInt(20) == 0) level.addParticle(ParticleTypes.WHITE_SMOKE, x, y + 0.05, z, 0, 0.015, 0);
             return;
         }
@@ -280,6 +345,9 @@ public class PotBlockEntity extends BlockEntity {
             tag.putInt("Duree", total);
             tag.putInt("Parts", portions);
             tag.putInt("PartsDepart", servings);
+            tag.putInt("Trop", over);
+            tag.putBoolean("Brule", burnt);
+            if (burnt && !dish.isEmpty()) tag.put("PlatAvant", dish.save(registries));
         }
     }
 
@@ -297,6 +365,9 @@ public class PotBlockEntity extends BlockEntity {
         total = Math.max(1, tag.getInt("Duree"));
         portions = tag.getInt("Parts");
         servings = tag.getInt("PartsDepart");
+        over = tag.getInt("Trop");
+        burnt = tag.getBoolean("Brule");
+        dish = ItemStack.parseOptional(registries, tag.getCompound("PlatAvant"));
     }
 
     @Override
