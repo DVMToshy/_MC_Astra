@@ -21,10 +21,9 @@ public class RatModel extends EntityModel<Rat> {
     private static final float WALK_CYCLE = 0.25F, RUN_CYCLE = 0.9F;
     private static final float FPS = 24F / 20F; // images d'animation par tick
 
-    private final MobGeo geo = MobGeo.get(Rat.ID);
-    private final float[] pose = new float[geo.bones() * 7];
-    private final float[] other = new float[geo.bones() * 7];
-    private final int head = geo.bone("tete");
+    private final MobGeo geo;
+    private final float[] pose, other;
+    private final int head;
     private final Quaternionf rotation = new Quaternionf();
     private final Quaternionf look = new Quaternionf();
     private final Vector3f normal = new Vector3f();
@@ -32,6 +31,14 @@ public class RatModel extends EntityModel<Rat> {
     private float partialTick = 0F;
     /** Une fois à terre, le corps n'est plus teinté en rouge. */
     private boolean plain = false;
+
+    /** {@code id} : le fichier du modèle (rat ou mulot, même squelette). */
+    public RatModel(String id) {
+        geo = MobGeo.get(id);
+        pose = new float[geo.bones() * 7];
+        other = new float[geo.bones() * 7];
+        head = geo.bone("tete");
+    }
 
     @Override
     public void prepareMobModel(Rat entity, float limbSwing, float limbSwingAmount, float partialTick) {
@@ -61,7 +68,7 @@ public class RatModel extends EntityModel<Rat> {
         geo.sample(idle, ageInTicks * FPS, true, pose);
         float moving = smooth(limbSwingAmount / 0.08F);
         if (moving > 0F) {
-            float distance = limbSwing / 4F / Math.max(0.1F, entity.getScale());
+            float distance = limbSwing / 4F / Math.max(0.05F, entity.getScale() * entity.stride());
             float run = smooth((limbSwingAmount - 0.35F) / 0.3F);
             MobGeo.Anim walk = geo.anim("marche"), gallop = geo.anim("course");
             if (walk != null && run < 1F) {

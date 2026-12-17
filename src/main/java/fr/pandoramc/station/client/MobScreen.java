@@ -633,7 +633,7 @@ public class MobScreen extends Screen {
         Quaternionf tilt = new Quaternionf().rotateX(-0.22F);
         Quaternionf pose = new Quaternionf().rotateZ((float) Math.PI).mul(tilt);
         // Les petits animaux (rat) sont agrandis pour remplir l'aperçu.
-        float scale = Math.min(150F, 36F * 1.5F / Math.max(0.1F, Math.max(figure.getBbHeight(), figure.getBbWidth())));
+        float scale = Math.min(300F, 36F * 1.5F / Math.max(0.1F, Math.max(figure.getBbHeight(), figure.getBbWidth())));
         Vector3f translate = new Vector3f(0F, figure.getBbHeight() / 2F + 0.1F * 36F / scale, 0F);
         InventoryScreen.renderEntityInInventory(g, x + PREVIEW_W / 2F, y + PREVIEW_H / 2F, scale, translate, pose, tilt, figure);
         g.disableScissor();
