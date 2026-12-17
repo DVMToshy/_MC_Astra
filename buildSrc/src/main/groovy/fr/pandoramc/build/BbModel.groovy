@@ -88,7 +88,40 @@ class BbModel {
                 hi[i] = Math.min(size - 1, (int) Math.ceil(mx - 0.01) - 1)
                 if (hi[i] < lo[i]) hi[i] = lo[i] = Math.max(0, Math.min(size - 1, (int) Math.floor(mn)))   // cube plat
             }
-            for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) full[x][y][z] = true
+            // Pixel plein si un de ses 27 points de test est dans le cube (cube tourné : on le teste dans son repère,
+            // pas sa boîte englobante, qui déborde beaucoup à 45°). Un cube plat compte comme épais d'un demi-pixel.
+            double[] f = new double[3], t = new double[3]
+            for (int i = 0; i < 3; i++) {
+                f[i] = Math.min(el.from[i] as double, el.to[i] as double) + (i == 1 ? dy : 0)
+                t[i] = Math.max(el.from[i] as double, el.to[i] as double) + (i == 1 ? dy : 0)
+                if (t[i] - f[i] < 0.5) { double m = (f[i] + t[i]) / 2; f[i] = m - 0.25; t[i] = m + 0.25 }
+            }
+            int ax = -1
+            double ca = 1, sa = 0
+            double[] org = [0, 0, 0] as double[]
+            if (rot) {
+                ax = ['x', 'y', 'z'].indexOf(rot.axis)
+                double a = Math.toRadians(rot.angle as double)
+                ca = Math.cos(a); sa = Math.sin(a)
+                org = (rot.origin as List).collect { it as double } as double[]
+                org[1] += dy
+            }
+            double[] SAMPLE = [1 / 6d, 0.5d, 5 / 6d] as double[]
+            double[] p = new double[3]
+            for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) {
+                boolean hit = false
+                for (int i = 0; i < 27 && !hit; i++) {
+                    p[0] = x - O + SAMPLE[i % 3]; p[1] = y + SAMPLE[(int) (i / 3) % 3]; p[2] = z - O + SAMPLE[(int) (i / 9)]
+                    if (ax >= 0) {   // rotation inverse autour de l'origine du cube
+                        int u = (ax + 1) % 3, v = (ax + 2) % 3
+                        double du = p[u] - org[u], dv = p[v] - org[v]
+                        p[u] = org[u] + du * ca + dv * sa
+                        p[v] = org[v] - du * sa + dv * ca
+                    }
+                    hit = p[0] >= f[0] - 0.01 && p[0] <= t[0] + 0.01 && p[1] >= f[1] - 0.01 && p[1] <= t[1] + 0.01 && p[2] >= f[2] - 0.01 && p[2] <= t[2] + 0.01
+                }
+                if (hit) full[x][y][z] = true
+            }
         }
         // Regroupement glouton : on étire chaque boîte en x, puis en z, puis en y.
         List<List<Double>> boxes = []
