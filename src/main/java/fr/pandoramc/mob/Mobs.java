@@ -23,6 +23,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -94,6 +95,19 @@ public final class Mobs {
     public static final DeferredItem<DeferredSpawnEggItem> MULOT_EGG =
             PandoraMC.ITEMS.register("mulot_spawn_egg",
                     () -> new DeferredSpawnEggItem(MULOT, 0x7A5A42, 0xE0A39C, new Item.Properties()));
+
+    // --- Veilleur ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Veilleur>> VEILLEUR =
+            ENTITIES.register(Veilleur.ID, () -> EntityType.Builder.of(Veilleur::new, MobCategory.MONSTER)
+                    .sized(0.9F, 2.9F)
+                    .eyeHeight(2.55F)
+                    .clientTrackingRange(10)
+                    .build(Veilleur.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> VEILLEUR_EGG =
+            PandoraMC.ITEMS.register("veilleur_spawn_egg",
+                    () -> new DeferredSpawnEggItem(VEILLEUR, 0x2E241C, 0xD9772B, new Item.Properties()));
 
     /** Délimiteur de zone : pose les zones anti-spawn (catégories réglées dans Systèmes › Mob). */
     public static final DeferredItem<ZoneWandItem> ZONE_WAND =
@@ -176,6 +190,22 @@ public final class Mobs {
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 9, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
                     Comportement.settings(Comportement.AGRESSIF, 24, 16, 5, 8, 12, 40)),
+            new Def(Veilleur.ID, "Veilleur", "Grand monstre voûté, attrape et mord à la gorge", 0xB5793F, VEILLEUR,
+                    List.of(new Variant("Standard", 0x5C4A3A)),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
+                            new Anim("griffe", "Griffe"), new Anim("morsure", "Morsure mortelle"), new Anim("mort", "Mort")),
+                    List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 80, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 6, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 80, 1),
+                            new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 9, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 10, 100, 20, 10),
+                            // Morsure mortelle : il attrape le joueur et le tue. 0 % = jamais.
+                            new Stat("morsure_chance", "Morsure mortelle", "%", 0, 100, 30, 1),
+                            new Stat("morsure_delai", "Délai entre morsures", "s", 0, 600, 20, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 12, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 48, 10)),
+                    Comportement.settings(Comportement.AGRESSIF, 28, 16, 5, 8, 12, 48)),
             new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
                             new Variant("Albinos", 0xE6E2DC)),
@@ -216,12 +246,16 @@ public final class Mobs {
         modEventBus.addListener(Mobs::attributes);
         modEventBus.addListener(Mobs::creativeTab);
         modEventBus.addListener(MobNetwork::register);
+        // Veilleur : le joueur qu'il tient ne peut ni se dégager ni se sauver en se déconnectant.
+        NeoForge.EVENT_BUS.addListener(Veilleur::onMount);
+        NeoForge.EVENT_BUS.addListener(Veilleur::onLogout);
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {
         event.put(FOSSOYEUR.get(), Fossoyeur.createAttributes().build());
         event.put(RAT.get(), Rat.createAttributes().build());
         event.put(MULOT.get(), Mulot.createAttributes().build());
+        event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
     }
 
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
@@ -230,6 +264,7 @@ public final class Mobs {
             event.accept(FOSSOYEUR_EGG.get());
             event.accept(RAT_EGG.get());
             event.accept(MULOT_EGG.get());
+            event.accept(VEILLEUR_EGG.get());
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
             event.accept(ZONE_WAND.get());
