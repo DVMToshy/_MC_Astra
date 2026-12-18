@@ -202,7 +202,7 @@ public final class Mobs {
                     List.of(new Variant("Standard", 0x5C4A3A), new Variant("Noir", 0x26262B)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
                             new Anim("griffe", "Griffe"), new Anim("morsure", "Morsure mortelle"), new Anim("mort", "Mort"),
-                            new Anim("porte_passe", "Porte")),
+                            new Anim("porte_passe", "Porte"), new Anim("trou_bras", "Trou")),
                     List.of(
                             new Stat("vie", "Vie", "PV", 1, 1000, 80, 1),
                             new Stat("armure", "Armure", "", 0, 30, 6, 1),
@@ -216,7 +216,9 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 48, 10),
                             // Portes : il ouvre celles qui le séparent de sa proie (pas les portes en fer) et passe dessous ;
                             // sans proie, il franchit parfois celles qui sont restées ouvertes.
-                            new Stat("portes", "Franchit les portes", "", 0, 1, 1, 1)),
+                            new Stat("portes", "Franchit les portes", "", 0, 1, 1, 1),
+                            // 1 = il passe le bras par un trou d'un bloc dans un mur quand sa proie est juste derrière.
+                            new Stat("trous", "Bras par les trous", "", 0, 1, 1, 1)),
                     Comportement.settings(Comportement.AGRESSIF, 28, 16, 5, 8, 12, 48)),
             new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),

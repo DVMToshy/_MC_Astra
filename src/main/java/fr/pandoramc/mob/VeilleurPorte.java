@@ -1,17 +1,18 @@
 package fr.pandoramc.mob;
 
 /**
- * Portes du Veilleur : de combien il a avance, tick par tick, quand il passe une porte accroupi (PASSAGE) ou qu'il
- * s'y glisse a moitie pour passer le bras (BRAS). Sorti des animations Blender. Fichier ecrit par build.py :
- * ne pas modifier a la main. Distances en blocs, depuis sa position de depart (2 blocs devant le milieu de la porte).
+ * Portes et trous du Veilleur : de combien il a avance, tick par tick, quand il passe une porte accroupi (PASSAGE)
+ * ou qu'il glisse le bras par un trou d'un bloc dans un mur (BRAS ; une valeur negative = il recule). Sorti des
+ * animations Blender. Fichier ecrit par build.py : ne pas modifier a la main. Distances en blocs, depuis sa position
+ * de depart (2 blocs devant le milieu de la porte ou du mur).
  */
 public final class VeilleurPorte {
     /** Duree des deux manoeuvres, en ticks. */
-    public static final int PASSAGE_TICKS = 93, BRAS_TICKS = 125;
+    public static final int PASSAGE_TICKS = 93, BRAS_TICKS = 133;
     /** Tick ou sa main pousse la porte. */
     public static final int OUVRE = 9;
-    /** Ticks ou ses griffes ratissent derriere la porte (manoeuvre du bras). */
-    public static final int[] COUPS = {68, 87};
+    /** Ticks ou ses griffes ratissent derriere le mur (manoeuvre du bras) : d'abord de cote, puis au sol. */
+    public static final int[] COUPS = {73, 92};
     public static final float[] PASSAGE = {
             0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F,
             0.0000F, 0.0005F, 0.0018F, 0.0066F, 0.0199F, 0.0384F, 0.0619F, 0.0905F, 0.1214F, 0.1550F,
@@ -26,18 +27,19 @@ public final class VeilleurPorte {
     };
     public static final float[] BRAS = {
             0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F,
-            0.0000F, 0.0000F, 0.0000F, 0.0019F, 0.0097F, 0.0225F, 0.0518F, 0.0956F, 0.1421F, 0.1923F,
-            0.2476F, 0.3098F, 0.3781F, 0.4528F, 0.5345F, 0.6158F, 0.6933F, 0.7661F, 0.8303F, 0.8871F,
-            0.9319F, 0.9652F, 0.9888F, 0.9970F, 0.9992F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F,
+            0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0062F, 0.0343F, 0.0843F,
+            0.1500F, 0.2157F, 0.2651F, 0.2933F, 0.3027F, 0.3062F, 0.3145F, 0.3247F, 0.3353F, 0.3455F,
+            0.3538F, 0.3584F, 0.3592F, 0.3555F, 0.3485F, 0.3389F, 0.3282F, 0.3178F, 0.3088F, 0.3040F,
+            0.3000F, 0.2627F, 0.1907F, 0.0876F, -0.0252F, -0.1219F, -0.1795F, -0.1939F, -0.1658F, -0.1141F,
+            -0.0416F, 0.0383F, 0.1167F, 0.1836F, 0.2226F, 0.2500F, 0.2917F, 0.3606F, 0.4722F, 0.6028F,
+            0.7360F, 0.8569F, 0.9431F, 0.9899F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F,
             1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F,
-            1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F,
-            1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F,
-            1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0031F, 1.0110F, 1.0383F, 1.1045F,
-            1.1672F, 1.2007F, 1.2230F, 1.2287F, 1.2287F, 1.2287F, 1.2287F, 1.2287F, 1.2230F, 1.2007F,
-            1.1672F, 1.1075F, 1.0414F, 1.0068F, 0.9924F, 0.9756F, 0.9380F, 0.8845F, 0.8198F, 0.7406F,
-            0.6533F, 0.5593F, 0.4637F, 0.3778F, 0.3006F, 0.2309F, 0.1678F, 0.1125F, 0.0663F, 0.0265F,
-            0.0051F, 0.0020F, 0.0004F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F,
-            0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F, 0.0000F,
+            1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 1.0000F, 0.9885F,
+            0.9563F, 0.9021F, 0.8390F, 0.7812F, 0.7403F, 0.7200F, 0.7200F, 0.7200F, 0.7200F, 0.7074F,
+            0.6711F, 0.6070F, 0.5268F, 0.4432F, 0.3630F, 0.2989F, 0.2674F, 0.2416F, 0.2135F, 0.1641F,
+            0.0916F, 0.0117F, -0.0667F, -0.1336F, -0.1785F, -0.2000F, -0.1950F, -0.1841F, -0.1669F, -0.1455F,
+            -0.1213F, -0.0957F, -0.0705F, -0.0471F, -0.0265F, -0.0111F, -0.0028F, 0.0000F, 0.0000F, 0.0000F,
+            0.0000F, 0.0000F, 0.0000F, 0.0000F,
     };
 
     private VeilleurPorte() {}
