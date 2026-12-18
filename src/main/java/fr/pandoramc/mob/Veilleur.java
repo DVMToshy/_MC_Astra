@@ -39,6 +39,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -51,8 +52,9 @@ import org.jetbrains.annotations.Nullable;
  * réglable dans Systèmes › Mob) : il marche vers les joueurs, les frappe d'un coup de griffe, et de temps en temps
  * en attrape un, le soulève et le mord à la gorge : c'est la morsure mortelle. Le joueur attrapé ne peut plus
  * bouger, voit la scène par ses propres yeux, et meurt quand le monstre le lâche.
- * Une porte ne l'arrête pas : si sa proie est passée derrière, il l'ouvre, puis s'accroupit pour passer dessous,
- * ou y glisse seulement la tête et un bras pour ratisser derrière.
+ * Une porte ne l'arrête pas : si sa proie est passée derrière, il l'ouvre (ou la trouve ouverte), puis s'accroupit
+ * pour passer dessous, ou y glisse seulement la tête et un bras pour ratisser derrière. Sans proie, il lui arrive
+ * aussi de franchir une porte restée ouverte.
  * Ses réglages (vie, dégâts, vitesses, fréquence de la morsure…) viennent du système Mob.
  */
 public class Veilleur extends Monster implements Mobs.Custom {
@@ -124,6 +126,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
     private int doorPatience = 0;
     /** Ticks avant de s'intéresser de nouveau à une porte. */
     private int doorWait = 0;
+    /** Ticks avant de franchir de nouveau une porte ouverte en se promenant (sans proie). */
+    private int wanderWait = 200;
     /** Ticks avant de recalculer son chemin vers la porte. */
     private int doorRepath = 0;
     /** Il cherche une fois autour de lui, une fois autour de sa proie. */
@@ -147,6 +151,9 @@ public class Veilleur extends Monster implements Mobs.Custom {
     public Veilleur(EntityType<? extends Veilleur> type, Level level) {
         super(type, level);
         xpReward = 20;
+        // Une porte ouverte lui laisse moins de place que sa carrure (le battant prend un bout du passage) : il ne
+        // tente jamais de s'y glisser debout, il resterait coincé contre le battant. Il la franchit accroupi.
+        setPathfindingMalus(PathType.DOOR_OPEN, -1.0F);
         if (!level.isClientSide) applyStats();
     }
 
@@ -173,6 +180,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
     @Override
     protected void registerGoals() {
         brain().install(goalSelector, targetSelector, new HuntGoal());
+        goalSelector.addGoal(5, new WanderDoorGoal());
     }
 
     @Override
@@ -539,8 +547,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
     /** Derrière la porte : la place de sortir accroupi, puis de se relever (il fait 3 blocs de haut). */
     private boolean canPassThrough(BlockPos door, Direction dir) {
-        return room(door.relative(dir, 1), 2, true) && room(door.relative(dir, 2), 3, true)
-                && room(door.relative(dir, 3), 3, false);
+        return room(door.relative(dir, 1), 2, true) && room(door.relative(dir, 2), 3, true);
     }
 
     /** Le point où l'animation commence : face à la porte, à 2 blocs de son milieu. */
@@ -562,11 +569,14 @@ public class Veilleur extends Monster implements Mobs.Custom {
         return theirs > 0 ? facing : facing.getOpposite();
     }
 
-    /** Il ne trouve pas de chemin jusqu'à sa proie : y a-t-il une porte entre eux ? */
-    private void lookForDoor(LivingEntity target) {
+    /**
+     * Il ne trouve pas de chemin jusqu'à sa proie, ou il piétine sans l'atteindre ({@code stuck}) :
+     * y a-t-il une porte entre eux ?
+     */
+    private void lookForDoor(LivingEntity target, boolean stuck) {
         if (Mobs.get(ID, "portes") == 0) return;
         Path path = getNavigation().getPath();
-        if (path != null && path.canReach()) return;
+        if (!stuck && path != null && path.canReach()) return;
         // Rien cette fois : il regardera de nouveau dans un instant, de l'autre côté.
         doorNearTarget = !doorNearTarget;
         if (!findDoor(target, doorNearTarget ? target.blockPosition() : blockPosition())) doorWait = 12;
@@ -611,6 +621,54 @@ public class Veilleur extends Monster implements Mobs.Custom {
         return true;
     }
 
+    /**
+     * Sans proie : cherche près de lui une porte restée ouverte qu'il a la place de franchir, et un chemin pour
+     * aller se placer devant. Il n'ouvre jamais une porte fermée pour se promener.
+     */
+    private boolean findOpenDoor() {
+        Level level = level();
+        BlockPos me = blockPosition();
+        int r = 8;
+        if (!level.isLoaded(me.offset(-r, 0, -r)) || !level.isLoaded(me.offset(r, 0, -r))
+                || !level.isLoaded(me.offset(-r, 0, r)) || !level.isLoaded(me.offset(r, 0, r))) return false;
+        double best = Double.MAX_VALUE;
+        BlockPos found = null;
+        Direction foundDir = Direction.NORTH;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    pos.set(me.getX() + dx, me.getY() + dy, me.getZ() + dz);
+                    BlockState state = level.getBlockState(pos);
+                    if (!usableDoor(state) || !state.getValue(DoorBlock.OPEN)) continue;
+                    Direction facing = state.getValue(DoorBlock.FACING);
+                    double mine = (getX() - pos.getX() - 0.5) * facing.getStepX() + (getZ() - pos.getZ() - 0.5) * facing.getStepZ();
+                    if (Math.abs(mine) < 0.5) continue;
+                    Direction dir = mine < 0 ? facing : facing.getOpposite();
+                    BlockPos door = pos.immutable();
+                    if (!nearSide(door, dir) || !canPassThrough(door, dir)) continue;
+                    double away = distanceToSqr(startPoint(door, dir, door.getY()));
+                    if (away < best) {
+                        best = away;
+                        found = door;
+                        foundDir = dir;
+                    }
+                }
+            }
+        }
+        if (found == null) return false;
+        Vec3 start = startPoint(found, foundDir, found.getY());
+        Path path = getNavigation().createPath(start.x, start.y, start.z, 0);
+        if (path == null || !path.canReach()) return false;
+        doorPos = found;
+        doorDir = foundDir;
+        // Le temps d'y aller au pas.
+        doorPatience = 100 + (int) (Math.sqrt(best) * 20.0);
+        doorRepath = 8;
+        getNavigation().moveTo(path, walkFactor);
+        return true;
+    }
+
     /** Il laisse tomber la porte choisie, et n'en cherche pas d'autre avant {@code wait} ticks. */
     private void dropDoor(int wait) {
         if (inDoor()) return;
@@ -618,12 +676,18 @@ public class Veilleur extends Monster implements Mobs.Custom {
         doorWait = Math.max(doorWait, wait);
     }
 
-    /** Il va se placer devant la porte choisie. Vrai tant qu'il s'en occupe (la poursuite normale attend). */
-    private boolean approachDoor(LivingEntity target) {
+    /**
+     * Il va se placer devant la porte choisie. Vrai tant qu'il s'en occupe (le reste attend).
+     * {@code target} : sa proie, ou null s'il se promène (la porte doit alors être restée ouverte).
+     */
+    private boolean approachDoor(@Nullable LivingEntity target, double speed) {
         BlockPos door = doorPos;
         if (door == null) return false;
         BlockState state = level().getBlockState(door);
-        if (--doorPatience <= 0 || !usableDoor(state) || side(door, state.getValue(DoorBlock.FACING), target) != doorDir) {
+        boolean still = usableDoor(state) && (target != null
+                ? side(door, state.getValue(DoorBlock.FACING), target) == doorDir
+                : state.getValue(DoorBlock.OPEN) && state.getValue(DoorBlock.FACING).getAxis() == doorDir.getAxis());
+        if (--doorPatience <= 0 || !still) {
             dropDoor(60);
             return false;
         }
@@ -638,10 +702,10 @@ public class Veilleur extends Monster implements Mobs.Custom {
         getLookControl().setLookAt(door.getX() + 0.5, door.getY() + 1.2, door.getZ() + 0.5, 30F, 30F);
         if (away < 2.0 * 2.0 && sameFloor && getNavigation().isDone()) {
             // Tout près : il va droit sur le point de départ.
-            getMoveControl().setWantedPosition(start.x, getY(), start.z, 1.0);
+            getMoveControl().setWantedPosition(start.x, getY(), start.z, speed);
         } else if (--doorRepath <= 0) {
             doorRepath = 8;
-            getNavigation().moveTo(start.x, door.getY(), start.z, 1.0);
+            getNavigation().moveTo(start.x, door.getY(), start.z, speed);
         }
         return true;
     }
@@ -655,10 +719,13 @@ public class Veilleur extends Monster implements Mobs.Custom {
                 && e.getY() < door.getY() + 1.6 && e.getY() + e.getBbHeight() > door.getY();
     }
 
-    /** Devant la porte : il choisit entre passer dessous et y glisser seulement le bras, puis commence. */
-    private void beginDoor(LivingEntity target, BlockPos door, BlockState state) {
+    /**
+     * Devant la porte : il choisit entre passer dessous et y glisser seulement le bras, puis commence.
+     * Sans proie ({@code target} null), il ne fait que passer.
+     */
+    private void beginDoor(@Nullable LivingEntity target, BlockPos door, BlockState state) {
         boolean pass = canPassThrough(door, doorDir);
-        if (!nearSide(door, doorDir) || !canReachThrough(door, doorDir)) {
+        if (!nearSide(door, doorDir) || !canReachThrough(door, doorDir) || (target == null && !pass)) {
             dropDoor(200);
             return;
         }
@@ -669,8 +736,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
         // Le bras : quand il n'a pas la place d'entrer, ou de temps en temps (surtout si sa proie est juste derrière).
         // Après un coup de bras, il entre s'il le peut.
         int arm = Mobs.get(ID, "porte_bras");
-        boolean near = inReach(target, door, REACH_RANGE[REACH_RANGE.length - 1]);
-        boolean reach = !pass || (!lastReach && random.nextInt(100) < (near ? arm : arm / 3));
+        boolean near = target != null && inReach(target, door, REACH_RANGE[REACH_RANGE.length - 1]);
+        boolean reach = target != null && (!pass || (!lastReach && random.nextInt(100) < (near ? arm : arm / 3)));
         getNavigation().stop();
         attackType = reach ? REACH : PASS;
         attackLeft = duration(attackType);
@@ -754,6 +821,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
         // s'il peut entrer (c'est ce qu'il fera), sinon 5 à 8 secondes avant un nouveau coup de bras.
         BlockPos door = doorPos;
         doorWait = pass ? 60 : door != null && canPassThrough(door, doorDir) ? 20 : 100 + random.nextInt(60);
+        // En promenade, il ne repasse pas une porte avant 20 à 40 secondes.
+        wanderWait = 400 + random.nextInt(400);
         doorPos = null;
     }
 
@@ -829,6 +898,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
         if (execWait > 0) execWait--;
         if (detectWait > 0) detectWait--;
         if (doorWait > 0) doorWait--;
+        if (wanderWait > 0) wanderWait--;
         tickSons();
         if (attackLeft > 0) {
             int tick = duration(attackType) - attackLeft;
@@ -857,6 +927,10 @@ public class Veilleur extends Monster implements Mobs.Custom {
      */
     private class HuntGoal extends Goal {
         private int repath = 0;
+        /** Pour repérer qu'il piétine : là où il était au début des 2 dernières secondes. */
+        private Vec3 anchor = Vec3.ZERO;
+        private int anchorTicks = 0;
+        private boolean stuck = false;
 
         HuntGoal() {
             setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
@@ -868,7 +942,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
         @Override
         public boolean canUse() {
-            return valid(getTarget()) || attackType == EXEC || inDoor();
+            return valid(getTarget()) || attackType == EXEC;
         }
 
         @Override
@@ -905,25 +979,79 @@ public class Veilleur extends Monster implements Mobs.Custom {
         public void tick() {
             if (attackLeft > 0) {
                 getNavigation().stop();
+                anchorTicks = 0;
+                stuck = false;
                 return;
             }
             LivingEntity target = getTarget();
             if (target == null) return;
-            if (approachDoor(target)) {
+            boolean canHit = isWithinMeleeAttackRange(target) && getSensing().hasLineOfSight(target);
+            if (approachDoor(target, 1.0)) {
                 // Il va vers la porte (ou vient de commencer à la franchir).
+                anchorTicks = 0;
+                stuck = false;
                 if (attackLeft > 0) return;
             } else {
+                // Il piétine : 2 secondes presque sans bouger alors que sa proie n'est pas à portée de griffe.
+                if (canHit) {
+                    anchorTicks = 0;
+                    stuck = false;
+                } else {
+                    if (anchorTicks == 0) anchor = position();
+                    if (++anchorTicks >= 40) {
+                        stuck = position().distanceToSqr(anchor) < 0.25;
+                        anchorTicks = 0;
+                    }
+                }
                 getLookControl().setLookAt(target, 30F, 30F);
                 if (--repath <= 0) {
                     repath = 4 + getRandom().nextInt(6);
                     getNavigation().moveTo(target, 1.0);
-                    if (doorWait <= 0) lookForDoor(target);
+                    if (doorWait <= 0) lookForDoor(target, stuck);
                 }
             }
-            if (cooldown <= 0 && isWithinMeleeAttackRange(target) && getSensing().hasLineOfSight(target)) {
+            if (cooldown <= 0 && canHit) {
                 dropDoor(20);
                 startAttack(target);
             }
+        }
+    }
+
+    /** Sans proie, il lui arrive de franchir une porte restée ouverte pour aller voir de l'autre côté. */
+    private class WanderDoorGoal extends Goal {
+        WanderDoorGoal() {
+            setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (wanderWait > 0 || attackLeft > 0 || doorPos != null || getTarget() != null || !onGround()) return false;
+            if (Mobs.get(ID, "portes") == 0) return false;
+            // Qu'il en trouve une ou non, il n'y repense pas avant 5 à 10 secondes.
+            wanderWait = 100 + getRandom().nextInt(100);
+            return findOpenDoor();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return inDoor() || (doorPos != null && getTarget() == null);
+        }
+
+        @Override
+        public void stop() {
+            getNavigation().stop();
+            dropDoor(0);
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            if (attackLeft > 0) return;
+            approachDoor(null, walkFactor);
         }
     }
 

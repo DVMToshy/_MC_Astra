@@ -213,8 +213,9 @@ public final class Mobs {
                             new Stat("morsure_delai", "Délai entre morsures", "s", 0, 600, 20, 1),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 12, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 48, 10),
-                            // Portes : il ouvre celles qui le séparent de sa proie (pas les portes en fer) et passe dessous.
-                            new Stat("portes", "Ouvre les portes", "", 0, 1, 1, 1),
+                            // Portes : il ouvre celles qui le séparent de sa proie (pas les portes en fer) et passe dessous ;
+                            // sans proie, il franchit parfois celles qui sont restées ouvertes.
+                            new Stat("portes", "Franchit les portes", "", 0, 1, 1, 1),
                             // Chance qu'il y glisse seulement le bras quand sa proie est juste derrière. 0 % = il entre toujours.
                             new Stat("porte_bras", "Bras par la porte", "%", 0, 100, 50, 1)),
                     Comportement.settings(Comportement.AGRESSIF, 28, 16, 5, 8, 12, 48)),
