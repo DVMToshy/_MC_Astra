@@ -319,6 +319,11 @@ public class Veilleur extends Monster implements Mobs.Custom {
             grabbed = null;
             player = null;
         }
+        // Déjà mort (il ne lui restait presque plus de vie quand il a été mordu) : il le lâche tout de suite.
+        if (player != null && !player.isAlive()) {
+            release(false);
+            player = null;
+        }
         if (player == null) return;
         // Le serveur le replace lui-même à chaque tick (même si le joueur appuie sur « s'accroupir »).
         positionRider(player);
