@@ -3,6 +3,7 @@ package fr.pandoramc.mob;
 import java.util.EnumSet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -34,9 +35,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.jetbrains.annotations.Nullable;
@@ -46,13 +51,16 @@ import org.jetbrains.annotations.Nullable;
  * réglable dans Systèmes › Mob) : il marche vers les joueurs, les frappe d'un coup de griffe, et de temps en temps
  * en attrape un, le soulève et le mord à la gorge : c'est la morsure mortelle. Le joueur attrapé ne peut plus
  * bouger, voit la scène par ses propres yeux, et meurt quand le monstre le lâche.
+ * Une porte ne l'arrête pas : si sa proie est passée derrière, il l'ouvre, puis s'accroupit pour passer dessous,
+ * ou y glisse seulement la tête et un bras pour ratisser derrière.
  * Ses réglages (vie, dégâts, vitesses, fréquence de la morsure…) viennent du système Mob.
  */
 public class Veilleur extends Monster implements Mobs.Custom {
     public static final String ID = "veilleur";
-    public static final int VARIANTS = 1;
-    private static final String[] COLORS = {"standard"};
-    public static final int NONE = 0, CLAW = 1, EXEC = 2;
+    public static final int VARIANTS = 2;
+    private static final String[] COLORS = {"standard", "noir"};
+    /** Ce qu'il est en train de faire : rien, coup de griffe, morsure mortelle, passage d'une porte, bras par la porte. */
+    public static final int NONE = 0, CLAW = 1, EXEC = 2, PASS = 3, REACH = 4;
     /** Images d'animation par tick (les animations sont à 24 images par seconde). */
     public static final float FPS = 24F / 20F;
     /** Coup de griffe : durée et moment du coup, en ticks. */
@@ -67,11 +75,23 @@ public class Veilleur extends Monster implements Mobs.Custom {
     public static final int DEATH_TICKS = 110;
     /** Après une morsure, son museau reste rouge pendant ce temps (en ticks). */
     public static final int BLOOD_TICKS = 900;
-    private static final byte EVENT_CLAW = 81, EVENT_EXEC = 82, EVENT_BLOOD = 83;
+    private static final byte EVENT_CLAW = 81, EVENT_EXEC = 82, EVENT_BLOOD = 83, EVENT_PASS = 84, EVENT_REACH = 85;
+    /** Il se place à cette distance du milieu de la porte avant de l'ouvrir (comme dans l'animation), en blocs. */
+    private static final double DOOR_START = 2.0;
+    /** Il cherche une porte jusqu'à cette distance, autour de lui puis autour de sa proie, en blocs. */
+    private static final int DOOR_SEARCH = 10;
+    /** Jusqu'où son bras ratisse derrière la porte, à chacun de ses deux coups (blocs depuis le milieu de la porte). */
+    private static final double[] REACH_RANGE = {2.5, 3.3};
     /** Un mob qui marche au sol avance de 43,17 × (attribut de vitesse)² blocs par seconde. */
     private static final double SPEED_K = 43.17;
 
     private static final EntityDataAccessor<Integer> VARIANT =
+            SynchedEntityData.defineId(Veilleur.class, EntityDataSerializers.INT);
+    /** La porte qu'il franchit (bloc du bas), connue des joueurs pour dessiner le passage au bon endroit. */
+    private static final EntityDataAccessor<BlockPos> DOOR =
+            SynchedEntityData.defineId(Veilleur.class, EntityDataSerializers.BLOCK_POS);
+    /** Sens du passage (2 premiers bits : nord, sud, ouest, est) ; +4 si la porte s'ouvre du côté de sa main droite. */
+    private static final EntityDataAccessor<Integer> DOOR_SIDE =
             SynchedEntityData.defineId(Veilleur.class, EntityDataSerializers.INT);
 
     // Côté serveur : attaque en cours.
@@ -94,6 +114,24 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
     /** Où était le joueur quand il a été attrapé, par rapport au monstre : il glisse de là jusque dans ses mains. */
     private @Nullable Vec3 grabFrom = null;
+
+    // Côté serveur : la porte qui le sépare de sa proie.
+    /** La porte choisie (bloc du bas) : il va se placer devant, puis la franchit. null = aucune. */
+    private @Nullable BlockPos doorPos = null;
+    /** Le sens dans lequel il la franchit. */
+    private Direction doorDir = Direction.NORTH;
+    /** Ticks qu'il lui reste pour arriver devant la porte, avant de renoncer. */
+    private int doorPatience = 0;
+    /** Ticks avant de s'intéresser de nouveau à une porte. */
+    private int doorWait = 0;
+    /** Ticks avant de recalculer son chemin vers la porte. */
+    private int doorRepath = 0;
+    /** Il cherche une fois autour de lui, une fois autour de sa proie. */
+    private boolean doorNearTarget = false;
+    /** Vrai s'il vient de passer le bras : la fois suivante, il entre s'il le peut. */
+    private boolean lastReach = false;
+    /** Pendant le passage : d'où il est parti, et le point exact où l'animation commence. */
+    private Vec3 doorFrom = Vec3.ZERO, doorStart = Vec3.ZERO;
 
     // Côté client : ce que le modèle doit jouer.
     public int animAttack = NONE;
@@ -141,6 +179,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(VARIANT, 0);
+        builder.define(DOOR, BlockPos.ZERO);
+        builder.define(DOOR_SIDE, 0);
     }
 
     // ---- réglages du système Mob ----
@@ -204,6 +244,12 @@ public class Veilleur extends Monster implements Mobs.Custom {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putString("Couleur", COLORS[getVariant()]);
+        // Sauvegardé au milieu d'une porte : au retour il sera remis là d'où il est parti (sinon il serait coincé dans le mur).
+        if (inDoor()) {
+            tag.putDouble("PorteX", doorStart.x);
+            tag.putDouble("PorteY", doorStart.y);
+            tag.putDouble("PorteZ", doorStart.z);
+        }
     }
 
     @Override
@@ -211,6 +257,10 @@ public class Veilleur extends Monster implements Mobs.Custom {
         super.readAdditionalSaveData(tag);
         String color = tag.getString("Couleur");
         for (int i = 0; i < COLORS.length; i++) if (COLORS[i].equals(color)) setVariant(i);
+        if (tag.contains("PorteX")) {
+            setPos(tag.getDouble("PorteX"), tag.getDouble("PorteY"), tag.getDouble("PorteZ"));
+            setNoGravity(false);
+        }
     }
 
     // ---- attaques ----
@@ -434,10 +484,314 @@ public class Veilleur extends Monster implements Mobs.Custom {
         grabFrom = null;
     }
 
+    // ---- portes ----
+
+    /** Vrai pendant qu'il passe une porte ou y glisse le bras (côté client : tant que l'animation se joue). */
+    public boolean inDoor() {
+        int type = level().isClientSide ? animAttack : attackType;
+        return type == PASS || type == REACH;
+    }
+
+    private static int duration(int type) {
+        return switch (type) {
+            case EXEC -> EXEC_TICKS;
+            case PASS -> VeilleurPorte.PASSAGE_TICKS;
+            case REACH -> VeilleurPorte.BRAS_TICKS;
+            default -> CLAW_TICKS;
+        };
+    }
+
+    private static float ease(float t) {
+        t = Mth.clamp(t, 0F, 1F);
+        return t * t * (3F - 2F * t);
+    }
+
+    /** Une porte qu'il sait franchir : déjà ouverte, ou qui s'ouvre à la main (une porte en fer fermée l'arrête). */
+    private static boolean usableDoor(BlockState state) {
+        return state.getBlock() instanceof DoorBlock door && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER
+                && (door.isOpen(state) || door.type().canOpenByHand());
+    }
+
+    /** Rien ne gêne dans ce bloc : il est vide, ou il n'y a qu'un tapis, une plaque de pression… */
+    private boolean free(BlockPos pos) {
+        VoxelShape shape = level().getBlockState(pos).getCollisionShape(level(), pos);
+        return shape.isEmpty() || shape.max(Direction.Axis.Y) <= 0.2;
+    }
+
+    /** {@code height} blocs libres à partir de {@code feet} ; {@code floor} : et un sol plein juste dessous. */
+    private boolean room(BlockPos feet, int height, boolean floor) {
+        for (int i = 0; i < height; i++) if (!free(feet.above(i))) return false;
+        if (!floor) return true;
+        BlockPos below = feet.below();
+        VoxelShape shape = level().getBlockState(below).getCollisionShape(level(), below);
+        return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 0.9;
+    }
+
+    /** De son côté de la porte : les deux cases où il se tient debout pour l'ouvrir. */
+    private boolean nearSide(BlockPos door, Direction dir) {
+        return room(door.relative(dir, -1), 3, true) && room(door.relative(dir, -2), 3, true);
+    }
+
+    /** Derrière la porte : la place d'y glisser la tête et un bras. */
+    private boolean canReachThrough(BlockPos door, Direction dir) {
+        return room(door.relative(dir, 1), 2, false);
+    }
+
+    /** Derrière la porte : la place de sortir accroupi, puis de se relever (il fait 3 blocs de haut). */
+    private boolean canPassThrough(BlockPos door, Direction dir) {
+        return room(door.relative(dir, 1), 2, true) && room(door.relative(dir, 2), 3, true)
+                && room(door.relative(dir, 3), 3, false);
+    }
+
+    /** Le point où l'animation commence : face à la porte, à 2 blocs de son milieu. */
+    private static Vec3 startPoint(BlockPos door, Direction dir, double y) {
+        return new Vec3(door.getX() + 0.5 - dir.getStepX() * DOOR_START, y, door.getZ() + 0.5 - dir.getStepZ() * DOOR_START);
+    }
+
+    /**
+     * Le sens dans lequel franchir cette porte pour rejoindre sa proie, ou null si la porte ne les sépare pas
+     * (ils sont du même côté, ou la proie est partie ailleurs).
+     */
+    private @Nullable Direction side(BlockPos door, Direction facing, LivingEntity target) {
+        double cx = door.getX() + 0.5, cz = door.getZ() + 0.5;
+        double mine = (getX() - cx) * facing.getStepX() + (getZ() - cz) * facing.getStepZ();
+        double theirs = (target.getX() - cx) * facing.getStepX() + (target.getZ() - cz) * facing.getStepZ();
+        if (Math.abs(mine) < 0.5 || Math.abs(theirs) < 0.5 || (mine > 0) == (theirs > 0)) return null;
+        double aside = Math.abs((target.getX() - cx) * facing.getStepZ() - (target.getZ() - cz) * facing.getStepX());
+        if (aside > 10.0 || Math.abs(target.getY() - door.getY()) > 4.0) return null;
+        return theirs > 0 ? facing : facing.getOpposite();
+    }
+
+    /** Il ne trouve pas de chemin jusqu'à sa proie : y a-t-il une porte entre eux ? */
+    private void lookForDoor(LivingEntity target) {
+        if (Mobs.get(ID, "portes") == 0) return;
+        Path path = getNavigation().getPath();
+        if (path != null && path.canReach()) return;
+        // Rien cette fois : il regardera de nouveau dans un instant, de l'autre côté.
+        doorNearTarget = !doorNearTarget;
+        if (!findDoor(target, doorNearTarget ? target.blockPosition() : blockPosition())) doorWait = 12;
+    }
+
+    /** Cherche autour de {@code me} la porte qui le sépare de sa proie (celle qui lui fait le moins de détour). */
+    private boolean findDoor(LivingEntity target, BlockPos me) {
+        Level level = level();
+        int r = DOOR_SEARCH;
+        if (!level.isLoaded(me.offset(-r, 0, -r)) || !level.isLoaded(me.offset(r, 0, -r))
+                || !level.isLoaded(me.offset(-r, 0, r)) || !level.isLoaded(me.offset(r, 0, r))) return false;
+        double best = Math.sqrt(distanceToSqr(target)) + 16.0;
+        BlockPos found = null;
+        Direction foundDir = Direction.NORTH;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int dy = -2; dy <= 2; dy++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    pos.set(me.getX() + dx, me.getY() + dy, me.getZ() + dz);
+                    BlockState state = level.getBlockState(pos);
+                    if (!usableDoor(state)) continue;
+                    Direction dir = side(pos, state.getValue(DoorBlock.FACING), target);
+                    if (dir == null) continue;
+                    BlockPos door = pos.immutable();
+                    if (!nearSide(door, dir) || !canReachThrough(door, dir)) continue;
+                    double cost = Math.sqrt(distanceToSqr(startPoint(door, dir, door.getY())))
+                            + Math.sqrt(target.distanceToSqr(Vec3.atBottomCenterOf(door)));
+                    if (cost < best) {
+                        best = cost;
+                        found = door;
+                        foundDir = dir;
+                    }
+                }
+            }
+        }
+        if (found == null) return false;
+        doorPos = found;
+        doorDir = foundDir;
+        // Le temps d'y aller : 5 secondes, plus ce qu'il faut pour la distance.
+        doorPatience = 100 + (int) (Math.sqrt(distanceToSqr(startPoint(found, foundDir, found.getY()))) * 6.0);
+        doorRepath = 0;
+        return true;
+    }
+
+    /** Il laisse tomber la porte choisie, et n'en cherche pas d'autre avant {@code wait} ticks. */
+    private void dropDoor(int wait) {
+        if (inDoor()) return;
+        doorPos = null;
+        doorWait = Math.max(doorWait, wait);
+    }
+
+    /** Il va se placer devant la porte choisie. Vrai tant qu'il s'en occupe (la poursuite normale attend). */
+    private boolean approachDoor(LivingEntity target) {
+        BlockPos door = doorPos;
+        if (door == null) return false;
+        BlockState state = level().getBlockState(door);
+        if (--doorPatience <= 0 || !usableDoor(state) || side(door, state.getValue(DoorBlock.FACING), target) != doorDir) {
+            dropDoor(60);
+            return false;
+        }
+        Vec3 start = startPoint(door, doorDir, door.getY());
+        double dx = start.x - getX(), dz = start.z - getZ();
+        double away = dx * dx + dz * dz;
+        boolean sameFloor = Math.abs(getY() - door.getY()) < 0.6;
+        if (away < 0.7 * 0.7 && sameFloor && onGround()) {
+            beginDoor(target, door, state);
+            return true;
+        }
+        getLookControl().setLookAt(door.getX() + 0.5, door.getY() + 1.2, door.getZ() + 0.5, 30F, 30F);
+        if (away < 2.0 * 2.0 && sameFloor && getNavigation().isDone()) {
+            // Tout près : il va droit sur le point de départ.
+            getMoveControl().setWantedPosition(start.x, getY(), start.z, 1.0);
+        } else if (--doorRepath <= 0) {
+            doorRepath = 8;
+            getNavigation().moveTo(start.x, door.getY(), start.z, 1.0);
+        }
+        return true;
+    }
+
+    /** Vrai si cette proie est juste derrière la porte, là où son bras peut ratisser. */
+    private boolean inReach(LivingEntity e, BlockPos door, double range) {
+        double cx = door.getX() + 0.5, cz = door.getZ() + 0.5;
+        double ahead = (e.getX() - cx) * doorDir.getStepX() + (e.getZ() - cz) * doorDir.getStepZ();
+        double aside = (e.getX() - cx) * doorDir.getStepZ() - (e.getZ() - cz) * doorDir.getStepX();
+        return ahead > 0.2 && ahead < range && Math.abs(aside) < 1.1
+                && e.getY() < door.getY() + 1.6 && e.getY() + e.getBbHeight() > door.getY();
+    }
+
+    /** Devant la porte : il choisit entre passer dessous et y glisser seulement le bras, puis commence. */
+    private void beginDoor(LivingEntity target, BlockPos door, BlockState state) {
+        boolean pass = canPassThrough(door, doorDir);
+        if (!nearSide(door, doorDir) || !canReachThrough(door, doorDir)) {
+            dropDoor(200);
+            return;
+        }
+        // Un autre Veilleur est déjà sous cette porte : il attend son tour.
+        if (!level().getEntitiesOfClass(Veilleur.class, new AABB(door).inflate(3.0), v -> v != this && v.inDoor()).isEmpty()) {
+            return;
+        }
+        // Le bras : quand il n'a pas la place d'entrer, ou de temps en temps (surtout si sa proie est juste derrière).
+        // Après un coup de bras, il entre s'il le peut.
+        int arm = Mobs.get(ID, "porte_bras");
+        boolean near = inReach(target, door, REACH_RANGE[REACH_RANGE.length - 1]);
+        boolean reach = !pass || (!lastReach && random.nextInt(100) < (near ? arm : arm / 3));
+        getNavigation().stop();
+        attackType = reach ? REACH : PASS;
+        attackLeft = duration(attackType);
+        cooldown = attackLeft + 10;
+        doorFrom = position();
+        doorStart = startPoint(door, doorDir, getY());
+        // L'animation est faite pour un battant qui, ouvert, se range à sa gauche ; s'il se range à sa droite,
+        // on la joue retournée (gauche et droite échangées).
+        boolean mirror = false;
+        VoxelShape leaf = state.setValue(DoorBlock.OPEN, true).getShape(level(), door);
+        if (!leaf.isEmpty()) {
+            Vec3 middle = leaf.bounds().getCenter();
+            mirror = (middle.x - 0.5) * doorDir.getStepZ() - (middle.z - 0.5) * doorDir.getStepX() < 0.0;
+        }
+        entityData.set(DOOR, door);
+        entityData.set(DOOR_SIDE, doorDir.get2DDataValue() | (mirror ? 4 : 0));
+        // Pendant le passage, c'est le serveur qui le déplace : plus de collisions (il est sous le linteau) ni de chute.
+        noPhysics = true;
+        setNoGravity(true);
+        setDeltaMovement(Vec3.ZERO);
+        level().broadcastEntityEvent(this, reach ? EVENT_REACH : EVENT_PASS);
+    }
+
+    /** Le passage d'une porte, tick après tick (côté serveur) : il suit le trajet de l'animation. */
+    private void tickDoor(int tick) {
+        BlockPos door = doorPos;
+        if (door == null) return;
+        boolean pass = attackType == PASS;
+        int total = duration(attackType);
+        float[] track = pass ? VeilleurPorte.PASSAGE : VeilleurPorte.BRAS;
+        getNavigation().stop();
+        // Il se tourne vers la porte et glisse jusqu'au point de départ exact, puis avance comme dans l'animation.
+        float yaw = Mth.approachDegrees(getYRot(), doorDir.toYRot(), 30F);
+        setYRot(yaw);
+        setXRot(0F);
+        yBodyRot = yaw;
+        yHeadRot = yaw;
+        float slide = ease((tick + 1) / 6F);
+        double ahead = track[Math.min(tick + 1, total)];
+        setPos(Mth.lerp(slide, doorFrom.x, doorStart.x) + doorDir.getStepX() * ahead, doorStart.y,
+                Mth.lerp(slide, doorFrom.z, doorStart.z) + doorDir.getStepZ() * ahead);
+        setDeltaMovement(Vec3.ZERO);
+        // Sa main pousse la porte. Tant qu'il est dessous elle reste ouverte : on ne peut pas la lui refermer dessus.
+        if (tick >= VeilleurPorte.OUVRE && tick < total - 15) {
+            BlockState state = level().getBlockState(door);
+            if (state.getBlock() instanceof DoorBlock block && !block.isOpen(state) && block.type().canOpenByHand()) {
+                block.setOpen(this, level(), state, door, true);
+            }
+        }
+        if (pass) return;
+        for (int i = 0; i < VeilleurPorte.COUPS.length; i++) {
+            if (tick == VeilleurPorte.COUPS[i] - 5) son(sonGriffe(), 0.9F, 0.7F + random.nextFloat() * 0.1F);
+            if (tick == VeilleurPorte.COUPS[i]) rake(door, REACH_RANGE[Math.min(i, REACH_RANGE.length - 1)]);
+        }
+    }
+
+    /** Ses griffes ratissent derrière la porte : ceux qu'elles touchent sont blessés et tirés vers lui. */
+    private void rake(BlockPos door, double range) {
+        setBase(Attributes.ATTACK_DAMAGE, Mobs.get(ID, "griffe"));
+        LivingEntity target = getTarget();
+        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(door).inflate(4.0, 2.0, 4.0))) {
+            if (e == this || !(e instanceof Player || e == target)) continue;
+            if (!brain().validTarget(e) || !inReach(e, door, range)) continue;
+            if (doHurtTarget(e)) {
+                e.setDeltaMovement(-doorDir.getStepX() * 0.5, 0.15, -doorDir.getStepZ() * 0.5);
+                e.hurtMarked = true;
+            }
+        }
+    }
+
+    /** Fin du passage : il est exactement là où l'animation le laisse, et retrouve ses collisions. */
+    private void endDoor() {
+        boolean pass = attackType == PASS;
+        double ahead = pass ? VeilleurPorte.PASSAGE[VeilleurPorte.PASSAGE_TICKS] : 0.0;
+        setPos(doorStart.x + doorDir.getStepX() * ahead, doorStart.y, doorStart.z + doorDir.getStepZ() * ahead);
+        setDeltaMovement(Vec3.ZERO);
+        noPhysics = false;
+        setNoGravity(false);
+        lastReach = !pass;
+        // Il ne recommence pas tout de suite : 3 secondes après être passé ; après un coup de bras, 1 seconde
+        // s'il peut entrer (c'est ce qu'il fera), sinon 5 à 8 secondes avant un nouveau coup de bras.
+        BlockPos door = doorPos;
+        doorWait = pass ? 60 : door != null && canPassThrough(door, doorDir) ? 20 : 100 + random.nextInt(60);
+        doorPos = null;
+    }
+
+    /** Côté client : la porte s'ouvre du côté de sa main droite, l'animation se joue retournée. */
+    public boolean doorMirror() {
+        return (entityData.get(DOOR_SIDE) & 4) != 0;
+    }
+
+    /**
+     * Côté client, pendant une porte : de combien décaler son dessin pour qu'il soit exactement là où l'animation
+     * le veut. Le serveur le déplace aussi, mais sa position arrive avec un petit retard qui le ferait frotter
+     * contre le mur.
+     */
+    public Vec3 doorOffset(float partialTick) {
+        if ((animAttack != PASS && animAttack != REACH) || deathTime > 0) return Vec3.ZERO;
+        int total = duration(animAttack);
+        float[] track = animAttack == PASS ? VeilleurPorte.PASSAGE : VeilleurPorte.BRAS;
+        float t = tickCount - animAttackStart + partialTick;
+        if (t <= 0F || t >= total) return Vec3.ZERO;
+        int a = (int) t;
+        double ahead = Mth.lerp(t - a, track[a], track[Math.min(a + 1, total)]) - DOOR_START;
+        BlockPos door = entityData.get(DOOR);
+        Direction dir = Direction.from2DDataValue(entityData.get(DOOR_SIDE) & 3);
+        double x = door.getX() + 0.5 + dir.getStepX() * ahead - Mth.lerp(partialTick, xOld, getX());
+        double z = door.getZ() + 0.5 + dir.getStepZ() * ahead - Mth.lerp(partialTick, zOld, getZ());
+        // Trop loin : la porte reçue n'est pas (encore) la bonne, on ne décale rien.
+        if (x * x + z * z > 4.0) return Vec3.ZERO;
+        float w = Math.min(ease(t / 6F), ease((total - t) / 4F));
+        return new Vec3(x * w, 0.0, z * w);
+    }
+
     @Override
     public void handleEntityEvent(byte id) {
         if (id == EVENT_CLAW) {
             animAttack = CLAW;
+            animAttackStart = tickCount;
+        } else if (id == EVENT_PASS || id == EVENT_REACH) {
+            animAttack = id == EVENT_PASS ? PASS : REACH;
             animAttackStart = tickCount;
         } else if (id == EVENT_EXEC) {
             startExecutionAnim();
@@ -457,12 +811,12 @@ public class Veilleur extends Monster implements Mobs.Custom {
             float speed = walkAnimation.speed();
             boolean running = (isAggressive() && speed > 0.25F) || speed > 0.55F;
             run += ((running ? 1F : 0F) - run) * 0.3F;
-            if (animAttack == EXEC) {
-                // Pendant la morsure, le corps ne tourne plus : il suit exactement l'orientation donnée par le serveur.
+            if (animAttack == EXEC || animAttack == PASS || animAttack == REACH) {
+                // Pendant la morsure ou une porte, le corps ne tourne plus : il suit exactement l'orientation donnée par le serveur.
                 yBodyRot = getYRot();
                 yHeadRot = getYRot();
             }
-            if (animAttack != NONE && tickCount - animAttackStart > (animAttack == EXEC ? EXEC_TICKS + 8 : CLAW_TICKS)) {
+            if (animAttack != NONE && tickCount - animAttackStart > duration(animAttack) + (animAttack == EXEC ? 8 : 0)) {
                 animAttack = NONE;
             }
             if (bloodStart >= 0 && tickCount - bloodStart > BLOOD_TICKS) bloodStart = -1;
@@ -474,10 +828,13 @@ public class Veilleur extends Monster implements Mobs.Custom {
         if (cooldown > 0) cooldown--;
         if (execWait > 0) execWait--;
         if (detectWait > 0) detectWait--;
+        if (doorWait > 0) doorWait--;
         tickSons();
         if (attackLeft > 0) {
-            int tick = (attackType == EXEC ? EXEC_TICKS : CLAW_TICKS) - attackLeft;
-            if (attackType == EXEC) {
+            int tick = duration(attackType) - attackLeft;
+            if (attackType == PASS || attackType == REACH) {
+                tickDoor(tick);
+            } else if (attackType == EXEC) {
                 tickExecution(tick);
                 // Après l'avoir lâché, quelques gouttes tombent encore de son museau.
                 if (tick > EXEC_KILL && tick < EXEC_KILL + 16 && tick % 3 == 0 && bloody) blood(muzzle(), 2, null);
@@ -487,13 +844,17 @@ public class Veilleur extends Monster implements Mobs.Custom {
             attackLeft--;
             if (attackLeft == 0) {
                 if (attackType == EXEC) release(false);
+                if (attackType == PASS || attackType == REACH) endDoor();
                 attackType = NONE;
                 bloody = false;
             }
         }
     }
 
-    /** Poursuite : il avance vers sa cible et attaque dès qu'elle est à portée ; pendant l'attaque il ne bouge plus. */
+    /**
+     * Poursuite : il avance vers sa cible et attaque dès qu'elle est à portée ; pendant l'attaque il ne bouge plus.
+     * S'il ne trouve pas de chemin et qu'une porte les sépare, il va se placer devant pour la franchir.
+     */
     private class HuntGoal extends Goal {
         private int repath = 0;
 
@@ -507,12 +868,12 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
         @Override
         public boolean canUse() {
-            return valid(getTarget()) || attackType == EXEC;
+            return valid(getTarget()) || attackType == EXEC || inDoor();
         }
 
         @Override
         public boolean canContinueToUse() {
-            return valid(getTarget()) || attackType == EXEC;
+            return valid(getTarget()) || attackType == EXEC || inDoor();
         }
 
         @Override
@@ -531,6 +892,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
         public void stop() {
             setAggressive(false);
             getNavigation().stop();
+            dropDoor(0);
             if (!valid(getTarget())) setTarget(null);
         }
 
@@ -547,12 +909,19 @@ public class Veilleur extends Monster implements Mobs.Custom {
             }
             LivingEntity target = getTarget();
             if (target == null) return;
-            getLookControl().setLookAt(target, 30F, 30F);
-            if (--repath <= 0) {
-                repath = 4 + getRandom().nextInt(6);
-                getNavigation().moveTo(target, 1.0);
+            if (approachDoor(target)) {
+                // Il va vers la porte (ou vient de commencer à la franchir).
+                if (attackLeft > 0) return;
+            } else {
+                getLookControl().setLookAt(target, 30F, 30F);
+                if (--repath <= 0) {
+                    repath = 4 + getRandom().nextInt(6);
+                    getNavigation().moveTo(target, 1.0);
+                    if (doorWait <= 0) lookForDoor(target);
+                }
             }
             if (cooldown <= 0 && isWithinMeleeAttackRange(target) && getSensing().hasLineOfSight(target)) {
+                dropDoor(20);
                 startAttack(target);
             }
         }
@@ -564,6 +933,11 @@ public class Veilleur extends Monster implements Mobs.Custom {
     @Override
     public void die(DamageSource source) {
         release(false);
+        // Mort sous une porte : il retombe là où il est.
+        if (inDoor()) {
+            noPhysics = false;
+            setNoGravity(false);
+        }
         super.die(source);
     }
 
@@ -582,7 +956,9 @@ public class Veilleur extends Monster implements Mobs.Custom {
     /** Ses bras et son corps couché dépassent de sa boîte de collision : on le dessine dès qu'un bout est à l'écran. */
     @Override
     public AABB getBoundingBoxForCulling() {
-        return getBoundingBox().inflate(2.6, 0.6, 2.6);
+        // Sous une porte, son bras tendu va encore plus loin.
+        double side = inDoor() ? 4.5 : 2.6;
+        return getBoundingBox().inflate(side, 0.6, side);
     }
 
     /** Posé par un admin (œuf ou menu Mob) : il ne disparaît pas quand les joueurs s'éloignent. */

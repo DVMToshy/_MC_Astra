@@ -364,12 +364,14 @@ public class MobScreen extends Screen {
             }));
             cx += cw + 3;
         }
-        label(g, "Couleurs qui apparaissent", ix, y + 74);
+        // Les animations tiennent sur 2 lignes ; s'il en faut plus, les couleurs descendent d'autant.
+        int colY = Math.max(y + 74, cy + 19);
+        label(g, "Couleurs qui apparaissent", ix, colY);
         int mask = value(d, Mobs.VARIANTS);
         int half = (iw - 3) / 2;
         for (int i = 0; i < d.variants().size(); i++) {
             Mobs.Variant v = d.variants().get(i);
-            int vx = ix + (i % 2) * (half + 3), vy = y + 84 + (i / 2) * 17;
+            int vx = ix + (i % 2) * (half + 3), vy = colY + 10 + (i / 2) * 17;
             boolean enabled = (mask & (1 << i)) != 0;
             boolean hover = SystemsScreen.in(hx, hy, vx, vy, half, 14);
             Ui.smoothRound(g, vx, vy, half, 14, 6, i == look ? 0x38FFFFFF : hover ? 0x26FFFFFF : 0x16FFFFFF);
@@ -392,7 +394,7 @@ public class MobScreen extends Screen {
                 }
             }));
         }
-        y += PREVIEW_H + 10;
+        y = Math.max(y + PREVIEW_H, colY + 10 + ((d.variants().size() + 1) / 2) * 17) + 10;
 
         // Réglages.
         g.drawString(font, Ui.modernBold("Réglages"), ex, y, Ui.TEXT, false);
@@ -737,6 +739,8 @@ public class MobScreen extends Screen {
     }
 
     private static String show(Mobs.Stat s, int value) {
+        // Réglage « oui / non ».
+        if (s.min() == 0 && s.max() == 1 && s.unit().isEmpty()) return value != 0 ? "Oui" : "Non";
         String n = s.div() == 10 ? value / 10 + "," + value % 10 : String.valueOf(value);
         return s.unit().isEmpty() ? n : n + " " + s.unit();
     }

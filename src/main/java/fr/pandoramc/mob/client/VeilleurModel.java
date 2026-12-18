@@ -14,7 +14,7 @@ import net.minecraft.util.Mth;
 
 /**
  * Modèle du Veilleur : squelette et faces exportés de Blender ({@link MobGeo}), posés à chaque image
- * en mélangeant ses animations (repos, marche, course, griffe, morsure mortelle, mort).
+ * en mélangeant ses animations (repos, marche, course, griffe, morsure mortelle, portes, mort).
  */
 public class VeilleurModel extends EntityModel<Veilleur> {
     /** Distance parcourue pendant un cycle de marche et un cycle de course, en blocs (mesurées sur l'animation). */
@@ -33,6 +33,8 @@ public class VeilleurModel extends EntityModel<Veilleur> {
     private float partialTick = 0F;
     /** Une fois à terre, le corps n'est plus teinté en rouge. */
     private boolean plain = false;
+    /** Porte qui s'ouvre du côté de sa main droite : il est dessiné retourné (gauche et droite échangées). */
+    private boolean mirror = false;
 
     @Override
     public void prepareMobModel(Veilleur entity, float limbSwing, float limbSwingAmount, float partialTick) {
@@ -42,6 +44,7 @@ public class VeilleurModel extends EntityModel<Veilleur> {
     @Override
     public void setupAnim(Veilleur entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
         plain = false;
+        mirror = false;
         if (geo.bones() == 0) return;
         MobGeo.Anim idle = geo.anim("idle");
         if (idle == null) return;
@@ -79,13 +82,22 @@ public class VeilleurModel extends EntityModel<Veilleur> {
         // Attaque en cours : elle prend le dessus, avec une entrée et une sortie en douceur.
         float busy = 0F;
         boolean executing = entity.animAttack == Veilleur.EXEC;
+        // Porte : il la passe accroupi, ou y glisse la tête et un bras.
+        boolean door = entity.animAttack == Veilleur.PASS || entity.animAttack == Veilleur.REACH;
         if (entity.animAttack != Veilleur.NONE) {
-            MobGeo.Anim attack = geo.anim(executing ? "morsure" : "griffe");
+            String clip = switch (entity.animAttack) {
+                case Veilleur.EXEC -> "morsure";
+                case Veilleur.PASS -> "porte_passe";
+                case Veilleur.REACH -> "porte_bras";
+                default -> "griffe";
+            };
+            MobGeo.Anim attack = geo.anim(clip);
             float frame = (entity.tickCount - entity.animAttackStart + partialTick) * Veilleur.FPS;
             if (attack != null && frame >= 0F && frame <= attack.frames() - 1) {
                 busy = Math.min(1F, Math.min(frame / 2F, (attack.frames() - 1 - frame) / 3F));
                 geo.sample(attack, frame, false, other);
                 geo.blend(pose, other, busy);
+                mirror = door && entity.doorMirror();
             }
         }
 
@@ -103,8 +115,8 @@ public class VeilleurModel extends EntityModel<Veilleur> {
         }
 
         // Regard : le cou et la tête suivent ce qu'il regarde (moins pendant un coup de griffe,
-        // plus du tout pendant la morsure mortelle ni une fois mort).
-        float follow = (1F - dead) * (1F - (executing ? 1F : 0.6F) * busy);
+        // plus du tout pendant la morsure mortelle, sous une porte, ni une fois mort).
+        float follow = (1F - dead) * (1F - (executing || door ? 1F : 0.6F) * busy);
         if (follow > 0F) {
             float yaw = Mth.clamp(netHeadYaw, -50F, 50F) * Mth.DEG_TO_RAD * follow;
             float pitch = Mth.clamp(headPitch, -30F, 30F) * Mth.DEG_TO_RAD * follow;
@@ -143,12 +155,19 @@ public class VeilleurModel extends EntityModel<Veilleur> {
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, int color) {
         int overlay = plain ? OverlayTexture.NO_OVERLAY : packedOverlay;
-        for (int root : geo.roots) draw(root, geo.quads, poseStack, buffer, packedLight, overlay, color);
+        all(geo.quads, poseStack, buffer, packedLight, overlay, color);
     }
 
     /** Les yeux, dessinés une 2e fois en pleine lumière (ils brillent dans le noir). */
     public void renderGlow(PoseStack poseStack, VertexConsumer buffer, int color) {
-        for (int root : geo.roots) draw(root, geo.glow, poseStack, buffer, 15728640, OverlayTexture.NO_OVERLAY, color);
+        all(geo.glow, poseStack, buffer, 15728640, OverlayTexture.NO_OVERLAY, color);
+    }
+
+    private void all(float[][] faces, PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
+        poseStack.pushPose();
+        if (mirror) poseStack.scale(-1F, 1F, 1F);
+        for (int root : geo.roots) draw(root, faces, poseStack, buffer, light, overlay, color);
+        poseStack.popPose();
     }
 
     private void draw(int bone, float[][] faces, PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
@@ -163,7 +182,9 @@ public class VeilleurModel extends EntityModel<Veilleur> {
             for (int i = 0; i + MobGeo.QUAD <= q.length; i += MobGeo.QUAD) {
                 Vector3f n = last.normal().transform(q[i], q[i + 1], q[i + 2], normal).normalize();
                 float nx = n.x(), ny = n.y(), nz = n.z();
-                for (int v = i + 3; v < i + MobGeo.QUAD; v += 5) {
+                for (int k = 0; k < 4; k++) {
+                    // Retourné, les coins sont donnés dans l'autre sens pour que la face reste tournée vers l'extérieur.
+                    int v = i + 3 + (mirror ? 3 - k : k) * 5;
                     Vector3f p = matrix.transformPosition(q[v], q[v + 1], q[v + 2], corner);
                     buffer.addVertex(p.x(), p.y(), p.z(), color, q[v + 3], q[v + 4], overlay, light, nx, ny, nz);
                 }
