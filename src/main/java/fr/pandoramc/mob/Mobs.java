@@ -51,6 +51,7 @@ public final class Mobs {
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_CLAW = sound("mob.fossoyeur.griffe");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_HURT = sound("mob.fossoyeur.blessure");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_DEATH = sound("mob.fossoyeur.mort");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_STEP = sound("mob.fossoyeur.pas");
     // Sons du Veilleur (« le Sombre ») : identité sonore psychique, faite avec ElevenLabs.
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_MURMURE = sound("mob.veilleur.murmure");
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_DETECTION = sound("mob.veilleur.detection");
