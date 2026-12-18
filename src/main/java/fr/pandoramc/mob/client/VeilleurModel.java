@@ -82,13 +82,13 @@ public class VeilleurModel extends EntityModel<Veilleur> {
         // Attaque en cours : elle prend le dessus, avec une entrée et une sortie en douceur.
         float busy = 0F;
         boolean executing = entity.animAttack == Veilleur.EXEC;
-        // Porte : il la passe accroupi, ou y glisse la tête et un bras.
+        // Porte : il la passe accroupi. Trou dans un mur : il y glisse le bras.
         boolean door = entity.animAttack == Veilleur.PASS || entity.animAttack == Veilleur.REACH;
         if (entity.animAttack != Veilleur.NONE) {
             String clip = switch (entity.animAttack) {
                 case Veilleur.EXEC -> "morsure";
                 case Veilleur.PASS -> "porte_passe";
-                case Veilleur.REACH -> "porte_bras";
+                case Veilleur.REACH -> "trou_bras";
                 default -> "griffe";
             };
             MobGeo.Anim attack = geo.anim(clip);
