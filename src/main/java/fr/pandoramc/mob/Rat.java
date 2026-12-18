@@ -25,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
@@ -92,6 +93,12 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
                 .add(Attributes.ATTACK_DAMAGE, 1.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.3)
                 .add(Attributes.STEP_HEIGHT, 1.0);
+    }
+
+    /** Déplacement avec garde-fou : il ne tourne plus en rond sur les blocs à plusieurs boîtes. */
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        return new Navigation(this, level);
     }
 
     /** Ses comportements (fuyant par défaut, curieux, agressif…) et ses sens, réglés dans Systèmes › Mob. */

@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.function.DoubleSupplier;
 
 import fr.pandoramc.PandoraMC;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -167,10 +169,25 @@ public final class Cerveau {
             Vec3 pos = DefaultRandomPos.getPosAway(mob, dist, 7, from.position());
             if (pos == null) continue;
             if (pos.distanceToSqr(from.position()) < mob.distanceToSqr(from)) continue;
-            if (!visibleFrom(from, pos.add(0, 0.4, 0))) return pos;
-            if (fallback == null) fallback = pos;
+            boolean ok = !awkward(pos);
+            if (ok && !visibleFrom(from, pos.add(0, 0.4, 0))) return pos;
+            if (fallback == null || ok && awkward(fallback)) fallback = pos;
         }
         return mustHide ? null : fallback;
+    }
+
+    /**
+     * Un endroit sur ou dans un bloc fait de plusieurs boîtes (bureau, PC, coffre…) : le calcul de chemin
+     * y vise un point que le mob n'atteint pas toujours, alors on évite d'en faire une destination.
+     */
+    private boolean awkward(Vec3 pos) {
+        BlockPos at = BlockPos.containing(pos);
+        return awkwardBlock(at) || awkwardBlock(at.below());
+    }
+
+    private boolean awkwardBlock(BlockPos pos) {
+        VoxelShape shape = mob.level().getBlockState(pos).getCollisionShape(mob.level(), pos);
+        return !shape.isEmpty() && shape.toAabbs().size() > 1;
     }
 
     // ---- comportements ----
@@ -317,6 +334,16 @@ public final class Cerveau {
         public boolean canUse() {
             if (type == Comportement.FUYANT && nearest(Cerveau.this::perceives, Math.max(vue, ouie)) != null) return false;
             return super.canUse();
+        }
+
+        /** Il ne choisit pas pour but un bloc à plusieurs boîtes (meuble, PC…) : il y tournait en rond. */
+        @Override
+        protected @Nullable Vec3 getPosition() {
+            for (int i = 0; i < 6; i++) {
+                Vec3 pos = super.getPosition();
+                if (pos == null || !awkward(pos)) return pos;
+            }
+            return null;
         }
 
         @Override
