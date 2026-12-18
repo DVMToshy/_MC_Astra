@@ -358,7 +358,8 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        playSound(SoundEvents.RAVAGER_STEP, 0.2F, 1.3F);
+        // Pas lourds griffus (prise ElevenLabs, 10 variantes tirées au hasard).
+        playSound(Mobs.FOSSOYEUR_STEP.get(), 0.5F, 0.95F + random.nextFloat() * 0.1F);
     }
 
     @Override
