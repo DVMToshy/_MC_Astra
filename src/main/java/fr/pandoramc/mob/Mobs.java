@@ -51,6 +51,12 @@ public final class Mobs {
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_CLAW = sound("mob.fossoyeur.griffe");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_HURT = sound("mob.fossoyeur.blessure");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOSSOYEUR_DEATH = sound("mob.fossoyeur.mort");
+    // Sons du Veilleur (« le Sombre ») : identité sonore psychique, faite avec ElevenLabs.
+    public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_MURMURE = sound("mob.veilleur.murmure");
+    public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_DETECTION = sound("mob.veilleur.detection");
+    public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_GUTTURAL = sound("mob.veilleur.guttural");
+    public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_AGRESSIF = sound("mob.veilleur.agressif");
+    public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_DISPARITION = sound("mob.veilleur.disparition");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
