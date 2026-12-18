@@ -700,7 +700,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
     /** Ses pas. */
     private @Nullable SoundEvent sonPas() {
-        return SoundEvents.WARDEN_STEP;
+        return Mobs.VEILLEUR_PAS.get();
     }
 
     private void son(@Nullable SoundEvent sound, float volume, float pitch) {
@@ -724,7 +724,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        son(sonPas(), 0.35F, 1.1F);
+        son(sonPas(), 0.45F, 0.95F + random.nextFloat() * 0.1F);
     }
 
     @Override

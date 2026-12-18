@@ -57,6 +57,7 @@ public final class Mobs {
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_GUTTURAL = sound("mob.veilleur.guttural");
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_AGRESSIF = sound("mob.veilleur.agressif");
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_DISPARITION = sound("mob.veilleur.disparition");
+    public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_PAS = sound("mob.veilleur.pas");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
