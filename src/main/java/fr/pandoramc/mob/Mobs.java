@@ -198,9 +198,10 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
                     Comportement.settings(Comportement.AGRESSIF, 24, 16, 5, 8, 12, 40)),
             new Def(Veilleur.ID, "Veilleur", "Grand monstre voûté, attrape et mord à la gorge", 0xB5793F, VEILLEUR,
-                    List.of(new Variant("Standard", 0x5C4A3A)),
+                    List.of(new Variant("Standard", 0x5C4A3A), new Variant("Noir", 0x26262B)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
-                            new Anim("griffe", "Griffe"), new Anim("morsure", "Morsure mortelle"), new Anim("mort", "Mort")),
+                            new Anim("griffe", "Griffe"), new Anim("morsure", "Morsure mortelle"), new Anim("mort", "Mort"),
+                            new Anim("porte_passe", "Porte"), new Anim("porte_bras", "Bras")),
                     List.of(
                             new Stat("vie", "Vie", "PV", 1, 1000, 80, 1),
                             new Stat("armure", "Armure", "", 0, 30, 6, 1),
@@ -211,7 +212,11 @@ public final class Mobs {
                             new Stat("morsure_chance", "Morsure mortelle", "%", 0, 100, 30, 1),
                             new Stat("morsure_delai", "Délai entre morsures", "s", 0, 600, 20, 1),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 12, 10),
-                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 48, 10)),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 48, 10),
+                            // Portes : il ouvre celles qui le séparent de sa proie (pas les portes en fer) et passe dessous.
+                            new Stat("portes", "Ouvre les portes", "", 0, 1, 1, 1),
+                            // Chance qu'il y glisse seulement le bras quand sa proie est juste derrière. 0 % = il entre toujours.
+                            new Stat("porte_bras", "Bras par la porte", "%", 0, 100, 50, 1)),
                     Comportement.settings(Comportement.AGRESSIF, 28, 16, 5, 8, 12, 48)),
             new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),

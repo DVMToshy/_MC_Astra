@@ -11,15 +11,18 @@ import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * Dessine le Veilleur : des yeux qui brillent, une mort animée (pas de bascule),
+ * Dessine le Veilleur : ses couleurs (standard, noir), des yeux qui brillent, une mort animée (pas de bascule),
  * et un museau rouge pendant un moment après une morsure mortelle.
  */
 public class VeilleurRenderer extends MobRenderer<Veilleur, VeilleurModel> {
-    private static final ResourceLocation TEXTURE = texture("standard");
-    /** La même, museau et crocs couverts de sang. */
-    private static final ResourceLocation BLOODY = texture("standard_sang");
+    /** Une texture par couleur, dans l'ordre des couleurs du monstre. */
+    private static final ResourceLocation[] TEXTURES = {texture("standard"), texture("noir")};
+    /** Les mêmes, museau et crocs couverts de sang. */
+    private static final ResourceLocation[] BLOODY = {texture("standard_sang"), texture("noir_sang")};
 
     public VeilleurRenderer(EntityRendererProvider.Context context) {
         super(context, new VeilleurModel(), 0.9F);
@@ -32,7 +35,14 @@ public class VeilleurRenderer extends MobRenderer<Veilleur, VeilleurModel> {
 
     @Override
     public ResourceLocation getTextureLocation(Veilleur entity) {
-        return entity.bloodStart >= 0 && entity.previewAnim == null ? BLOODY : TEXTURE;
+        int color = Mth.clamp(entity.getVariant(), 0, TEXTURES.length - 1);
+        return entity.bloodStart >= 0 && entity.previewAnim == null ? BLOODY[color] : TEXTURES[color];
+    }
+
+    /** Sous une porte, il est dessiné exactement là où l'animation le veut (voir {@link Veilleur#doorOffset}). */
+    @Override
+    public Vec3 getRenderOffset(Veilleur entity, float partialTicks) {
+        return entity.doorOffset(partialTicks);
     }
 
     /** Les monstres de Minecraft basculent sur le côté en mourant ; lui a sa propre animation. */
