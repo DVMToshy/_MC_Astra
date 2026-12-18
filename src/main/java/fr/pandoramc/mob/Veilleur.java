@@ -53,8 +53,8 @@ import org.jetbrains.annotations.Nullable;
  * en attrape un, le soulève et le mord à la gorge : c'est la morsure mortelle. Le joueur attrapé ne peut plus
  * bouger, voit la scène par ses propres yeux, et meurt quand le monstre le lâche.
  * Une porte ne l'arrête pas : si sa proie est passée derrière, il l'ouvre (ou la trouve ouverte), puis s'accroupit
- * pour passer dessous, ou y glisse seulement la tête et un bras pour ratisser derrière. Sans proie, il lui arrive
- * aussi de franchir une porte restée ouverte.
+ * pour passer dessous ; l'attaque qui suit est alors toujours la morsure mortelle. Sans proie, il lui arrive aussi
+ * de franchir une porte restée ouverte.
  * Ses réglages (vie, dégâts, vitesses, fréquence de la morsure…) viennent du système Mob.
  */
 public class Veilleur extends Monster implements Mobs.Custom {
@@ -132,8 +132,10 @@ public class Veilleur extends Monster implements Mobs.Custom {
     private int doorRepath = 0;
     /** Il cherche une fois autour de lui, une fois autour de sa proie. */
     private boolean doorNearTarget = false;
-    /** Vrai s'il vient de passer le bras : la fois suivante, il entre s'il le peut. */
-    private boolean lastReach = false;
+    /** Vrai s'il franchit la porte pour rejoindre une proie (et pas en se promenant). */
+    private boolean doorHunt = false;
+    /** Vrai après avoir franchi une porte pour rejoindre sa proie : sa prochaine attaque sera la morsure mortelle. */
+    private boolean execNext = false;
     /** Pendant le passage : d'où il est parti, et le point exact où l'animation commence. */
     private Vec3 doorFrom = Vec3.ZERO, doorStart = Vec3.ZERO;
 
@@ -280,8 +282,11 @@ public class Veilleur extends Monster implements Mobs.Custom {
         setYRot(yaw);
         yBodyRot = yaw;
         yHeadRot = yaw;
-        if (target instanceof Player player && execWait <= 0 && canGrab(player)
-                && random.nextInt(100) < Mobs.get(ID, "morsure_chance") && startExecution(player, yaw)) {
+        // Après une porte franchie, c'est toujours la morsure mortelle (sauf si elle est réglée sur « jamais »).
+        int chance = Mobs.get(ID, "morsure_chance");
+        boolean bite = execNext ? chance > 0 : execWait <= 0 && random.nextInt(100) < chance;
+        if (target instanceof Player player && bite && canGrab(player) && startExecution(player, yaw)) {
+            execNext = false;
             return;
         }
         attackType = CLAW;
@@ -601,7 +606,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
                     Direction dir = side(pos, state.getValue(DoorBlock.FACING), target);
                     if (dir == null) continue;
                     BlockPos door = pos.immutable();
-                    if (!nearSide(door, dir) || !canReachThrough(door, dir)) continue;
+                    if (!nearSide(door, dir) || !canPassThrough(door, dir)) continue;
                     double cost = Math.sqrt(distanceToSqr(startPoint(door, dir, door.getY())))
                             + Math.sqrt(target.distanceToSqr(Vec3.atBottomCenterOf(door)));
                     if (cost < best) {
@@ -719,13 +724,9 @@ public class Veilleur extends Monster implements Mobs.Custom {
                 && e.getY() < door.getY() + 1.6 && e.getY() + e.getBbHeight() > door.getY();
     }
 
-    /**
-     * Devant la porte : il choisit entre passer dessous et y glisser seulement le bras, puis commence.
-     * Sans proie ({@code target} null), il ne fait que passer.
-     */
+    /** Devant la porte : il commence à la franchir ({@code target} : sa proie, ou null s'il se promène). */
     private void beginDoor(@Nullable LivingEntity target, BlockPos door, BlockState state) {
-        boolean pass = canPassThrough(door, doorDir);
-        if (!nearSide(door, doorDir) || !canReachThrough(door, doorDir) || (target == null && !pass)) {
+        if (!nearSide(door, doorDir) || !canPassThrough(door, doorDir)) {
             dropDoor(200);
             return;
         }
@@ -733,11 +734,9 @@ public class Veilleur extends Monster implements Mobs.Custom {
         if (!level().getEntitiesOfClass(Veilleur.class, new AABB(door).inflate(3.0), v -> v != this && v.inDoor()).isEmpty()) {
             return;
         }
-        // Le bras : quand il n'a pas la place d'entrer, ou de temps en temps (surtout si sa proie est juste derrière).
-        // Après un coup de bras, il entre s'il le peut.
-        int arm = Mobs.get(ID, "porte_bras");
-        boolean near = target != null && inReach(target, door, REACH_RANGE[REACH_RANGE.length - 1]);
-        boolean reach = target != null && (!pass || (!lastReach && random.nextInt(100) < (near ? arm : arm / 3)));
+        // Le bras glissé par l'ouverture (REACH) ne sert plus aux portes : il attend l'animation du trou d'un bloc.
+        boolean reach = false;
+        doorHunt = target != null;
         getNavigation().stop();
         attackType = reach ? REACH : PASS;
         attackLeft = duration(attackType);
@@ -816,7 +815,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
         setDeltaMovement(Vec3.ZERO);
         noPhysics = false;
         setNoGravity(false);
-        lastReach = !pass;
+        if (pass && doorHunt) execNext = true;
         // Il ne recommence pas tout de suite : 3 secondes après être passé ; après un coup de bras, 1 seconde
         // s'il peut entrer (c'est ce qu'il fera), sinon 5 à 8 secondes avant un nouveau coup de bras.
         BlockPos door = doorPos;
