@@ -118,3 +118,4 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 ## Crédits
 
 - Sons du Fossoyeur : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
+- Sons du Veilleur (le Sombre) : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).

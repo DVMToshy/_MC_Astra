@@ -7,12 +7,14 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
@@ -472,6 +474,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
         if (cooldown > 0) cooldown--;
         if (execWait > 0) execWait--;
         if (detectWait > 0) detectWait--;
+        tickSons();
         if (attackLeft > 0) {
             int tick = (attackType == EXEC ? EXEC_TICKS : CLAW_TICKS) - attackLeft;
             if (attackType == EXEC) {
@@ -519,7 +522,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
             // Son de détection quand il repère sa proie (pas plus d'une fois toutes les 10 secondes).
             if (detectWait <= 0) {
                 detectWait = 200;
-                son(sonDetection(), 1.2F, 1.0F);
+                if (getTarget() instanceof ServerPlayer proie) sonPsychique(proie, sonDetection(), 1.0F);
+                else son(sonDetection(), 1.2F, 1.0F);
             }
         }
 
@@ -605,7 +609,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
     /** Quand il repère une proie. */
     private @Nullable SoundEvent sonDetection() {
-        return null;
+        return Mobs.VEILLEUR_DETECTION.get();
     }
 
     /** Coup de griffe (au début du geste). */
@@ -625,12 +629,73 @@ public class Veilleur extends Monster implements Mobs.Custom {
 
     /** Quand il est blessé. */
     private @Nullable SoundEvent sonBlessure() {
-        return SoundEvents.WARDEN_HURT;
+        return Mobs.VEILLEUR_GUTTURAL.get();
     }
 
     /** Quand il meurt. */
     private @Nullable SoundEvent sonMort() {
-        return SoundEvents.WARDEN_DEATH;
+        return Mobs.VEILLEUR_DISPARITION.get();
+    }
+
+    /** Murmure psychique : entendu « dans la tête » du joueur proche, sans pouvoir le localiser. */
+    private @Nullable SoundEvent sonMurmure() {
+        return Mobs.VEILLEUR_MURMURE.get();
+    }
+
+    /** Quand il chasse : souffle rapide, sifflements, murmures superposés. */
+    private @Nullable SoundEvent sonAgressif() {
+        return Mobs.VEILLEUR_AGRESSIF.get();
+    }
+
+    // ---- réglages des sons (à ajuster pendant les tests) ----
+    /** Au-delà, aucun murmure (blocs). */
+    private static final double MURMURE_PORTEE = 30;
+    /** Volume du murmure selon la distance : moins de 5, 10, 20, 30 blocs. */
+    private static final float[] MURMURE_VOLUME = {1.0F, 0.7F, 0.45F, 0.2F};
+    /** Délai entre deux murmures pour un même joueur, en ticks (20 ticks = 1 s) : minimum + aléatoire. */
+    private static final int MURMURE_DELAI_MIN = 300, MURMURE_DELAI_ALEA = 500;
+    /** Délai entre deux sons d'agressivité pendant la chasse, en ticks. */
+    private static final int AGRESSIF_DELAI_MIN = 120, AGRESSIF_DELAI_ALEA = 100;
+    /** Volume des sons d'agressivité (portée ≈ 16 blocs × volume). */
+    private static final float AGRESSIF_VOLUME = 1.4F;
+
+    private int murmureWait = 100;
+    private int agressifWait = 0;
+
+    /** Sons « vivants » gérés à chaque tick côté serveur : murmures psychiques et agressivité. */
+    private void tickSons() {
+        if (murmureWait > 0) murmureWait--;
+        if (agressifWait > 0) agressifWait--;
+        if (attackType == EXEC) return;   // pendant la morsure, on laisse la scène respirer
+        if (isAggressive()) {
+            if (agressifWait <= 0) {
+                agressifWait = AGRESSIF_DELAI_MIN + random.nextInt(AGRESSIF_DELAI_ALEA);
+                son(sonAgressif(), AGRESSIF_VOLUME, getVoicePitch());
+            }
+            return;
+        }
+        if (murmureWait > 0 || !(level() instanceof ServerLevel server)) return;
+        murmureWait = MURMURE_DELAI_MIN + random.nextInt(MURMURE_DELAI_ALEA);
+        for (ServerPlayer p : server.players()) {
+            if (p.isSpectator() || p.level() != level()) continue;
+            double d = p.distanceTo(this);
+            if (d > MURMURE_PORTEE) continue;
+            int palier = d < 5 ? 0 : d < 10 ? 1 : d < 20 ? 2 : 3;
+            // Loin, il ne murmure qu'occasionnellement ; de près, presque à chaque fois.
+            if (random.nextFloat() > 1.0F - palier * 0.2F) continue;
+            sonPsychique(p, sonMurmure(), MURMURE_VOLUME[palier]);
+        }
+    }
+
+    /**
+     * Joue un son pour un seul joueur, à sa propre position : il l'entend « dans sa tête »
+     * sans pouvoir savoir d'où il vient (le fichier est en stéréo).
+     */
+    private void sonPsychique(ServerPlayer p, @Nullable SoundEvent sound, float volume) {
+        if (sound == null) return;
+        float pitch = 0.95F + random.nextFloat() * 0.1F;
+        p.connection.send(new ClientboundSoundPacket(Holder.direct(sound), SoundSource.HOSTILE,
+                p.getX(), p.getEyeY(), p.getZ(), volume, pitch, random.nextLong()));
     }
 
     /** Ses pas. */
