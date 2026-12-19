@@ -25,8 +25,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Boutique d'un PNJ, façon catalogue : les articles en cartes à gauche, la liste de
- * courses du joueur à droite, le choix Espèces (argent en poche) ou Carte bancaire
- * (argent en banque), le total, puis « Valider l'achat ». Écran épuré et transparent,
+ * courses du joueur à droite, le choix Espèces (argent en poche), Carte bancaire
+ * (argent en banque) ou Troc (des items à la place de l'argent, si le marchand l'accepte),
+ * le total, puis « Valider l'achat ». Écran épuré et transparent,
  * en police moderne, sans l'inventaire du joueur.
  */
 public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
@@ -61,8 +62,8 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     private static final int RED = 0xFFFF6B6B;
     private static final int SOFT = 0xFFA0A4AB;
 
-    /** Moyen de paiement choisi, gardé d'une ouverture à l'autre. */
-    private static boolean payBank = false;
+    /** Moyen de paiement choisi (StationRecipe.PAY_…), gardé d'une ouverture à l'autre. */
+    private static int pay = StationRecipe.PAY_CASH;
 
     /** Liste de courses : index de l'offre → quantité, dans l'ordre d'ajout. */
     private final Map<Integer, Integer> cart = new LinkedHashMap<>();
@@ -71,7 +72,7 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     private float scroll = 0;
     private float shownScroll = 0;
     private float cartScroll = 0;
-    private float paySlide = payBank ? 1F : 0F;
+    private float paySlide = -1F;
     private long openedAt;
     private long boughtAt = -10_000;
 
@@ -122,15 +123,40 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         boughtAt = -10_000;
     }
 
-    private static long balance() {
-        return payBank ? ClientMoney.bank : ClientMoney.cash;
+    /** Le marchand accepte le troc pour au moins un article. */
+    private boolean hasTroc() {
+        for (StationRecipe recipe : menu.config().recipes) if (recipe.isUsable() && recipe.hasTroc()) return true;
+        return false;
+    }
+
+    /** Moyen de paiement en cours (Troc retombe sur Espèces si le marchand ne troque rien). */
+    private int mode() {
+        return pay == StationRecipe.PAY_TROC && !hasTroc() ? StationRecipe.PAY_CASH : pay;
+    }
+
+    private long balance() {
+        return switch (mode()) {
+            case StationRecipe.PAY_BANK -> ClientMoney.bank;
+            case StationRecipe.PAY_TROC -> Long.MAX_VALUE;
+            default -> ClientMoney.cash;
+        };
+    }
+
+    /** Un article de la liste ne se troque pas (en mode Troc). */
+    private boolean cartHasNoTroc() {
+        if (mode() != StationRecipe.PAY_TROC) return false;
+        for (int index : cart.keySet()) {
+            StationRecipe recipe = recipe(index);
+            if (recipe != null && !recipe.payableBy(StationRecipe.PAY_TROC)) return true;
+        }
+        return false;
     }
 
     private long totalPrice() {
         long total = 0;
         for (var entry : cart.entrySet()) {
             StationRecipe recipe = recipe(entry.getKey());
-            if (recipe != null) total += recipe.price * entry.getValue();
+            if (recipe != null && recipe.payableBy(mode())) total += recipe.priceFor(mode()) * entry.getValue();
         }
         return total;
     }
@@ -148,7 +174,8 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         for (var entry : cart.entrySet()) {
             StationRecipe recipe = recipe(entry.getKey());
             if (recipe == null) continue;
-            for (ItemStack input : recipe.inputs) {
+            if (!recipe.payableBy(mode())) continue;
+            for (ItemStack input : recipe.itemsFor(mode())) {
                 if (input.isEmpty()) continue;
                 int found = -1;
                 for (int k = 0; k < kinds.size(); k++) if (StationRecipe.same(kinds.get(k), input)) found = k;
@@ -173,16 +200,16 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     }
 
     private boolean canValidate(long total, List<Cost> costs) {
-        if (cart.isEmpty() || total > balance()) return false;
+        if (cart.isEmpty() || total > balance() || cartHasNoTroc()) return false;
         for (Cost cost : costs) if (cost.missing()) return false;
-        return menu.cartFits(cart);
+        return menu.cartFits(cart, mode());
     }
 
     private void validate() {
         if (!canValidate(totalPrice(), itemCosts())) return;
         for (var entry : cart.entrySet()) {
             PacketDistributor.sendToServer(new StationNetwork.MenuActionPayload(menu.containerId,
-                    TradeMenu.buttonId(entry.getKey(), entry.getValue(), payBank)));
+                    TradeMenu.buttonId(entry.getKey(), entry.getValue(), mode())));
         }
         cart.clear();
         addedAt.clear();
@@ -393,13 +420,23 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
             g.drawString(font, out, x + (CARD_W - font.width(out)) / 2, y + CARD_H - 15, 0xFFFF6B5E, false);
             return;
         }
-        // Prix : pièce $ + montant, et les items demandés en plus s'il y en a.
+        // Troc accepté : petite pastille dans le coin.
+        if (recipe.hasTroc()) {
+            Component tag = Ui.modernBold("Troc");
+            int tw = font.width(tag) + 8;
+            int ty = menu.config().base.isEmpty() ? y + 4 : y + 13; // sous « Stock » pour un PNJ de faction
+            Ui.smoothRound(g, x + 4, ty, tw, 10, 5, 0xC0C08A3E);
+            g.drawString(font, tag, x + 8, ty + 1, 0xFFFFFFFF, false);
+        }
+        // Prix : pièce $ + montant, et les items demandés (en plus, ou « ou » en troc).
         int py = y + CARD_H - 15;
         boolean items = !recipe.inputs.isEmpty();
         Component price = recipe.price > 0 ? Ui.modernBold(Money.format(recipe.price))
                 : items ? Component.empty() : Ui.modernBold("Gratuit");
-        int shownItems = Math.min(2, recipe.inputs.size());
-        int pw = (recipe.price > 0 ? 11 : 0) + font.width(price) + (items ? 3 + shownItems * 11 : 0);
+        Component or = recipe.hasTroc() && recipe.price > 0 ? Ui.modern("ou") : null;
+        int shownItems = Math.min(or != null ? 1 : 2, recipe.inputs.size());
+        int pw = (recipe.price > 0 ? 11 : 0) + font.width(price) + (items ? 3 + shownItems * 11 : 0)
+                + (or != null ? font.width(or) + 3 : 0);
         int px = x + (CARD_W - pw) / 2;
         if (recipe.price > 0) {
             drawCoin(g, px, py + 1, 9);
@@ -407,6 +444,10 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         }
         g.drawString(font, price, px, py, recipe.price > 0 || items ? Ui.TEXT : GREEN, false);
         px += font.width(price) + (recipe.price > 0 ? 3 : 0);
+        if (or != null) {
+            g.drawString(font, or, px, py, SOFT, false);
+            px += font.width(or) + 3;
+        }
         for (int k = 0; k < shownItems; k++) {
             g.pose().pushPose();
             g.pose().translate(px + k * 11, py, 0);
@@ -447,8 +488,18 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
             int minusX = plusX - qtyW - 11;
             int textW = minusX - lx - 26;
             g.drawString(font, fit(shown.getHoverName().getString(), textW), lx + 23, ly + 3, Ui.TEXT, false);
-            long sub = recipe.price * entry.getValue();
-            g.drawString(font, Ui.modern(sub > 0 ? Money.format(sub) : "Gratuit"), lx + 23, ly + 11, SOFT, false);
+            String subText;
+            int subColor = SOFT;
+            if (!recipe.payableBy(mode())) {
+                subText = "Pas de troc";
+                subColor = RED;
+            } else if (mode() == StationRecipe.PAY_TROC) {
+                subText = "Troc";
+            } else {
+                long sub = recipe.priceFor(mode()) * entry.getValue();
+                subText = sub > 0 ? Money.format(sub) : "Gratuit";
+            }
+            g.drawString(font, Ui.modern(subText), lx + 23, ly + 11, subColor, false);
             roundButton(g, minusX, ly + 5, "−", mouseX, mouseY);
             g.drawString(font, qty, minusX + 11 + (qtyW - font.width(qty)) / 2, ly + 6, Ui.TEXT, false);
             roundButton(g, plusX, ly + 5, "+", mouseX, mouseY);
@@ -490,27 +541,39 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
             }
         }
 
-        // Moyen de paiement : Espèces | Carte bancaire (pastille qui glisse).
+        // Moyen de paiement : Espèces | Carte (| Troc) (pastille qui glisse).
         int py = topPos + PAY_Y;
+        int mode = mode();
+        String[] labels = hasTroc() ? new String[] {"Espèces", "Carte", "Troc"} : new String[] {"Espèces", "Carte bancaire"};
         Ui.smoothRound(g, x, py, CART_W, 15, 6, 0x18FFFFFF);
-        paySlide += ((payBank ? 1F : 0F) - paySlide) * 0.35F;
-        int half = (CART_W - 4) / 2;
-        Ui.smoothRound(g, x + 2 + Math.round(paySlide * half), py + 2, half, 11, 5, 0x3AFFFFFF);
-        Component cash = Ui.modern("Espèces");
-        Component card = Ui.modern("Carte bancaire");
-        g.drawString(font, cash, x + 2 + (half - font.width(cash)) / 2, py + 3, payBank ? SOFT : Ui.TEXT, false);
-        g.drawString(font, card, x + 2 + half + (half - font.width(card)) / 2, py + 3, payBank ? Ui.TEXT : SOFT, false);
+        if (paySlide < 0) paySlide = mode;
+        paySlide += (mode - paySlide) * 0.35F;
+        int part = (CART_W - 4) / labels.length;
+        Ui.smoothRound(g, x + 2 + Math.round(paySlide * part), py + 2, part, 11, 5, 0x3AFFFFFF);
+        for (int k = 0; k < labels.length; k++) {
+            Component c = Ui.modern(labels[k]);
+            g.drawString(font, c, x + 2 + k * part + (part - font.width(c)) / 2, py + 3, k == mode ? Ui.TEXT : SOFT, false);
+        }
 
-        // Total et reste.
+        // Total et reste (en troc : rien à payer en argent, les items sont listés au-dessus).
         long total = totalPrice();
         long balance = balance();
+        boolean troc = mode == StationRecipe.PAY_TROC;
         boolean short_ = total > balance;
-        g.drawString(font, Ui.modern("Total"), x, topPos + TOTAL_Y + 1, SOFT, false);
-        Component totalText = Ui.modernBig(Money.format(total));
-        g.drawString(font, totalText, x + CART_W - font.width(totalText), topPos + TOTAL_Y, short_ ? RED : Ui.TEXT, false);
-        g.drawString(font, Ui.modern(payBank ? "Reste en banque" : "Reste en poche"), x, topPos + LEFT_Y, SOFT, false);
-        Component left = Ui.modern(Money.format(balance - total));
-        g.drawString(font, left, x + CART_W - font.width(left), topPos + LEFT_Y, short_ ? RED : SOFT, false);
+        if (troc) {
+            g.drawString(font, Ui.modern("Total"), x, topPos + TOTAL_Y + 1, SOFT, false);
+            Component totalText = Ui.modernBig("Troc");
+            g.drawString(font, totalText, x + CART_W - font.width(totalText), topPos + TOTAL_Y, Ui.TEXT, false);
+            g.drawString(font, Ui.modern("Payé en items"), x, topPos + LEFT_Y, SOFT, false);
+        } else {
+            g.drawString(font, Ui.modern("Total"), x, topPos + TOTAL_Y + 1, SOFT, false);
+            Component totalText = Ui.modernBig(Money.format(total));
+            g.drawString(font, totalText, x + CART_W - font.width(totalText), topPos + TOTAL_Y, short_ ? RED : Ui.TEXT, false);
+            boolean bank = mode == StationRecipe.PAY_BANK;
+            g.drawString(font, Ui.modern(bank ? "Reste en banque" : "Reste en poche"), x, topPos + LEFT_Y, SOFT, false);
+            Component left = Ui.modern(Money.format(balance - total));
+            g.drawString(font, left, x + CART_W - font.width(left), topPos + LEFT_Y, short_ ? RED : SOFT, false);
+        }
 
         // Bouton « Valider l'achat ».
         boolean ok = canValidate(total, costs);
@@ -520,10 +583,12 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         int by = topPos + BUY_Y;
         Ui.smoothRound(g, x, by, CART_W, BUY_H, 6, color);
         String label;
-        if (justBought) label = "Achat effectué";
-        else if (short_) label = payBank ? "Pas assez en banque" : "Pas assez en poche";
-        else if (!cart.isEmpty() && !menu.cartFits(cart)) label = "Inventaire plein";
-        else label = "Valider l'achat";
+        if (justBought) label = troc ? "Troc effectué" : "Achat effectué";
+        else if (cartHasNoTroc()) label = "Article sans troc";
+        else if (short_) label = mode == StationRecipe.PAY_BANK ? "Pas assez en banque" : "Pas assez en poche";
+        else if (costs.stream().anyMatch(Cost::missing)) label = "Il manque des items";
+        else if (!cart.isEmpty() && !menu.cartFits(cart, mode)) label = "Inventaire plein";
+        else label = troc ? "Valider le troc" : "Valider l'achat";
         Component buy = Ui.modernBig(label);
         g.drawString(font, buy, x + (CART_W - font.width(buy)) / 2, by + 3,
                 ok || justBought ? 0xFFFFFFFF : SOFT, false);
@@ -618,9 +683,10 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
                 return true;
             }
             if (isOver(mouseX, mouseY, CART_X, PAY_Y, CART_W, 15)) {
-                boolean bank = mouseX - leftPos - CART_X >= CART_W / 2;
-                if (bank != payBank) {
-                    payBank = bank;
+                int parts = hasTroc() ? 3 : 2;
+                int chosen = Math.clamp((int) ((mouseX - leftPos - CART_X - 2) * parts / (CART_W - 4)), 0, parts - 1);
+                if (chosen != mode()) {
+                    pay = chosen;
                     boughtAt = -10_000;
                     clickSound();
                 }
