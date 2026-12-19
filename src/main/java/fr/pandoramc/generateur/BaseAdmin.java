@@ -104,7 +104,19 @@ public final class BaseAdmin {
                     if (o.has("portee")) b.range = Math.clamp(integer(o, "portee", b.range), Bases.MIN_RANGE, Bases.MAX_RANGE);
                     if (o.has("pannes")) b.pannes = Math.clamp(integer(o, "pannes", b.pannes), 0, 3);
                     if (o.has("verrou")) b.verrou = integer(o, "verrou", 0) != 0;
+                    if (o.has("conso")) b.conso = Math.clamp(integer(o, "conso", b.conso), Carburant.MIN_CONSO, Carburant.MAX_CONSO);
+                    if (o.has("reservoir")) b.reservoir = Math.clamp(integer(o, "reservoir", b.reservoir), Carburant.MIN_RESERVOIR, Carburant.MAX_RESERVOIR);
                     if (str(o, "silencieux").isEmpty()) msg = "Faction enregistrée.";
+                }
+                case "remplir" -> {
+                    if (!known) break;
+                    Carburant.adminFill(server, key);
+                    msg = "Réservoir rempli.";
+                }
+                case "neuf" -> {
+                    if (!known) break;
+                    Carburant.reset(server, key);
+                    msg = "Usure remise à zéro.";
                 }
                 case "retirer_membre" -> {
                     Bases.Base b = Bases.get(server, key);
@@ -161,6 +173,7 @@ public final class BaseAdmin {
             f.addProperty("portee", b == null ? Bases.RANGE : b.range);
             f.addProperty("pannes", b == null ? 2 : b.pannes);
             f.addProperty("verrou", b != null && b.verrou);
+            Carburant.describe(server, key, f);
             BlockPos p = Bases.pos(key);
             ServerLevel level = level(server, key);
             GeneratorBlock.Etat etat = level == null ? null : Bases.etat(level, p);
