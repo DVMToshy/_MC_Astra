@@ -105,7 +105,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void tick() {
         super.tick();
         // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
-        if (!level().isClientSide && config.faction != 0 && tickCount % 200 == 1) fr.pandoramc.faction.Ressources.touch(this);
+        if (!level().isClientSide && !config.base.isEmpty() && tickCount % 200 == 1) fr.pandoramc.generateur.Ressources.touch(this);
         if (config.frozen && !level().isClientSide) {
             float yaw = getYRot();
             setYHeadRot(yaw);
@@ -292,7 +292,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             if (respawns) MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
             else {
                 GameDataSync.deleted(this);
-                fr.pandoramc.faction.Ressources.forget(this);
+                fr.pandoramc.generateur.Ressources.forget(this);
                 // Retiré pour de bon : sa réserve tombe par terre.
                 net.minecraft.world.Containers.dropContents(level(), blockPosition(), reserve);
             }
@@ -308,7 +308,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     /** Recalcule le stock de chaque article d'après la réserve. */
     public void refreshStock() {
-        for (StationRecipe r : config.recipes) r.stock = config.faction == 0 ? 0 : available(r);
+        for (StationRecipe r : config.recipes) r.stock = config.base.isEmpty() ? 0 : available(r);
     }
 
     /** Combien de fois la réserve contient tous les items de cet article (au plus 9 999). */
@@ -343,13 +343,13 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private void reserveChanged() {
         if (level() == null || level().isClientSide) return;
         refreshStock();
-        fr.pandoramc.faction.Ressources.touch(this);
+        fr.pandoramc.generateur.Ressources.touch(this);
     }
 
     /** Ouvre la réserve à un membre de la faction (ou à un admin). */
     public void openReserve(ServerPlayer player) {
-        if (config.faction == 0) return;
-        if (!fr.pandoramc.faction.Ressources.mayStock(player, this)) return;
+        if (config.base.isEmpty()) return;
+        if (!fr.pandoramc.generateur.Ressources.mayStock(player, this)) return;
         player.openMenu(new SimpleMenuProvider((id, inv, p) -> net.minecraft.world.inventory.ChestMenu.sixRows(id, inv, reserve),
                 Component.literal("Réserve · " + config.name)));
     }

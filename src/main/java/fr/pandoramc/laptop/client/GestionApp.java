@@ -10,7 +10,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import fr.pandoramc.faction.Ressources;
+import fr.pandoramc.generateur.Ressources;
 import fr.pandoramc.money.Money;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -19,10 +19,10 @@ import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * L'appli « Gestion » des terminaux : les ressources de la faction, c'est-à-dire ses PNJ marchands et leurs ventes.
+ * L'appli « Gestion » des terminaux : les ressources de la base (générateur le plus proche), c'est-à-dire ses PNJ marchands et leurs ventes.
  * Onglets Aperçu (caisse, recette du jour et de la semaine, graphique sur 7 jours, meilleurs articles), PNJ
- * (articles de chaque PNJ : prix, stock, vendus, recette) et Ventes (journal des achats). Réservé aux titres qui ont le droit
- * « Voir les ressources ». Tout vient du serveur (voir {@link Ressources}).
+ * (articles de chaque PNJ : prix, stock, vendus, recette) et Ventes (journal des achats). Ouverte à qui connaît le code
+ * du terminal. Tout vient du serveur (voir {@link Ressources}).
  */
 public final class GestionApp {
     private static final int INK = LaptopScreen.INK, MUTED = LaptopScreen.MUTED_INK, WHITE = 0xFFFFFFFF, LINE = 0xFFE3E8EE,
@@ -89,7 +89,7 @@ public final class GestionApp {
             return;
         }
         if (st.get("faction").getAsString().isEmpty()) {
-            s.textC(g, "Aucune affiliation : pas de ressources à gérer.", x + w / 2, y + h / 2 - 4, MUTED, 0, false);
+            s.textC(g, "Aucun générateur à portée : pas de base à gérer.", x + w / 2, y + h / 2 - 4, MUTED, 0, false);
             return;
         }
         if (!st.get("voir").getAsBoolean()) {
@@ -223,7 +223,7 @@ public final class GestionApp {
     private void renderNpcs(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
         List<JsonObject> npcs = list(st, "pnj");
         if (npcs.isEmpty()) {
-            s.textC(g, "Aucun PNJ marchand n'est relié à la faction.", x + w / 2, y + h / 2 - 8, INK, 0, false);
+            s.textC(g, "Aucun PNJ marchand n'est relié à la base.", x + w / 2, y + h / 2 - 8, INK, 0, false);
             s.textC(g, "Un administrateur le relie depuis le menu du PNJ.", x + w / 2, y + h / 2 + 4, MUTED, 0, false);
             return;
         }

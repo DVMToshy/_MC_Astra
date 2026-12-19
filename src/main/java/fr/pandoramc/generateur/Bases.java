@@ -1,0 +1,220 @@
+package fr.pandoramc.generateur;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.gson.Gson;
+
+import fr.pandoramc.PandoraMC;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/**
+ * Les bases : chaque générateur posé est le cœur d'une base (ce qui remplace les factions). Un terminal se relie
+ * tout seul au générateur le plus proche ; il ne marche que si ce générateur tourne. Quiconque se connecte à un
+ * terminal (donc connaît son code) devient membre de la base : il peut ouvrir la réserve des PNJ marchands de la
+ * base, voir sa gestion et sa caisse. Une base a un nom, réglable depuis l'appli Gestion.
+ */
+public final class Bases {
+    /** Portée de la liaison terminal → générateur (blocs, à l'horizontale ; 16 en hauteur). */
+    public static final int RANGE = 32, RANGE_Y = 16;
+
+    private Bases() {}
+
+    static final class Base {
+        String name = "";
+        /** Membres : UUID → pseudo. */
+        Map<String, String> members = new LinkedHashMap<>();
+    }
+
+    static final class State {
+        Set<String> generators = new LinkedHashSet<>();
+        Map<String, Base> bases = new LinkedHashMap<>();
+    }
+
+    private static final Gson GSON = new Gson();
+
+    static final class Data extends SavedData {
+        State state = new State();
+
+        static Data get(MinecraftServer server) {
+            return server.overworld().getDataStorage().computeIfAbsent(
+                    new SavedData.Factory<>(Data::new, Data::load, null), "pandoramc_bases");
+        }
+
+        private static Data load(CompoundTag tag, HolderLookup.Provider registries) {
+            Data d = new Data();
+            try {
+                State s = GSON.fromJson(tag.getString("Bases"), State.class);
+                if (s != null) {
+                    if (s.generators == null) s.generators = new LinkedHashSet<>();
+                    if (s.bases == null) s.bases = new LinkedHashMap<>();
+                    d.state = s;
+                }
+            } catch (Exception e) {
+                PandoraMC.LOGGER.error("PandoraMC : bases illisibles", e);
+            }
+            return d;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            tag.putString("Bases", GSON.toJson(state));
+            return tag;
+        }
+    }
+
+    public static String key(Level level, BlockPos pos) {
+        return level.dimension().location() + "|" + pos.asLong();
+    }
+
+    /** Position d'une clé de base (sans la dimension). */
+    public static BlockPos pos(String key) {
+        try {
+            return BlockPos.of(Long.parseLong(key.substring(key.indexOf('|') + 1)));
+        } catch (Exception e) {
+            return BlockPos.ZERO;
+        }
+    }
+
+    // --- Générateurs posés --------------------------------------------------------------------------
+
+    static void placed(ServerLevel level, BlockPos pos) {
+        Data d = Data.get(level.getServer());
+        if (d.state.generators.add(key(level, pos))) d.setDirty();
+    }
+
+    static void removed(ServerLevel level, BlockPos pos) {
+        Data d = Data.get(level.getServer());
+        if (d.state.generators.remove(key(level, pos))) d.setDirty();
+    }
+
+    /** Le générateur le plus proche de ce point (même dimension, à portée), ou null. */
+    public static BlockPos nearest(ServerLevel level, BlockPos at) {
+        Data d = Data.get(level.getServer());
+        String dim = level.dimension().location() + "|";
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        List<String> gone = new ArrayList<>();
+        for (String k : d.state.generators) {
+            if (!k.startsWith(dim)) continue;
+            BlockPos p = pos(k);
+            if (Math.abs(p.getX() - at.getX()) > RANGE || Math.abs(p.getZ() - at.getZ()) > RANGE || Math.abs(p.getY() - at.getY()) > RANGE_Y) continue;
+            if (level.isLoaded(p) && !(level.getBlockState(p).getBlock() instanceof GeneratorBlock)) {
+                gone.add(k);
+                continue;
+            }
+            double dist = p.distSqr(at);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = p;
+            }
+        }
+        if (!gone.isEmpty()) {
+            d.state.generators.removeAll(gone);
+            d.setDirty();
+        }
+        if (best == null) best = scan(level, at);
+        return best;
+    }
+
+    /** Générateurs posés avant cette liste : on les cherche une fois autour du terminal. */
+    private static BlockPos scan(ServerLevel level, BlockPos at) {
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        int r = 20;
+        for (BlockPos p : BlockPos.betweenClosed(at.offset(-r, -8, -r), at.offset(r, 8, r))) {
+            if (!level.isLoaded(p) || !(level.getBlockState(p).getBlock() instanceof GeneratorBlock)) continue;
+            placed(level, p.immutable());
+            double dist = p.distSqr(at);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = p.immutable();
+            }
+        }
+        return best;
+    }
+
+    /** État d'un générateur, ou null s'il n'est plus là. */
+    public static GeneratorBlock.Etat etat(ServerLevel level, BlockPos gen) {
+        if (gen == null || !level.isLoaded(gen)) return null;
+        BlockState s = level.getBlockState(gen);
+        return s.getBlock() instanceof GeneratorBlock g ? g.etat() : null;
+    }
+
+    /** Le terminal a-t-il du courant (générateur le plus proche allumé) ? */
+    public static boolean powered(ServerLevel level, BlockPos pc) {
+        return etat(level, nearest(level, pc)) == GeneratorBlock.Etat.ALLUME;
+    }
+
+    /** La base du terminal (clé du générateur le plus proche), ou "" s'il n'y en a pas. */
+    public static String baseOf(ServerLevel level, BlockPos pc) {
+        BlockPos g = nearest(level, pc);
+        return g == null ? "" : key(level, g);
+    }
+
+    /** Message expliquant pourquoi le terminal ne marche pas (ou null s'il a du courant). */
+    public static String noPower(ServerLevel level, BlockPos pc) {
+        BlockPos g = nearest(level, pc);
+        GeneratorBlock.Etat e = etat(level, g);
+        if (g == null) return "Pas de courant : aucun générateur à portée.";
+        if (e == GeneratorBlock.Etat.PANNE) return "Pas de courant : le générateur est en panne.";
+        if (e != GeneratorBlock.Etat.ALLUME) return "Pas de courant : le générateur est éteint.";
+        return null;
+    }
+
+    // --- Membres et nom -----------------------------------------------------------------------------
+
+    private static Base base(MinecraftServer server, String key) {
+        Data d = Data.get(server);
+        Base b = d.state.bases.computeIfAbsent(key, k -> new Base());
+        return b;
+    }
+
+    /** Connexion à un terminal : le joueur devient membre de sa base. */
+    public static void joined(ServerPlayer player, String key) {
+        if (key.isEmpty()) return;
+        Data d = Data.get(player.server);
+        Base b = base(player.server, key);
+        String old = b.members.put(player.getStringUUID(), player.getGameProfile().getName());
+        if (old == null || !old.equals(player.getGameProfile().getName())) d.setDirty();
+    }
+
+    public static boolean member(MinecraftServer server, String key, String uuid) {
+        Base b = Data.get(server).state.bases.get(key);
+        return b != null && b.members.containsKey(uuid);
+    }
+
+    /** Nom de la base (par défaut « Base x z »). */
+    public static String name(MinecraftServer server, String key) {
+        if (key.isEmpty()) return "";
+        Base b = Data.get(server).state.bases.get(key);
+        if (b != null && !b.name.isBlank()) return b.name;
+        BlockPos p = pos(key);
+        return "Base " + p.getX() + " " + p.getZ();
+    }
+
+    public static void rename(MinecraftServer server, String key, String name) {
+        if (key.isEmpty()) return;
+        StringBuilder clean = new StringBuilder();
+        for (char c : name.toCharArray()) if (c >= 32 && c != 127 && c != '§' && clean.length() < 32) clean.append(c);
+        base(server, key).name = clean.toString().strip();
+        Data.get(server).setDirty();
+    }
+
+    public static int memberCount(MinecraftServer server, String key) {
+        Base b = Data.get(server).state.bases.get(key);
+        return b == null ? 0 : b.members.size();
+    }
+}

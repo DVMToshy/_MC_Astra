@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class ComputerBlockEntity extends LaptopBlockEntity {
     public ComputerBlockEntity(BlockPos pos, BlockState state) {
         super(Computers.BLOCK_ENTITY.get(), pos, state);
-        // Terminal de faction : bureau réduit à Dossiers, Notes, Paramètres et Faction.
+        // Terminal : bureau réduit (Dossiers, Notes, Paramètres, Générateur, Gestion, Document).
         if (state.getBlock() instanceof ComputerBlock block && block.spec().terminal()) useData(LaptopData.terminal());
     }
 

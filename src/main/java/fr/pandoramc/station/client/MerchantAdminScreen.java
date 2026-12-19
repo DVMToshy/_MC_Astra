@@ -484,13 +484,13 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         pill(g, "Dessiner…", x + half + 5, y, EW - half - 5, 16, false, true, mx, my, this::openEditor);
         y += 21;
 
-        // Faction : ses ventes vont dans l'appli Gestion des terminaux, son stock est réapprovisionné par ses membres.
+        // Base (générateur le plus proche) : ses ventes vont dans l'appli Gestion des terminaux, ses membres remplissent sa réserve.
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
-        g.drawString(font, Ui.modern("Faction"), x + 8, y + 5, SOFT, false);
-        String fname = config.faction == 0 ? "Aucune" : config.factionName;
-        g.drawString(font, fit(fname, EW - 110), x + 8 + font.width(Ui.modern("Faction")) + 6, y + 5,
-                config.faction == 0 ? SOFT : Ui.TEXT, false);
-        String[] arrows = {"‹", "›"};
+        g.drawString(font, Ui.modern("Base"), x + 8, y + 5, SOFT, false);
+        String fname = config.base.isEmpty() ? "Aucune" : config.baseName;
+        g.drawString(font, fit(fname, EW - 120), x + 8 + font.width(Ui.modern("Base")) + 6, y + 5,
+                config.base.isEmpty() ? SOFT : Ui.TEXT, false);
+        String[] arrows = {"Retirer", "Relier"};
         int ax = x + EW - 3;
         for (int i = 1; i >= 0; i--) {
             Component c = Ui.modern(arrows[i]);
@@ -811,7 +811,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
         // Position et suppression.
         String pos = menu.page() < count ? "Article " + (menu.page() + 1) + " sur " + count : "Nouvel article";
-        if (recipe != null && menu.config().faction != 0) pos += " · stock " + recipe.stock;
+        if (recipe != null && !menu.config().base.isEmpty()) pos += " · stock " + recipe.stock;
         g.drawString(font, Ui.modern(pos), x, y + 2, SOFT, false);
         if (recipe != null) {
             Component delete = Ui.modern("Supprimer l'article");

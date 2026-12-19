@@ -111,7 +111,7 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         int next = Math.clamp(now + qty, 0, TradeMenu.MAX_QTY);
         // PNJ d'une faction : pas plus que son stock.
         StationRecipe r = recipe(index);
-        if (r != null && menu.config().faction != 0) next = Math.min(next, r.stock);
+        if (r != null && !menu.config().base.isEmpty()) next = Math.min(next, r.stock);
         if (next <= 0) {
             cart.remove(index);
             addedAt.remove(index);
@@ -275,7 +275,7 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         right = drawBalance(g, right, y0 + 8, "En poche", ClientMoney.cash, Ui.ICON_WALLET) - 5;
         // PNJ de faction : bouton « Réserve » (ses membres y déposent ce qu'il vend).
         reserveBox = null;
-        if (menu.config().faction != 0) {
+        if (!menu.config().base.isEmpty()) {
             Component r = Ui.modernBold("Réserve");
             int w = font.width(r) + 16;
             reserveBox = new int[] {right - w, y0 + 8, w, 25};
@@ -360,8 +360,8 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
             g.drawString(font, badge, x + CARD_W - bw, y + 4, 0xFFFFFFFF, false);
         }
         // PNJ d'une faction : stock restant, en petit dans le coin (l'article épuisé est grisé, voir plus bas).
-        boolean soldOut = menu.config().faction != 0 && recipe.stock <= 0;
-        if (menu.config().faction != 0 && !soldOut) {
+        boolean soldOut = !menu.config().base.isEmpty() && recipe.stock <= 0;
+        if (!menu.config().base.isEmpty() && !soldOut) {
             g.pose().pushPose();
             g.pose().translate(x + 6, y + 5, 0);
             g.pose().scale(0.6F, 0.6F, 1F);

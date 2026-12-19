@@ -3,11 +3,16 @@ package fr.pandoramc.computer;
 import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.laptop.LaptopBlock;
+import fr.pandoramc.laptop.LaptopNetwork;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -50,6 +55,15 @@ public class ComputerBlock extends LaptopBlock {
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new ComputerBlockEntity(pos, state);
+    }
+
+    /** Terminal : s'éteint tout seul quand son générateur s'arrête (vérifié toutes les 2 secondes). */
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide || !spec.terminal()) return null;
+        return (lvl, pos, st, be) -> {
+            if (lvl.getGameTime() % 40 == Math.floorMod(pos.asLong(), 40) && lvl instanceof ServerLevel sl) LaptopNetwork.checkPower(sl, pos, st);
+        };
     }
 
     @Override
