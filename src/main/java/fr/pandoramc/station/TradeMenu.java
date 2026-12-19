@@ -117,6 +117,9 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
      * Identifiant de bouton envoyé au serveur : offre n achetée {@code qty} fois,
      * payée avec l'argent en poche ou en banque.
      */
+    /** Bouton « Réserve » (PNJ de faction). */
+    public static final int BUTTON_RESERVE = Integer.MAX_VALUE;
+
     public static int buttonId(int recipeIndex, int qty, boolean bank) {
         return (recipeIndex * (MAX_QTY + 1) + Math.clamp(qty, 1, MAX_QTY)) * 2 + (bank ? 1 : 0);
     }
@@ -125,6 +128,10 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (id < 0 || !(player instanceof ServerPlayer serverPlayer)) return false;
+        if (id == BUTTON_RESERVE) {
+            if (merchant != null) merchant.openReserve(serverPlayer);
+            return false;
+        }
         boolean bank = id % 2 == 1;
         int rest = id / 2;
         int index = rest / (MAX_QTY + 1);
@@ -137,13 +144,13 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         boolean full = false;
         // PNJ d'une faction : il ne vend que ce qu'il a en stock.
         boolean limited = config.faction != 0 && merchant != null;
-        while (bought < times && canAfford(recipe) && balance >= recipe.price && (!limited || recipe.stock > 0)) {
+        while (bought < times && canAfford(recipe) && balance >= recipe.price && (!limited || merchant.hasStock(recipe))) {
             if (!fits(recipe)) { // pas de place : on refuse la vente
                 full = true;
                 break;
             }
             balance -= recipe.price;
-            if (limited) recipe.stock--;
+            if (limited && !merchant.takeFromReserve(recipe)) break;
             StationRecipe.consume(recipe.inputs, playerInventory.items);
             for (ItemStack output : recipe.outputs) {
                 if (output.isEmpty()) continue;
@@ -154,8 +161,8 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         }
         if (bought > 0 && recipe.price > 0) Money.set(serverPlayer, bank, balance);
         // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans la caisse de la faction.
+        if (limited) merchant.refreshStock();
         if (bought > 0 && limited) {
-            merchant.markChanged();
             fr.pandoramc.faction.Ressources.sold(merchant, recipe, bought, recipe.price * bought, serverPlayer);
             StationNetwork.sendRecipes(serverPlayer, containerId, config);
         }

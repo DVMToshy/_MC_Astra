@@ -41,6 +41,23 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private final SyncState sync = new SyncState();
     /** Retiré par un admin (créatif, /kill) : ne réapparaît pas. */
     private boolean removedForGood = false;
+    /**
+     * Réserve d'un PNJ de faction : ce qu'il a à vendre. Ses membres y déposent les ressources (bouton « Réserve »
+     * de la boutique) ; chaque vente y prend les items de l'article. Le stock d'un article = combien de fois la
+     * réserve contient tous ses items.
+     */
+    private final net.minecraft.world.SimpleContainer reserve = new net.minecraft.world.SimpleContainer(54) {
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            reserveChanged();
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return isAlive() && player.distanceToSqr(MerchantNpc.this) <= 64.0;
+        }
+    };
 
     public MerchantNpc(EntityType<? extends MerchantNpc> type, Level level) {
         super(type, level);
@@ -119,10 +136,10 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer) {
             if (player.isShiftKeyDown() && player.hasPermissions(2) && player.getMainHandItem().isEmpty()) {
+                refreshStock();
                 EditMenu.open(serverPlayer, this);
-            } else if (player.isShiftKeyDown() && config.faction != 0 && fr.pandoramc.faction.Ressources.restock(serverPlayer, this)) {
-                // Réapprovisionné par un membre de sa faction.
             } else {
+                refreshStock();
                 StationNetwork.open(serverPlayer, new SimpleMenuProvider(
                         (id, inventory, p) -> new TradeMenu(id, inventory, this),
                         Component.literal(config.name)), config);
@@ -276,9 +293,65 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             else {
                 GameDataSync.deleted(this);
                 fr.pandoramc.faction.Ressources.forget(this);
+                // Retiré pour de bon : sa réserve tombe par terre.
+                net.minecraft.world.Containers.dropContents(level(), blockPosition(), reserve);
             }
         }
         super.remove(reason);
+    }
+
+    // --- Réserve (PNJ de faction) ------------------------------------------------------
+
+    public net.minecraft.world.SimpleContainer reserve() {
+        return reserve;
+    }
+
+    /** Recalcule le stock de chaque article d'après la réserve. */
+    public void refreshStock() {
+        for (StationRecipe r : config.recipes) r.stock = config.faction == 0 ? 0 : available(r);
+    }
+
+    /** Combien de fois la réserve contient tous les items de cet article (au plus 9 999). */
+    public int available(StationRecipe r) {
+        if (r.outputs.isEmpty()) return 0;
+        java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
+        for (int i = 0; i < reserve.getContainerSize(); i++) pool.add(reserve.getItem(i).copy());
+        int n = 0;
+        while (n < 9999 && StationRecipe.canAfford(r.outputs, pool)) {
+            StationRecipe.consume(r.outputs, pool);
+            n++;
+        }
+        return n;
+    }
+
+    public boolean hasStock(StationRecipe r) {
+        java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
+        for (int i = 0; i < reserve.getContainerSize(); i++) pool.add(reserve.getItem(i));
+        return !r.outputs.isEmpty() && StationRecipe.canAfford(r.outputs, pool);
+    }
+
+    /** Prend dans la réserve les items d'un article vendu. Faux s'il n'y sont plus. */
+    public boolean takeFromReserve(StationRecipe r) {
+        java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
+        for (int i = 0; i < reserve.getContainerSize(); i++) pool.add(reserve.getItem(i));
+        if (!StationRecipe.canAfford(r.outputs, pool)) return false;
+        StationRecipe.consume(r.outputs, pool);
+        reserve.setChanged();
+        return true;
+    }
+
+    private void reserveChanged() {
+        if (level() == null || level().isClientSide) return;
+        refreshStock();
+        fr.pandoramc.faction.Ressources.touch(this);
+    }
+
+    /** Ouvre la réserve à un membre de la faction (ou à un admin). */
+    public void openReserve(ServerPlayer player) {
+        if (config.faction == 0) return;
+        if (!fr.pandoramc.faction.Ressources.mayStock(player, this)) return;
+        player.openMenu(new SimpleMenuProvider((id, inv, p) -> net.minecraft.world.inventory.ChestMenu.sixRows(id, inv, reserve),
+                Component.literal("Réserve · " + config.name)));
     }
 
     // --- Sauvegarde ---------------------------------------------------------------------
@@ -287,6 +360,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("Station", config.save(registryAccess()));
+        if (!reserve.isEmpty()) tag.put("Reserve", reserve.createTag(registryAccess()));
         tag.put("Sync", sync.save());
     }
 
@@ -294,6 +368,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         config.load(tag.getCompound("Station"), registryAccess());
+        if (tag.contains("Reserve")) reserve.fromTag(tag.getList("Reserve", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
         if (config.skin.isEmpty() && tag.contains("Skin")) {
             // Ancien format (v0.1.9 à 0.1.11) : numéro de 0 à 17 (9 skins larges puis 9 fins).
             int old = Math.floorMod(tag.getInt("Skin"), MerchantSkins.PRESETS.length * 2);

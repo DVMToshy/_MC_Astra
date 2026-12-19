@@ -272,7 +272,25 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         // Soldes : en banque (à droite) puis en poche.
         int right = x0 + W - 12;
         right = drawBalance(g, right, y0 + 8, "En banque", ClientMoney.bank, Ui.ICON_BANK) - 5;
-        drawBalance(g, right, y0 + 8, "En poche", ClientMoney.cash, Ui.ICON_WALLET);
+        right = drawBalance(g, right, y0 + 8, "En poche", ClientMoney.cash, Ui.ICON_WALLET) - 5;
+        // PNJ de faction : bouton « Réserve » (ses membres y déposent ce qu'il vend).
+        reserveBox = null;
+        if (menu.config().faction != 0) {
+            Component r = Ui.modernBold("Réserve");
+            int w = font.width(r) + 16;
+            reserveBox = new int[] {right - w, y0 + 8, w, 25};
+            boolean over = overAbs(lastMouseX, lastMouseY, reserveBox);
+            Ui.smoothRound(g, right - w, y0 + 8, w, 25, 6, over ? 0x40FFFFFF : 0x1CFFFFFF);
+            g.drawString(font, r, right - w + 8, y0 + 16, Ui.TEXT, false);
+        }
+    }
+
+    /** Place du bouton « Réserve » (null si absent) et dernière position de la souris. */
+    private int[] reserveBox;
+    private double lastMouseX, lastMouseY;
+
+    private static boolean overAbs(double mx, double my, int[] r) {
+        return r != null && mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3];
     }
 
     /** Pastille de solde finissant en {@code right}. Renvoie son bord gauche. */
@@ -533,6 +551,8 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
         super.render(g, mouseX, mouseY, partialTick);
         ItemStack tip = hoveredStack(mouseX, mouseY);
         if (tip != null) g.renderTooltip(font, tip, mouseX, mouseY);
@@ -559,6 +579,11 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && reserveBox != null && overAbs(mouseX, mouseY, reserveBox)) {
+            clickSound();
+            if (minecraft != null && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, TradeMenu.BUTTON_RESERVE);
+            return true;
+        }
         if (button == 0) {
             List<Integer> offers = offers();
             int card = hoveredCard(mouseX, mouseY, offers);
