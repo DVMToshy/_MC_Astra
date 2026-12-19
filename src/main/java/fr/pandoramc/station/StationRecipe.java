@@ -40,6 +40,16 @@ public class StationRecipe {
     public long price = 0;
     /** PNJ relié à une faction : nombre de ventes possibles avant rupture (réapprovisionné par ses membres). */
     public int stock = 0;
+    /**
+     * PNJ marchand : troc possible. Les items demandés peuvent alors remplacer le prix
+     * (le joueur choisit « Troc » comme moyen de paiement au lieu de payer en argent).
+     */
+    public boolean troc = false;
+
+    /** Moyens de paiement dans la boutique d'un PNJ. */
+    public static final int PAY_CASH = 0;
+    public static final int PAY_BANK = 1;
+    public static final int PAY_TROC = 2;
 
     public StationRecipe copy() {
         StationRecipe copy = new StationRecipe();
@@ -49,7 +59,32 @@ public class StationRecipe {
         copy.qte = qte;
         copy.price = price;
         copy.stock = stock;
+        copy.troc = troc;
         return copy;
+    }
+
+    /** L'article peut se payer en troc (il demande au moins un item). */
+    public boolean hasTroc() {
+        return troc && !inputs.isEmpty();
+    }
+
+    /** Vrai si l'article peut être payé avec ce moyen de paiement. */
+    public boolean payableBy(int pay) {
+        return pay != PAY_TROC || hasTroc();
+    }
+
+    /** Argent demandé avec ce moyen de paiement (rien en troc). */
+    public long priceFor(int pay) {
+        return pay == PAY_TROC && hasTroc() ? 0 : price;
+    }
+
+    /**
+     * Items demandés avec ce moyen de paiement : en troc, ou si l'article n'a pas de troc
+     * (items en plus de l'argent). Un article à troc payé en argent ne demande pas les items,
+     * sauf s'il est gratuit (sinon il serait donné).
+     */
+    public List<ItemStack> itemsFor(int pay) {
+        return !hasTroc() || pay == PAY_TROC || price == 0 ? inputs : List.of();
     }
 
     public List<ItemStack> side(boolean output) {
@@ -95,6 +130,7 @@ public class StationRecipe {
         tag.putInt("Qte", qte);
         if (price > 0) tag.putLong("Price", price);
         if (stock > 0) tag.putInt("Stock", stock);
+        if (troc) tag.putBoolean("Troc", true);
         return tag;
     }
 
@@ -123,6 +159,7 @@ public class StationRecipe {
         recipe.qte = Math.clamp(tag.getInt("Qte"), 0, QTE_COUNT - 1);
         recipe.price = Math.clamp(tag.getLong("Price"), 0L, MAX_PRICE);
         recipe.stock = Math.max(0, tag.getInt("Stock"));
+        recipe.troc = tag.getBoolean("Troc");
         return recipe;
     }
 
@@ -135,6 +172,7 @@ public class StationRecipe {
         buf.writeVarInt(qte);
         buf.writeVarLong(price);
         buf.writeVarInt(stock);
+        buf.writeBoolean(troc);
     }
 
     public static StationRecipe read(RegistryFriendlyByteBuf buf) {
@@ -147,6 +185,7 @@ public class StationRecipe {
         recipe.qte = buf.readVarInt();
         recipe.price = buf.readVarLong();
         recipe.stock = buf.readVarInt();
+        recipe.troc = buf.readBoolean();
         return recipe;
     }
 

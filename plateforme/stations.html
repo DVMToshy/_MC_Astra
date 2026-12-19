@@ -447,9 +447,10 @@ function renderEditor() {
   (d.recipes || []).forEach((r, ri) => {
     html += `<div class="recipe"><div class="recipe-head">${machine ? "Recette" : "Article"} ${ri + 1}<div class="spacer"></div>
       ${machine ? `<label style="text-transform:none;letter-spacing:0">Mini-jeu <select data-r="${ri}" data-qte style="width:auto;display:inline-block;margin-left:6px">${QTES.map(([v, l]) => `<option value="${v}" ${(r.qte || "none") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label style="text-transform:none;letter-spacing:0;margin-left:12px">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : `<label style="text-transform:none;letter-spacing:0">Prix ($) <input type="number" min="0" max="1000000" step="0.01" value="${r.price || 0}" data-r="${ri}" data-f="price" style="width:110px;display:inline-block;margin-left:6px"></label>`}
+      <label style="text-transform:none;letter-spacing:0;margin-left:12px">Durée (s) <input type="number" min="0" max="32000" value="${r.seconds || 0}" data-r="${ri}" data-f="seconds" style="width:90px;display:inline-block;margin-left:6px"></label>` : `<label style="text-transform:none;letter-spacing:0">Prix ($) <input type="number" min="0" max="1000000" step="0.01" value="${r.price || 0}" data-r="${ri}" data-f="price" style="width:110px;display:inline-block;margin-left:6px"></label>
+      <label style="text-transform:none;letter-spacing:0;margin-left:12px"><input type="checkbox" data-troc="${ri}" ${r.troc ? "checked" : ""} style="width:auto;display:inline-block;margin-right:6px">Troc (les items demandés remplacent le prix)</label>`}
       <button class="btn ghost danger" data-del-recipe="${ri}">Supprimer</button></div>
-      <div class="cols"><div><div class="col-title">${machine ? "Entrées" : "Items demandés en plus (facultatif)"}</div>${itemRows(r.inputs || [], "inputs", ri)}</div>
+      <div class="cols"><div><div class="col-title">${machine ? "Entrées" : r.troc ? "Items demandés en troc (au lieu de l'argent)" : "Items demandés en plus (facultatif)"}</div>${itemRows(r.inputs || [], "inputs", ri)}</div>
       <div><div class="col-title">${machine ? "Sorties" : "Le joueur reçoit"}</div>${itemRows(r.outputs || [], "outputs", ri)}</div></div></div>`;
   });
   html += `<button class="btn" id="btnAddRecipe">+ ${machine ? "Recette" : "Article"}</button></div>`;
@@ -484,6 +485,11 @@ function bindEditor(e) {
   box.querySelectorAll("[data-del-item]").forEach((b) => (b.onclick = () => {
     const [ri, side, ii] = b.dataset.delItem.split(":");
     d.recipes[ri][side].splice(+ii, 1); touch(e); renderEditor();
+  }));
+  box.querySelectorAll("input[data-troc]").forEach((inp) => (inp.onchange = () => {
+    const r = d.recipes[+inp.dataset.troc];
+    if (inp.checked) r.troc = true; else delete r.troc;
+    touch(e); renderEditor();
   }));
   box.querySelectorAll("input[data-f]").forEach((inp) => (inp.onchange = () => {
     const r = d.recipes[+inp.dataset.r];

@@ -45,6 +45,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_HIDE_NAME = 50;
     /** Base du PNJ : ‹ le détache, › le relie au générateur le plus proche. */
     public static final int BUTTON_FACTION_PREVIOUS = 60, BUTTON_FACTION_NEXT = 61;
+    /** PNJ : l'article choisi accepte le troc (ses items demandés remplacent le prix). */
+    public static final int BUTTON_TROC = 70;
     public static final int[] TURN_STEPS = {-45, -15, 15, 45};
     public static final int[] RESPAWN_STEPS = {-300, -60, -10, 10, 60, 300};
     /** 10 à 15 : -60, -10, -1, +1, +10, +60 secondes. */
@@ -279,6 +281,10 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             if (!host.hasSkin()) return false;
             host.config().hideName = !host.config().hideName;
             host.rename(host.config().name);
+        } else if (id == BUTTON_TROC) {
+            if (host.isMachine()) return false;
+            StationRecipe recipe = recipe(true);
+            recipe.troc = !recipe.troc;
         } else if (id == BUTTON_FACTION_PREVIOUS || id == BUTTON_FACTION_NEXT) {
             if (!(host instanceof MerchantNpc npc)) return false;
             String key = "";
