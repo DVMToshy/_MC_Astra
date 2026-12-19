@@ -72,6 +72,8 @@ public class PandoraMC {
         // Système Nourriture : réglages en jeu (péremption par défaut, frigo) et rangement des frigos.
         modEventBus.addListener(fr.pandoramc.food.FoodSettings::register);
         modEventBus.addListener(fr.pandoramc.cuisine.Qte::register);
+        // Groupe électrogène : mini-jeu de réparation au tournevis.
+        modEventBus.addListener(fr.pandoramc.generateur.Reparation::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Frozen.class);
