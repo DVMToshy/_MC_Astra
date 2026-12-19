@@ -77,6 +77,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.imprimante.Printers.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.generateur.Carburant.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Frozen.class);
         // Carnet de recettes : recettes réglées en jeu, pages tirées au hasard, page lâchée sur le carnet.
         fr.pandoramc.carnet.Carnet.register(modEventBus);
@@ -122,6 +123,7 @@ public class PandoraMC {
         fr.pandoramc.loot.LootNetwork.MENUS.register(modEventBus);
         fr.pandoramc.food.Fridges.MENUS.register(modEventBus);
         fr.pandoramc.imprimante.Printers.MENUS.register(modEventBus);
+        fr.pandoramc.generateur.Carburant.MENUS.register(modEventBus);
         modEventBus.addListener(fr.pandoramc.loot.LootNetwork::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.loot.LootNetwork.class);
         // Système Mob : monstres du mod (Fossoyeur) et leurs réglages faits en jeu.
@@ -132,6 +134,8 @@ public class PandoraMC {
                 fr.pandoramc.generateur.Ressources.registerPayloads(event.registrar("1")));
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.BaseAdmin.registerPayloads(event.registrar("1")));
+        modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
+                fr.pandoramc.generateur.Carburant.registerPayloads(event.registrar("1")));
         // Documents des terminaux (quêtes, annonces) imprimés sur la vieille imprimante, cartouches d'encre.
         fr.pandoramc.document.Documents.register(modEventBus);
         ITEMS.register(modEventBus);

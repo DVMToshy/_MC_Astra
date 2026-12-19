@@ -34,8 +34,6 @@ import net.minecraft.world.phys.Vec3;
 public class GeneratorBlock extends ContentBlock {
     public enum Etat { ETEINT, ALLUME, PANNE }
 
-    /** Allumé : une chance sur PANNE à chaque tick aléatoire (~ toutes les 68 s) => panne au bout de ~45 min en moyenne. */
-    private static final int PANNE = 40;
 
     private final Etat etat;
     private final ResourceLocation eteint, allume, panne;
@@ -85,8 +83,37 @@ public class GeneratorBlock extends ContentBlock {
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
-        if (level instanceof ServerLevel sl && !(now.getBlock() instanceof GeneratorBlock)) Bases.removed(sl, pos);
+        if (level instanceof ServerLevel sl && !(now.getBlock() instanceof GeneratorBlock)) {
+            Carburant.dropAll(sl, pos);
+            Bases.removed(sl, pos);
+        }
         super.onRemove(state, level, pos, now, moving);
+    }
+
+    /** Passe à l'état voulu (carburant épuisé, usure). */
+    void switchTo(Level level, BlockPos pos, BlockState state, Etat to) {
+        become(level, pos, state, to == Etat.ALLUME ? allume : to == Etat.PANNE ? panne : eteint);
+    }
+
+    /** Bouton Démarrer / Arrêter de l'interface. */
+    void toggle(Level level, BlockPos pos, BlockState state) {
+        if (etat == Etat.ETEINT) {
+            become(level, pos, state, allume);
+            level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.7F, 0.6F);
+            level.playSound(null, pos, SoundEvents.IRON_GOLEM_REPAIR, SoundSource.BLOCKS, 0.5F, 0.5F);
+        } else if (etat == Etat.ALLUME) {
+            become(level, pos, state, eteint);
+            level.playSound(null, pos, SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 0.7F, 0.5F);
+        }
+    }
+
+    /** Usure trop forte : il tombe en panne. */
+    void breakDown(ServerLevel level, BlockPos pos, BlockState state) {
+        if (etat != Etat.ALLUME) return;
+        become(level, pos, state, panne);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.4F, 1.8F);
+        Vec3 p = at(state, pos, 6.8, 31, 12);
+        level.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 12, 0.15, 0.2, 0.15, 0.03);
     }
 
     /** Passe à un autre état en gardant l'orientation. */
@@ -112,6 +139,7 @@ public class GeneratorBlock extends ContentBlock {
     void repaired(Level level, BlockPos pos, BlockState state, Player player) {
         if (etat != Etat.PANNE) return;
         become(level, pos, state, allume);
+        if (level instanceof ServerLevel sl) Carburant.reset(sl.getServer(), Bases.key(sl, pos));
         level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.7F, 0.6F);
         level.playSound(null, pos, SoundEvents.IRON_GOLEM_REPAIR, SoundSource.BLOCKS, 0.6F, 0.5F);
         player.displayClientMessage(Component.literal("Générateur réparé : le moteur repart."), true);
@@ -148,48 +176,15 @@ public class GeneratorBlock extends ContentBlock {
                 BaseAdmin.open(sp, sl, pos);
                 return InteractionResult.CONSUME;
             }
-            if (etat != Etat.PANNE && Bases.locked(sl, pos, sp)) {
-                level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.6F, 1.2F);
-                player.displayClientMessage(Component.literal("Générateur verrouillé : réservé aux membres de "
-                        + Bases.name(sl.getServer(), Bases.key(sl, pos)) + "."), true);
-                return InteractionResult.CONSUME;
-            }
-        }
-        if (!level.isClientSide) {
-            switch (etat) {
-                case ETEINT -> {
-                    become(level, pos, state, allume);
-                    level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.7F, 0.6F);
-                    level.playSound(null, pos, SoundEvents.IRON_GOLEM_REPAIR, SoundSource.BLOCKS, 0.5F, 0.5F);
-                }
-                case ALLUME -> {
-                    become(level, pos, state, eteint);
-                    level.playSound(null, pos, SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 0.7F, 0.5F);
-                }
-                case PANNE -> {
-                    level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.8F, 0.7F);
-                    player.displayClientMessage(Component.literal("Générateur en panne : clic droit avec un tournevis pour le réparer."), true);
-                }
-            }
+            // Interface : carburant, jauges, démarrer / arrêter, maintenance.
+            Carburant.open(sp, sl, pos);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
+    /** Les pannes viennent maintenant de l'usure (voir Carburant), plus du hasard seul. */
     @Override
     protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (etat != Etat.ALLUME) return;
-        // Fréquence réglée par l'admin : jamais, rares (x4 moins), normales, fréquentes (x4 plus).
-        int chance = switch (Bases.pannes(level, pos)) {
-            case 0 -> 0;
-            case 1 -> PANNE * 4;
-            case 3 -> PANNE / 4;
-            default -> PANNE;
-        };
-        if (chance == 0 || random.nextInt(chance) != 0) return;
-        become(level, pos, state, panne);
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.4F, 1.8F);
-        Vec3 p = at(state, pos, 6.8, 31, 12);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 12, 0.15, 0.2, 0.15, 0.03);
     }
 
     /** Point du modèle (pixels, tourné vers le nord) dans le monde, selon l'orientation du bloc. */

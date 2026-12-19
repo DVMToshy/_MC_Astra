@@ -74,41 +74,63 @@ public final class GeneratorApp {
                 hint = "Plus de courant : il faut le rallumer.";
             }
         }
-        // Carte d'état.
-        round(g, px, cy, pw, 62, 8, WHITE);
-        boolean blink = !etat.equals("allume") && (now / 500) % 2 == 0;
-        int dot = blink ? 0xFFD9DEE4 : color;
-        round(g, px + 12, cy + 14, 34, 34, 17, (color & 0x00FFFFFF) | 0x22000000);
-        round(g, px + 21, cy + 23, 16, 16, 8, dot);
-        s.text(g, "Générateur", px + 56, cy + 12, MUTED, 0, false);
-        s.text(g, label, px + 56, cy + 24, color, 2, false);
-        s.text(g, s.fit(hint, pw - 70, 0), px + 56, cy + 44, MUTED, 0, false);
-        cy += 70;
-
-        // Position et distance.
+        // Carte d'état (compacte).
         round(g, px, cy, pw, 40, 8, WHITE);
-        int half = pw / 2;
-        s.text(g, "Position", px + 10, cy + 7, MUTED, 0, false);
-        s.text(g, gen.get("pos").getAsString(), px + 10, cy + 20, INK, 1, false);
-        s.text(g, "Distance du terminal", px + half + 10, cy + 7, MUTED, 0, false);
-        s.text(g, gen.get("distance").getAsInt() + " blocs", px + half + 10, cy + 20, INK, 1, false);
-        g.fill(px + half, cy + 8, px + half + 1, cy + 32, LINE);
-        cy += 48;
+        boolean blink = !etat.equals("allume") && (now / 500) % 2 == 0;
+        round(g, px + 10, cy + 8, 24, 24, 12, (color & 0x00FFFFFF) | 0x22000000);
+        round(g, px + 16, cy + 14, 12, 12, 6, blink ? 0xFFD9DEE4 : color);
+        s.text(g, label, px + 42, cy + 8, color, 2, false);
+        s.text(g, s.fit(hint, pw - 52, 0), px + 42, cy + 25, MUTED, 0, false);
+        cy += 46;
 
-        // Faction alimentée (nom et réglages donnés par l'admin) et nombre de membres.
+        // Carburant et maintenance, côte à côte.
+        int half = (pw - 6) / 2;
+        if (gen.has("carburant")) {
+            double fuel = gen.get("carburant").getAsDouble();
+            int cap = Math.max(1, gen.get("reservoir").getAsInt()), conso = Math.max(1, gen.get("conso").getAsInt());
+            double pct = Math.min(1, fuel / cap);
+            int fc = pct < 0.15 ? RED : pct < 0.35 ? AMBER : GREEN;
+            round(g, px, cy, half, 76, 8, WHITE);
+            s.text(g, "Carburant", px + 10, cy + 7, MUTED, 0, false);
+            String p = Math.round(pct * 100) + " %";
+            s.text(g, p, px + half - 10 - s.width(p, 2), cy + 5, fc, 2, false);
+            round(g, px + 10, cy + 22, half - 20, 8, 4, 0xFFE3E8EE);
+            if (pct > 0) round(g, px + 10, cy + 22, Math.max(6, (int) ((half - 20) * pct)), 8, 4, fc);
+            s.text(g, String.format(java.util.Locale.FRANCE, "%.1f / %d L", fuel, cap), px + 10, cy + 36, INK, 1, false);
+            s.text(g, "Temps restant " + duration(fuel / conso), px + 10, cy + 49, INK, 0, false);
+            s.text(g, "Consommation " + conso + " L/h", px + 10, cy + 61, MUTED, 0, false);
+
+            int usure = gen.get("usure").getAsInt();
+            int mx = px + half + 6;
+            boolean urgent = usure >= 75, conseil = usure >= 50, possible = usure >= 25;
+            int uc = urgent ? RED : conseil ? AMBER : GREEN;
+            boolean alert = conseil && (now / 600) % 2 == 0;
+            round(g, mx, cy, half, 76, 8, conseil ? ((uc & 0x00FFFFFF) | (alert ? 0x30000000 : 0x18000000)) : WHITE);
+            if (conseil) round(g, mx + 2, cy + 2, half - 4, 72, 7, WHITE);
+            s.text(g, "Maintenance", mx + 10, cy + 7, MUTED, 0, false);
+            String u = usure + " %";
+            s.text(g, u, mx + half - 10 - s.width(u, 2), cy + 5, uc, 2, false);
+            round(g, mx + 10, cy + 22, half - 20, 8, 4, 0xFFE3E8EE);
+            if (usure > 0) round(g, mx + 10, cy + 22, Math.max(6, (half - 20) * usure / 100), 8, 4, uc);
+            String state = urgent ? "À faire tout de suite !" : conseil ? "À faire bientôt" : possible ? "Possible" : "Pas besoin";
+            s.text(g, s.fit(state, half - 20, 1), mx + 10, cy + 36, uc, 1, false);
+            s.text(g, s.fit(urgent ? "Risque de panne" : "Usure du moteur", half - 20, 0), mx + 10, cy + 49, INK, 0, false);
+            s.text(g, s.fit("Tournevis + bouton Maintenance", half - 20, 0), mx + 10, cy + 61, MUTED, 0, false);
+            cy += 82;
+        }
+
+        // Position / distance et faction alimentée.
+        round(g, px, cy, half, 34, 8, WHITE);
+        s.text(g, "Position · " + gen.get("distance").getAsInt() + " blocs", px + 10, cy + 6, MUTED, 0, false);
+        s.text(g, s.fit(gen.get("pos").getAsString(), half - 20, 1), px + 10, cy + 18, INK, 1, false);
         String faction = st.get("faction").getAsString();
         int fcolor = st.has("color") ? 0xFF000000 | st.get("color").getAsInt() : INK;
-        round(g, px, cy, pw, 30, 8, WHITE);
-        round(g, px + 10, cy + 11, 8, 8, 4, fcolor);
-        s.text(g, "Faction", px + 24, cy + 5, MUTED, 0, false);
-        s.text(g, s.fit(faction, pw - 120, 1), px + 24, cy + 16, INK, 1, false);
-        if (st.has("membres")) {
-            int n = st.get("membres").getAsInt();
-            String m = n + (n > 1 ? " membres" : " membre");
-            s.text(g, m, px + pw - 10 - s.width(m, 0), cy + 11, MUTED, 0, false);
-        }
-        cy += 38;
-        s.text(g, s.fit("Si le générateur s'arrête, ce terminal s'éteint.", pw, 0), px, cy, MUTED, 0, false);
+        int fx = px + half + 6;
+        round(g, fx, cy, half, 34, 8, WHITE);
+        round(g, fx + 10, cy + 8, 6, 6, 3, fcolor);
+        String mem = st.has("membres") ? " · " + st.get("membres").getAsInt() + (st.get("membres").getAsInt() > 1 ? " membres" : " membre") : "";
+        s.text(g, s.fit("Faction" + mem, half - 30, 0), fx + 20, cy + 6, MUTED, 0, false);
+        s.text(g, s.fit(faction, half - 20, 1), fx + 10, cy + 18, INK, 1, false);
 
         long age = System.currentTimeMillis() - GestionApp.msgAt;
         if (!GestionApp.msg.isEmpty() && age < 3500 && GestionApp.msgAt > 0) {
@@ -120,6 +142,13 @@ public final class GeneratorApp {
             s.text(g, m, mx + 10, my + 4, WHITE, 1, false);
             g.pose().popPose();
         }
+    }
+
+    /** « 7 h 05 » ou « 42 min ». */
+    private static String duration(double hours) {
+        long min = Math.max(0, Math.round(hours * 60));
+        if (min < 60) return min + " min";
+        return (min / 60) + " h " + String.format("%02d", min % 60);
     }
 
     private static void round(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {

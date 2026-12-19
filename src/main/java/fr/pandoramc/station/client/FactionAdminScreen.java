@@ -26,7 +26,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Ouvert par Maj + clic droit sur un générateur, à la pose d'un générateur, ou par F6 › Systèmes › Faction.
  */
 public class FactionAdminScreen extends Screen {
-    private static final int W = 400, H = 272, PAD = 11, HEAD = 34, LIST_W = 120;
+    private static final int W = 400, H = 314, PAD = 11, HEAD = 34, LIST_W = 120;
     private static final int[] COLORS = {0xE8A33D, 0xE5484D, 0xF2D14B, 0x5FD38A, 0x4CD9C0, 0x5AC8FA, 0x7B8CFF, 0xC7B3FF, 0xFF8FB1, 0xB7BDC6};
     private static final String[] PANNES = {"Jamais", "Rares", "Normales", "Fréquentes"};
 
@@ -274,6 +274,47 @@ public class FactionAdminScreen extends Screen {
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Seuls les membres allument / éteignent le générateur", w - lw - 32)),
                 cx + 30, y + 4, Ui.MUTED, false);
         y += 22;
+
+        // Carburant : consommation, taille du réservoir, niveau (bouton Remplir).
+        if (f.has("carburant")) {
+            label(g, "Conso", x, y + 4);
+            int conso = f.get("conso").getAsInt(), cap = f.get("reservoir").getAsInt();
+            pill(g, "-", cx, y, 18, 15, false, mx, my, () -> set("conso", conso - 1));
+            Component c = Ui.modernBold(conso + " L/h");
+            g.drawString(font, c, cx + 24, y + 4, Ui.TEXT, false);
+            int px2 = cx + 30 + font.width(c);
+            pill(g, "+", px2, y, 18, 15, false, mx, my, () -> set("conso", conso + 1));
+            int rx = px2 + 30;
+            g.drawString(font, Ui.modern("Réservoir"), rx, y + 4, 0xFFA2A6AD, false);
+            rx += font.width(Ui.modern("Réservoir")) + 6;
+            pill(g, "-", rx, y, 18, 15, false, mx, my, () -> set("reservoir", cap - 20));
+            Component cc = Ui.modernBold(cap + " L");
+            g.drawString(font, cc, rx + 24, y + 4, Ui.TEXT, false);
+            pill(g, "+", rx + 30 + font.width(cc), y, 18, 15, false, mx, my, () -> set("reservoir", cap + 20));
+            y += 20;
+            label(g, "Carburant", x, y + 4);
+            double fuel = f.get("carburant").getAsDouble();
+            double pct = Math.min(1, fuel / Math.max(1, cap));
+            int bw = w - lw - 74;
+            Ui.smoothRound(g, cx, y + 3, bw, 9, 4, 0x30FFFFFF);
+            int fc = pct < 0.15 ? 0xFFE57373 : pct < 0.35 ? 0xFFF2C14B : 0xFF7BD88F;
+            if (pct > 0) Ui.smoothRound(g, cx, y + 3, Math.max(5, (int) (bw * pct)), 9, 4, fc);
+            String ft = String.format(java.util.Locale.FRANCE, "%.0f %% · %.1f L · %s", pct * 100, fuel,
+                    fr.pandoramc.generateur.client.GeneratorScreen.duration(fuel / Math.max(1, conso)));
+            g.drawString(font, Ui.modern(ft), cx + 4, y + 4, 0xFF141619, false);
+            pill(g, "Remplir", x + w - 66, y, 66, 15, false, mx, my, () -> send("remplir", shownKey, null));
+            y += 20;
+            label(g, "Usure", x, y + 4);
+            int usure = f.get("usure").getAsInt();
+            Ui.smoothRound(g, cx, y + 3, bw, 9, 4, 0x30FFFFFF);
+            int uc = usure >= 75 ? 0xFFE57373 : usure >= 50 ? 0xFFF2C14B : 0xFF7BD88F;
+            if (usure > 0) Ui.smoothRound(g, cx, y + 3, Math.max(5, bw * usure / 100), 9, 4, uc);
+            double hh = f.get("usureH").getAsDouble();
+            String ut = usure + " % · " + (hh <= 0 ? "pas d'usure (pannes : Jamais)" : "100 % en " + fr.pandoramc.generateur.client.GeneratorScreen.duration(hh) + " de marche");
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, ut, bw - 8)), cx + 4, y + 4, 0xFF141619, false);
+            pill(g, "À neuf", x + w - 66, y, 66, 15, false, mx, my, () -> send("neuf", shownKey, null));
+            y += 22;
+        }
 
         // Infos.
         g.fill(x, y - 3, x + w, y - 2, 0x14FFFFFF);
