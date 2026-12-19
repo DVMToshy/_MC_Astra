@@ -8,7 +8,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -20,7 +19,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Le marchand encaisse : après chaque vente, s'il a une caisse enregistreuse intacte près de lui
  * (bloc avec un tiroir, voir {@link ContentDoorBlock.Door#drawer()}), il se tourne vers elle, l'ouvre,
- * regarde dedans, range le billet, compte la monnaie, la prend, referme le tiroir et se retourne vers le client.
+ * regarde dedans, range le billet, compte la monnaie, referme le tiroir et se retourne vers le client.
+ * Les gestes des bras sont joués par le client ({@link #arms}), à partir du début synchronisé de la scène.
  * Tout se passe côté serveur ; rien n'est enregistré (un redémarrage arrête simplement la scène).
  */
 final class CashRoutine {
@@ -33,9 +33,9 @@ final class CashRoutine {
     private static final int BILL_AWAY = 22;    // le billet est rangé
     private static final int COINS_1 = 28;      // il compte la monnaie
     private static final int COINS_2 = 36;
-    private static final int CHANGE = 42;       // il prend la monnaie
+    private static final int CHANGE = 42;       // il ramasse la monnaie
     private static final int CLOSE = 48;        // il repousse le tiroir
-    private static final int END = 66;          // il a fini de tendre la monnaie au client
+    static final int END = 62;                  // les bras sont revenus le long du corps
 
     private final MerchantNpc npc;
     private int tick = -1;
@@ -60,7 +60,9 @@ final class CashRoutine {
         if (tick < 0) {
             start();
         } else if (tick > BILL_IN && tick < CLOSE) {
-            tick = BILL_IN - 2;          // tiroir encore ouvert : il range le nouveau billet
+            // Tiroir encore ouvert : il range le nouveau billet (la scène repart de cette étape, bras compris).
+            npc.setCashStart((int) (npc.level().getGameTime() & 0x3FFFFFFF) - (BILL_IN - 2));
+            tick = BILL_IN - 2;
             hold(ItemStack.EMPTY);
         } else if (tick >= CLOSE) {
             again = true;
@@ -71,6 +73,7 @@ final class CashRoutine {
         register = findRegister();
         tick = register == null ? -1 : 0;
         again = false;
+        if (tick == 0) npc.setCashStart((int) (npc.level().getGameTime() & 0x3FFFFFFF));
     }
 
     /** Appelé à chaque tick du PNJ, côté serveur. */
@@ -87,30 +90,14 @@ final class CashRoutine {
         else npc.getLookControl().setLookAt(client, 30F, 30F);
 
         switch (tick) {
-            case 0 -> npc.swing(InteractionHand.MAIN_HAND);
-            case OPEN -> {
-                npc.swing(InteractionHand.MAIN_HAND);
-                ContentDoorBlock.openAuto(level, register);
-            }
+            case OPEN -> ContentDoorBlock.openAuto(level, register);
             case BILL_IN -> hold(new ItemStack(Items.PAPER));
             case BILL_AWAY -> {
-                npc.swing(InteractionHand.MAIN_HAND);
                 hold(ItemStack.EMPTY);
                 level.playSound(null, register, SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.8F, 1.3F);
             }
-            case COINS_1, COINS_2 -> {
-                npc.swing(InteractionHand.MAIN_HAND);
-                coins(level, tick == COINS_1 ? 1.5F : 1.7F);
-            }
-            case CHANGE -> {
-                npc.swing(InteractionHand.MAIN_HAND);
-                hold(new ItemStack(Items.GOLD_NUGGET));
-                coins(level, 1.4F);
-            }
-            case CLOSE -> {
-                npc.swing(InteractionHand.OFF_HAND);
-                ContentDoorBlock.closeAuto(level, register);
-            }
+            case COINS_1, COINS_2, CHANGE -> coins(level, tick == COINS_1 ? 1.5F : tick == COINS_2 ? 1.7F : 1.4F);
+            case CLOSE -> ContentDoorBlock.closeAuto(level, register);
             default -> {}
         }
         if (++tick > END) {
@@ -126,6 +113,7 @@ final class CashRoutine {
         }
         tick = -1;
         hold(ItemStack.EMPTY);
+        npc.setCashStart(-1);
     }
 
     private void hold(ItemStack stack) {
@@ -166,5 +154,46 @@ final class CashRoutine {
             }
         }
         return best;
+    }
+
+    // ---- Gestes des bras (client) -----------------------------------------------------------
+    // Clés : tick, bras droit (levé vers l'avant, rentré vers le milieu), bras gauche (idem), en radians.
+    // Premier angle négatif = bras tendu vers l'avant ; second angle = la main va vers le milieu, au-dessus du tiroir.
+    private static final float[][] KEYS = {
+            {0, 0, 0, 0, 0},
+            {4, -1.05F, 0.10F, -0.35F, 0},          // il tape sur le clavier
+            {6, -0.85F, 0.12F, -0.40F, 0},
+            {10, -0.95F, 0.25F, -0.95F, 0.25F},    // les deux mains au-dessus du tiroir
+            {14, -1.10F, 0.15F, -0.90F, 0.25F},    // billet tenu au-dessus du casier
+            {18, -0.80F, 0.30F, -0.90F, 0.25F},    // il le glisse sous la pince
+            {22, -0.90F, 0.25F, -0.85F, 0.20F},
+            {26, -0.75F, 0.30F, -1.00F, 0.30F},    // il compte : une main puis l'autre
+            {30, -1.00F, 0.25F, -0.75F, 0.30F},
+            {34, -0.75F, 0.30F, -1.00F, 0.30F},
+            {38, -1.00F, 0.25F, -0.75F, 0.30F},
+            {42, -0.80F, 0.35F, -0.95F, 0.25F},    // il ramasse la monnaie
+            {46, -0.60F, 0.20F, -1.15F, 0.15F},    // main gauche contre le tiroir
+            {50, -0.40F, 0.10F, -1.35F, 0.10F},    // il le repousse
+            {54, -0.20F, 0.05F, -0.50F, 0},
+            {END, 0, 0, 0, 0}};
+
+    /**
+     * Angles des bras à l'instant t (ticks depuis le début) : {droit en avant, droit vers le milieu, gauche en avant, gauche vers le milieu},
+     * ajoutés à la pose normale du modèle. Mouvement doux entre deux clés.
+     */
+    public static float[] arms(float t) {
+        float[] out = new float[4];
+        if (t < 0 || t > END) return out;
+        for (int i = 1; i < KEYS.length; i++) {
+            float[] a = KEYS[i - 1], b = KEYS[i];
+            if (t > b[0]) continue;
+            float k = (t - a[0]) / (b[0] - a[0]);
+            k = k * k * (3 - 2 * k);
+            for (int j = 0; j < 4; j++) out[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+            // petits gestes des doigts pendant qu'il compte
+            if (t > 24 && t < 44) out[0] += 0.05F * (float) Math.sin(t * 1.9);
+            return out;
+        }
+        return out;
     }
 }
