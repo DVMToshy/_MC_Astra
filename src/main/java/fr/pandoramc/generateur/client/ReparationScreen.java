@@ -150,9 +150,10 @@ public class ReparationScreen extends Screen {
     private float inT() { return sy(Y1) + px(0.5f); }
     private float inB() { return sy(Y0) - px(0.5f); }
 
+    /** Bout d'un fil débranché : ils pendent côte à côte, en éventail, au-dessus de leur passe-câble. */
     private float[] wireRest(int w) {
-        float h = inB() - inT();
-        return new float[] {inL() + (inR() - inL()) * 0.3f, inT() + h * (0.25f + w * 0.17f)};
+        float h = inB() - inT(), wd = inR() - inL();
+        return new float[] {inL() + wd * (0.1f + w * 0.11f), inT() + h * (0.42f + (w % 2) * 0.1f)};
     }
 
     private float[] terminal(int slot) {
@@ -160,8 +161,9 @@ public class ReparationScreen extends Screen {
         return new float[] {inL() + (inR() - inL()) * 0.8f, inT() + h * (0.22f + slot * 0.18f)};
     }
 
+    /** Passe-câble (en bas) d'où sort chaque fil. */
     private float[] anchor(int w) {
-        return new float[] {inL() + (inR() - inL()) * (0.1f + w * 0.03f), inB() + 2};
+        return new float[] {inL() + (inR() - inL()) * (0.1f + w * 0.11f), inB() - 6};
     }
 
     // ---- souris ----
@@ -187,7 +189,7 @@ public class ReparationScreen extends Screen {
             for (int w = 0; w < 4; w++) {
                 if (plugged[w]) continue;
                 float[] r = wireRest(w);
-                if (Math.hypot(x - r[0], y - r[1]) < 12) { dragged = w; break; }
+                if (Math.hypot(x - r[0], y - r[1]) < 14) { dragged = w; sound(SoundEvents.ITEM_PICKUP, 1.6f, 0.3f); break; }
             }
         }
         return true;
@@ -417,23 +419,44 @@ public class ReparationScreen extends Screen {
         say(text + " (" + (LIVES - errors) + " essai" + (LIVES - errors > 1 ? "s" : "") + " restant" + (LIVES - errors > 1 ? "s" : "") + ")", 0xFFFF6B5E);
     }
 
-    /** Fil souple : courbe du presse-étoupe (en bas) jusqu'au bout du fil. */
-    private void drawWire(GuiGraphics g, float[] a, float[] b, int color) {
-        float mxw = (a[0] + b[0]) / 2f, myw = Math.max(a[1], b[1]) + 12f;
-        float len = (float) Math.hypot(b[0] - a[0], b[1] - a[1]) + 20f;
-        int steps = Math.max(12, (int) (len / 1.5f));
-        int th = Math.max(2, (int) px(0.18f));
+    /** Fil souple : courbe de Bézier du passe-câble (en bas) jusqu'au bout du fil, tracée en continu
+     *  (contour sombre, gaine de couleur, reflet), puis l'embout en cuivre et une bague avec le nom du fil. */
+    private void drawWire(GuiGraphics g, float[] a, float[] b, int color, String name, boolean lifted) {
+        float dist = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
+        float rise = Math.max(18f, Math.min(dist * 0.55f, 70f));
+        // le fil monte du passe-câble, puis arrive par le bas sur son bout
+        float c1x = a[0], c1y = a[1] - rise, c2x = b[0] - (b[0] - a[0]) * 0.15f, c2y = b[1] + rise * 0.6f;
+        int steps = Math.max(24, (int) (dist * 1.2f));
+        float[] xs = new float[steps + 1], ys = new float[steps + 1];
         for (int i = 0; i <= steps; i++) {
             float t = i / (float) steps, u = 1 - t;
-            float x = u * u * a[0] + 2 * u * t * mxw + t * t * b[0];
-            float y = u * u * a[1] + 2 * u * t * myw + t * t * b[1];
-            int c = color;
-            if (color == WIRE[3] && ((int) (t * len / 4)) % 2 == 0) c = 0xFFE2C23A;     // vert-jaune
-            g.fill((int) x - th / 2 - 1, (int) y - th / 2 - 1, (int) x + th / 2 + 1, (int) y + th / 2 + 1, 0xFF101010);
-            g.fill((int) x - th / 2, (int) y - th / 2, (int) x + th / 2, (int) y + th / 2, c);
+            xs[i] = u * u * u * a[0] + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * b[0];
+            ys[i] = u * u * u * a[1] + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * b[1];
         }
-        // bout de cuivre dénudé
-        g.fill((int) b[0] - 3, (int) b[1] - 2, (int) b[0] + 3, (int) b[1] + 2, 0xFFD08A3E);
+        int th = Math.max(4, (int) px(0.22f)), r = th / 2;
+        if (lifted) {       // ombre portée du fil tenu
+            for (int i = 0; i <= steps; i++) g.fill((int) xs[i] - r + 3, (int) ys[i] - r + 4, (int) xs[i] + r + 3, (int) ys[i] + r + 4, 0x30000000);
+        }
+        for (int i = 0; i <= steps; i++) g.fill((int) xs[i] - r - 1, (int) ys[i] - r - 1, (int) xs[i] + r + 1, (int) ys[i] + r + 1, 0xFF0C0C0E);
+        float along = 0f;
+        for (int i = 0; i <= steps; i++) {
+            if (i > 0) along += (float) Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+            int c = color;
+            if (color == WIRE[3] && ((int) (along / 6)) % 2 == 0) c = 0xFFE2C23A;     // vert-jaune
+            g.fill((int) xs[i] - r, (int) ys[i] - r, (int) xs[i] + r, (int) ys[i] + r, c);
+        }
+        for (int i = 0; i <= steps; i++) g.fill((int) xs[i] - r + 1, (int) ys[i] - r + 1, (int) xs[i], (int) ys[i] - r + 2, 0x38FFFFFF);
+        // bague de repère (nom du fil) juste avant l'embout
+        int k = Math.max(0, steps - Math.max(6, steps / 8));
+        Component n = Ui.modern(name);
+        int nw = font.width(n) + 4;
+        Ui.smoothRound(g, (int) xs[k] - nw / 2, (int) ys[k] - 5, nw, 10, 3, 0xFFECE8DC);
+        g.drawString(font, n, (int) xs[k] - nw / 2 + 2, (int) ys[k] - 4, 0xFF16181C, false);
+        // embout serti (cuivre) au bout
+        int e = Math.max(3, r + 1);
+        g.fill((int) b[0] - e, (int) b[1] - e - 2, (int) b[0] + e, (int) b[1] + 2, 0xFF8A5A22);
+        g.fill((int) b[0] - e + 1, (int) b[1] - e - 1, (int) b[0] + e - 1, (int) b[1] + 1, 0xFFD08A3E);
+        g.fill((int) b[0] - e + 1, (int) b[1] - e - 1, (int) b[0] - e + 2, (int) b[1] + 1, 0x60FFFFFF);
     }
 
     private void drawInside(GuiGraphics g) {
@@ -451,7 +474,13 @@ public class ReparationScreen extends Screen {
             g.fill(x, rail - 6, x + (int) px(1.1f), rail + 10, 0xFFE6E2D6);
             g.fill(x + 3, rail - 2, x + (int) px(1.1f) - 3, rail + 2, k == 1 ? 0xFFC0261C : 0xFF2A2C30);
         }
-        Ui.smoothRound(g, l + 6, b - 8, (int) ((r - l) * 0.28f), 10, 4, 0xFF111111);
+        // un passe-câble en caoutchouc par fil
+        for (int w = 0; w < 4; w++) {
+            float[] an = anchor(w);
+            int gx = (int) an[0], gy = (int) an[1];
+            Ui.smoothRound(g, gx - 7, gy - 2, 14, 10, 4, 0xFF0A0A0B);
+            Ui.smoothRound(g, gx - 5, gy - 1, 10, 7, 3, 0xFF2A2C30);
+        }
         // bornier : une borne par couleur (ordre mélangé), repère de couleur au-dessus
         for (int slot = 0; slot < 4; slot++) {
             float[] p = terminal(slot);
@@ -470,11 +499,25 @@ public class ReparationScreen extends Screen {
             for (int o = 0; o < 4; o++) if (plugged[o] && terminals.indexOf(o) == slot) free = false;
             if (free && random.nextInt(40) == 0) sparks.add(new float[] {x, y, (random.nextFloat() - 0.5f) * 80, -40 - random.nextFloat() * 40, 0, 0.25f});
         }
-        // fils : branchés sur leur borne, au repos, ou tenus à la souris
-        for (int w = 0; w < 4; w++) {
-            float[] end = plugged[w] ? terminal(terminals.indexOf(w)) : w == dragged ? new float[] {(float) mx, (float) my} : wireRest(w);
-            drawWire(g, anchor(w), end, WIRE[w]);
+        // borne visée par le fil tenu : surlignée
+        if (dragged >= 0) {
+            for (int slot = 0; slot < 4; slot++) {
+                float[] t = terminal(slot);
+                if (Math.hypot(mx - t[0], my - t[1]) > 14) continue;
+                int sz = Math.max(7, (int) px(0.45f)) + 4;
+                Ui.smoothRound(g, (int) t[0] - sz, (int) t[1] - sz, sz * 2, sz * 2, 5, Ui.alpha(0xFFFFFF, 0.25f + 0.1f * Mth.sin(elapsed * 10f)));
+            }
         }
+        // fils : branchés sur leur borne, au repos, puis le fil tenu à la souris (dessiné par-dessus)
+        for (int w = 0; w < 4; w++) {
+            if (w == dragged) continue;
+            float[] end = plugged[w] ? terminal(terminals.indexOf(w)) : wireRest(w);
+            drawWire(g, anchor(w), end, WIRE[w], WIRE_NAME[w], false);
+            if (!plugged[w] && Math.hypot(mx - end[0], my - end[1]) < 14) {
+                Ui.smoothRound(g, (int) end[0] - 9, (int) end[1] - 9, 18, 18, 9, Ui.alpha(0xFFFFFF, 0.22f));
+            }
+        }
+        if (dragged >= 0) drawWire(g, anchor(dragged), new float[] {(float) mx, (float) my}, WIRE[dragged], WIRE_NAME[dragged], true);
         g.pose().popPose();
     }
 
