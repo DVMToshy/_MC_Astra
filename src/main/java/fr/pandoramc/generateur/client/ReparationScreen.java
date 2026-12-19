@@ -36,8 +36,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Mini-jeu de réparation du groupe électrogène, face au vrai pupitre de commande :
  * 1. dévisser les 4 vis du capot (cliquer sur une vis et tourner la souris dans le sens inverse des aiguilles d'une montre) ;
  * 2. rebrancher les 4 fils sur le bornier (glisser chaque fil sur la borne de sa couleur) ;
- * 3. relancer le moteur : maintenir le clic, lâcher quand l'aiguille est dans la zone verte.
- * 3 erreurs (mauvais fil, moteur qui cale) ou 75 s écoulées = raté. Échap = abandon.
+ * 3. relancer le moteur : maintenir le clic, lâcher quand l'aiguille est dans la zone verte, 3 fois de suite
+ *    (la zone verte rétrécit et change de place à chaque fois : le moteur tousse, puis repart).
+ * Pendant les étapes 1 et 2, un court-circuit peut surgir : une lettre s'affiche, il faut taper vite cette touche.
+ * 3 erreurs (mauvais fil, moteur qui cale, court-circuit raté) ou 85 s écoulées = raté. Échap = abandon.
  */
 public class ReparationScreen extends Screen {
     private static final ResourceLocation PANNE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "generateur_panne");
@@ -47,7 +49,7 @@ public class ReparationScreen extends Screen {
     private static final float X0 = 12.8f, X1 = 22.6f, Y0 = 16f, Y1 = 25f;
     private static final float[][] SCREWS = {{13.35f, 24.45f}, {22.05f, 24.45f}, {13.35f, 16.55f}, {22.05f, 16.55f}};
     private static final float TURNS = 2f;            // tours pour sortir une vis
-    private static final float LIMIT = 75f;
+    private static final float LIMIT = 85f;
     private static final int LIVES = 3;
 
     private static final int VIS = 0, FILS = 1, DEMARRAGE = 2;
@@ -84,8 +86,20 @@ public class ReparationScreen extends Screen {
     private final boolean[] plugged = new boolean[4];
     private int dragged = -1;
 
-    // Démarrage : régime (0..1), zone verte, temps depuis le dernier "teuf"
+    // Démarrage : régime (0..1), zone verte (centre, demi-largeur), temps depuis le dernier "teuf", lancers réussis
     private float rpm, zone = 0.72f, chug;
+    private static final float[] ZONE_W = {0.085f, 0.065f, 0.048f};
+    private int cranks;
+    private float flash;
+    private int flashColor;
+
+    // Court-circuit (QTE) : touche à taper, temps restant, durée, position à l'écran, délai avant le prochain
+    private static final char[] QTE_KEYS = {'E', 'R', 'F', 'C', 'V', 'X'};
+    private char qteKey;
+    private float qteLeft = -1f, qteDur = 1.5f, qteX, qteY, qteNext = 5f + new Random().nextFloat() * 4f;
+    private int qtePhase = -1;
+    private float qteDone = -1f;
+    private boolean qteOk;
 
     /** Étincelles en 2D : {x, y, vx, vy, âge, durée} */
     private final List<float[]> sparks = new ArrayList<>();
@@ -157,7 +171,7 @@ public class ReparationScreen extends Screen {
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         holding = true;
-        if (endTimer >= 0 || phaseTimer >= 0) return true;
+        if (endTimer >= 0 || phaseTimer >= 0 || qteLeft >= 0) return true;
         if (phase == VIS) {
             active = -1;
             float best = px(1.6f);
@@ -217,6 +231,7 @@ public class ReparationScreen extends Screen {
                     case FILS -> { }
                     default -> tickStart(dt);
                 }
+                if (phase != DEMARRAGE) tickQte(dt);
             }
             if (errors >= LIVES || elapsed >= LIMIT) end(false);
         } else {
@@ -225,6 +240,8 @@ public class ReparationScreen extends Screen {
         }
         tickSparks(dt);
         tickFalling(dt);
+        flash = Math.max(0f, flash - dt * 2.5f);
+        if (qteDone >= 0f) qteDone += dt;
 
         Ui.smoothRound(g, 0, 0, width, height, 0, 0x90000000);
         drawGenerator(g, mc);
@@ -233,6 +250,13 @@ public class ReparationScreen extends Screen {
         if (phase == DEMARRAGE) drawStart(g);
         drawSparks(g);
         drawTool(g, mc);
+        drawQte(g);
+        if (flash > 0f) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 900);
+            g.fill(0, 0, width, height, Ui.alpha(flashColor, 0.22f * flash));
+            g.pose().popPose();
+        }
         drawHud(g);
     }
 
@@ -383,6 +407,7 @@ public class ReparationScreen extends Screen {
         errors++;
         shock = true;
         shake = 1f;
+        flash(0xFF3A2E);
         for (int i = 0; i < 26; i++) {
             float a = random.nextFloat() * Mth.TWO_PI, v = 60 + random.nextFloat() * 160;
             sparks.add(new float[] {x, y, Mth.cos(a) * v, Mth.sin(a) * v - 40, 0, 0.3f + random.nextFloat() * 0.4f});
@@ -474,12 +499,31 @@ public class ReparationScreen extends Screen {
         }
     }
 
+    /** Demi-largeur de la zone verte : elle rétrécit à chaque lancer réussi. */
+    private float zw() {
+        return ZONE_W[Math.min(cranks, ZONE_W.length - 1)];
+    }
+
     private void release() {
-        if (Math.abs(rpm - zone) <= 0.07f) {
-            say("Le moteur repart !", 0xFF7BD389);
-            Block b = BuiltInRegistries.BLOCK.get(ALLUME);
-            if (b != Blocks.AIR) view = b.defaultBlockState();
-            end(true);
+        if (Math.abs(rpm - zone) <= zw()) {
+            cranks++;
+            flash(0x7BD389);
+            if (cranks >= ZONE_W.length) {
+                say("Le moteur repart !", 0xFF7BD389);
+                Block b = BuiltInRegistries.BLOCK.get(ALLUME);
+                if (b != Blocks.AIR) view = b.defaultBlockState();
+                end(true);
+            } else {
+                say(cranks == 1 ? "Il tousse... Encore ! (" + cranks + "/3)" : "Presque ! Une dernière fois. (" + cranks + "/3)", 0xFF7BD389);
+                sound(SoundEvents.FIREWORK_ROCKET_BLAST, 0.6f, 0.6f);
+                sound(SoundEvents.PISTON_CONTRACT, 0.5f, 0.5f);
+                for (int i = 0; i < 14; i++) {
+                    float a = random.nextFloat() * Mth.TWO_PI, v = 30 + random.nextFloat() * 60;
+                    sparks.add(new float[] {sx(21.0f), sy(17.4f), Mth.cos(a) * v, Mth.sin(a) * v - 60, 0, 0.4f, 1});
+                }
+                rpm = 0.25f;
+                zone = 0.55f + random.nextFloat() * 0.27f;
+            }
         } else if (rpm < zone) {
             say("Trop tôt : maintiens un peu plus longtemps.", 0xFFFFC266);
             sound(SoundEvents.DISPENSER_FAIL, 0.8f, 0.6f);
@@ -505,9 +549,9 @@ public class ReparationScreen extends Screen {
         for (int k = 0; k <= 60; k++) {
             float v = k / 60f;
             double a = Math.toRadians(150 + v * 240);
-            int col = v > 0.9f ? 0xFFC0261C : Math.abs(v - zone) <= 0.07f ? 0xFF3FAE4A : 0xFF2A2C30;
+            int col = v > 0.9f ? 0xFFC0261C : Math.abs(v - zone) <= zw() ? 0xFF3FAE4A : 0xFF2A2C30;
             float r1 = R * 0.72f, r2 = R * (k % 6 == 0 ? 0.92f : 0.84f);
-            if (Math.abs(v - zone) <= 0.07f || v > 0.9f) r1 = R * 0.66f;
+            if (Math.abs(v - zone) <= zw() || v > 0.9f) r1 = R * 0.66f;
             for (float rr2 = r1; rr2 < r2; rr2 += 1f) {
                 int x = (int) (Math.cos(a) * rr2), y = (int) (Math.sin(a) * rr2);
                 g.fill(x - 1, y - 1, x + 1, y + 1, col);
@@ -521,6 +565,11 @@ public class ReparationScreen extends Screen {
         Ui.smoothRound(g, -4, -4, 8, 8, 4, 0xFF141414);
         Component t = Ui.modern("tr/min");
         g.drawString(font, t, -font.width(t) / 2, R / 3, 0xFF555A60, false);
+        // lancers réussis : 3 voyants sous le cadran
+        for (int i = 0; i < ZONE_W.length; i++) {
+            Ui.smoothRound(g, -22 + i * 16, R + 12, 12, 12, 6, 0xFF101216);
+            Ui.smoothRound(g, -20 + i * 16, R + 14, 8, 8, 4, i < cranks ? 0xFF7BD389 : 0xFF2A2C30);
+        }
         g.pose().popPose();
     }
 
@@ -573,6 +622,7 @@ public class ReparationScreen extends Screen {
             float k = 1 - s[4] / s[5];
             int c = k > 0.6f ? 0xFFFFFFFF : k > 0.3f ? 0xFFFFE27A : 0xFFFF9A2E;
             int sz = k > 0.5f ? 2 : 1;
+            if (s.length > 6) { c = Ui.alpha(0x3A3C40, 0.8f * k); sz = 2 + (int) ((1 - k) * 5); }   // bouffée de fumée
             g.fill((int) s[0] - sz, (int) s[1] - sz, (int) s[0] + sz, (int) s[1] + sz, c);
         }
         g.pose().popPose();
@@ -601,6 +651,102 @@ public class ReparationScreen extends Screen {
         if (endTimer >= 0) {
             Component e = Ui.modernBig(endOk ? "Réparé !" : "Raté...");
             g.drawString(font, e, x - font.width(e) / 2, height / 2 - 4, endOk ? 0xFF7BD389 : 0xFFFF6B5E, true);
+            String detail = endOk ? "en " + (int) elapsed + " s" + (errors == 0 ? " · sans erreur" : "")
+                    : errors >= LIVES ? "trop d'erreurs" : elapsed >= LIMIT ? "temps écoulé" : "";
+            Component d = Ui.modern(detail);
+            g.drawString(font, d, x - font.width(d) / 2, height / 2 + 14, 0xFFE6E8EB, true);
+        }
+        g.pose().popPose();
+    }
+
+    // ---- court-circuit (QTE) ----
+
+    private void flash(int rgb) {
+        flash = 1f;
+        flashColor = rgb;
+    }
+
+    /** Un court-circuit par étape (dévissage, puis fils), à un moment au hasard ; il faut taper la lettre affichée à temps. */
+    private void tickQte(float dt) {
+        if (qteLeft >= 0f) {
+            qteLeft -= dt;
+            if (random.nextInt(3) == 0) {
+                float a = random.nextFloat() * Mth.TWO_PI, v = 40 + random.nextFloat() * 90;
+                sparks.add(new float[] {qteX, qteY, Mth.cos(a) * v, Mth.sin(a) * v - 30, 0, 0.25f});
+            }
+            if (qteLeft < 0f) {
+                qteLeft = -1f;
+                qteDone = 0f;
+                qteOk = false;
+                zap(qteX, qteY, "Trop lent : court-circuit !");
+            }
+            return;
+        }
+        if (qtePhase == phase) return;
+        qteNext -= dt;
+        if (qteNext > 0f) return;
+        qtePhase = phase;
+        qteKey = QTE_KEYS[random.nextInt(QTE_KEYS.length)];
+        qteDur = 1.6f - phase * 0.25f;
+        qteLeft = qteDur;
+        qteX = sx(X0 + 1.5f + random.nextFloat() * (X1 - X0 - 3f));
+        qteY = sy(Y0 + 2f + random.nextFloat() * (Y1 - Y0 - 4f));
+        qteNext = 4f + random.nextFloat() * 6f;           // pour l'étape suivante
+        holding = false;
+        active = -1;
+        dragged = -1;
+        sound(SoundEvents.REDSTONE_TORCH_BURNOUT, 1.8f, 0.7f);
+        sound(SoundEvents.NOTE_BLOCK_BIT.value(), 1.8f, 0.6f);
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        if (qteLeft < 0f || endTimer >= 0) return super.charTyped(c, modifiers);
+        if (Character.toUpperCase(c) == qteKey) {
+            qteLeft = -1f;
+            qteDone = 0f;
+            qteOk = true;
+            flash(0x7BD389);
+            say("Bien réagi ! Court-circuit coupé.", 0xFF7BD389);
+            sound(SoundEvents.STONE_BUTTON_CLICK_OFF, 1.6f, 0.8f);
+            sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.2f, 0.5f);
+        } else if (Character.isLetter(c)) {
+            qteLeft = -1f;
+            qteDone = 0f;
+            qteOk = false;
+            zap(qteX, qteY, "Mauvaise touche : court-circuit !");
+        }
+        return true;
+    }
+
+    private void drawQte(GuiGraphics g) {
+        boolean live = qteLeft >= 0f, after = qteDone >= 0f && qteDone < 0.6f;
+        if (!live && !after) return;
+        g.pose().pushPose();
+        g.pose().translate(qteX, qteY, 900);
+        float pop = live ? Math.min(1f, (qteDur - qteLeft) * 8f) : 1f + qteDone * 0.8f;
+        g.pose().scale(pop, pop, 1f);
+        int R = 22;
+        int ring = live ? 0xFFFFC266 : qteOk ? 0xFF7BD389 : 0xFFFF6B5E;
+        float a = live ? 1f : 1f - qteDone / 0.6f;
+        Ui.smoothRound(g, -R - 4, -R - 4, R * 2 + 8, R * 2 + 8, R + 4, Ui.alpha(0x101216, 0.85f * a));
+        // anneau de temps : se vide dans le sens des aiguilles d'une montre
+        int n = 40, on = live ? (int) Math.ceil(n * qteLeft / qteDur) : n;
+        for (int k = 0; k < n; k++) {
+            double ang = -Math.PI / 2 + k * 2 * Math.PI / n;
+            int x = (int) (Math.cos(ang) * R), y = (int) (Math.sin(ang) * R);
+            g.fill(x - 2, y - 2, x + 2, y + 2, k < on ? Ui.alpha(ring & 0xFFFFFF, a) : Ui.alpha(0xFFFFFF, 0.12f * a));
+        }
+        // touche
+        Ui.smoothRound(g, -12, -13, 24, 25, 5, Ui.alpha(0x6F757B, a));
+        Ui.smoothRound(g, -12, -13, 24, 23, 5, Ui.alpha(0xECE8DC, a));
+        Component k = Ui.modernBig(String.valueOf(qteKey));
+        g.drawString(font, k, -font.width(k) / 2, -6, Ui.alpha(0x16181C, a), false);
+        if (live) {
+            Component t = Ui.modernBold("Court-circuit ! Tape " + qteKey);
+            int w = font.width(t);
+            Ui.smoothRound(g, -w / 2 - 6, R + 8, w + 12, 14, 6, 0xD0101216);
+            g.drawString(font, t, -w / 2, R + 11, 0xFFFFC266, false);
         }
         g.pose().popPose();
     }
