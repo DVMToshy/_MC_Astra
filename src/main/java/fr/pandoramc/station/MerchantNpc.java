@@ -36,6 +36,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> SLIM =
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.BOOLEAN);
+    /** Début de l'encaissement (temps du monde, tronqué), -1 sinon : le client anime les bras à partir de là. */
+    private static final EntityDataAccessor<Integer> CASH_START =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.INT);
 
     private final StationConfig config = new StationConfig("Marchand");
     private final SyncState sync = new SyncState();
@@ -117,6 +120,21 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         }
     }
 
+    void setCashStart(int gameTime) {
+        entityData.set(CASH_START, gameTime);
+    }
+
+    /**
+     * Client : depuis combien de ticks il encaisse (bras dans le tiroir), ou -1.
+     * @param partialTick fraction du tick en cours, pour un mouvement fluide
+     */
+    public float cashTicks(float partialTick) {
+        int start = entityData.get(CASH_START);
+        if (start < 0) return -1F;
+        float t = (int) (level().getGameTime() & 0x3FFFFFFF) - start + partialTick;
+        return t < 0 || t > CashRoutine.END ? -1F : t;
+    }
+
     /** Une vente vient d'avoir lieu (boutique) : il encaisse s'il a une caisse enregistreuse à côté. */
     public void encaisser(Player customer) {
         cash.sale(customer);
@@ -136,6 +154,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.defineSynchedData(builder);
         builder.define(SKIN, "default:steve");
         builder.define(SLIM, false);
+        builder.define(CASH_START, -1);
     }
 
     @Override
