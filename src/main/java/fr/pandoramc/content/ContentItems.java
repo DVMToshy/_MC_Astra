@@ -112,6 +112,7 @@ public final class ContentItems {
             }
             if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
             if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
+            if (json.has("affiches") && json.get("affiches").getAsBoolean()) fr.pandoramc.tableau.Tableaux.add(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
             ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             blocks++;
@@ -188,6 +189,9 @@ public final class ContentItems {
         for (int b = 0; b < list.size(); b++) {
             JsonArray shape = list.get(b).getAsJsonArray();
             for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
+        }
+        if (json.has("tall") && json.get("tall").getAsBoolean() && json.has("affiches") && json.get("affiches").getAsBoolean()) {
+            return new fr.pandoramc.tableau.TableauBlock(props, box, boxes(json.getAsJsonArray("boxesHaut")));
         }
         if (json.has("tall") && json.get("tall").getAsBoolean()) return new ContentTallBlock(props, box, boxes(json.getAsJsonArray("boxesHaut")));
         if (json.has("door")) return new ContentDoorBlock(props, box, ContentDoorBlock.Door.fromJson(json.getAsJsonObject("door")),
