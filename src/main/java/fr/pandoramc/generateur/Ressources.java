@@ -280,9 +280,6 @@ public final class Ressources {
                     d.setDirty();
                     msg = Money.format(want) + " versés sur ton compte en banque.";
                 }
-            } else if (op.equals("renommer") && !base.isEmpty()) {
-                Bases.rename(player.server, base, o.has("nom") ? o.get("nom").getAsString() : "");
-                msg = "Base renommée.";
             }
             send(player, payload.pos(), d.state, msg == null ? "" : msg);
         });
@@ -309,7 +306,7 @@ public final class Ressources {
             return;
         }
         o.addProperty("membres", Bases.memberCount(player.server, main));
-        o.addProperty("color", 0xE8A33D);
+        o.addProperty("color", Bases.color(player.server, main));
         o.addProperty("emblem", "\u26A1");
         o.addProperty("voir", true);
         o.addProperty("retirer", true);

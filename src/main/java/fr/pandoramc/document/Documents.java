@@ -281,7 +281,7 @@ public final class Documents {
         ItemStack stack = new ItemStack(DOCUMENT.get());
         String name = e.base == null || e.base.isEmpty() ? "" : Bases.name(server, e.base);
         stack.set(DOC.get(), new Doc(e.type, e.title, e.body, e.reward, e.place, e.ownerName,
-                name, name.isEmpty() ? 0x8A8E95 : 0xE8A33D, name.isEmpty() ? "" : "\u26A1"));
+                name, name.isEmpty() ? 0x8A8E95 : Bases.color(server, e.base), name.isEmpty() ? "" : "\u26A1"));
         return stack;
     }
 

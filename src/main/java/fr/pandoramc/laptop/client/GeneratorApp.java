@@ -10,7 +10,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * L'appli « Générateur » des terminaux : l'état du générateur le plus proche, auquel le terminal est relié
- * (allumé, éteint, en panne), sa position, et le nom de la base qu'il alimente (modifiable).
+ * (allumé, éteint, en panne), sa position, et la faction qu'il alimente (nommée par l'admin).
  * Les données arrivent avec celles de l'appli Gestion (voir {@link Ressources}).
  */
 public final class GeneratorApp {
@@ -20,8 +20,6 @@ public final class GeneratorApp {
     private final LaptopScreen s;
     private final BlockPos pos;
     private long polledAt;
-    private boolean named;
-    private final LaptopScreen.Field name = new LaptopScreen.Field(32, false, false, "Nom de la base");
 
     GeneratorApp(LaptopScreen screen, BlockPos pos) {
         this.s = screen;
@@ -97,27 +95,19 @@ public final class GeneratorApp {
         g.fill(px + half, cy + 8, px + half + 1, cy + 32, LINE);
         cy += 48;
 
-        // Base alimentée : nom (modifiable) et nombre de membres.
-        String base = st.get("faction").getAsString();
-        if (!named) {
-            name.value = base;
-            named = true;
-        }
-        s.text(g, "Base", px, cy, MUTED, 1, false);
+        // Faction alimentée (nom et réglages donnés par l'admin) et nombre de membres.
+        String faction = st.get("faction").getAsString();
+        int fcolor = st.has("color") ? 0xFF000000 | st.get("color").getAsInt() : INK;
+        round(g, px, cy, pw, 30, 8, WHITE);
+        round(g, px + 10, cy + 11, 8, 8, 4, fcolor);
+        s.text(g, "Faction", px + 24, cy + 5, MUTED, 0, false);
+        s.text(g, s.fit(faction, pw - 120, 1), px + 24, cy + 16, INK, 1, false);
         if (st.has("membres")) {
             int n = st.get("membres").getAsInt();
             String m = n + (n > 1 ? " membres" : " membre");
-            s.text(g, m, px + pw - s.width(m, 0), cy + 1, MUTED, 0, false);
+            s.text(g, m, px + pw - 10 - s.width(m, 0), cy + 11, MUTED, 0, false);
         }
-        cy += 12;
-        s.field(g, name, px, cy, pw - 94, 18, false, false);
-        s.button(g, px + pw - 90, cy, 90, 18, "Renommer", LaptopScreen.BLUE, WHITE, () -> {
-            JsonObject o = new JsonObject();
-            o.addProperty("nom", name.value);
-            send("renommer", o);
-            named = false;
-        });
-        cy += 24;
+        cy += 38;
         s.text(g, s.fit("Si le générateur s'arrête, ce terminal s'éteint.", pw, 0), px, cy, MUTED, 0, false);
 
         long age = System.currentTimeMillis() - GestionApp.msgAt;

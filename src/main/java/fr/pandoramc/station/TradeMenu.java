@@ -168,7 +168,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         }
         if (bought == 0) {
             String why = full ? "Inventaire plein : fais de la place pour acheter."
-                    : limited && recipe.stock <= 0 ? "Rupture de stock : la base doit réapprovisionner ce PNJ."
+                    : limited && recipe.stock <= 0 ? "Rupture de stock : la faction doit réapprovisionner ce PNJ."
                     : balance < recipe.price
                     ? (bank ? "Pas assez d'argent en banque." : "Pas assez d'argent en poche.")
                     : "Il te manque des items pour cet achat.";

@@ -131,8 +131,30 @@ public class GeneratorBlock extends ContentBlock {
         }
     }
 
+    /** Un admin qui pose un générateur règle tout de suite sa faction (nom, couleur…). */
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level instanceof ServerLevel sl && placer instanceof net.minecraft.server.level.ServerPlayer sp && BaseAdmin.isAdmin(sp)) {
+            BaseAdmin.open(sp, sl, pos);
+        }
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level instanceof ServerLevel sl && player instanceof net.minecraft.server.level.ServerPlayer sp) {
+            // Admin accroupi : réglages de la faction de ce générateur.
+            if (player.isShiftKeyDown() && BaseAdmin.isAdmin(sp)) {
+                BaseAdmin.open(sp, sl, pos);
+                return InteractionResult.CONSUME;
+            }
+            if (etat != Etat.PANNE && Bases.locked(sl, pos, sp)) {
+                level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.6F, 1.2F);
+                player.displayClientMessage(Component.literal("Générateur verrouillé : réservé aux membres de "
+                        + Bases.name(sl.getServer(), Bases.key(sl, pos)) + "."), true);
+                return InteractionResult.CONSUME;
+            }
+        }
         if (!level.isClientSide) {
             switch (etat) {
                 case ETEINT -> {
@@ -155,7 +177,15 @@ public class GeneratorBlock extends ContentBlock {
 
     @Override
     protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (etat != Etat.ALLUME || random.nextInt(PANNE) != 0) return;
+        if (etat != Etat.ALLUME) return;
+        // Fréquence réglée par l'admin : jamais, rares (x4 moins), normales, fréquentes (x4 plus).
+        int chance = switch (Bases.pannes(level, pos)) {
+            case 0 -> 0;
+            case 1 -> PANNE * 4;
+            case 3 -> PANNE / 4;
+            default -> PANNE;
+        };
+        if (chance == 0 || random.nextInt(chance) != 0) return;
         become(level, pos, state, panne);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.4F, 1.8F);
         Vec3 p = at(state, pos, 6.8, 31, 12);
