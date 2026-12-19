@@ -36,7 +36,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class FeuilleScreen extends Screen {
     private static final int W = Feuille.W, H = Feuille.H, LINE = FeuilleDessin.LINE;
     private static final int BAR_W = 74, BTN_H = 20;
-    private static final int PAPER = 0xFFF5F2E9;
 
     private enum Tool { CRAYON, STYLO, GOMME }
 
@@ -61,6 +60,9 @@ public class FeuilleScreen extends Screen {
     private final InteractionHand hand;
     private final boolean hasCrayon, hasStylo, editable;
     private final byte[] pixels;
+    /** Usure de la feuille (aspect propre à elle) et son papier abîmé, alpha 0 = déchiré. */
+    private final int seed, usure;
+    private final int[] paper;
     private final List<Line> lines = new ArrayList<>();
     private final Deque<Snapshot> undo = new ArrayDeque<>();
     private final List<Button> buttons = new ArrayList<>();
@@ -102,6 +104,9 @@ public class FeuilleScreen extends Screen {
         this.viewOnly = true;
         this.tool = Tool.CRAYON;
         this.pixels = f == null ? new byte[W * H] : f.pixels().clone();
+        this.seed = f != null && f.seed() != 0 ? f.seed() : new java.util.Random().nextInt() | 1;
+        this.usure = f == null ? 0 : f.usure();
+        this.paper = fr.pandoramc.ecriture.Usure.paper(seed, usure);
         if (f != null) for (Feuille.Note n : f.notes()) lines.add(new Line(n.x(), n.y(), n.ink(), n.text()));
     }
 
@@ -116,6 +121,9 @@ public class FeuilleScreen extends Screen {
         this.tool = hasCrayon ? Tool.CRAYON : Tool.STYLO;
         Feuille f = mc.player.getItemInHand(hand).get(Ecriture.CONTENU.get());
         this.pixels = f == null ? new byte[W * H] : f.pixels().clone();
+        this.seed = f != null && f.seed() != 0 ? f.seed() : new java.util.Random().nextInt() | 1;
+        this.usure = f == null ? 0 : f.usure();
+        this.paper = fr.pandoramc.ecriture.Usure.paper(seed, usure);
         if (f != null) for (Feuille.Note n : f.notes()) lines.add(new Line(n.x(), n.y(), n.ink(), n.text()));
     }
 
@@ -181,15 +189,9 @@ public class FeuilleScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         int pw = W * k, ph = H * k;
-        g.fill(left + 3, top + 4, left + pw + 3, top + ph + 4, 0x66000000);
-        g.fill(left, top, left + pw, top + ph, PAPER);
-        // léger grain du papier
-        for (int i = 0; i < 40; i++) {
-            int gx = (i * 37 + 11) % W, gy = (i * 53 + 7) % H;
-            g.fill(left + gx * k, top + gy * k, left + gx * k + k, top + gy * k + k, 0x0A6B5A3A);
-        }
+        // Papier usé (taches, plis, coins déchirés) + ce qui est écrit, dans une seule image.
         if (textureDirty) {
-            FeuilleDessin.fill(texture.getPixels(), pixels);
+            FeuilleDessin.fillSheet(texture.getPixels(), paper, pixels, seed, usure);
             texture.upload();
             textureDirty = false;
         }
@@ -364,6 +366,7 @@ public class FeuilleScreen extends Screen {
     private void set(int x, int y) {
         if (x < 0 || y < 0 || x >= W || y >= H) return;
         int i = y * W + x;
+        if ((paper[i] >>> 24) == 0) return;   // partie déchirée : plus de papier
         // Le crayon ne couvre pas l'encre du stylo.
         if (tool == Tool.CRAYON && pixels[i] == Feuille.STYLO) return;
         if (pixels[i] != ink()) {
@@ -492,7 +495,7 @@ public class FeuilleScreen extends Screen {
             saved = true;
             List<Feuille.Note> notes = new ArrayList<>();
             for (Line l : lines) if (!l.text.isBlank()) notes.add(new Feuille.Note(l.x, l.y, l.ink, l.text));
-            PacketDistributor.sendToServer(new Ecriture.Save(hand == InteractionHand.OFF_HAND, Feuille.of(pixels, notes)));
+            PacketDistributor.sendToServer(new Ecriture.Save(hand == InteractionHand.OFF_HAND, Feuille.of(pixels, notes, seed, usure)));
         }
         if (textureId != null) Minecraft.getInstance().getTextureManager().release(textureId);
         super.removed();

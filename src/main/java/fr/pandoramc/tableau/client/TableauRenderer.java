@@ -11,7 +11,14 @@ import fr.pandoramc.ecriture.Feuille;
 import fr.pandoramc.ecriture.client.FeuilleDessin;
 import fr.pandoramc.tableau.TableauBlock;
 import fr.pandoramc.tableau.TableauBlockEntity;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -50,16 +57,43 @@ public class TableauRenderer implements BlockEntityRenderer<TableauBlockEntity> 
             // Le dessus du modèle de la feuille regarde vers l'avant (nord), sa punaise en haut.
             pose.mulPose(Axis.XP.rotationDegrees(-90));
             pose.mulPose(Axis.YP.rotationDegrees(180 + s.angle()));
-            GrillRenderer.draw(items, s.stack(), pose, buffers, lit, overlay, TableauBlockEntity.W / 16f, TableauBlockEntity.H / 16f, 1f, 1f, null, i);
-            // Ce qui est écrit / dessiné dessus (modèle de la feuille : papier de 10 × 13 px, épais de 0,1 px).
             Feuille f = s.stack().get(Ecriture.CONTENU.get());
-            if (f != null && !f.isEmpty()) {
-                float scale = Math.min(TableauBlockEntity.W / 10f, TableauBlockEntity.H / 13f);
+            float scale = Math.min(TableauBlockEntity.W / 10f, TableauBlockEntity.H / 13f);
+            if (f != null && f.seed() != 0) {
+                // Feuille usée : on dessine la punaise du modèle, puis notre papier (taches, coins déchirés…) et l'écrit.
+                pinOnly(s.stack(), pose, buffers, lit, overlay, scale, i);
                 pose.scale(scale, scale, scale);
-                FeuilleDessin.renderFlat(f, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f + 0.0008f);
+                FeuilleDessin.renderFlat(f, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f);
+            } else {
+                GrillRenderer.draw(items, s.stack(), pose, buffers, lit, overlay, TableauBlockEntity.W / 16f, TableauBlockEntity.H / 16f, 1f, 1f, null, i);
+                // Ce qui est écrit / dessiné dessus (modèle de la feuille : papier de 10 × 13 px, épais de 0,1 px).
+                if (f != null && !f.isEmpty()) {
+                    pose.scale(scale, scale, scale);
+                    FeuilleDessin.renderFlat(f, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f + 0.0008f);
+                }
             }
             pose.popPose();
         }
+    }
+
+    /** Le modèle de la feuille sans son papier (faces à plat sous 0,1 px de haut) : seulement la punaise. */
+    private void pinOnly(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float scale, int seed) {
+        BakedModel model = items.getModel(stack, null, null, seed);
+        pose.pushPose();
+        pose.scale(scale, scale, scale);
+        pose.translate(-0.5f, 0f, -0.5f);
+        VertexConsumer vc = buffers.getBuffer(Sheets.translucentItemSheet());
+        RandomSource random = RandomSource.create(42);
+        for (Direction side : new Direction[] {null, Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST}) {
+            for (BakedQuad quad : model.getQuads(null, side, random)) {
+                int[] v = quad.getVertices();
+                int stride = v.length / 4;
+                boolean paper = true;
+                for (int k = 0; k < 4; k++) if (Float.intBitsToFloat(v[k * stride + 1]) > 0.1f / 16f + 0.0005f) paper = false;
+                if (!paper) vc.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, overlay);
+            }
+        }
+        pose.popPose();
     }
 
     @Override

@@ -30,7 +30,7 @@ public class FeuilleItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         Feuille f = stack.get(Ecriture.CONTENU.get());
         if (f == null || f.isEmpty()) {
-            lines.add(Component.literal("Une feuille blanche.").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+            lines.add(Component.literal(f == null ? "Une feuille blanche." : "Une feuille qui a déjà servi.").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
             return;
         }
         List<Feuille.Note> sorted = f.notes().stream()
