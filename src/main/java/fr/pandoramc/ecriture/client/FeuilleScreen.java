@@ -35,7 +35,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class FeuilleScreen extends Screen {
     private static final int W = Feuille.W, H = Feuille.H, LINE = FeuilleDessin.LINE;
-    private static final int BAR_W = 74, BTN_H = 20;
+    private static final int BAR_W = 74, BTN_H = 20, BTN_GAP = 3, GROUP_GAP = 6;
 
     private enum Tool { CRAYON, STYLO, GOMME }
 
@@ -135,9 +135,6 @@ public class FeuilleScreen extends Screen {
     @Override
     protected void init() {
         k = Math.max(1, Math.min(4, Math.min((height - 24) / H, (width - BAR_W - 24) / W)));
-        int total = W * k + (editable ? BAR_W + 10 : 0);
-        left = (width - total) / 2;
-        top = (height - H * k) / 2;
         if (texture == null) {
             texture = new DynamicTexture(new NativeImage(W, H, true));
             textureId = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "feuille_ecran");
@@ -145,28 +142,45 @@ public class FeuilleScreen extends Screen {
             textureDirty = true;
         }
         buttons.clear();
-        if (!editable) return;
-        int bx = left + W * k + 10, by = top;
-        if (hasCrayon) {
-            buttons.add(new Button(bx, by, BAR_W, "Crayon", () -> setTool(Tool.CRAYON), () -> tool == Tool.CRAYON, stack(Ecriture.CRAYON)));
-            by += BTN_H + 3;
+        if (!editable) {
+            left = (width - W * k) / 2;
+            top = (height - H * k) / 2;
+            return;
         }
-        if (hasStylo) {
-            buttons.add(new Button(bx, by, BAR_W, "Stylo", () -> setTool(Tool.STYLO), () -> tool == Tool.STYLO, stack(Ecriture.STYLO)));
-            by += BTN_H + 3;
+        // Boutons : une colonne à droite de la feuille ; s'ils ne tiennent pas en hauteur, une 2e colonne à côté.
+        List<Button> spec = new ArrayList<>();
+        List<Integer> gaps = new ArrayList<>();
+        if (hasCrayon) { spec.add(new Button(0, 0, BAR_W, "Crayon", () -> setTool(Tool.CRAYON), () -> tool == Tool.CRAYON, stack(Ecriture.CRAYON))); gaps.add(0); }
+        if (hasStylo) { spec.add(new Button(0, 0, BAR_W, "Stylo", () -> setTool(Tool.STYLO), () -> tool == Tool.STYLO, stack(Ecriture.STYLO))); gaps.add(0); }
+        if (hasCrayon) { spec.add(new Button(0, 0, BAR_W, "Gomme", () -> setTool(Tool.GOMME), () -> tool == Tool.GOMME, ItemStack.EMPTY)); gaps.add(0); }
+        spec.add(new Button(0, 0, BAR_W, "Trait fin", () -> thick = false, () -> !thick, ItemStack.EMPTY)); gaps.add(GROUP_GAP);
+        spec.add(new Button(0, 0, BAR_W, "Trait épais", () -> thick = true, () -> thick, ItemStack.EMPTY)); gaps.add(0);
+        spec.add(new Button(0, 0, BAR_W, "Annuler", this::undo, () -> false, ItemStack.EMPTY)); gaps.add(GROUP_GAP);
+        spec.add(new Button(0, 0, BAR_W, "Ranger", this::onClose, () -> false, ItemStack.EMPTY)); gaps.add(GROUP_GAP);
+        int ph = H * k;
+        int[][] pos = new int[spec.size()][2];
+        int col = 0, y = 0;
+        for (int i = 0; i < spec.size(); i++) {
+            int gy = y == 0 ? 0 : y + BTN_GAP + gaps.get(i);
+            if (gy + BTN_H > ph && y > 0) {
+                col++;
+                gy = 0;
+            }
+            pos[i][0] = col;
+            pos[i][1] = gy;
+            y = gy + BTN_H;
         }
-        if (hasCrayon) {
-            buttons.add(new Button(bx, by, BAR_W, "Gomme", () -> setTool(Tool.GOMME), () -> tool == Tool.GOMME, ItemStack.EMPTY));
-            by += BTN_H + 3;
+        // « Ranger » en bas de sa colonne s'il reste de la place.
+        int last = spec.size() - 1;
+        if (pos[last][1] < ph - BTN_H) pos[last][1] = ph - BTN_H;
+        int barWidth = (col + 1) * BAR_W + col * 6;
+        left = (width - (W * k + 10 + barWidth)) / 2;
+        top = (height - ph) / 2;
+        int bx = left + W * k + 10;
+        for (int i = 0; i < spec.size(); i++) {
+            Button b = spec.get(i);
+            buttons.add(new Button(bx + pos[i][0] * (BAR_W + 6), top + pos[i][1], BAR_W, b.label(), b.action(), b.selected(), b.icon()));
         }
-        by += 6;
-        buttons.add(new Button(bx, by, BAR_W, "Trait fin", () -> thick = false, () -> !thick, ItemStack.EMPTY));
-        by += BTN_H + 3;
-        buttons.add(new Button(bx, by, BAR_W, "Trait épais", () -> thick = true, () -> thick, ItemStack.EMPTY));
-        by += BTN_H + 9;
-        buttons.add(new Button(bx, by, BAR_W, "Annuler", this::undo, () -> false, ItemStack.EMPTY));
-        by = top + H * k - BTN_H;
-        buttons.add(new Button(bx, by, BAR_W, "Ranger", this::onClose, () -> false, ItemStack.EMPTY));
     }
 
     private static ItemStack stack(ResourceLocation id) {
