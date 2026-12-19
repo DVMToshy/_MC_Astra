@@ -22,7 +22,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Réglages des factions (admins). Une faction = un générateur posé. À gauche toutes les factions, à droite celle
- * choisie : nom, couleur, portée des terminaux, pannes, verrou, infos (état, position, caisse, PNJ) et membres.
+ * choisie : nom, couleur, portée des terminaux, pannes, verrou, infos (état, position, caisse, PNJ) et comptes.
  * Ouvert par Maj + clic droit sur un générateur, à la pose d'un générateur, ou par F6 › Systèmes › Faction.
  */
 public class FactionAdminScreen extends Screen {
@@ -342,23 +342,25 @@ public class FactionAdminScreen extends Screen {
         g.drawString(font, Ui.modern(npcs + (npcs > 1 ? " PNJ marchands" : " PNJ marchand")), cx + 90, y + 2, Ui.MUTED, false);
         y += 16;
 
-        // Membres.
+        // Comptes de la faction (créés depuis le PC administration).
         List<JsonObject> members = new ArrayList<>();
         for (JsonElement e : f.getAsJsonArray("membres")) members.add(e.getAsJsonObject());
         g.fill(x, y - 3, x + w, y - 2, 0x14FFFFFF);
-        label(g, "Membres (" + members.size() + ")", x, y + 2);
-        g.drawString(font, Ui.modern("connectés à un terminal avec son code"), cx, y + 2, Ui.MUTED, false);
+        label(g, "Comptes (" + members.size() + ")", x, y + 2);
+        boolean creee = f.has("creee") && f.get("creee").getAsBoolean();
+        g.drawString(font, Ui.modern(creee ? "créés au PC administration" : "faction pas encore créée"), cx, y + 2, Ui.MUTED, false);
+        if (creee) pill(g, "Réinitialiser", x + w - 72, y, 72, 13, false, mx, my, () -> send("reinitialiser", shownKey, null));
         y += 14;
         int rowH = 15, visible = Math.max(1, (h - (y - (y0() + HEAD + 8))) / rowH);
         memberScroll = Math.clamp(memberScroll, 0, Math.max(0, members.size() - visible));
-        if (members.isEmpty()) g.drawString(font, Ui.modern("Personne pour l'instant."), x + 4, y + 2, Ui.MUTED, false);
+        if (members.isEmpty()) g.drawString(font, Ui.modern("Aucun compte pour l'instant."), x + 4, y + 2, Ui.MUTED, false);
         for (int i = memberScroll; i < members.size() && i < memberScroll + visible; i++) {
             JsonObject m = members.get(i);
             int ry = y + (i - memberScroll) * rowH;
             Ui.smoothRound(g, x, ry, w, rowH - 2, 4, 0x10FFFFFF);
             g.drawString(font, Ui.modern(m.get("nom").getAsString()), x + 6, ry + 3, Ui.TEXT, false);
             String uuid = m.get("uuid").getAsString();
-            pill(g, "Retirer", x + w - 48, ry + 1, 46, rowH - 4, false, mx, my, () -> {
+            pill(g, "Supprimer", x + w - 56, ry + 1, 54, rowH - 4, false, mx, my, () -> {
                 JsonObject o = new JsonObject();
                 o.addProperty("uuid", uuid);
                 send("retirer_membre", shownKey, o);

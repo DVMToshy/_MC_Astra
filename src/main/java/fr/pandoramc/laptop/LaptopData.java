@@ -81,7 +81,7 @@ public final class LaptopData {
     }
 
     /** Bureau d'un terminal : Dossiers, une note, Paramètres, Générateur, Gestion et Document. */
-    public static LaptopData terminal() {
+    public static LaptopData terminal(boolean admin) {
         LaptopData d = new LaptopData();
         d.items.clear();
         d.nextId = 1;
@@ -91,17 +91,19 @@ public final class LaptopData {
         d.add("generateur", "Générateur", 7, 141);
         d.add("gestion", "Gestion", 57, 6);
         d.add("document", "Document", 57, 51);
+        if (admin) d.add("administration", "Administration", 57, 96);
         return d;
     }
 
     /** Anciens terminaux : l'appli Faction laisse sa place au Générateur, Gestion et Document sont ajoutées si besoin. */
-    public void upgradeTerminal() {
+    public void upgradeTerminal(boolean admin) {
         Item old = find("faction");
         if (old != null) {
             old.kind = "generateur";
             old.name = "Générateur";
         }
-        for (String[] app : new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}}) {
+        for (String[] app : admin ? new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}, {"administration", "Administration"}}
+                : new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}}) {
             if (find(app[0]) != null || items.size() >= MAX_ITEMS) continue;
             int[] at = freeSpot();
             add(app[0], app[1], at[0], at[1]);

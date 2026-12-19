@@ -10,11 +10,11 @@ import com.google.gson.JsonObject;
 /**
  * Description d'un ordinateur, lue dans computers.json (fabriqué par pcs_jeu.py) : écran rabattable ou non,
  * charnière, dalles de l'écran allumé (en pixels du modèle tourné vers le nord), famille d'images d'écran,
- * néons, formes de collision ; {@code terminal} : terminal de faction (copie d'un vieux PC, bureau réduit, appli Faction).
+ * néons, formes de collision ; {@code terminal} : PC de faction (relié au générateur, connexion par compte) ; {@code admin} : PC administration de faction.
  */
 public record ComputerSpec(String id, boolean lid, float pivotY, float pivotZ, String screenFamily, int screenW, int screenH,
                            boolean clock, boolean glowBase, boolean glowLid, List<Panel> panels, float[] shapeClosed, float[] shapeOpen,
-                           boolean terminal) {
+                           boolean terminal, boolean admin) {
 
     /** Une dalle d'écran : rectangle face au nord, part de l'image (u0..u1), et rotation éventuelle autour de Y (écran incurvé). */
     public record Panel(float x0, float x1, float y0, float y1, float z, float u0, float u1, float rot, float ox, float oz) {}
@@ -31,7 +31,7 @@ public record ComputerSpec(String id, boolean lid, float pivotY, float pivotZ, S
                 o.get("ecran").getAsString(), o.get("w").getAsInt(), o.get("h").getAsInt(), o.get("clock").getAsBoolean(),
                 o.get("glowBase").getAsBoolean(), o.get("glowLid").getAsBoolean(), panels,
                 floats(o.getAsJsonArray("shapeClosed")), o.has("shapeOpen") ? floats(o.getAsJsonArray("shapeOpen")) : null,
-                o.has("terminal") && o.get("terminal").getAsBoolean());
+                o.has("terminal") && o.get("terminal").getAsBoolean(), o.has("admin") && o.get("admin").getAsBoolean());
     }
 
     private static float f(JsonObject o, String key) {
