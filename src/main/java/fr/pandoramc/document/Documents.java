@@ -54,7 +54,7 @@ public final class Documents {
 
     /** Le texte d'un document imprimé. */
     public record Doc(String type, String title, String body, String reward, String place, String author, String faction,
-                      int color, String emblem) {
+                      int color, String emblem, int seal) {
         public static final Codec<Doc> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.STRING.fieldOf("type").forGetter(Doc::type),
                 Codec.STRING.fieldOf("titre").forGetter(Doc::title),
@@ -64,7 +64,8 @@ public final class Documents {
                 Codec.STRING.optionalFieldOf("auteur", "").forGetter(Doc::author),
                 Codec.STRING.optionalFieldOf("faction", "").forGetter(Doc::faction),
                 Codec.INT.optionalFieldOf("couleur", 0x8A8E95).forGetter(Doc::color),
-                Codec.STRING.optionalFieldOf("embleme", "").forGetter(Doc::emblem)
+                Codec.STRING.optionalFieldOf("embleme", "").forGetter(Doc::emblem),
+                Codec.INT.optionalFieldOf("sceau", 0).forGetter(Doc::seal)
         ).apply(i, Doc::new));
         public static final StreamCodec<ByteBuf, Doc> STREAM_CODEC = ByteBufCodecs.fromCodec(CODEC);
 
@@ -83,6 +84,9 @@ public final class Documents {
 
     /** Côté client : ouvre la lecture d'un document (branché par le client). */
     public static Consumer<ItemStack> openDoc = stack -> {};
+
+    /** Couleurs de sceau proposées dans l'appli (RGB). 0 = pas de sceau (anciens documents). */
+    public static final int[] SEALS = {0xA8231E, 0x6E1423, 0xC8641E, 0xC9A227, 0x2F7D3A, 0x1F4E9E, 0x5B2C83, 0x2A2A2A};
 
     public static final int MAX_PER_PLAYER = 30, MAX_TITLE = 40, MAX_BODY = 600, MAX_EXTRA = 60, MAX_COPIES = 8;
 
@@ -108,6 +112,8 @@ public final class Documents {
         /** Base (générateur) du terminal où le document a été finalisé, ou "". */
         String base = "";
         String type = "annonce", title = "", body = "", reward = "", place = "";
+        /** Couleur du sceau (RGB). */
+        int seal = SEALS[0];
         boolean fin;
         long date;
     }
@@ -246,6 +252,12 @@ public final class Documents {
                 e.place = clean(str(o, "lieu"), MAX_EXTRA);
                 return str(o, "silencieux").isEmpty() ? "Brouillon enregistré." : null;
             }
+            case "sceau" -> {
+                if (e == null || !e.owner.equals(me) || e.fin) return null;
+                int c = integer(o, "couleur", SEALS[0]);
+                for (int v : SEALS) if (v == c) e.seal = c;
+                return null;
+            }
             case "finaliser" -> {
                 if (e == null || !e.owner.equals(me) || e.fin) return null;
                 if (e.title.isBlank()) return "Donne un titre au document avant de le finaliser.";
@@ -287,7 +299,7 @@ public final class Documents {
         ItemStack stack = new ItemStack(DOCUMENT.get());
         String name = e.base == null || e.base.isEmpty() ? "" : Bases.name(server, e.base);
         stack.set(DOC.get(), new Doc(e.type, e.title, e.body, e.reward, e.place, e.ownerName,
-                name, name.isEmpty() ? 0x8A8E95 : Bases.color(server, e.base), name.isEmpty() ? "" : "\u26A1"));
+                name, name.isEmpty() ? 0x8A8E95 : Bases.color(server, e.base), name.isEmpty() ? "" : "\u26A1", e.seal == 0 ? SEALS[0] : e.seal));
         return stack;
     }
 
@@ -303,6 +315,7 @@ public final class Documents {
         v.addProperty("fin", e.fin);
         v.addProperty("date", e.date);
         v.addProperty("gerer", manage);
+        v.addProperty("sceau", e.seal == 0 ? SEALS[0] : e.seal);
         return v;
     }
 
