@@ -30,9 +30,9 @@ public class StationConfig {
     public boolean frozen = false;
     /** PNJ : nom caché (rien n'est écrit au-dessus de sa tête). */
     public boolean hideName = false;
-    /** PNJ relié à une faction (0 = aucune) et son nom (pour l'écran admin) : stock limité, ventes suivies. */
-    public int faction = 0;
-    public String factionName = "";
+    /** PNJ relié à une base (clé de son générateur, "" = aucune) et son nom (pour l'écran admin) : stock limité, ventes suivies. */
+    public String base = "";
+    public String baseName = "";
     public final List<StationRecipe> recipes = new ArrayList<>();
 
     public static final int MAX_SKIN_LENGTH = 256;
@@ -53,8 +53,8 @@ public class StationConfig {
         copy.respawnSeconds = respawnSeconds;
         copy.frozen = frozen;
         copy.hideName = hideName;
-        copy.faction = faction;
-        copy.factionName = factionName;
+        copy.base = base;
+        copy.baseName = baseName;
         for (StationRecipe recipe : recipes) copy.recipes.add(recipe.copy());
         return copy;
     }
@@ -69,9 +69,9 @@ public class StationConfig {
         tag.putInt("Respawn", respawnSeconds);
         tag.putBoolean("Frozen", frozen);
         tag.putBoolean("HideName", hideName);
-        if (faction != 0) {
-            tag.putInt("Faction", faction);
-            tag.putString("FactionNom", factionName);
+        if (!base.isEmpty()) {
+            tag.putString("Base", base);
+            tag.putString("BaseNom", baseName);
         }
         ListTag list = new ListTag();
         for (StationRecipe recipe : recipes) list.add(recipe.save(registries));
@@ -88,8 +88,8 @@ public class StationConfig {
         if (tag.contains("Respawn")) respawnSeconds = Math.clamp(tag.getInt("Respawn"), 0, MAX_RESPAWN);
         frozen = tag.getBoolean("Frozen");
         hideName = tag.getBoolean("HideName");
-        faction = tag.getInt("Faction");
-        factionName = tag.getString("FactionNom");
+        base = tag.getString("Base");
+        baseName = tag.getString("BaseNom");
         recipes.clear();
         ListTag list = tag.getList("Recipes", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
@@ -107,8 +107,8 @@ public class StationConfig {
         buf.writeVarInt(respawnSeconds);
         buf.writeBoolean(frozen);
         buf.writeBoolean(hideName);
-        buf.writeVarInt(faction);
-        buf.writeUtf(factionName, 256);
+        buf.writeUtf(base, 256);
+        buf.writeUtf(baseName, 256);
         buf.writeVarInt(recipes.size());
         for (StationRecipe recipe : recipes) recipe.write(buf);
     }
@@ -122,8 +122,8 @@ public class StationConfig {
         config.respawnSeconds = buf.readVarInt();
         config.frozen = buf.readBoolean();
         config.hideName = buf.readBoolean();
-        config.faction = buf.readVarInt();
-        config.factionName = buf.readUtf(256);
+        config.base = buf.readUtf(256);
+        config.baseName = buf.readUtf(256);
         int count = buf.readVarInt();
         for (int i = 0; i < count; i++) config.recipes.add(StationRecipe.read(buf));
         return config;

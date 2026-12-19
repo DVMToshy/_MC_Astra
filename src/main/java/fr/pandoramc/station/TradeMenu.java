@@ -143,7 +143,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         int bought = 0;
         boolean full = false;
         // PNJ d'une faction : il ne vend que ce qu'il a en stock.
-        boolean limited = config.faction != 0 && merchant != null;
+        boolean limited = !config.base.isEmpty() && merchant != null;
         while (bought < times && canAfford(recipe) && balance >= recipe.price && (!limited || merchant.hasStock(recipe))) {
             if (!fits(recipe)) { // pas de place : on refuse la vente
                 full = true;
@@ -163,12 +163,12 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans la caisse de la faction.
         if (limited) merchant.refreshStock();
         if (bought > 0 && limited) {
-            fr.pandoramc.faction.Ressources.sold(merchant, recipe, bought, recipe.price * bought, serverPlayer);
+            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, recipe.price * bought, serverPlayer);
             StationNetwork.sendRecipes(serverPlayer, containerId, config);
         }
         if (bought == 0) {
             String why = full ? "Inventaire plein : fais de la place pour acheter."
-                    : limited && recipe.stock <= 0 ? "Rupture de stock : la faction doit réapprovisionner ce PNJ."
+                    : limited && recipe.stock <= 0 ? "Rupture de stock : la base doit réapprovisionner ce PNJ."
                     : balance < recipe.price
                     ? (bank ? "Pas assez d'argent en banque." : "Pas assez d'argent en poche.")
                     : "Il te manque des items pour cet achat.";

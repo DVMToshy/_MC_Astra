@@ -108,18 +108,32 @@ public final class LaptopNetwork {
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, LaptopNetwork::handleAction);
     }
 
-    /** Vrai si ce PC est un terminal de faction (copie d'un vieux PC). */
+    /** Vrai si ce PC est un terminal (copie d'un vieux PC, relié à un générateur). */
     public static boolean isTerminal(BlockState state) {
         return state.getBlock() instanceof fr.pandoramc.computer.ComputerBlock c && c.spec().terminal();
     }
 
-    /** Le joueur est-il connecté (session ouverte) sur ce terminal de faction, à portée ? */
+    /** Le joueur est-il connecté (session ouverte) sur ce terminal alimenté, à portée ? */
     public static boolean usingTerminal(ServerPlayer player, BlockPos pos) {
         Level level = player.level();
         if (player.isSpectator() || !level.isLoaded(pos) || player.distanceToSqr(Vec3.atCenterOf(pos)) > 8 * 8) return false;
         BlockState state = level.getBlockState(pos);
         if (!isTerminal(state) || state.getValue(LaptopBlock.ETAT) < LaptopBlock.BUREAU) return false;
-        return level.getBlockEntity(pos) instanceof LaptopBlockEntity pc && pc.inSession(player.getUUID());
+        if (!(level.getBlockEntity(pos) instanceof LaptopBlockEntity pc) || !pc.inSession(player.getUUID())) return false;
+        return fr.pandoramc.generateur.Bases.powered(player.serverLevel(), pos);
+    }
+
+    /** Terminal allumé dont le générateur s'est arrêté : il s'éteint (vérifié toutes les 2 secondes). */
+    public static void checkPower(net.minecraft.server.level.ServerLevel level, BlockPos pos, BlockState state) {
+        if (state.getValue(LaptopBlock.ETAT) < LaptopBlock.CONNEXION) return;
+        if (!fr.pandoramc.generateur.Bases.powered(level, pos)) powerCut(level, pos, state);
+    }
+
+    /** Coupure de courant : la session se ferme et l'écran s'éteint. */
+    public static void powerCut(net.minecraft.server.level.ServerLevel level, BlockPos pos, BlockState state) {
+        if (level.getBlockEntity(pos) instanceof LaptopBlockEntity pc) pc.endSession();
+        level.setBlock(pos, state.setValue(LaptopBlock.ETAT, LaptopBlock.FERME), Block.UPDATE_ALL);
+        level.playSound(null, pos, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 0.4f, 1.6f);
     }
 
     /** Clic droit sur un PC allumé : ouvre son écran au joueur. */
@@ -268,6 +282,10 @@ public final class LaptopNetwork {
 
     private static void logIn(ServerPlayer player, Level level, BlockPos pos, BlockState state, LaptopBlockEntity pc) {
         pc.join(player.getUUID());
+        // Terminal : qui en connaît le code devient membre de la base (générateur le plus proche).
+        if (isTerminal(state) && level instanceof net.minecraft.server.level.ServerLevel sl) {
+            fr.pandoramc.generateur.Bases.joined(player, fr.pandoramc.generateur.Bases.baseOf(sl, pos));
+        }
         if (state.getValue(LaptopBlock.ETAT) != LaptopBlock.BUREAU) {
             level.setBlock(pos, state.setValue(LaptopBlock.ETAT, LaptopBlock.BUREAU), Block.UPDATE_ALL);
         }

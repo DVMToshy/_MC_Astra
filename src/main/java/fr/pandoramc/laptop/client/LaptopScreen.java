@@ -108,9 +108,11 @@ public class LaptopScreen extends Screen {
     private final int bootMs, loginMs;
     /** Vieux PC : la barre de démarrage avance par à-coups. */
     private final boolean old;
-    /** Terminal de faction : écran de connexion façon vieux terminal récupéré, bureau réduit, appli Faction. */
+    /** Terminal : écran de connexion façon vieux terminal récupéré, bureau réduit, relié à un générateur. */
     private final boolean terminal;
     private long offAt = -1;
+    /** Terminal : déjà vu allumé (pour fermer l'écran s'il s'éteint ensuite). */
+    private boolean seenOn;
 
     final List<Hit> hits = new ArrayList<>();
     private final List<Hit> lastHits = new ArrayList<>();
@@ -149,8 +151,8 @@ public class LaptopScreen extends Screen {
     private EmbaucheApp emploi;
     /** Jeu ouvert (Empilo, Plume), sinon null. */
     private PcJeu jeu;
-    /** Appli Faction ouverte (terminaux), sinon null. */
-    private FactionApp factionApp;
+    /** Appli Générateur ouverte (terminaux), sinon null. */
+    private GeneratorApp generatorApp;
     private GestionApp gestionApp;
     private DocumentApp documentApp;
     /** Terminal : menu du clic droit sur une note ou un dossier {id, x, y} (sinon null). */
@@ -281,6 +283,16 @@ public class LaptopScreen extends Screen {
         if (pc == null || minecraft.player == null || minecraft.player.distanceToSqr(pos.getCenter()) > 8 * 8) {
             onClose();
             return;
+        }
+        // Terminal éteint par une coupure de courant (générateur arrêté) : l'écran se ferme.
+        // (Seulement après l'avoir vu allumé : à l'ouverture, le bloc peut arriver un peu après l'écran.)
+        if (terminal && pc.getBlockState().getBlock() instanceof fr.pandoramc.laptop.LaptopBlock) {
+            boolean on = pc.getBlockState().getValue(fr.pandoramc.laptop.LaptopBlock.ETAT) != fr.pandoramc.laptop.LaptopBlock.FERME;
+            if (on) seenOn = true;
+            else if (seenOn && offAt < 0) {
+                onClose();
+                return;
+            }
         }
         long now = Util.getMillis();
         if (offAt >= 0 && now - offAt > 500) {
@@ -482,7 +494,6 @@ public class LaptopScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         toVirtual(mouseX, mouseY);
         if (win != null && win.kind.equals("emploi") && emploi != null) emploi.scrolled(mx, my, scrollY);
-        else if (win != null && win.kind.equals("faction") && factionApp != null) factionApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("gestion") && gestionApp != null) gestionApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("document") && documentApp != null) documentApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("boutique")) {
@@ -638,14 +649,14 @@ public class LaptopScreen extends Screen {
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "faction", "gestion", "document" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "generateur", "gestion", "document" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
         w.w = switch (w.kind) {
             case "boutique" -> 360;
             case "emploi" -> 432;
-            case "faction" -> 380;
+            case "generateur" -> 340;
             case "gestion", "document" -> 420;
             case "empilo" -> 280;
             case "plume" -> 260;
@@ -656,7 +667,7 @@ public class LaptopScreen extends Screen {
         w.h = switch (w.kind) {
             case "boutique" -> 236;
             case "emploi" -> 244;
-            case "faction" -> 226;
+            case "generateur" -> 236;
             case "gestion", "document" -> 236;
             case "empilo", "plume" -> 235;
             case "calculatrice" -> 206;
@@ -668,7 +679,7 @@ public class LaptopScreen extends Screen {
         emploi = w.kind.equals("emploi") ? new EmbaucheApp(this) : null;
         jeu = PcJeu.create(this, w.kind);
         if (documentApp != null) documentApp.closed();
-        factionApp = w.kind.equals("faction") ? new FactionApp(this, pos) : null;
+        generatorApp = w.kind.equals("generateur") ? new GeneratorApp(this, pos) : null;
         gestionApp = w.kind.equals("gestion") ? new GestionApp(this, pos) : null;
         documentApp = w.kind.equals("document") ? new DocumentApp(this, pos, false) : null;
         w.openedAt = Util.getMillis();
@@ -696,7 +707,7 @@ public class LaptopScreen extends Screen {
         win = null;
         emploi = null;
         jeu = null;
-        factionApp = null;
+        generatorApp = null;
         gestionApp = null;
         if (documentApp != null) documentApp.closed();
         documentApp = null;
@@ -1231,7 +1242,7 @@ public class LaptopScreen extends Screen {
         powerButton(g, SW - 32, SH - 32, 22);
     }
 
-    // --- Terminal de faction : vieux système récupéré (connexion, démarrage, écran abîmé) --------------
+    // --- Terminal : vieux système récupéré (connexion, démarrage, écran abîmé) --------------
 
     static final int PHOS = 0xFFA6CF9C, PHOS_DIM = 0xFF5F7F59, PHOS_BG = 0xFF0A0F0B, AMBER = 0xFFD9A441;
 
@@ -1692,7 +1703,7 @@ public class LaptopScreen extends Screen {
         icon(g, "plus", bx + 5, y + 9, 10);
         hits.add(new Hit(bx, y + 4, 20, 20, HitKind.CLICK, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null, 7, null));
         g.fill(bx + 26, y + 8, bx + 27, y + 20, 0x2EFFFFFF);
-        String[] quick = terminal ? new String[] {"explorer", "faction", "gestion", "document", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
+        String[] quick = terminal ? new String[] {"explorer", "generateur", "gestion", "document", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
         for (int k = 0; k < quick.length; k++) {
             int qx = bx + 32 + k * 22;
             if (over(qx, y + 4, 20, 20)) Ui.smoothRound(g, qx, y + 4, 20, 20, 5, 0x24FFFFFF);
@@ -1764,9 +1775,9 @@ public class LaptopScreen extends Screen {
                 jeu.render(g, x, y + 24, w, h - 24, now);
             }
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
-            case "faction" -> {
-                if (factionApp == null) factionApp = new FactionApp(this, pos);
-                factionApp.render(g, x, y + 24, w, h - 24, now);
+            case "generateur" -> {
+                if (generatorApp == null) generatorApp = new GeneratorApp(this, pos);
+                generatorApp.render(g, x, y + 24, w, h - 24, now);
             }
             case "gestion" -> {
                 if (gestionApp == null) gestionApp = new GestionApp(this, pos);
@@ -1806,7 +1817,7 @@ public class LaptopScreen extends Screen {
         return switch (kind) {
             case "boutique" -> new int[] {200, 150};
             case "emploi" -> new int[] {360, 200};
-            case "faction" -> new int[] {300, 180};
+            case "generateur" -> new int[] {300, 200};
             case "gestion", "document" -> new int[] {360, 200};
             case "calculatrice" -> new int[] {120, 160};
             case "empilo" -> new int[] {230, 190};

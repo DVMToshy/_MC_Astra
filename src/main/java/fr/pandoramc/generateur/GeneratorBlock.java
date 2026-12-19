@@ -72,6 +72,23 @@ public class GeneratorBlock extends ContentBlock {
         return codec;
     }
 
+    public Etat etat() {
+        return etat;
+    }
+
+    /** Les terminaux trouvent leur générateur dans la liste des générateurs posés (voir Bases). */
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
+        super.onPlace(state, level, pos, old, moving);
+        if (level instanceof ServerLevel sl) Bases.placed(sl, pos);
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
+        if (level instanceof ServerLevel sl && !(now.getBlock() instanceof GeneratorBlock)) Bases.removed(sl, pos);
+        super.onRemove(state, level, pos, now, moving);
+    }
+
     /** Passe à un autre état en gardant l'orientation. */
     private static void become(Level level, BlockPos pos, BlockState state, ResourceLocation id) {
         Block target = BuiltInRegistries.BLOCK.get(id);

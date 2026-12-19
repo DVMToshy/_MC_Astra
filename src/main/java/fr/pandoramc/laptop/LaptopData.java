@@ -80,7 +80,7 @@ public final class LaptopData {
         add("boutique", "Boutique", 7, 141);
     }
 
-    /** Bureau d'un terminal de faction : seulement Dossiers, une note, Paramètres et l'appli Faction. */
+    /** Bureau d'un terminal : Dossiers, une note, Paramètres, Générateur, Gestion et Document. */
     public static LaptopData terminal() {
         LaptopData d = new LaptopData();
         d.items.clear();
@@ -88,15 +88,20 @@ public final class LaptopData {
         d.add("explorer", "Dossiers", 7, 6);
         d.add("note", "Notes", 7, 51);
         d.add("parametres", "Paramètres", 7, 96);
-        d.add("faction", "Faction", 7, 141);
+        d.add("generateur", "Générateur", 7, 141);
         d.add("gestion", "Gestion", 57, 6);
         d.add("document", "Document", 57, 51);
         return d;
     }
 
-    /** Terminaux posés avant l'arrivée des applis Gestion et Document : on les ajoute sur le bureau. */
+    /** Anciens terminaux : l'appli Faction laisse sa place au Générateur, Gestion et Document sont ajoutées si besoin. */
     public void upgradeTerminal() {
-        for (String[] app : new String[][] {{"gestion", "Gestion"}, {"document", "Document"}}) {
+        Item old = find("faction");
+        if (old != null) {
+            old.kind = "generateur";
+            old.name = "Générateur";
+        }
+        for (String[] app : new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}}) {
             if (find(app[0]) != null || items.size() >= MAX_ITEMS) continue;
             int[] at = freeSpot();
             add(app[0], app[1], at[0], at[1]);

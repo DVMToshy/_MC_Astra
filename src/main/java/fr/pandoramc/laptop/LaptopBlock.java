@@ -83,6 +83,16 @@ public class LaptopBlock extends HorizontalDirectionalBlock implements EntityBlo
             sound(level, pos, SoundEvents.BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.4f);
             return InteractionResult.CONSUME;
         }
+        // Terminal : il ne marche que si le générateur le plus proche tourne.
+        if (LaptopNetwork.isTerminal(state) && level instanceof net.minecraft.server.level.ServerLevel sl) {
+            String why = fr.pandoramc.generateur.Bases.noPower(sl, pos);
+            if (why != null) {
+                if (etat >= CONNEXION) LaptopNetwork.powerCut(sl, pos, state);
+                else sound(level, pos, SoundEvents.UI_BUTTON_CLICK.value(), 0.3f, 0.6f);
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal(why), true);
+                return InteractionResult.CONSUME;
+            }
+        }
         // PC fixe (pas d'écran à ouvrir) : le premier clic l'allume directement.
         boolean boot = etat == OUVERT || etat == FERME;
         if (boot) {

@@ -127,8 +127,9 @@ public class PandoraMC {
         // Système Mob : monstres du mod (Fossoyeur) et leurs réglages faits en jeu.
         fr.pandoramc.mob.Mobs.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.MobNetwork.class);
-        // Système de factions : factions, sous-factions, titres, territoires et protection du monde.
-        fr.pandoramc.faction.Factions.register(modEventBus);
+        // Bases : chaque générateur alimente les terminaux proches ; appli Gestion (PNJ marchands, ventes, caisse).
+        modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
+                fr.pandoramc.generateur.Ressources.registerPayloads(event.registrar("1")));
         // Documents des terminaux (quêtes, annonces) imprimés sur la vieille imprimante, cartouches d'encre.
         fr.pandoramc.document.Documents.register(modEventBus);
         ITEMS.register(modEventBus);

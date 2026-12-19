@@ -12,8 +12,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import fr.pandoramc.PandoraMC;
-import fr.pandoramc.faction.FactionModel.Faction;
-import fr.pandoramc.faction.Factions;
+import fr.pandoramc.generateur.Bases;
 import fr.pandoramc.imprimante.Printers;
 import fr.pandoramc.laptop.LaptopNetwork;
 import io.netty.buffer.ByteBuf;
@@ -106,7 +105,8 @@ public final class Documents {
     static final class Entry {
         int id;
         String owner = "", ownerName = "";
-        int faction;
+        /** Base (générateur) du terminal où le document a été finalisé, ou "". */
+        String base = "";
         String type = "annonce", title = "", body = "", reward = "", place = "";
         boolean fin;
         long date;
@@ -244,22 +244,21 @@ public final class Documents {
                 if (e == null || !e.owner.equals(me) || e.fin) return null;
                 if (e.title.isBlank()) return "Donne un titre au document avant de le finaliser.";
                 if (e.body.isBlank()) return "Le document est vide.";
-                Faction f = Factions.mainFaction(me);
                 e.fin = true;
-                e.faction = f == null ? 0 : f.id;
+                e.base = Bases.baseOf(level, pos);
                 e.date = System.currentTimeMillis();
                 return "Document finalisé : prêt à imprimer.";
             }
             case "supprimer" -> {
-                if (e == null || !canManage(e, me)) return null;
+                if (e == null || !canManage(e, me, Bases.baseOf(level, pos))) return null;
                 s.docs.remove(e);
                 return "Document supprimé.";
             }
             case "imprimer" -> {
-                if (e == null || !canRead(e, me)) return null;
+                if (e == null || !canManage(e, me, Bases.baseOf(level, pos))) return null;
                 if (!e.fin) return "Finalise le document avant de l'imprimer.";
                 int copies = Math.max(1, Math.min(MAX_COPIES, integer(o, "copies", 1)));
-                String err = Printers.print(level, pos, stack(e), copies);
+                String err = Printers.print(level, pos, stack(e, player.server), copies);
                 return err != null ? err : copies == 1 ? "Impression lancée." : "Impression de " + copies + " pages lancée.";
             }
             case "deconnecter" -> {
@@ -271,26 +270,18 @@ public final class Documents {
         }
     }
 
-    /** Peut lire / imprimer : l'auteur, ou un membre de la faction du document. */
-    private static boolean canRead(Entry e, String me) {
+    /** Peut lire, imprimer, supprimer : l'auteur, ou qui se connecte à un terminal de la base du document. */
+    private static boolean canManage(Entry e, String me, String base) {
         if (e.owner.equals(me)) return true;
-        Faction f = Factions.mainFaction(me);
-        return e.fin && e.faction != 0 && f != null && f.id == e.faction;
-    }
-
-    /** Peut supprimer : l'auteur, ou un gradé (droit « documents ») de la faction du document. */
-    private static boolean canManage(Entry e, String me) {
-        if (e.owner.equals(me)) return true;
-        Faction f = Factions.mainFaction(me);
-        return e.fin && f != null && f.id == e.faction && Factions.canDocuments(f, me);
+        return e.fin && e.base != null && !e.base.isEmpty() && e.base.equals(base);
     }
 
     /** L'item imprimé. */
-    static ItemStack stack(Entry e) {
+    static ItemStack stack(Entry e, MinecraftServer server) {
         ItemStack stack = new ItemStack(DOCUMENT.get());
-        Faction f = e.faction == 0 ? null : Factions.byId(e.faction);
+        String name = e.base == null || e.base.isEmpty() ? "" : Bases.name(server, e.base);
         stack.set(DOC.get(), new Doc(e.type, e.title, e.body, e.reward, e.place, e.ownerName,
-                f == null ? "" : f.name, f == null ? 0x8A8E95 : f.color, f == null ? "" : f.emblem));
+                name, name.isEmpty() ? 0x8A8E95 : 0xE8A33D, name.isEmpty() ? "" : "\u26A1"));
         return stack;
     }
 
@@ -313,17 +304,16 @@ public final class Documents {
         String me = player.getStringUUID();
         JsonObject o = reply;
         JsonArray mine = new JsonArray(), faction = new JsonArray();
-        Faction f = Factions.mainFaction(me);
-        boolean manage = Factions.canDocuments(f, me);
+        String base = Bases.baseOf(player.serverLevel(), pos);
         for (int i = s.docs.size() - 1; i >= 0; i--) {
             Entry e = s.docs.get(i);
             if (e.owner.equals(me)) mine.add(view(e, true));
-            if (e.fin && f != null && e.faction == f.id) faction.add(view(e, e.owner.equals(me) || manage));
+            if (e.fin && !base.isEmpty() && base.equals(e.base)) faction.add(view(e, true));
         }
         o.add("mine", mine);
         o.add("faction", faction);
-        o.addProperty("factionName", f == null ? "" : f.name);
-        o.addProperty("gerer", manage);
+        o.addProperty("factionName", base.isEmpty() ? "" : Bases.name(player.server, base));
+        o.addProperty("gerer", true);
         o.add("printer", Printers.status(player.serverLevel(), pos));
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg));
     }
