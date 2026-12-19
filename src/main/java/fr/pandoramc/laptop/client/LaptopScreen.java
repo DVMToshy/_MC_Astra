@@ -150,7 +150,8 @@ public class LaptopScreen extends Screen {
     /** Jeu ouvert (Empilo, Plume), sinon null. */
     private PcJeu jeu;
     /** Appli Faction ouverte (terminaux), sinon null. */
-    private FactionApp factionApp;
+    private FactionApp factionApp, gestionApp;
+    private DocumentApp documentApp;
     /** Terminal : menu du clic droit sur une note ou un dossier {id, x, y} (sinon null). */
     private int[] itemMenu;
     private boolean winDrag;
@@ -303,6 +304,7 @@ public class LaptopScreen extends Screen {
     @Override
     public void onClose() {
         flushNote();
+        if (documentApp != null) documentApp.closed();
         super.onClose();
     }
 
@@ -480,6 +482,8 @@ public class LaptopScreen extends Screen {
         toVirtual(mouseX, mouseY);
         if (win != null && win.kind.equals("emploi") && emploi != null) emploi.scrolled(mx, my, scrollY);
         else if (win != null && win.kind.equals("faction") && factionApp != null) factionApp.scrolled(scrollY);
+        else if (win != null && win.kind.equals("gestion") && gestionApp != null) gestionApp.scrolled(scrollY);
+        else if (win != null && win.kind.equals("document") && documentApp != null) documentApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("boutique")) {
             int max = storeArea != null ? storeArea[5] : 0;
             win.px = Mth.clamp(win.px - scrollY * 34, 0, max);
@@ -633,7 +637,7 @@ public class LaptopScreen extends Screen {
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "faction" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "faction", "gestion", "document" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
@@ -641,6 +645,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> 360;
             case "emploi" -> 432;
             case "faction" -> 380;
+            case "gestion", "document" -> 420;
             case "empilo" -> 280;
             case "plume" -> 260;
             case "calculatrice" -> 150;
@@ -651,6 +656,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> 236;
             case "emploi" -> 244;
             case "faction" -> 226;
+            case "gestion", "document" -> 236;
             case "empilo", "plume" -> 235;
             case "calculatrice" -> 206;
             case "app" -> 150;
@@ -660,7 +666,10 @@ public class LaptopScreen extends Screen {
         w.y = Math.max(0, (DESK_H - w.h) / 2);
         emploi = w.kind.equals("emploi") ? new EmbaucheApp(this) : null;
         jeu = PcJeu.create(this, w.kind);
-        factionApp = w.kind.equals("faction") ? new FactionApp(this, pos) : null;
+        if (documentApp != null) documentApp.closed();
+        factionApp = w.kind.equals("faction") ? new FactionApp(this, pos, false) : null;
+        gestionApp = w.kind.equals("gestion") ? new FactionApp(this, pos, true) : null;
+        documentApp = w.kind.equals("document") ? new DocumentApp(this, pos, false) : null;
         w.openedAt = Util.getMillis();
         win = w;
         focus = null;
@@ -687,6 +696,9 @@ public class LaptopScreen extends Screen {
         emploi = null;
         jeu = null;
         factionApp = null;
+        gestionApp = null;
+        if (documentApp != null) documentApp.closed();
+        documentApp = null;
         focus = null;
     }
 
@@ -1679,7 +1691,7 @@ public class LaptopScreen extends Screen {
         icon(g, "plus", bx + 5, y + 9, 10);
         hits.add(new Hit(bx, y + 4, 20, 20, HitKind.CLICK, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null, 7, null));
         g.fill(bx + 26, y + 8, bx + 27, y + 20, 0x2EFFFFFF);
-        String[] quick = terminal ? new String[] {"explorer", "faction", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
+        String[] quick = terminal ? new String[] {"explorer", "faction", "gestion", "document", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
         for (int k = 0; k < quick.length; k++) {
             int qx = bx + 32 + k * 22;
             if (over(qx, y + 4, 20, 20)) Ui.smoothRound(g, qx, y + 4, 20, 20, 5, 0x24FFFFFF);
@@ -1752,8 +1764,16 @@ public class LaptopScreen extends Screen {
             }
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
             case "faction" -> {
-                if (factionApp == null) factionApp = new FactionApp(this, pos);
+                if (factionApp == null) factionApp = new FactionApp(this, pos, false);
                 factionApp.render(g, x, y + 24, w, h - 24, now);
+            }
+            case "gestion" -> {
+                if (gestionApp == null) gestionApp = new FactionApp(this, pos, true);
+                gestionApp.render(g, x, y + 24, w, h - 24, now);
+            }
+            case "document" -> {
+                if (documentApp == null) documentApp = new DocumentApp(this, pos, false);
+                documentApp.render(g, x, y + 24, w, h - 24, now);
             }
             default -> renderApp(g, it, x, y + 24, w, h - 24);
         }
@@ -1786,6 +1806,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> new int[] {200, 150};
             case "emploi" -> new int[] {360, 200};
             case "faction" -> new int[] {300, 180};
+            case "gestion", "document" -> new int[] {360, 200};
             case "calculatrice" -> new int[] {120, 160};
             case "empilo" -> new int[] {230, 190};
             case "plume" -> new int[] {180, 160};

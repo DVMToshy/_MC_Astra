@@ -60,6 +60,10 @@ public class PandoraMCClient {
         fr.pandoramc.carnet.Carnet.openBook = fr.pandoramc.carnet.client.CarnetScreen::open;
         fr.pandoramc.carnet.Carnet.openPage = fr.pandoramc.carnet.client.CarnetScreen::openPage;
         fr.pandoramc.carnet.Carnet.showToast = fr.pandoramc.carnet.client.CarnetToast::show;
+        // Documents des terminaux : état reçu du serveur, lecture d'un document imprimé.
+        fr.pandoramc.document.client.DocumentClient.install();
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                fr.pandoramc.document.client.DocumentClient.clear());
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.carnet.Recipes.set(fr.pandoramc.carnet.Recipes.State.EMPTY));
         // Zones anti-spawn : visibles en tenant le délimiteur ; oubliées à la déconnexion.

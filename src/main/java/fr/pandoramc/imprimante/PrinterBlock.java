@@ -69,6 +69,14 @@ public class PrinterBlock extends ContentBlock {
         level.setBlock(pos, target.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
     }
 
+    /** Passe en « impression » (ou en revient, avec ou sans papier visible). */
+    void showPrinting(Level level, BlockPos pos, BlockState state, boolean on, boolean paper) {
+        ResourceLocation id = on ? impression : paper ? papier : vide;
+        Block target = BuiltInRegistries.BLOCK.get(id);
+        if (!(target instanceof PrinterBlock) || target == this) return;
+        level.setBlock(pos, target.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer sp && level instanceof ServerLevel sl) Printers.open(sp, sl, pos.immutable());
