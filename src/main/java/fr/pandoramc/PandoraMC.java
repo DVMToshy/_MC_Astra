@@ -107,6 +107,7 @@ public class PandoraMC {
         fr.pandoramc.ecriture.Ecriture.register(modEventBus);
         // Tableaux d'affichage : feuilles punaisées au clic droit.
         fr.pandoramc.tableau.Tableaux.BLOCK_ENTITIES.register(modEventBus);
+        modEventBus.addListener(fr.pandoramc.tableau.Tableaux::register);
         // Pavé numérique des blocs à code (coffre-fort).
         modEventBus.addListener(fr.pandoramc.content.Keypad::register);
         modEventBus.addListener(fr.pandoramc.laptop.LaptopNetwork::register);

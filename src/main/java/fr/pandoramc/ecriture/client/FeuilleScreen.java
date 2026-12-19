@@ -86,6 +86,25 @@ public class FeuilleScreen extends Screen {
         mc.setScreen(new FeuilleScreen(hand));
     }
 
+    /** Lecture seule d'une feuille qui n'est pas en main (feuille punaisée sur un tableau...). */
+    public static Screen viewer(ItemStack stack) {
+        return new FeuilleScreen(stack.get(Ecriture.CONTENU.get()));
+    }
+
+    private final boolean viewOnly;
+
+    private FeuilleScreen(Feuille f) {
+        super(Component.literal("Feuille"));
+        this.hand = InteractionHand.MAIN_HAND;
+        this.hasCrayon = false;
+        this.hasStylo = false;
+        this.editable = false;
+        this.viewOnly = true;
+        this.tool = Tool.CRAYON;
+        this.pixels = f == null ? new byte[W * H] : f.pixels().clone();
+        if (f != null) for (Feuille.Note n : f.notes()) lines.add(new Line(n.x(), n.y(), n.ink(), n.text()));
+    }
+
     private FeuilleScreen(InteractionHand hand) {
         super(Component.literal("Feuille"));
         Minecraft mc = Minecraft.getInstance();
@@ -93,6 +112,7 @@ public class FeuilleScreen extends Screen {
         this.hasCrayon = Ecriture.has(mc.player, Ecriture.CRAYON);
         this.hasStylo = Ecriture.has(mc.player, Ecriture.STYLO);
         this.editable = hasCrayon || hasStylo;
+        this.viewOnly = false;
         this.tool = hasCrayon ? Tool.CRAYON : Tool.STYLO;
         Feuille f = mc.player.getItemInHand(hand).get(Ecriture.CONTENU.get());
         this.pixels = f == null ? new byte[W * H] : f.pixels().clone();
@@ -191,7 +211,7 @@ public class FeuilleScreen extends Screen {
         }
 
         for (Button b : buttons) drawButton(g, b, mouseX, mouseY);
-        if (!editable) {
+        if (!editable && !viewOnly) {
             Component hint = Ui.modern("Il te faut un crayon ou un stylo pour écrire.");
             g.drawString(font, hint, (width - font.width(hint)) / 2, top + ph + 6, Ui.MUTED, false);
         }

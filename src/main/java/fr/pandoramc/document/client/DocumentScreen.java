@@ -24,6 +24,12 @@ public class DocumentScreen extends Screen {
         this.doc = doc;
     }
 
+    /** Écran de lecture du document, ou null si l'item n'en porte pas. */
+    public static Screen viewer(ItemStack stack) {
+        Documents.Doc d = stack.get(Documents.DOC.get());
+        return d == null ? null : new DocumentScreen(d);
+    }
+
     public static void open(ItemStack stack) {
         Documents.Doc d = stack.get(Documents.DOC.get());
         if (d != null) Minecraft.getInstance().setScreen(new DocumentScreen(d));

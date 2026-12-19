@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Tableau d'affichage (deux blocs de haut) : clic droit avec une feuille = elle est punaisée à l'endroit visé,
- * clic droit main vide sur une feuille = on la reprend. Les feuilles sont gardées par le bloc du bas.
+ * clic droit main vide sur une feuille = on la lit ; bouton « Arracher » + petit QTE pour la reprendre. Les feuilles sont gardées par le bloc du bas.
  */
 public class TableauBlock extends ContentTallBlock implements EntityBlock {
     /** Items qu'on peut punaiser : la feuille du mod, le papier de Minecraft et les documents imprimés. */
@@ -93,15 +93,13 @@ public class TableauBlock extends ContentTallBlock implements EntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        // Main vide sur une feuille : on l'ouvre pour la lire (Échap pour fermer, « Arracher » + petit QTE pour la prendre).
         TableauBlockEntity tableau = entity(level, state, pos);
         if (tableau == null) return InteractionResult.PASS;
         int i = tableau.at(localHit(state, base(state, pos), hit));
         if (i < 0) return InteractionResult.PASS;
-        if (level.isClientSide) return InteractionResult.SUCCESS;
-        ItemStack taken = tableau.unpin(i);
-        if (!player.addItem(taken)) player.drop(taken, false);
-        level.playSound(null, pos, SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8F, 1.1F);
-        return InteractionResult.CONSUME;
+        if (level.isClientSide) Tableaux.opener.accept(base(state, pos), i);
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override
