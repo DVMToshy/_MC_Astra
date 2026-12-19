@@ -18,7 +18,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -29,7 +28,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Groupe électrogène : trois blocs de contenu (éteint, allumé, en panne) qui se remplacent l'un l'autre.
  * Clic droit : allume / éteint. Allumé, il peut tomber en panne au hasard ; en panne, on le répare
- * avec un engrenage ou un lingot de fer (il redevient éteint). Les animations du tableau de bord sont
+ * avec le tournevis : mini-jeu (voir Reparation), réussi = il repart. Les animations du tableau de bord sont
  * des textures animées ; la fumée et les étincelles sont des particules (positions en pixels du modèle tourné vers le nord).
  */
 public class GeneratorBlock extends ContentBlock {
@@ -81,21 +80,38 @@ public class GeneratorBlock extends ContentBlock {
     }
 
     private static boolean repairs(ItemStack stack) {
-        if (stack.is(Items.IRON_INGOT)) return true;
-        return rl("engrenage").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        return rl("tournevis").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
         if (etat != Etat.PANNE || !repairs(stack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        if (!level.isClientSide) {
-            if (!player.getAbilities().instabuild) stack.shrink(1);
-            become(level, pos, state, eteint);
-            level.playSound(null, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.6F, 1.3F);
-            player.displayClientMessage(Component.literal("Générateur réparé."), true);
-        }
+        if (player instanceof net.minecraft.server.level.ServerPlayer sp) Reparation.start(sp, pos);
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Mini-jeu réussi : le moteur repart. */
+    void repaired(Level level, BlockPos pos, BlockState state, Player player) {
+        if (etat != Etat.PANNE) return;
+        become(level, pos, state, allume);
+        level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.7F, 0.6F);
+        level.playSound(null, pos, SoundEvents.IRON_GOLEM_REPAIR, SoundSource.BLOCKS, 0.6F, 0.5F);
+        player.displayClientMessage(Component.literal("Générateur réparé : le moteur repart."), true);
+    }
+
+    /** Mini-jeu raté : reste en panne ; une décharge si le joueur s'est trompé de fil ou a fait caler le moteur. */
+    void failed(Level level, BlockPos pos, Player player, boolean shock) {
+        if (shock) {
+            player.hurt(level.damageSources().generic(), 2.0F);
+            level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.6F, 1.8F);
+            if (level instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, player.getX(), player.getY() + 1.2, player.getZ(), 12, 0.3, 0.4, 0.3, 0.1);
+            }
+            player.displayClientMessage(Component.literal("Aïe ! Décharge électrique. Le générateur est toujours en panne."), true);
+        } else {
+            player.displayClientMessage(Component.literal("Réparation abandonnée : le générateur est toujours en panne."), true);
+        }
     }
 
     @Override
@@ -113,7 +129,7 @@ public class GeneratorBlock extends ContentBlock {
                 }
                 case PANNE -> {
                     level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.8F, 0.7F);
-                    player.displayClientMessage(Component.literal("Générateur en panne : clic droit avec un engrenage ou un lingot de fer pour le réparer."), true);
+                    player.displayClientMessage(Component.literal("Générateur en panne : clic droit avec un tournevis pour le réparer."), true);
                 }
             }
         }
