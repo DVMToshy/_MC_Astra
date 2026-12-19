@@ -43,6 +43,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_TURN = 41;
     /** PNJ : cacher / afficher son nom au-dessus de sa tête. */
     public static final int BUTTON_HIDE_NAME = 50;
+    /** Faction du PNJ : précédente / suivante (aucune, puis chaque faction active). */
+    public static final int BUTTON_FACTION_PREVIOUS = 60, BUTTON_FACTION_NEXT = 61;
     public static final int[] TURN_STEPS = {-45, -15, 15, 45};
     public static final int[] RESPAWN_STEPS = {-300, -60, -10, 10, 60, 300};
     /** 10 à 15 : -60, -10, -1, +1, +10, +60 secondes. */
@@ -277,6 +279,16 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             if (!host.hasSkin()) return false;
             host.config().hideName = !host.config().hideName;
             host.rename(host.config().name);
+        } else if (id == BUTTON_FACTION_PREVIOUS || id == BUTTON_FACTION_NEXT) {
+            if (!(host instanceof MerchantNpc npc)) return false;
+            java.util.List<fr.pandoramc.faction.FactionModel.Faction> list = fr.pandoramc.faction.Factions.activeTree();
+            int at = 0; // 0 = aucune, k = list.get(k - 1)
+            for (int k = 0; k < list.size(); k++) if (list.get(k).id == npc.config().faction) at = k + 1;
+            at = Math.floorMod(at + (id == BUTTON_FACTION_NEXT ? 1 : -1), list.size() + 1);
+            var f = at == 0 ? null : list.get(at - 1);
+            npc.config().faction = f == null ? 0 : f.id;
+            npc.config().factionName = f == null ? "" : f.name;
+            fr.pandoramc.faction.Ressources.touch(npc);
         } else if (id >= BUTTON_TURN && id < BUTTON_TURN + TURN_STEPS.length) {
             if (!host.hasSkin()) return false;
             host.turn(TURN_STEPS[id - BUTTON_TURN]);

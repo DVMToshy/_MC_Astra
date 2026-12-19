@@ -63,6 +63,7 @@ public class PandoraMCClient {
         fr.pandoramc.carnet.Carnet.showToast = fr.pandoramc.carnet.client.CarnetToast::show;
         // Documents des terminaux : état reçu du serveur, lecture d'un document imprimé.
         fr.pandoramc.document.client.DocumentClient.install();
+        fr.pandoramc.laptop.client.GestionApp.install();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.document.client.DocumentClient.clear());
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->

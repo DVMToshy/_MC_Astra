@@ -17,8 +17,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * L'appli « Document » des terminaux : à gauche la liste des documents, à droite l'éditeur (brouillon) ou l'aperçu
- * (finalisé) avec l'impression ; en bas l'imprimante reliée en Bluetooth. Le même écran sert à l'onglet Documents
- * de l'appli Gestion ({@code faction = true}) : documents finalisés de toute la faction, sans création.
+ * (finalisé) avec l'impression ; en bas l'imprimante reliée en Bluetooth. Onglet « Faction » ({@code faction = true}) :
+ * documents finalisés de toute la faction, sans création (les gradés peuvent les supprimer).
  */
 final class DocumentApp {
     private static final int INK = LaptopScreen.INK, MUTED = LaptopScreen.MUTED_INK, WHITE = 0xFFFFFFFF, LINE = 0xFFE3E8EE,
@@ -26,7 +26,7 @@ final class DocumentApp {
 
     private final LaptopScreen s;
     private final BlockPos pos;
-    private final boolean faction;
+    private boolean faction;
     private int sel;
     private int scroll;
     private int copies = 1;
@@ -160,8 +160,9 @@ final class DocumentApp {
             s.textC(g, "Chargement…", x + w / 2, y + h / 2 + 6, MUTED, 0, false);
             return;
         }
+        tabs(g, x + 6, y + 6, 128);
         if (faction && str(st, "factionName").isEmpty()) {
-            s.textC(g, "Aucune affiliation : pas de documents de faction.", x + w / 2, y + h / 2 - 4, MUTED, 0, false);
+            s.textC(g, "Aucune affiliation : pas de documents de faction.", x + 70 + w / 2, y + h / 2 - 4, MUTED, 0, false);
             return;
         }
         if (DocumentClient.select != 0) {
@@ -199,8 +200,30 @@ final class DocumentApp {
         }
     }
 
+    /** « Mes documents » / « Faction ». */
+    private void tabs(GuiGraphics g, int x, int y, int w) {
+        String[] names = {"Mes documents", "Faction"};
+        int half = (w - 4) / 2;
+        for (int k = 0; k < 2; k++) {
+            int tx = x + k * (half + 4);
+            boolean on = (k == 1) == faction, hov = s.over(tx, y, half, 16);
+            round(g, tx, y, half, 16, 6, on ? INK : hov ? LINE : 0xFFEEF1F5);
+            s.textC(g, names[k], tx + half / 2, y + 4, on ? WHITE : INK, 0, false);
+            boolean want = k == 1;
+            s.hit(tx, y, half, 16, LaptopScreen.HitKind.CLICK, () -> {
+                if (faction == want) return;
+                save(true);
+                faction = want;
+                sel = 0;
+                loaded = -1;
+                scroll = 0;
+                s.focus = null;
+            });
+        }
+    }
+
     private void renderList(GuiGraphics g, List<JsonObject> list, int x, int y, int w, int h) {
-        int ly = y;
+        int ly = y + 20;
         if (!faction) {
             int bw = (w - 4) / 2;
             s.button(g, x, ly, bw, 18, "+ Quête", QUEST, WHITE, () -> create("quete"));

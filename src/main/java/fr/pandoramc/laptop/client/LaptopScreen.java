@@ -150,7 +150,8 @@ public class LaptopScreen extends Screen {
     /** Jeu ouvert (Empilo, Plume), sinon null. */
     private PcJeu jeu;
     /** Appli Faction ouverte (terminaux), sinon null. */
-    private FactionApp factionApp, gestionApp;
+    private FactionApp factionApp;
+    private GestionApp gestionApp;
     private DocumentApp documentApp;
     /** Terminal : menu du clic droit sur une note ou un dossier {id, x, y} (sinon null). */
     private int[] itemMenu;
@@ -667,8 +668,8 @@ public class LaptopScreen extends Screen {
         emploi = w.kind.equals("emploi") ? new EmbaucheApp(this) : null;
         jeu = PcJeu.create(this, w.kind);
         if (documentApp != null) documentApp.closed();
-        factionApp = w.kind.equals("faction") ? new FactionApp(this, pos, false) : null;
-        gestionApp = w.kind.equals("gestion") ? new FactionApp(this, pos, true) : null;
+        factionApp = w.kind.equals("faction") ? new FactionApp(this, pos) : null;
+        gestionApp = w.kind.equals("gestion") ? new GestionApp(this, pos) : null;
         documentApp = w.kind.equals("document") ? new DocumentApp(this, pos, false) : null;
         w.openedAt = Util.getMillis();
         win = w;
@@ -1764,11 +1765,11 @@ public class LaptopScreen extends Screen {
             }
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
             case "faction" -> {
-                if (factionApp == null) factionApp = new FactionApp(this, pos, false);
+                if (factionApp == null) factionApp = new FactionApp(this, pos);
                 factionApp.render(g, x, y + 24, w, h - 24, now);
             }
             case "gestion" -> {
-                if (gestionApp == null) gestionApp = new FactionApp(this, pos, true);
+                if (gestionApp == null) gestionApp = new GestionApp(this, pos);
                 gestionApp.render(g, x, y + 24, w, h - 24, now);
             }
             case "document" -> {

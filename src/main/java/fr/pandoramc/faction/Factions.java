@@ -130,7 +130,9 @@ public final class Factions {
             for (Title t : f.titles) state.nextId = Math.max(state.nextId, t.id + 1);
             if (f.titles.isEmpty()) f.titles.add(title("Membre", 0xB7BDC6, "membres.voir"));
             // Droit « documents » arrivé après coup : donné au titre le plus haut s'il n'est nulle part.
-            if (f.titles.stream().noneMatch(t -> t.perms.contains("documents"))) f.titles.get(0).perms.add("documents");
+            for (String perm : new String[] {"documents", "ressources.voir", "ressources"}) {
+                if (f.titles.stream().noneMatch(t -> t.perms.contains(perm))) f.titles.get(0).perms.add(perm);
+            }
             for (Member m : f.members.values()) if (f.title(m.title) == null) m.title = f.titles.get(f.titles.size() - 1).id;
         }
         for (Territory t : state.territories) state.nextId = Math.max(state.nextId, t.id + 1);
@@ -196,14 +198,14 @@ public final class Factions {
         f.color = FactionModel.COLORS[state.factions.size() % FactionModel.COLORS.length];
         f.emblem = parent == 0 ? "⚑" : "◆";
         if (parent == 0) {
-            f.titles.add(title("Chef de faction", 0xE5484D, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "infos", "sous_factions", "documents"));
-            f.titles.add(title("Bras droit", 0xF5A524, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "infos", "sous_factions", "documents"));
-            f.titles.add(title("Responsable", 0xF2D14B, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "sous_factions"));
+            f.titles.add(title("Chef de faction", 0xE5484D, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "infos", "sous_factions", "documents", "ressources.voir", "ressources"));
+            f.titles.add(title("Bras droit", 0xF5A524, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "infos", "sous_factions", "documents", "ressources.voir", "ressources"));
+            f.titles.add(title("Responsable", 0xF2D14B, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "sous_factions", "ressources.voir"));
             f.titles.add(title("Officier", 0x3E8EF7, "membres.voir", "membres.ajouter"));
             f.titles.add(title("Membre", 0xB7BDC6, "membres.voir"));
             f.titles.add(title("Recrue", 0x8A8E95));
         } else {
-            f.titles.add(title("Responsable", 0xF5A524, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "infos", "documents"));
+            f.titles.add(title("Responsable", 0xF5A524, "membres.voir", "membres.ajouter", "membres.retirer", "membres.titres", "infos", "documents", "ressources.voir"));
             f.titles.add(title("Membre", 0xB7BDC6, "membres.voir"));
         }
         for (String[] c : FactionModel.CATS) {
@@ -338,6 +340,33 @@ public final class Factions {
     /** Le joueur peut-il gérer les documents de cette faction ? */
     public static boolean canDocuments(Faction f, String uuid) {
         return f != null && can(f, uuid, "documents");
+    }
+
+    /** Toutes les factions actives, chaque principale suivie de ses sous-factions. */
+    public static List<Faction> activeTree() {
+        List<Faction> out = new ArrayList<>();
+        for (Faction f : state.tree()) if (f.active) out.add(f);
+        return out;
+    }
+
+    /** La faction principale d'une faction (elle-même si elle est principale). */
+    public static Faction root(Faction f) {
+        if (f == null || f.parent == 0) return f;
+        return state.faction(f.parent);
+    }
+
+    /** Droit d'une faction (pour les autres systèmes : ressources…). */
+    public static boolean has(Faction f, String uuid, String perm) {
+        return f != null && can(f, uuid, perm);
+    }
+
+    /** Membre de cette faction, de sa principale ou d'une de ses sous-factions ? */
+    public static boolean member(Faction f, String uuid) {
+        Faction root = root(f);
+        if (root == null) return false;
+        if (root.members.containsKey(uuid)) return true;
+        for (Faction sub : state.children(root.id)) if (sub.members.containsKey(uuid)) return true;
+        return false;
     }
 
     static List<Faction> mains() {

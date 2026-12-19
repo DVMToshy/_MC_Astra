@@ -87,6 +87,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     public void tick() {
         super.tick();
+        // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
+        if (!level().isClientSide && config.faction != 0 && tickCount % 200 == 1) fr.pandoramc.faction.Ressources.touch(this);
         if (config.frozen && !level().isClientSide) {
             float yaw = getYRot();
             setYHeadRot(yaw);
@@ -118,6 +120,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         if (player instanceof ServerPlayer serverPlayer) {
             if (player.isShiftKeyDown() && player.hasPermissions(2) && player.getMainHandItem().isEmpty()) {
                 EditMenu.open(serverPlayer, this);
+            } else if (player.isShiftKeyDown() && config.faction != 0 && fr.pandoramc.faction.Ressources.restock(serverPlayer, this)) {
+                // Réapprovisionné par un membre de sa faction.
             } else {
                 StationNetwork.open(serverPlayer, new SimpleMenuProvider(
                         (id, inventory, p) -> new TradeMenu(id, inventory, this),
@@ -249,8 +253,11 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     public void applyRemote(StationConfig remote) {
         config.name = remote.name;
+        // La plateforme ne connaît pas le stock : on garde celui de chaque article.
+        java.util.List<StationRecipe> old = new java.util.ArrayList<>(config.recipes);
         config.recipes.clear();
         config.recipes.addAll(remote.recipes);
+        for (int i = 0; i < Math.min(old.size(), config.recipes.size()); i++) config.recipes.get(i).stock = old.get(i).stock;
         config.hideName = remote.hideName;
         applyName();
         applySkin(remote.skin, remote.slim);
@@ -266,7 +273,10 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
                     && config.respawnSeconds > 0 && level() instanceof ServerLevel;
             if (respawns) MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
-            else GameDataSync.deleted(this);
+            else {
+                GameDataSync.deleted(this);
+                fr.pandoramc.faction.Ressources.forget(this);
+            }
         }
         super.remove(reason);
     }
