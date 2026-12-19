@@ -162,7 +162,7 @@ final class DocumentApp {
         }
         tabs(g, x + 6, y + 6, 128);
         if (faction && str(st, "factionName").isEmpty()) {
-            s.textC(g, "Aucun générateur à portée : pas de documents de base.", x + 70 + w / 2, y + h / 2 - 4, MUTED, 0, false);
+            s.textC(g, "Aucun générateur à portée : pas de documents de faction.", x + 70 + w / 2, y + h / 2 - 4, MUTED, 0, false);
             return;
         }
         if (DocumentClient.select != 0) {
@@ -179,7 +179,7 @@ final class DocumentApp {
         renderList(g, list, x + 6, y + 6, lw, h - footH - 10);
         int rx = x + lw + 14, rw = w - lw - 20, rh = h - footH - 10;
         if (doc == null) {
-            s.textC(g, list.isEmpty() ? (faction ? "La base n'a encore rien publié." : "Crée une quête ou une annonce.")
+            s.textC(g, list.isEmpty() ? (faction ? "La faction n'a encore rien publié." : "Crée une quête ou une annonce.")
                     : "Choisis un document.", rx + rw / 2, y + rh / 2, MUTED, 0, false);
         } else if (!doc.get("fin").getAsBoolean() && !faction) {
             renderEditor(g, doc, rx, y + 6, rw, rh);
@@ -202,7 +202,7 @@ final class DocumentApp {
 
     /** « Mes documents » / « Faction ». */
     private void tabs(GuiGraphics g, int x, int y, int w) {
-        String[] names = {"Mes documents", "Base"};
+        String[] names = {"Mes documents", "Faction"};
         int half = (w - 4) / 2;
         for (int k = 0; k < 2; k++) {
             int tx = x + k * (half + 4);

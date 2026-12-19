@@ -64,6 +64,7 @@ public class PandoraMCClient {
         // Documents des terminaux : état reçu du serveur, lecture d'un document imprimé.
         fr.pandoramc.document.client.DocumentClient.install();
         fr.pandoramc.laptop.client.GestionApp.install();
+        fr.pandoramc.station.client.FactionAdminScreen.install();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.document.client.DocumentClient.clear());
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->

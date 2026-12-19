@@ -28,12 +28,15 @@ import net.minecraft.world.level.saveddata.SavedData;
  */
 public final class Bases {
     /** Portée de la liaison terminal → générateur (blocs, à l'horizontale ; 16 en hauteur). */
-    public static final int RANGE = 32, RANGE_Y = 16;
+    public static final int RANGE = 32, RANGE_Y = 16, MIN_RANGE = 8, MAX_RANGE = 64, DEFAULT_COLOR = 0xE8A33D;
 
     private Bases() {}
 
     static final class Base {
         String name = "";
+        /** Réglages de l'admin : couleur, portée des terminaux, fréquence des pannes (0 jamais … 3 fréquentes), verrou. */
+        int color = DEFAULT_COLOR, range = RANGE, pannes = 2;
+        boolean verrou;
         /** Membres : UUID → pseudo. */
         Map<String, String> members = new LinkedHashMap<>();
     }
@@ -110,7 +113,9 @@ public final class Bases {
         for (String k : d.state.generators) {
             if (!k.startsWith(dim)) continue;
             BlockPos p = pos(k);
-            if (Math.abs(p.getX() - at.getX()) > RANGE || Math.abs(p.getZ() - at.getZ()) > RANGE || Math.abs(p.getY() - at.getY()) > RANGE_Y) continue;
+            Base b = d.state.bases.get(k);
+            int r = b == null ? RANGE : b.range;
+            if (Math.abs(p.getX() - at.getX()) > r || Math.abs(p.getZ() - at.getZ()) > r || Math.abs(p.getY() - at.getY()) > RANGE_Y) continue;
             if (level.isLoaded(p) && !(level.getBlockState(p).getBlock() instanceof GeneratorBlock)) {
                 gone.add(k);
                 continue;
@@ -196,13 +201,13 @@ public final class Bases {
         return b != null && b.members.containsKey(uuid);
     }
 
-    /** Nom de la base (par défaut « Base x z »). */
+    /** Nom de la faction de ce générateur (par défaut « Faction x z »). */
     public static String name(MinecraftServer server, String key) {
         if (key.isEmpty()) return "";
         Base b = Data.get(server).state.bases.get(key);
         if (b != null && !b.name.isBlank()) return b.name;
         BlockPos p = pos(key);
-        return "Base " + p.getX() + " " + p.getZ();
+        return "Faction " + p.getX() + " " + p.getZ();
     }
 
     public static void rename(MinecraftServer server, String key, String name) {
@@ -211,6 +216,39 @@ public final class Bases {
         for (char c : name.toCharArray()) if (c >= 32 && c != 127 && c != '§' && clean.length() < 32) clean.append(c);
         base(server, key).name = clean.toString().strip();
         Data.get(server).setDirty();
+    }
+
+    // --- Réglages de l'admin (voir BaseAdmin) ------------------------------------------------------
+
+    static Base get(MinecraftServer server, String key) {
+        return Data.get(server).state.bases.get(key);
+    }
+
+    static Base edit(MinecraftServer server, String key) {
+        Data.get(server).setDirty();
+        return base(server, key);
+    }
+
+    static Set<String> generators(MinecraftServer server) {
+        return Data.get(server).state.generators;
+    }
+
+    public static int color(MinecraftServer server, String key) {
+        Base b = get(server, key);
+        return b == null ? DEFAULT_COLOR : b.color;
+    }
+
+    /** Fréquence des pannes du générateur posé ici (0 jamais, 1 rares, 2 normales, 3 fréquentes). */
+    static int pannes(ServerLevel level, BlockPos pos) {
+        Base b = get(level.getServer(), key(level, pos));
+        return b == null ? 2 : b.pannes;
+    }
+
+    /** Générateur verrouillé : seuls ses membres (et les admins) l'allument ou l'éteignent. */
+    static boolean locked(ServerLevel level, BlockPos pos, ServerPlayer player) {
+        String k = key(level, pos);
+        Base b = get(level.getServer(), k);
+        return b != null && b.verrou && !b.members.containsKey(player.getStringUUID()) && !BaseAdmin.isAdmin(player);
     }
 
     public static int memberCount(MinecraftServer server, String key) {

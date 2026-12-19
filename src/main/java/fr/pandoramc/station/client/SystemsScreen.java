@@ -38,6 +38,7 @@ public class SystemsScreen extends Screen {
             new Sys("Blessure", "Plaies, saignements, fractures", "blessure", 0xFF6E8C, false),
             new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, false),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
+            new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, false),
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
             new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
 
@@ -192,6 +193,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new LootScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Mob")) {
                     minecraft.setScreen(new MobScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Faction")) {
+                    minecraft.setScreen(new FactionAdminScreen(this));
                 } else {
                     toast("Système « " + SYSTEMS.get(i).name() + " » pas encore disponible", "Il arrive dans une prochaine mise à jour.");
                 }

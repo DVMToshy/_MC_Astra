@@ -130,6 +130,8 @@ public class PandoraMC {
         // Bases : chaque générateur alimente les terminaux proches ; appli Gestion (PNJ marchands, ventes, caisse).
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.Ressources.registerPayloads(event.registrar("1")));
+        modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
+                fr.pandoramc.generateur.BaseAdmin.registerPayloads(event.registrar("1")));
         // Documents des terminaux (quêtes, annonces) imprimés sur la vieille imprimante, cartouches d'encre.
         fr.pandoramc.document.Documents.register(modEventBus);
         ITEMS.register(modEventBus);

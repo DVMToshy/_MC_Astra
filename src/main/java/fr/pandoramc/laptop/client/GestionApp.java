@@ -89,7 +89,7 @@ public final class GestionApp {
             return;
         }
         if (st.get("faction").getAsString().isEmpty()) {
-            s.textC(g, "Aucun générateur à portée : pas de base à gérer.", x + w / 2, y + h / 2 - 4, MUTED, 0, false);
+            s.textC(g, "Aucun générateur à portée : pas de faction à gérer.", x + w / 2, y + h / 2 - 4, MUTED, 0, false);
             return;
         }
         if (!st.get("voir").getAsBoolean()) {
@@ -223,7 +223,7 @@ public final class GestionApp {
     private void renderNpcs(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
         List<JsonObject> npcs = list(st, "pnj");
         if (npcs.isEmpty()) {
-            s.textC(g, "Aucun PNJ marchand n'est relié à la base.", x + w / 2, y + h / 2 - 8, INK, 0, false);
+            s.textC(g, "Aucun PNJ marchand n'est relié à la faction.", x + w / 2, y + h / 2 - 8, INK, 0, false);
             s.textC(g, "Un administrateur le relie depuis le menu du PNJ.", x + w / 2, y + h / 2 + 4, MUTED, 0, false);
             return;
         }
