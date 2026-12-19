@@ -1,0 +1,13 @@
+{
+  "name": "Groupe électrogène (allumé)",
+  "description": "Clic droit : allumer / éteindre. En panne : clic droit avec un engrenage ou un lingot de fer pour le réparer.",
+  "tab": "blocs",
+  "sound": "metal",
+  "hardness": 3,
+  "light": 3,
+  "generateur": {
+    "eteint": "generateur",
+    "allume": "generateur_allume",
+    "panne": "generateur_panne"
+  }
+}

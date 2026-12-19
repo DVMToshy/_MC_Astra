@@ -255,7 +255,8 @@ abstract class GenerateContentTask extends DefaultTask {
                     type  : 'minecraft:block',
                     pools : [[rolls     : 1,
                               // Un bloc ouvert redonne le bloc fermé quand on le casse.
-                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: id}".toString()]],
+                              // Générateur allumé / en panne : redonne le générateur éteint.
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : id)}".toString()]],
                               // Bloc haut : seul le bloc du bas redonne l'item.
                               conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
                                       condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
@@ -310,8 +311,11 @@ abstract class GenerateContentTask extends DefaultTask {
                       pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code, storage: storage, locked: isLocked]
         }
 
-        // Échanges "poser" / "retirer" : le bloc cible doit exister.
+        // Échanges "poser" / "retirer" et états du générateur : le bloc cible doit exister.
         blocks.each { Map b ->
+            (b.generateur as Map)?.each { k, String target ->
+                if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"generateur.${k}\" : le bloc « ${target} » n'existe pas."
+            }
             ['poser', 'retirer'].each { String k ->
                 (b[k] as List)?.each { Map m ->
                     String target = m.bloc
@@ -535,6 +539,18 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         // Tableau d'affichage (bloc haut) : on y punaise des feuilles au clic droit.
         if (data.affiches == true) block.affiches = true
+        if (data.generateur != null) {
+            // Groupe électrogène : trois blocs (éteint, allumé, en panne) ; clic droit allume / éteint, panne au hasard.
+            Map g = data.generateur instanceof Map ? data.generateur as Map : [:]
+            Map etats = [:]
+            ['eteint', 'allume', 'panne'].each { String k ->
+                String v = g[k] instanceof String ? (g[k] as String).trim() : ''
+                if (v ==~ /[a-z0-9_]+/) etats[k] = v
+                else errors << "${where} : \"generateur.${k}\" : identifiant du bloc ${k}."
+            }
+            if (etats.size() == 3 && !(id in etats.values())) errors << "${where} : \"generateur\" : ce bloc doit être l'un des trois états."
+            if (etats.size() == 3) block.generateur = etats
+        }
         return errors.size() == before ? block : null
     }
 
