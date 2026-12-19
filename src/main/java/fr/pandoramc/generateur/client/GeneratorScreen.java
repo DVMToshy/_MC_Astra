@@ -23,7 +23,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     private static final int W = 240, X = 22, BOX = 20, PITCH = 22, OFF = -10000;
     private static final int YELLOW = 0xFFD9A41E, YELLOW_D = 0xFFA87A10, DARK = 0xFF1C1E22, INK = 0xFF231C08;
     private static final int GREEN = 0xFF4CC870, AMBER = 0xFFF2B33D, RED = 0xFFE5484D;
-    private static final int SLOT_X = 16, SLOT_Y = 48, BTN_Y = 124, BTN_H = 18;
+    private static final int SLOT_X = 18, SLOT_Y = 48, BTN_Y = 124, BTN_H = 18;
 
     private final Player player;
     private int places = -1, invY, invH, bagY, rowsY;
@@ -156,8 +156,8 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
 
         // Case du jerrican.
         int sx = x0 + SLOT_X, sy = y0 + SLOT_Y;
-        Ui.smoothRound(g, sx - 6, sy - 6, BOX + 12, BOX + 28, 5, 0xFF8C6810);
-        Ui.smoothRound(g, sx - 5, sy - 5, BOX + 10, BOX + 26, 4, DARK);
+        Ui.smoothRound(g, sx - 11, sy - 6, BOX + 22, BOX + 28, 5, 0xFF8C6810);
+        Ui.smoothRound(g, sx - 10, sy - 5, BOX + 20, BOX + 26, 4, DARK);
         Component jl = Ui.modern("Jerrican");
         g.drawString(font, jl, sx + BOX / 2 - font.width(jl) / 2, sy + BOX + 4, 0xFFD6D9DD, false);
 
@@ -165,7 +165,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         double fuel = menu.fuel();
         int cap = Math.max(1, menu.get(GeneratorMenu.CAP)), conso = Math.max(1, menu.get(GeneratorMenu.CONSO));
         double pct = Math.min(1, fuel / cap);
-        int gx = x0 + 52, gw = w - 52 - 14, gy = y0 + 48;
+        int gx = x0 + 58, gw = w - 58 - 14, gy = y0 + 48;
         g.drawString(font, Ui.modernBold("Réservoir"), gx, gy, INK, false);
         Component lp = Ui.modernBold(Math.round(pct * 100) + " %");
         g.drawString(font, lp, gx + gw - font.width(lp), gy, INK, false);
@@ -185,7 +185,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         double usure = menu.usure();
         int uy = y0 + 98;
         g.drawString(font, Ui.modernBold("Usure"), x0 + 14, uy + 2, INK, false);
-        int ux = x0 + 52, uw = w - 52 - 14;
+        int ux = x0 + 58, uw = w - 58 - 14;
         Ui.smoothRound(g, ux, uy, uw, 10, 4, DARK);
         int uc = usure >= Carburant.MAINT_URGENT ? RED : usure >= Carburant.MAINT_CONSEIL ? AMBER : GREEN;
         if (usure > 0.5) Ui.smoothRound(g, ux + 2, uy + 2, Math.max(3, (int) ((uw - 4) * usure / 100)), 6, 3, uc);
