@@ -772,7 +772,9 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             }
             g.drawString(font, fit(name, LIST_W - 32), lx + 26, ry + 4, Ui.TEXT, false);
             String sub = recipe.price > 0 ? Money.format(recipe.price) : "Gratuit";
-            if (!recipe.inputs.isEmpty()) sub += " + " + recipe.inputs.size() + (recipe.inputs.size() > 1 ? " items" : " item");
+            if (!recipe.inputs.isEmpty()) sub += (recipe.troc ? (recipe.price > 0 ? " ou " : "Troc : ") : " + ")
+                    + recipe.inputs.size() + (recipe.inputs.size() > 1 ? " items" : " item");
+            if (recipe.troc && !recipe.inputs.isEmpty() && recipe.price == 0) sub = sub.replace("Gratuit", "");
             g.drawString(font, fit(sub, LIST_W - 32), lx + 26, ry + 14, SOFT, false);
             int index = i;
             int top = Math.max(ry, ly);
@@ -845,10 +847,24 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         editorHit(x, y, 100, 20, top, () -> focus(priceField));
         y += 20 + 12;
 
-        // Items demandés en plus.
-        Component extra = Ui.modernBold("Items demandés en plus");
+        // Troc : les items demandés peuvent remplacer le prix.
+        boolean troc = recipe != null && recipe.troc;
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        g.drawString(font, Ui.modernBold("Troc"), x + 6, y + 5, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(troc ? "les items ci-dessous remplacent le prix" : "désactivé"),
+                x + 30, y + 5, SOFT, false);
+        drawToggle(g, x + EW - 21, y + 5, troc);
+        editorHit(x, y, EW, 18, top, () -> {
+            applyPrice();
+            press(EditMenu.BUTTON_TROC);
+            clickSound();
+        });
+        y += 18 + 10;
+
+        // Items demandés : en plus du prix, ou à sa place en troc.
+        Component extra = Ui.modernBold(troc ? "Items demandés en troc" : "Items demandés en plus");
         g.drawString(font, extra, x, y, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("(facultatif)"), x + font.width(extra) + 4, y, SOFT, false);
+        g.drawString(font, Ui.modern(troc ? "(au lieu de l'argent)" : "(facultatif)"), x + font.width(extra) + 4, y, SOFT, false);
         y += 12;
         y = drawItems(g, recipe != null ? recipe.inputs : List.of(), false, x, y, top, mx, my);
         y = drawAddButton(g, "+ Ajouter un item demandé", false, x, y, top, mx, my) + 4;

@@ -60,6 +60,7 @@ public final class StationJson {
                 r.addProperty("qte", StationRecipe.qteId(recipe.qte));
             } else {
                 r.addProperty("price", recipe.price % 100 == 0 ? (Number) (recipe.price / 100) : (Number) (recipe.price / 100.0));
+                if (recipe.troc) r.addProperty("troc", true);
             }
             recipes.add(r);
         }
@@ -113,6 +114,7 @@ public final class StationJson {
                             .setScale(0, java.math.RoundingMode.HALF_UP).longValue();
                     recipe.price = Math.clamp(cents, 0L, StationRecipe.MAX_PRICE);
                 }
+                if (r.has("troc")) recipe.troc = r.get("troc").getAsBoolean();
                 if (!recipe.isBlank()) config.recipes.add(recipe);
             }
         }
