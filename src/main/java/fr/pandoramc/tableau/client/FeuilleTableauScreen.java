@@ -21,11 +21,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Feuille punaisée sur un tableau, ouverte pour la lire (feuille écrite / dessinée, document imprimé, papier).
- * Échap ferme. « Arracher » lance un petit QTE : un curseur va et vient sur une barre, il faut appuyer
- * (Espace ou clic) quand il est dans la zone verte pour décrocher la feuille et la récupérer.
+ * Échap ferme. Petit bouton discret « Arracher » dans le coin : il devient une toute petite barre où un trait
+ * va et vient ; Espace ou clic quand il est dans la zone claire = la feuille est décrochée et récupérée.
  */
 public class FeuilleTableauScreen extends Screen {
-    private static final int BAR_H = 44, BTN_W = 90, BTN_H = 20, QTE_W = 160;
+    private static final int BTN_W = 46, BTN_H = 12, QTE_W = 64, QTE_H = 4, MARGIN = 8;
 
     private final BlockPos pos;
     private final int index;
@@ -37,7 +37,7 @@ public class FeuilleTableauScreen extends Screen {
     private int dir = 1;
     private long lastTick;
     private String message = "";
-    private int messageColor = Ui.MUTED;
+    private int messageColor = 0x99E0A050;
 
     private FeuilleTableauScreen(BlockPos pos, int index, TableauBlockEntity.Sheet sheet, Screen inner) {
         super(Component.literal("Feuille"));
@@ -67,8 +67,7 @@ public class FeuilleTableauScreen extends Screen {
 
     @Override
     protected void init() {
-        // La feuille occupe l'écran sauf la bande du bas, réservée au bouton et au QTE.
-        inner.init(minecraft, width, height - BAR_H);
+        inner.init(minecraft, width, height);
     }
 
     @Override
@@ -76,43 +75,37 @@ public class FeuilleTableauScreen extends Screen {
         // Le fond (flou) est fait par l'écran de la feuille.
     }
 
+    /** Petit bouton discret dans le coin en bas à droite ; le QTE se met à sa place. */
     private int btnX() {
-        return (width - BTN_W) / 2;
+        return width - BTN_W - MARGIN;
     }
 
     private int btnY() {
-        return height - BAR_H + (BAR_H - BTN_H) / 2;
+        return height - BTN_H - MARGIN;
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         inner.render(g, mouseX, mouseY, partialTick);
         tickQte();
-        int y0 = height - BAR_H;
-        g.fill(0, y0, width, height, 0xB0101010);
+        int bx = btnX(), by = btnY();
         if (!qte) {
-            int bx = btnX(), by = btnY();
             boolean over = mouseX >= bx && mouseX < bx + BTN_W && mouseY >= by && mouseY < by + BTN_H;
-            g.fill(bx, by, bx + BTN_W, by + BTN_H, over ? 0xFF8E2A20 : 0xFF6E2018);
-            g.renderOutline(bx, by, BTN_W, BTN_H, 0xFFB8493C);
-            Component label = Ui.modernBold("Arracher");
-            g.drawString(font, label, bx + (BTN_W - font.width(label)) / 2, by + (BTN_H - 8) / 2, 0xFFFFFFFF, false);
-            Component hint = Ui.modern("Échap pour fermer");
-            g.drawString(font, hint, bx + BTN_W + 12, by + (BTN_H - 8) / 2, Ui.MUTED, false);
+            g.fill(bx, by, bx + BTN_W, by + BTN_H, over ? 0x99402820 : 0x55202020);
+            Component label = Ui.modern("Arracher");
+            g.drawString(font, label, bx + (BTN_W - font.width(label)) / 2, by + (BTN_H - 8) / 2, over ? 0xFFE8D8C8 : 0x99B0B0B0, false);
         } else {
-            int qx = (width - QTE_W) / 2, qy = y0 + 10, qh = 10;
-            g.fill(qx - 1, qy - 1, qx + QTE_W + 1, qy + qh + 1, 0xFF000000);
-            g.fill(qx, qy, qx + QTE_W, qy + qh, 0xFF3A3632);
-            int zx = qx + (int) ((zone - zoneW / 2) * QTE_W), zw = (int) (zoneW * QTE_W);
-            g.fill(zx, qy, zx + zw, qy + qh, 0xFF4E9A3C);
+            // Petite barre à la place du bouton : un trait qui va et vient, une zone un peu plus claire.
+            int qx = bx + BTN_W - QTE_W, qy = by + (BTN_H - QTE_H) / 2;
+            g.fill(qx, qy, qx + QTE_W, qy + QTE_H, 0x66202020);
+            int zx = qx + (int) ((zone - zoneW / 2) * QTE_W), zw = Math.max(2, (int) (zoneW * QTE_W));
+            g.fill(zx, qy, zx + zw, qy + QTE_H, 0x9970A060);
             int cx = qx + (int) (cursor * QTE_W);
-            g.fill(cx - 1, qy - 3, cx + 2, qy + qh + 3, 0xFFF2EBDA);
-            Component hint = Ui.modern("Espace ou clic dans le vert pour arracher");
-            g.drawString(font, hint, (width - font.width(hint)) / 2, qy + qh + 7, Ui.MUTED, false);
+            g.fill(cx, qy - 2, cx + 1, qy + QTE_H + 2, 0xDDF2EBDA);
         }
         if (!message.isEmpty()) {
             Component m = Ui.modern(message);
-            g.drawString(font, m, (width - font.width(m)) / 2, y0 - 12, messageColor, false);
+            g.drawString(font, m, bx + BTN_W - font.width(m), by - 11, messageColor, false);
         }
     }
 
@@ -146,8 +139,8 @@ public class FeuilleTableauScreen extends Screen {
         // Raté : la feuille tient bien, on recommence un peu plus vite (sans dépasser une vitesse raisonnable).
         speed = Mth.clamp(speed + 0.15F, 1.1F, 1.8F);
         zone = 0.2F + (float) Math.random() * 0.6F;
-        message = "Raté… la punaise tient bon, réessaie.";
-        messageColor = 0xFFE0A050;
+        message = "Raté";
+        messageColor = 0x99E0A050;
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.WOOD_HIT, 1.4F, 0.5F));
     }
 
