@@ -20,9 +20,9 @@ public class MerchantRenderer extends HumanoidMobRenderer<MerchantNpc, PlayerMod
     private final PlayerModel<MerchantNpc> slim;
 
     public MerchantRenderer(EntityRendererProvider.Context context) {
-        super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
+        super(context, new MerchantModel(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
         this.wide = getModel();
-        this.slim = new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
+        this.slim = new MerchantModel(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
         // Tenues mises dans ses emplacements d'armure.
         addLayer(new OutfitLayer<>(this, npc -> SkinCache.slim(npc.skinSource(), npc.slimArms())));
     }
