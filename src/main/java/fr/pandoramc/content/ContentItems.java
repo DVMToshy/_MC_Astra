@@ -114,7 +114,10 @@ public final class ContentItems {
             if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
             if (json.has("affiches") && json.get("affiches").getAsBoolean()) fr.pandoramc.tableau.Tableaux.add(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
-            ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
+            // Générateur : seul le bloc éteint est rangé dans l'inventaire créatif (allumé / en panne = états).
+            if (!json.has("generateur") || fr.pandoramc.generateur.GeneratorBlock.shownInTab(id, json.getAsJsonObject("generateur"))) {
+                ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
+            }
             blocks++;
         }
         // Tenues : une pièce (tête, haut, bas, chaussures) = un item à mettre dans l'emplacement d'armure.
@@ -189,6 +192,9 @@ public final class ContentItems {
         for (int b = 0; b < list.size(); b++) {
             JsonArray shape = list.get(b).getAsJsonArray();
             for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
+        }
+        if (json.has("generateur")) {
+            return fr.pandoramc.generateur.GeneratorBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("generateur"));
         }
         if (json.has("tall") && json.get("tall").getAsBoolean() && json.has("affiches") && json.get("affiches").getAsBoolean()) {
             return new fr.pandoramc.tableau.TableauBlock(props, box, boxes(json.getAsJsonArray("boxesHaut")));
