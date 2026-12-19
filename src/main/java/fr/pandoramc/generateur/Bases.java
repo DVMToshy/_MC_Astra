@@ -36,6 +36,8 @@ public final class Bases {
         String name = "";
         /** Réglages de l'admin : couleur, portée des terminaux, fréquence des pannes (0 jamais … 3 fréquentes), verrou. */
         int color = DEFAULT_COLOR, range = RANGE, pannes = 2;
+        /** Carburant : taille du réservoir (L) et consommation en marche (L/h), voir Carburant. */
+        int reservoir = Carburant.RESERVOIR, conso = Carburant.CONSO;
         boolean verrou;
         /** Membres : UUID → pseudo. */
         Map<String, String> members = new LinkedHashMap<>();
@@ -89,6 +91,14 @@ public final class Bases {
         } catch (Exception e) {
             return BlockPos.ZERO;
         }
+    }
+
+    /** Le monde d'une clé de base. */
+    static ServerLevel level(MinecraftServer server, String key) {
+        int bar = key.indexOf('|');
+        if (bar < 0) return null;
+        net.minecraft.resources.ResourceLocation dim = net.minecraft.resources.ResourceLocation.tryParse(key.substring(0, bar));
+        return dim == null ? null : server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, dim));
     }
 
     // --- Générateurs posés --------------------------------------------------------------------------

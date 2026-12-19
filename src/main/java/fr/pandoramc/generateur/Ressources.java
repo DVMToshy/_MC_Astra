@@ -297,6 +297,7 @@ public final class Ressources {
             g.addProperty("etat", etat == null ? "?" : etat.name().toLowerCase(java.util.Locale.ROOT));
             g.addProperty("pos", gen.getX() + " " + gen.getY() + " " + gen.getZ());
             g.addProperty("distance", (int) Math.round(Math.sqrt(gen.distSqr(pos))));
+            Carburant.describe(player.server, Bases.key(level, gen), g);
         }
         o.add("generateur", g);
         String main = gen == null ? "" : Bases.key(level, gen);
