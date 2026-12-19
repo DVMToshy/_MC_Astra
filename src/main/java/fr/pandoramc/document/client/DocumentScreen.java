@@ -30,6 +30,11 @@ public class DocumentScreen extends Screen {
         return d == null ? null : new DocumentScreen(d);
     }
 
+    /** Place de la feuille à l'écran : x, y, largeur, hauteur. */
+    public int[] paperRect() {
+        return new int[] {(int) ((width - PW * zoom) / 2F), (int) ((height - PH * zoom) / 2F), (int) (PW * zoom), (int) (PH * zoom)};
+    }
+
     public static void open(ItemStack stack) {
         Documents.Doc d = stack.get(Documents.DOC.get());
         if (d != null) Minecraft.getInstance().setScreen(new DocumentScreen(d));
