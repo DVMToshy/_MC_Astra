@@ -533,6 +533,8 @@ abstract class GenerateContentTask extends DefaultTask {
                            zone   : zone.collect { number(it, 0, -8, 24, false, "${where} : \"grill.zone\" (x1, z1, x2, z2 en pixels)") },
                            places : number(g.places, 1, 1, 6, true, "${where} : \"grill.places\"")]
         }
+        // Tableau d'affichage (bloc haut) : on y punaise des feuilles au clic droit.
+        if (data.affiches == true) block.affiches = true
         return errors.size() == before ? block : null
     }
 
