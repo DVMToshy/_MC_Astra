@@ -10,6 +10,7 @@ import com.mojang.math.Axis;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.ecriture.Feuille;
+import fr.pandoramc.ecriture.Usure;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -47,6 +48,14 @@ public final class FeuilleDessin {
         return a << 24 | b << 16 | g << 8 | r;
     }
 
+    /** Feuille usée (papier + encre) dans l'image : alpha 0 là où c'est déchiré. */
+    static void fillSheet(NativeImage img, int[] paper, byte[] px, int seed, int usure) {
+        int[] argb = Usure.compose(paper, px, seed, usure);
+        for (int y = 0; y < Feuille.H; y++) {
+            for (int x = 0; x < Feuille.W; x++) img.setPixelRGBA(x, y, abgr(argb[y * Feuille.W + x]));
+        }
+    }
+
     static void fill(NativeImage img, byte[] px) {
         for (int y = 0; y < Feuille.H; y++) {
             for (int x = 0; x < Feuille.W; x++) {
@@ -73,7 +82,8 @@ public final class FeuilleDessin {
     private static ResourceLocation texture(Feuille f) {
         return CACHE.computeIfAbsent(f, k -> {
             NativeImage img = new NativeImage(Feuille.W, Feuille.H, true);
-            fill(img, k.pixels());
+            if (k.seed() != 0) fillSheet(img, Usure.paper(k.seed(), k.usure()), k.pixels(), k.seed(), k.usure());
+            else fill(img, k.pixels());
             DynamicTexture tex = new DynamicTexture(img);
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "feuille_dessin/" + next++);
             Minecraft.getInstance().getTextureManager().register(id, tex);
@@ -87,7 +97,7 @@ public final class FeuilleDessin {
      */
     public static void renderFlat(Feuille f, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
                                   float halfW, float halfH, float top) {
-        if (f.hasDrawing()) {
+        if (f.seed() != 0 || f.hasDrawing()) {
             VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(texture(f)));
             PoseStack.Pose last = pose.last();
             float y = top;

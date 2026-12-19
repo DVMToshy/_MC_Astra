@@ -41,19 +41,27 @@ public final class Feuille {
 
     private final byte[] packed;
     private final List<Note> notes;
+    /** Usure : graine = aspect propre à la feuille (0 = pas encore tirée) ; usure = nombre de fois qu'on a réécrit dessus. */
+    private final int seed, usure;
     private byte[] pixels;
 
-    private Feuille(byte[] packed, List<Note> notes) {
+    private Feuille(byte[] packed, List<Note> notes, int seed, int usure) {
         this.packed = packed;
         this.notes = List.copyOf(notes);
+        this.seed = seed;
+        this.usure = usure;
     }
 
     public static final Codec<Feuille> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.BYTE_BUFFER.xmap(Feuille::bytes, ByteBuffer::wrap).fieldOf("encre").forGetter(f -> f.packed),
-            Note.CODEC.listOf().fieldOf("textes").forGetter(Feuille::notes)).apply(i, Feuille::new));
+            Note.CODEC.listOf().fieldOf("textes").forGetter(Feuille::notes),
+            Codec.INT.optionalFieldOf("graine", 0).forGetter(Feuille::seed),
+            Codec.INT.optionalFieldOf("usure", 0).forGetter(Feuille::usure)).apply(i, Feuille::new));
     public static final StreamCodec<ByteBuf, Feuille> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.byteArray(W * H + 1024), f -> f.packed,
             Note.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_NOTES)), Feuille::notes,
+            ByteBufCodecs.INT, Feuille::seed,
+            ByteBufCodecs.VAR_INT, Feuille::usure,
             Feuille::new);
 
     private static byte[] bytes(ByteBuffer buffer) {
@@ -63,6 +71,10 @@ public final class Feuille {
     }
 
     public static Feuille of(byte[] pixels, List<Note> notes) {
+        return of(pixels, notes, 0, 0);
+    }
+
+    public static Feuille of(byte[] pixels, List<Note> notes, int seed, int usure) {
         Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
         deflater.setInput(pixels);
         deflater.finish();
@@ -70,13 +82,26 @@ public final class Feuille {
         byte[] buf = new byte[4096];
         while (!deflater.finished()) out.write(buf, 0, deflater.deflate(buf));
         deflater.end();
-        Feuille f = new Feuille(out.toByteArray(), notes);
+        Feuille f = new Feuille(out.toByteArray(), notes, seed, usure);
         f.pixels = pixels.clone();
         return f;
     }
 
     public List<Note> notes() {
         return notes;
+    }
+
+    public int seed() {
+        return seed;
+    }
+
+    public int usure() {
+        return usure;
+    }
+
+    /** Même chose écrite / dessinée (sans regarder l'usure). */
+    public boolean sameContent(Feuille o) {
+        return o != null && Arrays.equals(packed, o.packed) && notes.equals(o.notes);
     }
 
     /** L'image décompressée (ne pas modifier : faire une copie). Image vide si les données sont abîmées. */
@@ -114,11 +139,11 @@ public final class Feuille {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Feuille f && Arrays.equals(packed, f.packed) && notes.equals(f.notes);
+        return o instanceof Feuille f && sameContent(f) && seed == f.seed && usure == f.usure;
     }
 
     @Override
     public int hashCode() {
-        return 31 * Arrays.hashCode(packed) + notes.hashCode();
+        return (31 * Arrays.hashCode(packed) + notes.hashCode()) * 31 + seed * 17 + usure;
     }
 }

@@ -97,13 +97,16 @@ public final class Ecriture {
         if (!is(stack, FEUILLE)) return;
         boolean crayon = has(player, CRAYON), stylo = has(player, STYLO);
         if (!crayon && !stylo) return;
-        Feuille clean = clean(p.content());
         Feuille old = stack.get(CONTENU.get());
-        if (clean.equals(old) || (clean.isEmpty() && old == null)) return;
+        Feuille clean = clean(p.content());
+        if (clean.sameContent(old) || (clean.isEmpty() && old == null)) return;
+        // Usure : la feuille garde son aspect (graine), et se salit un peu plus à chaque fois qu'on y réécrit.
+        int seed = old != null && old.seed() != 0 ? old.seed() : p.content().seed() != 0 ? p.content().seed() : player.getRandom().nextInt() | 1;
+        int usure = old == null ? 0 : Math.min(8, old.usure() + 1);
+        clean = Feuille.of(clean.pixels(), clean.notes(), seed, usure);
 
         ItemStack sheet = stack.getCount() > 1 ? stack.copyWithCount(1) : stack;
-        if (clean.isEmpty()) sheet.remove(CONTENU.get());
-        else sheet.set(CONTENU.get(), clean);
+        sheet.set(CONTENU.get(), clean);   // même effacée, une feuille qui a servi reste usée
         if (sheet != stack) {
             stack.shrink(1);
             if (!player.getInventory().add(sheet)) player.drop(sheet, false);
