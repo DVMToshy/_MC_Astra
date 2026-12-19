@@ -85,7 +85,15 @@ public final class FeuilleDessin {
             // Vue de loin, la feuille fait quelques pixels à l'écran : traits épaissis pour qu'on voie encore ce qu'il y a dessus.
             byte[] bold = thicken(k.pixels());
             if (k.seed() != 0) fillSheet(img, Usure.paper(k.seed(), k.usure()), bold, k.seed(), k.usure());
-            else fill(img, bold);
+            else {
+                // Feuille neuve : papier uni (même teinte que le modèle de la feuille) sous l'écrit.
+                fill(img, bold);
+                for (int y = 0; y < Feuille.H; y++) {
+                    for (int x = 0; x < Feuille.W; x++) {
+                        if (img.getPixelRGBA(x, y) == 0) img.setPixelRGBA(x, y, abgr(0xFFE3D5AC));
+                    }
+                }
+            }
             DynamicTexture tex = new DynamicTexture(img);
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "feuille_dessin/" + next++);
             Minecraft.getInstance().getTextureManager().register(id, tex);
@@ -117,7 +125,7 @@ public final class FeuilleDessin {
      */
     public static void renderFlat(Feuille f, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
                                   float halfW, float halfH, float top) {
-        if (f.seed() != 0 || f.hasDrawing()) {
+        {
             VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(texture(f)));
             PoseStack.Pose last = pose.last();
             float y = top;

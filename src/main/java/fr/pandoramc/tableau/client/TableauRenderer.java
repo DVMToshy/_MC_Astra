@@ -6,6 +6,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
 import fr.pandoramc.cuisine.client.GrillRenderer;
+import fr.pandoramc.document.Documents;
+import fr.pandoramc.document.client.DocumentDessin;
 import fr.pandoramc.ecriture.Ecriture;
 import fr.pandoramc.ecriture.Feuille;
 import fr.pandoramc.ecriture.client.FeuilleDessin;
@@ -58,19 +60,19 @@ public class TableauRenderer implements BlockEntityRenderer<TableauBlockEntity> 
             pose.mulPose(Axis.XP.rotationDegrees(-90));
             pose.mulPose(Axis.YP.rotationDegrees(180 + s.angle()));
             Feuille f = s.stack().get(Ecriture.CONTENU.get());
+            Documents.Doc doc = s.stack().get(Documents.DOC.get());
             float scale = Math.min(TableauBlockEntity.W / 10f, TableauBlockEntity.H / 13f);
-            if (f != null && f.seed() != 0) {
-                // Feuille usée : on dessine la punaise du modèle, puis notre papier (taches, coins déchirés…) et l'écrit.
+            if (doc != null) {
+                // Quête / annonce : la page imprimée elle-même (texte lisible de près), tenue par son sceau de cire.
+                pose.scale(scale, scale, scale);
+                DocumentDessin.renderFlat(doc, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f);
+            } else if (f != null && (f.seed() != 0 || !f.isEmpty())) {
+                // Feuille écrite ou usée : seulement la punaise du modèle, puis notre papier (sans les fausses lignes du modèle) et l'écrit.
                 pinOnly(s.stack(), pose, buffers, lit, overlay, scale, i);
                 pose.scale(scale, scale, scale);
                 FeuilleDessin.renderFlat(f, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f);
             } else {
                 GrillRenderer.draw(items, s.stack(), pose, buffers, lit, overlay, TableauBlockEntity.W / 16f, TableauBlockEntity.H / 16f, 1f, 1f, null, i);
-                // Ce qui est écrit / dessiné dessus (modèle de la feuille : papier de 10 × 13 px, épais de 0,1 px).
-                if (f != null && !f.isEmpty()) {
-                    pose.scale(scale, scale, scale);
-                    FeuilleDessin.renderFlat(f, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f + 0.0008f);
-                }
             }
             pose.popPose();
         }
