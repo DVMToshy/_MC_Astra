@@ -6,6 +6,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
 import fr.pandoramc.cuisine.client.GrillRenderer;
+import fr.pandoramc.ecriture.Ecriture;
+import fr.pandoramc.ecriture.Feuille;
+import fr.pandoramc.ecriture.client.FeuilleDessin;
 import fr.pandoramc.tableau.TableauBlock;
 import fr.pandoramc.tableau.TableauBlockEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -48,6 +51,13 @@ public class TableauRenderer implements BlockEntityRenderer<TableauBlockEntity> 
             pose.mulPose(Axis.XP.rotationDegrees(-90));
             pose.mulPose(Axis.YP.rotationDegrees(180 + s.angle()));
             GrillRenderer.draw(items, s.stack(), pose, buffers, lit, overlay, TableauBlockEntity.W / 16f, TableauBlockEntity.H / 16f, 1f, 1f, null, i);
+            // Ce qui est écrit / dessiné dessus (modèle de la feuille : papier de 10 × 13 px, épais de 0,1 px).
+            Feuille f = s.stack().get(Ecriture.CONTENU.get());
+            if (f != null && !f.isEmpty()) {
+                float scale = Math.min(TableauBlockEntity.W / 10f, TableauBlockEntity.H / 13f);
+                pose.scale(scale, scale, scale);
+                FeuilleDessin.renderFlat(f, pose, buffers, lit, overlay, 5f / 16f, 6.5f / 16f, 0.1f / 16f + 0.0008f);
+            }
             pose.popPose();
         }
     }

@@ -103,6 +103,8 @@ public class PandoraMC {
         fr.pandoramc.cuisine.Cuisine.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.cuisine.Cuisine.ATTACHMENTS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.cuisine.Cuisine.class);
+        // Écrire / dessiner sur les feuilles avec un crayon ou un stylo.
+        fr.pandoramc.ecriture.Ecriture.register(modEventBus);
         // Tableaux d'affichage : feuilles punaisées au clic droit.
         fr.pandoramc.tableau.Tableaux.BLOCK_ENTITIES.register(modEventBus);
         // Pavé numérique des blocs à code (coffre-fort).

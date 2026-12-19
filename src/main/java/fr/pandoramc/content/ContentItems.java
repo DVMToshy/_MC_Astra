@@ -264,6 +264,9 @@ public final class ContentItems {
         String id = json.get("id").getAsString();
         if (id.equals("livre_de_recettes")) return new fr.pandoramc.carnet.RecipeBookItem(props.stacksTo(1));
         if (id.equals("page_de_recette")) return new fr.pandoramc.carnet.RecipePageItem(props.stacksTo(1));
+        // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
+        if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));
+        if (id.equals("crayon") || id.equals("stylo")) return new fr.pandoramc.ecriture.OutilEcriture(props.stacksTo(json.get("stack").getAsInt()));
 
         String type = json.get("type").getAsString();
         switch (type) {

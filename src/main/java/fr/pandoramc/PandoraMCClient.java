@@ -52,6 +52,8 @@ public class PandoraMCClient {
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));
         // Mini-jeux de cuisine (touiller, faire sauter, découper).
         fr.pandoramc.cuisine.Qte.opener = fr.pandoramc.cuisine.client.QteScreen::open;
+        // Feuille ouverte en grand pour écrire / dessiner.
+        fr.pandoramc.ecriture.Ecriture.open = fr.pandoramc.ecriture.client.FeuilleScreen::open;
         // Réparation du groupe électrogène (tournevis).
         fr.pandoramc.generateur.Reparation.opener = fr.pandoramc.generateur.client.ReparationScreen::open;
         // Carnet de recettes : écran (clic droit sur le carnet) et petites notifications.
