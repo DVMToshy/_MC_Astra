@@ -26,6 +26,11 @@ public final class AdminKeys {
         while (ADMIN.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
             if (!mc.player.hasPermissions(2) && fr.pandoramc.staff.ClientStaff.grade == fr.pandoramc.staff.Grade.AUCUN) {
+                // Gestionnaire des factions sans grade : F6 ouvre directement le menu Faction.
+                if (fr.pandoramc.faction.client.FactionClient.admin != null) {
+                    mc.setScreen(new FactionScreen(null));
+                    continue;
+                }
                 mc.player.displayClientMessage(Component.literal("Le menu F6 est réservé au staff."), true);
                 continue;
             }

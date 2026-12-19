@@ -54,6 +54,11 @@ public class LaptopBlockEntity extends BlockEntity {
         return data;
     }
 
+    /** Contenu de départ d'un nouveau PC (avant le chargement de sa sauvegarde). */
+    protected void useData(LaptopData d) {
+        data = d;
+    }
+
     // --- Serveur : mot de passe et session ------------------------------------------------
 
     static String hash(String text) {

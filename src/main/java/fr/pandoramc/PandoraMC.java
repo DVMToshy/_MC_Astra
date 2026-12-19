@@ -120,6 +120,8 @@ public class PandoraMC {
         // Système Mob : monstres du mod (Fossoyeur) et leurs réglages faits en jeu.
         fr.pandoramc.mob.Mobs.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.MobNetwork.class);
+        // Système de factions : factions, sous-factions, titres, territoires et protection du monde.
+        fr.pandoramc.faction.Factions.register(modEventBus);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 

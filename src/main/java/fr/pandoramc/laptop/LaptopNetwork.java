@@ -29,7 +29,7 @@ public final class LaptopNetwork {
     public static final int VIEW_SETUP = 0, VIEW_LOGIN = 1, VIEW_DESKTOP = 2;
 
     public static final int SETUP = 0, LOGIN = 1, POWER_OFF = 2, CREATE = 3, MOVE = 4, TRASH = 5, RESTORE = 6,
-            RENAME = 7, WRITE = 8, INSTALL = 9, WALLPAPER = 10, PASSWORD = 11;
+            RENAME = 7, WRITE = 8, INSTALL = 9, WALLPAPER = 10, PASSWORD = 11, DELETE = 12;
 
     private LaptopNetwork() {}
 
@@ -106,6 +106,20 @@ public final class LaptopNetwork {
         registrar.playToClient(ResultPayload.TYPE, ResultPayload.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.laptop.client.LaptopScreen.result(p.pos(), p.ok())));
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, LaptopNetwork::handleAction);
+    }
+
+    /** Vrai si ce PC est un terminal de faction (copie d'un vieux PC). */
+    public static boolean isTerminal(BlockState state) {
+        return state.getBlock() instanceof fr.pandoramc.computer.ComputerBlock c && c.spec().terminal();
+    }
+
+    /** Le joueur est-il connecté (session ouverte) sur ce terminal de faction, à portée ? */
+    public static boolean usingTerminal(ServerPlayer player, BlockPos pos) {
+        Level level = player.level();
+        if (player.isSpectator() || !level.isLoaded(pos) || player.distanceToSqr(Vec3.atCenterOf(pos)) > 8 * 8) return false;
+        BlockState state = level.getBlockState(pos);
+        if (!isTerminal(state) || state.getValue(LaptopBlock.ETAT) < LaptopBlock.BUREAU) return false;
+        return level.getBlockEntity(pos) instanceof LaptopBlockEntity pc && pc.inSession(player.getUUID());
     }
 
     /** Clic droit sur un PC allumé : ouvre son écran au joueur. */
@@ -211,7 +225,20 @@ public final class LaptopNetwork {
                 if (item == null || !item.kind.equals("note")) return;
                 item.text = p.s1().length() > LaptopData.MAX_TEXT ? p.s1().substring(0, LaptopData.MAX_TEXT) : p.s1();
             }
+            case DELETE -> {
+                // Terminal (sans corbeille) : clic droit › Supprimer efface la note ou le dossier, et son contenu.
+                if (item == null || !item.userMade()) return;
+                java.util.Set<Integer> gone = new java.util.HashSet<>();
+                gone.add(item.id);
+                boolean grew = true;
+                while (grew) {
+                    grew = false;
+                    for (LaptopData.Item i : d.items) if (!gone.contains(i.id) && gone.contains(i.parent)) grew = gone.add(i.id);
+                }
+                d.items.removeIf(i -> gone.contains(i.id));
+            }
             case INSTALL -> {
+                if (isTerminal(state)) return;   // pas de boutique sur les terminaux
                 String[] app = LaptopData.storeApp(p.s1());
                 if (app == null) return;
                 LaptopData.Item have = d.find(app[0]);
