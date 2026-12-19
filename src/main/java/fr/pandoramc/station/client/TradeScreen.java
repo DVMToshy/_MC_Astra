@@ -341,13 +341,14 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
             Ui.smoothRound(g, x + CARD_W - bw - 4, y + 4, bw, 10, 5, GREEN);
             g.drawString(font, badge, x + CARD_W - bw, y + 4, 0xFFFFFFFF, false);
         }
-        // PNJ d'une faction : stock restant (ou épuisé).
-        if (menu.config().faction != 0) {
-            boolean out = recipe.stock <= 0;
-            Component st = Ui.modernBold(out ? "Épuisé" : "Stock " + recipe.stock);
-            int sw = font.width(st) + 8;
-            Ui.smoothRound(g, x + 4, y + 4, sw, 10, 5, out ? 0xFFB3261E : 0x40FFFFFF);
-            g.drawString(font, st, x + 8, y + 5, 0xFFFFFFFF, false);
+        // PNJ d'une faction : stock restant, en petit dans le coin (l'article épuisé est grisé, voir plus bas).
+        boolean soldOut = menu.config().faction != 0 && recipe.stock <= 0;
+        if (menu.config().faction != 0 && !soldOut) {
+            g.pose().pushPose();
+            g.pose().translate(x + 6, y + 5, 0);
+            g.pose().scale(0.6F, 0.6F, 1F);
+            g.drawString(font, Ui.modern("Stock " + recipe.stock), 0, 0, SOFT, false);
+            g.pose().popPose();
         }
         // Article vendu, agrandi (le premier, + indicateur s'il y en a plusieurs).
         ItemStack shown = recipe.outputs.get(0);
@@ -366,6 +367,13 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         for (int k = 0; k < Math.min(2, lines.size()); k++) {
             FormattedCharSequence line = lines.get(k);
             g.drawString(font, line, x + (CARD_W - font.width(line)) / 2, y + 37 + k * 8, Ui.TEXT, false);
+        }
+        // Épuisé : carte grisée, « Épuisé » à la place du prix.
+        if (soldOut) {
+            Ui.smoothRound(g, x, y, CARD_W, CARD_H, 7, 0x88000000);
+            Component out = Ui.modernBold("Épuisé");
+            g.drawString(font, out, x + (CARD_W - font.width(out)) / 2, y + CARD_H - 15, 0xFFFF6B5E, false);
+            return;
         }
         // Prix : pièce $ + montant, et les items demandés en plus s'il y en a.
         int py = y + CARD_H - 15;
