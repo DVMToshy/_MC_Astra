@@ -108,6 +108,8 @@ public class LaptopScreen extends Screen {
     private final int bootMs, loginMs;
     /** Vieux PC : la barre de démarrage avance par à-coups. */
     private final boolean old;
+    /** Terminal de faction : écran de connexion façon vieux terminal récupéré, bureau réduit, appli Faction. */
+    private final boolean terminal;
     private long offAt = -1;
 
     final List<Hit> hits = new ArrayList<>();
@@ -147,6 +149,10 @@ public class LaptopScreen extends Screen {
     private EmbaucheApp emploi;
     /** Jeu ouvert (Empilo, Plume), sinon null. */
     private PcJeu jeu;
+    /** Appli Faction ouverte (terminaux), sinon null. */
+    private FactionApp factionApp;
+    /** Terminal : menu du clic droit sur une note ou un dossier {id, x, y} (sinon null). */
+    private int[] itemMenu;
     private boolean winDrag;
     /** Redimensionnement : 1 bord droit, 2 bord bas, 3 coin (0 = rien). */
     private int winResize;
@@ -184,6 +190,8 @@ public class LaptopScreen extends Screen {
         bootMs = speed[0];
         loginMs = speed[1];
         old = speed[2] == 1;
+        terminal = Minecraft.getInstance().level != null
+                && fr.pandoramc.laptop.LaptopNetwork.isTerminal(Minecraft.getInstance().level.getBlockState(pos));
         setView(view);
         nameField.onEnter = this::nextStep;
         pass1.onEnter = () -> focus = pass2;
@@ -199,6 +207,7 @@ public class LaptopScreen extends Screen {
      */
     private static int[] speed(String id) {
         if (id.startsWith("vieux_pc") || id.startsWith("ordi_8bits") || id.equals("pc_2000")) return new int[] {7000, 10000, 1};
+        if (id.startsWith("terminal_")) return new int[] {6200, 4500, 1};
         if (id.startsWith("pc_gamer") || id.startsWith("tout_en_un") || id.startsWith("ecran_incurve")) return new int[] {1100, 350, 0};
         return new int[] {2600, 1500, 0};
     }
@@ -322,14 +331,24 @@ public class LaptopScreen extends Screen {
         if (busy()) return true;
         Hit h = hitAt(mx, my);
         if (button == 1) {
+            itemMenu = null;
             if (view == LaptopNetwork.VIEW_DESKTOP && (h == null || h.kind == HitKind.DESK) && my < DESK_H) {
                 menu = new int[] {(int) mx, (int) my};
                 click();
+            } else if (terminal && view == LaptopNetwork.VIEW_DESKTOP && h != null && h.kind == HitKind.ICON && data() != null) {
+                // Terminal (pas de corbeille) : clic droit sur une note ou un dossier › Supprimer.
+                Item it = data().get(h.id);
+                if (it != null && it.userMade()) {
+                    itemMenu = new int[] {it.id, (int) mx, (int) my};
+                    menu = null;
+                    click();
+                }
             }
             return true;
         }
         if (button != 0) return true;
         if (menu != null && (h == null || h.kind != HitKind.CLICK || h.id != 7)) menu = null;
+        if (itemMenu != null && (h == null || h.kind != HitKind.CLICK || h.id != 8)) itemMenu = null;
         // Embauche : dans une liste, on peut cliquer ou tenir et glisser pour faire défiler.
         if (emploi != null && win != null && win.kind.equals("emploi") && emploi.press(mx, my, h)) {
             focus = null;
@@ -460,6 +479,7 @@ public class LaptopScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         toVirtual(mouseX, mouseY);
         if (win != null && win.kind.equals("emploi") && emploi != null) emploi.scrolled(mx, my, scrollY);
+        else if (win != null && win.kind.equals("faction") && factionApp != null) factionApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("boutique")) {
             int max = storeArea != null ? storeArea[5] : 0;
             win.px = Mth.clamp(win.px - scrollY * 34, 0, max);
@@ -469,8 +489,9 @@ public class LaptopScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && menu != null) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && (menu != null || itemMenu != null)) {
             menu = null;
+            itemMenu = null;
             return true;
         }
         // Échap ferme d'abord la fenêtre ouverte ; sans fenêtre, il ferme l'écran (le PC reste allumé).
@@ -612,13 +633,14 @@ public class LaptopScreen extends Screen {
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "faction" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
         w.w = switch (w.kind) {
             case "boutique" -> 360;
             case "emploi" -> 432;
+            case "faction" -> 380;
             case "empilo" -> 280;
             case "plume" -> 260;
             case "calculatrice" -> 150;
@@ -628,6 +650,7 @@ public class LaptopScreen extends Screen {
         w.h = switch (w.kind) {
             case "boutique" -> 236;
             case "emploi" -> 244;
+            case "faction" -> 226;
             case "empilo", "plume" -> 235;
             case "calculatrice" -> 206;
             case "app" -> 150;
@@ -637,6 +660,7 @@ public class LaptopScreen extends Screen {
         w.y = Math.max(0, (DESK_H - w.h) / 2);
         emploi = w.kind.equals("emploi") ? new EmbaucheApp(this) : null;
         jeu = PcJeu.create(this, w.kind);
+        factionApp = w.kind.equals("faction") ? new FactionApp(this, pos) : null;
         w.openedAt = Util.getMillis();
         win = w;
         focus = null;
@@ -662,6 +686,7 @@ public class LaptopScreen extends Screen {
         win = null;
         emploi = null;
         jeu = null;
+        factionApp = null;
         focus = null;
     }
 
@@ -1102,6 +1127,8 @@ public class LaptopScreen extends Screen {
             else renderLock(g, d, now);
         }
         renderPower(g, now);
+        // Terminal : vieil écran cathodique (lignes, scintillement, parasites), plus discret sur le bureau.
+        if (terminal) crt(g, now, view == LaptopNetwork.VIEW_DESKTOP && welcomeAt < 0 ? 0.45F : 1F);
         g.pose().popPose();
         lastHits.clear();
         lastHits.addAll(hits);
@@ -1113,7 +1140,9 @@ public class LaptopScreen extends Screen {
 
     /** Démarrage (logo + barre) et extinction (l'image s'écrase en une ligne). */
     private void renderPower(GuiGraphics g, long now) {
-        if (bootAt >= 0) {
+        if (bootAt >= 0 && terminal) {
+            renderTerminalBoot(g, now);
+        } else if (bootAt >= 0) {
             float t = (now - bootAt) / (float) bootMs;
             if (t < 1F) {
                 float alpha = t < 0.72F ? 1F : 1F - (t - 0.72F) / 0.28F;
@@ -1173,6 +1202,10 @@ public class LaptopScreen extends Screen {
     }
 
     private void renderLock(GuiGraphics g, LaptopData d, long now) {
+        if (terminal) {
+            renderTerminalLock(g, d, now);
+            return;
+        }
         wallpaper(g, d);
         g.fill(0, 0, SW, SH, 0x38060A16);
         if (welcomeAt >= 0) {
@@ -1183,6 +1216,184 @@ public class LaptopScreen extends Screen {
             renderLogin(g, d, now);
         }
         powerButton(g, SW - 32, SH - 32, 22);
+    }
+
+    // --- Terminal de faction : vieux système récupéré (connexion, démarrage, écran abîmé) --------------
+
+    static final int PHOS = 0xFFA6CF9C, PHOS_DIM = 0xFF5F7F59, PHOS_BG = 0xFF0A0F0B, AMBER = 0xFFD9A441;
+
+    /** Texte dans la police d'origine (pixels), avec un léger halo de phosphore. */
+    private void mono(GuiGraphics g, String s, int x, int y, int color) {
+        // Minecraft dessine opaque un texte presque transparent : on n'affiche pas ce qui est trop pâle.
+        int a = color >>> 24;
+        if (a < 6) return;
+        int ga = (int) (a * 0.18F);
+        if (ga >= 6) {
+            int glow = (ga << 24) | (color & 0xFFFFFF);
+            g.drawString(font, s, x - 1, y, glow, false);
+            g.drawString(font, s, x + 1, y, glow, false);
+        }
+        g.drawString(font, s, x, y, color, false);
+    }
+
+    private void monoC(GuiGraphics g, String s, int cx, int y, int color) {
+        mono(g, s, cx - font.width(s) / 2, y, color);
+    }
+
+    /** Petit bruit stable (même valeur pour les mêmes entrées). */
+    private static float noise(long a, long b) {
+        long h = a * 0x9E3779B97F4A7C15L + b * 0xC2B2AE3D27D4EB4FL;
+        h ^= h >>> 29;
+        h *= 0xBF58476D1CE4E5B9L;
+        h ^= h >>> 32;
+        return (h & 0xFFFF) / 65535F;
+    }
+
+    /** Fond du terminal : noir verdâtre, lueur au centre, bords assombris, quelques taches sur la dalle. */
+    private void terminalBg(GuiGraphics g) {
+        g.fill(0, 0, SW, SH, PHOS_BG);
+        for (int k = 0; k < 6; k++) {
+            int w = 150 + k * 48, h = 90 + k * 30;
+            Ui.smoothRound(g, SW / 2 - w / 2, SH / 2 - h / 2 - 8, w, h, h / 2, 0x0A6F9A68);
+        }
+        // Taches et rayures (toujours aux mêmes endroits).
+        for (int k = 0; k < 26; k++) {
+            int x = (int) (noise(k, 1) * SW), y = (int) (noise(k, 2) * SH), r = 1 + (int) (noise(k, 3) * 3);
+            g.fill(x, y, x + r, y + r, Ui.alpha(noise(k, 4) > 0.5F ? 0x000000 : 0x8FB58A, 0.10F + noise(k, 5) * 0.12F));
+        }
+        g.fill(46, 210, 120, 211, 0x0FFFFFFF);
+        g.fill(300, 52, 302, 98, 0x0A000000);
+        // Bords plus sombres (verre bombé).
+        for (int i = 0; i < 28; i++) {
+            int a = Ui.alpha(0x000000, 0.32F * (1F - i / 28F));
+            g.fill(i, 0, i + 1, SH, a);
+            g.fill(SW - i - 1, 0, SW - i, SH, a);
+            g.fill(0, i, SW, i + 1, a);
+            g.fill(0, SH - i - 1, SW, SH - i, a);
+        }
+    }
+
+    /** Effets de vieil écran : lignes de balayage, scintillement, bande qui défile, rares clignotements et parasites. */
+    private void crt(GuiGraphics g, long now, float strength) {
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 450);
+        int line = Ui.alpha(0x000000, 0.10F * strength);
+        for (int y = 0; y < SH; y += 2) g.fill(0, y, SW, y + 1, line);
+        float flicker = 0.5F + 0.5F * (float) (Math.sin(now / 37.0) * Math.sin(now / 113.0));
+        g.fill(0, 0, SW, SH, Ui.alpha(0x000000, 0.035F * strength * flicker));
+        int band = (int) ((now / 22) % (SH + 60)) - 30;
+        g.fill(0, band, SW, band + 18, Ui.alpha(0xCFE8C8, 0.022F * strength));
+        // Clignotement occasionnel (quelques fois par minute, très bref).
+        long slot = now / 3700;
+        if (noise(slot, 7) < 0.35F && now % 3700 < 70) g.fill(0, 0, SW, SH, Ui.alpha(0x000000, 0.28F * strength));
+        // Parasites : deux traits qui sautent de temps en temps.
+        long gs = now / 1900;
+        if (noise(gs, 11) < 0.45F && now % 1900 < 140) {
+            for (int k = 0; k < 2; k++) {
+                int y = (int) (noise(gs, 20 + k) * SH), x = (int) (noise(gs, 30 + k) * SW * 0.6F), w = 40 + (int) (noise(gs, 40 + k) * 160);
+                g.fill(x, y, x + w, y + 1, Ui.alpha(0xDFF2D8, 0.22F * strength));
+                g.fill(x + 6, y + 1, x + w + 6, y + 2, Ui.alpha(0x000000, 0.25F * strength));
+            }
+        }
+        g.pose().popPose();
+    }
+
+    /** Démarrage du terminal : lignes de diagnostic qui s'affichent une à une, puis une barre en caractères. */
+    private void renderTerminalBoot(GuiGraphics g, long now) {
+        float t = (now - bootAt) / (float) bootMs;
+        if (t >= 1F) return;
+        float alpha = t < 0.8F ? 1F : 1F - (t - 0.8F) / 0.2F;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        g.fill(0, 0, SW, SH, Ui.alpha(0x050806, alpha));
+        String[][] lines = {
+                {"0.03", "BIOS 2.07 - (c) Ministère des Communications"},
+                {"0.10", "Mémoire ........................ 640 Ko  OK"},
+                {"0.18", "Disque C: ...................... OK"},
+                {"0.27", "Horloge ........................ resynchronisée"},
+                {"0.36", "Alimentation ................... INSTABLE"},
+                {"0.45", "Liaison réseau ................. signal faible"},
+                {"0.55", "Registre des groupes ........... trouvé"},
+                {"0.64", "Chargement du système"}};
+        int y = 22;
+        for (String[] l : lines) {
+            if (t < Float.parseFloat(l[0])) break;
+            boolean warn = l[1].contains("INSTABLE") || l[1].contains("faible");
+            mono(g, l[1], 22, y, Ui.alpha(warn ? AMBER : PHOS, alpha));
+            y += 12;
+        }
+        if (t >= 0.64F) {
+            int cells = 24, done = Mth.clamp((int) ((t - 0.64F) / 0.2F * cells), 0, cells);
+            mono(g, "[" + "#".repeat(done) + ".".repeat(cells - done) + "]", 22, y + 4, Ui.alpha(PHOS, alpha));
+        } else if ((now / 400) % 2 == 0) {
+            g.fill(22, y + 1, 28, y + 9, Ui.alpha(PHOS, alpha));
+        }
+        g.pose().popPose();
+    }
+
+    private void renderTerminalLock(GuiGraphics g, LaptopData d, long now) {
+        terminalBg(g);
+        mono(g, "TERMINAL DE SECTEUR 07", 18, 14, PHOS_DIM);
+        String time = clock();
+        mono(g, time, SW - 18 - font.width(time), 14, PHOS_DIM);
+        g.fill(18, 26, SW - 18, 27, 0x405F7F59);
+        if (welcomeAt >= 0) renderTerminalWelcome(g, d, now);
+        else if (view == LaptopNetwork.VIEW_SETUP) renderSetup(g, d, now);
+        else renderTerminalLogin(g, d, now);
+        g.fill(18, SH - 30, SW - 44, SH - 29, 0x405F7F59);
+        mono(g, "ALIM. INSTABLE  ·  LIAISON FAIBLE  ·  MÉM 640K", 18, SH - 22, Ui.alpha(PHOS_DIM, 0.8F));
+        powerButton(g, SW - 32, SH - 32, 22);
+    }
+
+    private void renderTerminalLogin(GuiGraphics g, LaptopData d, long now) {
+        float r = rise(now, 0);
+        int lift = Math.round((1F - r) * 6);
+        g.pose().pushPose();
+        g.pose().translate(SW / 2F, 62 + lift, 0);
+        g.pose().scale(2F, 2F, 1F);
+        String title = "ACCÈS AU RÉSEAU";
+        mono(g, title, -font.width(title) / 2, 0, Ui.alpha(PHOS, Math.max(0.05F, r)));
+        g.pose().popPose();
+        monoC(g, "Identification requise", SW / 2, 86 + lift, Ui.alpha(PHOS_DIM, Math.max(0.05F, r)));
+        int sx = shake(now);
+        int bw = 236, bx = SW / 2 - bw / 2 + sx, by = 106 + lift, bh = 58;
+        g.fill(bx, by, bx + bw, by + bh, 0x66000000);
+        outline(g, bx, by, bw, bh, 0x805F7F59);
+        outline(g, bx + 2, by + 2, bw - 4, bh - 4, 0x305F7F59);
+        String user = d.name.isEmpty() ? "INCONNU" : d.name.toUpperCase(java.util.Locale.ROOT);
+        mono(g, "UTILISATEUR : " + user, bx + 12, by + 12, PHOS);
+        boolean caret = focus == passField && (now / 450) % 2 == 0;
+        if (d.hasPassword) {
+            String code = "*".repeat(Math.min(passField.value.length(), 20));
+            mono(g, "CODE        : " + code + (caret ? "_" : ""), bx + 12, by + 26, PHOS);
+            hits.add(new Hit(bx, by + 22, bw, 16, HitKind.FIELD, null, 0, passField));
+        } else {
+            mono(g, "CODE        : (aucun)", bx + 12, by + 26, PHOS_DIM);
+        }
+        if (waiting) {
+            String dots = ".".repeat((int) ((now / 300) % 4));
+            mono(g, "Vérification" + dots, bx + 12, by + 41, AMBER);
+        } else if (!error.isEmpty()) {
+            mono(g, "ACCÈS REFUSÉ : " + error.toLowerCase(java.util.Locale.ROOT), bx + 12, by + 41, AMBER);
+        } else {
+            mono(g, d.hasPassword ? "Tape le code puis Entrée." : "Appuie sur Connexion.", bx + 12, by + 41, PHOS_DIM);
+        }
+        String label = "[ CONNEXION ]";
+        int lw = font.width(label) + 12, lx = SW / 2 - lw / 2, ly = by + bh + 12;
+        boolean hov = over(lx, ly, lw, 16);
+        if (hov) g.fill(lx, ly, lx + lw, ly + 16, 0xFFA6CF9C);
+        mono(g, label, lx + 6, ly + 4, hov ? PHOS_BG : PHOS);
+        hit(lx, ly, lw, 16, HitKind.CLICK, this::login);
+    }
+
+    private void renderTerminalWelcome(GuiGraphics g, LaptopData d, long now) {
+        float t = (now - welcomeAt) / (float) Math.max(loginMs, 300);
+        monoC(g, "IDENTIFICATION ACCEPTÉE", SW / 2, 92, PHOS);
+        String name = !pendingName.isEmpty() ? pendingName : d.name;
+        monoC(g, "Bienvenue, " + name, SW / 2, 110, PHOS);
+        int cells = 24, done = Mth.clamp((int) (t * cells), 0, cells);
+        monoC(g, "[" + "#".repeat(done) + ".".repeat(cells - done) + "]", SW / 2, 134, PHOS_DIM);
+        monoC(g, "Ouverture de la session", SW / 2, 150, PHOS_DIM);
     }
 
     private void renderWelcome(GuiGraphics g, LaptopData d, long now) {
@@ -1373,6 +1584,7 @@ public class LaptopScreen extends Screen {
             g.pose().popPose();
         }
         if (menu != null) renderMenu(g, now);
+        if (itemMenu != null) renderItemMenu(g, d);
         renderTaskbar(g, d);
     }
 
@@ -1418,6 +1630,44 @@ public class LaptopScreen extends Screen {
         g.pose().popPose();
     }
 
+    /** Terminal : petit menu « Supprimer » sur une note ou un dossier (pas de corbeille sur ces machines). */
+    private void renderItemMenu(GuiGraphics g, LaptopData d) {
+        Item it = d.get(itemMenu[0]);
+        if (it == null) {
+            itemMenu = null;
+            return;
+        }
+        int w = 100, h = 28;
+        int x = Math.min(itemMenu[1], SW - w - 4), y = Math.min(itemMenu[2], DESK_H - h - 4);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);
+        Ui.smoothRound(g, x + 1, y + 3, w, h, 7, 0x40000000);
+        Ui.smoothRound(g, x, y, w, h, 7, PAPER);
+        int ry = y + 3;
+        if (over(x + 3, ry, w - 6, 22)) Ui.smoothRound(g, x + 3, ry, w - 6, 22, 5, BAR_BG);
+        icon(g, "corbeille", x + 8, ry + 5, 12);
+        text(g, "Supprimer", x + 25, ry + 8, 0xFFB3261E, 1, false);
+        int id = it.id;
+        hits.add(new Hit(x + 3, ry, w - 6, 22, HitKind.CLICK, () -> {
+            LaptopData data = data();
+            if (data != null) {
+                // Disparaît tout de suite ici ; le serveur efface aussi ce qu'il contient.
+                java.util.Set<Integer> gone = new HashSet<>();
+                gone.add(id);
+                boolean grew = true;
+                while (grew) {
+                    grew = false;
+                    for (Item i : data.items) if (!gone.contains(i.id) && gone.contains(i.parent)) grew = gone.add(i.id);
+                }
+                data.items.removeIf(i -> gone.contains(i.id));
+                if (win != null && gone.contains(win.item)) closeWin();
+            }
+            send(LaptopNetwork.DELETE, id, 0, 0, 0, "", "");
+            itemMenu = null;
+        }, 8, null));
+        g.pose().popPose();
+    }
+
     private void renderTaskbar(GuiGraphics g, LaptopData d) {
         int y = SH - BAR;
         g.pose().pushPose();
@@ -1429,7 +1679,7 @@ public class LaptopScreen extends Screen {
         icon(g, "plus", bx + 5, y + 9, 10);
         hits.add(new Hit(bx, y + 4, 20, 20, HitKind.CLICK, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null, 7, null));
         g.fill(bx + 26, y + 8, bx + 27, y + 20, 0x2EFFFFFF);
-        String[] quick = {"explorer", "boutique", "parametres"};
+        String[] quick = terminal ? new String[] {"explorer", "faction", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
         for (int k = 0; k < quick.length; k++) {
             int qx = bx + 32 + k * 22;
             if (over(qx, y + 4, 20, 20)) Ui.smoothRound(g, qx, y + 4, 20, 20, 5, 0x24FFFFFF);
@@ -1501,6 +1751,10 @@ public class LaptopScreen extends Screen {
                 jeu.render(g, x, y + 24, w, h - 24, now);
             }
             case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
+            case "faction" -> {
+                if (factionApp == null) factionApp = new FactionApp(this, pos);
+                factionApp.render(g, x, y + 24, w, h - 24, now);
+            }
             default -> renderApp(g, it, x, y + 24, w, h - 24);
         }
         // Poignées pour agrandir / réduire : bord droit, bord bas, coin.
@@ -1531,6 +1785,7 @@ public class LaptopScreen extends Screen {
         return switch (kind) {
             case "boutique" -> new int[] {200, 150};
             case "emploi" -> new int[] {360, 200};
+            case "faction" -> new int[] {300, 180};
             case "calculatrice" -> new int[] {120, 160};
             case "empilo" -> new int[] {230, 190};
             case "plume" -> new int[] {180, 160};

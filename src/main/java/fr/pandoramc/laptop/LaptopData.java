@@ -80,6 +80,18 @@ public final class LaptopData {
         add("boutique", "Boutique", 7, 141);
     }
 
+    /** Bureau d'un terminal de faction : seulement Dossiers, une note, Paramètres et l'appli Faction. */
+    public static LaptopData terminal() {
+        LaptopData d = new LaptopData();
+        d.items.clear();
+        d.nextId = 1;
+        d.add("explorer", "Dossiers", 7, 6);
+        d.add("note", "Notes", 7, 51);
+        d.add("parametres", "Paramètres", 7, 96);
+        d.add("faction", "Faction", 7, 141);
+        return d;
+    }
+
     public Item add(String kind, String name, int x, int y) {
         Item item = new Item(nextId++, kind, name, x, y);
         items.add(item);

@@ -1,6 +1,7 @@
 package fr.pandoramc.computer;
 
 import fr.pandoramc.laptop.LaptopBlockEntity;
+import fr.pandoramc.laptop.LaptopData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -8,5 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class ComputerBlockEntity extends LaptopBlockEntity {
     public ComputerBlockEntity(BlockPos pos, BlockState state) {
         super(Computers.BLOCK_ENTITY.get(), pos, state);
+        // Terminal de faction : bureau réduit à Dossiers, Notes, Paramètres et Faction.
+        if (state.getBlock() instanceof ComputerBlock block && block.spec().terminal()) useData(LaptopData.terminal());
     }
 }

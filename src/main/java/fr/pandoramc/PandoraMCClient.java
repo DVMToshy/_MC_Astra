@@ -60,6 +60,8 @@ public class PandoraMCClient {
                 fr.pandoramc.carnet.Recipes.set(fr.pandoramc.carnet.Recipes.State.EMPTY));
         // Zones anti-spawn : visibles en tenant le délimiteur ; oubliées à la déconnexion.
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.ZoneRenderer.class);
+        // Factions : territoires visibles en tenant le délimiteur ; données oubliées à la déconnexion.
+        NeoForge.EVENT_BUS.register(fr.pandoramc.faction.client.TerritoryRenderer.class);
         // Veilleur : vue forcée à la première personne pour le joueur qu'il attrape.
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.VeilleurVue.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
