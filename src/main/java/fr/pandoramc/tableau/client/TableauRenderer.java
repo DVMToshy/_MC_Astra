@@ -78,22 +78,40 @@ public class TableauRenderer implements BlockEntityRenderer<TableauBlockEntity> 
         }
     }
 
-    /** Le modèle de la feuille sans son papier (faces à plat sous 0,1 px de haut) : seulement la punaise. */
+    /**
+     * Le modèle de la feuille sans son papier : seulement la punaise. Le modèle construit n'est pas forcément posé à
+     * y = 0 ni centré : on cherche d'abord sa boîte (comme pour les feuilles blanches) puis on garde ce qui dépasse du papier.
+     */
     private void pinOnly(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float scale, int seed) {
         BakedModel model = items.getModel(stack, null, null, seed);
-        pose.pushPose();
-        pose.scale(scale, scale, scale);
-        pose.translate(-0.5f, 0f, -0.5f);
-        VertexConsumer vc = buffers.getBuffer(Sheets.translucentItemSheet());
+        List<BakedQuad> quads = new java.util.ArrayList<>();
         RandomSource random = RandomSource.create(42);
         for (Direction side : new Direction[] {null, Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST}) {
-            for (BakedQuad quad : model.getQuads(null, side, random)) {
-                int[] v = quad.getVertices();
-                int stride = v.length / 4;
-                boolean paper = true;
-                for (int k = 0; k < 4; k++) if (Float.intBitsToFloat(v[k * stride + 1]) > 0.1f / 16f + 0.0005f) paper = false;
-                if (!paper) vc.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, overlay);
+            quads.addAll(model.getQuads(null, side, random));
+        }
+        float minY = Float.MAX_VALUE, minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, minZ = Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+        for (BakedQuad quad : quads) {
+            int[] v = quad.getVertices();
+            int stride = v.length / 4;
+            for (int k = 0; k < 4; k++) {
+                float x = Float.intBitsToFloat(v[k * stride]), y = Float.intBitsToFloat(v[k * stride + 1]), z = Float.intBitsToFloat(v[k * stride + 2]);
+                minY = Math.min(minY, y);
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
             }
+        }
+        if (quads.isEmpty()) return;
+        pose.pushPose();
+        pose.scale(scale, scale, scale);
+        pose.translate(-(minX + maxX) / 2f, -minY, -(minZ + maxZ) / 2f);
+        VertexConsumer vc = buffers.getBuffer(Sheets.translucentItemSheet());
+        float paperTop = minY + 0.1f / 16f + 0.0005f;
+        for (BakedQuad quad : quads) {
+            int[] v = quad.getVertices();
+            int stride = v.length / 4;
+            boolean paper = true;
+            for (int k = 0; k < 4; k++) if (Float.intBitsToFloat(v[k * stride + 1]) > paperTop) paper = false;
+            if (!paper) vc.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, overlay);
         }
         pose.popPose();
     }
