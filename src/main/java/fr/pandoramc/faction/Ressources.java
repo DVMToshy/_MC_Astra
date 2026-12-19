@@ -32,8 +32,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -41,7 +39,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /**
- * Ressources des factions : PNJ marchands reliés à une faction (stock limité, réapprovisionné par ses membres),
+ * Ressources des factions : PNJ marchands reliés à une faction (ils vendent ce que leurs membres déposent dans leur réserve),
  * ventes suivies (par article, par jour, journal) et caisse de la faction principale où va l'argent des ventes.
  * L'appli Gestion des terminaux affiche tout ça ; les PNJ peuvent être dans un coin du monde non chargé, donc
  * on garde ici une copie de leurs articles, mise à jour à chaque vente, réapprovisionnement ou réglage.
@@ -143,6 +141,7 @@ public final class Ressources {
             if (d.state.npcs.remove(id) != null) d.setDirty();
             return;
         }
+        npc.refreshStock();
         Npc n = d.state.npcs.computeIfAbsent(id, k -> new Npc());
         n.faction = c.faction;
         n.name = c.name;
@@ -205,54 +204,13 @@ public final class Ressources {
         d.setDirty();
     }
 
-    /**
-     * Maj + clic droit sur un PNJ de faction avec un item en main : un membre de la faction remet en stock
-     * l'article qui donne cet item. Les items sont pris dans son inventaire (sauf en créatif).
-     * @return vrai si le clic a été utilisé
-     */
-    public static boolean restock(ServerPlayer player, MerchantNpc npc) {
-        StationConfig c = npc.config();
-        ItemStack held = player.getMainHandItem();
-        if (c.faction == 0 || held.isEmpty()) return false;
-        Faction f = Factions.byId(c.faction);
+    /** Peut ouvrir la réserve de ce PNJ : membre de sa faction (ou de sa principale / ses sous-factions), ou admin. */
+    public static boolean mayStock(ServerPlayer player, MerchantNpc npc) {
+        Faction f = Factions.byId(npc.config().faction);
         boolean admin = player.hasPermissions(2) || Factions.canAdmin(player);
-        if (f == null || !admin && !Factions.member(f, player.getStringUUID())) {
-            player.displayClientMessage(Component.literal("Seuls les membres de " + (f == null ? "la faction" : f.name) + " peuvent le réapprovisionner."), true);
-            return true;
-        }
-        StationRecipe target = null;
-        for (StationRecipe r : c.recipes) {
-            if (r.isUsable() && StationRecipe.same(r.outputs.get(0), held)) {
-                target = r;
-                break;
-            }
-        }
-        if (target == null) {
-            player.displayClientMessage(Component.literal(c.name + " ne vend pas cet item."), true);
-            return true;
-        }
-        boolean free = player.getAbilities().instabuild;
-        int units = 0;
-        if (free) units = Math.max(1, held.getCount() / Math.max(1, target.outputs.get(0).getCount()));
-        else {
-            List<ItemStack> items = player.getInventory().items;
-            // Autant d'articles complets que l'inventaire en contient (tous les items de l'article).
-            while (units < 10000 && StationRecipe.canAfford(target.outputs, items)) {
-                StationRecipe.consume(target.outputs, items);
-                units++;
-            }
-        }
-        if (units == 0) {
-            player.displayClientMessage(Component.literal("Il faut " + label(target) + " pour un article."), true);
-            return true;
-        }
-        target.stock = Math.min(1_000_000, target.stock + units);
-        npc.markChanged();
-        touch(npc);
-        player.getInventory().setChanged();
-        npc.level().playSound(null, npc.blockPosition(), SoundEvents.BUNDLE_INSERT, SoundSource.NEUTRAL, 0.8F, 1.0F);
-        player.displayClientMessage(Component.literal("+" + units + " en stock : " + label(target) + " (" + target.stock + ")"), true);
-        return true;
+        if (f != null && (admin || Factions.member(f, player.getStringUUID()))) return true;
+        player.displayClientMessage(Component.literal("Réserve réservée aux membres de " + (f == null ? "la faction" : f.name) + "."), true);
+        return false;
     }
 
     // --- Appli Gestion des terminaux ---------------------------------------------------------------
