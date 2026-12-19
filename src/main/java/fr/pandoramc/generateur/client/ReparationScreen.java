@@ -502,10 +502,10 @@ public class ReparationScreen extends Screen {
         // borne visée par le fil tenu : surlignée
         if (dragged >= 0) {
             for (int slot = 0; slot < 4; slot++) {
-                float[] t = terminal(slot);
-                if (Math.hypot(mx - t[0], my - t[1]) > 14) continue;
+                float[] tp = terminal(slot);
+                if (Math.hypot(mx - tp[0], my - tp[1]) > 14) continue;
                 int sz = Math.max(7, (int) px(0.45f)) + 4;
-                Ui.smoothRound(g, (int) t[0] - sz, (int) t[1] - sz, sz * 2, sz * 2, 5, Ui.alpha(0xFFFFFF, 0.25f + 0.1f * Mth.sin(elapsed * 10f)));
+                Ui.smoothRound(g, (int) tp[0] - sz, (int) tp[1] - sz, sz * 2, sz * 2, 5, Ui.alpha(0xFFFFFF, 0.25f + 0.1f * Mth.sin(elapsed * 10f)));
             }
         }
         // fils : branchés sur leur borne, au repos, puis le fil tenu à la souris (dessiné par-dessus)
