@@ -76,6 +76,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.generateur.Reparation::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.imprimante.Printers.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Frozen.class);
         // Carnet de recettes : recettes réglées en jeu, pages tirées au hasard, page lâchée sur le carnet.
         fr.pandoramc.carnet.Carnet.register(modEventBus);
@@ -117,6 +118,7 @@ public class PandoraMC {
         // Système Loot : catégories créées en jeu, fouille au clic droit, coffre aux cases éparpillées.
         fr.pandoramc.loot.LootNetwork.MENUS.register(modEventBus);
         fr.pandoramc.food.Fridges.MENUS.register(modEventBus);
+        fr.pandoramc.imprimante.Printers.MENUS.register(modEventBus);
         modEventBus.addListener(fr.pandoramc.loot.LootNetwork::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.loot.LootNetwork.class);
         // Système Mob : monstres du mod (Fossoyeur) et leurs réglages faits en jeu.

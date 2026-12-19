@@ -256,7 +256,7 @@ abstract class GenerateContentTask extends DefaultTask {
                     pools : [[rolls     : 1,
                               // Un bloc ouvert redonne le bloc fermé quand on le casse.
                               // Générateur allumé / en panne : redonne le générateur éteint.
-                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : id)}".toString()]],
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : (block.imprimante ? block.imprimante.vide : id))}".toString()]],
                               // Bloc haut : seul le bloc du bas redonne l'item.
                               conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
                                       condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
@@ -315,6 +315,9 @@ abstract class GenerateContentTask extends DefaultTask {
         blocks.each { Map b ->
             (b.generateur as Map)?.each { k, String target ->
                 if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"generateur.${k}\" : le bloc « ${target} » n'existe pas."
+            }
+            (b.imprimante as Map)?.each { k, String target ->
+                if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"imprimante.${k}\" : le bloc « ${target} » n'existe pas."
             }
             ['poser', 'retirer'].each { String k ->
                 (b[k] as List)?.each { Map m ->
@@ -550,6 +553,18 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             if (etats.size() == 3 && !(id in etats.values())) errors << "${where} : \"generateur\" : ce bloc doit être l'un des trois états."
             if (etats.size() == 3) block.generateur = etats
+        }
+        if (data.imprimante != null) {
+            // Imprimante : trois blocs (vide, avec papier, en train d'imprimer) ; clic droit = interface papier / impressions.
+            Map g = data.imprimante instanceof Map ? data.imprimante as Map : [:]
+            Map etats = [:]
+            ['vide', 'papier', 'impression'].each { String k ->
+                String v = g[k] instanceof String ? (g[k] as String).trim() : ''
+                if (v ==~ /[a-z0-9_]+/) etats[k] = v
+                else errors << "${where} : \"imprimante.${k}\" : identifiant du bloc ${k}."
+            }
+            if (etats.size() == 3 && !(id in etats.values())) errors << "${where} : \"imprimante\" : ce bloc doit être l'un des trois états."
+            if (etats.size() == 3) block.imprimante = etats
         }
         return errors.size() == before ? block : null
     }
