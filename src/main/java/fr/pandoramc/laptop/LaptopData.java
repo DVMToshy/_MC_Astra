@@ -89,7 +89,18 @@ public final class LaptopData {
         d.add("note", "Notes", 7, 51);
         d.add("parametres", "Paramètres", 7, 96);
         d.add("faction", "Faction", 7, 141);
+        d.add("gestion", "Gestion", 57, 6);
+        d.add("document", "Document", 57, 51);
         return d;
+    }
+
+    /** Terminaux posés avant l'arrivée des applis Gestion et Document : on les ajoute sur le bureau. */
+    public void upgradeTerminal() {
+        for (String[] app : new String[][] {{"gestion", "Gestion"}, {"document", "Document"}}) {
+            if (find(app[0]) != null || items.size() >= MAX_ITEMS) continue;
+            int[] at = freeSpot();
+            add(app[0], app[1], at[0], at[1]);
+        }
     }
 
     public Item add(String kind, String name, int x, int y) {

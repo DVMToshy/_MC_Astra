@@ -3,6 +3,8 @@ package fr.pandoramc.computer;
 import fr.pandoramc.laptop.LaptopBlockEntity;
 import fr.pandoramc.laptop.LaptopData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Bloc-entité des ordinateurs : le même que le PC portable (contenu, mot de passe, session, animation de l'écran). */
@@ -11,5 +13,11 @@ public class ComputerBlockEntity extends LaptopBlockEntity {
         super(Computers.BLOCK_ENTITY.get(), pos, state);
         // Terminal de faction : bureau réduit à Dossiers, Notes, Paramètres et Faction.
         if (state.getBlock() instanceof ComputerBlock block && block.spec().terminal()) useData(LaptopData.terminal());
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        if (getBlockState().getBlock() instanceof ComputerBlock block && block.spec().terminal()) data().upgradeTerminal();
     }
 }

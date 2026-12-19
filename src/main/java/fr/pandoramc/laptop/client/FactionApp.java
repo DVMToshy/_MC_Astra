@@ -38,9 +38,14 @@ final class FactionApp {
     private final LaptopScreen.Field desc = new LaptopScreen.Field(240, false, false, "Description du groupe");
     private int descFor = -1;
 
-    FactionApp(LaptopScreen screen, BlockPos pos) {
+    /** Appli Gestion : onglets Membres (recruter, exclure, titres) et Documents de la faction. */
+    private final boolean gestion;
+    private DocumentApp docs;
+
+    FactionApp(LaptopScreen screen, BlockPos pos, boolean gestion) {
         this.s = screen;
         this.pos = pos;
+        this.gestion = gestion;
         FactionClient.pc = null;
         lastMsgAt = FactionClient.pcMsgAt;
         send("etat", 0, null);
@@ -56,7 +61,8 @@ final class FactionApp {
     }
 
     void scrolled(double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        if (gestion && tab == 1 && docs != null) docs.scrolled(dy);
+        else scroll = Math.max(0, scroll - (int) Math.signum(dy));
     }
 
     // --- Données ---------------------------------------------------------------------------------
@@ -125,7 +131,7 @@ final class FactionApp {
         if (main == null) {
             renderPublic(g, pc, x, y, w, h);
         } else {
-            String[] tabs = {"Ma faction", "Membres", "Sous-factions"};
+            String[] tabs = gestion ? new String[] {"Membres", "Documents"} : new String[] {"Ma faction", "Membres", "Sous-factions"};
             int tx = x + 8;
             for (int k = 0; k < tabs.length; k++) {
                 int tw = s.width(tabs[k], 1) + 16;
@@ -141,13 +147,19 @@ final class FactionApp {
                 tx += tw + 4;
             }
             int cy = y + 30, ch = h - 34;
-            s.clipBegin(g, x, cy, x + w, y + h);
-            switch (tab) {
-                case 1 -> renderMembers(g, main, x + 10, cy, w - 20, ch);
-                case 2 -> renderSubs(g, main, x + 10, cy, w - 20, ch);
-                default -> renderMine(g, main, x + 10, cy, w - 20, ch);
+            if (gestion && tab == 1) {
+                if (docs == null) docs = new DocumentApp(s, pos, true);
+                docs.render(g, x, cy - 4, w, h - 26, now);
+            } else {
+                s.clipBegin(g, x, cy, x + w, y + h);
+                if (gestion) renderMembers(g, main, x + 10, cy, w - 20, ch, true);
+                else switch (tab) {
+                    case 1 -> renderMembers(g, main, x + 10, cy, w - 20, ch, false);
+                    case 2 -> renderSubs(g, main, x + 10, cy, w - 20, ch);
+                    default -> renderMine(g, main, x + 10, cy, w - 20, ch);
+                }
+                s.clipEnd(g);
             }
-            s.clipEnd(g);
         }
         // Message du registre (réponse du serveur), quelques secondes.
         long age = System.currentTimeMillis() - FactionClient.pcMsgAt;
@@ -229,7 +241,7 @@ final class FactionApp {
                 });
     }
 
-    private void renderMembers(GuiGraphics g, JsonObject main, int x, int y, int w, int h) {
+    private void renderMembers(GuiGraphics g, JsonObject main, int x, int y, int w, int h, boolean manage) {
         // Choix du groupe : la faction ou une de ses sous-factions.
         List<JsonObject> groups = new ArrayList<>();
         groups.add(main);
@@ -255,7 +267,7 @@ final class FactionApp {
         }
         int ty = y + 21;
         int fid = f.get("id").getAsInt();
-        if (has(f, "membres.ajouter")) {
+        if (manage && has(f, "membres.ajouter")) {
             s.field(g, recruit, x, ty, w - 80, 18, false, false);
             s.button(g, x + w - 74, ty, 74, 18, "Recruter", LaptopScreen.BLUE, WHITE, this::recruit);
             ty += 24;
@@ -266,7 +278,11 @@ final class FactionApp {
         }
         JsonArray members = f.getAsJsonArray("members");
         int myRank = f.get("rank").getAsInt();
-        boolean canTitle = has(f, "membres.titres"), canKick = has(f, "membres.retirer");
+        boolean canTitle = manage && has(f, "membres.titres"), canKick = manage && has(f, "membres.retirer");
+        if (!manage && (has(f, "membres.ajouter") || has(f, "membres.titres") || has(f, "membres.retirer"))) {
+            s.text(g, s.fit("Recruter, exclure, changer les titres : appli Gestion.", w, 0), x, ty, MUTED, 0, false);
+            ty += 13;
+        }
         int rowH = 20, visible = Math.max(1, (y + h - ty) / (rowH + 3));
         scroll = Mth.clamp(scroll, 0, Math.max(0, members.size() - visible));
         if (members.isEmpty()) s.text(g, "Aucun membre.", x, ty + 4, MUTED, 0, false);
@@ -337,7 +353,7 @@ final class FactionApp {
             int id = f.get("id").getAsInt();
             s.smallButton(g, x + w - 56, ry + 9, 50, 16, "Voir", () -> {
                 group = id;
-                tab = 1;
+                tab = gestion ? 0 : 1;
                 scroll = 0;
             });
             ry += rowH + 4;

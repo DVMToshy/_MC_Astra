@@ -126,6 +126,8 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.MobNetwork.class);
         // Système de factions : factions, sous-factions, titres, territoires et protection du monde.
         fr.pandoramc.faction.Factions.register(modEventBus);
+        // Documents des terminaux (quêtes, annonces) imprimés sur la vieille imprimante, cartouches d'encre.
+        fr.pandoramc.document.Documents.register(modEventBus);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 

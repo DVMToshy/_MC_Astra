@@ -36,6 +36,7 @@ public final class FactionModel {
             {"membres.titres", "Changer le titre des membres"},
             {"infos", "Modifier la description"},
             {"sous_factions", "Gérer les sous-factions"},
+            {"documents", "Gérer les documents (quêtes, annonces)"},
     };
 
     /** Emblèmes proposés (symboles). */

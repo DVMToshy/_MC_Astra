@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
  * clic droit main vide sur une feuille = on la reprend. Les feuilles sont gardées par le bloc du bas.
  */
 public class TableauBlock extends ContentTallBlock implements EntityBlock {
-    /** Items qu'on peut punaiser : la feuille du mod et le papier de Minecraft. */
+    /** Items qu'on peut punaiser : la feuille du mod, le papier de Minecraft et les documents imprimés. */
     public static final ResourceLocation FEUILLE = ResourceLocation.fromNamespaceAndPath(fr.pandoramc.PandoraMC.MODID, "feuille");
 
     private final MapCodec<TableauBlock> codec;
@@ -44,7 +44,8 @@ public class TableauBlock extends ContentTallBlock implements EntityBlock {
     }
 
     public static boolean pinnable(ItemStack stack) {
-        return stack.is(Items.PAPER) || BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(FEUILLE);
+        return stack.is(Items.PAPER) || BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(FEUILLE)
+                || stack.is(fr.pandoramc.document.Documents.DOCUMENT.get());
     }
 
     @Override
