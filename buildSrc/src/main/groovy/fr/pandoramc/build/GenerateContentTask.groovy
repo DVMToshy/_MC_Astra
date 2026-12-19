@@ -211,7 +211,7 @@ abstract class GenerateContentTask extends DefaultTask {
             if (model == null || block == null) return
 
             if (opening && model.doorPivot == null) {
-                errors << "content/blocks/${id}.bbmodel : pour s'ouvrir, le modèle doit avoir un groupe « porte » (les cubes qui pivotent, avec l'origine du groupe sur la charnière)."
+                errors << "content/blocks/${id}.bbmodel : pour s'ouvrir, le modèle doit avoir un groupe « porte » (les cubes qui pivotent, avec l'origine du groupe sur la charnière) ou un groupe « tiroir » (les cubes qui glissent)."
                 return
             }
 
@@ -305,6 +305,20 @@ abstract class GenerateContentTask extends DefaultTask {
             boolean code = closed in withCode
             boolean storage = !(closed in noStorage)
             boolean isLocked = closed in locked
+            if (mc.drawer != mo.drawer) {
+                errors << "${where} : les blocs fermé et ouvert doivent avoir tous les deux un groupe « tiroir », ou tous les deux un groupe « porte »."
+                return
+            }
+            if (mc.drawer) {
+                // Tiroir : il glisse de l'origine du groupe « tiroir » du bloc fermé à celle du bloc ouvert.
+                // "angle" = 0 (fermé) ou 1 (ouvert), "slide" = le déplacement complet, en pixels.
+                List slide = (0..2).collect { (mo.doorPivot[it] - mc.doorPivot[it]) as double }
+                c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
+                          pivot: mc.doorPivot as List, angle: 0d, partnerAngle: 1d, slide: slide, code: code, storage: storage, locked: isLocked]
+                o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),
+                          pivot: mo.doorPivot as List, angle: 1d, partnerAngle: 0d, slide: slide, code: code, storage: storage, locked: isLocked]
+                return
+            }
             c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
                       pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle, code: code, storage: storage, locked: isLocked]
             o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),

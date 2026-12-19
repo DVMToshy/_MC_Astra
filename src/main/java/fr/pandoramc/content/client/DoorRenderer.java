@@ -55,7 +55,11 @@ public class DoorRenderer implements BlockEntityRenderer<DoorBlockEntity> {
 
         // Rotation de la porte autour de sa charnière, comme une rotation de cube dans un modèle Minecraft.
         float angle = entity.angle(block, partialTick);
-        if (angle != 0f) {
+        if (door.drawer()) {
+            // Tiroir : le modèle est à sa place dans ce bloc (fermé ou ouvert) ; on le fait glisser depuis là.
+            float k = (angle - door.angle()) / 16f;
+            if (k != 0f) pose.translate(door.slide()[0] * k, door.slide()[1] * k, door.slide()[2] * k);
+        } else if (angle != 0f) {
             float px = door.pivot()[0] / 16f, py = door.pivot()[1] / 16f, pz = door.pivot()[2] / 16f;
             pose.translate(px, py, pz);
             pose.mulPose(Axis.YP.rotationDegrees(angle));

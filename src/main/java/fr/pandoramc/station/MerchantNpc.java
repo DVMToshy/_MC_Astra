@@ -41,6 +41,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private final SyncState sync = new SyncState();
     /** Retiré par un admin (créatif, /kill) : ne réapparaît pas. */
     private boolean removedForGood = false;
+    /** Après une vente : il ouvre sa caisse enregistreuse, range l'argent et la referme. */
+    private final CashRoutine cash = new CashRoutine(this);
     /**
      * Réserve d'un PNJ de faction : ce qu'il a à vendre. Ses membres y déposent les ressources (bouton « Réserve »
      * de la boutique) ; chaque vente y prend les items de l'article. Le stock d'un article = combien de fois la
@@ -79,23 +81,23 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F) {
             @Override
             public boolean canUse() {
-                return !config.frozen && super.canUse();
+                return !config.frozen && !cash.busy() && super.canUse();
             }
 
             @Override
             public boolean canContinueToUse() {
-                return !config.frozen && super.canContinueToUse();
+                return !config.frozen && !cash.busy() && super.canContinueToUse();
             }
         });
         goalSelector.addGoal(2, new RandomLookAroundGoal(this) {
             @Override
             public boolean canUse() {
-                return !config.frozen && super.canUse();
+                return !config.frozen && !cash.busy() && super.canUse();
             }
 
             @Override
             public boolean canContinueToUse() {
-                return !config.frozen && super.canContinueToUse();
+                return !config.frozen && !cash.busy() && super.canContinueToUse();
             }
         });
     }
@@ -106,12 +108,18 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.tick();
         // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
         if (!level().isClientSide && !config.base.isEmpty() && tickCount % 200 == 1) fr.pandoramc.generateur.Ressources.touch(this);
-        if (config.frozen && !level().isClientSide) {
+        if (!level().isClientSide) cash.tick();
+        if (config.frozen && !level().isClientSide && !cash.busy()) {
             float yaw = getYRot();
             setYHeadRot(yaw);
             setYBodyRot(yaw);
             setXRot(0F);
         }
+    }
+
+    /** Une vente vient d'avoir lieu (boutique) : il encaisse s'il a une caisse enregistreuse à côté. */
+    public void encaisser(Player customer) {
+        cash.sale(customer);
     }
 
     @Override
@@ -286,6 +294,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     @Override
     public void remove(RemovalReason reason) {
+        if (!level().isClientSide) cash.stop();
         if (!level().isClientSide && reason.shouldDestroy()) {
             boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
                     && config.respawnSeconds > 0 && level() instanceof ServerLevel;
@@ -379,6 +388,11 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         applyName();
         lifeChanged();
         sync.load(tag.getCompound("Sync"));
+        // Sauvegardé au milieu de l'encaissement : il ne garde pas le billet ou la monnaie en main.
+        var hand = getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+        if (hand.is(net.minecraft.world.item.Items.PAPER) || hand.is(net.minecraft.world.item.Items.GOLD_NUGGET)) {
+            setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+        }
     }
 
     /** Emplacements de tenue, dans l'ordre de l'écran admin : tête, haut, bas, chaussures. */

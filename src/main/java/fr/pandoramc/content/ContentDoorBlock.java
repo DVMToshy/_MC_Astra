@@ -55,11 +55,18 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
      * @param code         true : un pavé numérique demande un code pour l'ouvrir
      * @param storage      false : la porte s'ouvre et se ferme, mais il n'y a rien à l'intérieur (pas d'écran)
      * @param locked       true : bloqué (coffre délabré), le clic droit ne fait rien
+     * @param slide        tiroir (caisse enregistreuse) : déplacement complet en pixels, de fermé à ouvert ; null pour une porte.
+     *                     Pour un tiroir, angle et partnerAngle valent 0 (fermé) ou 1 (ouvert).
      */
     public record Door(boolean open, ResourceLocation partner, ResourceLocation model, float angle, float partnerAngle,
-                       float[] pivot, boolean code, boolean storage, boolean locked) {
+                       float[] pivot, boolean code, boolean storage, boolean locked, @Nullable float[] slide) {
+        public boolean drawer() {
+            return slide != null;
+        }
+
         static Door fromJson(JsonObject json) {
             JsonArray p = json.getAsJsonArray("pivot");
+            JsonArray s = json.has("slide") ? json.getAsJsonArray("slide") : null;
             return new Door(json.get("open").getAsBoolean(),
                     ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, json.get("partner").getAsString()),
                     ResourceLocation.parse(json.get("model").getAsString()),
@@ -67,7 +74,8 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
                     new float[] {p.get(0).getAsFloat(), p.get(1).getAsFloat(), p.get(2).getAsFloat()},
                     json.has("code") && json.get("code").getAsBoolean(),
                     !json.has("storage") || json.get("storage").getAsBoolean(),
-                    json.has("locked") && json.get("locked").getAsBoolean());
+                    json.has("locked") && json.get("locked").getAsBoolean(),
+                    s == null ? null : new float[] {s.get(0).getAsFloat(), s.get(1).getAsFloat(), s.get(2).getAsFloat()});
         }
     }
 
@@ -174,7 +182,40 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
                 level.scheduleTick(pos, level.getBlockState(pos).getBlock(), ANIMATION_TICKS);
             }
         }
-        level.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 1f, 0.9f);
+        playOpen(level, pos);
+    }
+
+    private void playOpen(Level level, BlockPos pos) {
+        if (door.drawer()) {
+            // Caisse enregistreuse : petite sonnerie, puis le tiroir qui sort.
+            level.playSound(null, pos, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 0.7f, 1.6f);
+            level.playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.8f, 1.4f);
+        } else {
+            level.playSound(null, pos, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 1f, 0.9f);
+        }
+    }
+
+    /**
+     * Ouvre le bloc sans joueur (le PNJ marchand qui ouvre sa caisse). Faux si ce n'est pas un bloc fermé
+     * qui peut s'ouvrir, ou s'il bouge déjà.
+     */
+    public static boolean openAuto(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof ContentDoorBlock block) || block.door.open() || block.door.locked()) return false;
+        if (level.getBlockEntity(pos) instanceof DoorBlockEntity entity && entity.busy(level)) return false;
+        if (!block.swap(level, pos, state)) return false;
+        if (level.getBlockEntity(pos) instanceof DoorBlockEntity opened) opened.busyUntil = level.getGameTime() + ANIMATION_TICKS;
+        block.playOpen(level, pos);
+        return true;
+    }
+
+    /** Referme le bloc sans joueur, s'il est ouvert et que personne ne regarde dedans. */
+    public static void closeAuto(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof ContentDoorBlock block && block.door.open()
+                && level.getBlockEntity(pos) instanceof DoorBlockEntity entity && !entity.busy(level) && entity.viewers() == 0) {
+            block.closeDoor(level, pos, entity);
+        }
     }
 
     /** Ouvert -> la porte se referme chez les joueurs, puis le bloc redevient fermé (voir tick). */
@@ -202,7 +243,10 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!door.open() || !(level.getBlockEntity(pos) instanceof DoorBlockEntity entity)) return;
         if (entity.closing) {
-            if (swap(level, pos, state)) level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1f, 0.9f);
+            if (swap(level, pos, state)) {
+                if (door.drawer()) level.playSound(null, pos, SoundEvents.BARREL_CLOSE, SoundSource.BLOCKS, 0.8f, 1.5f);
+                else level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1f, 0.9f);
+            }
             return;
         }
         UUID who = entity.pendingViewer;

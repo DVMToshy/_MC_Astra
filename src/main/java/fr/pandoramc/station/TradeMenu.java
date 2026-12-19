@@ -176,6 +176,8 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             return false;
         }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
+        // Le marchand encaisse (caisse enregistreuse à côté de lui : il l'ouvre et range l'argent).
+        if (merchant != null) merchant.encaisser(player);
         if (bought < times) {
             String why = full ? "Inventaire plein" : limited && recipe.stock <= 0 ? "Stock épuisé" : "Pas assez pour tout";
             player.displayClientMessage(Component.literal(why + " : acheté " + bought + " sur " + times + "."), true);
