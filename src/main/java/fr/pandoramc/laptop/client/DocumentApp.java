@@ -272,7 +272,8 @@ final class DocumentApp {
             sent = draft();
         }
         reward.placeholder = quest ? "Récompense" : "Contact";
-        s.text(g, quest ? "Nouvelle quête (brouillon)" : "Nouvelle annonce (brouillon)", x, y + 1, quest ? QUEST : NOTICE, 1, false);
+        s.text(g, s.fit(quest ? "Nouvelle quête (brouillon)" : "Nouvelle annonce (brouillon)", w - 140, 1), x, y + 1, quest ? QUEST : NOTICE, 1, false);
+        sealPicker(g, d, x + w, y);
         s.field(g, title, x, y + 12, w, 18, false, false);
         int bh = h - 12 - 18 - 4 - 18 - 4 - 22;
         s.field(g, body, x, y + 34, w, bh, false, false);
@@ -301,6 +302,31 @@ final class DocumentApp {
         });
     }
 
+    /** Choix de la couleur du sceau de cire, aligné à droite (se termine en {@code right}). */
+    private void sealPicker(GuiGraphics g, JsonObject d, int right, int y) {
+        int id = d.get("id").getAsInt();
+        int cur = pendingSeal != 0 && pendingSealId == id ? pendingSeal : d.has("sceau") ? d.get("sceau").getAsInt() : Documents.SEALS[0];
+        int n = Documents.SEALS.length, size = 9, gap = 3;
+        int sx = right - n * (size + gap) + gap;
+        s.text(g, "Sceau", sx - 4 - s.width("Sceau", 0), y + 1, MUTED, 0, false);
+        for (int k = 0; k < n; k++) {
+            int c = Documents.SEALS[k], cx = sx + k * (size + gap);
+            boolean on = c == cur, hov = s.over(cx - 1, y - 1, size + 2, size + 2);
+            if (on || hov) round(g, cx - 2, y - 2, size + 4, size + 4, 6, on ? INK : 0xFF9AA6B4);
+            round(g, cx, y, size, size, 4, 0xFF000000 | c);
+            s.hit(cx - 1, y - 1, size + 2, size + 2, LaptopScreen.HitKind.CLICK, () -> {
+                pendingSeal = c;
+                pendingSealId = id;
+                JsonObject o = new JsonObject();
+                o.addProperty("id", id);
+                o.addProperty("couleur", c);
+                send("sceau", o);
+            });
+        }
+    }
+
+    private int pendingSeal, pendingSealId;
+
     private void renderPreview(GuiGraphics g, JsonObject d, int x, int y, int w, int h) {
         int id = d.get("id").getAsInt();
         boolean quest = str(d, "type").equals("quete");
@@ -324,6 +350,11 @@ final class DocumentApp {
         int ey = y + ph - 20;
         if (!extra.isEmpty()) s.text(g, s.fit((quest ? "Récompense : " : "Contact : ") + extra, pw, 0), px, ey, MUTED, 0, false);
         if (!lieu.isEmpty()) s.text(g, s.fit("Lieu : " + lieu, pw, 0), px, ey + 9, MUTED, 0, false);
+        if (d.has("sceau")) {
+            // Sceau de cire en haut à gauche de l'aperçu.
+            round(g, x + 5, y + 4, 10, 10, 5, 0xFF000000 | d.get("sceau").getAsInt());
+            round(g, x + 7, y + 6, 6, 6, 3, 0x33000000);
+        }
         if (faction) {
             String by = "par " + str(d, "auteur");
             s.text(g, by, x + w - 6 - s.width(by, 0), y + 4, MUTED, 0, false);
