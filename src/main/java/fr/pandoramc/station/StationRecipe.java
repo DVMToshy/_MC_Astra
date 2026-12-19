@@ -38,6 +38,8 @@ public class StationRecipe {
     public int qte = QTE_NONE;
     /** Prix en centimes de dollar (PNJ marchand). 0 = pas d'argent demandé. */
     public long price = 0;
+    /** PNJ relié à une faction : nombre de ventes possibles avant rupture (réapprovisionné par ses membres). */
+    public int stock = 0;
 
     public StationRecipe copy() {
         StationRecipe copy = new StationRecipe();
@@ -46,6 +48,7 @@ public class StationRecipe {
         copy.seconds = seconds;
         copy.qte = qte;
         copy.price = price;
+        copy.stock = stock;
         return copy;
     }
 
@@ -91,6 +94,7 @@ public class StationRecipe {
         tag.putInt("Seconds", seconds);
         tag.putInt("Qte", qte);
         if (price > 0) tag.putLong("Price", price);
+        if (stock > 0) tag.putInt("Stock", stock);
         return tag;
     }
 
@@ -118,6 +122,7 @@ public class StationRecipe {
         recipe.seconds = Math.clamp(tag.getInt("Seconds"), 0, MAX_SECONDS);
         recipe.qte = Math.clamp(tag.getInt("Qte"), 0, QTE_COUNT - 1);
         recipe.price = Math.clamp(tag.getLong("Price"), 0L, MAX_PRICE);
+        recipe.stock = Math.max(0, tag.getInt("Stock"));
         return recipe;
     }
 
@@ -129,6 +134,7 @@ public class StationRecipe {
         buf.writeVarInt(seconds);
         buf.writeVarInt(qte);
         buf.writeVarLong(price);
+        buf.writeVarInt(stock);
     }
 
     public static StationRecipe read(RegistryFriendlyByteBuf buf) {
@@ -140,6 +146,7 @@ public class StationRecipe {
         recipe.seconds = buf.readVarInt();
         recipe.qte = buf.readVarInt();
         recipe.price = buf.readVarLong();
+        recipe.stock = buf.readVarInt();
         return recipe;
     }
 

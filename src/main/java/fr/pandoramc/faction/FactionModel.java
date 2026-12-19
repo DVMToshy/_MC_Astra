@@ -37,6 +37,8 @@ public final class FactionModel {
             {"infos", "Modifier la description"},
             {"sous_factions", "Gérer les sous-factions"},
             {"documents", "Gérer les documents (quêtes, annonces)"},
+            {"ressources.voir", "Voir les ressources (ventes, stock des PNJ)"},
+            {"ressources", "Retirer l'argent de la caisse"},
     };
 
     /** Emblèmes proposés (symboles). */

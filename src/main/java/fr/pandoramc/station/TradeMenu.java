@@ -135,12 +135,15 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         long balance = Money.get(player, bank);
         int bought = 0;
         boolean full = false;
-        while (bought < times && canAfford(recipe) && balance >= recipe.price) {
+        // PNJ d'une faction : il ne vend que ce qu'il a en stock.
+        boolean limited = config.faction != 0 && merchant != null;
+        while (bought < times && canAfford(recipe) && balance >= recipe.price && (!limited || recipe.stock > 0)) {
             if (!fits(recipe)) { // pas de place : on refuse la vente
                 full = true;
                 break;
             }
             balance -= recipe.price;
+            if (limited) recipe.stock--;
             StationRecipe.consume(recipe.inputs, playerInventory.items);
             for (ItemStack output : recipe.outputs) {
                 if (output.isEmpty()) continue;
@@ -150,8 +153,15 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             bought++;
         }
         if (bought > 0 && recipe.price > 0) Money.set(serverPlayer, bank, balance);
+        // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans la caisse de la faction.
+        if (bought > 0 && limited) {
+            merchant.markChanged();
+            fr.pandoramc.faction.Ressources.sold(merchant, recipe, bought, recipe.price * bought, serverPlayer);
+            StationNetwork.sendRecipes(serverPlayer, containerId, config);
+        }
         if (bought == 0) {
             String why = full ? "Inventaire plein : fais de la place pour acheter."
+                    : limited && recipe.stock <= 0 ? "Rupture de stock : la faction doit réapprovisionner ce PNJ."
                     : balance < recipe.price
                     ? (bank ? "Pas assez d'argent en banque." : "Pas assez d'argent en poche.")
                     : "Il te manque des items pour cet achat.";
@@ -160,7 +170,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
         if (bought < times) {
-            String why = full ? "Inventaire plein" : "Pas assez pour tout";
+            String why = full ? "Inventaire plein" : limited && recipe.stock <= 0 ? "Stock épuisé" : "Pas assez pour tout";
             player.displayClientMessage(Component.literal(why + " : acheté " + bought + " sur " + times + "."), true);
         }
         return true;

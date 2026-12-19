@@ -482,12 +482,30 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int half = (EW - 5) / 2;
         pill(g, "Créer un personnage…", x, y, half, 16, false, true, mx, my, this::openCreator);
         pill(g, "Dessiner…", x + half + 5, y, EW - half - 5, 16, false, true, mx, my, this::openEditor);
-        y += 25;
+        y += 21;
 
-        // Vie.
-        g.fill(x, y - 4, x + EW, y - 3, 0x16FFFFFF);
-        g.drawString(font, Ui.modernBold("Vie"), x, y + 2, Ui.TEXT, false);
-        y += 13;
+        // Faction : ses ventes vont dans l'appli Gestion des terminaux, son stock est réapprovisionné par ses membres.
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        g.drawString(font, Ui.modern("Faction"), x + 8, y + 5, SOFT, false);
+        String fname = config.faction == 0 ? "Aucune" : config.factionName;
+        g.drawString(font, fit(fname, EW - 110), x + 8 + font.width(Ui.modern("Faction")) + 6, y + 5,
+                config.faction == 0 ? SOFT : Ui.TEXT, false);
+        String[] arrows = {"‹", "›"};
+        int ax = x + EW - 3;
+        for (int i = 1; i >= 0; i--) {
+            Component c = Ui.modern(arrows[i]);
+            int w = font.width(c) + 10;
+            ax -= w;
+            int id = i == 0 ? EditMenu.BUTTON_FACTION_PREVIOUS : EditMenu.BUTTON_FACTION_NEXT;
+            Ui.smoothRound(g, ax, y + 3, w, 12, 4, over(mx, my, ax, y + 3, w, 12) ? 0x40FFFFFF : 0x20FFFFFF);
+            g.drawString(font, c, ax + 5, y + 5, Ui.TEXT, false);
+            hit(ax, y + 3, w, 12, () -> {
+                press(id);
+                clickSound();
+            });
+            ax -= 3;
+        }
+        y += 21;
         boolean immortal = config.immortal;
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
         g.drawString(font, Ui.modern("Immortel"), x + 8, y + 5, Ui.TEXT, false);
@@ -503,7 +521,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         String back = config.respawnSeconds == 0 ? "jamais" : duration(config.respawnSeconds);
         stepRow(g, x, y, "Retour", back,
                 new String[] {"−5m", "−1m", "−10s", "+10s", "+1m", "+5m"}, EditMenu.BUTTON_RESPAWN, !immortal, mx, my);
-        y += 22;
+        y += 21;
         // Figé : ne regarde plus les joueurs ; on choisit son orientation.
         boolean frozen = config.frozen;
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
@@ -793,6 +811,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
         // Position et suppression.
         String pos = menu.page() < count ? "Article " + (menu.page() + 1) + " sur " + count : "Nouvel article";
+        if (recipe != null && menu.config().faction != 0) pos += " · stock " + recipe.stock;
         g.drawString(font, Ui.modern(pos), x, y + 2, SOFT, false);
         if (recipe != null) {
             Component delete = Ui.modern("Supprimer l'article");
