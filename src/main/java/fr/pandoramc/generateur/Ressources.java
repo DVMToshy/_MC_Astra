@@ -60,7 +60,7 @@ public final class Ressources {
         String name = "", dim = "";
         int x, y, z;
         List<Art> articles = new ArrayList<>();
-        /** Ventes par article (libellé) : [quantité, recette en centimes]. */
+        /** Ventes par article (libellé) : [quantité, recette en centimes, dont trocs]. */
         Map<String, long[]> totals = new LinkedHashMap<>();
     }
 
@@ -70,6 +70,9 @@ public final class Ressources {
         String npc = "", buyer = "", article = "";
         int qty;
         long amount;
+        /** Payé en troc : ce que l'acheteur a donné. */
+        boolean troc;
+        String recu = "";
     }
 
     static final class State {
@@ -79,6 +82,9 @@ public final class Ressources {
         /** Recette par jour (jour depuis 1970 → centimes), par base. */
         Map<String, Map<Long, Long>> days = new HashMap<>();
         List<Sale> sales = new ArrayList<>();
+        /** Trocs : items reçus (base → libellé → quantité) et nombre de trocs par jour (base → jour → nombre). */
+        Map<String, Map<String, Long>> recus = new HashMap<>();
+        Map<String, Map<Long, Long>> trocDays = new HashMap<>();
     }
 
     private static final Gson GSON = new Gson();
@@ -100,6 +106,8 @@ public final class Ressources {
                     if (s.caisse == null) s.caisse = new HashMap<>();
                     if (s.days == null) s.days = new HashMap<>();
                     if (s.sales == null) s.sales = new ArrayList<>();
+                    if (s.recus == null) s.recus = new HashMap<>();
+                    if (s.trocDays == null) s.trocDays = new HashMap<>();
                     d.state = s;
                 }
             } catch (Exception e) {
@@ -166,7 +174,7 @@ public final class Ressources {
     }
 
     /** Vente faite par un PNJ de base : statistiques, journal, et l'argent va dans la caisse. */
-    public static void sold(MerchantNpc npc, StationRecipe r, int qty, long amount, ServerPlayer buyer) {
+    public static void sold(MerchantNpc npc, StationRecipe r, int qty, long amount, ServerPlayer buyer, boolean troc) {
         Data d = data(npc);
         if (d == null || qty <= 0) return;
         StationConfig c = npc.config();
@@ -176,9 +184,21 @@ public final class Ressources {
         Npc n = d.state.npcs.get(npc.getStringUUID());
         String label = label(r);
         if (n != null) {
-            long[] t = n.totals.computeIfAbsent(label, k -> new long[2]);
+            long[] t = totals(n, label);
             t[0] += qty;
             t[1] += amount;
+            if (troc) t[2] += qty;
+        }
+        String recu = "";
+        if (troc) {
+            // Troc : pas d'argent, mais on compte les items reçus et le nombre de trocs du jour.
+            Map<String, Long> got = d.state.recus.computeIfAbsent(root, k -> new HashMap<>());
+            for (ItemStack in : r.inputs) {
+                if (in.isEmpty()) continue;
+                got.merge(in.getHoverName().getString(), (long) in.getCount() * qty, Long::sum);
+            }
+            d.state.trocDays.computeIfAbsent(root, k -> new HashMap<>()).merge(LocalDate.now().toEpochDay(), (long) qty, Long::sum);
+            recu = items(r.inputs);
         }
         if (amount > 0) {
             d.state.caisse.merge(root, amount, (a, b) -> Math.min(Money.MAX, a + b));
@@ -194,12 +214,38 @@ public final class Ressources {
         s.article = label;
         s.qty = qty;
         s.amount = amount;
+        s.troc = troc;
+        s.recu = recu;
         d.state.sales.add(s);
         while (d.state.sales.size() > MAX_SALES) d.state.sales.remove(0);
         // On ne garde que les 60 derniers jours.
         long old = LocalDate.now().toEpochDay() - 60;
         for (Map<Long, Long> m : d.state.days.values()) m.keySet().removeIf(day -> day < old);
+        for (Map<Long, Long> m : d.state.trocDays.values()) m.keySet().removeIf(day -> day < old);
         d.setDirty();
+    }
+
+    /** Totaux d'un article (anciens enregistrements à 2 cases agrandis). */
+    private static long[] totals(Npc n, String label) {
+        long[] t = n.totals.get(label);
+        if (t == null || t.length < 3) {
+            long[] bigger = new long[3];
+            if (t != null) System.arraycopy(t, 0, bigger, 0, t.length);
+            t = bigger;
+            n.totals.put(label, t);
+        }
+        return t;
+    }
+
+    /** « 3 × Fer, 1 × Pain » */
+    private static String items(List<ItemStack> stacks) {
+        StringBuilder b = new StringBuilder();
+        for (ItemStack in : stacks) {
+            if (in.isEmpty()) continue;
+            if (b.length() > 0) b.append(", ");
+            b.append(in.getCount()).append(" × ").append(in.getHoverName().getString());
+        }
+        return b.toString();
     }
 
     /** Peut ouvrir la réserve de ce PNJ : membre de sa base (s'est connecté à un de ses terminaux), ou admin. */
@@ -207,8 +253,8 @@ public final class Ressources {
         String base = npc.config().base;
         if (base.isEmpty()) return false;
         if (player.hasPermissions(2) || fr.pandoramc.staff.Staff.shown(player) == fr.pandoramc.staff.Grade.ADMINISTRATEUR
-                || Bases.member(player.server, base, player.getStringUUID())) return true;
-        player.displayClientMessage(Component.literal("Réserve réservée aux membres de " + Bases.name(player.server, base) + "."), true);
+                || Comptes.hasByPlayer(player.server, base, player.getStringUUID(), "reserve")) return true;
+        player.displayClientMessage(Component.literal("Réserve réservée aux membres (droit « réserve ») de " + Bases.name(player.server, base) + "."), true);
         return false;
     }
 
@@ -262,7 +308,9 @@ public final class Ressources {
             String msg = null;
             String base = Bases.baseOf(player.serverLevel(), payload.pos());
             String op = o.has("op") ? o.get("op").getAsString() : "";
-            if (op.equals("retirer") && !base.isEmpty()) {
+            if (op.equals("retirer") && !base.isEmpty() && !Comptes.has(player, payload.pos(), "caisse")) {
+                msg = "Accès refusé : ton grade ne peut pas retirer l'argent de la caisse.";
+            } else if (op.equals("retirer") && !base.isEmpty()) {
                 long want;
                 try {
                     want = o.get("montant").getAsLong();
@@ -309,18 +357,25 @@ public final class Ressources {
         o.addProperty("membres", Bases.memberCount(player.server, main));
         o.addProperty("color", Bases.color(player.server, main));
         o.addProperty("emblem", "\u26A1");
-        o.addProperty("voir", true);
-        o.addProperty("retirer", true);
+        boolean voir = Comptes.has(player, pos, "gestion");
+        o.addProperty("voir", voir);
+        o.addProperty("retirer", Comptes.has(player, pos, "caisse"));
+        if (!voir) {
+            PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg));
+            return;
+        }
         o.addProperty("caisse", s.caisse.getOrDefault(main, 0L));
         o.addProperty("stock", true);
         // 7 derniers jours (du plus ancien à aujourd'hui).
         Map<Long, Long> days = s.days.getOrDefault(main, Map.of());
+        Map<Long, Long> trocs = s.trocDays.getOrDefault(main, Map.of());
         long today = LocalDate.now().toEpochDay();
         JsonArray week = new JsonArray();
         for (long day = today - DAYS + 1; day <= today; day++) {
             JsonObject v = new JsonObject();
             v.addProperty("jour", LocalDate.ofEpochDay(day).getDayOfWeek().getValue());
             v.addProperty("montant", days.getOrDefault(day, 0L));
+            v.addProperty("trocs", trocs.getOrDefault(day, 0L));
             week.add(v);
         }
         o.add("semaine", week);
@@ -338,9 +393,10 @@ public final class Ressources {
                 av.addProperty("nom", a.label);
                 av.addProperty("prix", a.price);
                 av.addProperty("stock", a.stock);
-                long[] t = n.totals.getOrDefault(a.label, new long[2]);
+                long[] t = n.totals.getOrDefault(a.label, new long[3]);
                 av.addProperty("vendus", t[0]);
                 av.addProperty("recette", t[1]);
+                av.addProperty("trocs", t.length > 2 ? t[2] : 0);
                 arts.add(av);
             }
             v.add("articles", arts);
@@ -358,9 +414,22 @@ public final class Ressources {
             v.addProperty("article", x.article);
             v.addProperty("qte", x.qty);
             v.addProperty("montant", x.amount);
+            v.addProperty("troc", x.troc);
+            v.addProperty("recu", x.recu == null ? "" : x.recu);
             sales.add(v);
         }
         o.add("ventes", sales);
+        // Items reçus en troc (les plus nombreux d'abord).
+        List<Map.Entry<String, Long>> got = new ArrayList<>(s.recus.getOrDefault(main, Map.of()).entrySet());
+        got.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        JsonArray recus = new JsonArray();
+        for (int i = 0; i < Math.min(40, got.size()); i++) {
+            JsonObject v = new JsonObject();
+            v.addProperty("nom", got.get(i).getKey());
+            v.addProperty("qte", got.get(i).getValue());
+            recus.add(v);
+        }
+        o.add("recus", recus);
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg));
     }
 }

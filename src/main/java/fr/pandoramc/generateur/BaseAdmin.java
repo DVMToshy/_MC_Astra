@@ -1,6 +1,5 @@
 package fr.pandoramc.generateur;
 
-import java.util.Map;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -120,9 +119,17 @@ public final class BaseAdmin {
                 }
                 case "retirer_membre" -> {
                     Bases.Base b = Bases.get(server, key);
-                    if (b != null && b.members.remove(str(o, "uuid")) != null) {
+                    if (b != null && Comptes.adminRemove(b, str(o, "uuid"))) {
                         Bases.edit(server, key);
-                        msg = "Membre retiré.";
+                        msg = "Compte supprimé.";
+                    }
+                }
+                case "reinitialiser" -> {
+                    Bases.Base b = Bases.get(server, key);
+                    if (b != null) {
+                        Comptes.reset(b);
+                        Bases.edit(server, key);
+                        msg = "Comptes et grades effacés : le PC administration redemandera la création.";
                     }
                 }
                 case "teleporter" -> {
@@ -185,14 +192,8 @@ public final class BaseAdmin {
             f.addProperty("caisse", rd.state.caisse.getOrDefault(key, 0L));
             long npcs = rd.state.npcs.values().stream().filter(n -> key.equals(n.base)).count();
             f.addProperty("pnj", npcs);
-            JsonArray members = new JsonArray();
-            if (b != null) for (Map.Entry<String, String> m : b.members.entrySet()) {
-                JsonObject v = new JsonObject();
-                v.addProperty("uuid", m.getKey());
-                v.addProperty("nom", m.getValue());
-                members.add(v);
-            }
-            f.add("membres", members);
+            f.add("membres", Comptes.adminList(b));
+            f.addProperty("creee", b != null && b.creee);
             o.add("faction", f);
         }
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg, open));

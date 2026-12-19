@@ -93,11 +93,11 @@ public final class GestionApp {
             return;
         }
         if (!st.get("voir").getAsBoolean()) {
-            s.textC(g, "Réservé aux responsables de " + st.get("faction").getAsString() + ".", x + w / 2, y + h / 2 - 8, INK, 1, false);
-            s.textC(g, "Il faut le droit « Voir les ressources ».", x + w / 2, y + h / 2 + 4, MUTED, 0, false);
+            s.textC(g, "Accès refusé pour ton grade dans " + st.get("faction").getAsString() + ".", x + w / 2, y + h / 2 - 8, INK, 1, false);
+            s.textC(g, "Il faut le droit « Voir la gestion ».", x + w / 2, y + h / 2 + 4, MUTED, 0, false);
             return;
         }
-        String[] tabs = {"Aperçu", "PNJ", "Ventes"};
+        String[] tabs = {"Aperçu", "PNJ", "Ventes", "Trocs"};
         int tx = x + 8;
         for (int k = 0; k < tabs.length; k++) {
             int tw = s.width(tabs[k], 1) + 16;
@@ -118,6 +118,7 @@ public final class GestionApp {
         switch (tab) {
             case 1 -> renderNpcs(g, st, x + 10, cy, w - 20, ch);
             case 2 -> renderSales(g, st, x + 10, cy, w - 20, ch);
+            case 3 -> renderTrocs(g, st, x + 10, cy, w - 20, ch);
             default -> renderOverview(g, st, x + 10, cy, w - 20, ch);
         }
         s.clipEnd(g);
@@ -147,9 +148,11 @@ public final class GestionApp {
         List<JsonObject> npcs = list(st, "pnj");
         // Chiffres clés.
         long caisse = st.has("caisse") ? st.get("caisse").getAsLong() : 0;
+        long trocs = 0;
+        for (JsonObject d : week) if (d.has("trocs")) trocs += d.get("trocs").getAsLong();
         String[][] cards = {{"Caisse", Money.format(caisse)}, {"Aujourd'hui", Money.format(today)},
-                {"7 derniers jours", Money.format(total)}};
-        int cw = (w - 8) / 3;
+                {"7 derniers jours", Money.format(total)}, {"Trocs (7 jours)", String.valueOf(trocs)}};
+        int cw = (w - 12) / 4;
         for (int k = 0; k < cards.length; k++) {
             int cx = x + k * (cw + 4);
             round(g, cx, y, cw, 34, 6, WHITE);
@@ -236,11 +239,12 @@ public final class GestionApp {
         }
         int rowH = 14, visible = Math.max(1, (h - 14) / rowH);
         scroll = Mth.clamp(scroll, 0, Math.max(0, rows.size() - visible));
-        int cPrice = x + w - (stock ? 210 : 160), cStock = x + w - 150, cSold = x + w - 100, cRev = x + w;
+        int cPrice = x + w - (stock ? 250 : 200), cStock = x + w - 190, cSold = x + w - 140, cTroc = x + w - 95, cRev = x + w;
         s.text(g, "Article", x + 8, y, MUTED, 0, false);
         s.text(g, "Prix", cPrice, y, MUTED, 0, false);
         if (stock) s.text(g, "Stock", cStock, y, MUTED, 0, false);
         s.text(g, "Vendus", cSold, y, MUTED, 0, false);
+        s.text(g, "Trocs", cTroc, y, MUTED, 0, false);
         s.text(g, "Recette", cRev - s.width("Recette", 0), y, MUTED, 0, false);
         int ry = y + 12;
         for (int k = scroll; k < rows.size() && k < scroll + visible; k++) {
@@ -261,6 +265,8 @@ public final class GestionApp {
                     s.text(g, left <= 0 ? "Épuisé" : String.valueOf(left), cStock, ry + 3, left <= 0 ? RED : left < 5 ? AMBER : INK, 0, false);
                 }
                 s.text(g, String.valueOf(a.get("vendus").getAsLong()), cSold, ry + 3, INK, 0, false);
+                long tr = a.has("trocs") ? a.get("trocs").getAsLong() : 0;
+                s.text(g, String.valueOf(tr), cTroc, ry + 3, tr > 0 ? AMBER : MUTED, 0, false);
                 String rev = Money.format(a.get("recette").getAsLong());
                 s.text(g, rev, cRev - s.width(rev, 0), ry + 3, GREEN, 0, false);
                 g.fill(x + 6, ry + rowH - 1, x + w - 2, ry + rowH, 0x0F000000);
@@ -293,11 +299,81 @@ public final class GestionApp {
             s.text(g, s.fit(v.get("pnj").getAsString(), 74, 0), x + 70, ry + 3, INK, 0, false);
             s.text(g, s.fit(v.get("acheteur").getAsString(), 74, 0), x + 150, ry + 3, INK, 0, false);
             String art = v.get("article").getAsString() + (v.get("qte").getAsInt() > 1 ? "  ×" + v.get("qte").getAsInt() : "");
-            String m = Money.format(v.get("montant").getAsLong());
+            boolean troc = v.has("troc") && v.get("troc").getAsBoolean();
+            String m = troc ? "Troc" : Money.format(v.get("montant").getAsLong());
             s.text(g, s.fit(art, w - 228 - s.width(m, 0) - 14, 0), x + 228, ry + 3, INK, 0, false);
-            s.text(g, m, x + w - 4 - s.width(m, 0), ry + 3, GREEN, 0, false);
+            s.text(g, m, x + w - 4 - s.width(m, 0), ry + 3, troc ? AMBER : GREEN, 0, false);
+            if (troc && s.over(x, ry, w, rowH - 1)) {
+                String tip = s.fit("Reçu : " + v.get("recu").getAsString(), w - 20, 0);
+                int tw = s.width(tip, 0) + 10;
+                g.pose().pushPose();
+                g.pose().translate(0, 0, 50);
+                round(g, x + w - tw, ry - 13, tw, 12, 4, 0xEE2B3440);
+                s.text(g, tip, x + w - tw + 5, ry - 11, WHITE, 0, false);
+                g.pose().popPose();
+            }
             ry += rowH;
         }
+    }
+
+    // --- Trocs --------------------------------------------------------------------------------------
+
+    /** Trocs : graphique du nombre de trocs sur 7 jours, items reçus, derniers trocs. */
+    private void renderTrocs(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
+        List<JsonObject> week = list(st, "semaine");
+        long max = 1, total = 0;
+        for (JsonObject d : week) {
+            long v = d.has("trocs") ? d.get("trocs").getAsLong() : 0;
+            max = Math.max(max, v);
+            total += v;
+        }
+        // Graphique.
+        int gw = 150, gh = 70;
+        round(g, x, y, gw, gh, 6, WHITE);
+        s.text(g, "Trocs par jour · " + total, x + 8, y + 5, MUTED, 0, false);
+        int bars = Math.max(1, week.size()), area = gh - 30, step = (gw - 16) / bars, bw = Math.max(6, step - 6);
+        for (int k = 0; k < week.size(); k++) {
+            JsonObject d = week.get(k);
+            long v = d.has("trocs") ? d.get("trocs").getAsLong() : 0;
+            int bh = (int) Math.round(area * (double) v / max);
+            int bx = x + 8 + k * step + (step - bw) / 2, by = y + 16 + area - bh;
+            boolean last = k == week.size() - 1;
+            if (bh > 0) round(g, bx, by, bw, bh, 2, last ? 0xFFD08A1E : 0xFFEBC27E);
+            else g.fill(bx, y + 16 + area - 1, bx + bw, y + 16 + area, LINE);
+            s.textC(g, DAYS[Mth.clamp(d.get("jour").getAsInt(), 0, 7)], bx + bw / 2, y + gh - 11, last ? INK : MUTED, 0, false);
+        }
+        // Items reçus.
+        int ly = y + gh + 8;
+        s.text(g, "Items reçus en troc", x, ly, MUTED, 1, false);
+        ly += 12;
+        List<JsonObject> got = list(st, "recus");
+        if (got.isEmpty()) s.text(g, "Aucun troc pour l'instant.", x, ly, MUTED, 0, false);
+        for (int k = 0; k < got.size() && ly < y + h - 10; k++) {
+            JsonObject v = got.get(k);
+            s.text(g, s.fit(v.get("nom").getAsString(), gw - 40, 0), x, ly, INK, 0, false);
+            String q = "×" + v.get("qte").getAsLong();
+            s.text(g, q, x + gw - s.width(q, 1), ly, AMBER, 1, false);
+            ly += 11;
+        }
+        // Derniers trocs.
+        int rx = x + gw + 12, rw = w - gw - 12;
+        s.text(g, "Derniers trocs", rx, y, MUTED, 1, false);
+        int ry = y + 13;
+        SimpleDateFormat fmt = new SimpleDateFormat("dd/MM HH:mm");
+        int shown = 0;
+        for (JsonObject v : list(st, "ventes")) {
+            if (!v.has("troc") || !v.get("troc").getAsBoolean()) continue;
+            if (ry > y + h - 24) break;
+            round(g, rx, ry, rw, 22, 4, WHITE);
+            String art = v.get("article").getAsString() + (v.get("qte").getAsInt() > 1 ? "  ×" + v.get("qte").getAsInt() : "");
+            s.text(g, s.fit(art, rw - 80, 0), rx + 5, ry + 2, INK, 0, false);
+            String when = fmt.format(new Date(v.get("t").getAsLong()));
+            s.text(g, when, rx + rw - 4 - s.width(when, 0), ry + 2, MUTED, 0, false);
+            s.text(g, s.fit(v.get("acheteur").getAsString() + " a donné " + v.get("recu").getAsString(), rw - 10, 0), rx + 5, ry + 12, AMBER, 0, false);
+            ry += 25;
+            shown++;
+        }
+        if (shown == 0) s.text(g, "Rien pour l'instant.", rx, ry, MUTED, 0, false);
     }
 
     private static void round(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {

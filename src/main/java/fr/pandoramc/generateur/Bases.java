@@ -22,9 +22,8 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 /**
  * Les bases : chaque générateur posé est le cœur d'une base (ce qui remplace les factions). Un terminal se relie
- * tout seul au générateur le plus proche ; il ne marche que si ce générateur tourne. Quiconque se connecte à un
- * terminal (donc connaît son code) devient membre de la base : il peut ouvrir la réserve des PNJ marchands de la
- * base, voir sa gestion et sa caisse. Une base a un nom, réglable depuis l'appli Gestion.
+ * tout seul au générateur le plus proche ; il ne marche que si ce générateur tourne. Une faction a un nom, des
+ * grades et des comptes (voir Comptes) : on se connecte aux terminaux avec un compte, ses droits règlent ce qu'il voit.
  */
 public final class Bases {
     /** Portée de la liaison terminal → générateur (blocs, à l'horizontale ; 16 en hauteur). */
@@ -39,8 +38,13 @@ public final class Bases {
         /** Carburant : taille du réservoir (L) et consommation en marche (L/h), voir Carburant. */
         int reservoir = Carburant.RESERVOIR, conso = Carburant.CONSO;
         boolean verrou;
-        /** Membres : UUID → pseudo. */
+        /** Joueurs Minecraft connectés à un compte de la faction : UUID → pseudo du compte. */
         Map<String, String> members = new LinkedHashMap<>();
+        /** Faction créée depuis un PC administration : grades (ordre = hiérarchie, 1er = dirigeant) et comptes (voir Comptes). */
+        boolean creee;
+        int nextGrade = 1;
+        List<Comptes.Grade> grades = new ArrayList<>();
+        Map<String, Comptes.Compte> comptes = new LinkedHashMap<>();
     }
 
     static final class State {
@@ -197,20 +201,6 @@ public final class Bases {
         return b;
     }
 
-    /** Connexion à un terminal : le joueur devient membre de sa base. */
-    public static void joined(ServerPlayer player, String key) {
-        if (key.isEmpty()) return;
-        Data d = Data.get(player.server);
-        Base b = base(player.server, key);
-        String old = b.members.put(player.getStringUUID(), player.getGameProfile().getName());
-        if (old == null || !old.equals(player.getGameProfile().getName())) d.setDirty();
-    }
-
-    public static boolean member(MinecraftServer server, String key, String uuid) {
-        Base b = Data.get(server).state.bases.get(key);
-        return b != null && b.members.containsKey(uuid);
-    }
-
     /** Nom de la faction de ce générateur (par défaut « Faction x z »). */
     public static String name(MinecraftServer server, String key) {
         if (key.isEmpty()) return "";
@@ -263,6 +253,6 @@ public final class Bases {
 
     public static int memberCount(MinecraftServer server, String key) {
         Base b = Data.get(server).state.bases.get(key);
-        return b == null ? 0 : b.members.size();
+        return b == null ? 0 : b.comptes.size();
     }
 }

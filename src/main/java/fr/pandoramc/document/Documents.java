@@ -214,6 +214,12 @@ public final class Documents {
         String me = player.getStringUUID();
         ServerLevel level = player.serverLevel();
         Entry e = s.get(integer(o, "id", 0));
+        // Droits du compte de faction connecté : écrire / imprimer, supprimer les documents des autres.
+        if ((op.equals("creer") || op.equals("maj") || op.equals("finaliser") || op.equals("imprimer"))
+                && !fr.pandoramc.generateur.Comptes.has(player, pos, "documents")) return "Ton grade ne permet pas d'écrire ou d'imprimer.";
+        if (op.equals("supprimer") && e != null && !e.owner.equals(me) && !fr.pandoramc.generateur.Comptes.has(player, pos, "documents.gerer")) {
+            return "Ton grade ne permet pas de supprimer les documents des autres.";
+        }
         switch (op) {
             case "etat" -> {
                 return null;
@@ -305,15 +311,16 @@ public final class Documents {
         JsonObject o = reply;
         JsonArray mine = new JsonArray(), faction = new JsonArray();
         String base = Bases.baseOf(player.serverLevel(), pos);
+        boolean manage = fr.pandoramc.generateur.Comptes.has(player, pos, "documents.gerer");
         for (int i = s.docs.size() - 1; i >= 0; i--) {
             Entry e = s.docs.get(i);
             if (e.owner.equals(me)) mine.add(view(e, true));
-            if (e.fin && !base.isEmpty() && base.equals(e.base)) faction.add(view(e, true));
+            if (e.fin && !base.isEmpty() && base.equals(e.base)) faction.add(view(e, e.owner.equals(me) || manage));
         }
         o.add("mine", mine);
         o.add("faction", faction);
         o.addProperty("factionName", base.isEmpty() ? "" : Bases.name(player.server, base));
-        o.addProperty("gerer", true);
+        o.addProperty("gerer", manage);
         o.add("printer", Printers.status(player.serverLevel(), pos));
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg));
     }

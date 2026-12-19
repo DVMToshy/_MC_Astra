@@ -89,6 +89,7 @@ public class LaptopBlockEntity extends BlockEntity {
 
     void endSession() {
         session.clear();
+        fr.pandoramc.generateur.Comptes.logout(worldPosition);
     }
 
     /** Enregistre et envoie le nouveau contenu aux joueurs proches. */

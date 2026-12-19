@@ -26,10 +26,10 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * les joueurs proches (ce qui met aussi à jour l'écran 3D).
  */
 public final class LaptopNetwork {
-    public static final int VIEW_SETUP = 0, VIEW_LOGIN = 1, VIEW_DESKTOP = 2;
+    public static final int VIEW_SETUP = 0, VIEW_LOGIN = 1, VIEW_DESKTOP = 2, VIEW_FACTION = 3;
 
     public static final int SETUP = 0, LOGIN = 1, POWER_OFF = 2, CREATE = 3, MOVE = 4, TRASH = 5, RESTORE = 6,
-            RENAME = 7, WRITE = 8, INSTALL = 9, WALLPAPER = 10, PASSWORD = 11, DELETE = 12;
+            RENAME = 7, WRITE = 8, INSTALL = 9, WALLPAPER = 10, PASSWORD = 11, DELETE = 12, FACTION_SETUP = 13;
 
     private LaptopNetwork() {}
 
@@ -85,13 +85,32 @@ public final class LaptopNetwork {
         }
     }
 
+    /** Serveur → client : compte de faction connecté sur ce PC (pseudo, grade, droits) ; l'interface s'adapte. */
+    public record AccountPayload(BlockPos pos, String json) implements CustomPacketPayload {
+        public static final Type<AccountPayload> TYPE = new Type<>(rl("pc_compte"));
+        public static final StreamCodec<ByteBuf, AccountPayload> STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, AccountPayload::pos,
+                ByteBufCodecs.stringUtf8(8192), AccountPayload::json,
+                AccountPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** Serveur → client : réponse au premier démarrage ou à la connexion. */
-    public record ResultPayload(BlockPos pos, boolean ok) implements CustomPacketPayload {
+    public record ResultPayload(BlockPos pos, boolean ok, String msg) implements CustomPacketPayload {
         public static final Type<ResultPayload> TYPE = new Type<>(rl("pc_resultat"));
         public static final StreamCodec<ByteBuf, ResultPayload> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, ResultPayload::pos,
                 ByteBufCodecs.BOOL, ResultPayload::ok,
+                ByteBufCodecs.stringUtf8(256), ResultPayload::msg,
                 ResultPayload::new);
+
+        public ResultPayload(BlockPos pos, boolean ok) {
+            this(pos, ok, "");
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -104,8 +123,20 @@ public final class LaptopNetwork {
         registrar.playToClient(OpenPayload.TYPE, OpenPayload.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.laptop.client.LaptopScreen.open(p.pos(), p.boot(), p.view())));
         registrar.playToClient(ResultPayload.TYPE, ResultPayload.STREAM_CODEC,
-                (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.laptop.client.LaptopScreen.result(p.pos(), p.ok())));
+                (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.laptop.client.LaptopScreen.result(p.pos(), p.ok(), p.msg())));
+        registrar.playToClient(AccountPayload.TYPE, AccountPayload.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.laptop.client.LaptopScreen.account(p.pos(), p.json())));
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, LaptopNetwork::handleAction);
+    }
+
+    /** Vrai si ce PC est un PC administration de faction. */
+    public static boolean isAdminTerminal(BlockState state) {
+        return state.getBlock() instanceof fr.pandoramc.computer.ComputerBlock c && c.spec().terminal() && c.spec().admin();
+    }
+
+    /** Envoie au joueur le compte connecté sur ce PC de faction. */
+    static void sendAccount(ServerPlayer player, BlockPos pos) {
+        PacketDistributor.sendToPlayer(player, new AccountPayload(pos, fr.pandoramc.generateur.Comptes.info(player, pos).toString()));
     }
 
     /** Vrai si ce PC est un terminal (copie d'un vieux PC, relié à un générateur). */
@@ -120,7 +151,7 @@ public final class LaptopNetwork {
         BlockState state = level.getBlockState(pos);
         if (!isTerminal(state) || state.getValue(LaptopBlock.ETAT) < LaptopBlock.BUREAU) return false;
         if (!(level.getBlockEntity(pos) instanceof LaptopBlockEntity pc) || !pc.inSession(player.getUUID())) return false;
-        return fr.pandoramc.generateur.Bases.powered(player.serverLevel(), pos);
+        return fr.pandoramc.generateur.Bases.powered(player.serverLevel(), pos) && fr.pandoramc.generateur.Comptes.inSession(player, pos);
     }
 
     /** Terminal allumé dont le générateur s'est arrêté : il s'éteint (vérifié toutes les 2 secondes). */
@@ -140,6 +171,19 @@ public final class LaptopNetwork {
     static void open(ServerPlayer player, LaptopBlockEntity pc, boolean boot) {
         LaptopData d = pc.data();
         int view;
+        BlockState st = pc.getBlockState();
+        if (isTerminal(st)) {
+            // PC de faction : connexion par compte (pseudo + code). PC administration sans faction : la créer.
+            BlockPos at = pc.getBlockPos();
+            boolean logged = pc.inSession(player.getUUID()) && fr.pandoramc.generateur.Comptes.inSession(player, at);
+            if (logged && st.getValue(LaptopBlock.ETAT) >= LaptopBlock.BUREAU) view = VIEW_DESKTOP;
+            else if (isAdminTerminal(st) && !fr.pandoramc.generateur.Comptes.created(player.server,
+                    fr.pandoramc.generateur.Bases.baseOf(player.serverLevel(), at))) view = VIEW_FACTION;
+            else view = VIEW_LOGIN;
+            sendAccount(player, at);
+            PacketDistributor.sendToPlayer(player, new OpenPayload(at, boot, view));
+            return;
+        }
         if (!d.setup) view = VIEW_SETUP;
         else if (pc.getBlockState().getValue(LaptopBlock.ETAT) >= LaptopBlock.BUREAU) {
             // Session ouverte : le bureau est déjà affiché, comme un vrai PC resté allumé.
@@ -181,7 +225,31 @@ public final class LaptopNetwork {
                 PacketDistributor.sendToPlayer(player, new ResultPayload(pos, ok));
                 return;
             }
+            case FACTION_SETUP -> {
+                // PC administration, 1re connexion : nom de la faction + compte du dirigeant (s1 = JSON).
+                if (!isAdminTerminal(state)) return;
+                String err;
+                try {
+                    com.google.gson.JsonObject o = com.google.gson.JsonParser.parseString(p.s1()).getAsJsonObject();
+                    err = fr.pandoramc.generateur.Comptes.createFaction(player, pos, o.get("faction").getAsString(),
+                            o.get("pseudo").getAsString(), o.get("code").getAsString());
+                } catch (Exception e) {
+                    err = "Formulaire invalide";
+                }
+                if (err == null) logIn(player, level, pos, state, pc);
+                PacketDistributor.sendToPlayer(player, new ResultPayload(pos, err == null, err == null ? "" : err));
+                return;
+            }
             case LOGIN -> {
+                if (isTerminal(state)) {
+                    // PC de faction : s1 = identifiant du compte, s2 = code.
+                    String err = level.getGameTime() < pc.lockedUntil ? "Patiente un instant"
+                            : fr.pandoramc.generateur.Comptes.login(player, pos, p.s1(), p.s2(), isAdminTerminal(state));
+                    if (err == null) logIn(player, level, pos, state, pc);
+                    else pc.lockedUntil = level.getGameTime() + 10;
+                    PacketDistributor.sendToPlayer(player, new ResultPayload(pos, err == null, err == null ? "" : err));
+                    return;
+                }
                 boolean ok = d.setup && level.getGameTime() >= pc.lockedUntil && pc.checkPassword(p.s1());
                 if (ok) logIn(player, level, pos, state, pc);
                 else pc.lockedUntil = level.getGameTime() + 10;
@@ -202,6 +270,7 @@ public final class LaptopNetwork {
             }
         }
         if (!pc.inSession(player.getUUID())) return;
+        if (isTerminal(state) && !fr.pandoramc.generateur.Comptes.inSession(player, pos)) return;
         LaptopData.Item item = d.get(p.id());
         switch (p.action()) {
             case CREATE -> {
@@ -271,6 +340,11 @@ public final class LaptopNetwork {
             case WALLPAPER -> d.wallpaper = Math.clamp(p.a(), 0, 2);
             case PASSWORD -> {
                 if (p.s1().length() > 32) return;
+                if (isTerminal(state)) {
+                    // PC de faction : change le code de son propre compte.
+                    fr.pandoramc.generateur.Comptes.setOwnCode(player, pos, p.s1());
+                    return;
+                }
                 pc.setPassword(p.s1());
             }
             default -> {
@@ -282,10 +356,8 @@ public final class LaptopNetwork {
 
     private static void logIn(ServerPlayer player, Level level, BlockPos pos, BlockState state, LaptopBlockEntity pc) {
         pc.join(player.getUUID());
-        // Terminal : qui en connaît le code devient membre de la base (générateur le plus proche).
-        if (isTerminal(state) && level instanceof net.minecraft.server.level.ServerLevel sl) {
-            fr.pandoramc.generateur.Bases.joined(player, fr.pandoramc.generateur.Bases.baseOf(sl, pos));
-        }
+        // PC de faction : l'interface s'adapte au compte connecté (grade, droits).
+        if (isTerminal(state)) sendAccount(player, pos);
         if (state.getValue(LaptopBlock.ETAT) != LaptopBlock.BUREAU) {
             level.setBlock(pos, state.setValue(LaptopBlock.ETAT, LaptopBlock.BUREAU), Block.UPDATE_ALL);
         }

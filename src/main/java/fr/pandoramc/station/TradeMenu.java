@@ -167,7 +167,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans la caisse de la faction.
         if (limited) merchant.refreshStock();
         if (bought > 0 && limited) {
-            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, price * bought, serverPlayer);
+            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, price * bought, serverPlayer, troc);
             StationNetwork.sendRecipes(serverPlayer, containerId, config);
         }
         if (bought == 0) {

@@ -130,6 +130,14 @@ public class LaptopScreen extends Screen {
 
     // connexion
     private final Field passField = new Field(32, true, false, "Mot de passe");
+    /** PC de faction : identifiant du compte ; PC administration (1re connexion) : nom de la faction. */
+    private final Field userField = new Field(24, false, false, "Identifiant");
+    private final Field factionField = new Field(32, false, false, "Nom de la faction");
+    /** PC administration ? (connexion réservée aux officiers, appli Administration). */
+    private final boolean adminPc;
+    /** Comptes de faction connectés, par PC (pseudo, grade, droits) : reçus du serveur. */
+    static final java.util.Map<BlockPos, com.google.gson.JsonObject> ACCOUNTS = new java.util.HashMap<>();
+    private FactionAdminApp adminApp;
     private boolean waiting;
     private long waitingAt;
     private String error = "";
@@ -196,11 +204,15 @@ public class LaptopScreen extends Screen {
         old = speed[2] == 1;
         terminal = Minecraft.getInstance().level != null
                 && fr.pandoramc.laptop.LaptopNetwork.isTerminal(Minecraft.getInstance().level.getBlockState(pos));
+        adminPc = Minecraft.getInstance().level != null
+                && fr.pandoramc.laptop.LaptopNetwork.isAdminTerminal(Minecraft.getInstance().level.getBlockState(pos));
         setView(view);
         nameField.onEnter = this::nextStep;
         pass1.onEnter = () -> focus = pass2;
-        pass2.onEnter = this::finishSetup;
+        pass2.onEnter = terminal ? this::createFaction : this::finishSetup;
         passField.onEnter = this::login;
+        userField.onEnter = () -> focus = passField;
+        factionField.onEnter = () -> focus = userField;
         newPass.onEnter = this::savePassword;
     }
 
@@ -226,14 +238,53 @@ public class LaptopScreen extends Screen {
         mc.setScreen(new LaptopScreen(pos, boot, view));
     }
 
-    /** Réponse du serveur (premier démarrage ou connexion). */
-    public static void result(BlockPos pos, boolean ok) {
-        if (Minecraft.getInstance().screen instanceof LaptopScreen s && s.pos.equals(pos)) s.onResult(ok);
+    /** Réponse du serveur (premier démarrage ou connexion) ; {@code msg} : la raison d'un refus. */
+    public static void result(BlockPos pos, boolean ok, String msg) {
+        if (Minecraft.getInstance().screen instanceof LaptopScreen s && s.pos.equals(pos)) {
+            s.serverMsg = msg;
+            s.onResult(ok);
+        }
     }
+
+    /** Compte de faction connecté sur ce PC (ou aucun). */
+    public static void account(BlockPos pos, String json) {
+        try {
+            ACCOUNTS.put(pos.immutable(), com.google.gson.JsonParser.parseString(json).getAsJsonObject());
+        } catch (Exception e) {
+            ACCOUNTS.remove(pos);
+        }
+    }
+
+    private com.google.gson.JsonObject account() {
+        return ACCOUNTS.get(pos);
+    }
+
+    /** Droit du compte connecté (PC de faction) ; toujours vrai sur les autres PC. */
+    boolean can(String perm) {
+        if (!terminal) return true;
+        com.google.gson.JsonObject a = account();
+        if (a == null || !a.has("perms")) return false;
+        for (com.google.gson.JsonElement e : a.getAsJsonArray("perms")) if (e.getAsString().equals(perm)) return true;
+        return false;
+    }
+
+    /** Appli visible pour le compte connecté (PC de faction). */
+    private boolean allowed(String kind) {
+        return switch (kind) {
+            case "generateur" -> can("generateur");
+            case "gestion" -> can("gestion");
+            case "document" -> can("documents");
+            case "administration" -> adminPc && can("admin");
+            default -> true;
+        };
+    }
+
+    private String serverMsg = "";
 
     private void setView(int v) {
         view = v;
-        focus = v == LaptopNetwork.VIEW_SETUP ? null : v == LaptopNetwork.VIEW_LOGIN ? passField : null;
+        focus = v == LaptopNetwork.VIEW_SETUP ? null : v == LaptopNetwork.VIEW_LOGIN ? (terminal ? userField : passField)
+                : v == LaptopNetwork.VIEW_FACTION ? factionField : null;
         if (v == LaptopNetwork.VIEW_DESKTOP) enterDesktop();
     }
 
@@ -495,6 +546,7 @@ public class LaptopScreen extends Screen {
         toVirtual(mouseX, mouseY);
         if (win != null && win.kind.equals("emploi") && emploi != null) emploi.scrolled(mx, my, scrollY);
         else if (win != null && win.kind.equals("gestion") && gestionApp != null) gestionApp.scrolled(scrollY);
+        else if (win != null && win.kind.equals("administration") && adminApp != null) adminApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("document") && documentApp != null) documentApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("boutique")) {
             int max = storeArea != null ? storeArea[5] : 0;
@@ -615,7 +667,38 @@ public class LaptopScreen extends Screen {
         if (waiting) return;
         waiting = true;
         waitingAt = Util.getMillis();
-        send(LaptopNetwork.LOGIN, 0, 0, 0, 0, passField.value, "");
+        if (terminal) {
+            pendingName = userField.value.strip();
+            send(LaptopNetwork.LOGIN, 0, 0, 0, 0, userField.value, passField.value);
+        } else send(LaptopNetwork.LOGIN, 0, 0, 0, 0, passField.value, "");
+    }
+
+    /** PC administration, 1re connexion : crée la faction et le compte du dirigeant. */
+    private void createFaction() {
+        if (waiting) return;
+        if (factionField.value.isBlank()) {
+            fail("Donne un nom à la faction");
+            focus = factionField;
+            return;
+        }
+        if (userField.value.isBlank()) {
+            fail("Choisis un identifiant");
+            focus = userField;
+            return;
+        }
+        if (!pass1.value.equals(pass2.value)) {
+            fail("Les deux codes sont différents");
+            focus = pass2;
+            return;
+        }
+        waiting = true;
+        waitingAt = Util.getMillis();
+        pendingName = userField.value.strip();
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.addProperty("faction", factionField.value);
+        o.addProperty("pseudo", userField.value);
+        o.addProperty("code", pass1.value);
+        send(LaptopNetwork.FACTION_SETUP, 0, 0, 0, 0, o.toString(), "");
     }
 
     private void fail(String text) {
@@ -633,7 +716,8 @@ public class LaptopScreen extends Screen {
             if (minecraft != null) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, 1.4F));
         } else {
             passField.value = "";
-            fail(view == LaptopNetwork.VIEW_SETUP ? "Ce PC est déjà configuré" : "Mot de passe incorrect");
+            if (!serverMsg.isEmpty()) fail(serverMsg);
+            else fail(view == LaptopNetwork.VIEW_SETUP ? "Ce PC est déjà configuré" : "Mot de passe incorrect");
         }
     }
 
@@ -645,11 +729,12 @@ public class LaptopScreen extends Screen {
     }
 
     private void openItem(Item it) {
+        if (!allowed(it.kind)) return;
         menu = null;
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "generateur", "gestion", "document" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "generateur", "gestion", "document", "administration" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
@@ -657,7 +742,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> 360;
             case "emploi" -> 432;
             case "generateur" -> 340;
-            case "gestion", "document" -> 420;
+            case "gestion", "document", "administration" -> 420;
             case "empilo" -> 280;
             case "plume" -> 260;
             case "calculatrice" -> 150;
@@ -668,7 +753,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> 236;
             case "emploi" -> 244;
             case "generateur" -> 236;
-            case "gestion", "document" -> 236;
+            case "gestion", "document", "administration" -> 236;
             case "empilo", "plume" -> 235;
             case "calculatrice" -> 206;
             case "app" -> 150;
@@ -681,6 +766,7 @@ public class LaptopScreen extends Screen {
         if (documentApp != null) documentApp.closed();
         generatorApp = w.kind.equals("generateur") ? new GeneratorApp(this, pos) : null;
         gestionApp = w.kind.equals("gestion") ? new GestionApp(this, pos) : null;
+        adminApp = w.kind.equals("administration") ? new FactionAdminApp(this, pos) : null;
         documentApp = w.kind.equals("document") ? new DocumentApp(this, pos, false) : null;
         w.openedAt = Util.getMillis();
         win = w;
@@ -709,6 +795,7 @@ public class LaptopScreen extends Screen {
         jeu = null;
         generatorApp = null;
         gestionApp = null;
+        adminApp = null;
         if (documentApp != null) documentApp.closed();
         documentApp = null;
         focus = null;
@@ -828,6 +915,16 @@ public class LaptopScreen extends Screen {
         LaptopData d = data();
         if (d == null) return;
         String v = newPass.value;
+        if (terminal) {
+            if (v.length() < 3) {
+                settingsMsg = "Au moins 3 caractères";
+                return;
+            }
+            send(LaptopNetwork.PASSWORD, 0, 0, 0, 0, v, "");
+            newPass.value = "";
+            settingsMsg = "Code enregistré";
+            return;
+        }
         if (!v.isEmpty() && v.length() < 4) {
             settingsMsg = "Au moins 4 caractères";
             return;
@@ -1357,11 +1454,12 @@ public class LaptopScreen extends Screen {
 
     private void renderTerminalLock(GuiGraphics g, LaptopData d, long now) {
         terminalBg(g);
-        mono(g, "TERMINAL DE SECTEUR 07", 18, 14, PHOS_DIM);
+        mono(g, adminPc ? "ADMINISTRATION · SECTEUR 07" : "TERMINAL DE SECTEUR 07", 18, 14, PHOS_DIM);
         String time = clock();
         mono(g, time, SW - 18 - font.width(time), 14, PHOS_DIM);
         g.fill(18, 26, SW - 18, 27, 0x405F7F59);
         if (welcomeAt >= 0) renderTerminalWelcome(g, d, now);
+        else if (view == LaptopNetwork.VIEW_FACTION) renderFactionSetup(g, now);
         else if (view == LaptopNetwork.VIEW_SETUP) renderSetup(g, d, now);
         else renderTerminalLogin(g, d, now);
         g.fill(18, SH - 30, SW - 44, SH - 29, 0x405F7F59);
@@ -1375,7 +1473,7 @@ public class LaptopScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(SW / 2F, 62 + lift, 0);
         g.pose().scale(2F, 2F, 1F);
-        String title = "ACCÈS AU RÉSEAU";
+        String title = adminPc ? "ADMINISTRATION" : "ACCÈS AU RÉSEAU";
         mono(g, title, -font.width(title) / 2, 0, Ui.alpha(PHOS, Math.max(0.05F, r)));
         g.pose().popPose();
         monoC(g, "Identification requise", SW / 2, 86 + lift, Ui.alpha(PHOS_DIM, Math.max(0.05F, r)));
@@ -1384,23 +1482,21 @@ public class LaptopScreen extends Screen {
         g.fill(bx, by, bx + bw, by + bh, 0x66000000);
         outline(g, bx, by, bw, bh, 0x805F7F59);
         outline(g, bx + 2, by + 2, bw - 4, bh - 4, 0x305F7F59);
-        String user = d.name.isEmpty() ? "INCONNU" : d.name.toUpperCase(java.util.Locale.ROOT);
-        mono(g, "UTILISATEUR : " + user, bx + 12, by + 12, PHOS);
+        boolean userCaret = focus == userField && (now / 450) % 2 == 0;
+        mono(g, "IDENTIFIANT : " + userField.value.toUpperCase(java.util.Locale.ROOT) + (userCaret ? "_" : ""), bx + 12, by + 12,
+                focus == userField ? PHOS : PHOS_DIM);
+        hits.add(new Hit(bx, by + 8, bw, 14, HitKind.FIELD, null, 0, userField));
         boolean caret = focus == passField && (now / 450) % 2 == 0;
-        if (d.hasPassword) {
-            String code = "*".repeat(Math.min(passField.value.length(), 20));
-            mono(g, "CODE        : " + code + (caret ? "_" : ""), bx + 12, by + 26, PHOS);
-            hits.add(new Hit(bx, by + 22, bw, 16, HitKind.FIELD, null, 0, passField));
-        } else {
-            mono(g, "CODE        : (aucun)", bx + 12, by + 26, PHOS_DIM);
-        }
+        String code = "*".repeat(Math.min(passField.value.length(), 20));
+        mono(g, "CODE        : " + code + (caret ? "_" : ""), bx + 12, by + 26, focus == passField ? PHOS : PHOS_DIM);
+        hits.add(new Hit(bx, by + 22, bw, 14, HitKind.FIELD, null, 0, passField));
         if (waiting) {
             String dots = ".".repeat((int) ((now / 300) % 4));
             mono(g, "Vérification" + dots, bx + 12, by + 41, AMBER);
         } else if (!error.isEmpty()) {
             mono(g, "ACCÈS REFUSÉ : " + error.toLowerCase(java.util.Locale.ROOT), bx + 12, by + 41, AMBER);
         } else {
-            mono(g, d.hasPassword ? "Tape le code puis Entrée." : "Appuie sur Connexion.", bx + 12, by + 41, PHOS_DIM);
+            mono(g, adminPc ? "Officiers et dirigeants uniquement." : "Compte de faction requis.", bx + 12, by + 41, PHOS_DIM);
         }
         String label = "[ CONNEXION ]";
         int lw = font.width(label) + 12, lx = SW / 2 - lw / 2, ly = by + bh + 12;
@@ -1408,6 +1504,42 @@ public class LaptopScreen extends Screen {
         if (hov) g.fill(lx, ly, lx + lw, ly + 16, 0xFFA6CF9C);
         mono(g, label, lx + 6, ly + 4, hov ? PHOS_BG : PHOS);
         hit(lx, ly, lw, 16, HitKind.CLICK, this::login);
+    }
+
+    /** PC administration, 1re connexion : nom de la faction, identifiant et code du dirigeant. */
+    private void renderFactionSetup(GuiGraphics g, long now) {
+        float r = rise(now, 0);
+        int lift = Math.round((1F - r) * 6);
+        g.pose().pushPose();
+        g.pose().translate(SW / 2F, 40 + lift, 0);
+        g.pose().scale(2F, 2F, 1F);
+        String title = "NOUVELLE FACTION";
+        mono(g, title, -font.width(title) / 2, 0, Ui.alpha(PHOS, Math.max(0.05F, r)));
+        g.pose().popPose();
+        monoC(g, "Aucune faction n'est enregistrée sur ce générateur.", SW / 2, 62 + lift, PHOS_DIM);
+        int sx = shake(now);
+        int bw = 270, bx = SW / 2 - bw / 2 + sx, by = 78 + lift, bh = 86;
+        g.fill(bx, by, bx + bw, by + bh, 0x66000000);
+        outline(g, bx, by, bw, bh, 0x805F7F59);
+        outline(g, bx + 2, by + 2, bw - 4, bh - 4, 0x305F7F59);
+        Field[] fields = {factionField, userField, pass1, pass2};
+        String[] labels = {"FACTION     : ", "DIRIGEANT   : ", "CODE        : ", "CONFIRMER   : "};
+        for (int k = 0; k < fields.length; k++) {
+            Field f = fields[k];
+            boolean caret = focus == f && (now / 450) % 2 == 0;
+            String v = f.secret ? "*".repeat(Math.min(f.value.length(), 20)) : f.value.toUpperCase(java.util.Locale.ROOT);
+            mono(g, labels[k] + v + (caret ? "_" : ""), bx + 12, by + 10 + k * 14, focus == f ? PHOS : PHOS_DIM);
+            hits.add(new Hit(bx, by + 6 + k * 14, bw, 14, HitKind.FIELD, null, 0, f));
+        }
+        if (waiting) mono(g, "Enregistrement" + ".".repeat((int) ((now / 300) % 4)), bx + 12, by + 70, AMBER);
+        else if (!error.isEmpty()) mono(g, "ERREUR : " + error.toLowerCase(java.util.Locale.ROOT), bx + 12, by + 70, AMBER);
+        else mono(g, "Tu seras le dirigeant de la faction.", bx + 12, by + 70, PHOS_DIM);
+        String label = "[ CRÉER LA FACTION ]";
+        int lw = font.width(label) + 12, lx = SW / 2 - lw / 2, ly = by + bh + 10;
+        boolean hov = over(lx, ly, lw, 16);
+        if (hov) g.fill(lx, ly, lx + lw, ly + 16, 0xFFA6CF9C);
+        mono(g, label, lx + 6, ly + 4, hov ? PHOS_BG : PHOS);
+        hit(lx, ly, lw, 16, HitKind.CLICK, this::createFaction);
     }
 
     private void renderTerminalWelcome(GuiGraphics g, LaptopData d, long now) {
@@ -1574,7 +1706,7 @@ public class LaptopScreen extends Screen {
         // Icônes (celle qu'on déplace en dernier, au-dessus des autres).
         Item dragged = null;
         for (Item it : d.items) {
-            if (!it.onDesk()) continue;
+            if (!it.onDesk() || !allowed(it.kind)) continue;
             if (!known.contains(it.id)) {
                 known.add(it.id);
                 appearAt.put(it.id, now);
@@ -1703,7 +1835,10 @@ public class LaptopScreen extends Screen {
         icon(g, "plus", bx + 5, y + 9, 10);
         hits.add(new Hit(bx, y + 4, 20, 20, HitKind.CLICK, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null, 7, null));
         g.fill(bx + 26, y + 8, bx + 27, y + 20, 0x2EFFFFFF);
-        String[] quick = terminal ? new String[] {"explorer", "generateur", "gestion", "document", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
+        String[] all = terminal ? new String[] {"explorer", "generateur", "gestion", "document", "administration", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
+        List<String> ql = new ArrayList<>();
+        for (String k : all) if (allowed(k) && (!k.equals("administration") || adminPc)) ql.add(k);
+        String[] quick = ql.toArray(new String[0]);
         for (int k = 0; k < quick.length; k++) {
             int qx = bx + 32 + k * 22;
             if (over(qx, y + 4, 20, 20)) Ui.smoothRound(g, qx, y + 4, 20, 20, 5, 0x24FFFFFF);
@@ -1713,6 +1848,17 @@ public class LaptopScreen extends Screen {
         }
         String time = clock();
         text(g, time, SW - 34 - width(time, 1) - 6, y + 11, 0xFFE8EEF6, 1, false);
+        // PC de faction : compte connecté et son grade.
+        com.google.gson.JsonObject acc = terminal ? account() : null;
+        if (acc != null && acc.has("pseudo")) {
+            String who = acc.get("pseudo").getAsString(), grade = acc.get("grade").getAsString();
+            int gx = SW - 34 - width(time, 1) - 18;
+            int gw = width(grade, 0) + 10;
+            gx -= gw;
+            Ui.smoothRound(g, gx, y + 8, gw, 12, 5, 0xFF000000 | acc.get("gradeCouleur").getAsInt());
+            text(g, grade, gx + 5, y + 10, 0xFF101418, 0, false);
+            text(g, who, gx - 6 - width(who, 1), y + 11, 0xFFE8EEF6, 1, false);
+        }
         powerButton(g, SW - 26, y + 4, 20);
         g.pose().popPose();
     }
@@ -1779,6 +1925,10 @@ public class LaptopScreen extends Screen {
                 if (generatorApp == null) generatorApp = new GeneratorApp(this, pos);
                 generatorApp.render(g, x, y + 24, w, h - 24, now);
             }
+            case "administration" -> {
+                if (adminApp == null) adminApp = new FactionAdminApp(this, pos);
+                adminApp.render(g, x, y + 24, w, h - 24, now);
+            }
             case "gestion" -> {
                 if (gestionApp == null) gestionApp = new GestionApp(this, pos);
                 gestionApp.render(g, x, y + 24, w, h - 24, now);
@@ -1818,7 +1968,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> new int[] {200, 150};
             case "emploi" -> new int[] {360, 200};
             case "generateur" -> new int[] {300, 200};
-            case "gestion", "document" -> new int[] {360, 200};
+            case "gestion", "document", "administration" -> new int[] {360, 200};
             case "calculatrice" -> new int[] {120, 160};
             case "empilo" -> new int[] {230, 190};
             case "plume" -> new int[] {180, 160};
@@ -1922,8 +2072,9 @@ public class LaptopScreen extends Screen {
         }
         int y2 = y + 54;
         Ui.smoothRound(g, x, y2, w, 64, 6, WHITE);
-        text(g, "Mot de passe", x + 8, y2 + 7, INK, 1, false);
-        text(g, fit(d.hasPassword ? "Demandé à chaque connexion. Laisse vide pour le retirer."
+        text(g, terminal ? "Code de mon compte" : "Mot de passe", x + 8, y2 + 7, INK, 1, false);
+        text(g, fit(terminal ? "Change le code de ton compte de faction (3 caractères min.)."
+                : d.hasPassword ? "Demandé à chaque connexion. Laisse vide pour le retirer."
                 : "Aucun mot de passe. Écris-en un pour protéger ce PC.", w - 16, 0), x + 8, y2 + 18, MUTED_INK, 0, false);
         field(g, newPass, x + 8, y2 + 34, w - 96, 20, false, false);
         button(g, x + w - 84, y2 + 34, 76, 20, "Enregistrer", BLUE, WHITE, this::savePassword);
