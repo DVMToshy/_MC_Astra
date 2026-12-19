@@ -95,6 +95,11 @@ public class FeuilleScreen extends Screen {
 
     private final boolean viewOnly;
 
+    /** Place de la feuille à l'écran : x, y, largeur, hauteur. */
+    public int[] paperRect() {
+        return new int[] {left, top, W * k, H * k};
+    }
+
     private FeuilleScreen(Feuille f) {
         super(Component.literal("Feuille"));
         this.hand = InteractionHand.MAIN_HAND;
