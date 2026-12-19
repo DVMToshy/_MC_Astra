@@ -109,6 +109,9 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     private void add(int index, int qty) {
         int now = cart.getOrDefault(index, 0);
         int next = Math.clamp(now + qty, 0, TradeMenu.MAX_QTY);
+        // PNJ d'une faction : pas plus que son stock.
+        StationRecipe r = recipe(index);
+        if (r != null && menu.config().faction != 0) next = Math.min(next, r.stock);
         if (next <= 0) {
             cart.remove(index);
             addedAt.remove(index);
@@ -337,6 +340,14 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
             int bw = font.width(badge) + 8;
             Ui.smoothRound(g, x + CARD_W - bw - 4, y + 4, bw, 10, 5, GREEN);
             g.drawString(font, badge, x + CARD_W - bw, y + 4, 0xFFFFFFFF, false);
+        }
+        // PNJ d'une faction : stock restant (ou épuisé).
+        if (menu.config().faction != 0) {
+            boolean out = recipe.stock <= 0;
+            Component st = Ui.modernBold(out ? "Épuisé" : "Stock " + recipe.stock);
+            int sw = font.width(st) + 8;
+            Ui.smoothRound(g, x + 4, y + 4, sw, 10, 5, out ? 0xFFB3261E : 0x40FFFFFF);
+            g.drawString(font, st, x + 8, y + 5, 0xFFFFFFFF, false);
         }
         // Article vendu, agrandi (le premier, + indicateur s'il y en a plusieurs).
         ItemStack shown = recipe.outputs.get(0);

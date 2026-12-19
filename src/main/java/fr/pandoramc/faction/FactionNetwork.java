@@ -92,6 +92,7 @@ public final class FactionNetwork {
         registrar.playToServer(AdminActionPayload.TYPE, AdminActionPayload.STREAM_CODEC, FactionNetwork::handleAdmin);
         registrar.playToClient(AdminStatePayload.TYPE, AdminStatePayload.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.faction.client.FactionClient.admin(p.json(), p.msg())));
+        Ressources.registerPayloads(registrar);
         registrar.playToServer(PcActionPayload.TYPE, PcActionPayload.STREAM_CODEC, FactionNetwork::handlePc);
         registrar.playToClient(PcStatePayload.TYPE, PcStatePayload.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> fr.pandoramc.faction.client.FactionClient.pc(p.json(), p.msg())));
