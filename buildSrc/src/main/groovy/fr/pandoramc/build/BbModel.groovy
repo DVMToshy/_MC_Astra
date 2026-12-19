@@ -40,6 +40,8 @@ class BbModel {
      * par le bloc du haut ; le bloc du bas n'affiche rien (seulement sa hitbox).
      */
     boolean tall = false
+    /** Tiroir (groupe « tiroir » au lieu de « porte ») : il glisse au lieu de pivoter ; doorPivot = origine du groupe. */
+    boolean drawer = false
 
     /**
      * Hitbox qui suit les cubes du modèle : on remplit une grille de 16 x 16 x 16 pixels avec les cubes
@@ -197,8 +199,12 @@ class BbModel {
             if (!(node instanceof Map)) return
             Map g = node as Map
             Map info = g.name ? g : (groupsByUuid[g.uuid] ?: g) as Map
-            boolean isDoor = inDoor || (info.name instanceof String && (info.name as String).trim().equalsIgnoreCase('porte'))
-            if (isDoor && !inDoor) doorOrigin = info.origin instanceof List ? info.origin as List : [8, 8, 8]
+            String gname = info.name instanceof String ? (info.name as String).trim().toLowerCase() : ''
+            boolean isDoor = inDoor || gname == 'porte' || gname == 'tiroir'
+            if (isDoor && !inDoor) {
+                doorOrigin = info.origin instanceof List ? info.origin as List : [8, 8, 8]
+                drawer = gname == 'tiroir'
+            }
             (g.children instanceof List ? g.children as List : []).each { walk(it, isDoor) }
         }
         (data.outliner instanceof List ? data.outliner as List : []).each { walk(it, false) }
