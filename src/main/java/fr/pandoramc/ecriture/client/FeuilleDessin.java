@@ -82,13 +82,33 @@ public final class FeuilleDessin {
     private static ResourceLocation texture(Feuille f) {
         return CACHE.computeIfAbsent(f, k -> {
             NativeImage img = new NativeImage(Feuille.W, Feuille.H, true);
-            if (k.seed() != 0) fillSheet(img, Usure.paper(k.seed(), k.usure()), k.pixels(), k.seed(), k.usure());
-            else fill(img, k.pixels());
+            // Vue de loin, la feuille fait quelques pixels à l'écran : traits épaissis pour qu'on voie encore ce qu'il y a dessus.
+            byte[] bold = thicken(k.pixels());
+            if (k.seed() != 0) fillSheet(img, Usure.paper(k.seed(), k.usure()), bold, k.seed(), k.usure());
+            else fill(img, bold);
             DynamicTexture tex = new DynamicTexture(img);
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "feuille_dessin/" + next++);
             Minecraft.getInstance().getTextureManager().register(id, tex);
             return new Entry(id, tex);
         }).id();
+    }
+
+    /** Chaque trait déborde d'un point à droite et en bas (l'encre garde la priorité sur le crayon). */
+    static byte[] thicken(byte[] px) {
+        byte[] out = px.clone();
+        for (int y = 0; y < Feuille.H; y++) {
+            for (int x = 0; x < Feuille.W; x++) {
+                byte v = px[y * Feuille.W + x];
+                if (v == Feuille.VIDE) continue;
+                for (int[] d : new int[][] {{1, 0}, {0, 1}, {1, 1}}) {
+                    int nx = x + d[0], ny = y + d[1];
+                    if (nx >= Feuille.W || ny >= Feuille.H) continue;
+                    int i = ny * Feuille.W + nx;
+                    if (out[i] == Feuille.VIDE || v == Feuille.STYLO) out[i] = v;
+                }
+            }
+        }
+        return out;
     }
 
     /**
