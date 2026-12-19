@@ -47,6 +47,24 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
     /** Repères des modèles de cuisson : centre x, z, niveau du contenu, fond, rayon intérieur (en pixels). */
     private static final float[] MARMITE = {7.67f, 7.5f, 5.6f, 0.2f, 4.2f};
     private static final float[] POELE = {4.97f, 7.5f, 1.0f, 0.2f, 4.2f};
+    /** Modèle « marmite » servi dans une poêle : seule la couche du dessus (y 4,2 à 5) est posée au fond de la poêle. */
+    private static final float[] MARMITE_EN_POELE = {7.67f, 7.5f, 5.0f, 4.2f, 4.2f};
+
+    /**
+     * Repère du modèle vraiment dessiné. Un plat sans modèle pour cet ustensile prend celui de l'autre :
+     * il faut alors le recentrer d'après son propre modèle, sinon il sort de l'ustensile.
+     */
+    static float[] refFor(String model, boolean liquid) {
+        if (model.endsWith("_poele")) return POELE;
+        return liquid ? MARMITE : MARMITE_EN_POELE;
+    }
+
+    /** Pose le modèle : centré en (x, z), son fond au fond de l'ustensile, son dessus au niveau surface (pixels) quand level = 1. */
+    private static void place(PoseStack pose, float[] ref, float x, float z, float surface, float s, float level) {
+        pose.translate(x / 16f, (surface - (ref[2] - ref[3]) * s) / 16f, z / 16f);
+        pose.scale(s, s * level, s);
+        pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
+    }
 
     private final ItemRenderer items;
     private final RandomSource random = RandomSource.create();
@@ -123,16 +141,14 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
 
         if (modelName != null) {
             float level = Math.max(0.03f, pot.level(partialTick));
-            float[] ref = spec.liquid() ? MARMITE : POELE;
+            float[] ref = refFor(modelName, spec.liquid());
             float s = spec.radius() / ref[4];
             pose.pushPose();
             pose.translate(0.5, 0, 0.5);
             pose.mulPose(Axis.YP.rotationDegrees(-yRot));
             pose.translate(-0.5, 0, -0.5);
-            // Le fond du plat posé au fond de l'ustensile ; il « monte » en grandissant vers le haut.
-            pose.translate(spec.x() / 16f, (spec.height() - (ref[2] - ref[3]) * s) / 16f, spec.z() / 16f);
-            pose.scale(s, s * level, s);
-            pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
+            // Le fond du plat posé au fond de l'ustensile, centré dessus ; il « monte » en grandissant vers le haut.
+            place(pose, ref, spec.x(), spec.z(), spec.height(), s, level);
             // Il crame : le plat noircit petit à petit, puis devient tout noir.
             float dark = pot.burnt() ? 0.8f : pot.scorching() * 0.45f;
             if (pot.getLevel() != null) drawModel(pot.getLevel(), modelName, quarter, pose, buffers, light, overlay, 1f - dark);
@@ -162,19 +178,20 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
                                 int light, int overlay) {
         String name = modelFor(dish, liquid);
         if (name == null || level == null) return;
-        float[] ref = liquid ? MARMITE : POELE;
+        float[] box = liquid ? MARMITE : POELE;
         pose.pushPose();
-        pose.translate(ref[0] / 16f, ref[3] / 16f, ref[1] / 16f);
-        pose.scale(1f, Math.max(0.03f, fill), 1f);
-        pose.translate(-ref[0] / 16f, -ref[3] / 16f, -ref[1] / 16f);
+        place(pose, refFor(name, liquid), box[0], box[1], box[2], 1f, Math.max(0.03f, fill));
         drawModel(level, name, 0, pose, buffers, light, overlay, 1f);
         pose.popPose();
     }
 
-    /** Hauteur (en blocs) du dessus du plat dans une marmite seule, rempli à level (0 à 1). */
-    public static float dishTop(boolean liquid, float fill) {
-        float[] ref = liquid ? MARMITE : POELE;
-        return (ref[3] + (ref[2] - ref[3]) * Math.max(0.03f, fill)) / 16f;
+    /** Hauteur (en blocs) du dessus du plat dans une marmite (ou poêle) seule, rempli à level (0 à 1). */
+    public static float dishTop(ItemStack dish, boolean liquid, float fill) {
+        float[] box = liquid ? MARMITE : POELE;
+        String name = modelFor(dish, liquid);
+        float[] ref = name == null ? box : refFor(name, liquid);
+        float depth = ref[2] - ref[3];
+        return (box[2] - depth + depth * Math.max(0.03f, fill)) / 16f;
     }
 
     private static final RandomSource MODEL_RANDOM = RandomSource.create();

@@ -158,7 +158,7 @@ public class QteScreen extends Screen {
             case Qte.MARMITE -> {
                 px = POT[0] / 16f;
                 pz = POT[1] / 16f;
-                py = PotRenderer.dishTop(true, fill);
+                py = PotRenderer.dishTop(dish, true, fill);
                 radius = POT[2] / 16f;
                 tilt = 76f;
                 scale = m * 0.24f / radius;
