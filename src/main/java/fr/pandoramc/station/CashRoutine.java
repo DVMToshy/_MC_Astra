@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * Les gestes des bras sont joués par le client ({@link #arms}), à partir du début synchronisé de la scène.
  * Tout se passe côté serveur ; rien n'est enregistré (un redémarrage arrête simplement la scène).
  */
-final class CashRoutine {
+public final class CashRoutine {
     /** Distance de recherche de la caisse autour du PNJ (en blocs, à l'horizontale). */
     private static final int REACH = 3;
 
