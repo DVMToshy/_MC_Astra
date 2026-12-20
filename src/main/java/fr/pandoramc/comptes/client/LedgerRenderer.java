@@ -72,8 +72,8 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
             String date = "J" + e.day();
             // Libellé long (troc « 1 Beurre contre 1 Terre ») : écrit plus petit pour tenir dans sa colonne, puis coupé.
             float room = Ledgers.COL_AMOUNT - 0.98F;
-            float k = Mth.clamp(room / (font.width(e.text()) * S), 0.55F, 1F);
-            String label = font.plainSubstrByWidth(e.text(), (int) (room / (S * k)));
+            float fit = Mth.clamp(room / (font.width(e.text()) * S), 0.55F, 1F);
+            String label = font.plainSubstrByWidth(e.text(), (int) (room / (S * fit)));
             String amount = e.amount();
             if (k == n - 1 && prog < 1) {
                 // La ligne en cours : les lettres apparaissent dans l'ordre, au rythme du crayon.
@@ -85,7 +85,7 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
                 if (shown < amount.length()) amount = "";
             }
             text(pose, buffers, p, date, 0.06F, v, false, light, lift, 1F);
-            text(pose, buffers, p, label, 0.9F, v + (1 - k) * 0.12F, false, light, lift, k);
+            text(pose, buffers, p, label, 0.9F, v + (1 - fit) * 0.12F, false, light, lift, fit);
             text(pose, buffers, p, amount, Ledgers.W - 0.07F, v, true, light, lift, 1F);
         }
     }
