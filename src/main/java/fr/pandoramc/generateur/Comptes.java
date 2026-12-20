@@ -146,6 +146,23 @@ public final class Comptes {
         return changed;
     }
 
+    /**
+     * Crée le compte PC d'un membre qui n'en a pas : identifiant = son pseudo Minecraft, grade = le sien,
+     * sans code (il le choisit à sa 1re connexion). Rend le compte (existant ou nouveau), ou null si plus de place.
+     */
+    static Compte autoAccount(Bases.Base b, Membre m) {
+        Compte c = accountOf(b, m.uuid);
+        if (c != null || b.comptes.size() >= MAX_ACCOUNTS) return c;
+        String base = clean(m.nom, MAX_NAME - 3), who = base;
+        for (int i = 2; b.comptes.containsKey(who.toLowerCase(Locale.ROOT)); i++) who = base + i;
+        c = new Compte();
+        c.pseudo = who;
+        c.grade = m.grade;
+        c.membre = m.uuid;
+        b.comptes.put(who.toLowerCase(Locale.ROOT), c);
+        return c;
+    }
+
     /** Membre propriétaire d'un compte, ou null pour un compte libre. */
     static Membre owner(Bases.Base b, Compte c) {
         return c == null || c.membre.isEmpty() ? null : b.membres.get(c.membre);
@@ -271,7 +288,28 @@ public final class Comptes {
         Bases.Base b = Bases.get(player.server, key);
         if (b == null || !b.creee) return adminPc ? "Faction à créer" : "Aucune faction : passe par le PC administration";
         Compte c = b.comptes.get(clean(pseudo, MAX_NAME).toLowerCase(Locale.ROOT));
-        if (c == null || !c.hash.equals(hash(key, c.pseudo, code))) return "Identifiant ou code incorrect";
+        if (c == null) {
+            // Membre sans compte (ancienne faction) : sa 1re connexion crée son compte, lié à son joueur Minecraft.
+            Membre m = b.membres.get(player.getStringUUID());
+            String who = clean(pseudo, MAX_NAME);
+            if (m == null || accountOf(b, m.uuid) != null || who.isEmpty()) return "Identifiant ou code incorrect";
+            if (code.length() < 3) return "Code trop court (3 caractères min.)";
+            if (b.comptes.size() >= MAX_ACCOUNTS) return "Trop de comptes";
+            b = Bases.edit(player.server, key);
+            c = new Compte();
+            c.pseudo = who;
+            c.hash = hash(key, who, code);
+            c.grade = m.grade;
+            c.membre = m.uuid;
+            b.comptes.put(who.toLowerCase(Locale.ROOT), c);
+        } else if (c.hash.isEmpty()) {
+            // Compte créé au recrutement : son propriétaire choisit son code à la 1re connexion.
+            Membre m = owner(b, c);
+            if (m == null || !m.uuid.equals(player.getStringUUID())) return "Identifiant ou code incorrect";
+            if (code.length() < 3) return "Choisis un code (3 caractères min.)";
+            b = Bases.edit(player.server, key);
+            c.hash = hash(key, c.pseudo, code);
+        } else if (!c.hash.equals(hash(key, c.pseudo, code))) return "Identifiant ou code incorrect";
         if (!c.membre.isEmpty()) {
             Membre m = owner(b, c);
             if (m == null) return "Ce compte n'est plus actif";
@@ -468,8 +506,10 @@ public final class Comptes {
                 m.grade = grade.id;
                 m.depuis = System.currentTimeMillis();
                 b.membres.put(uuid, m);
-                tell(player.server, uuid, "Tu as rejoint la faction « " + Bases.name(player.server, key) + " » (" + grade.nom + ").");
-                return m.nom + " ajouté (" + grade.nom + ").";
+                Compte acc = autoAccount(b, m);
+                String login = acc == null ? "" : " Identifiant PC : " + acc.pseudo + " (choisis ton code à ta 1re connexion).";
+                tell(player.server, uuid, "Tu as rejoint la faction « " + Bases.name(player.server, key) + " » (" + grade.nom + ")." + login);
+                return m.nom + " ajouté (" + grade.nom + ")" + (acc == null ? "." : ", compte « " + acc.pseudo + " » créé.");
             }
             case "membre.grade" -> {
                 if (!has(b, me, "membres") || member == null || rank(b, member.grade) <= myRank) return "Accès refusé.";
@@ -544,14 +584,17 @@ public final class Comptes {
                 if (member == null || (mine != null && member.uuid.equals(mine.uuid))) return "Choisis un autre membre.";
                 Grade chef = b.grades.get(0), second = b.grades.get(1);
                 member.grade = chef.id;
-                Compte theirs = accountOf(b, member.uuid);
+                Compte had = accountOf(b, member.uuid);
+                Compte theirs = autoAccount(b, member);
                 if (theirs != null) theirs.grade = chef.id;
                 if (mine != null) mine.grade = second.id;
                 me.grade = second.id;
                 refresh(player.server, member.uuid, null);
                 if (mine != null) refresh(player.server, mine.uuid, null);
-                tell(player.server, member.uuid, "Tu diriges maintenant la faction « " + Bases.name(player.server, key) + " ».");
-                return member.nom + " dirige maintenant la faction. Tu passes " + second.nom + ".";
+                tell(player.server, member.uuid, "Tu diriges maintenant la faction « " + Bases.name(player.server, key) + " »."
+                        + (had == null && theirs != null ? " Identifiant PC : " + theirs.pseudo + " (choisis ton code à ta 1re connexion)." : ""));
+                return member.nom + " dirige maintenant la faction" + (had == null && theirs != null ? " (compte « " + theirs.pseudo + " » créé)" : "")
+                        + ". Tu passes " + second.nom + ".";
             }
             case "faction.nom" -> {
                 if (!has(b, me, "faction")) return "Accès refusé.";
