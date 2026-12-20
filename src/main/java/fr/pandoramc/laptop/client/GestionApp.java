@@ -258,8 +258,18 @@ public final class GestionApp {
                 s.text(g, p, x + w - 6 - s.width(p, 0), ry + 3, MUTED, 0, false);
             } else {
                 JsonObject a = (JsonObject) r[1];
-                s.text(g, s.fit(a.get("nom").getAsString(), cPrice - x - 14, 0), x + 8, ry + 3, INK, 0, false);
-                s.text(g, Money.format(a.get("prix").getAsLong()), cPrice, ry + 3, MUTED, 0, false);
+                // Troc : les items demandés s'affichent après le nom de l'article.
+                String demande = a.has("demande") ? a.get("demande").getAsString() : "";
+                long prix = a.get("prix").getAsLong();
+                String nom = a.get("nom").getAsString();
+                int nameW = cPrice - x - 14;
+                s.text(g, s.fit(nom, demande.isEmpty() ? nameW : nameW / 2, 0), x + 8, ry + 3, INK, 0, false);
+                if (!demande.isEmpty()) {
+                    int dx = x + 8 + Math.min(s.width(nom, 0), nameW / 2) + 6;
+                    s.text(g, s.fit("contre " + demande, x + 8 + nameW - dx, 0), dx, ry + 3, AMBER, 0, false);
+                }
+                String prixTxt = demande.isEmpty() ? Money.format(prix) : prix > 0 ? Money.format(prix) + " / troc" : "Troc";
+                s.text(g, prixTxt, cPrice, ry + 3, demande.isEmpty() ? MUTED : AMBER, 0, false);
                 if (stock) {
                     int left = a.get("stock").getAsInt();
                     s.text(g, left <= 0 ? "Épuisé" : String.valueOf(left), cStock, ry + 3, left <= 0 ? RED : left < 5 ? AMBER : INK, 0, false);
