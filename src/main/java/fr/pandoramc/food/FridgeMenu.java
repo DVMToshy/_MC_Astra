@@ -4,7 +4,10 @@ import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import java.util.function.BooleanSupplier;
+
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -20,21 +23,43 @@ public class FridgeMenu extends AbstractContainerMenu {
 
     /** Côté client : une boîte vide, remplie par le serveur. */
     public static FridgeMenu fridge(int id, Inventory inventory) {
-        return new FridgeMenu(Fridges.MENU.get(), id, inventory, new SimpleContainer(Fridges.SIZE));
+        return new FridgeMenu(Fridges.MENU.get(), id, inventory, new SimpleContainer(Fridges.SIZE), () -> true);
     }
 
     public static FridgeMenu freezer(int id, Inventory inventory) {
-        return new FridgeMenu(Fridges.FREEZER_MENU.get(), id, inventory, new SimpleContainer(Fridges.FREEZER_SIZE));
+        return new FridgeMenu(Fridges.FREEZER_MENU.get(), id, inventory, new SimpleContainer(Fridges.FREEZER_SIZE), () -> true);
     }
 
-    public FridgeMenu(MenuType<?> type, int id, Inventory inventory, Container box) {
+    /** 1 = un générateur allumé à portée fait marcher le frigo, 0 = pas de courant (envoyé à l'écran). */
+    private final DataSlot power;
+
+    public FridgeMenu(MenuType<?> type, int id, Inventory inventory, Container box, BooleanSupplier powered) {
         super(type, id);
         this.box = box;
+        this.power = addDataSlot(new DataSlot() {
+            private int value = 1;
+
+            @Override
+            public int get() {
+                if (!inventory.player.level().isClientSide) value = powered.getAsBoolean() ? 1 : 0;
+                return value;
+            }
+
+            @Override
+            public void set(int v) {
+                value = v;
+            }
+        });
         this.size = box.getContainerSize();
         box.startOpen(inventory.player);
         for (int i = 0; i < size; i++) addSlot(new Slot(box, i, 0, 0));
         for (int i = 9; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 0, 0));
+    }
+
+    /** Le frigo a-t-il du courant (générateur allumé à portée) ? */
+    public boolean powered() {
+        return power.get() != 0;
     }
 
     /** Maj + clic : du frigo vers l'inventaire, ou de l'inventaire vers le frigo. */

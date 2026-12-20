@@ -31,6 +31,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.generateur.Bases;
+import fr.pandoramc.generateur.GeneratorBlock;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -43,6 +49,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * Tant que le réglage « Frigo » est actif, la date de péremption des aliments rangés recule :
  * avec une réduction de 50 %, ils périment deux fois moins vite ; à 100 %, plus du tout.
  * Le contenu est gardé dans la sauvegarde du monde (par position), et tombe par terre si on casse le frigo.
+ * Il faut du courant : un générateur allumé à portée (le plus proche, comme pour les PC). Sans courant, le frigo
+ * reste un simple rangement (rien ne se conserve mieux) et le congélateur laisse dégeler ce qu'il contient.
  */
 public final class Fridges {
     public static final int SIZE = 27;
@@ -65,6 +73,10 @@ public final class Fridges {
         final String dim;
         final BlockPos pos;
         final boolean freezer;
+        /** Dernier état connu du courant (gardé si le générateur est dans un endroit non chargé). */
+        boolean powered;
+        /** Heure de jeu de la dernière vérification du courant. */
+        long checkedAt = Long.MIN_VALUE;
 
         Box(Data data, String dim, BlockPos pos, boolean freezer) {
             super(freezer ? FREEZER_SIZE : SIZE);
@@ -124,6 +136,7 @@ public final class Fridges {
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag t = list.getCompound(i);
                 Box box = data.box(t.getString("Dim"), BlockPos.of(t.getLong("Pos")), t.getBoolean("Congel"));
+                box.powered = t.getBoolean("Courant");
                 NonNullList<ItemStack> items = NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
                 ContainerHelper.loadAllItems(t, items, registries);
                 for (int s = 0; s < items.size(); s++) box.setItem(s, items.get(s));
@@ -140,6 +153,7 @@ public final class Fridges {
                 t.putString("Dim", box.dim);
                 t.putLong("Pos", box.pos.asLong());
                 if (box.freezer) t.putBoolean("Congel", true);
+                if (box.powered) t.putBoolean("Courant", true);
                 ContainerHelper.saveAllItems(t, box.getItems(), registries);
                 list.add(t);
             }
@@ -154,6 +168,28 @@ public final class Fridges {
 
     private static String dim(Level level) {
         return level.dimension().location().toString();
+    }
+
+    /**
+     * Le frigo a-t-il du courant ? Vérifié au plus toutes les 5 secondes (ou tout de suite si force).
+     * Si le frigo ou son générateur est dans un endroit non chargé, on garde le dernier état connu.
+     */
+    static boolean powered(MinecraftServer server, Box box, boolean force) {
+        long now = server.overworld().getGameTime();
+        if (!force && now - box.checkedAt < 100 && now >= box.checkedAt) return box.powered;
+        box.checkedAt = now;
+        ResourceLocation id = ResourceLocation.tryParse(box.dim);
+        ServerLevel level = id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+        if (level == null || !level.isLoaded(box.pos)) return box.powered;
+        BlockPos gen = Bases.nearest(level, box.pos);
+        GeneratorBlock.Etat etat = Bases.etat(level, gen);
+        if (gen != null && etat == null) return box.powered;
+        boolean now2 = etat == GeneratorBlock.Etat.ALLUME;
+        if (now2 != box.powered) {
+            box.powered = now2;
+            box.data.setDirty();
+        }
+        return now2;
     }
 
     enum Kind { NONE, FRIDGE, FREEZER }
@@ -185,8 +221,15 @@ public final class Fridges {
             data.extra.clear();
         }
         level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.4F, 1.4F);
+        if (!powered(level.getServer(), box, true)) {
+            String why = Bases.noPower(level, pos);
+            sp.displayClientMessage(Component.literal((why == null ? "Pas de courant." : why)
+                    + (freezer ? " Le congélateur ne gèle plus." : " Le frigo ne refroidit plus.")).withStyle(ChatFormatting.RED), true);
+        }
         Component title = level.getBlockState(pos).getBlock().getName();
-        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(freezer ? FREEZER_MENU.get() : MENU.get(), id, inv, box), title));
+        MinecraftServer server = level.getServer();
+        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(freezer ? FREEZER_MENU.get() : MENU.get(), id, inv, box,
+                () -> powered(server, box, false)), title));
     }
 
     /** Frigo cassé : son contenu tombe par terre. */
@@ -213,6 +256,8 @@ public final class Fridges {
         long now = event.getServer().overworld().getGameTime();
         for (Iterator<Box> it = data.boxes.values().iterator(); it.hasNext(); ) {
             Box box = it.next();
+            // Sans générateur allumé à portée : ni froid ni gel (ce qui est gelé dégèle tout seul).
+            if (!powered(event.getServer(), box, false)) continue;
             // Congélateur : les aliments y sont gelés (bleus), et dégèleront une fois sortis.
             if (box.freezer && freezerGain > 0) {
                 for (int i = 0; i < box.getContainerSize(); i++) if (Frozen.freeze(box.getItem(i), now)) changed = true;

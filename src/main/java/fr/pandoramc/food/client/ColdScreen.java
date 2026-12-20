@@ -118,10 +118,12 @@ public class ColdScreen extends AbstractContainerScreen<FridgeMenu> {
         g.drawString(font, Ui.modernBold(freezer ? "Congélateur" : "Frigo"), x0 + 22, y0 + 7, DARK, false);
         Ui.smoothRound(g, x0 + w / 2 - 22, y0 + 9, 44, 4, 2, 0xFFAAB6C0);
         g.fill(x0 + w / 2 - 21, y0 + 12, x0 + w / 2 + 21, y0 + 13, 0x40000000);
-        Component temp = Ui.modernBold(freezer ? "−18 °C" : "4 °C");
+        // Sans courant (aucun générateur allumé à portée) : voyant rouge et « Sans courant ».
+        boolean on = menu.powered();
+        Component temp = Ui.modernBold(!on ? "Sans courant" : freezer ? "−18 °C" : "4 °C");
         int tx = x0 + w - 8 - font.width(temp);
-        g.drawString(font, temp, tx, y0 + 7, BLUE, false);
-        Ui.smoothRound(g, tx - 8, y0 + 9, 5, 5, 2, 0xFF34C759);
+        g.drawString(font, temp, tx, y0 + 7, on ? BLUE : 0xFFD0453A, false);
+        Ui.smoothRound(g, tx - 8, y0 + 9, 5, 5, 2, on ? 0xFF34C759 : 0xFFD0453A);
 
         // Bac : bleu très clair, bord gris, reflet en haut.
         int basketH = rows * PITCH - 2 + 8;
