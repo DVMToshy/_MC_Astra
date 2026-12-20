@@ -31,9 +31,14 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public class SaleChestMenu extends BaseMenu {
     public static final int SIZE = 54;
-    public static final int ACTION_TAKE_CASH = 1, ACTION_TAKE_BANK = 2;
+    /** Frigo : 9 cases après le coffre (54-62) ; les cases du joueur commencent ensuite. */
+    public static final int FRIDGE = MerchantNpc.FRIDGE_SIZE, PLAYER_START = SIZE + FRIDGE;
+    public static final int ACTION_TAKE_CASH = 1, ACTION_TAKE_BANK = 2, ACTION_FRIDGE = 3;
 
     private final Container chest;
+    private final Container fridge;
+    /** Frigo allumé (0/1) et courant du générateur (0/1), synchronisés avec l'écran. */
+    private final net.minecraft.world.inventory.ContainerData fridgeData;
     private final MerchantNpc npc; // null côté client
 
     // Côté client : état reçu du serveur.
@@ -48,21 +53,45 @@ public class SaleChestMenu extends BaseMenu {
 
     /** Côté client : le contenu arrive du serveur. */
     public SaleChestMenu(int id, Inventory inventory) {
-        this(id, inventory, new SimpleContainer(SIZE), null);
+        this(id, inventory, new SimpleContainer(SIZE), new SimpleContainer(FRIDGE), null);
     }
 
     public SaleChestMenu(int id, Inventory inventory, MerchantNpc npc) {
-        this(id, inventory, npc.reserve(), npc);
+        this(id, inventory, npc.reserve(), npc.fridge(), npc);
     }
 
-    private SaleChestMenu(int id, Inventory inventory, Container chest, MerchantNpc npc) {
+    private SaleChestMenu(int id, Inventory inventory, Container chest, Container fridge, MerchantNpc npc) {
         super(StationRegistry.SALE_CHEST_MENU.get(), id);
         checkContainerSize(chest, SIZE);
         this.chest = chest;
+        this.fridge = fridge;
         this.npc = npc;
+        this.fridgeData = npc == null ? new net.minecraft.world.inventory.SimpleContainerData(2)
+                : new net.minecraft.world.inventory.ContainerData() {
+                    @Override
+                    public int get(int index) {
+                        return index == 0 ? (npc.fridgeOn() ? 1 : 0) : (npc.powered() ? 1 : 0);
+                    }
+
+                    @Override
+                    public void set(int index, int value) {}
+
+                    @Override
+                    public int getCount() {
+                        return 2;
+                    }
+                };
         this.viewer = npc != null && inventory.player instanceof ServerPlayer sp ? sp : null;
         chest.startOpen(inventory.player);
         for (int i = 0; i < SIZE; i++) addSlot(new Slot(chest, i, 0, 0));
+        // Frigo : seulement des aliments, et seulement s'il est allumé (on peut toujours reprendre ce qu'il contient).
+        for (int i = 0; i < FRIDGE; i++) addSlot(new Slot(fridge, i, 0, 0) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return fridgeOn() && MerchantNpc.isFood(stack);
+            }
+        });
+        addDataSlots(fridgeData);
         for (int i = 9; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 0, 0));
     }
@@ -74,14 +103,26 @@ public class SaleChestMenu extends BaseMenu {
         if (slot == null || !slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack copy = stack.copy();
-        if (index < SIZE) {
-            if (!moveItemStackTo(stack, SIZE, slots.size(), true)) return ItemStack.EMPTY;
-        } else if (!moveItemStackTo(stack, 0, SIZE, false)) {
-            return ItemStack.EMPTY;
+        if (index < PLAYER_START) {
+            if (!moveItemStackTo(stack, PLAYER_START, slots.size(), true)) return ItemStack.EMPTY;
+        } else {
+            // Un aliment va d'abord au frigo s'il est allumé, le reste dans le coffre.
+            boolean moved = fridgeOn() && MerchantNpc.isFood(stack) && moveItemStackTo(stack, SIZE, PLAYER_START, false);
+            if (!stack.isEmpty() && !moveItemStackTo(stack, 0, SIZE, false) && !moved) return ItemStack.EMPTY;
         }
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
         return copy;
+    }
+
+    /** Le frigo est allumé (côté client : valeur synchronisée). */
+    public boolean fridgeOn() {
+        return fridgeData.get(0) != 0;
+    }
+
+    /** Le générateur de la faction est allumé. */
+    public boolean powered() {
+        return fridgeData.get(1) != 0;
     }
 
     @Override
@@ -159,6 +200,11 @@ public class SaleChestMenu extends BaseMenu {
             Money.set(player, bank, have + taken);
             player.displayClientMessage(Component.literal(Money.format(taken) + (bank ? " versés sur ton compte en banque." : " mis en poche.")), true);
             sendState(true);
+        } else if (action == ACTION_FRIDGE) {
+            npc.toggleFridge();
+            player.displayClientMessage(Component.literal(npc.fridgeOn()
+                    ? (npc.powered() ? "Frigo allumé." : "Frigo allumé, mais le générateur de la faction est éteint.")
+                    : "Frigo éteint."), true);
         }
     }
 

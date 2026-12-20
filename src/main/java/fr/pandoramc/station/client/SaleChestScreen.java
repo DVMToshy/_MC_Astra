@@ -7,6 +7,7 @@ import java.util.Locale;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.money.Money;
 import fr.pandoramc.station.MerchantNpc;
+import fr.pandoramc.station.MerchantSettings;
 import fr.pandoramc.station.SaleChestMenu;
 import fr.pandoramc.station.StationRecipe;
 import net.minecraft.Util;
@@ -34,7 +35,11 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     private static final int SIDE_W = 156;
     private static final int W = LEFT_W + SIDE_W;
     private static final int CHEST_Y = 36;
-    private static final int LINE_Y = CHEST_Y + 6 * PITCH + 6;
+    /** Frigo : titre (état + bouton marche/arrêt) puis une rangée de 9 cases sous le coffre. */
+    private static final int FRIDGE_HEAD_Y = CHEST_Y + 6 * PITCH + 8;
+    private static final int FRIDGE_Y = FRIDGE_HEAD_Y + 15;
+    private static final int LINE_Y = FRIDGE_Y + PITCH + 6;
+    private static final int ICE = 0xFF7CC7FF;
     private static final int ROW_H = 24;
     private static final int OFF = -10000;
     private static final int SOFT = 0xFFB4B8BF;
@@ -79,8 +84,11 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
             if (i < SaleChestMenu.SIZE) {
                 bx = PAD + (i % 9) * PITCH;
                 by = CHEST_Y + (i / 9) * PITCH;
-            } else if (i < SaleChestMenu.SIZE + 27) {
-                int inv = i - SaleChestMenu.SIZE + 9;
+            } else if (i < SaleChestMenu.PLAYER_START) {
+                bx = PAD + (i - SaleChestMenu.SIZE) * PITCH;
+                by = FRIDGE_Y;
+            } else if (i < SaleChestMenu.PLAYER_START + 27) {
+                int inv = i - SaleChestMenu.PLAYER_START + 9;
                 if (inv <= 17) {
                     bx = PAD + (inv - 9) * PITCH;
                     by = rowsY;
@@ -89,7 +97,7 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
                     by = bagY;
                 }
             } else {
-                bx = PAD + (i - SaleChestMenu.SIZE - 27) * PITCH;
+                bx = PAD + (i - SaleChestMenu.PLAYER_START - 27) * PITCH;
                 by = rowsY + PITCH + 4;
             }
             slot.x = bx == OFF ? OFF : bx + 1;
@@ -145,16 +153,37 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
         g.fill(x0 + PAD, y0 + LINE_Y, x0 + LEFT_W - PAD, y0 + LINE_Y + 1, 0x1AFFFFFF);
         if (places > 0) g.drawString(font, Ui.modern("Sac"), x0 + PAD, y0 + bagY - 10, Ui.MUTED, false);
 
-        int selected = SaleChestMenu.SIZE + 27 + player.getInventory().selected;
+        // Frigo : cadre bleuté, état et bouton marche/arrêt.
+        boolean on = menu.fridgeOn(), power = menu.powered();
+        Ui.smoothRound(g, x0 + PAD - 4, y0 + FRIDGE_Y - 4, 9 * PITCH + 6, PITCH + 6, 7, on ? 0x402A5A80 : 0x40000000);
+        g.drawString(font, Ui.modernBold("Frigo"), x0 + PAD, y0 + FRIDGE_HEAD_Y, on ? ICE : SOFT, false);
+        String state = !on ? "Éteint · rien ne peut y aller" : !power ? "Sans courant (générateur éteint)"
+                : String.format(Locale.FRANCE, "En marche · %.1f L/h", MerchantSettings.chestLoad() / 10.0);
+        int stateX = x0 + PAD + font.width(Ui.modernBold("Frigo")) + 6;
+        int[] toggle = toggleBox();
+        g.drawString(font, fit(state, toggle[0] - stateX - 4), stateX, y0 + FRIDGE_HEAD_Y, !on ? Ui.MUTED : !power ? 0xFFE57373 : Ui.GOOD, false);
+        boolean overToggle = in(mouseX, mouseY, toggle[0], toggle[1], toggle[2], toggle[3]);
+        Ui.smoothRound(g, toggle[0], toggle[1], toggle[2], toggle[3], 5, overToggle ? 0x40FFFFFF : on ? 0x2A7CC7FF : 0x1CFFFFFF);
+        Component tl = Ui.modern(on ? "Éteindre" : "Allumer");
+        g.drawString(font, tl, toggle[0] + (toggle[2] - font.width(tl)) / 2, toggle[1] + 2, Ui.TEXT, false);
+
+        int selected = SaleChestMenu.PLAYER_START + 27 + player.getInventory().selected;
         for (Slot slot : menu.slots) {
             if (slot.x == OFF || !slot.isActive()) continue;
-            int color = slot.index == selected ? 0x30FFFFFF : 0x12FFFFFF;
+            boolean fridgeSlot = slot.index >= SaleChestMenu.SIZE && slot.index < SaleChestMenu.PLAYER_START;
+            int color = slot.index == selected ? 0x30FFFFFF : fridgeSlot ? (on ? 0x267CC7FF : 0x08FFFFFF) : 0x12FFFFFF;
             Ui.smoothRound(g, x0 + slot.x - 1, y0 + slot.y - 1, BOX, BOX, 4, color);
         }
         drawSide(g, mouseX, mouseY);
     }
 
     // --- Panneau de droite : bénéfices et articles ------------------------------------------------
+
+    /** Bouton « Allumer / Éteindre » du frigo : x, y, largeur, hauteur. */
+    private int[] toggleBox() {
+        int w = 52;
+        return new int[] {leftPos + LEFT_W - PAD - w, topPos + FRIDGE_HEAD_Y - 2, w, 12};
+    }
 
     private int sx() {
         return leftPos + LEFT_W + 8;
@@ -295,6 +324,11 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        int[] toggle = toggleBox();
+        if (button == 0 && in(mouseX, mouseY, toggle[0], toggle[1], toggle[2], toggle[3])) {
+            send(SaleChestMenu.ACTION_FRIDGE);
+            return true;
+        }
         int x = sx();
         int w = sw();
         int y = topPos + 8;
