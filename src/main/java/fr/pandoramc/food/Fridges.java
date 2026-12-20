@@ -77,6 +77,8 @@ public final class Fridges {
         boolean powered;
         /** Heure de jeu de la dernière vérification du courant. */
         long checkedAt = Long.MIN_VALUE;
+        /** Le générateur qui l'alimente (clé de base), ou null sans courant. */
+        String gen;
 
         Box(Data data, String dim, BlockPos pos, boolean freezer) {
             super(freezer ? FREEZER_SIZE : SIZE);
@@ -137,6 +139,7 @@ public final class Fridges {
                 CompoundTag t = list.getCompound(i);
                 Box box = data.box(t.getString("Dim"), BlockPos.of(t.getLong("Pos")), t.getBoolean("Congel"));
                 box.powered = t.getBoolean("Courant");
+                if (t.contains("Generateur")) box.gen = t.getString("Generateur");
                 NonNullList<ItemStack> items = NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
                 ContainerHelper.loadAllItems(t, items, registries);
                 for (int s = 0; s < items.size(); s++) box.setItem(s, items.get(s));
@@ -148,12 +151,13 @@ public final class Fridges {
         public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
             ListTag list = new ListTag();
             for (Box box : boxes.values()) {
-                if (box.isEmpty()) continue;
+                if (box.isEmpty() && !box.powered) continue;
                 CompoundTag t = new CompoundTag();
                 t.putString("Dim", box.dim);
                 t.putLong("Pos", box.pos.asLong());
                 if (box.freezer) t.putBoolean("Congel", true);
                 if (box.powered) t.putBoolean("Courant", true);
+                if (box.powered && box.gen != null) t.putString("Generateur", box.gen);
                 ContainerHelper.saveAllItems(t, box.getItems(), registries);
                 list.add(t);
             }
@@ -185,11 +189,29 @@ public final class Fridges {
         GeneratorBlock.Etat etat = Bases.etat(level, gen);
         if (gen != null && etat == null) return box.powered;
         boolean now2 = etat == GeneratorBlock.Etat.ALLUME;
-        if (now2 != box.powered) {
+        String key = now2 ? Bases.key(level, gen) : null;
+        if (now2 != box.powered || !java.util.Objects.equals(key, box.gen)) {
             box.powered = now2;
+            box.gen = key;
             box.data.setDirty();
         }
         return now2;
+    }
+
+    /**
+     * Litres par heure que les frigos et congélateurs en marche ajoutent à ce générateur
+     * (réglé dans Systèmes › Nourriture ; un frigo désactivé dans les réglages ne consomme rien).
+     */
+    public static double load(MinecraftServer server, String genKey) {
+        FoodSettings.Settings s = FoodSettings.get();
+        int fridge = s.fridge() ? s.fridgeLoad() : 0, freezer = s.freezer() ? s.freezerLoad() : 0;
+        if (fridge <= 0 && freezer <= 0) return 0;
+        Data data = Data.get(server.overworld());
+        int tenths = 0;
+        for (Box box : data.boxes.values()) {
+            if (box.powered && genKey.equals(box.gen)) tenths += box.freezer ? freezer : fridge;
+        }
+        return tenths / 10.0;
     }
 
     enum Kind { NONE, FRIDGE, FREEZER }
@@ -249,7 +271,6 @@ public final class Fridges {
         if (event.getServer().getTickCount() % 20 != 0) return;
         FoodSettings.Settings s = FoodSettings.get();
         long fridgeGain = s.fridge() ? 20L * s.fridgePct() / 100 : 0, freezerGain = s.freezer() ? 20L : 0;
-        if (fridgeGain <= 0 && freezerGain <= 0) return;
         Data data = Data.get(event.getServer().overworld());
         if (data.boxes.isEmpty()) return;
         boolean changed = false;

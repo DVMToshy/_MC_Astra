@@ -87,7 +87,8 @@ public final class GeneratorApp {
         int half = (pw - 6) / 2;
         if (gen.has("carburant")) {
             double fuel = gen.get("carburant").getAsDouble();
-            int cap = Math.max(1, gen.get("reservoir").getAsInt()), conso = Math.max(1, gen.get("conso").getAsInt());
+            int cap = Math.max(1, gen.get("reservoir").getAsInt()), base = Math.max(1, gen.get("conso").getAsInt());
+            double conso = gen.has("consoTotale") ? Math.max(0.1, gen.get("consoTotale").getAsDouble()) : base;
             double pct = Math.min(1, fuel / cap);
             int fc = pct < 0.15 ? RED : pct < 0.35 ? AMBER : GREEN;
             round(g, px, cy, half, 76, 8, WHITE);
@@ -98,7 +99,7 @@ public final class GeneratorApp {
             if (pct > 0) round(g, px + 10, cy + 22, Math.max(6, (int) ((half - 20) * pct)), 8, 4, fc);
             s.text(g, String.format(java.util.Locale.FRANCE, "%.1f / %d L", fuel, cap), px + 10, cy + 36, INK, 1, false);
             s.text(g, "Temps restant " + duration(fuel / conso), px + 10, cy + 49, INK, 0, false);
-            s.text(g, "Consommation " + conso + " L/h", px + 10, cy + 61, MUTED, 0, false);
+            s.text(g, String.format(java.util.Locale.FRANCE, "Consommation %s L/h", conso == Math.floor(conso) ? String.valueOf((int) conso) : String.format(java.util.Locale.FRANCE, "%.1f", conso)), px + 10, cy + 61, MUTED, 0, false);
 
             int usure = gen.get("usure").getAsInt();
             int mx = px + half + 6;

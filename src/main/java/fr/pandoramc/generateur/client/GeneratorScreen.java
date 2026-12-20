@@ -163,7 +163,8 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
 
         // Réservoir.
         double fuel = menu.fuel();
-        int cap = Math.max(1, menu.get(GeneratorMenu.CAP)), conso = Math.max(1, menu.get(GeneratorMenu.CONSO));
+        int cap = Math.max(1, menu.get(GeneratorMenu.CAP)), conso10 = Math.max(1, menu.get(GeneratorMenu.CONSO));
+        double conso = conso10 / 10.0;
         double pct = Math.min(1, fuel / cap);
         int gx = x0 + 58, gw = w - 58 - 14, gy = y0 + 48;
         g.drawString(font, Ui.modernBold("Réservoir"), gx, gy, INK, false);
@@ -179,7 +180,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         String auto = "Autonomie " + duration(fuel / conso);
         Component ac = Ui.modern(auto);
         g.drawString(font, ac, gx + gw - font.width(ac), gy + 26, INK, false);
-        g.drawString(font, Ui.modern("Consommation " + conso + " L/h"), gx, gy + 37, 0xFF5A4410, false);
+        g.drawString(font, Ui.modern("Consommation " + litres(conso) + " L/h"), gx, gy + 37, 0xFF5A4410, false);
 
         // Usure.
         double usure = menu.usure();

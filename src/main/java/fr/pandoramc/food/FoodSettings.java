@@ -46,9 +46,12 @@ public final class FoodSettings {
                            boolean freezer, List<String> freezers, List<Cook> cooks,
                            boolean burn, int burnPct, int burnXp, boolean needRecipe,
                            boolean water, int waterMinutes, int waterSprint,
-                           boolean scorch, int scorchSec, boolean qte, int qtePct, int thawSec, QteTuning qteTuning) {
+                           boolean scorch, int scorchSec, boolean qte, int qtePct, int thawSec, QteTuning qteTuning,
+                           int fridgeLoad, int freezerLoad) {
+        /** Consommation ajoutée au générateur qui alimente un frigo / un congélateur (dixièmes de L/h). */
+        public static final int MAX_LOAD = 100;
         public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40, false,
-                true, -1, 2, true, 10, true, 30, 10, QteTuning.NORMAL);
+                true, -1, 2, true, 10, true, 30, 10, QteTuning.NORMAL, 10, 20);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -82,6 +85,9 @@ public final class FoodSettings {
             o.addProperty("degel", thawSec);
             // Difficulté des mini-jeux (menu Nourriture › Mini-jeux).
             o.add("qteJeux", qteTuning.toJson());
+            // Frigo / congélateur en marche : litres par heure en plus sur le générateur (en dixièmes).
+            o.addProperty("frigoConso", fridgeLoad);
+            o.addProperty("congelConso", freezerLoad);
             if (cooks != null) {
                 JsonArray ck = new JsonArray();
                 for (Cook c : cooks) {
@@ -153,7 +159,9 @@ public final class FoodSettings {
                         !o.has("qte") || o.get("qte").getAsBoolean(),
                         o.has("qtePct") ? Math.clamp(o.get("qtePct").getAsInt(), 0, 100) : 30,
                         o.has("degel") ? Math.clamp(o.get("degel").getAsInt(), 1, 7200) : 10,
-                        o.has("qteJeux") && o.get("qteJeux").isJsonObject() ? QteTuning.fromJson(o.getAsJsonObject("qteJeux")) : QteTuning.NORMAL);
+                        o.has("qteJeux") && o.get("qteJeux").isJsonObject() ? QteTuning.fromJson(o.getAsJsonObject("qteJeux")) : QteTuning.NORMAL,
+                        o.has("frigoConso") ? Math.clamp(o.get("frigoConso").getAsInt(), 0, MAX_LOAD) : 10,
+                        o.has("congelConso") ? Math.clamp(o.get("congelConso").getAsInt(), 0, MAX_LOAD) : 20);
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;
