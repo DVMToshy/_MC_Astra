@@ -200,7 +200,9 @@ public final class ContentItems {
             return fr.pandoramc.generateur.GeneratorBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("generateur"));
         }
         if (json.has("carburant")) {
-            return fr.pandoramc.carburant.FuelSourceBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("carburant"));
+            return fr.pandoramc.carburant.FuelSourceBlock.fromJson(props, box,
+                    json.has("tall") && json.get("tall").getAsBoolean() ? boxes(json.getAsJsonArray("boxesHaut")) : null,
+                    json.get("id").getAsString(), json.getAsJsonObject("carburant"));
         }
         if (json.has("imprimante")) {
             return fr.pandoramc.imprimante.PrinterBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("imprimante"));

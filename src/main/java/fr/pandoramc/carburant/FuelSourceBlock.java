@@ -32,7 +32,7 @@ import net.minecraft.world.phys.BlockHitResult;
  * - jerrican posé : clic droit main vide = on le ramasse (l'item donné par "ramasser").
  * La réserve de chaque bloc baisse de 20 L par jerrican et remonte lentement (voir Pompage.Reserves).
  */
-public class FuelSourceBlock extends ContentBlock {
+public class FuelSourceBlock extends ContentBlock implements FuelSource {
     private final ResourceLocation ferme, ouvert, outil, ramasser;
     private final boolean open;
     private final int reserve;
@@ -50,6 +50,15 @@ public class FuelSourceBlock extends ContentBlock {
         this.reserve = reserve;
         this.recharge = recharge;
         this.codec = simpleCodec(p -> new FuelSourceBlock(p, boxes, ferme, ouvert, open, outil, ramasser, reserve, recharge));
+    }
+
+    /** Cuve de deux blocs de haut ("tall" dans le JSON généré) : pas de trappe ni de ramassage, seulement la vanne. */
+    public static ContentBlock fromJson(Properties properties, double[][] boxes, double[][] boxesHaut, String id, JsonObject c) {
+        if (boxesHaut != null && !c.has("ouvert") && !c.has("ramasser")) {
+            return new TallFuelSourceBlock(properties, boxes, boxesHaut, c.has("outil") ? rl(c.get("outil").getAsString()) : null,
+                    c.has("reserve") ? c.get("reserve").getAsInt() : 40, c.has("recharge") ? c.get("recharge").getAsDouble() : 10);
+        }
+        return fromJson(properties, boxes, id, c);
     }
 
     public static FuelSourceBlock fromJson(Properties properties, double[][] boxes, String id, JsonObject c) {
@@ -77,16 +86,19 @@ public class FuelSourceBlock extends ContentBlock {
         return codec;
     }
 
-    int reserveMax() {
+    @Override
+    public int reserveMax() {
         return reserve;
     }
 
-    double recharge() {
+    @Override
+    public double recharge() {
         return recharge;
     }
 
     /** Une trappe à ouvrir avant de pomper (draisine) ? */
-    boolean hasHatch() {
+    @Override
+    public boolean hasHatch() {
         return ouvert != null;
     }
 
