@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Le livre de comptes ouvert en grand (clic droit sur le bloc) : la double page en cours, sur le même papier usé que le
  * bloc (texture livre_comptes_encre.png), mise à jour en direct pendant que le marchand écrit. Colonnes : jour | donné |
- * reçu. Un nom trop long est écrit plus petit, sur deux lignes s'il le faut ; la ligne survolée s'affiche en entier.
+ * reçu (et le nom RP du client dessous). Un nom trop long est écrit plus petit, sur deux lignes s'il le faut ; la ligne survolée s'affiche en entier.
  * « ◀ Page d'avant » montre la double page d'avant quand le livre en a une.
  */
 public class LedgerScreen extends Screen {
@@ -117,7 +117,11 @@ public class LedgerScreen extends Screen {
         }
         if (hovered != null) {
             String got = hovered.received().isEmpty() ? "" : " contre " + hovered.received();
-            g.renderTooltip(font, Component.literal("Jour " + hovered.day() + " : " + hovered.text() + got), mx, my);
+            List<Component> tip = new java.util.ArrayList<>();
+            tip.add(Component.literal(hovered.full()));
+            if (!hovered.who().isEmpty()) tip.add(Component.literal("Client : " + hovered.who()));
+            tip.add(Component.literal(hovered.text() + got));
+            g.renderComponentTooltip(font, tip, mx, my);
         }
     }
 
@@ -158,9 +162,11 @@ public class LedgerScreen extends Screen {
             if (i >= entries.size()) break;
             Ledgers.Entry e = entries.get(i);
             float top = first + r * row;
-            g.drawString(font, "J" + e.day(), x + 3, (int) (top + row / 2 - 4), FAINT, false);
+            // Date sur deux lignes (« 20/12 » puis « 21:37 »), le client sous ce qu'il a donné.
+            pair(g, e.date(), e.hour(), FAINT, x + 2, cDate - 1, top, row);
             cell(g, e.text(), cDate + 3, cRecu - 3, top, row);
-            cell(g, e.received(), cRecu + 3, x + pw - 4, top, row);
+            if (e.who().isEmpty()) cell(g, e.received(), cRecu + 3, x + pw - 4, top, row);
+            else pair(g, e.received(), e.who(), INK, cRecu + 3, x + pw - 4, top, row);
             if (mx >= x && mx < x + pw && my >= top && my < top + row) hovered = e;
         }
         return hovered;
@@ -193,11 +199,35 @@ public class LedgerScreen extends Screen {
         draw(g, b, x1, y + 9 * s, s);
     }
 
+    /** Deux lignes dans une case : a (couleur donnée) puis b (plus pâle) ; chacune réduite puis coupée si trop longue. */
+    private void pair(GuiGraphics g, String a, String b, int color, int x1, int x2, float top, float row) {
+        if (b.isEmpty()) {
+            if (color == INK) cell(g, a, x1, x2, top, row);
+            else line(g, a, x1, x2, top + row / 2 - 4.5F, 1F, color);
+            return;
+        }
+        float s = Math.min(0.8F, (row - 1) / 18F), y = top + row / 2 - 9 * s;
+        if (!a.isEmpty()) line(g, a, x1, x2, y, s, color);
+        line(g, b, x1, x2, a.isEmpty() ? top + row / 2 - 4.5F * s : y + 9 * s, s, FAINT);
+    }
+
+    /** Une ligne à la taille s au plus, réduite jusqu'à 0,55 pour tenir, puis coupée « … ». */
+    private void line(GuiGraphics g, String text, int x1, int x2, float y, float s, int color) {
+        float room = x2 - x1, w = Math.max(1, font.width(text));
+        float k = Math.max(0.55F, Math.min(s, room / w));
+        if (w * k > room) text = font.plainSubstrByWidth(text, (int) (room / k) - font.width("…")) + "…";
+        draw(g, text, x1, y + (s - k) * 4.5F, k, color);
+    }
+
     private void draw(GuiGraphics g, String s, float x, float y, float scale) {
+        draw(g, s, x, y, scale, INK);
+    }
+
+    private void draw(GuiGraphics g, String s, float x, float y, float scale, int color) {
         g.pose().pushPose();
         g.pose().translate(x, y, 0);
         g.pose().scale(scale, scale, 1);
-        g.drawString(font, s, 0, 0, INK, false);
+        g.drawString(font, s, 0, 0, color, false);
         g.pose().popPose();
     }
 }

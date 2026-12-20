@@ -89,25 +89,52 @@ public final class Ledgers {
     }
 
     /**
-     * Une ligne du livre (un troc) : jour du monde, ce que le marchand a donné (« 3 Pain »), ce qu'il a reçu (« 6 Bois »).
-     * Monde sans argent : rien en dollars.
+     * Une ligne du livre (un troc) : jour du monde, date et heure réelles (ms, 0 = ancienne ligne sans heure), nom RP de
+     * l'acheteur, ce que le marchand a donné (« 3 Pain »), ce qu'il a reçu (« 6 Bois »). Monde sans argent : rien en dollars.
      */
-    public record Entry(int day, String text, String received) {
+    public record Entry(int day, long time, String who, String text, String received) {
         public net.minecraft.nbt.CompoundTag save() {
             net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
             t.putInt("Jour", day);
+            t.putLong("Heure", time);
+            t.putString("Client", who);
             t.putString("Texte", text);
             t.putString("Recu", received);
             return t;
         }
 
         public static Entry load(net.minecraft.nbt.CompoundTag t) {
-            String text = t.getString("Texte");
-            if (t.contains("Recu")) return new Entry(t.getInt("Jour"), text, t.getString("Recu"));
+            int day = t.getInt("Jour");
+            long time = t.getLong("Heure");
+            String who = t.getString("Client"), text = t.getString("Texte");
+            if (t.contains("Recu")) return new Entry(day, time, who, text, t.getString("Recu"));
             // Anciennes lignes : « 1 Beurre contre 1 Terre » + « troc », ou un montant en argent (« +10 ») qu'on n'affiche plus.
             int i = text.indexOf(" contre ");
-            if (i >= 0) return new Entry(t.getInt("Jour"), text.substring(0, i), text.substring(i + 8));
-            return new Entry(t.getInt("Jour"), text, "");
+            if (i >= 0) return new Entry(day, time, who, text.substring(0, i), text.substring(i + 8));
+            return new Entry(day, time, who, text, "");
+        }
+
+        private static final java.time.format.DateTimeFormatter SHORT = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
+        private static final java.time.format.DateTimeFormatter HOUR = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+        private static final java.time.format.DateTimeFormatter FULL = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm");
+
+        private java.time.LocalDateTime local() {
+            return java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(time), java.time.ZoneId.systemDefault());
+        }
+
+        /** « 20/12 » (ou « J3 » pour une ancienne ligne sans heure). */
+        public String date() {
+            return time > 0 ? SHORT.format(local()) : "J" + day;
+        }
+
+        /** « 21:37 », vide pour une ancienne ligne. */
+        public String hour() {
+            return time > 0 ? HOUR.format(local()) : "";
+        }
+
+        /** « 20/12/2026 à 21:37 » (ou « Jour 3 »). */
+        public String full() {
+            return time > 0 ? FULL.format(local()) : "Jour " + day;
         }
     }
 
