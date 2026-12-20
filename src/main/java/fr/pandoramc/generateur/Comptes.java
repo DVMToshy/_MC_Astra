@@ -42,6 +42,7 @@ public final class Comptes {
     public static final String[][] PERMS = {
             {"admin", "Accès au PC administration"},
             {"comptes", "Créer et gérer les comptes"},
+            {"membres", "Ajouter et virer des membres"},
             {"grades", "Gérer les grades et permissions"},
             {"faction", "Renommer la faction"},
             {"generateur", "Voir le générateur"},
@@ -61,9 +62,22 @@ public final class Comptes {
         Set<String> perms = new LinkedHashSet<>();
     }
 
+    /**
+     * Membre de la faction : un joueur Minecraft (ajouté par son pseudo). Son grade donne ses droits, d'abord au joueur
+     * (hors PC : coffre des PNJ, verrou du générateur…), puis au compte qui lui est associé sur les PC.
+     */
+    static final class Membre {
+        String uuid = "", nom = "";
+        int grade;
+        long depuis;
+    }
+
     static final class Compte {
         String pseudo = "", hash = "";
+        /** Grade du compte libre ; un compte associé à un membre suit le grade du membre. */
         int grade;
+        /** Membre propriétaire (UUID) ; vide = compte libre, utilisable par quiconque a le code. */
+        String membre = "";
         /** Dernier joueur Minecraft connecté avec ce compte (UUID, pseudo). */
         String joueur = "", joueurNom = "";
     }
@@ -108,12 +122,38 @@ public final class Comptes {
         return b.grades.isEmpty() ? null : b.grades.get(b.grades.size() - 1);
     }
 
+    /** Membre propriétaire d'un compte, ou null pour un compte libre. */
+    static Membre owner(Bases.Base b, Compte c) {
+        return c == null || c.membre.isEmpty() ? null : b.membres.get(c.membre);
+    }
+
+    /** Grade effectif d'un compte : celui de son membre s'il en a un, sinon le sien. */
+    static int gradeOf(Bases.Base b, Compte c) {
+        Membre m = owner(b, c);
+        return m != null ? m.grade : c.grade;
+    }
+
+    static boolean hasGrade(Bases.Base b, int gradeId, String perm) {
+        if (rank(b, gradeId) == 0) return true;   // dirigeant
+        Grade g = grade(b, gradeId);
+        return g != null && g.perms.contains(perm);
+    }
+
     static boolean has(Bases.Base b, Compte c, String perm) {
         if (b == null || c == null) return false;
-        int r = rank(b, c.grade);
-        if (r == 0) return true;   // dirigeant
-        Grade g = grade(b, c.grade);
-        return g != null && g.perms.contains(perm);
+        if (!c.membre.isEmpty() && owner(b, c) == null) return false;   // membre viré : le compte ne donne plus rien
+        return hasGrade(b, gradeOf(b, c), perm);
+    }
+
+    /** Compte associé à ce membre, ou null. */
+    static Compte accountOf(Bases.Base b, String uuid) {
+        for (Compte c : b.comptes.values()) if (c.membre.equals(uuid)) return c;
+        return null;
+    }
+
+    /** Est-ce que ce joueur fait partie de la faction (membre ajouté, ou ancien compte utilisé) ? */
+    static boolean isMember(Bases.Base b, String uuid) {
+        return b != null && (b.membres.containsKey(uuid) || b.members.containsKey(uuid));
     }
 
     /** Compte avec lequel ce joueur est connecté sur ce terminal, ou null. */
@@ -134,6 +174,8 @@ public final class Comptes {
     static boolean hasByPlayer(MinecraftServer server, String key, String uuid, String perm) {
         Bases.Base b = Bases.get(server, key);
         if (b == null) return false;
+        Membre m = b.membres.get(uuid);
+        if (m != null) return hasGrade(b, m.grade, perm);   // le joueur d'abord
         String pseudo = b.members.get(uuid);
         return pseudo != null && has(b, b.comptes.get(pseudo.toLowerCase(Locale.ROOT)), perm);
     }
@@ -160,6 +202,7 @@ public final class Comptes {
         b.grades.clear();
         b.comptes.clear();
         b.members.clear();
+        b.membres.clear();
         b.nextGrade = 1;
         Grade chef = newGrade(b, "Dirigeant", 0xE5484D);
         for (String[] p : PERMS) chef.perms.add(p[0]);
@@ -167,10 +210,18 @@ public final class Comptes {
         off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer"));
         Grade mem = newGrade(b, "Membre", 0x7B8CFF);
         mem.perms.addAll(List.of("generateur", "gestion", "reserve", "documents"));
+        off.perms.add("membres");
+        Membre m = new Membre();
+        m.uuid = player.getStringUUID();
+        m.nom = player.getGameProfile().getName();
+        m.grade = chef.id;
+        m.depuis = System.currentTimeMillis();
+        b.membres.put(m.uuid, m);
         Compte c = new Compte();
         c.pseudo = who;
         c.hash = hash(key, who, code);
         c.grade = chef.id;
+        c.membre = m.uuid;
         b.comptes.put(who.toLowerCase(Locale.ROOT), c);
         Bases.rename(player.server, key, name);
         open(player, pos, key, c);
@@ -195,6 +246,11 @@ public final class Comptes {
         if (b == null || !b.creee) return adminPc ? "Faction à créer" : "Aucune faction : passe par le PC administration";
         Compte c = b.comptes.get(clean(pseudo, MAX_NAME).toLowerCase(Locale.ROOT));
         if (c == null || !c.hash.equals(hash(key, c.pseudo, code))) return "Identifiant ou code incorrect";
+        if (!c.membre.isEmpty()) {
+            Membre m = owner(b, c);
+            if (m == null) return "Ce compte n'est plus actif";
+            if (!m.uuid.equals(player.getStringUUID())) return "Ce compte appartient à " + m.nom;
+        }
         if (adminPc && !has(b, c, "admin")) return "Réservé aux officiers et dirigeants";
         open(player, pos, key, c);
         return null;
@@ -237,7 +293,7 @@ public final class Comptes {
         o.addProperty("factionCouleur", key.isEmpty() ? Bases.DEFAULT_COLOR : Bases.color(player.server, key));
         o.addProperty("creee", b != null && b.creee);
         if (c != null && b != null) {
-            Grade g = grade(b, c.grade);
+            Grade g = grade(b, gradeOf(b, c));
             o.addProperty("pseudo", c.pseudo);
             o.addProperty("grade", g == null ? "" : g.nom);
             o.addProperty("gradeCouleur", g == null ? 0xB7BDC6 : g.couleur);
@@ -310,7 +366,8 @@ public final class Comptes {
     }
 
     private static String act(ServerPlayer player, String key, Bases.Base b, Compte me, String op, JsonObject o) {
-        int myRank = rank(b, me.grade);
+        int myRank = rank(b, gradeOf(b, me));
+        Membre member = b.membres.get(str(o, "uuid"));
         Compte target = b.comptes.get(clean(str(o, "pseudo"), MAX_NAME).toLowerCase(Locale.ROOT));
         Grade grade = null;
         for (Grade g : b.grades) if (g.id == integer(o, "grade", integer(o, "id", -1))) grade = g;
@@ -325,31 +382,85 @@ public final class Comptes {
                 if (b.comptes.containsKey(who.toLowerCase(Locale.ROOT))) return "Cet identifiant existe déjà.";
                 if (b.comptes.size() >= MAX_ACCOUNTS) return "Trop de comptes.";
                 if (str(o, "code").length() < 3) return "Code trop court (3 caractères min.).";
-                if (grade == null || rank(b, grade.id) <= myRank) return "Choisis un grade sous le tien.";
                 Compte c = new Compte();
+                if (member != null) {
+                    // Compte associé à un membre : il suit son grade.
+                    if (rank(b, member.grade) <= myRank) return "Ce membre n'est pas sous ton grade.";
+                    if (accountOf(b, member.uuid) != null) return member.nom + " a déjà un compte.";
+                    c.membre = member.uuid;
+                    c.grade = member.grade;
+                } else {
+                    if (grade == null || rank(b, grade.id) <= myRank) return "Choisis un grade sous le tien.";
+                    c.grade = grade.id;
+                }
                 c.pseudo = who;
                 c.hash = hash(key, who, str(o, "code"));
-                c.grade = grade.id;
                 b.comptes.put(who.toLowerCase(Locale.ROOT), c);
-                return "Compte « " + who + " » créé.";
+                return "Compte « " + who + " » créé" + (member != null ? " pour " + member.nom + "." : ".");
             }
             case "compte.grade" -> {
-                if (!has(b, me, "comptes") || target == null || rank(b, target.grade) <= myRank) return "Accès refusé.";
+                if (!has(b, me, "comptes") || target == null || rank(b, gradeOf(b, target)) <= myRank) return "Accès refusé.";
+                if (owner(b, target) != null) return "Ce compte suit le grade de " + owner(b, target).nom + " (onglet Membres).";
                 if (grade == null || rank(b, grade.id) <= myRank) return "Choisis un grade sous le tien.";
                 target.grade = grade.id;
                 return "Grade de " + target.pseudo + " : " + grade.nom + ".";
             }
             case "compte.code" -> {
-                if (!has(b, me, "comptes") || target == null || rank(b, target.grade) <= myRank) return "Accès refusé.";
+                if (!has(b, me, "comptes") || target == null || rank(b, gradeOf(b, target)) <= myRank) return "Accès refusé.";
                 if (str(o, "code").length() < 3) return "Code trop court (3 caractères min.).";
                 target.hash = hash(key, target.pseudo, str(o, "code"));
                 return "Code de " + target.pseudo + " changé.";
             }
             case "compte.supprimer" -> {
-                if (!has(b, me, "comptes") || target == null || rank(b, target.grade) <= myRank) return "Accès refusé.";
+                if (!has(b, me, "comptes") || target == null || rank(b, gradeOf(b, target)) <= myRank) return "Accès refusé.";
                 b.comptes.remove(target.pseudo.toLowerCase(Locale.ROOT));
                 b.members.values().removeIf(p -> p.equalsIgnoreCase(target.pseudo));
-                return "Compte « " + target.pseudo + " » supprimé.";
+                closeSessions(player.server, null, target.pseudo);
+                return "Compte « " + target.pseudo + " » supprimé" + (owner(b, target) != null ? " (" + owner(b, target).nom + " reste membre)." : ".");
+            }
+            case "membre.ajouter" -> {
+                if (!has(b, me, "membres")) return "Accès refusé.";
+                if (b.membres.size() >= MAX_ACCOUNTS) return "Trop de membres.";
+                if (grade == null || rank(b, grade.id) <= myRank) return "Choisis un grade sous le tien.";
+                String name = clean(str(o, "nom"), 16);
+                if (name.isEmpty()) return "Écris le pseudo Minecraft du joueur.";
+                com.mojang.authlib.GameProfile prof = profile(player.server, name);
+                if (prof == null || prof.getId() == null) return "Joueur « " + name + " » inconnu : il doit s'être connecté au serveur une fois.";
+                String uuid = prof.getId().toString();
+                if (b.membres.containsKey(uuid)) return prof.getName() + " est déjà membre.";
+                String other = factionOf(player.server, uuid, key);
+                if (other != null) return prof.getName() + " est déjà membre de « " + other + " ».";
+                Membre m = new Membre();
+                m.uuid = uuid;
+                m.nom = prof.getName();
+                m.grade = grade.id;
+                m.depuis = System.currentTimeMillis();
+                b.membres.put(uuid, m);
+                tell(player.server, uuid, "Tu as rejoint la faction « " + Bases.name(player.server, key) + " » (" + grade.nom + ").");
+                return m.nom + " ajouté (" + grade.nom + ").";
+            }
+            case "membre.grade" -> {
+                if (!has(b, me, "membres") || member == null || rank(b, member.grade) <= myRank) return "Accès refusé.";
+                if (grade == null || rank(b, grade.id) <= myRank) return "Choisis un grade sous le tien.";
+                member.grade = grade.id;
+                Compte c = accountOf(b, member.uuid);
+                if (c != null) c.grade = grade.id;
+                refresh(player.server, member.uuid, null);
+                return "Grade de " + member.nom + " : " + grade.nom + ".";
+            }
+            case "membre.virer" -> {
+                if (!has(b, me, "membres") || member == null || rank(b, member.grade) <= myRank) return "Accès refusé.";
+                b.membres.remove(member.uuid);
+                b.members.remove(member.uuid);
+                // Il perd tout : son compte est supprimé et ses sessions sur les PC sont fermées.
+                Compte c = accountOf(b, member.uuid);
+                if (c != null) {
+                    b.comptes.remove(c.pseudo.toLowerCase(Locale.ROOT));
+                    b.members.values().removeIf(p -> p.equalsIgnoreCase(c.pseudo));
+                }
+                closeSessions(player.server, member.uuid, c == null ? null : c.pseudo);
+                tell(player.server, member.uuid, "Tu as été retiré de la faction « " + Bases.name(player.server, key) + " ».");
+                return member.nom + " ne fait plus partie de la faction" + (c != null ? " (compte « " + c.pseudo + " » supprimé)." : ".");
             }
             case "grade.creer" -> {
                 if (!has(b, me, "grades")) return "Accès refusé.";
@@ -389,6 +500,7 @@ public final class Comptes {
                 b.grades.remove(grade);
                 Grade last = b.grades.get(b.grades.size() - 1);
                 for (Compte c : b.comptes.values()) if (c.grade == grade.id) c.grade = last.id;
+                for (Membre m : b.membres.values()) if (m.grade == grade.id) m.grade = last.id;
                 return "Grade supprimé : ses comptes passent " + last.nom + ".";
             }
             case "faction.nom" -> {
@@ -404,9 +516,64 @@ public final class Comptes {
         }
     }
 
+    /** Profil d'un joueur par son pseudo : en ligne, sinon le cache du serveur (joueurs déjà venus). */
+    private static com.mojang.authlib.GameProfile profile(MinecraftServer server, String name) {
+        ServerPlayer online = server.getPlayerList().getPlayerByName(name);
+        if (online != null) return online.getGameProfile();
+        var cache = server.getProfileCache();
+        return cache == null ? null : cache.get(name).orElse(null);
+    }
+
+    /** Nom de l'autre faction dont ce joueur est déjà membre, ou null. */
+    private static String factionOf(MinecraftServer server, String uuid, String exceptKey) {
+        for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) {
+            if (!e.getKey().equals(exceptKey) && e.getValue().creee && e.getValue().membres.containsKey(uuid)) return Bases.name(server, e.getKey());
+        }
+        return null;
+    }
+
+    private static void tell(MinecraftServer server, String uuid, String text) {
+        ServerPlayer p = online(server, uuid);
+        if (p != null) p.sendSystemMessage(net.minecraft.network.chat.Component.literal(text).withStyle(net.minecraft.ChatFormatting.GOLD));
+    }
+
+    private static ServerPlayer online(MinecraftServer server, String uuid) {
+        try {
+            return server.getPlayerList().getPlayer(java.util.UUID.fromString(uuid));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Ferme les sessions d'un joueur (uuid) et/ou d'un compte (pseudo) : leurs PC n'affichent plus d'applis. */
+    private static void closeSessions(MinecraftServer server, String uuid, String pseudo) {
+        List<String[]> closed = new ArrayList<>();
+        SESSIONS.entrySet().removeIf(e -> {
+            String[] k = e.getKey().split("\\|", 2);
+            boolean hit = (uuid != null && k.length == 2 && k[1].equals(uuid)) || (pseudo != null && e.getValue().equalsIgnoreCase(pseudo));
+            if (hit && k.length == 2) closed.add(k);
+            return hit;
+        });
+        for (String[] k : closed) refresh(server, k[1], BlockPos.of(Long.parseLong(k[0])));
+    }
+
+    /** Renvoie au joueur l'état de son compte sur ses PC ouverts (droits changés, viré…). */
+    private static void refresh(MinecraftServer server, String uuid, BlockPos only) {
+        ServerPlayer p = online(server, uuid);
+        if (p == null) return;
+        if (only != null) {
+            LaptopNetwork.sendAccount(p, only);
+            return;
+        }
+        String suffix = "|" + uuid;
+        for (String k : new ArrayList<>(SESSIONS.keySet())) {
+            if (k.endsWith(suffix)) LaptopNetwork.sendAccount(p, BlockPos.of(Long.parseLong(k.substring(0, k.indexOf('|')))));
+        }
+    }
+
     private static void send(ServerPlayer player, String key, Bases.Base b, Compte me, String msg) {
         JsonObject o = new JsonObject();
-        int myRank = rank(b, me.grade);
+        int myRank = rank(b, gradeOf(b, me));
         o.addProperty("faction", Bases.name(player.server, key));
         o.addProperty("couleur", Bases.color(player.server, key));
         o.addProperty("moi", me.pseudo);
@@ -435,25 +602,45 @@ public final class Comptes {
             if (i == 0) for (String[] p : PERMS) gp.add(p[0]);
             else for (String p : g.perms) gp.add(p);
             v.add("perms", gp);
-            long n = b.comptes.values().stream().filter(c -> c.grade == g.id).count();
+            long n = b.membres.values().stream().filter(m -> m.grade == g.id).count()
+                    + b.comptes.values().stream().filter(c -> owner(b, c) == null && c.grade == g.id).count();
             v.addProperty("comptes", n);
             grades.add(v);
         }
         o.add("grades", grades);
         List<Compte> list = new ArrayList<>(b.comptes.values());
-        list.sort((x, y) -> rank(b, x.grade) != rank(b, y.grade) ? Integer.compare(rank(b, x.grade), rank(b, y.grade))
+        list.sort((x, y) -> rank(b, gradeOf(b, x)) != rank(b, gradeOf(b, y)) ? Integer.compare(rank(b, gradeOf(b, x)), rank(b, gradeOf(b, y)))
                 : x.pseudo.compareToIgnoreCase(y.pseudo));
         JsonArray comptes = new JsonArray();
         for (Compte c : list) {
+            Membre m = owner(b, c);
             JsonObject v = new JsonObject();
             v.addProperty("pseudo", c.pseudo);
-            v.addProperty("grade", c.grade);
+            v.addProperty("grade", gradeOf(b, c));
             v.addProperty("joueur", c.joueurNom);
-            v.addProperty("modifiable", rank(b, c.grade) > myRank);
+            v.addProperty("membre", m == null ? "" : m.nom);
+            v.addProperty("modifiable", rank(b, gradeOf(b, c)) > myRank);
             v.addProperty("moi", c == me);
             comptes.add(v);
         }
         o.add("comptes", comptes);
+        List<Membre> mlist = new ArrayList<>(b.membres.values());
+        mlist.sort((x, y) -> rank(b, x.grade) != rank(b, y.grade) ? Integer.compare(rank(b, x.grade), rank(b, y.grade))
+                : x.nom.compareToIgnoreCase(y.nom));
+        JsonArray membres = new JsonArray();
+        for (Membre m : mlist) {
+            Compte c = accountOf(b, m.uuid);
+            JsonObject v = new JsonObject();
+            v.addProperty("uuid", m.uuid);
+            v.addProperty("nom", m.nom);
+            v.addProperty("grade", m.grade);
+            v.addProperty("compte", c == null ? "" : c.pseudo);
+            v.addProperty("enLigne", online(player.server, m.uuid) != null);
+            v.addProperty("modifiable", rank(b, m.grade) > myRank);
+            v.addProperty("moi", m.uuid.equals(player.getStringUUID()));
+            membres.add(v);
+        }
+        o.add("membres", membres);
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg));
     }
 
@@ -464,7 +651,7 @@ public final class Comptes {
         JsonArray out = new JsonArray();
         if (b == null) return out;
         for (Map.Entry<String, Compte> e : b.comptes.entrySet()) {
-            Grade g = grade(b, e.getValue().grade);
+            Grade g = grade(b, gradeOf(b, e.getValue()));
             JsonObject v = new JsonObject();
             v.addProperty("uuid", e.getKey());
             v.addProperty("nom", e.getValue().pseudo + (g == null ? "" : " · " + g.nom)
@@ -477,6 +664,7 @@ public final class Comptes {
     static boolean adminRemove(Bases.Base b, String accountKey) {
         Compte c = b.comptes.remove(accountKey);
         if (c == null) return false;
+        if (!c.membre.isEmpty()) b.membres.remove(c.membre);
         b.members.values().removeIf(p -> p.equalsIgnoreCase(c.pseudo));
         return true;
     }
@@ -487,6 +675,7 @@ public final class Comptes {
         b.comptes.clear();
         b.grades.clear();
         b.members.clear();
+        b.membres.clear();
     }
 
     private static String str(JsonObject o, String k) {

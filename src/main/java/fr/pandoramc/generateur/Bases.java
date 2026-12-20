@@ -45,6 +45,8 @@ public final class Bases {
         int nextGrade = 1;
         List<Comptes.Grade> grades = new ArrayList<>();
         Map<String, Comptes.Compte> comptes = new LinkedHashMap<>();
+        /** Membres de la faction (joueurs ajoutés par pseudo) : UUID → membre, avec son grade (voir Comptes). */
+        Map<String, Comptes.Membre> membres = new LinkedHashMap<>();
     }
 
     static final class State {
@@ -248,12 +250,12 @@ public final class Bases {
     static boolean locked(ServerLevel level, BlockPos pos, ServerPlayer player) {
         String k = key(level, pos);
         Base b = get(level.getServer(), k);
-        return b != null && b.verrou && !b.members.containsKey(player.getStringUUID()) && !BaseAdmin.isAdmin(player);
+        return b != null && b.verrou && !Comptes.isMember(b, player.getStringUUID()) && !BaseAdmin.isAdmin(player);
     }
 
     public static int memberCount(MinecraftServer server, String key) {
         Base b = Data.get(server).state.bases.get(key);
-        return b == null ? 0 : b.comptes.size();
+        return b == null ? 0 : Math.max(b.membres.size(), b.comptes.size());
     }
 
     /** Toutes les factions (générateurs posés), triées par nom : pour la liste déroulante du menu admin des PNJ. */
