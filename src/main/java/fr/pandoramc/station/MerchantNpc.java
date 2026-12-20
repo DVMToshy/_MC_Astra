@@ -125,6 +125,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.tick();
         // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
         if (!level().isClientSide && !config.base.isEmpty() && tickCount % 200 == 1) fr.pandoramc.generateur.Ressources.touch(this);
+        if (!level().isClientSide && tickCount % 100 == 1) NpcDirectory.seen(this, false);
         if (!level().isClientSide) {
             cash.tick();
             ledger.tick(cash.busy());
@@ -383,8 +384,11 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         if (!level().isClientSide && reason.shouldDestroy()) {
             boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
                     && config.respawn && level() instanceof ServerLevel;
-            if (respawns) MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
-            else {
+            if (respawns) {
+                MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
+                NpcDirectory.seen(this, true);
+            } else {
+                NpcDirectory.forget(this);
                 GameDataSync.deleted(this);
                 fr.pandoramc.generateur.Ressources.forget(this);
                 // Retiré pour de bon : son coffre tombe par terre (les bénéfices restants sont perdus).
