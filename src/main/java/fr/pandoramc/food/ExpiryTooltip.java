@@ -2,6 +2,8 @@ package fr.pandoramc.food;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -40,7 +42,47 @@ public final class ExpiryTooltip {
         }
         ChatFormatting color = left < Expiry.TICKS_PER_DAY / 2 ? ChatFormatting.RED
                 : left < Expiry.TICKS_PER_DAY ? ChatFormatting.GOLD : ChatFormatting.GREEN;
+        // Rangé dans le frigo ouvert : on montre le temps réel au frais, et ce qu'il resterait dehors.
+        FridgeMenu cold = coldMenu(stack);
+        FoodSettings.Settings s = FoodSettings.get();
+        if (cold != null) {
+            boolean freezer = cold.size <= Fridges.FREEZER_SIZE;
+            String where = freezer ? "Au congélateur" : "Au frigo";
+            if (!cold.powered()) {
+                event.getToolTip().add(Component.literal("Se périme dans " + duration(left)).withStyle(color));
+                event.getToolTip().add(Component.literal(where + " sans courant : se périme normalement").withStyle(ChatFormatting.RED));
+                return;
+            }
+            int pct = freezer ? (s.freezer() ? 100 : 0) : (s.fridge() ? s.fridgePct() : 0);
+            if (pct >= 100) {
+                event.getToolTip().add(Component.literal(where + " : ne se périme pas").withStyle(ChatFormatting.AQUA));
+                event.getToolTip().add(Component.literal("Dehors : se périme dans " + duration(left)).withStyle(ChatFormatting.DARK_GRAY));
+                return;
+            }
+            if (pct > 0) {
+                long slow = (long) (left / (1 - pct / 100.0));
+                event.getToolTip().add(Component.literal(where + " : se périme dans " + duration(slow)).withStyle(ChatFormatting.AQUA));
+                event.getToolTip().add(Component.literal("Dehors : " + duration(left) + " · ici " + speed(pct)).withStyle(ChatFormatting.DARK_GRAY));
+                return;
+            }
+        }
         event.getToolTip().add(Component.literal("Se périme dans " + duration(left)).withStyle(color));
+    }
+
+    /** « 2× moins vite » ou « −30 % plus lent ». */
+    private static String speed(int pct) {
+        double factor = 1 / (1 - pct / 100.0);
+        if (Math.abs(factor - Math.round(factor)) < 0.05) return Math.round(factor) + "× moins vite";
+        return pct + " % moins vite";
+    }
+
+    /** Le menu du frigo / congélateur ouvert, si l'aliment survolé est rangé dedans. */
+    private static FridgeMenu coldMenu(ItemStack stack) {
+        if (!(Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> screen)) return null;
+        if (!(screen.getMenu() instanceof FridgeMenu menu)) return null;
+        Slot slot = screen.getSlotUnderMouse();
+        if (slot == null || slot.index >= menu.size || slot.getItem() != stack) return null;
+        return menu;
     }
 
     /** « 2 j 5 h » en temps de jeu (1 jour = 24 000 ticks, 1 heure = 1 000 ticks). */

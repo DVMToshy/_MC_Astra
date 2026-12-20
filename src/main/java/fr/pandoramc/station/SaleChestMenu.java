@@ -41,6 +41,8 @@ public class SaleChestMenu extends BaseMenu {
     public String faction = "";
     public final List<MerchantNpc.Lot> lots = new ArrayList<>();
     public final List<Long> prices = new ArrayList<>();
+    /** Items demandés en troc pour chaque item repéré (liste vide = pas de troc). */
+    public final List<List<ItemStack>> trocs = new ArrayList<>();
     /** Côté serveur : dernier état envoyé (pour ne renvoyer que les changements). */
     private String sent = "";
 
@@ -105,17 +107,21 @@ public class SaleChestMenu extends BaseMenu {
         if (viewer == null) return;
         List<MerchantNpc.Lot> now = npc.lots();
         List<Long> nowPrices = new ArrayList<>();
+        List<List<ItemStack>> nowTrocs = new ArrayList<>();
         StringBuilder sig = new StringBuilder().append(npc.coffer()).append('|').append(npc.config().baseName);
         for (MerchantNpc.Lot lot : now) {
             long p = npc.priceOf(lot.item());
+            List<ItemStack> troc = npc.trocOf(lot.item());
             nowPrices.add(p);
+            nowTrocs.add(troc);
             sig.append('|').append(lot.item().getItem()).append(lot.item().getComponents().hashCode())
                     .append('x').append(lot.count()).append('@').append(p);
+            for (ItemStack t : troc) sig.append('+').append(t.getItem()).append(t.getComponents().hashCode()).append('x').append(t.getCount());
         }
         String signature = sig.toString();
         if (!force && signature.equals(sent)) return;
         sent = signature;
-        PacketDistributor.sendToPlayer(viewer, new StatePayload(containerId, npc.coffer(), npc.config().baseName, now, nowPrices));
+        PacketDistributor.sendToPlayer(viewer, new StatePayload(containerId, npc.coffer(), npc.config().baseName, now, nowPrices, nowTrocs));
     }
 
     /** Côté serveur : le joueur qui a ouvert ce coffre (pour lui envoyer l'état). */
@@ -127,12 +133,16 @@ public class SaleChestMenu extends BaseMenu {
 
     // --- Actions du joueur ---------------------------------------------------------------------
 
-    void setPrice(ServerPlayer player, ItemStack item, long cents) {
+    void setOffer(ServerPlayer player, ItemStack item, long cents, List<ItemStack> troc) {
         if (npc == null || item.isEmpty() || cents < 0) return;
-        npc.setPrice(item, cents);
-        player.displayClientMessage(Component.literal(cents == 0
-                ? item.getHoverName().getString() + " : retiré de la vente."
-                : item.getHoverName().getString() + " : " + Money.format(cents) + " l'unité."), true);
+        npc.setOffer(item, cents, troc);
+        MerchantNpc.Offer o = npc.offerOf(item);
+        String name = item.getHoverName().getString();
+        String what = o == null ? "retiré de la vente"
+                : (o.price() > 0 ? Money.format(o.price()) + " l'unité" : "")
+                + (o.price() > 0 && !o.troc().isEmpty() ? " ou " : "")
+                + (o.troc().isEmpty() ? "" : "troc (" + o.troc().size() + (o.troc().size() > 1 ? " items)" : " item)"));
+        player.displayClientMessage(Component.literal(name + " : " + what + "."), true);
         sendState(true);
     }
 
@@ -159,7 +169,8 @@ public class SaleChestMenu extends BaseMenu {
     }
 
     /** Serveur → client : bénéfices, faction, items repérés (avec quantité) et leur prix. */
-    public record StatePayload(int containerId, long coffer, String faction, List<MerchantNpc.Lot> lots, List<Long> prices)
+    public record StatePayload(int containerId, long coffer, String faction, List<MerchantNpc.Lot> lots, List<Long> prices,
+                               List<List<ItemStack>> trocs)
             implements CustomPacketPayload {
         public static final Type<StatePayload> TYPE = new Type<>(rl("coffre_vente_etat"));
         public static final StreamCodec<RegistryFriendlyByteBuf, StatePayload> STREAM_CODEC = StreamCodec.of(
@@ -172,6 +183,7 @@ public class SaleChestMenu extends BaseMenu {
                         ItemStack.STREAM_CODEC.encode(buf, p.lots().get(i).item());
                         buf.writeVarInt(p.lots().get(i).count());
                         buf.writeVarLong(p.prices().get(i));
+                        writeItems(buf, p.trocs().get(i));
                     }
                 },
                 buf -> {
@@ -181,13 +193,15 @@ public class SaleChestMenu extends BaseMenu {
                     int n = buf.readVarInt();
                     List<MerchantNpc.Lot> lots = new ArrayList<>();
                     List<Long> prices = new ArrayList<>();
+                    List<List<ItemStack>> trocs = new ArrayList<>();
                     for (int i = 0; i < n; i++) {
                         ItemStack item = ItemStack.STREAM_CODEC.decode(buf);
                         int count = buf.readVarInt();
                         lots.add(new MerchantNpc.Lot(item, count));
                         prices.add(buf.readVarLong());
+                        trocs.add(readItems(buf));
                     }
-                    return new StatePayload(id, coffer, faction, lots, prices);
+                    return new StatePayload(id, coffer, faction, lots, prices, trocs);
                 });
 
         @Override
@@ -196,16 +210,17 @@ public class SaleChestMenu extends BaseMenu {
         }
     }
 
-    /** Client → serveur : prix à l'unité d'un type d'item (0 = retiré de la vente). */
-    public record PricePayload(int containerId, ItemStack item, long price) implements CustomPacketPayload {
+    /** Client → serveur : prix à l'unité et troc d'un type d'item (ni l'un ni l'autre = retiré de la vente). */
+    public record PricePayload(int containerId, ItemStack item, long price, List<ItemStack> troc) implements CustomPacketPayload {
         public static final Type<PricePayload> TYPE = new Type<>(rl("coffre_vente_prix"));
         public static final StreamCodec<RegistryFriendlyByteBuf, PricePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
                     buf.writeVarInt(p.containerId());
                     ItemStack.STREAM_CODEC.encode(buf, p.item());
                     buf.writeVarLong(p.price());
+                    writeItems(buf, p.troc());
                 },
-                buf -> new PricePayload(buf.readVarInt(), ItemStack.STREAM_CODEC.decode(buf), buf.readVarLong()));
+                buf -> new PricePayload(buf.readVarInt(), ItemStack.STREAM_CODEC.decode(buf), buf.readVarLong(), readItems(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -229,6 +244,19 @@ public class SaleChestMenu extends BaseMenu {
         }
     }
 
+    private static void writeItems(RegistryFriendlyByteBuf buf, List<ItemStack> items) {
+        int n = Math.min(items.size(), MerchantNpc.MAX_TROC);
+        buf.writeVarInt(n);
+        for (int i = 0; i < n; i++) ItemStack.STREAM_CODEC.encode(buf, items.get(i));
+    }
+
+    private static List<ItemStack> readItems(RegistryFriendlyByteBuf buf) {
+        int n = Math.min(buf.readVarInt(), MerchantNpc.MAX_TROC);
+        List<ItemStack> items = new ArrayList<>();
+        for (int i = 0; i < n; i++) items.add(ItemStack.STREAM_CODEC.decode(buf));
+        return items;
+    }
+
     public static void registerPayloads(PayloadRegistrar registrar) {
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, SaleChestMenu::handleState);
         registrar.playToServer(PricePayload.TYPE, PricePayload.STREAM_CODEC, SaleChestMenu::handlePrice);
@@ -244,6 +272,8 @@ public class SaleChestMenu extends BaseMenu {
                 menu.lots.addAll(p.lots());
                 menu.prices.clear();
                 menu.prices.addAll(p.prices());
+                menu.trocs.clear();
+                menu.trocs.addAll(p.trocs());
             }
         });
     }
@@ -252,7 +282,7 @@ public class SaleChestMenu extends BaseMenu {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof SaleChestMenu menu
                     && menu.containerId == p.containerId() && menu.stillValid(player)) {
-                menu.setPrice(player, p.item(), p.price());
+                menu.setOffer(player, p.item(), p.price(), p.troc());
             }
         });
     }

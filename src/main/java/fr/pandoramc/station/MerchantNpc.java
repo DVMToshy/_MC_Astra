@@ -75,8 +75,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     };
 
     /** Coffre de vente : prix à l'unité de chaque type d'item (fixés par la faction) et bénéfices des ventes. */
-    private final java.util.List<ItemStack> priceItems = new java.util.ArrayList<>();
-    private final java.util.List<Long> prices = new java.util.ArrayList<>();
+    private final java.util.List<Offer> offers = new java.util.ArrayList<>();
     private long coffer = 0;
 
     public MerchantNpc(EntityType<? extends MerchantNpc> type, Level level) {
@@ -456,7 +455,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             int found = -1;
             for (int t = 0; t < types.size(); t++) if (StationRecipe.same(types.get(t), stack)) found = t;
             if (found < 0) {
-                types.add(stack.copyWithCount(1));
+                ItemStack type = stack.copyWithCount(1);
+                type.remove(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
+                types.add(type);
                 counts.add(stack.getCount());
             } else counts.set(found, counts.get(found) + stack.getCount());
         }
@@ -465,28 +466,65 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         return lots;
     }
 
-    /** Prix à l'unité fixé par la faction (centimes), 0 = pas encore de prix (pas mis en vente). */
-    public long priceOf(ItemStack item) {
-        for (int i = 0; i < priceItems.size(); i++) if (StationRecipe.same(priceItems.get(i), item)) return prices.get(i);
-        return 0;
+    /**
+     * Offre fixée par la faction pour un type d'item du coffre : prix à l'unité (centimes, 0 = pas d'argent)
+     * et items demandés en troc (vide = pas de troc). Sans prix ni troc, l'item n'est pas vendu.
+     */
+    public record Offer(ItemStack item, long price, java.util.List<ItemStack> troc) {
+        public boolean sold() {
+            return price > 0 || !troc.isEmpty();
+        }
     }
 
-    public void setPrice(ItemStack item, long cents) {
+    /** Nombre maximal d'items différents demandés en troc pour un article du coffre. */
+    public static final int MAX_TROC = 6;
+
+    public Offer offerOf(ItemStack item) {
+        for (Offer o : offers) if (StationRecipe.same(o.item(), item)) return o;
+        return null;
+    }
+
+    /** Prix à l'unité fixé par la faction (centimes), 0 = pas de prix. */
+    public long priceOf(ItemStack item) {
+        Offer o = offerOf(item);
+        return o == null ? 0 : o.price();
+    }
+
+    /** Items demandés en troc pour un item du coffre (vide = pas de troc). */
+    public java.util.List<ItemStack> trocOf(ItemStack item) {
+        Offer o = offerOf(item);
+        return o == null ? java.util.List.of() : o.troc();
+    }
+
+    /** Fixe le prix et le troc d'un item du coffre ; sans l'un ni l'autre, il n'est plus vendu. */
+    public void setOffer(ItemStack item, long cents, java.util.List<ItemStack> troc) {
         if (item.isEmpty()) return;
         cents = Math.clamp(cents, 0L, StationRecipe.MAX_PRICE);
-        for (int i = 0; i < priceItems.size(); i++) {
-            if (!StationRecipe.same(priceItems.get(i), item)) continue;
-            if (cents == 0) {
-                priceItems.remove(i);
-                prices.remove(i);
-            } else prices.set(i, cents);
-            reserveChanged();
-            return;
+        java.util.List<ItemStack> clean = new java.util.ArrayList<>();
+        for (ItemStack t : troc) {
+            if (t.isEmpty() || clean.size() >= MAX_TROC) continue;
+            ItemStack c = t.copyWithCount(Math.clamp(t.getCount(), 1, EditMenu.MAX_COUNT));
+            c.remove(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
+            clean.add(c);
         }
-        if (cents == 0) return;
-        priceItems.add(item.copyWithCount(1));
-        prices.add(cents);
+        offers.removeIf(o -> StationRecipe.same(o.item(), item));
+        if (cents > 0 || !clean.isEmpty()) {
+            ItemStack key = item.copyWithCount(1);
+            key.remove(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
+            offers.add(new Offer(key, cents, java.util.List.copyOf(clean)));
+        }
         reserveChanged();
+    }
+
+    /** Chaque seconde : la date de péremption des aliments du coffre recule selon le ralentissement réglé. */
+    private void slowExpiry() {
+        long gained = 20L * MerchantSettings.chestSlowPct() / 100;
+        if (gained <= 0) return;
+        for (int i = 0; i < reserve.getContainerSize(); i++) {
+            ItemStack stack = reserve.getItem(i);
+            Long expires = stack.isEmpty() ? null : stack.get(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
+            if (expires != null) stack.set(fr.pandoramc.food.Expiry.EXPIRES_AT.get(), expires + gained);
+        }
     }
 
     /** Bénéfices des ventes, gardés dans le coffre (centimes). */
@@ -523,21 +561,22 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         return shop;
     }
 
-    /** Met à jour le stock et le prix des articles d'une boutique ouverte et ajoute les nouveaux items du coffre. */
+    /** Met à jour le stock, le prix et le troc des articles d'une boutique ouverte et ajoute les nouveaux items du coffre. */
     public void refreshShop(StationConfig shop, int autoStart) {
         for (int i = 0; i < shop.recipes.size(); i++) {
             StationRecipe r = shop.recipes.get(i);
             if (i < autoStart) {
                 r.stock = config.base.isEmpty() ? 0 : available(r);
             } else if (!r.outputs.isEmpty()) {
-                r.price = config.base.isEmpty() ? 0 : priceOf(r.outputs.get(0));
-                r.stock = r.price > 0 ? available(r) : 0;
+                Offer o = config.base.isEmpty() ? null : offerOf(r.outputs.get(0));
+                applyOffer(r, o);
+                r.stock = o != null && o.sold() ? available(r) : 0;
             }
         }
         if (config.base.isEmpty()) return;
         for (Lot lot : lots()) {
-            long price = priceOf(lot.item());
-            if (price <= 0) continue;
+            Offer o = offerOf(lot.item());
+            if (o == null || !o.sold()) continue;
             boolean listed = false;
             for (int i = autoStart; i < shop.recipes.size(); i++) {
                 var out = shop.recipes.get(i).outputs;
@@ -546,10 +585,18 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             if (listed) continue;
             StationRecipe r = new StationRecipe();
             r.outputs.add(lot.item().copyWithCount(1));
-            r.price = price;
+            applyOffer(r, o);
             r.stock = lot.count();
             shop.recipes.add(r);
         }
+    }
+
+    /** Article du coffre : son prix et, s'il y en a, les items demandés en troc. */
+    private static void applyOffer(StationRecipe r, Offer o) {
+        r.price = o == null ? 0 : o.price();
+        r.inputs.clear();
+        if (o != null) for (ItemStack t : o.troc()) r.inputs.add(t.copy());
+        r.troc = !r.inputs.isEmpty();
     }
 
     // --- Sauvegarde ---------------------------------------------------------------------
@@ -561,10 +608,13 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         if (!reserve.isEmpty()) tag.put("Reserve", reserve.createTag(registryAccess()));
         if (coffer > 0) tag.putLong("Benefices", coffer);
         net.minecraft.nbt.ListTag priceList = new net.minecraft.nbt.ListTag();
-        for (int i = 0; i < priceItems.size(); i++) {
+        for (Offer o : offers) {
             CompoundTag entry = new CompoundTag();
-            entry.put("Item", priceItems.get(i).save(registryAccess()));
-            entry.putLong("Prix", prices.get(i));
+            entry.put("Item", o.item().save(registryAccess()));
+            entry.putLong("Prix", o.price());
+            net.minecraft.nbt.ListTag troc = new net.minecraft.nbt.ListTag();
+            for (ItemStack t : o.troc()) troc.add(t.save(registryAccess()));
+            if (!troc.isEmpty()) entry.put("Troc", troc);
             priceList.add(entry);
         }
         if (!priceList.isEmpty()) tag.put("Prix", priceList);
@@ -577,15 +627,20 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         config.load(tag.getCompound("Station"), registryAccess());
         if (tag.contains("Reserve")) reserve.fromTag(tag.getList("Reserve", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
         coffer = Math.max(0L, tag.getLong("Benefices"));
-        priceItems.clear();
-        prices.clear();
+        offers.clear();
         net.minecraft.nbt.ListTag priceList = tag.getList("Prix", net.minecraft.nbt.Tag.TAG_COMPOUND);
         for (int i = 0; i < priceList.size(); i++) {
-            ItemStack item = ItemStack.parseOptional(registryAccess(), priceList.getCompound(i).getCompound("Item"));
-            long price = Math.clamp(priceList.getCompound(i).getLong("Prix"), 0L, StationRecipe.MAX_PRICE);
-            if (item.isEmpty() || price <= 0) continue;
-            priceItems.add(item);
-            prices.add(price);
+            CompoundTag entry = priceList.getCompound(i);
+            ItemStack item = ItemStack.parseOptional(registryAccess(), entry.getCompound("Item"));
+            long price = Math.clamp(entry.getLong("Prix"), 0L, StationRecipe.MAX_PRICE);
+            java.util.List<ItemStack> troc = new java.util.ArrayList<>();
+            net.minecraft.nbt.ListTag trocList = entry.getList("Troc", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            for (int k = 0; k < trocList.size() && troc.size() < MAX_TROC; k++) {
+                ItemStack t = ItemStack.parseOptional(registryAccess(), trocList.getCompound(k));
+                if (!t.isEmpty()) troc.add(t);
+            }
+            if (item.isEmpty() || (price <= 0 && troc.isEmpty())) continue;
+            offers.add(new Offer(item, price, java.util.List.copyOf(troc)));
         }
         if (config.skin.isEmpty() && tag.contains("Skin")) {
             // Ancien format (v0.1.9 à 0.1.11) : numéro de 0 à 17 (9 skins larges puis 9 fins).

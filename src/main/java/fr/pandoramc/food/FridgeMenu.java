@@ -26,6 +26,10 @@ public class FridgeMenu extends AbstractContainerMenu {
         return new FridgeMenu(Fridges.MENU.get(), id, inventory, new SimpleContainer(Fridges.SIZE), () -> true);
     }
 
+    public static FridgeMenu bigFridge(int id, Inventory inventory) {
+        return new FridgeMenu(Fridges.DOUBLE_MENU.get(), id, inventory, new SimpleContainer(Fridges.DOUBLE_SIZE), () -> true);
+    }
+
     public static FridgeMenu freezer(int id, Inventory inventory) {
         return new FridgeMenu(Fridges.FREEZER_MENU.get(), id, inventory, new SimpleContainer(Fridges.FREEZER_SIZE), () -> true);
     }
