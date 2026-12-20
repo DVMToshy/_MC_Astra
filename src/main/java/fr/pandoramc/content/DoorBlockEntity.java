@@ -65,7 +65,7 @@ public class DoorBlockEntity extends BlockEntity {
      * sans propriétaire, le premier venu. Une fois choisi, seul le staff peut le changer (menu F6, {@link SafeAdmin}).
      */
     boolean canManage(Player player) {
-        return owner == null || owner.equals(player.getUUID()) || player.hasPermissions(2);
+        return owner == null || owner.equals(player.getUUID()) || fr.pandoramc.staff.Staff.isOp(player);
     }
 
     public Container items() {
