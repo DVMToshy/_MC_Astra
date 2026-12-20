@@ -326,6 +326,7 @@ public final class MobNetwork {
     public static void onServerStopped(ServerStoppedEvent event) {
         Mobs.load("");
         Zones.load("");
+        TO_REMOVE.clear();
     }
 
     @SubscribeEvent
@@ -357,10 +358,18 @@ public final class MobNetwork {
             return;
         }
         // Mob rechargé depuis la sauvegarde (reconnexion, chunk rechargé) : s'il est interdit ici, il ne revient pas.
-        if (shouldRemove(mob) && mob.getServer() != null) {
-            mob.getServer().execute(() -> {
-                if (mob.isAlive()) mob.discard();
-            });
+        // Retiré au tick suivant seulement : le retirer pendant son arrivée laissait un « fantôme » figé chez le joueur.
+        if (shouldRemove(mob)) TO_REMOVE.add(mob);
+    }
+
+    /** Mobs interdits rechargés depuis la sauvegarde, à retirer une fois bien installés dans le monde. */
+    private static final java.util.Queue<Mob> TO_REMOVE = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    @SubscribeEvent
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        Mob mob;
+        while ((mob = TO_REMOVE.poll()) != null) {
+            if (mob.isAlive() && !mob.isRemoved()) mob.discard();
         }
     }
 }
