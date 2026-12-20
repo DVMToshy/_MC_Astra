@@ -182,9 +182,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     }
 
     /** Une vente vient d'avoir lieu (boutique) : il encaisse s'il a une caisse enregistreuse à côté. */
-    public void encaisser(Player customer) {
+    public void encaisser(Player customer, fr.pandoramc.comptes.Ledgers.Entry entry) {
         cash.sale(customer);
-        ledger.sale();
+        ledger.sale(entry);
     }
 
     @Override

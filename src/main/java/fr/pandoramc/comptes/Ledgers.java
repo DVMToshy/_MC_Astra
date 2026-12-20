@@ -41,6 +41,8 @@ public final class Ledgers {
     public static final float GX = 8F, X1 = 13F, Z1 = 11.5F;
     /** Largeur d'une page (u de 0 à W, de gauche à droite vu par le marchand) et hauteur (v de 0 à H, de haut en bas). */
     public static final float W = 4.85F, H = 7F;
+    /** Colonnes (u) : date | libellé | montant. */
+    public static final float COL_DATE = 0.8F, COL_AMOUNT = 3.95F;
     /** Réglure : haut de la ligne i = LINE0 + i * LINE_H ; en-tête de 0 à LINE0. */
     public static final float LINE0 = 1.15F, LINE_H = 0.4375F;
     /** Marches de la page bombée : distance au pli où commence la marche, hauteur du dessus. */
@@ -81,6 +83,21 @@ public final class Ledgers {
         // Même rotation que PoseStack.mulPose(Axis.YP.rotationDegrees(-yRot)) autour du centre du bloc.
         double rx = x * Math.cos(a) + z * Math.sin(a), rz = -x * Math.sin(a) + z * Math.cos(a);
         return new Vec3(pos.getX() + 0.5 + rx, pos.getY() + my / 16, pos.getZ() + 0.5 + rz);
+    }
+
+    /** Une ligne du livre : jour du monde, libellé (ce qui a été vendu, et ce qui a été donné en troc), montant. */
+    public record Entry(int day, String text, String amount) {
+        public net.minecraft.nbt.CompoundTag save() {
+            net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
+            t.putInt("Jour", day);
+            t.putString("Texte", text);
+            t.putString("Montant", amount);
+            return t;
+        }
+
+        public static Entry load(net.minecraft.nbt.CompoundTag t) {
+            return new Entry(t.getInt("Jour"), t.getString("Texte"), t.getString("Montant"));
+        }
     }
 
     private Ledgers() {}

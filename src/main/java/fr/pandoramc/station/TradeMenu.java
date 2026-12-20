@@ -188,7 +188,9 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
         // Le marchand encaisse (caisse enregistreuse à côté de lui : il l'ouvre et range l'argent).
-        if (merchant != null) merchant.encaisser(player);
+        // Et il note la vente dans son livre de comptes, s'il en a un à portée de main.
+        if (merchant != null) merchant.encaisser(player,
+                LedgerRoutine.entry(serverPlayer.serverLevel(), recipe, bought, troc, price * bought, troc ? items : java.util.List.of()));
         if (bought < times) {
             String why = full ? "Inventaire plein" : limited && recipe.stock <= 0 ? "Stock épuisé" : "Pas assez pour tout";
             player.displayClientMessage(Component.literal(why + " : acheté " + bought + " sur " + times + "."), true);
