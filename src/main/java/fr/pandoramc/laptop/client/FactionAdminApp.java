@@ -47,6 +47,10 @@ public final class FactionAdminApp {
     private int tab, scroll, newGrade = -1, selGrade = -1, memberGrade = -1;
     /** Membre pour qui on crée le compte ("" = compte libre) ; membre dont on confirme le renvoi. */
     private String newOwner = "", firing = "";
+    /** Céder la direction : membre choisi, et vrai quand on attend le 2e clic de confirmation. */
+    private String heir = "";
+    private boolean heirArmed;
+    private final LaptopScreen.Field heirCode = new LaptopScreen.Field(32, true, false, "Ton code");
     private long polledAt;
     private final LaptopScreen.Field player = new LaptopScreen.Field(16, false, false, "Pseudo Minecraft");
     private final LaptopScreen.Field user = new LaptopScreen.Field(24, false, false, "Identifiant");
@@ -105,6 +109,7 @@ public final class FactionAdminApp {
                 tab = t;
                 scroll = 0;
                 firing = "";
+                heirArmed = false;
             });
             tx += tw + 4;
         }
@@ -478,9 +483,58 @@ public final class FactionAdminApp {
             });
             ry += 26;
         }
+        if (st.get("rang").getAsInt() == 0) ry = renderHandover(g, st, x, ry, w);
         s.text(g, "Les PC faction communs n'affichent que les applis permises par le grade du compte.", x, ry, MUTED, 0, false);
         s.text(g, "Le PC administration est réservé aux grades qui ont « Accès au PC administration ».", x, ry + 11, MUTED, 0, false);
         if (st.get("rang").getAsInt() > 0) s.text(g, "Tu ne gères que les comptes et grades sous le tien.", x, ry + 22, RED, 0, false);
+    }
+
+    /** Dirigeant seulement : céder la direction à un membre (code + 2e clic de confirmation). */
+    private int renderHandover(GuiGraphics g, JsonObject st, int x, int ry, int w) {
+        List<String[]> heirs = new ArrayList<>();
+        for (JsonObject m : list(st, "membres")) if (!m.get("moi").getAsBoolean()) heirs.add(new String[] {m.get("uuid").getAsString(), m.get("nom").getAsString()});
+        s.text(g, "Céder la direction", x, ry, MUTED, 1, false);
+        ry += 12;
+        if (heirs.isEmpty()) {
+            s.text(g, "Ajoute d'abord un membre (onglet Membres) pour lui passer la main.", x, ry, MUTED, 0, false);
+            return ry + 18;
+        }
+        if (heirs.stream().noneMatch(h -> h[0].equals(heir))) {
+            heir = heirs.get(0)[0];
+            heirArmed = false;
+        }
+        String name = heirs.stream().filter(h -> h[0].equals(heir)).map(h -> h[1]).findFirst().orElse("");
+        pill(g, x, ry, 120, s.fit(name, 98, 0) + " ›", 0xE5484D, () -> {
+            int i = 0;
+            for (int k = 0; k < heirs.size(); k++) if (heirs.get(k)[0].equals(heir)) i = k;
+            heir = heirs.get((i + 1) % heirs.size())[0];
+            heirArmed = false;
+        });
+        s.field(g, heirCode, x + 124, ry, 90, 18, false, false);
+        String label = heirArmed ? "Confirmer ?" : "Céder";
+        s.button(g, x + w - 90, ry, 90, 18, label, heirArmed ? RED : LaptopScreen.BLUE, WHITE, () -> {
+            if (heirCode.value.length() < 3) {
+                msg = "Écris ton code pour confirmer.";
+                msgAt = System.currentTimeMillis();
+                return;
+            }
+            if (!heirArmed) {
+                heirArmed = true;
+                msg = "Céder la direction à " + name + " ? Tu passeras au grade suivant. Reclique pour confirmer.";
+                msgAt = System.currentTimeMillis();
+                return;
+            }
+            heirArmed = false;
+            JsonObject o = new JsonObject();
+            o.addProperty("uuid", heir);
+            o.addProperty("code", heirCode.value);
+            send("faction.ceder", o);
+            heirCode.value = "";
+            s.focus = null;
+        });
+        ry += 21;
+        s.text(g, s.fit("Il devient dirigeant, toi tu passes au grade juste en dessous. Impossible d'annuler seul.", w, 0), x, ry, RED, 0, false);
+        return ry + 16;
     }
 
     private static void round(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {
