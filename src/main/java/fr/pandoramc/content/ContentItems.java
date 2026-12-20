@@ -110,6 +110,8 @@ public final class ContentItems {
                 // Bloc qui s'ouvre au clic droit (coffre-fort...) : sa porte est un modèle à part.
                 ContentDoors.add(block, ResourceLocation.parse(json.getAsJsonObject("door").get("model").getAsString()));
             }
+            // Bloc agrandi au-delà de la taille max d'un modèle (draisine, cuve...) : le client agrandit son modèle.
+            if (json.has("echelle") && json.get("echelle").getAsDouble() > 1.001) GiantBlocks.add(block, json.get("echelle").getAsFloat());
             if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
             if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
             if (json.has("affiches") && json.get("affiches").getAsBoolean()) fr.pandoramc.tableau.Tableaux.add(block);

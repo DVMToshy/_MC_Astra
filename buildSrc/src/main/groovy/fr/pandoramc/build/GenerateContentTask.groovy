@@ -273,6 +273,18 @@ abstract class GenerateContentTask extends DefaultTask {
                 // Coffre qui s'ouvre et fait deux blocs de haut (modèle de 0 à 32 px) : un bloc invisible au-dessus porte la hitbox du haut.
                 block.boxesHaut = model.hitboxes(-16d) ?: [[0d, 0d, 0d, 16d, 16d, 16d]]
             }
+            if (block.echelle) {
+                // Bloc agrandi : la hitbox suit le modèle agrandi (autour du milieu du bloc, posé au sol), dans la limite de -16..32 px.
+                if (opening || model.tall) errors << "content/blocks/${id}.json : \"echelle\" : pas pour un bloc qui s'ouvre (porte) ni un modèle de plus de 32 px de haut."
+                double k = block.echelle as double
+                def sx = { int i, def v -> i == 1 ? (v as double) * k : 8 + ((v as double) - 8) * k }
+                model.elements.each { Map el ->
+                    el.from = (0..2).collect { sx(it, el.from[it]) }
+                    el.to = (0..2).collect { sx(it, el.to[it]) }
+                    if (el.rotation) (el.rotation as Map).origin = (0..2).collect { sx(it, (el.rotation as Map).origin[it]) }
+                }
+                block.boxes = model.hitboxes(0d, 32) ?: [block.shape]
+            }
             if (model.tall) {
                 // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
                 block.tall = true
@@ -521,6 +533,11 @@ abstract class GenerateContentTask extends DefaultTask {
                      flammes    : data.flammes == true,
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
+        // Échelle (draisine, cuve...) : le modèle est agrandi en jeu au-delà de la taille max d'un modèle (3 blocs).
+        if (data.echelle != null) {
+            double e = number(data.echelle, 1, 1, 4, false, "${where} : \"echelle\" (1 = taille du modèle, 2 = deux fois plus grand)")
+            if (e > 1.001) block.echelle = e
+        }
         // Échange : clic droit avec un item (marmite) = le bloc devient un autre bloc ("poser"),
         // clic droit main vide = on reprend l'item et le bloc redevient l'autre ("retirer").
         // "poser" peut être une liste (plusieurs items : marmite ou poêle) ; toujours écrit en liste.
