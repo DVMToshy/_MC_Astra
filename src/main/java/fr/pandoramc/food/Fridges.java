@@ -56,6 +56,8 @@ public final class Fridges {
     public static final int SIZE = 27;
     /** Le congélateur : une seule ligne. */
     public static final int FREEZER_SIZE = 9;
+    /** Le double frigo (réglé dans Systèmes › Nourriture) : 6 rangées. */
+    public static final int DOUBLE_SIZE = 54;
 
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, PandoraMC.MODID);
     /** Écran du frigo givré (FridgeScreen côté client). */
@@ -64,6 +66,10 @@ public final class Fridges {
     /** Écran du coffre congélateur (FreezerScreen côté client). */
     public static final DeferredHolder<MenuType<?>, MenuType<FridgeMenu>> FREEZER_MENU =
             MENUS.register("congelateur", () -> new MenuType<FridgeMenu>(FridgeMenu::freezer, FeatureFlags.DEFAULT_FLAGS));
+
+    /** Écran du double frigo (même ColdScreen, 6 rangées). */
+    public static final DeferredHolder<MenuType<?>, MenuType<FridgeMenu>> DOUBLE_MENU =
+            MENUS.register("frigo_double", () -> new MenuType<FridgeMenu>(FridgeMenu::bigFridge, FeatureFlags.DEFAULT_FLAGS));
 
     private Fridges() {}
 
@@ -80,8 +86,8 @@ public final class Fridges {
         /** Le générateur qui l'alimente (clé de base), ou null sans courant. */
         String gen;
 
-        Box(Data data, String dim, BlockPos pos, boolean freezer) {
-            super(freezer ? FREEZER_SIZE : SIZE);
+        Box(Data data, String dim, BlockPos pos, boolean freezer, int size) {
+            super(size);
             this.data = data;
             this.dim = dim;
             this.pos = pos;
@@ -99,7 +105,8 @@ public final class Fridges {
             Level level = player.level();
             return level.dimension().location().toString().equals(dim)
                     && player.position().distanceToSqr(Vec3.atCenterOf(pos)) <= 64
-                    && kind(level, pos) == (freezer ? Kind.FREEZER : Kind.FRIDGE);
+                    && kind(level, pos) == (freezer ? Kind.FREEZER : Kind.FRIDGE)
+                    && size(level, pos, freezer) == getContainerSize();
         }
     }
 
@@ -112,12 +119,16 @@ public final class Fridges {
                     new SavedData.Factory<>(Data::new, Data::load, null), "pandoramc_frigos");
         }
 
-        /** Le rangement à cette place ; s'il était d'une autre sorte (frigo ↔ congélateur), on garde ce qui rentre. */
-        Box box(String dim, BlockPos pos, boolean freezer) {
+        /** Le rangement à cette place ; s'il était d'une autre sorte ou taille (frigo ↔ congélateur, simple ↔ double), on garde ce qui rentre. */
+        Box box(String dim, BlockPos pos, boolean freezer, int size) {
             String key = key(dim, pos);
             Box old = boxes.get(key);
-            if (old != null && old.freezer == freezer) return old;
-            Box box = new Box(this, dim, pos, freezer);
+            if (old != null && old.freezer == freezer && old.getContainerSize() == size) return old;
+            Box box = new Box(this, dim, pos, freezer, size);
+            if (old != null) {
+                box.powered = old.powered;
+                box.gen = old.gen;
+            }
             if (old != null) {
                 for (int i = 0; i < old.getContainerSize(); i++) {
                     ItemStack rest = box.addItem(old.getItem(i));
@@ -137,7 +148,9 @@ public final class Fridges {
             ListTag list = tag.getList("Frigos", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag t = list.getCompound(i);
-                Box box = data.box(t.getString("Dim"), BlockPos.of(t.getLong("Pos")), t.getBoolean("Congel"));
+                boolean congel = t.getBoolean("Congel");
+                int size = t.contains("Taille") ? Math.clamp(t.getInt("Taille"), 1, DOUBLE_SIZE) : congel ? FREEZER_SIZE : SIZE;
+                Box box = data.box(t.getString("Dim"), BlockPos.of(t.getLong("Pos")), congel, size);
                 box.powered = t.getBoolean("Courant");
                 if (t.contains("Generateur")) box.gen = t.getString("Generateur");
                 NonNullList<ItemStack> items = NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
@@ -156,6 +169,7 @@ public final class Fridges {
                 t.putString("Dim", box.dim);
                 t.putLong("Pos", box.pos.asLong());
                 if (box.freezer) t.putBoolean("Congel", true);
+                t.putInt("Taille", box.getContainerSize());
                 if (box.powered) t.putBoolean("Courant", true);
                 if (box.powered && box.gen != null) t.putString("Generateur", box.gen);
                 ContainerHelper.saveAllItems(t, box.getItems(), registries);
@@ -214,6 +228,13 @@ public final class Fridges {
         return tenths / 10.0;
     }
 
+    /** Nombre de cases : congélateur 9, frigo 27, double frigo 54. */
+    static int size(Level level, BlockPos pos, boolean freezer) {
+        if (freezer) return FREEZER_SIZE;
+        var id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+        return FoodSettings.isDoubleFridge(id) ? DOUBLE_SIZE : SIZE;
+    }
+
     enum Kind { NONE, FRIDGE, FREEZER }
 
     /** Frigo, congélateur ou rien (un bloc dans les deux listes compte comme congélateur). */
@@ -237,7 +258,8 @@ public final class Fridges {
         BlockPos pos = event.getPos().immutable();
         boolean freezer = kind == Kind.FREEZER;
         Data data = Data.get(level);
-        Box box = data.box(dim(level), pos, freezer);
+        int size = size(level, pos, freezer);
+        Box box = data.box(dim(level), pos, freezer, size);
         if (!data.extra.isEmpty()) {
             data.extra.forEach(sp.getInventory()::placeItemBackInInventory);
             data.extra.clear();
@@ -250,7 +272,7 @@ public final class Fridges {
         }
         Component title = level.getBlockState(pos).getBlock().getName();
         MinecraftServer server = level.getServer();
-        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(freezer ? FREEZER_MENU.get() : MENU.get(), id, inv, box,
+        sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new FridgeMenu(freezer ? FREEZER_MENU.get() : size == DOUBLE_SIZE ? DOUBLE_MENU.get() : MENU.get(), id, inv, box,
                 () -> powered(server, box, false)), title));
     }
 

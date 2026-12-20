@@ -116,6 +116,7 @@ public class PandoraMCClient {
         event.register(fr.pandoramc.loot.LootNetwork.MENU.get(), fr.pandoramc.loot.client.LootChestScreen::new);
         event.register(fr.pandoramc.food.Fridges.MENU.get(), fr.pandoramc.food.client.ColdScreen::new);
         event.register(fr.pandoramc.food.Fridges.FREEZER_MENU.get(), fr.pandoramc.food.client.ColdScreen::new);
+        event.register(fr.pandoramc.food.Fridges.DOUBLE_MENU.get(), fr.pandoramc.food.client.ColdScreen::new);
         event.register(fr.pandoramc.imprimante.Printers.MENU.get(), fr.pandoramc.imprimante.client.PrinterScreen::new);
         event.register(fr.pandoramc.generateur.Carburant.MENU.get(), fr.pandoramc.generateur.client.GeneratorScreen::new);
     }
