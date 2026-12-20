@@ -220,7 +220,11 @@ public final class GeneratorApp {
                 net.minecraft.resources.ResourceLocation rl = id.isEmpty() ? null : net.minecraft.resources.ResourceLocation.tryParse(id);
                 String base = type.equals("congelateur") ? "Congélateur" : "Frigo";
                 if (rl != null && net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(rl)) {
-                    base = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rl).getName().getString();
+                    // Le nom de l'item du bloc (celui de l'inventaire) : le bloc seul n'a pas toujours de traduction.
+                    net.minecraft.world.level.block.Block block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rl);
+                    String n = new net.minecraft.world.item.ItemStack(block).getHoverName().getString();
+                    if (n.startsWith("block.") || n.startsWith("item.")) n = block.getName().getString();
+                    if (!n.startsWith("block.") && !n.startsWith("item.")) base = n;
                 }
                 return type.equals("frigo_double") ? base + " (double)" : base;
             }
