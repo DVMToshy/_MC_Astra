@@ -368,6 +368,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     @Override
     public void remove(RemovalReason reason) {
+        if (!level().isClientSide) MerchantSettings.running(getUUID(), null, 0);
         if (!level().isClientSide) {
             cash.stop();
             ledger.stop();
@@ -516,15 +517,36 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         reserveChanged();
     }
 
-    /** Chaque seconde : la date de péremption des aliments du coffre recule selon le ralentissement réglé. */
+    /** Coffre de vente branché sur le générateur de la faction (dernier état connu si le générateur n'est pas chargé). */
+    private boolean powered = false;
+
+    /**
+     * Chaque seconde : si le coffre contient des aliments et que le générateur de la faction est allumé, le coffre
+     * consomme du courant (réglage Systèmes › PNJ) et la date de péremption des aliments recule.
+     */
     private void slowExpiry() {
+        if (getServer() == null) return;
+        fr.pandoramc.generateur.GeneratorBlock.Etat etat = fr.pandoramc.generateur.Bases.etat(getServer(), config.base);
+        if (etat != null) powered = etat == fr.pandoramc.generateur.GeneratorBlock.Etat.ALLUME;
+        else if (!fr.pandoramc.generateur.Bases.factions(getServer()).contains(config.base)) powered = false;
+        boolean food = false;
+        for (int i = 0; i < reserve.getContainerSize() && !food; i++) {
+            food = reserve.getItem(i).has(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
+        }
+        boolean on = food && powered && MerchantSettings.chestSlowPct() > 0;
+        MerchantSettings.running(getUUID(), on ? config.base : null, level().getGameTime());
+        if (!on) return;
         long gained = 20L * MerchantSettings.chestSlowPct() / 100;
-        if (gained <= 0) return;
         for (int i = 0; i < reserve.getContainerSize(); i++) {
             ItemStack stack = reserve.getItem(i);
             Long expires = stack.isEmpty() ? null : stack.get(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
             if (expires != null) stack.set(fr.pandoramc.food.Expiry.EXPIRES_AT.get(), expires + gained);
         }
+    }
+
+    /** Le coffre de vente a du courant (générateur de la faction allumé). */
+    public boolean powered() {
+        return powered;
     }
 
     /** Bénéfices des ventes, gardés dans le coffre (centimes). */
