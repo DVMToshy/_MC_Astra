@@ -117,7 +117,8 @@ public final class ContentItems {
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
             // Générateur : seul le bloc éteint est rangé dans l'inventaire créatif (allumé / en panne = états).
             if ((!json.has("generateur") || fr.pandoramc.generateur.GeneratorBlock.shownInTab(id, json.getAsJsonObject("generateur")))
-                    && (!json.has("imprimante") || fr.pandoramc.imprimante.PrinterBlock.shownInTab(id, json.getAsJsonObject("imprimante")))) {
+                    && (!json.has("imprimante") || fr.pandoramc.imprimante.PrinterBlock.shownInTab(id, json.getAsJsonObject("imprimante")))
+                    && (!json.has("carburant") || fr.pandoramc.carburant.FuelSourceBlock.shownInTab(id, json.getAsJsonObject("carburant")))) {
                 ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             }
             blocks++;
@@ -197,6 +198,9 @@ public final class ContentItems {
         }
         if (json.has("generateur")) {
             return fr.pandoramc.generateur.GeneratorBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("generateur"));
+        }
+        if (json.has("carburant")) {
+            return fr.pandoramc.carburant.FuelSourceBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("carburant"));
         }
         if (json.has("imprimante")) {
             return fr.pandoramc.imprimante.PrinterBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("imprimante"));

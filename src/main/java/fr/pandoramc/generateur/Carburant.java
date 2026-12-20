@@ -226,7 +226,9 @@ public final class Carburant {
             int cap = reservoir(server, key);
             // Jerrican posé : on le vide dans le réservoir dès qu'il y a au moins 10 L de place.
             if (isFuel(t.getItem(0)) && cap - t.fuel >= 10) {
-                t.getItem(0).shrink(1);
+                // Le jerrican vidé reste dans la case : on le reprend pour aller le remplir (draisine, cuve...).
+                net.minecraft.world.item.Item vide = BuiltInRegistries.ITEM.get(rl("jerrican_vide"));
+                t.setItem(0, vide == net.minecraft.world.item.Items.AIR ? ItemStack.EMPTY : new ItemStack(vide));
                 t.fuel = Math.min(cap, t.fuel + JERRICAN);
                 t.setChanged();
                 level.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.6F, 0.7F);
