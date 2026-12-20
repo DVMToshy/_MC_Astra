@@ -121,7 +121,7 @@ public final class BaseAdmin {
                     Bases.Base b = Bases.get(server, key);
                     if (b != null && Comptes.adminRemove(b, str(o, "uuid"))) {
                         Bases.edit(server, key);
-                        msg = "Compte supprimé.";
+                        msg = "Supprimé de la faction.";
                     }
                 }
                 case "reinitialiser" -> {

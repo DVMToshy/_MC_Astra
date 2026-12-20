@@ -26,7 +26,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Ouvert par Maj + clic droit sur un générateur, à la pose d'un générateur, ou par F6 › Systèmes › Faction.
  */
 public class FactionAdminScreen extends Screen {
-    private static final int W = 400, H = 314, PAD = 11, HEAD = 34, LIST_W = 120;
+    private static final int W = 400, H_MAX = 314, PAD = 11, HEAD = 34, LIST_W = 120;
     private static final int[] COLORS = {0xE8A33D, 0xE5484D, 0xF2D14B, 0x5FD38A, 0x4CD9C0, 0x5AC8FA, 0x7B8CFF, 0xC7B3FF, 0xFF8FB1, 0xB7BDC6};
     private static final String[] PANNES = {"Jamais", "Rares", "Normales", "Fréquentes"};
 
@@ -57,7 +57,14 @@ public class FactionAdminScreen extends Screen {
     private final ModernField name = new ModernField(32, "Nom de la faction", c -> c != '§');
     private final List<Object[]> hits = new ArrayList<>();
     private String shownKey = "";
-    private int listScroll, memberScroll;
+    private int listScroll, paneScroll, paneMax;
+    /** Zone visible du panneau de droite pendant son rendu : les boutons cachés hors de la zone ne sont pas cliquables. */
+    private int[] clip;
+
+    /** Hauteur de la fenêtre : jamais plus grande que l'écran (grande échelle d'interface). */
+    private int H() {
+        return Math.min(H_MAX, height - 12);
+    }
 
     public FactionAdminScreen(Screen parent) {
         super(Component.literal("Factions"));
@@ -77,7 +84,7 @@ public class FactionAdminScreen extends Screen {
         if (!key.equals(shownKey)) {
             shownKey = key;
             name.focused = false;
-            memberScroll = 0;
+            paneScroll = 0;
         }
         if (f != null && !name.focused) name.setValue(f.get("nomPerso").getAsBoolean() ? f.get("nom").getAsString() : "");
     }
@@ -113,7 +120,7 @@ public class FactionAdminScreen extends Screen {
     }
 
     private int y0() {
-        return Math.max(4, (height - H) / 2 - 6);
+        return Math.max(4, (height - H()) / 2 - 6);
     }
 
     @Override
@@ -128,6 +135,7 @@ public class FactionAdminScreen extends Screen {
     }
 
     private void hit(int x, int y, int w, int h, Runnable action) {
+        if (clip != null && (y + h <= clip[0] || y >= clip[1])) return;
         hits.add(new Object[] {x, y, w, h, action});
     }
 
@@ -156,7 +164,7 @@ public class FactionAdminScreen extends Screen {
         float appear = Math.min(1F, (Util.getMillis() - openedAt) / 180F);
         g.pose().pushPose();
         g.pose().translate(0, (1F - appear) * 6F, 0);
-        Ui.smoothRound(g, x0, y0, W, H, 9, 0xD8141619);
+        Ui.smoothRound(g, x0, y0, W, H(), 9, 0xD8141619);
         Ui.smoothRound(g, x0 + PAD, y0 + 8, 20, 20, 6, Ui.alpha(0xFF6B6B, 0.2F));
         Ui.icon(g, icon("faction"), x0 + PAD + 3, y0 + 11, 14);
         g.drawString(font, Ui.modernTitle("Factions"), x0 + PAD + 26, y0 + 8, Ui.TEXT, false);
@@ -167,9 +175,9 @@ public class FactionAdminScreen extends Screen {
         hit(x0 + W - PAD - 20, y0 + 7, 20, 20, this::onClose);
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
 
-        int top = y0 + HEAD + 8, bottom = y0 + H - 8;
+        int top = y0 + HEAD + 8, bottom = y0 + H() - 8;
         if (state == null) {
-            g.drawCenteredString(font, Ui.modern("Chargement…"), x0 + W / 2, y0 + H / 2, Ui.MUTED);
+            g.drawCenteredString(font, Ui.modern("Chargement…"), x0 + W / 2, y0 + H() / 2, Ui.MUTED);
             g.pose().popPose();
             return;
         }
@@ -181,14 +189,26 @@ public class FactionAdminScreen extends Screen {
             g.drawString(font, Ui.modern("Aucun générateur posé pour l'instant."), rx, top + 4, Ui.MUTED, false);
             g.drawString(font, Ui.modern("Pose un générateur : il crée sa faction."), rx, top + 16, Ui.MUTED, false);
         } else {
-            renderFaction(g, f, rx, top, rw, bottom - top, mouseX, mouseY);
+            // Panneau de droite : il défile en entier à la molette (réglages, infos puis membres).
+            g.enableScissor(rx - 2, top, rx + rw + 2, bottom);
+            clip = new int[] {top, bottom};
+            int end = renderFaction(g, f, rx, top - paneScroll, rw, bottom - top, mouseX, mouseY);
+            clip = null;
+            g.disableScissor();
+            paneMax = Math.max(0, end + paneScroll - top - (bottom - top) + 4);
+            if (paneScroll > paneMax) paneScroll = paneMax;
+            if (paneMax > 0) {
+                int track = bottom - top, bar = Math.max(16, track * track / (track + paneMax));
+                int by = top + (track - bar) * paneScroll / paneMax;
+                Ui.smoothRound(g, rx + rw + 1, by, 3, bar, 1, 0x40FFFFFF);
+            }
         }
         g.pose().popPose();
 
         long age = Util.getMillis() - msgAt;
         if (!msg.isEmpty() && msgAt > 0 && age < 2600) {
             Component m = Ui.modernBold(msg);
-            int mw = font.width(m) + 20, mx = x0 + (W - mw) / 2, my = y0 + H + 6;
+            int mw = font.width(m) + 20, mx = x0 + (W - mw) / 2, my = y0 + H() + 6;
             Ui.smoothRound(g, mx, my, mw, 18, 6, 0xEE1E2126);
             g.drawString(font, m, mx + 10, my + 5, Ui.TEXT, false);
         }
@@ -219,7 +239,8 @@ public class FactionAdminScreen extends Screen {
         g.drawString(font, Ui.modern(text), x, y, 0xFFA2A6AD, false);
     }
 
-    private void renderFaction(GuiGraphics g, JsonObject f, int x, int y, int w, int h, int mx, int my) {
+    /** Dessine le panneau de la faction à partir de y ; rend le bas du contenu. */
+    private int renderFaction(GuiGraphics g, JsonObject f, int x, int y, int w, int h, int mx, int my) {
         int lw = 78, cx = x + lw;
         // Nom.
         label(g, "Nom", x, y + 5);
@@ -342,23 +363,22 @@ public class FactionAdminScreen extends Screen {
         g.drawString(font, Ui.modern(npcs + (npcs > 1 ? " PNJ marchands" : " PNJ marchand")), cx + 90, y + 2, Ui.MUTED, false);
         y += 16;
 
-        // Comptes de la faction (créés depuis le PC administration).
+        // Membres (joueurs) puis comptes libres de la faction (gérés depuis le PC administration).
         List<JsonObject> members = new ArrayList<>();
         for (JsonElement e : f.getAsJsonArray("membres")) members.add(e.getAsJsonObject());
         g.fill(x, y - 3, x + w, y - 2, 0x14FFFFFF);
-        label(g, "Comptes (" + members.size() + ")", x, y + 2);
+        label(g, "Membres (" + members.size() + ")", x, y + 2);
         boolean creee = f.has("creee") && f.get("creee").getAsBoolean();
-        g.drawString(font, Ui.modern(creee ? "créés au PC administration" : "faction pas encore créée"), cx, y + 2, Ui.MUTED, false);
+        g.drawString(font, Ui.modern(creee ? "gérés au PC administration" : "faction pas encore créée"), cx, y + 2, Ui.MUTED, false);
         if (creee) pill(g, "Réinitialiser", x + w - 72, y, 72, 13, false, mx, my, () -> send("reinitialiser", shownKey, null));
         y += 14;
-        int rowH = 15, visible = Math.max(1, (h - (y - (y0() + HEAD + 8))) / rowH);
-        memberScroll = Math.clamp(memberScroll, 0, Math.max(0, members.size() - visible));
-        if (members.isEmpty()) g.drawString(font, Ui.modern("Aucun compte pour l'instant."), x + 4, y + 2, Ui.MUTED, false);
-        for (int i = memberScroll; i < members.size() && i < memberScroll + visible; i++) {
+        int rowH = 15;
+        if (members.isEmpty()) g.drawString(font, Ui.modern("Aucun membre pour l'instant."), x + 4, y + 2, Ui.MUTED, false);
+        for (int i = 0; i < members.size(); i++) {
             JsonObject m = members.get(i);
-            int ry = y + (i - memberScroll) * rowH;
+            int ry = y + i * rowH;
             Ui.smoothRound(g, x, ry, w, rowH - 2, 4, 0x10FFFFFF);
-            g.drawString(font, Ui.modern(m.get("nom").getAsString()), x + 6, ry + 3, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, m.get("nom").getAsString(), w - 70)), x + 6, ry + 3, Ui.TEXT, false);
             String uuid = m.get("uuid").getAsString();
             pill(g, "Supprimer", x + w - 56, ry + 1, 54, rowH - 4, false, mx, my, () -> {
                 JsonObject o = new JsonObject();
@@ -366,14 +386,15 @@ public class FactionAdminScreen extends Screen {
                 send("retirer_membre", shownKey, o);
             });
         }
+        return y + Math.max(1, members.size()) * rowH;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         // Clic hors du champ pendant qu'on écrit le nom : il est enregistré.
         int rw = W - PAD - (PAD + LIST_W + 14);
-        boolean onField = in(mouseX, mouseY, x0() + PAD + LIST_W + 14 + 78, y0() + HEAD + 8, rw - 78 - 74, 18);
-        boolean onSave = in(mouseX, mouseY, x0() + PAD + LIST_W + 14 + 78 + rw - 78 - 74 + 4, y0() + HEAD + 8, 70, 18);
+        boolean onField = in(mouseX, mouseY, x0() + PAD + LIST_W + 14 + 78, y0() + HEAD + 8 - paneScroll, rw - 78 - 74, 18);
+        boolean onSave = in(mouseX, mouseY, x0() + PAD + LIST_W + 14 + 78 + rw - 78 - 74 + 4, y0() + HEAD + 8 - paneScroll, 70, 18);
         if (name.focused && !onField && !onSave) saveName();
         for (int i = hits.size() - 1; i >= 0; i--) {
             Object[] h = hits.get(i);
@@ -390,7 +411,7 @@ public class FactionAdminScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int step = scrollY > 0 ? -1 : 1;
         if (mouseX < x0() + PAD + LIST_W + 6) listScroll = Math.max(0, listScroll + step);
-        else memberScroll = Math.max(0, memberScroll + step);
+        else paneScroll = Math.clamp(paneScroll + step * 16, 0, paneMax);
         return true;
     }
 

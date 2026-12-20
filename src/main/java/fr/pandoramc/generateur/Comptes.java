@@ -78,6 +78,8 @@ public final class Comptes {
         int grade;
         /** Membre propriétaire (UUID) ; vide = compte libre, utilisable par quiconque a le code. */
         String membre = "";
+        /** Créé exprès comme compte libre (pas d'adoption automatique par son dernier joueur). */
+        boolean libre;
         /** Dernier joueur Minecraft connecté avec ce compte (UUID, pseudo). */
         String joueur = "", joueurNom = "";
     }
@@ -120,6 +122,29 @@ public final class Comptes {
     static Grade grade(Bases.Base b, int id) {
         for (Grade g : b.grades) if (g.id == id) return g;
         return b.grades.isEmpty() ? null : b.grades.get(b.grades.size() - 1);
+    }
+
+    /**
+     * Factions créées avant les membres : chaque ancien compte déjà utilisé par un joueur (le dirigeant d'abord) devient
+     * le compte de ce joueur, qui est ajouté comme membre avec le grade du compte. Rend vrai si quelque chose a changé.
+     */
+    static boolean adopt(Bases.Base b) {
+        if (b == null || !b.creee) return false;
+        boolean changed = false;
+        List<Compte> list = new ArrayList<>(b.comptes.values());
+        list.sort((x, y) -> Integer.compare(rank(b, x.grade), rank(b, y.grade)));
+        for (Compte c : list) {
+            if (c.libre || !c.membre.isEmpty() || c.joueur.isEmpty() || b.membres.containsKey(c.joueur) || accountOf(b, c.joueur) != null) continue;
+            Membre m = new Membre();
+            m.uuid = c.joueur;
+            m.nom = c.joueurNom.isEmpty() ? c.pseudo : c.joueurNom;
+            m.grade = c.grade;
+            m.depuis = System.currentTimeMillis();
+            b.membres.put(m.uuid, m);
+            c.membre = m.uuid;
+            changed = true;
+        }
+        return changed;
     }
 
     /** Membre propriétaire d'un compte, ou null pour un compte libre. */
@@ -262,6 +287,7 @@ public final class Comptes {
         c.joueur = player.getStringUUID();
         c.joueurNom = player.getGameProfile().getName();
         b.members.put(player.getStringUUID(), c.pseudo);
+        adopt(b);
     }
 
     /** Ce joueur a-t-il une session de compte ouverte sur ce terminal ? */
@@ -392,6 +418,7 @@ public final class Comptes {
                 } else {
                     if (grade == null || rank(b, grade.id) <= myRank) return "Choisis un grade sous le tien.";
                     c.grade = grade.id;
+                    c.libre = true;
                 }
                 c.pseudo = who;
                 c.hash = hash(key, who, str(o, "code"));
@@ -572,6 +599,7 @@ public final class Comptes {
     }
 
     private static void send(ServerPlayer player, String key, Bases.Base b, Compte me, String msg) {
+        if (adopt(b)) Bases.edit(player.server, key);
         JsonObject o = new JsonObject();
         int myRank = rank(b, gradeOf(b, me));
         o.addProperty("faction", Bases.name(player.server, key));
@@ -646,15 +674,27 @@ public final class Comptes {
 
     // --- Admin du serveur (écran F6 › Faction) -------------------------------------------------------
 
-    /** Comptes pour l'écran admin : clé, pseudo, grade. */
+    /** Pour l'écran admin : les membres (joueurs) puis les comptes libres. Clé "m:uuid" pour un membre. */
     static JsonArray adminList(Bases.Base b) {
         JsonArray out = new JsonArray();
         if (b == null) return out;
+        adopt(b);
+        List<Membre> mlist = new ArrayList<>(b.membres.values());
+        mlist.sort((x, y) -> rank(b, x.grade) != rank(b, y.grade) ? Integer.compare(rank(b, x.grade), rank(b, y.grade)) : x.nom.compareToIgnoreCase(y.nom));
+        for (Membre m : mlist) {
+            Grade g = grade(b, m.grade);
+            Compte c = accountOf(b, m.uuid);
+            JsonObject v = new JsonObject();
+            v.addProperty("uuid", "m:" + m.uuid);
+            v.addProperty("nom", m.nom + (g == null ? "" : " · " + g.nom) + (c == null ? " · sans compte" : " · compte " + c.pseudo));
+            out.add(v);
+        }
         for (Map.Entry<String, Compte> e : b.comptes.entrySet()) {
+            if (owner(b, e.getValue()) != null) continue;
             Grade g = grade(b, gradeOf(b, e.getValue()));
             JsonObject v = new JsonObject();
             v.addProperty("uuid", e.getKey());
-            v.addProperty("nom", e.getValue().pseudo + (g == null ? "" : " · " + g.nom)
+            v.addProperty("nom", "Compte libre " + e.getValue().pseudo + (g == null ? "" : " · " + g.nom)
                     + (e.getValue().joueurNom.isEmpty() ? "" : " (" + e.getValue().joueurNom + ")"));
             out.add(v);
         }
@@ -662,6 +702,15 @@ public final class Comptes {
     }
 
     static boolean adminRemove(Bases.Base b, String accountKey) {
+        if (accountKey.startsWith("m:")) {
+            Membre m = b.membres.remove(accountKey.substring(2));
+            if (m == null) return false;
+            b.members.remove(m.uuid);
+            Compte c = accountOf(b, m.uuid);
+            if (c != null) b.comptes.remove(c.pseudo.toLowerCase(Locale.ROOT));
+            SESSIONS.entrySet().removeIf(e -> e.getKey().endsWith("|" + m.uuid) || (c != null && e.getValue().equalsIgnoreCase(c.pseudo)));
+            return true;
+        }
         Compte c = b.comptes.remove(accountKey);
         if (c == null) return false;
         if (!c.membre.isEmpty()) b.membres.remove(c.membre);
