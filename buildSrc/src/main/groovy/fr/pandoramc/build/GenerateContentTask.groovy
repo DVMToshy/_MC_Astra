@@ -285,45 +285,9 @@ abstract class GenerateContentTask extends DefaultTask {
                 }
                 // Hitbox sur mesure, case par case : le bloc posé garde sa case, les autres cases deviennent des morceaux
                 // invisibles (GiantPartBlock, 3 blocs de chaque côté, 3 au-dessus au plus).
-                List<Map> scaled = model.elements
-                List parties = []
-                for (int cy = 0; cy <= 3; cy++) for (int cx = -3; cx <= 3; cx++) for (int cz = -3; cz <= 3; cz++) {
-                    double ox = 16 * cx, oy = 16 * cy, oz = 16 * cz
-                    // Seulement les cubes qui touchent cette case (boîte large pour les cubes tournés) : bien plus rapide.
-                    List<Map> near = scaled.findAll { Map el ->
-                        double[] o = [ox, oy, oz] as double[]
-                        (0..2).every { int i ->
-                            double a0 = Math.min(el.from[i] as double, el.to[i] as double), a1 = Math.max(el.from[i] as double, el.to[i] as double)
-                            // Cube tourné : il peut bouger de sa taille + 0,8 × sa distance à l'origine de la rotation (45° au plus).
-                            double pad = 0d
-                            if (el.rotation) {
-                                List org = (el.rotation as Map).origin as List
-                                double dist = Math.sqrt((0..2).sum { int j -> double c = ((el.from[j] as double) + (el.to[j] as double)) / 2 - (org[j] as double); c * c } as double)
-                                pad = ((0..2).collect { Math.abs((el.to[it] as double) - (el.from[it] as double)) }.max() as double) + 0.8 * dist
-                            }
-                            a1 + pad > o[i] - 1 && a0 - pad < o[i] + 17
-                        }
-                    }
-                    if (!near) continue
-                    model.elements = near.collect { Map el ->
-                        Map c = new LinkedHashMap(el)
-                        c.from = [(el.from[0] as double) - ox, (el.from[1] as double) - oy, (el.from[2] as double) - oz]
-                        c.to = [(el.to[0] as double) - ox, (el.to[1] as double) - oy, (el.to[2] as double) - oz]
-                        if (el.rotation) {
-                            Map r = new LinkedHashMap(el.rotation as Map)
-                            r.origin = [(r.origin[0] as double) - ox, (r.origin[1] as double) - oy, (r.origin[2] as double) - oz]
-                            c.rotation = r
-                        }
-                        c
-                    }
-                    List cell = (model.hitboxes(0d, 16) ?: []).collect { List<Double> b ->
-                        [Math.max(0d, b[0]), b[1], Math.max(0d, b[2]), Math.min(16d, b[3]), b[4], Math.min(16d, b[5])]
-                    }.findAll { it[3] - it[0] > 0.01 && it[5] - it[2] > 0.01 && it[4] - it[1] > 0.01 }
-                    if (cx == 0 && cy == 0 && cz == 0) block.boxes = cell ?: [[0d, 0d, 0d, 16d, 2d, 16d]]
-                    else if (cell) parties << [o: [cx, cy, cz], boxes: cell]
-                }
-                model.elements = scaled
-                block.parties = parties
+                GiantHitbox giant = new GiantHitbox(model.elements)
+                block.boxes = giant.main ?: [[0d, 0d, 0d, 16d, 2d, 16d]]
+                block.parties = giant.parties
             }
             if (model.tall) {
                 // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
