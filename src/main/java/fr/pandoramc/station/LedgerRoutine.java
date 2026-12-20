@@ -21,12 +21,18 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Le marchand tient ses comptes : quelques secondes après qu'un joueur a fini d'acheter ou de vendre, s'il a un livre de
- * comptes près de lui, il prend son crayon et écrit une ligne. Si la double page est pleine, il tourne d'abord la page.
+ * comptes à portée de main (un bloc juste à côté de lui), il prend son crayon et écrit une ligne. Si la double page est pleine, il tourne d'abord la page.
  * Une nouvelle vente pendant qu'il écrit l'interrompt ; il reprendra quelques secondes après la dernière vente.
  * Les bras sont posés par le client ({@link #arms}) pour viser le livre.
  */
 public final class LedgerRoutine {
-    private static final int REACH = 3;
+    /**
+     * Le livre doit être à portée de main : dans un bloc juste à côté du marchand (diagonales comprises), au même niveau,
+     * un bloc plus haut (sur un comptoir) ou plus bas. Plus loin, il n'écrit pas.
+     */
+    private static final int REACH = 1;
+    /** Distance maximale (à l'horizontale) entre le marchand et le centre du livre, en blocs. */
+    private static final double MAX_DISTANCE = 1.75;
     /** Attente après la dernière vente (2,5 s). */
     private static final int WAIT = 50;
     // Étapes (ticks) : les mains vont au livre, la page tourne (si pleine), la main va au début de la ligne, il écrit, il range.
@@ -127,8 +133,10 @@ public final class LedgerRoutine {
         BlockPos me = npc.blockPosition();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(me.offset(-REACH, -2, -REACH), me.offset(REACH, 2, REACH))) {
+        for (BlockPos pos : BlockPos.betweenClosed(me.offset(-REACH, -1, -REACH), me.offset(REACH, 1, REACH))) {
             if (!(level.getBlockState(pos).getBlock() instanceof LedgerBlock)) continue;
+            double dx = pos.getX() + 0.5 - npc.getX(), dz = pos.getZ() + 0.5 - npc.getZ();
+            if (dx * dx + dz * dz > MAX_DISTANCE * MAX_DISTANCE) continue;
             double d = pos.distToCenterSqr(npc.getX(), npc.getEyeY() - 0.5, npc.getZ());
             if (d < bestDistance) {
                 bestDistance = d;
