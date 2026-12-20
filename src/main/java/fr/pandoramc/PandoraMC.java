@@ -143,6 +143,9 @@ public class PandoraMC {
                 fr.pandoramc.generateur.Comptes.registerPayloads(event.registrar("1")));
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.Carburant.registerPayloads(event.registrar("1")));
+        // Livre de comptes ouvert en grand, avec toutes ses pages.
+        modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
+                fr.pandoramc.comptes.Ledgers.registerPayloads(event.registrar("1")));
         // Documents des terminaux (quêtes, annonces) imprimés sur la vieille imprimante, cartouches d'encre.
         fr.pandoramc.document.Documents.register(modEventBus);
         ITEMS.register(modEventBus);
