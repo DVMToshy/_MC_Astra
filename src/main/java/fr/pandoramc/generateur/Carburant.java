@@ -196,6 +196,16 @@ public final class Carburant {
         o.addProperty("consoTotale", Math.round(totalConso(server, key) * 10) / 10.0);
         o.addProperty("usure", (int) Math.floor(t.usure));
         o.addProperty("usureH", usureHours(pannes(server, key)));
+        // Détail de la consommation : le moteur, puis chaque appareil branché (appli Générateur).
+        com.google.gson.JsonArray list = new com.google.gson.JsonArray();
+        com.google.gson.JsonObject engine = new com.google.gson.JsonObject();
+        engine.addProperty("type", "moteur");
+        engine.addProperty("lh", (double) conso(server, key));
+        list.add(engine);
+        BlockPos gp = Bases.pos(key);
+        fr.pandoramc.food.Fridges.consumers(server, key, gp, list);
+        fr.pandoramc.station.MerchantSettings.consumers(server, key, gp, list);
+        o.add("consos", list);
     }
 
     // --- Tour de jeu : consommation, usure, pannes -------------------------------------------------
