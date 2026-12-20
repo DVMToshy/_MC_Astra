@@ -128,6 +128,11 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         if (!level().isClientSide) {
             cash.tick();
             ledger.tick(cash.busy());
+            // Frigo du coffre de vente : courant pris au générateur et péremption ralentie, chaque seconde.
+            if (tickCount % 20 == 0) {
+                if (config.base.isEmpty()) MerchantSettings.running(getUUID(), null, level().getGameTime());
+                else fridgeTick();
+            }
         }
         if (config.frozen && !level().isClientSide && !busy()) {
             float yaw = getYRot();
@@ -382,6 +387,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
                 fr.pandoramc.generateur.Ressources.forget(this);
                 // Retiré pour de bon : son coffre tombe par terre (les bénéfices restants sont perdus).
                 net.minecraft.world.Containers.dropContents(level(), blockPosition(), reserve);
+                net.minecraft.world.Containers.dropContents(level(), blockPosition(), fridge);
             }
         }
         super.remove(reason);
@@ -402,7 +408,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public int available(StationRecipe r) {
         if (r.outputs.isEmpty()) return 0;
         java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
-        for (int i = 0; i < reserve.getContainerSize(); i++) pool.add(reserve.getItem(i).copy());
+        for (ItemStack stack : stockView()) pool.add(stack.copy());
         int n = 0;
         while (n < 9999 && StationRecipe.canAfford(r.outputs, pool)) {
             StationRecipe.consume(r.outputs, pool);
@@ -413,18 +419,65 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     public boolean hasStock(StationRecipe r) {
         java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
-        for (int i = 0; i < reserve.getContainerSize(); i++) pool.add(reserve.getItem(i));
+        pool.addAll(stockView());
         return !r.outputs.isEmpty() && StationRecipe.canAfford(r.outputs, pool);
     }
 
     /** Prend dans la réserve les items d'un article vendu. Faux s'il n'y sont plus. */
     public boolean takeFromReserve(StationRecipe r) {
         java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
-        for (int i = 0; i < reserve.getContainerSize(); i++) pool.add(reserve.getItem(i));
+        pool.addAll(stockView());
         if (!StationRecipe.canAfford(r.outputs, pool)) return false;
         StationRecipe.consume(r.outputs, pool);
         reserve.setChanged();
+        fridge.setChanged();
         return true;
+    }
+
+    /** Toutes les piles à vendre : le coffre puis le frigo (les vraies piles, pas des copies). */
+    private java.util.List<ItemStack> stockView() {
+        java.util.List<ItemStack> all = new java.util.ArrayList<>();
+        for (int i = 0; i < reserve.getContainerSize(); i++) all.add(reserve.getItem(i));
+        for (int i = 0; i < fridge.getContainerSize(); i++) all.add(fridge.getItem(i));
+        return all;
+    }
+
+    // --- Frigo du coffre de vente (9 cases) -----------------------------------------------------
+
+    public static final int FRIDGE_SIZE = 9;
+    /** Frigo allumé par la faction : on peut y ranger des aliments, il prend du courant au générateur. */
+    private boolean fridgeOn = false;
+
+    private final net.minecraft.world.SimpleContainer fridge = new net.minecraft.world.SimpleContainer(FRIDGE_SIZE) {
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            reserveChanged();
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return isAlive() && player.distanceToSqr(MerchantNpc.this) <= 64.0;
+        }
+    };
+
+    public net.minecraft.world.SimpleContainer fridge() {
+        return fridge;
+    }
+
+    public boolean fridgeOn() {
+        return fridgeOn;
+    }
+
+    public void toggleFridge() {
+        fridgeOn = !fridgeOn;
+        fridgeTick();
+    }
+
+    /** Un aliment (il a ou peut avoir une date de péremption) : seul ce qui va au frigo. */
+    public static boolean isFood(ItemStack stack) {
+        return !stack.isEmpty() && (stack.has(fr.pandoramc.food.Expiry.EXPIRES_AT.get())
+                || stack.has(net.minecraft.core.component.DataComponents.FOOD));
     }
 
     private void reserveChanged() {
@@ -450,8 +503,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public java.util.List<Lot> lots() {
         java.util.List<ItemStack> types = new java.util.ArrayList<>();
         java.util.List<Integer> counts = new java.util.ArrayList<>();
-        for (int i = 0; i < reserve.getContainerSize(); i++) {
-            ItemStack stack = reserve.getItem(i);
+        for (ItemStack stack : stockView()) {
             if (stack.isEmpty()) continue;
             int found = -1;
             for (int t = 0; t < types.size(); t++) if (StationRecipe.same(types.get(t), stack)) found = t;
@@ -521,24 +573,21 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private boolean powered = false;
 
     /**
-     * Chaque seconde : si le coffre contient des aliments et que le générateur de la faction est allumé, le coffre
-     * consomme du courant (réglage Systèmes › PNJ) et la date de péremption des aliments recule.
+     * Chaque seconde : si le frigo du coffre de vente est allumé et que le générateur de la faction est allumé,
+     * le frigo prend du courant (réglage Systèmes › PNJ) et la date de péremption de ses aliments recule.
      */
-    private void slowExpiry() {
+    private void fridgeTick() {
         if (getServer() == null) return;
         fr.pandoramc.generateur.GeneratorBlock.Etat etat = fr.pandoramc.generateur.Bases.etat(getServer(), config.base);
         if (etat != null) powered = etat == fr.pandoramc.generateur.GeneratorBlock.Etat.ALLUME;
         else if (!fr.pandoramc.generateur.Bases.factions(getServer()).contains(config.base)) powered = false;
-        boolean food = false;
-        for (int i = 0; i < reserve.getContainerSize() && !food; i++) {
-            food = reserve.getItem(i).has(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
-        }
-        boolean on = food && powered && MerchantSettings.chestSlowPct() > 0;
+        boolean on = fridgeOn && powered && !config.base.isEmpty();
         MerchantSettings.running(getUUID(), on ? config.base : null, level().getGameTime());
         if (!on) return;
         long gained = 20L * MerchantSettings.chestSlowPct() / 100;
-        for (int i = 0; i < reserve.getContainerSize(); i++) {
-            ItemStack stack = reserve.getItem(i);
+        if (gained <= 0) return;
+        for (int i = 0; i < fridge.getContainerSize(); i++) {
+            ItemStack stack = fridge.getItem(i);
             Long expires = stack.isEmpty() ? null : stack.get(fr.pandoramc.food.Expiry.EXPIRES_AT.get());
             if (expires != null) stack.set(fr.pandoramc.food.Expiry.EXPIRES_AT.get(), expires + gained);
         }
@@ -628,6 +677,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.addAdditionalSaveData(tag);
         tag.put("Station", config.save(registryAccess()));
         if (!reserve.isEmpty()) tag.put("Reserve", reserve.createTag(registryAccess()));
+        if (!fridge.isEmpty()) tag.put("Frigo", fridge.createTag(registryAccess()));
+        if (fridgeOn) tag.putBoolean("FrigoAllume", true);
         if (coffer > 0) tag.putLong("Benefices", coffer);
         net.minecraft.nbt.ListTag priceList = new net.minecraft.nbt.ListTag();
         for (Offer o : offers) {
@@ -648,6 +699,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.readAdditionalSaveData(tag);
         config.load(tag.getCompound("Station"), registryAccess());
         if (tag.contains("Reserve")) reserve.fromTag(tag.getList("Reserve", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
+        if (tag.contains("Frigo")) fridge.fromTag(tag.getList("Frigo", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
+        fridgeOn = tag.getBoolean("FrigoAllume");
         coffer = Math.max(0L, tag.getLong("Benefices"));
         offers.clear();
         net.minecraft.nbt.ListTag priceList = tag.getList("Prix", net.minecraft.nbt.Tag.TAG_COMPOUND);

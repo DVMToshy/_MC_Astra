@@ -63,12 +63,12 @@ public class MerchantSystemScreen extends Screen {
 
         int cx = x0 + PAD, cw = W - 2 * PAD;
         int pct = MerchantSettings.chestSlowPct();
-        card(g, cx, y0 + 48, cw, "Péremption dans le coffre de vente", "Les aliments déposés chez un marchand de faction",
+        card(g, cx, y0 + 48, cw, "Frigo du coffre de vente", "Les aliments dans le frigo allumé d'un marchand",
                 "périment moins vite (100 % = plus du tout).",
                 pct == 0 ? "Normale" : pct >= 100 ? "Arrêtée" : "Ralentie de " + pct + " %", pct > 0, PCT_LABELS, mouseX, mouseY);
         int load = MerchantSettings.chestLoad();
-        card(g, cx, y0 + 128, cw, "Consommation sur le générateur", "Un coffre de vente avec des aliments prend du courant",
-                "au générateur de la faction (comme un frigo).",
+        card(g, cx, y0 + 128, cw, "Consommation sur le générateur", "Un frigo de coffre de vente allumé prend du courant",
+                "au générateur de la faction.",
                 load == 0 ? "Aucune" : String.format(java.util.Locale.FRANCE, "%.1f L/h", load / 10.0), load > 0, LOAD_LABELS, mouseX, mouseY);
         g.pose().popPose();
     }
