@@ -64,6 +64,8 @@ public class NourritureScreen extends Screen {
     private int days;
     private boolean tooltip, fridge;
     private int fridgePct;
+    /** Consommation d'un frigo / congélateur en marche sur son générateur (dixièmes de L/h). */
+    private int fridgeLoad, freezerLoad;
     private final List<String> fridges = new ArrayList<>();
     private boolean freezer;
     private final List<String> freezers = new ArrayList<>();
@@ -156,6 +158,8 @@ public class NourritureScreen extends Screen {
         tooltip = s.tooltip();
         fridge = s.fridge();
         fridgePct = s.fridgePct();
+        fridgeLoad = s.fridgeLoad();
+        freezerLoad = s.freezerLoad();
         fridges.clear();
         fridges.addAll(s.fridges());
         freezer = s.freezer();
@@ -284,7 +288,8 @@ public class NourritureScreen extends Screen {
         }
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
-                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct, thawSec, tune);
+                burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct, thawSec, tune,
+                fridgeLoad, freezerLoad);
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -638,7 +643,7 @@ public class NourritureScreen extends Screen {
         y += 30;
 
         // Frigo
-        Ui.smoothRound(g, ex, y, ew, 100 + ((fridges.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex, y, ew, 144 + ((fridges.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
         Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(BLUE, 0.2F));
         g.fill(ex + 16, y + 11, ex + 18, y + 23, 0xFF5AC8FA);
         g.fill(ex + 11, y + 16, ex + 23, y + 18, 0xFF5AC8FA);
@@ -666,6 +671,12 @@ public class NourritureScreen extends Screen {
         else ex1 = "Un aliment qui périme en " + days + " j se garde " + fmtDays(days / (1 - fridgePct / 100.0)) + " au frigo.";
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, ex1, ew - 16)), ex + 8, y, 0xFF9DA1A8, false);
         y += 14;
+        // Il faut un générateur allumé à portée ; chaque frigo en marche lui fait consommer plus.
+        stepper(g, "Consommation sur le générateur", fmtLoad(fridgeLoad), ex + 8, y, Math.min(150, ew - 16), mx, my,
+                d -> fridgeLoad = clamp(fridgeLoad + Integer.signum(d) * (Math.abs(d) >= 10 ? 10 : 1), 0, FoodSettings.Settings.MAX_LOAD));
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Marche seulement avec un générateur allumé à portée.", ew - 16)),
+                ex + 8, y + 31, 0xFF8A8E95, false);
+        y += 44;
         g.drawString(font, Ui.modern("Blocs qui comptent comme frigo (clic droit = rangement)"), ex + 8, y, 0xFFB4B8BE, false);
         y += 12;
         int cw = (ew - 20) / 2;
@@ -688,7 +699,7 @@ public class NourritureScreen extends Screen {
         y += 6;
 
         // Congélateur : rien n'y périme.
-        Ui.smoothRound(g, ex, y, ew, 66 + (freezer ? 44 : 0) + ((freezers.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, ex, y, ew, 66 + (freezer ? 88 : 0) + ((freezers.size() + 1) / 2) * 24, 8, 0x14FFFFFF);
         Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(BLUE, 0.2F));
         g.fill(ex + 16, y + 11, ex + 18, y + 23, 0xFFCFEEFF);
         g.fill(ex + 11, y + 16, ex + 23, y + 18, 0xFFCFEEFF);
@@ -708,6 +719,11 @@ public class NourritureScreen extends Screen {
                 thawSec = clamp(thawSec + Integer.signum(d) * step * (Math.abs(d) >= 10 ? 4 : 1), 5, 7200);
             });
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Manger un aliment encore gelé : figé ~10 s et 1 cœur de dégâts.", ew - 16)),
+                    ex + 8, y + 31, 0xFF8A8E95, false);
+            y += 44;
+            stepper(g, "Consommation sur le générateur", fmtLoad(freezerLoad), ex + 8, y, Math.min(150, ew - 16), mx, my,
+                    d -> freezerLoad = clamp(freezerLoad + Integer.signum(d) * (Math.abs(d) >= 10 ? 10 : 1), 0, FoodSettings.Settings.MAX_LOAD));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Marche seulement avec un générateur allumé à portée.", ew - 16)),
                     ex + 8, y + 31, 0xFF8A8E95, false);
             y += 44;
         }
@@ -730,6 +746,12 @@ public class NourritureScreen extends Screen {
         y += ((freezers.size() + 1) / 2) * 24;
         y = button(g, "+ Ajouter un bloc congélateur", ex + 8, y, ew - 16, mx, my, () -> openPicker(true)) + 14;
         return y;
+    }
+
+    /** Dixièmes de litre par heure : « + 1,5 L/h », ou « rien » à 0. */
+    private static String fmtLoad(int tenths) {
+        if (tenths <= 0) return "rien";
+        return "+ " + (tenths % 10 == 0 ? String.valueOf(tenths / 10) : (tenths / 10) + "," + (tenths % 10)) + " L/h";
     }
 
     private static String fmtSeconds(int s) {
