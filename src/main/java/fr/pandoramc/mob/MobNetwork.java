@@ -344,10 +344,15 @@ public final class MobNetwork {
         if (!(event.getEntity() instanceof Mob mob)) return;
         if (Zones.zones().isEmpty() && !Zones.vanillaMonsters() && !Zones.vanillaOthers()) return;
         if (!event.loadedFromDisk()) {
-            // Arrivée toute neuve d'un mob interdit : les apparitions naturelles ont déjà été bloquées,
-            // donc c'est quelqu'un qui l'a voulu (reproduction, œuf…) : on le garde pour de bon.
-            if (Zones.blocked(mob.getType(), mob.level().dimension().location().toString(), mob.getX(), mob.getZ())) {
+            // Arrivée toute neuve d'un mob interdit ici : on regarde d'où il vient.
+            if (!shouldRemove(mob)) return;
+            MobSpawnType type = mob.getSpawnType();
+            if ((type != null && !Zones.blockable(type)) || (type == null && mob.isBaby())) {
+                // Voulu par quelqu'un (œuf, commande, reproduction…) : on le garde pour de bon.
                 mob.getPersistentData().putBoolean(WANTED, true);
+            } else {
+                // Apparition naturelle (ou par un chemin qui a échappé au premier blocage) : refusée.
+                event.setCanceled(true);
             }
             return;
         }

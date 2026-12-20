@@ -669,7 +669,7 @@ public class MobScreen extends Screen {
         y = toggleRow(g, mx, my, ex, y, ew, "Autres créatures de Minecraft", "Animaux, villageois, poissons, chauves-souris…", o,
                 () -> PacketDistributor.sendToServer(new MobNetwork.ZoneActionPayload("vanilla", (m ? "1" : "0") + "," + (o ? "0" : "1"))));
         y += 4;
-        for (String line : List.of("Rouge = n'apparaît plus nulle part. Les mobs déjà présents restent.",
+        for (String line : List.of("Rouge = n'apparaît plus nulle part, et ceux déjà là disparaissent.",
                 "Œufs, commandes et « Faire apparaître » marchent toujours.",
                 "Les monstres du mod (Fossoyeur…) ne sont pas touchés.")) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF8A8E95, false);
