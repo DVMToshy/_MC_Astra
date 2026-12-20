@@ -3,10 +3,13 @@ package fr.pandoramc.carnet;
 import java.util.List;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -43,6 +46,12 @@ public class RecipePageItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         Recipes.Recipe r = recipe(stack);
         if (r != null) {
+            // Page lue : sa rareté (Ethan), le nom de la recette est dans le titre (« Recette de … »).
+            if (r.learn().equals("page")) {
+                Recipes.Rarity ra = Recipes.rarity(r.rarity());
+                lines.add(Component.literal("Rareté : ").withStyle(ChatFormatting.GRAY)
+                        .append(Component.literal(ra.name()).withStyle(st -> st.withColor(TextColor.fromRgb(Recipes.rarityColor(ra.id()))))));
+            }
             lines.add(Component.literal("Glisse-la sur ton carnet de recettes").withStyle(ChatFormatting.GOLD));
         } else if (Recipes.pageRecipes().isEmpty()) {
             lines.add(Component.literal(Carnet.NO_RECIPE).withStyle(ChatFormatting.RED));
@@ -51,6 +60,15 @@ public class RecipePageItem extends Item {
             lines.add(Component.literal("Une vieille page pliée en quatre.").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
             lines.add(Component.literal("Déplie-la pour la lire.").withStyle(ChatFormatting.GOLD));
         }
+    }
+
+    /**
+     * Le nom fixe de l'item (« Page de recette », composant ITEM_NAME des items de contenu) passe avant {@link #getName} :
+     * une fois la page lue, on l'enlève de la page pour qu'elle s'appelle « Recette de … ». Rattrape les pages déjà lues.
+     */
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
+        if (!level.isClientSide && stack.has(DataComponents.ITEM_NAME) && recipe(stack) != null) stack.remove(DataComponents.ITEM_NAME);
     }
 
     @Override

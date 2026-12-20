@@ -180,6 +180,14 @@ public final class Recipes {
     }
 
     /** La rareté de cet id (la première s'il n'existe plus). */
+    /** Couleur d'une rareté (même ordre que dans l'éditeur Nourriture › Recettes). */
+    public static int rarityColor(String id) {
+        int[] colors = {0xC8CBD0, 0x8BE0A8, 0x5AC8FA, 0xBF8BFF, 0xFFD27A, 0xFF8A80, 0xFFB340, 0x7FE3E0};
+        List<Rarity> list = current.rarities();
+        for (int i = 0; i < list.size(); i++) if (list.get(i).id().equals(id)) return colors[i % colors.length];
+        return colors[0];
+    }
+
     public static Rarity rarity(String id) {
         for (Rarity r : current.rarities()) if (r.id().equals(id)) return r;
         return current.rarities().get(0);

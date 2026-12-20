@@ -263,6 +263,7 @@ public final class Carnet {
         Recipes.Recipe r = Recipes.draw(player.getRandom());
         if (r == null) return null;
         stack.set(PAGE_RECIPE.get(), r.id());
+        stack.remove(net.minecraft.core.component.DataComponents.ITEM_NAME); // pour que la page s'appelle « Recette de … »
         pageSound(player);
         PacketDistributor.sendToPlayer(player, new OpenPagePayload(r.id()));
         return r;
