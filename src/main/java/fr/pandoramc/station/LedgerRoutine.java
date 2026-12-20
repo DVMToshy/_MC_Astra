@@ -74,14 +74,23 @@ public final class LedgerRoutine {
     }
 
     /**
-     * La ligne à écrire pour un troc : jour, ce que le marchand donne (« 3 Pain ») et ce qu'il reçoit (« 6 Terre »).
+     * La ligne à écrire pour un troc : date et heure réelles, prénom et nom RP de l'acheteur (sinon son pseudo), ce que le
+     * marchand donne (« 3 Pain ») et ce qu'il reçoit (« 6 Terre »).
      * @param given items donnés par le joueur pour un seul achat
      * @param cents ignoré (monde sans argent) ; gardé pour ne pas changer l'appel
      */
-    public static Ledgers.Entry entry(ServerLevel level, StationRecipe recipe, int bought, long cents, java.util.List<ItemStack> given) {
-        int day = (int) (level.getDayTime() / 24000L) + 1;
+    public static Ledgers.Entry entry(net.minecraft.server.level.ServerPlayer buyer, StationRecipe recipe, int bought, long cents,
+                                      java.util.List<ItemStack> given) {
+        int day = (int) (buyer.serverLevel().getDayTime() / 24000L) + 1;
         String text = describe(recipe.outputs, bought);
-        return new Ledgers.Entry(day, text.isEmpty() ? "Troc" : text, describe(given, bought));
+        return new Ledgers.Entry(day, System.currentTimeMillis(), rpName(buyer), text.isEmpty() ? "Troc" : text, describe(given, bought));
+    }
+
+    /** « Prénom Nom » du personnage RP, ou le pseudo s'il n'a pas encore créé son personnage. */
+    private static String rpName(net.minecraft.server.level.ServerPlayer player) {
+        net.minecraft.nbt.CompoundTag p = player.getData(fr.pandoramc.personnage.Personnage.DATA);
+        String name = (p.getString("prenom") + " " + p.getString("nom")).trim();
+        return name.isEmpty() ? player.getGameProfile().getName() : name;
     }
 
     /** « 3 Pain », ou « 3 Pain +2 » quand il y a plusieurs sortes d'items. */

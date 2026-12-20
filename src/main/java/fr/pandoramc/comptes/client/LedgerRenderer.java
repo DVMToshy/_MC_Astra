@@ -69,7 +69,7 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
         for (int k = first; k < last; k++) {
             Ledgers.Entry e = entries.get(k);
             float v = Ledgers.LINE0 + (k - first) * Ledgers.LINE_H + 0.1F;
-            String date = "J" + e.day();
+            String date = e.date();
             // Noms longs : écrits plus petit pour tenir dans leur colonne, puis coupés (on lit tout en grand au clic droit).
             float roomA = Ledgers.COL_RECU - 0.98F, roomB = Ledgers.W - Ledgers.COL_RECU - 0.15F;
             float fitA = Mth.clamp(roomA / (font.width(e.text()) * S), 0.5F, 1F);
@@ -85,7 +85,8 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
                 shown -= label.length();
                 got = got.substring(0, Mth.clamp(shown, 0, got.length()));
             }
-            text(pose, buffers, p, date, 0.06F, v, false, light, lift, 1F);
+            float fitD = Mth.clamp((Ledgers.COL_DATE - 0.1F) / (Math.max(1, font.width(e.date())) * S), 0.5F, 1F);
+            text(pose, buffers, p, date, 0.06F, v + (1 - fitD) * 0.12F, false, light, lift, fitD);
             text(pose, buffers, p, label, 0.9F, v + (1 - fitA) * 0.12F, false, light, lift, fitA);
             text(pose, buffers, p, got, Ledgers.COL_RECU + 0.08F, v + (1 - fitB) * 0.12F, false, light, lift, fitB);
         }
