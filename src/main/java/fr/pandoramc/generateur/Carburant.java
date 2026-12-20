@@ -176,6 +176,11 @@ public final class Carburant {
         return b == null ? CONSO : b.conso;
     }
 
+    /** Consommation réelle (L/h) : celle du moteur + les frigos et congélateurs qu'il fait marcher. */
+    public static double totalConso(MinecraftServer server, String key) {
+        return conso(server, key) + fr.pandoramc.food.Fridges.load(server, key);
+    }
+
     static int pannes(MinecraftServer server, String key) {
         Bases.Base b = Bases.get(server, key);
         return b == null ? 2 : b.pannes;
@@ -187,6 +192,7 @@ public final class Carburant {
         o.addProperty("carburant", Math.round(t.fuel * 10) / 10.0);
         o.addProperty("reservoir", reservoir(server, key));
         o.addProperty("conso", conso(server, key));
+        o.addProperty("consoTotale", Math.round(totalConso(server, key) * 10) / 10.0);
         o.addProperty("usure", (int) Math.floor(t.usure));
         o.addProperty("usureH", usureHours(pannes(server, key)));
     }
@@ -216,7 +222,7 @@ public final class Carburant {
             }
             if (t.fuel > cap) t.fuel = cap;
             if (gen.etat() != GeneratorBlock.Etat.ALLUME) continue;
-            t.fuel = Math.max(0, t.fuel - conso(server, key) / 3600.0);
+            t.fuel = Math.max(0, t.fuel - totalConso(server, key) / 3600.0);
             double hours = usureHours(pannes(server, key));
             if (hours > 0) t.usure = Math.min(100, t.usure + 100 / (hours * 3600));
             d.setDirty();
@@ -257,7 +263,7 @@ public final class Carburant {
                 return switch (i) {
                     case GeneratorMenu.FUEL -> (int) Math.round(t.fuel * 10);
                     case GeneratorMenu.CAP -> reservoir(server, key);
-                    case GeneratorMenu.CONSO -> conso(server, key);
+                    case GeneratorMenu.CONSO -> (int) Math.round(totalConso(server, key) * 10);
                     case GeneratorMenu.USURE -> (int) Math.round(t.usure * 10);
                     case GeneratorMenu.ETAT -> {
                         GeneratorBlock.Etat e = Bases.etat(level, pos);
