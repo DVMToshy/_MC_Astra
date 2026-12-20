@@ -148,6 +148,9 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         long price = recipe.priceFor(pay);
         List<ItemStack> items = recipe.itemsFor(pay);
         long balance = troc ? Long.MAX_VALUE : Money.get(player, bank);
+        // Troc pour les statistiques : payé en mode « Troc », ou un article sans prix payé uniquement en items
+        // (article du coffre de vente réglé en troc seul : la boutique le paie en mode argent à 0 $).
+        boolean paidInItems = troc || (price == 0 && !items.isEmpty());
         int bought = 0;
         boolean full = false;
         // PNJ d'une faction : il ne vend que ce qu'il a en stock.
@@ -175,7 +178,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         if (limited) merchant.refreshShop(config, autoStart);
         if (bought > 0 && limited) {
             merchant.addCoffer(price * bought);
-            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, price * bought, serverPlayer, troc);
+            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, price * bought, serverPlayer, paidInItems);
             StationNetwork.sendRecipes(serverPlayer, containerId, config);
         }
         if (bought == 0) {
@@ -191,7 +194,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         // Le marchand encaisse (caisse enregistreuse à côté de lui : il l'ouvre et range l'argent).
         // Et il note la vente dans son livre de comptes, s'il en a un à portée de main.
         if (merchant != null) merchant.encaisser(player,
-                LedgerRoutine.entry(serverPlayer.serverLevel(), recipe, bought, troc, price * bought, troc ? items : java.util.List.of()));
+                LedgerRoutine.entry(serverPlayer.serverLevel(), recipe, bought, paidInItems, price * bought, paidInItems ? items : java.util.List.of()));
         if (bought < times) {
             String why = full ? "Inventaire plein" : limited && recipe.stock <= 0 ? "Stock épuisé" : "Pas assez pour tout";
             player.displayClientMessage(Component.literal(why + " : acheté " + bought + " sur " + times + "."), true);
