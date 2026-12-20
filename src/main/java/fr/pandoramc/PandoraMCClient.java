@@ -42,6 +42,8 @@ public class PandoraMCClient {
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
+        // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
+        modEventBus.addListener(fr.pandoramc.content.client.GiantModel::wrap);
         modEventBus.addListener(fr.pandoramc.cuisine.client.PotRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.laptop.client.LaptopRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
