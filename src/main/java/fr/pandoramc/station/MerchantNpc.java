@@ -40,6 +40,13 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     /** Début de l'encaissement (temps du monde, tronqué), -1 sinon : le client anime les bras à partir de là. */
     private static final EntityDataAccessor<Integer> CASH_START =
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.INT);
+    /** Livre de comptes : début de la scène (temps du monde tronqué, -1 sinon), livre, page à tourner d'abord. */
+    private static final EntityDataAccessor<Integer> LEDGER_START =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<java.util.Optional<net.minecraft.core.BlockPos>> LEDGER_POS =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<Boolean> LEDGER_TURN =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.BOOLEAN);
 
     private final StationConfig config = new StationConfig("Marchand");
     private final SyncState sync = new SyncState();
@@ -47,6 +54,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private boolean removedForGood = false;
     /** Après une vente : il ouvre sa caisse enregistreuse, range l'argent et la referme. */
     private final CashRoutine cash = new CashRoutine(this);
+    /** Quelques secondes après les ventes : il écrit une ligne dans son livre de comptes (et tourne la page s'il le faut). */
+    private final LedgerRoutine ledger = new LedgerRoutine(this);
     /**
      * Réserve d'un PNJ de faction : ce qu'il a à vendre. Ses membres y déposent les ressources (bouton « Réserve »
      * de la boutique) ; chaque vente y prend les items de l'article. Le stock d'un article = combien de fois la
@@ -90,23 +99,23 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F) {
             @Override
             public boolean canUse() {
-                return !config.frozen && !cash.busy() && super.canUse();
+                return !config.frozen && !busy() && super.canUse();
             }
 
             @Override
             public boolean canContinueToUse() {
-                return !config.frozen && !cash.busy() && super.canContinueToUse();
+                return !config.frozen && !busy() && super.canContinueToUse();
             }
         });
         goalSelector.addGoal(2, new RandomLookAroundGoal(this) {
             @Override
             public boolean canUse() {
-                return !config.frozen && !cash.busy() && super.canUse();
+                return !config.frozen && !busy() && super.canUse();
             }
 
             @Override
             public boolean canContinueToUse() {
-                return !config.frozen && !cash.busy() && super.canContinueToUse();
+                return !config.frozen && !busy() && super.canContinueToUse();
             }
         });
     }
@@ -117,13 +126,44 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.tick();
         // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
         if (!level().isClientSide && !config.base.isEmpty() && tickCount % 200 == 1) fr.pandoramc.generateur.Ressources.touch(this);
-        if (!level().isClientSide) cash.tick();
-        if (config.frozen && !level().isClientSide && !cash.busy()) {
+        if (!level().isClientSide) {
+            cash.tick();
+            ledger.tick(cash.busy());
+        }
+        if (config.frozen && !level().isClientSide && !busy()) {
             float yaw = getYRot();
             setYHeadRot(yaw);
             setYBodyRot(yaw);
             setXRot(0F);
         }
+    }
+
+    /** Il encaisse ou écrit ses comptes : il ne regarde plus autour de lui. */
+    private boolean busy() {
+        return cash.busy() || ledger.busy();
+    }
+
+    void setLedger(int gameTime, net.minecraft.core.BlockPos pos, boolean turn) {
+        entityData.set(LEDGER_START, gameTime);
+        entityData.set(LEDGER_POS, java.util.Optional.ofNullable(pos));
+        entityData.set(LEDGER_TURN, turn);
+    }
+
+    /** Client : depuis combien de ticks il tient ses comptes, ou -1. */
+    public float ledgerTicks(float partialTick) {
+        int start = entityData.get(LEDGER_START);
+        if (start < 0 || entityData.get(LEDGER_POS).isEmpty()) return -1F;
+        float t = (int) (level().getGameTime() & 0x3FFFFFFF) - start + partialTick;
+        return t < 0 || t > LedgerRoutine.end(entityData.get(LEDGER_TURN)) ? -1F : t;
+    }
+
+    /** Client : angles des bras quand il écrit dans son livre de comptes, ou null. */
+    public float[] ledgerArms(float partialTick) {
+        float t = ledgerTicks(partialTick);
+        if (t < 0) return null;
+        net.minecraft.core.BlockPos pos = entityData.get(LEDGER_POS).get();
+        if (!(level().getBlockEntity(pos) instanceof fr.pandoramc.comptes.LedgerBlockEntity book)) return null;
+        return LedgerRoutine.arms(this, t, pos, level().getBlockState(pos), book.lines(), entityData.get(LEDGER_TURN));
     }
 
     void setCashStart(int gameTime) {
@@ -144,6 +184,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     /** Une vente vient d'avoir lieu (boutique) : il encaisse s'il a une caisse enregistreuse à côté. */
     public void encaisser(Player customer) {
         cash.sale(customer);
+        ledger.sale();
     }
 
     @Override
@@ -161,6 +202,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         builder.define(SKIN, "default:steve");
         builder.define(SLIM, false);
         builder.define(CASH_START, -1);
+        builder.define(LEDGER_START, -1);
+        builder.define(LEDGER_POS, java.util.Optional.empty());
+        builder.define(LEDGER_TURN, false);
     }
 
     @Override
@@ -325,7 +369,10 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide) cash.stop();
+        if (!level().isClientSide) {
+            cash.stop();
+            ledger.stop();
+        }
         if (!level().isClientSide && reason.shouldDestroy()) {
             boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
                     && config.respawnSeconds > 0 && level() instanceof ServerLevel;
