@@ -44,8 +44,8 @@ public final class Ledgers {
     public static final float GX = 8F, X1 = 13F, Z1 = 11.5F;
     /** Largeur d'une page (u de 0 à W, de gauche à droite vu par le marchand) et hauteur (v de 0 à H, de haut en bas). */
     public static final float W = 4.85F, H = 7F;
-    /** Colonnes (u) : date | libellé | montant. */
-    public static final float COL_DATE = 0.8F, COL_AMOUNT = 3.95F;
+    /** Colonnes (u) : date | donné par le marchand | reçu en échange (troc). */
+    public static final float COL_DATE = 0.8F, COL_RECU = 2.85F;
     /** Réglure : haut de la ligne i = LINE0 + i * LINE_H ; en-tête de 0 à LINE0. */
     public static final float LINE0 = 1.15F, LINE_H = 0.4375F;
     /** Marches de la page bombée : distance au pli où commence la marche, hauteur du dessus. */
@@ -88,20 +88,26 @@ public final class Ledgers {
         return new Vec3(pos.getX() + 0.5 + rx, pos.getY() + my / 16, pos.getZ() + 0.5 + rz);
     }
 
-    /** Une ligne du livre : jour du monde, libellé (ce qui a été vendu, et ce qui a été donné en troc), « troc ». */
-    public record Entry(int day, String text, String amount) {
+    /**
+     * Une ligne du livre (un troc) : jour du monde, ce que le marchand a donné (« 3 Pain »), ce qu'il a reçu (« 6 Bois »).
+     * Monde sans argent : rien en dollars.
+     */
+    public record Entry(int day, String text, String received) {
         public net.minecraft.nbt.CompoundTag save() {
             net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
             t.putInt("Jour", day);
             t.putString("Texte", text);
-            t.putString("Montant", amount);
+            t.putString("Recu", received);
             return t;
         }
 
         public static Entry load(net.minecraft.nbt.CompoundTag t) {
-            // Anciennes lignes payées en argent (« +10 ») : le monde n'a plus d'argent, on n'affiche plus le montant.
-            String amount = t.getString("Montant");
-            return new Entry(t.getInt("Jour"), t.getString("Texte"), amount.startsWith("+") ? "" : amount);
+            String text = t.getString("Texte");
+            if (t.contains("Recu")) return new Entry(t.getInt("Jour"), text, t.getString("Recu"));
+            // Anciennes lignes : « 1 Beurre contre 1 Terre » + « troc », ou un montant en argent (« +10 ») qu'on n'affiche plus.
+            int i = text.indexOf(" contre ");
+            if (i >= 0) return new Entry(t.getInt("Jour"), text.substring(0, i), text.substring(i + 8));
+            return new Entry(t.getInt("Jour"), text, "");
         }
     }
 

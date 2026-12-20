@@ -74,18 +74,14 @@ public final class LedgerRoutine {
     }
 
     /**
-     * La ligne à écrire pour une vente : jour, « 3 Pain » (et « contre 6 Terre » quand le joueur a donné des items),
-     * et « troc » dans la dernière colonne. Monde sans argent : rien n'est écrit en dollars.
+     * La ligne à écrire pour un troc : jour, ce que le marchand donne (« 3 Pain ») et ce qu'il reçoit (« 6 Terre »).
      * @param given items donnés par le joueur pour un seul achat
-     * @param cents ignoré (plus d'argent) ; gardé pour ne pas changer l'appel
+     * @param cents ignoré (monde sans argent) ; gardé pour ne pas changer l'appel
      */
     public static Ledgers.Entry entry(ServerLevel level, StationRecipe recipe, int bought, long cents, java.util.List<ItemStack> given) {
         int day = (int) (level.getDayTime() / 24000L) + 1;
         String text = describe(recipe.outputs, bought);
-        String other = describe(given, bought);
-        if (!other.isEmpty()) text += " contre " + other;
-        String amount = other.isEmpty() ? "" : "troc";
-        return new Ledgers.Entry(day, text.isEmpty() ? "Vente" : text, amount);
+        return new Ledgers.Entry(day, text.isEmpty() ? "Troc" : text, describe(given, bought));
     }
 
     /** « 3 Pain », ou « 3 Pain +2 » quand il y a plusieurs sortes d'items. */
