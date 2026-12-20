@@ -59,6 +59,7 @@ public class PandoraMCClient {
         fr.pandoramc.ecriture.Ecriture.open = fr.pandoramc.ecriture.client.FeuilleScreen::open;
         // Réparation du groupe électrogène (tournevis).
         fr.pandoramc.generateur.Reparation.opener = fr.pandoramc.generateur.client.ReparationScreen::open;
+        fr.pandoramc.carburant.Pompage.opener = fr.pandoramc.carburant.client.PompageScreen::open;
         fr.pandoramc.generateur.Carburant.opener = fr.pandoramc.generateur.client.MaintenanceScreen::open;
         // Carnet de recettes : écran (clic droit sur le carnet) et petites notifications.
         fr.pandoramc.carnet.Carnet.openBook = fr.pandoramc.carnet.client.CarnetScreen::open;
