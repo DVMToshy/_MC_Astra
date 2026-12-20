@@ -178,7 +178,8 @@ public final class Carburant {
 
     /** Consommation réelle (L/h) : celle du moteur + les frigos et congélateurs qu'il fait marcher. */
     public static double totalConso(MinecraftServer server, String key) {
-        return conso(server, key) + fr.pandoramc.food.Fridges.load(server, key);
+        return conso(server, key) + fr.pandoramc.food.Fridges.load(server, key)
+                + fr.pandoramc.station.MerchantSettings.load(server, key);
     }
 
     static int pannes(MinecraftServer server, String key) {

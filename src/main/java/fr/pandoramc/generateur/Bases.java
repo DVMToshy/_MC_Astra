@@ -264,4 +264,10 @@ public final class Bases {
         keys.sort((a, b) -> name(server, a).compareToIgnoreCase(name(server, b)));
         return keys;
     }
+
+    /** État du générateur de cette clé de base, ou null s'il est dans un endroit non chargé (ou retiré). */
+    public static GeneratorBlock.Etat etat(MinecraftServer server, String key) {
+        ServerLevel level = level(server, key);
+        return level == null ? null : etat(level, pos(key));
+    }
 }
