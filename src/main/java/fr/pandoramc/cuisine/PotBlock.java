@@ -102,10 +102,17 @@ public class PotBlock extends ContentBlock implements EntityBlock {
         }
         if (spec.board() && !pot.cooking()) {
             var r = pot.cutRecipe();
-            if (r != null && !r.tool().isEmpty() && toolId(stack).equals(r.tool())) {
-                // Planche prête et bon ustensile en main (un couteau…) : on découpe.
+            if (r != null && toolId(stack).equals(r.tool())) {
+                // Planche prête et bon ustensile en main (le couteau) : on découpe. Se relance si le mini-jeu ne s'est pas ouvert.
                 if (player instanceof net.minecraft.server.level.ServerPlayer sp) pot.startQte(sp);
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if (isCutTool(stack)) {
+                // Le couteau ne se pose pas sur la planche : il sert à découper une fois les ingrédients posés.
+                if (!level.isClientSide) player.displayClientMessage(Component.literal(pot.size() == 0
+                        ? "Pose d'abord les ingrédients sur la planche, puis découpe avec le couteau."
+                        : "Ces ingrédients ne font pas encore une recette de planche."), true);
+                return ItemInteractionResult.CONSUME;
             }
         }
         if (pot.cooking()) {
@@ -138,6 +145,9 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             if (found == 1) {
                 player.displayClientMessage(Component.literal("La cuisson commence…"), true);
                 level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 0.3F, 1.6F);
+            } else if (found == 2) {
+                player.displayClientMessage(Component.literal("Tu n'as pas cette recette dans ton carnet : pas les compétences pour la faire.")
+                        .withStyle(net.minecraft.ChatFormatting.RED), true);
             } else if (found == 3) {
                 var r = pot.cutRecipe();
                 if (r != null && r.tool().isEmpty()) {
@@ -190,6 +200,19 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Un ustensile de découpe (le couteau d'une recette de planche) qui n'est l'ingrédient d'aucune recette de planche. */
+    private static boolean isCutTool(ItemStack stack) {
+        String id = toolId(stack);
+        if (id.isEmpty()) return false;
+        boolean tool = false;
+        for (var r : fr.pandoramc.carnet.Recipes.all()) {
+            if (!r.method().equals("planche")) continue;
+            if (r.tool().equals(id)) tool = true;
+            for (var ing : r.ingredients()) if (ing.item().equals(id)) return false;
+        }
+        return tool;
     }
 
     private static String toolId(ItemStack stack) {
