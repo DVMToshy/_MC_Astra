@@ -134,7 +134,7 @@ public final class Pompage {
     }
 
     /** Litres disponibles maintenant (la réserve remonte avec le temps ; un bloc jamais utilisé est plein). */
-    static double level(ServerLevel level, BlockPos pos, FuelSourceBlock block) {
+    static double level(ServerLevel level, BlockPos pos, FuelSource block) {
         Reserves r = Reserves.get(level.getServer());
         double[] v = r.map.get(key(level, pos));
         if (v == null) return block.reserveMax();
@@ -143,7 +143,7 @@ public final class Pompage {
         return Math.min(block.reserveMax(), l);
     }
 
-    public static int liters(ServerLevel level, BlockPos pos, FuelSourceBlock block) {
+    public static int liters(ServerLevel level, BlockPos pos, FuelSource block) {
         return (int) Math.floor(level(level, pos, block));
     }
 
@@ -161,7 +161,7 @@ public final class Pompage {
     // ---- mini-jeu ----
 
     /** Vérifie le jerrican vide et la réserve, puis ouvre le mini-jeu chez le joueur. */
-    static void start(ServerPlayer player, ServerLevel level, BlockPos pos, FuelSourceBlock block) {
+    static void start(ServerPlayer player, ServerLevel level, BlockPos pos, FuelSource block) {
         if (emptyCan(player.getInventory()) < 0) {
             player.displayClientMessage(Component.literal("Il te faut un jerrican vide"), true);
             return;
@@ -194,7 +194,7 @@ public final class Pompage {
             Pending p = PENDING.remove(GlobalPos.of(level.dimension(), pos));
             if (p == null || !p.player().equals(player.getUUID()) || level.getGameTime() > p.until()) return;
             if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 100) return;
-            if (!(level.getBlockState(pos).getBlock() instanceof FuelSourceBlock block)) return;
+            if (!(level.getBlockState(pos).getBlock() instanceof FuelSource block)) return;
             if (!payload.ok()) {
                 player.displayClientMessage(Component.literal("Raté : gazole renversé"), true);
                 // Un peu de gazole perdu.
