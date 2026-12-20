@@ -66,7 +66,39 @@ public final class ExpiryTooltip {
                 return;
             }
         }
+        // Frigo du coffre de vente d'un marchand (rangée de 9 cases) : même affichage qu'un vrai frigo.
+        fr.pandoramc.station.SaleChestMenu sale = saleFridge(stack);
+        if (sale != null) {
+            if (!sale.fridgeOn() || !sale.powered()) {
+                event.getToolTip().add(Component.literal("Se périme dans " + duration(left)).withStyle(color));
+                event.getToolTip().add(Component.literal(!sale.fridgeOn() ? "Frigo éteint : se périme normalement"
+                        : "Frigo sans courant : se périme normalement").withStyle(ChatFormatting.RED));
+                return;
+            }
+            int pct = Math.clamp(fr.pandoramc.station.MerchantSettings.chestSlowPct(), 0, 100);
+            if (pct >= 100) {
+                event.getToolTip().add(Component.literal("Au frigo : ne se périme pas").withStyle(ChatFormatting.AQUA));
+                event.getToolTip().add(Component.literal("Dehors : se périme dans " + duration(left)).withStyle(ChatFormatting.DARK_GRAY));
+                return;
+            }
+            if (pct > 0) {
+                long slow = (long) (left / (1 - pct / 100.0));
+                event.getToolTip().add(Component.literal("Au frigo : se périme dans " + duration(slow)).withStyle(ChatFormatting.AQUA));
+                event.getToolTip().add(Component.literal("Dehors : " + duration(left) + " · ici " + speed(pct)).withStyle(ChatFormatting.DARK_GRAY));
+                return;
+            }
+        }
         event.getToolTip().add(Component.literal("Se périme dans " + duration(left)).withStyle(color));
+    }
+
+    /** Le coffre de vente ouvert, si l'aliment survolé est dans sa rangée frigo. */
+    private static fr.pandoramc.station.SaleChestMenu saleFridge(ItemStack stack) {
+        if (!(Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> screen)) return null;
+        if (!(screen.getMenu() instanceof fr.pandoramc.station.SaleChestMenu menu)) return null;
+        Slot slot = screen.getSlotUnderMouse();
+        if (slot == null || slot.index < fr.pandoramc.station.SaleChestMenu.SIZE
+                || slot.index >= fr.pandoramc.station.SaleChestMenu.PLAYER_START || slot.getItem() != stack) return null;
+        return menu;
     }
 
     /** « 2× moins vite » ou « −30 % plus lent ». */
