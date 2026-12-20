@@ -423,15 +423,18 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         return !r.outputs.isEmpty() && StationRecipe.canAfford(r.outputs, pool);
     }
 
-    /** Prend dans la réserve les items d'un article vendu. Faux s'il n'y sont plus. */
-    public boolean takeFromReserve(StationRecipe r) {
+    /**
+     * Prend dans la réserve les items d'un article vendu et les renvoie tels quels (avec leur date de
+     * péremption : un aliment gardé au frigo garde le temps qui lui reste). Null s'ils n'y sont plus.
+     */
+    public java.util.List<ItemStack> takeFromReserve(StationRecipe r) {
         java.util.List<net.minecraft.world.item.ItemStack> pool = new java.util.ArrayList<>();
         pool.addAll(stockView());
-        if (!StationRecipe.canAfford(r.outputs, pool)) return false;
-        StationRecipe.consume(r.outputs, pool);
+        if (!StationRecipe.canAfford(r.outputs, pool)) return null;
+        java.util.List<ItemStack> taken = StationRecipe.take(r.outputs, pool);
         reserve.setChanged();
         fridge.setChanged();
-        return true;
+        return taken;
     }
 
     /** Toutes les piles à vendre : le coffre puis le frigo (les vraies piles, pas des copies). */
