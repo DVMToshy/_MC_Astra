@@ -690,7 +690,7 @@ public class NourritureScreen extends Screen {
             Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(fid));
             Ui.smoothRound(g, cx, cy, cw, 20, 6, Ui.alpha(BLUE, 0.14F));
             g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 60)), cx + 21, ty(cy, 20), Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, new ItemStack(block).getHoverName().getString(), cw - 60)), cx + 21, ty(cy, 20), Ui.TEXT, false);
             // « ×2 » : frigo double, 54 cases au lieu de 27.
             boolean dbl = doubleFridges.contains(fid);
             int px = cx + cw - 38;
@@ -750,7 +750,7 @@ public class NourritureScreen extends Screen {
             Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(freezers.get(i)));
             Ui.smoothRound(g, cx, cy, cw, 20, 6, Ui.alpha(BLUE, 0.14F));
             g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 36)), cx + 21, ty(cy, 20), Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, new ItemStack(block).getHoverName().getString(), cw - 36)), cx + 21, ty(cy, 20), Ui.TEXT, false);
             boolean xh = SystemsScreen.in(mx, my, cx + cw - 13, cy, 13, 20);
             g.drawString(font, Ui.modernBold("×"), cx + cw - 10, ty(cy, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
             int idx = i;
@@ -1664,7 +1664,7 @@ public class NourritureScreen extends Screen {
                 if (!BuiltInRegistries.BLOCK.containsKey(rl)) continue;
                 Block block = BuiltInRegistries.BLOCK.get(rl);
                 g.renderItem(new ItemStack(block.asItem()), cx + 6, by);
-                g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 30)), cx + 25, by + 4, Ui.TEXT, false);
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, new ItemStack(block).getHoverName().getString(), cw - 30)), cx + 25, by + 4, Ui.TEXT, false);
                 by += 20;
             }
         }
@@ -1812,7 +1812,7 @@ public class NourritureScreen extends Screen {
         for (Block block : BuiltInRegistries.BLOCK) {
             if (block.asItem() == Items.AIR) continue;
             ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(block);
-            if (!q.isEmpty() && !block.getName().getString().toLowerCase(Locale.ROOT).contains(q) && !rl.getPath().contains(q)) continue;
+            if (!q.isEmpty() && !new ItemStack(block).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q) && !rl.getPath().contains(q)) continue;
             (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);
         }
         mod.addAll(other);

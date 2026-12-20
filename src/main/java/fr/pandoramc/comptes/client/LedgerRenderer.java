@@ -70,23 +70,24 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
             Ledgers.Entry e = entries.get(k);
             float v = Ledgers.LINE0 + (k - first) * Ledgers.LINE_H + 0.1F;
             String date = "J" + e.day();
-            // Libellé long (troc « 1 Beurre contre 1 Terre ») : écrit plus petit pour tenir dans sa colonne, puis coupé.
-            float room = Ledgers.COL_AMOUNT - 0.98F;
-            float fit = Mth.clamp(room / (font.width(e.text()) * S), 0.55F, 1F);
-            String label = font.plainSubstrByWidth(e.text(), (int) (room / (S * fit)));
-            String amount = e.amount();
+            // Noms longs : écrits plus petit pour tenir dans leur colonne, puis coupés (on lit tout en grand au clic droit).
+            float roomA = Ledgers.COL_RECU - 0.98F, roomB = Ledgers.W - Ledgers.COL_RECU - 0.15F;
+            float fitA = Mth.clamp(roomA / (font.width(e.text()) * S), 0.5F, 1F);
+            float fitB = Mth.clamp(roomB / (font.width(e.received()) * S), 0.5F, 1F);
+            String label = font.plainSubstrByWidth(e.text(), (int) (roomA / (S * fitA)));
+            String got = font.plainSubstrByWidth(e.received(), (int) (roomB / (S * fitB)));
             if (k == n - 1 && prog < 1) {
                 // La ligne en cours : les lettres apparaissent dans l'ordre, au rythme du crayon.
-                int shown = (int) (prog * (date.length() + label.length() + amount.length()));
+                int shown = (int) (prog * (date.length() + label.length() + got.length()));
                 date = date.substring(0, Math.min(date.length(), shown));
                 shown -= date.length();
                 label = label.substring(0, Mth.clamp(shown, 0, label.length()));
                 shown -= label.length();
-                if (shown < amount.length()) amount = "";
+                got = got.substring(0, Mth.clamp(shown, 0, got.length()));
             }
             text(pose, buffers, p, date, 0.06F, v, false, light, lift, 1F);
-            text(pose, buffers, p, label, 0.9F, v + (1 - fit) * 0.12F, false, light, lift, fit);
-            text(pose, buffers, p, amount, Ledgers.W - 0.07F, v, true, light, lift, 1F);
+            text(pose, buffers, p, label, 0.9F, v + (1 - fitA) * 0.12F, false, light, lift, fitA);
+            text(pose, buffers, p, got, Ledgers.COL_RECU + 0.08F, v + (1 - fitB) * 0.12F, false, light, lift, fitB);
         }
     }
 
