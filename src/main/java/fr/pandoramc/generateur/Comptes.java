@@ -221,6 +221,8 @@ public final class Comptes {
         if (name.isEmpty()) return "Donne un nom à la faction";
         if (who.isEmpty()) return "Choisis un identifiant";
         if (code.length() < 3) return "Code trop court (3 caractères min.)";
+        String other = factionOf(player.server, player.getStringUUID(), key);
+        if (other != null) return "Tu es déjà membre de « " + other + " » : une seule faction par joueur";
         Bases.Base b = Bases.edit(player.server, key);
         b.creee = true;
         b.grades.clear();
@@ -274,6 +276,10 @@ public final class Comptes {
             Membre m = owner(b, c);
             if (m == null) return "Ce compte n'est plus actif";
             if (!m.uuid.equals(player.getStringUUID())) return "Ce compte appartient à " + m.nom;
+        } else if (!c.libre && !b.membres.containsKey(player.getStringUUID())) {
+            // Ancien compte : s'y connecter ferait de ce joueur un membre ; pas s'il est déjà dans une autre faction.
+            String other = factionOf(player.server, player.getStringUUID(), key);
+            if (other != null) return "Tu es déjà membre de « " + other + " »";
         }
         if (adminPc && !has(b, c, "admin")) return "Réservé aux officiers et dirigeants";
         open(player, pos, key, c);
