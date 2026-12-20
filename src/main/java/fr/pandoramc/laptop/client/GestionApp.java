@@ -199,7 +199,9 @@ public final class GestionApp {
         for (int k = 0; k < Math.min(4, arts.size()) && ty < y + h - 10; k++) {
             JsonObject a = arts.get(k);
             s.text(g, s.fit(a.get("nom").getAsString(), w - 170, 0), x, ty, INK, 0, false);
-            String q = a.get("vendus").getAsLong() + " vendus";
+            // Les trocs (payés en items, 0 $) sont comptés à part : la recette ne vient que des ventes en argent.
+            long tr = a.has("trocs") ? a.get("trocs").getAsLong() : 0, sold = a.get("vendus").getAsLong() - tr;
+            String q = sold + (sold > 1 ? " vendus" : " vendu") + (tr > 0 ? " · " + tr + " troc" + (tr > 1 ? "s" : "") : "");
             s.text(g, q, x + w - 150, ty, MUTED, 0, false);
             String r = Money.format(a.get("recette").getAsLong());
             s.text(g, r, x + w - s.width(r, 1), ty, GREEN, 1, false);
@@ -274,8 +276,9 @@ public final class GestionApp {
                     int left = a.get("stock").getAsInt();
                     s.text(g, left <= 0 ? "Épuisé" : String.valueOf(left), cStock, ry + 3, left <= 0 ? RED : left < 5 ? AMBER : INK, 0, false);
                 }
-                s.text(g, String.valueOf(a.get("vendus").getAsLong()), cSold, ry + 3, INK, 0, false);
+                // « Vendus » = ventes en argent ; les trocs ont leur colonne.
                 long tr = a.has("trocs") ? a.get("trocs").getAsLong() : 0;
+                s.text(g, String.valueOf(a.get("vendus").getAsLong() - tr), cSold, ry + 3, INK, 0, false);
                 s.text(g, String.valueOf(tr), cTroc, ry + 3, tr > 0 ? AMBER : MUTED, 0, false);
                 String rev = Money.format(a.get("recette").getAsLong());
                 s.text(g, rev, cRev - s.width(rev, 0), ry + 3, GREEN, 0, false);
