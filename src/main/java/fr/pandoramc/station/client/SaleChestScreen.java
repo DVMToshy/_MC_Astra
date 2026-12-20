@@ -35,9 +35,12 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     private static final int W = LEFT_W + SIDE_W;
     private static final int CHEST_Y = 36;
     /** Frigo : titre (état + bouton marche/arrêt) puis une rangée de 9 cases sous le coffre. */
-    private static final int FRIDGE_HEAD_Y = CHEST_Y + 6 * PITCH + 8;
-    private static final int FRIDGE_Y = FRIDGE_HEAD_Y + 15;
-    private static final int LINE_Y = FRIDGE_Y + PITCH + 6;
+    /**
+     * Espacement vertical des rangées : 20 px, ou 18 px (cases collées, marges réduites) quand le menu
+     * ne tient pas dans la hauteur de l'écran (grande échelle d'interface). Calculé dans {@link #layout()}.
+     */
+    private int vp = PITCH;
+    private int FRIDGE_HEAD_Y, FRIDGE_Y, LINE_Y;
     private static final int ICE = 0xFF7CC7FF;
     private static final int ROW_H = 24;
     private static final int OFF = -10000;
@@ -70,16 +73,24 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     /** Place des cases : coffre en 9×6, puis la rangée, le sac (s'il y en a un) et la barre rapide. */
     private void layout() {
         places = Equipment.bagPlaces(player);
-        bagY = LINE_Y + 18;
-        rowsY = places > 0 ? bagY + PITCH + 6 : LINE_Y + 8;
-        imageHeight = Math.max(rowsY + PITCH + 4 + PITCH + PAD, 230);
+        for (boolean compact : new boolean[] {false, true}) {
+            vp = compact ? BOX : PITCH;
+            int gap = compact ? 4 : 6;
+            FRIDGE_HEAD_Y = CHEST_Y + 6 * vp + gap + (compact ? 1 : 2);
+            FRIDGE_Y = FRIDGE_HEAD_Y + (compact ? 12 : 15);
+            LINE_Y = FRIDGE_Y + vp + gap;
+            bagY = LINE_Y + (compact ? 14 : 18);
+            rowsY = places > 0 ? bagY + vp + gap : LINE_Y + gap + 2;
+            imageHeight = Math.max(rowsY + vp + gap - 2 + vp + (compact ? 6 : PAD), compact ? 200 : 230);
+            if (imageHeight <= height - 4) break;
+        }
         for (Slot slot : menu.slots) {
             int i = slot.index;
             int bx = OFF;
             int by = OFF;
             if (i < SaleChestMenu.SIZE) {
                 bx = PAD + (i % 9) * PITCH;
-                by = CHEST_Y + (i / 9) * PITCH;
+                by = CHEST_Y + (i / 9) * vp;
             } else if (i < SaleChestMenu.PLAYER_START) {
                 bx = PAD + (i - SaleChestMenu.SIZE) * PITCH;
                 by = FRIDGE_Y;
@@ -94,7 +105,7 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
                 }
             } else {
                 bx = PAD + (i - SaleChestMenu.PLAYER_START - 27) * PITCH;
-                by = rowsY + PITCH + 4;
+                by = rowsY + vp + (vp == PITCH ? 4 : 2);
             }
             slot.x = bx == OFF ? OFF : bx + 1;
             slot.y = by == OFF ? OFF : by + 1;
@@ -145,13 +156,13 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
         Ui.accent(g, x0 + PAD, y0 + 31, LEFT_W - 2 * PAD, openedAt);
 
         // Cadre enfoncé du coffre.
-        Ui.smoothRound(g, x0 + PAD - 4, y0 + CHEST_Y - 4, 9 * PITCH + 6, 6 * PITCH + 6, 7, 0x59000000);
+        Ui.smoothRound(g, x0 + PAD - 4, y0 + CHEST_Y - 4, 9 * PITCH + 6, 6 * vp + 6, 7, 0x59000000);
         g.fill(x0 + PAD, y0 + LINE_Y, x0 + LEFT_W - PAD, y0 + LINE_Y + 1, 0x1AFFFFFF);
         if (places > 0) g.drawString(font, Ui.modern("Sac"), x0 + PAD, y0 + bagY - 10, Ui.MUTED, false);
 
         // Frigo : cadre bleuté, état et bouton marche/arrêt.
         boolean on = menu.fridgeOn(), power = menu.powered();
-        Ui.smoothRound(g, x0 + PAD - 4, y0 + FRIDGE_Y - 4, 9 * PITCH + 6, PITCH + 6, 7, on ? 0x402A5A80 : 0x40000000);
+        Ui.smoothRound(g, x0 + PAD - 4, y0 + FRIDGE_Y - 4, 9 * PITCH + 6, vp + 6, 7, on ? 0x402A5A80 : 0x40000000);
         g.drawString(font, Ui.modernBold("Frigo"), x0 + PAD, y0 + FRIDGE_HEAD_Y, on ? ICE : SOFT, false);
         String state = !on ? "Éteint · rien ne peut y aller" : !power ? "Sans courant (générateur éteint)"
                 : String.format(Locale.FRANCE, "En marche · %.1f L/h", MerchantSettings.chestLoad() / 10.0);
