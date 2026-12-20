@@ -110,11 +110,6 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
-        int cell = trocCell(mouseX, mouseY);
-        if (cell >= 0) {
-            clickTroc(cell, button);
-            return true;
-        }
         int row = rowAt(mouseX, mouseY);
         if (row >= 0 && menu.getCarried().isEmpty()) {
             int ix = leftPos + LEFT_W + 8;
