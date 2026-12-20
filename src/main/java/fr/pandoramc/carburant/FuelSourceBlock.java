@@ -128,8 +128,7 @@ public class FuelSourceBlock extends ContentBlock {
             toggle(sl, pos, state, sp);
         } else {
             int l = Pompage.liters(sl, pos, this);
-            String what = outil != null ? BuiltInRegistries.ITEM.get(outil).getDescription().getString() : "un jerrican vide";
-            sp.displayClientMessage(Component.literal("Réserve : " + l + " / " + reserve + " L · Prends " + what + " en main pour remplir."), true);
+            sp.displayClientMessage(Component.literal("Réserve : " + l + "/" + reserve + " L"), true);
         }
         return InteractionResult.CONSUME;
     }
@@ -142,8 +141,7 @@ public class FuelSourceBlock extends ContentBlock {
         level.playSound(null, pos, open ? SoundEvents.IRON_TRAPDOOR_CLOSE : SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.8F, 0.8F);
         if (!open) {
             int l = Pompage.liters(level, pos, this);
-            player.displayClientMessage(Component.literal("Trappe ouverte · réservoir : " + l + " / " + reserve
-                    + " L · Pompe à main en main pour remplir un jerrican vide."), true);
+            player.displayClientMessage(Component.literal("Trappe ouverte · " + l + "/" + reserve + " L"), true);
         }
     }
 

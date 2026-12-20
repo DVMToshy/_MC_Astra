@@ -163,15 +163,15 @@ public final class Pompage {
     /** Vérifie le jerrican vide et la réserve, puis ouvre le mini-jeu chez le joueur. */
     static void start(ServerPlayer player, ServerLevel level, BlockPos pos, FuelSourceBlock block) {
         if (emptyCan(player.getInventory()) < 0) {
-            player.displayClientMessage(Component.literal("Il te faut un jerrican vide dans ton inventaire."), true);
+            player.displayClientMessage(Component.literal("Il te faut un jerrican vide"), true);
             return;
         }
         int l = liters(level, pos, block);
         if (l < JERRICAN) {
             int need = JERRICAN - l;
             int minutes = block.recharge() <= 0 ? -1 : (int) Math.ceil(need * 60 / block.recharge());
-            player.displayClientMessage(Component.literal("Presque à sec : " + l + " L. "
-                    + (minutes < 0 ? "Plus rien à tirer ici." : "Reviens dans " + (minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) + " min" : minutes + " min") + ".")), true);
+            player.displayClientMessage(Component.literal("À sec : " + l + " L"
+                    + (minutes < 0 ? "" : " · reviens dans " + (minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) : minutes + " min"))), true);
             level.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.5F, 1.6F);
             return;
         }
@@ -179,7 +179,7 @@ public final class Pompage {
         long now = level.getGameTime();
         Pending p = PENDING.get(k);
         if (p != null && now < p.until() && !p.player().equals(player.getUUID())) {
-            player.displayClientMessage(Component.literal("Quelqu'un est déjà en train de remplir un jerrican ici."), true);
+            player.displayClientMessage(Component.literal("Quelqu'un l'utilise déjà"), true);
             return;
         }
         PENDING.put(k, new Pending(player.getUUID(), now + MAX_TICKS));
@@ -196,7 +196,7 @@ public final class Pompage {
             if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 100) return;
             if (!(level.getBlockState(pos).getBlock() instanceof FuelSourceBlock block)) return;
             if (!payload.ok()) {
-                player.displayClientMessage(Component.literal("Raté : du gazole par terre, le jerrican est toujours vide."), true);
+                player.displayClientMessage(Component.literal("Raté : gazole renversé"), true);
                 // Un peu de gazole perdu.
                 set(level, pos, Math.max(0, level(level, pos, block) - 3));
                 return;
@@ -209,8 +209,7 @@ public final class Pompage {
             if (!player.getInventory().add(full)) player.drop(full, false);
             set(level, pos, l - JERRICAN);
             level.playSound(null, pos, SoundEvents.BUCKET_FILL, SoundSource.BLOCKS, 0.8F, 0.7F);
-            player.displayClientMessage(Component.literal("Jerrican rempli (" + JERRICAN + " L) · il reste " + (int) Math.floor(l - JERRICAN)
-                    + " L ici."), true);
+            player.displayClientMessage(Component.literal("Jerrican plein · reste " + (int) Math.floor(l - JERRICAN) + " L"), true);
         });
     }
 }
