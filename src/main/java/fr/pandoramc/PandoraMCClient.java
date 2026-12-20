@@ -53,6 +53,8 @@ public class PandoraMCClient {
         // Mini-jeux de cuisine (touiller, faire sauter, découper).
         fr.pandoramc.cuisine.Qte.opener = fr.pandoramc.cuisine.client.QteScreen::open;
         fr.pandoramc.tableau.Tableaux.opener = fr.pandoramc.tableau.client.FeuilleTableauScreen::open;
+        // Livre de comptes lu en grand (clic droit).
+        fr.pandoramc.comptes.Ledgers.opener = fr.pandoramc.comptes.client.LedgerScreen::open;
         // Feuille ouverte en grand pour écrire / dessiner.
         fr.pandoramc.ecriture.Ecriture.open = fr.pandoramc.ecriture.client.FeuilleScreen::open;
         // Réparation du groupe électrogène (tournevis).
