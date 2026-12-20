@@ -21,12 +21,19 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Le marchand tient ses comptes : quelques secondes après qu'un joueur a fini d'acheter ou de vendre, s'il a un livre de
- * comptes près de lui, il prend son crayon et écrit une ligne. Si la double page est pleine, il tourne d'abord la page.
+ * comptes à portée de main (un bloc juste à côté de lui), il prend son crayon et écrit une ligne par vente (jour, ce qui
+ * a été vendu, montant ou troc). Si la double page est pleine, il tourne d'abord la page.
  * Une nouvelle vente pendant qu'il écrit l'interrompt ; il reprendra quelques secondes après la dernière vente.
  * Les bras sont posés par le client ({@link #arms}) pour viser le livre.
  */
 public final class LedgerRoutine {
-    private static final int REACH = 3;
+    /**
+     * Le livre doit être à portée de main : dans un bloc juste à côté du marchand (diagonales comprises), au même niveau,
+     * un bloc plus haut (sur un comptoir) ou plus bas. Plus loin, il n'écrit pas.
+     */
+    private static final int REACH = 1;
+    /** Distance maximale (à l'horizontale) entre le marchand et le centre du livre, en blocs. */
+    private static final double MAX_DISTANCE = 1.75;
     /** Attente après la dernière vente (2,5 s). */
     private static final int WAIT = 50;
     // Étapes (ticks) : les mains vont au livre, la page tourne (si pleine), la main va au début de la ligne, il écrit, il range.
@@ -34,7 +41,10 @@ public final class LedgerRoutine {
 
     private final MerchantNpc npc;
     private long lastSale = -1;
-    private boolean pending;
+    /** Ventes pas encore écrites, la plus ancienne d'abord. */
+    private final java.util.List<Ledgers.Entry> pending = new java.util.ArrayList<>();
+    /** Au plus autant de ventes en attente (au-delà, les plus anciennes sont oubliées). */
+    private static final int MAX_PENDING = 12;
     private int tick = -1;
     private BlockPos book;
     private boolean turn;
@@ -55,18 +65,49 @@ public final class LedgerRoutine {
         return writeAt(turn) + Ledgers.WRITE + BACK;
     }
 
-    /** Une vente vient d'avoir lieu : il écrira quand le joueur aura fini. */
-    void sale() {
+    /** Une vente vient d'avoir lieu : il l'écrira quand le joueur aura fini (une ligne par vente). */
+    void sale(Ledgers.Entry entry) {
         lastSale = npc.level().getGameTime();
-        pending = true;
+        pending.add(entry);
+        while (pending.size() > MAX_PENDING) pending.remove(0);
         if (tick >= 0) stop();
+    }
+
+    /**
+     * La ligne à écrire pour une vente : jour, « 3 Pain » (et « contre 6 Bois » pour un troc), montant payé.
+     * @param given items donnés par le joueur pour un troc (sinon vide), pour un seul achat
+     */
+    public static Ledgers.Entry entry(ServerLevel level, StationRecipe recipe, int bought, boolean troc, long price,
+                                      java.util.List<ItemStack> given) {
+        int day = (int) (level.getDayTime() / 24000L) + 1;
+        String text = describe(recipe.outputs, bought);
+        if (troc) {
+            String other = describe(given, bought);
+            if (!other.isEmpty()) text += " contre " + other;
+        }
+        String amount = troc ? "troc" : price > 0 ? "+" + price : "";
+        return new Ledgers.Entry(day, text.isEmpty() ? "Vente" : text, amount);
+    }
+
+    /** « 3 Pain », ou « 3 Pain +2 » quand il y a plusieurs sortes d'items. */
+    private static String describe(java.util.List<ItemStack> items, int times) {
+        ItemStack first = ItemStack.EMPTY;
+        int kinds = 0;
+        for (ItemStack it : items) {
+            if (it.isEmpty()) continue;
+            if (first.isEmpty()) first = it;
+            kinds++;
+        }
+        if (first.isEmpty()) return "";
+        String s = first.getCount() * times + " " + first.getHoverName().getString();
+        return kinds > 1 ? s + " +" + (kinds - 1) : s;
     }
 
     /** Appelé à chaque tick du PNJ, côté serveur ; {@code otherBusy} = il encaisse en ce moment. */
     void tick(boolean otherBusy) {
         if (!(npc.level() instanceof ServerLevel level)) return;
         if (tick < 0) {
-            if (pending && !otherBusy && level.getGameTime() - lastSale >= WAIT) start(level);
+            if (!pending.isEmpty() && !otherBusy && level.getGameTime() - lastSale >= WAIT) start(level);
             return;
         }
         LedgerBlockEntity ledger = ledger(level, book);
@@ -82,18 +123,23 @@ public final class LedgerRoutine {
             level.playSound(null, book, SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 1F, 1F);
         }
         if (tick == w - MOVE) hold(pencil());
-        if (tick == w) ledger.write(level.getGameTime());
+        if (tick == w && !pending.isEmpty()) ledger.write(level.getGameTime(), pending.remove(0));
         if (tick == w + 4 || tick == w + 26) {
             level.playSound(null, book, SoundEvents.VILLAGER_WORK_CARTOGRAPHER, SoundSource.NEUTRAL, 0.5F, 1.1F + level.random.nextFloat() * 0.2F);
         }
         if (tick == w + Ledgers.WRITE + 2) hold(ItemStack.EMPTY);
-        if (++tick > end(turn)) stop();
+        if (++tick > end(turn)) {
+            stop();
+            if (!pending.isEmpty()) start(level);   // d'autres ventes à écrire : ligne suivante
+        }
     }
 
     private void start(ServerLevel level) {
-        pending = false;
         book = findBook(level);
-        if (book == null) return;
+        if (book == null) {           // pas de livre à portée de main : ces ventes ne sont pas notées
+            pending.clear();
+            return;
+        }
         LedgerBlockEntity ledger = ledger(level, book);
         turn = ledger != null && ledger.full();
         tick = 0;
@@ -127,8 +173,10 @@ public final class LedgerRoutine {
         BlockPos me = npc.blockPosition();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(me.offset(-REACH, -2, -REACH), me.offset(REACH, 2, REACH))) {
+        for (BlockPos pos : BlockPos.betweenClosed(me.offset(-REACH, -1, -REACH), me.offset(REACH, 1, REACH))) {
             if (!(level.getBlockState(pos).getBlock() instanceof LedgerBlock)) continue;
+            double dx = pos.getX() + 0.5 - npc.getX(), dz = pos.getZ() + 0.5 - npc.getZ();
+            if (dx * dx + dz * dz > MAX_DISTANCE * MAX_DISTANCE) continue;
             double d = pos.distToCenterSqr(npc.getX(), npc.getEyeY() - 0.5, npc.getZ());
             if (d < bestDistance) {
                 bestDistance = d;

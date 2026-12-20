@@ -1,5 +1,7 @@
 package fr.pandoramc.comptes.client;
 
+import java.util.List;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -7,6 +9,7 @@ import com.mojang.math.Axis;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.comptes.LedgerBlockEntity;
 import fr.pandoramc.comptes.Ledgers;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -15,23 +18,26 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /**
- * Encre du livre de comptes : l'en-tête et les lignes écrites sur la double page, la dernière ligne qui apparaît au rythme
- * du crayon, et la feuille qui tourne quand la double page est pleine. Texture : textures/block/livre_comptes_encre.png
- * (fabriquée par encre.py, voir son en-tête pour la disposition).
+ * Ce qui est écrit dans le livre de comptes : une ligne par vente (jour, libellé, montant), la dernière qui apparaît au
+ * rythme du crayon, et la feuille qui tourne quand la double page est pleine. Texture de la feuille :
+ * textures/block/livre_comptes_encre.png (deux pages vierges, fabriquée par encre.py : x 0 = page de gauche, x 78 = page de droite).
  */
 public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
     private static final ResourceLocation TEX = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/block/livre_comptes_encre.png");
-    private static final float T = 256F, COL = 78F, HEAD_H = 19F, LINE_PX = 7F, PAGE_Y = 112F;
-    /** L'encre est posée juste au-dessus du papier (pixels du modèle). */
-    private static final float LIFT = 0.012F;
+    private static final float T = 256F, COL = 78F, PAGE_H = 112F;
+    /** Taille du texte : un pixel de la police = S pixel du modèle. */
+    private static final float S = 0.035F;
+    private static final int INK = 0xFF26304A;
+    private final Font font;
 
-    public LedgerRenderer(BlockEntityRendererProvider.Context context) {}
+    public LedgerRenderer(BlockEntityRendererProvider.Context context) {
+        this.font = context.getFont();
+    }
 
     @Override
     public void render(LedgerBlockEntity ledger, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         if (ledger.getLevel() == null) return;
         float now = ledger.getLevel().getGameTime() + partialTick;
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX));
         pose.pushPose();
         pose.translate(0.5, 0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(-Ledgers.yRot(ledger.getBlockState())));
@@ -40,64 +46,86 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
 
         float flip = (now - ledger.flipStart()) / Ledgers.FLIP;
         if (flip >= 0 && flip < 1) {
-            // La page tourne : la page de gauche est encore pleine, la nouvelle page de droite est vierge.
-            page(pose, vc, 0, Ledgers.LINES, Ledgers.W, light, overlay);
-            sheet(pose, vc, flip, light, overlay);
+            // La page tourne : la page de gauche d'avant est encore écrite, la nouvelle page de droite est vierge.
+            List<Ledgers.Entry> before = ledger.previous();
+            page(pose, buffers, before, 0, before.size(), 1F, light, 0F);
+            sheet(pose, buffers, flip, before, light, overlay);
         } else {
-            int lines = Math.min(ledger.lines(), 2 * Ledgers.LINES);
+            List<Ledgers.Entry> entries = ledger.entries();
             float prog = Mth.clamp((now - ledger.writeStart()) / Ledgers.WRITE, 0F, 1F);
-            float last = prog >= 1 ? Ledgers.W : 0.1F + prog * 4.7F;
-            for (int p = 0; p < 2; p++) {
-                int n = Mth.clamp(lines - p * Ledgers.LINES, 0, Ledgers.LINES);
-                boolean writing = lines > p * Ledgers.LINES && lines <= (p + 1) * Ledgers.LINES;
-                page(pose, vc, p, n, writing ? last : Ledgers.W, light, overlay);
-            }
+            for (int p = 0; p < 2; p++) page(pose, buffers, entries, p, entries.size(), prog, light, 0F);
         }
         pose.popPose();
     }
 
-    /** En-tête + n lignes de la page p ; la dernière s'arrête à u = lastU. */
-    private static void page(PoseStack pose, VertexConsumer vc, int p, int n, float lastU, int light, int overlay) {
-        if (n <= 0) return;
-        strip(pose, vc, p, 0, Ledgers.LINE0, 0, HEAD_H, Ledgers.W, light, overlay);
-        for (int i = 0; i < n; i++) {
-            float v0 = Ledgers.LINE0 + i * Ledgers.LINE_H;
-            strip(pose, vc, p, v0, v0 + Ledgers.LINE_H, HEAD_H + i * LINE_PX, HEAD_H + (i + 1) * LINE_PX,
-                    i == n - 1 ? lastU : Ledgers.W, light, overlay);
+    /**
+     * Lignes de la page p (entrées n° p*12 à p*12+11) parmi les n premières ; la dernière (n-1) est écrite à {@code prog}.
+     * @param lift hauteur imposée (feuille qui tourne), 0 = suivre la page bombée
+     */
+    private void page(PoseStack pose, MultiBufferSource buffers, List<Ledgers.Entry> entries, int p, int n, float prog, int light, float lift) {
+        int first = p * Ledgers.LINES, last = Math.min(n, Math.min(entries.size(), first + Ledgers.LINES));
+        if (last <= first) return;
+        text(pose, buffers, p, p == 0 ? "Comptes" : "suite", 0.3F, 0.4F, false, light, lift);
+        for (int k = first; k < last; k++) {
+            Ledgers.Entry e = entries.get(k);
+            float v = Ledgers.LINE0 + (k - first) * Ledgers.LINE_H + 0.1F;
+            String date = "J" + e.day();
+            String label = font.plainSubstrByWidth(e.text(), (int) ((Ledgers.COL_AMOUNT - 0.95F) / S));
+            String amount = e.amount();
+            if (k == n - 1 && prog < 1) {
+                // La ligne en cours : les lettres apparaissent dans l'ordre, au rythme du crayon.
+                int shown = (int) (prog * (date.length() + label.length() + amount.length()));
+                date = date.substring(0, Math.min(date.length(), shown));
+                shown -= date.length();
+                label = label.substring(0, Mth.clamp(shown, 0, label.length()));
+                shown -= label.length();
+                if (shown < amount.length()) amount = "";
+            }
+            text(pose, buffers, p, date, 0.06F, v, false, light, lift);
+            text(pose, buffers, p, label, 0.9F, v, false, light, lift);
+            text(pose, buffers, p, amount, Ledgers.W - 0.07F, v, true, light, lift);
         }
     }
 
-    /** Une bande de la page (v0..v1) posée sur les marches de la page bombée, texture ay0..ay1 de la colonne p. */
-    private static void strip(PoseStack pose, VertexConsumer vc, int p, float v0, float v1, float ay0, float ay1, float uMax,
-                              int light, int overlay) {
-        float x0 = p * COL;
-        for (int s = 0; s < Ledgers.STEP_D.length; s++) {
-            float d0 = Ledgers.STEP_D[s], d1 = s + 1 < Ledgers.STEP_D.length ? Ledgers.STEP_D[s + 1] : Ledgers.W;
-            float ua = p == 0 ? Ledgers.W - d1 : d0, ub = p == 0 ? Ledgers.W - d0 : d1;
-            ub = Math.min(ub, uMax);
-            if (ub <= ua) continue;
-            float y = Ledgers.STEP_Y[s] + LIFT;
-            float xa = Ledgers.pageX(p, ua), xb = Ledgers.pageX(p, ub), za = Ledgers.Z1 - v0, zb = Ledgers.Z1 - v1;
-            float tua = (x0 + ua * 16) / T, tub = (x0 + ub * 16) / T, tva = ay0 / T, tvb = ay1 / T;
-            quad(pose, vc, xa, y, za, tua, tva, xb, y, za, tub, tva, xb, y, zb, tub, tvb, xa, y, zb, tua, tvb, light, overlay);
+    /** Texte posé à plat sur la page p, son coin haut-gauche en (u, v) (ou aligné à droite sur u), lisible depuis l'avant du livre. */
+    private void text(PoseStack pose, MultiBufferSource buffers, int p, String s, float u, float v, boolean right, int light, float lift) {
+        if (s.isEmpty()) return;
+        float w = font.width(s) * S, u0 = right ? u - w : u, u1 = u0 + w;
+        // Hauteur : la plus haute marche de la page bombée sous le texte, un peu au-dessus du papier.
+        float y = lift;
+        if (y <= 0) {
+            for (float uu = u0; uu <= u1 + 0.01F; uu += 0.2F) {
+                y = Math.max(y, Ledgers.topAt(p == 0 ? Ledgers.W - Math.min(uu, u1) : Math.min(uu, u1)));
+            }
+            y += 0.02F;
         }
+        pose.pushPose();
+        pose.translate(Ledgers.pageX(p, u0), y, Ledgers.Z1 - v);
+        // Le texte court vers la droite du lecteur (-x) et descend vers lui (-z), face vers le haut.
+        pose.mulPose(Axis.XP.rotationDegrees(-90));
+        pose.scale(-S, S, S);
+        font.drawInBatch(s, 0, 0, INK, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, light);
+        pose.popPose();
     }
 
-    /** La feuille qui tourne autour du pli : recto = page de droite pleine, verso = nouvelle page de gauche vierge. */
-    private static void sheet(PoseStack pose, VertexConsumer vc, float k, int light, int overlay) {
+    /** La feuille qui tourne autour du pli : recto = page de droite d'avant (écrite), verso = nouvelle page de gauche vierge. */
+    private void sheet(PoseStack pose, MultiBufferSource buffers, float k, List<Ledgers.Entry> before, int light, int overlay) {
         float a = k * k * (3 - 2 * k) * 180F;
         pose.pushPose();
         pose.translate(Ledgers.GX, 1F, 0);
         pose.mulPose(Axis.ZP.rotationDegrees(-a));
         pose.translate(-Ledgers.GX, -1F, 0);
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX));
         float xa = Ledgers.GX - 0.15F, xb = xa - Ledgers.W, za = Ledgers.Z1, zb = Ledgers.Z1 - Ledgers.H;
-        float top = 1F + LIFT, bottom = 1F - 0.04F;
-        // recto : colonne de droite (x 78), u = 0 au pli
-        quad(pose, vc, xa, top, za, COL / T, PAGE_Y / T, xb, top, za, (COL + Ledgers.W * 16) / T, PAGE_Y / T,
-                xb, top, zb, (COL + Ledgers.W * 16) / T, (PAGE_Y + 112) / T, xa, top, zb, COL / T, (PAGE_Y + 112) / T, light, overlay);
+        float top = 1.012F, bottom = 0.96F, uw = Ledgers.W * 16;
+        // recto : page de droite vierge (colonne x 78), u = 0 au pli
+        quad(pose, vc, xa, top, za, COL / T, 0, xb, top, za, (COL + uw) / T, 0,
+                xb, top, zb, (COL + uw) / T, PAGE_H / T, xa, top, zb, COL / T, PAGE_H / T, light, overlay);
         // verso : page de gauche vierge (colonne x 0), u = W au pli une fois la feuille retournée
-        quad(pose, vc, xa, bottom, za, Ledgers.W * 16 / T, PAGE_Y / T, xb, bottom, za, 0, PAGE_Y / T,
-                xb, bottom, zb, 0, (PAGE_Y + 112) / T, xa, bottom, zb, Ledgers.W * 16 / T, (PAGE_Y + 112) / T, light, overlay);
+        quad(pose, vc, xa, bottom, za, uw / T, 0, xb, bottom, za, 0, 0,
+                xb, bottom, zb, 0, PAGE_H / T, xa, bottom, zb, uw / T, PAGE_H / T, light, overlay);
+        // ce qui était écrit sur la page de droite
+        page(pose, buffers, before, 1, before.size(), 1F, light, top + 0.01F);
         pose.popPose();
     }
 
