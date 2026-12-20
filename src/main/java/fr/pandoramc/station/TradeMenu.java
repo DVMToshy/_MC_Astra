@@ -185,7 +185,7 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         // Le marchand encaisse (caisse enregistreuse à côté de lui : il l'ouvre et range l'argent).
         // Et il note la vente dans son livre de comptes, s'il en a un à portée de main.
         if (merchant != null) merchant.encaisser(player,
-                LedgerRoutine.entry(serverPlayer.serverLevel(), recipe, bought, 0, items));
+                LedgerRoutine.entry(serverPlayer, recipe, bought, 0, items));
         if (bought < times) {
             String why = full ? "Inventaire plein" : limited && recipe.stock <= 0 ? "Stock épuisé" : "Pas assez pour tout";
             player.displayClientMessage(Component.literal(why + " : troqué " + bought + " sur " + times + "."), true);
