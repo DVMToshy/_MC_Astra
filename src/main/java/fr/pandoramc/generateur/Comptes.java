@@ -529,6 +529,24 @@ public final class Comptes {
                 for (Membre m : b.membres.values()) if (m.grade == grade.id) m.grade = last.id;
                 return "Grade supprimé : ses comptes passent " + last.nom + ".";
             }
+            case "faction.ceder" -> {
+                // Le dirigeant passe la main à un membre : il redescend au grade juste en dessous. Code demandé.
+                if (myRank != 0) return "Seul le dirigeant peut céder la direction.";
+                if (b.grades.size() < 2) return "Il faut au moins deux grades.";
+                if (!me.hash.equals(hash(key, me.pseudo, str(o, "code")))) return "Code incorrect : rien n'a changé.";
+                Membre mine = owner(b, me);
+                if (member == null || (mine != null && member.uuid.equals(mine.uuid))) return "Choisis un autre membre.";
+                Grade chef = b.grades.get(0), second = b.grades.get(1);
+                member.grade = chef.id;
+                Compte theirs = accountOf(b, member.uuid);
+                if (theirs != null) theirs.grade = chef.id;
+                if (mine != null) mine.grade = second.id;
+                me.grade = second.id;
+                refresh(player.server, member.uuid, null);
+                if (mine != null) refresh(player.server, mine.uuid, null);
+                tell(player.server, member.uuid, "Tu diriges maintenant la faction « " + Bases.name(player.server, key) + " ».");
+                return member.nom + " dirige maintenant la faction. Tu passes " + second.nom + ".";
+            }
             case "faction.nom" -> {
                 if (!has(b, me, "faction")) return "Accès refusé.";
                 String nom = clean(str(o, "nom"), 32);
