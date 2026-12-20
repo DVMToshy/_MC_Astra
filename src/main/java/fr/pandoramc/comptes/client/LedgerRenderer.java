@@ -65,12 +65,15 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
     private void page(PoseStack pose, MultiBufferSource buffers, List<Ledgers.Entry> entries, int p, int n, float prog, int light, float lift) {
         int first = p * Ledgers.LINES, last = Math.min(n, Math.min(entries.size(), first + Ledgers.LINES));
         if (last <= first) return;
-        text(pose, buffers, p, p == 0 ? "Comptes" : "suite", 0.3F, 0.4F, false, light, lift);
+        text(pose, buffers, p, p == 0 ? "Comptes" : "suite", 0.3F, 0.4F, false, light, lift, 1F);
         for (int k = first; k < last; k++) {
             Ledgers.Entry e = entries.get(k);
             float v = Ledgers.LINE0 + (k - first) * Ledgers.LINE_H + 0.1F;
             String date = "J" + e.day();
-            String label = font.plainSubstrByWidth(e.text(), (int) ((Ledgers.COL_AMOUNT - 0.95F) / S));
+            // Libellé long (troc « 1 Beurre contre 1 Terre ») : écrit plus petit pour tenir dans sa colonne, puis coupé.
+            float room = Ledgers.COL_AMOUNT - 0.98F;
+            float fit = Mth.clamp(room / (font.width(e.text()) * S), 0.55F, 1F);
+            String label = font.plainSubstrByWidth(e.text(), (int) (room / (S * fit)));
             String amount = e.amount();
             if (k == n - 1 && prog < 1) {
                 // La ligne en cours : les lettres apparaissent dans l'ordre, au rythme du crayon.
@@ -81,16 +84,16 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
                 shown -= label.length();
                 if (shown < amount.length()) amount = "";
             }
-            text(pose, buffers, p, date, 0.06F, v, false, light, lift);
-            text(pose, buffers, p, label, 0.9F, v, false, light, lift);
-            text(pose, buffers, p, amount, Ledgers.W - 0.07F, v, true, light, lift);
+            text(pose, buffers, p, date, 0.06F, v, false, light, lift, 1F);
+            text(pose, buffers, p, label, 0.9F, v + (1 - fit) * 0.12F, false, light, lift, fit);
+            text(pose, buffers, p, amount, Ledgers.W - 0.07F, v, true, light, lift, 1F);
         }
     }
 
     /** Texte posé à plat sur la page p, son coin haut-gauche en (u, v) (ou aligné à droite sur u), lisible depuis l'avant du livre. */
-    private void text(PoseStack pose, MultiBufferSource buffers, int p, String s, float u, float v, boolean right, int light, float lift) {
+    private void text(PoseStack pose, MultiBufferSource buffers, int p, String s, float u, float v, boolean right, int light, float lift, float k) {
         if (s.isEmpty()) return;
-        float w = font.width(s) * S, u0 = right ? u - w : u, u1 = u0 + w;
+        float w = font.width(s) * S * k, u0 = right ? u - w : u, u1 = u0 + w;
         // Hauteur : la plus haute marche de la page bombée sous le texte, un peu au-dessus du papier.
         float y = lift;
         if (y <= 0) {
@@ -103,7 +106,7 @@ public class LedgerRenderer implements BlockEntityRenderer<LedgerBlockEntity> {
         pose.translate(Ledgers.pageX(p, u0), y, Ledgers.Z1 - v);
         // Le texte court vers la droite du lecteur (-x) et descend vers lui (-z), face vers le haut.
         pose.mulPose(Axis.XP.rotationDegrees(-90));
-        pose.scale(-S, S, S);
+        pose.scale(-S * k, S * k, S * k);
         font.drawInBatch(s, 0, 0, INK, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, light);
         pose.popPose();
     }
