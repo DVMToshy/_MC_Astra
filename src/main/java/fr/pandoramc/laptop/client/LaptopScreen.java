@@ -1850,7 +1850,7 @@ public class LaptopScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(fx, fy, 0);
         g.pose().scale(2F, 2F, 1F);
-        mono(g, faction, 0, 0, Ui.alpha(PHOS, 0.16F * da));
+        mono(g, faction, 0, 0, Ui.alpha(PHOS, 0.12F * da));
         g.pose().popPose();
         String sub = adminPc ? "ADMINISTRATION · TERMINAL RELIÉ AU GÉNÉRATEUR" : "TERMINAL RELIÉ AU GÉNÉRATEUR";
         mono(g, sub, SW - 22 - font.width(sub), fy + 20, Ui.alpha(PHOS_DIM, 0.5F * da));
