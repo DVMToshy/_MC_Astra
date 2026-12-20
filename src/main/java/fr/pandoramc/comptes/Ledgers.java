@@ -88,7 +88,7 @@ public final class Ledgers {
         return new Vec3(pos.getX() + 0.5 + rx, pos.getY() + my / 16, pos.getZ() + 0.5 + rz);
     }
 
-    /** Une ligne du livre : jour du monde, libellé (ce qui a été vendu, et ce qui a été donné en troc), montant. */
+    /** Une ligne du livre : jour du monde, libellé (ce qui a été vendu, et ce qui a été donné en troc), « troc ». */
     public record Entry(int day, String text, String amount) {
         public net.minecraft.nbt.CompoundTag save() {
             net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
@@ -99,7 +99,9 @@ public final class Ledgers {
         }
 
         public static Entry load(net.minecraft.nbt.CompoundTag t) {
-            return new Entry(t.getInt("Jour"), t.getString("Texte"), t.getString("Montant"));
+            // Anciennes lignes payées en argent (« +10 ») : le monde n'a plus d'argent, on n'affiche plus le montant.
+            String amount = t.getString("Montant");
+            return new Entry(t.getInt("Jour"), t.getString("Texte"), amount.startsWith("+") ? "" : amount);
         }
     }
 
