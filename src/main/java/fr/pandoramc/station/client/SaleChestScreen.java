@@ -232,7 +232,9 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
                     g.renderItemDecorations(font, editTroc.get(k), cx + 1, cy + 1);
                 } else {
                     Ui.dashed(g, cx + 2, cy + 2, 15, 15, over ? 0x70FFFFFF : 0x40FFFFFF);
-                    g.drawString(font, Ui.modern("+"), cx + 7, cy + 6, SOFT, false);
+                    // Croix dessinée au pixel près, centrée dans la case de 19 px.
+                    g.fill(cx + 5, cy + 9, cx + 14, cy + 10, SOFT);
+                    g.fill(cx + 9, cy + 5, cx + 10, cy + 14, SOFT);
                 }
             }
             int fy = topPos + imageHeight - 28;
