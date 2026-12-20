@@ -319,7 +319,8 @@ public final class ContentItems {
         FoodProperties.Builder builder = new FoodProperties.Builder()
                 .nutrition(food.get("nutrition").getAsInt())
                 .saturationModifier(food.get("saturation").getAsFloat());
-        if (food.get("alwaysEdible").getAsBoolean()) builder.alwaysEdible();
+        // Une boisson se boit même quand la faim est pleine (sinon la bouteille refuse de se boire).
+        if (food.get("alwaysEdible").getAsBoolean() || food.get("drink").getAsBoolean()) builder.alwaysEdible();
         if (food.get("fast").getAsBoolean()) builder.fast();
         for (JsonElement element : food.getAsJsonArray("effects")) {
             JsonObject effect = element.getAsJsonObject();
