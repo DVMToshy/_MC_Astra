@@ -228,6 +228,32 @@ public final class Fridges {
         return tenths / 10.0;
     }
 
+    /**
+     * Détail pour l'appli Générateur : chaque frigo / congélateur en marche sur ce générateur
+     * (id du bloc, position, litres par heure).
+     */
+    public static void consumers(MinecraftServer server, String genKey, BlockPos genPos, com.google.gson.JsonArray out) {
+        FoodSettings.Settings s = FoodSettings.get();
+        int fridge = s.fridge() ? s.fridgeLoad() : 0, freezer = s.freezer() ? s.freezerLoad() : 0;
+        Data data = Data.get(server.overworld());
+        for (Box box : data.boxes.values()) {
+            if (!box.powered || !genKey.equals(box.gen)) continue;
+            int tenths = box.freezer ? freezer : fridge;
+            if (tenths <= 0) continue;
+            com.google.gson.JsonObject e = new com.google.gson.JsonObject();
+            ResourceLocation dimId = ResourceLocation.tryParse(box.dim);
+            ServerLevel level = dimId == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId));
+            String block = level != null && level.isLoaded(box.pos)
+                    ? BuiltInRegistries.BLOCK.getKey(level.getBlockState(box.pos).getBlock()).toString() : "";
+            e.addProperty("type", box.freezer ? "congelateur" : box.getContainerSize() == DOUBLE_SIZE ? "frigo_double" : "frigo");
+            e.addProperty("bloc", block);
+            e.addProperty("pos", box.pos.getX() + " " + box.pos.getY() + " " + box.pos.getZ());
+            e.addProperty("distance", (int) Math.round(Math.sqrt(box.pos.distSqr(genPos))));
+            e.addProperty("lh", tenths / 10.0);
+            out.add(e);
+        }
+    }
+
     /** Nombre de cases : congélateur 9, frigo 27, double frigo 54. */
     static int size(Level level, BlockPos pos, boolean freezer) {
         if (freezer) return FREEZER_SIZE;

@@ -20,6 +20,9 @@ public final class GeneratorApp {
     private final LaptopScreen s;
     private final BlockPos pos;
     private long polledAt;
+    /** Page « Détail de la consommation » ouverte, et son défilement (en lignes). */
+    private boolean detail;
+    private int scroll;
 
     GeneratorApp(LaptopScreen screen, BlockPos pos) {
         this.s = screen;
@@ -33,6 +36,10 @@ public final class GeneratorApp {
         JsonObject o = extra == null ? new JsonObject() : extra;
         o.addProperty("op", op);
         PacketDistributor.sendToServer(new Ressources.ActionPayload(pos, o.toString()));
+    }
+
+    void scrolled(double dy) {
+        if (detail) scroll = Math.max(0, scroll - (int) Math.signum(dy));
     }
 
     void render(GuiGraphics g, int x, int y, int w, int h, long now) {
@@ -53,6 +60,11 @@ public final class GeneratorApp {
             s.textC(g, "Ce terminal n'est relié à rien.", x + w / 2, y + h / 2 + 4, MUTED, 0, false);
             return;
         }
+        if (detail && gen.has("consos")) {
+            renderDetail(g, gen, x, y, w, h);
+            return;
+        }
+        detail = false;
         String etat = gen.get("etat").getAsString();
         String label;
         int color;
@@ -132,6 +144,17 @@ public final class GeneratorApp {
         String mem = st.has("membres") ? " · " + st.get("membres").getAsInt() + (st.get("membres").getAsInt() > 1 ? " membres" : " membre") : "";
         s.text(g, s.fit("Faction" + mem, half - 30, 0), fx + 20, cy + 6, MUTED, 0, false);
         s.text(g, s.fit(faction, half - 20, 1), fx + 10, cy + 18, INK, 1, false);
+        cy += 40;
+
+        // Ce qui consomme : le moteur, les frigos, les coffres de vente… (page de détail).
+        if (gen.has("consos")) {
+            int n = gen.getAsJsonArray("consos").size();
+            s.button(g, px, cy, pw, 18, "Détail de la consommation (" + n + (n > 1 ? " postes)" : " poste)"),
+                    LaptopScreen.BLUE, WHITE, () -> {
+                        detail = true;
+                        scroll = 0;
+                    });
+        }
 
         long age = System.currentTimeMillis() - GestionApp.msgAt;
         if (!GestionApp.msg.isEmpty() && age < 3500 && GestionApp.msgAt > 0) {
@@ -143,6 +166,71 @@ public final class GeneratorApp {
             s.text(g, m, mx + 10, my + 4, WHITE, 1, false);
             g.pose().popPose();
         }
+    }
+
+    /** Tout ce qui consomme sur ce générateur : nom, position, distance, litres par heure et part du total. */
+    private void renderDetail(GuiGraphics g, JsonObject gen, int x, int y, int w, int h) {
+        int px = x + 12, pw = w - 24, cy = y + 10;
+        s.button(g, px, cy, 70, 18, "< Retour", LaptopScreen.BLUE, WHITE, () -> detail = false);
+        double total = gen.has("consoTotale") ? gen.get("consoTotale").getAsDouble() : 0;
+        String head = "Total " + litres(total) + " L/h";
+        if (gen.has("carburant") && total > 0) head += " · reste " + duration(gen.get("carburant").getAsDouble() / total);
+        s.text(g, s.fit(head, pw - 80, 1), px + 80, cy + 5, INK, 1, false);
+        cy += 26;
+
+        java.util.List<JsonObject> rows = new java.util.ArrayList<>();
+        for (com.google.gson.JsonElement e : gen.getAsJsonArray("consos")) rows.add(e.getAsJsonObject());
+        int rowH = 26, top = cy, room = Math.max(1, (y + h - 8 - top) / rowH);
+        scroll = Math.min(scroll, Math.max(0, rows.size() - room));
+        for (int i = scroll; i < rows.size() && i < scroll + room; i++) {
+            JsonObject r = rows.get(i);
+            double lh = r.get("lh").getAsDouble();
+            round(g, px, cy, pw, rowH - 4, 6, WHITE);
+            int share = total > 0 ? (int) Math.round(lh * 100 / total) : 0;
+            String right = litres(lh) + " L/h";
+            int rw = s.width(right, 1);
+            s.text(g, right, px + pw - 10 - rw, cy + 3, INK, 1, false);
+            String pct = share + " %";
+            s.text(g, pct, px + pw - 10 - s.width(pct, 0), cy + 13, MUTED, 0, false);
+            s.text(g, s.fit(name(r), pw - 30 - rw, 1), px + 10, cy + 3, INK, 1, false);
+            String where = r.has("pos") ? r.get("pos").getAsString() + (r.has("distance") ? " · " + r.get("distance").getAsInt() + " blocs" : "")
+                    : r.get("type").getAsString().equals("moteur") ? "Le générateur lui-même" : "Position inconnue";
+            s.text(g, s.fit(where, pw - 60, 0), px + 10, cy + 13, MUTED, 0, false);
+            cy += rowH;
+        }
+        if (rows.size() > room) {
+            String more = (scroll + 1) + "-" + Math.min(rows.size(), scroll + room) + " sur " + rows.size() + " · molette pour défiler";
+            s.textC(g, more, x + w / 2, y + h - 10, MUTED, 0, false);
+        }
+    }
+
+    /** Nom lisible d'un poste de consommation. */
+    private static String name(JsonObject r) {
+        String type = r.get("type").getAsString();
+        switch (type) {
+            case "moteur" -> {
+                return "Moteur du générateur";
+            }
+            case "coffre_vente" -> {
+                String n = r.has("nom") ? r.get("nom").getAsString() : "";
+                return "Coffre de vente (frigo)" + (n.isEmpty() ? "" : " · " + n);
+            }
+            default -> {
+                String id = r.has("bloc") ? r.get("bloc").getAsString() : "";
+                net.minecraft.resources.ResourceLocation rl = id.isEmpty() ? null : net.minecraft.resources.ResourceLocation.tryParse(id);
+                String base = type.equals("congelateur") ? "Congélateur" : "Frigo";
+                if (rl != null && net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(rl)) {
+                    base = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rl).getName().getString();
+                }
+                return type.equals("frigo_double") ? base + " (double)" : base;
+            }
+        }
+    }
+
+    /** « 6 » ou « 1,5 ». */
+    private static String litres(double l) {
+        double r = Math.round(l * 10) / 10.0;
+        return r == Math.floor(r) ? String.valueOf((long) r) : String.format(java.util.Locale.FRANCE, "%.1f", r);
     }
 
     /** « 7 h 05 » ou « 42 min ». */
