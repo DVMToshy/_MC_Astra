@@ -159,6 +159,23 @@ public class GeneratorBlock extends ContentBlock {
         }
     }
 
+    /**
+     * Une seule faction par joueur : un joueur déjà membre d'une faction ne peut pas poser de générateur
+     * (il créerait une faction qu'il ne pourrait pas diriger). Les admins, eux, peuvent en poser pour les autres.
+     */
+    @Override
+    public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context) {
+        if (context.getLevel() instanceof ServerLevel sl && context.getPlayer() instanceof net.minecraft.server.level.ServerPlayer sp
+                && !BaseAdmin.isAdmin(sp)) {
+            String other = Comptes.factionOf(sl.getServer(), sp.getStringUUID(), "");
+            if (other != null) {
+                sp.displayClientMessage(Component.literal("Tu es déjà membre de « " + other + " » : une seule faction par joueur."), true);
+                return null;
+            }
+        }
+        return super.getStateForPlacement(context);
+    }
+
     /** Un admin qui pose un générateur règle tout de suite sa faction (nom, couleur…). */
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.LivingEntity placer, ItemStack stack) {
