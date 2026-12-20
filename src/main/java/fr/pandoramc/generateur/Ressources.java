@@ -254,7 +254,7 @@ public final class Ressources {
     public static boolean mayStock(ServerPlayer player, MerchantNpc npc) {
         String base = npc.config().base;
         if (base.isEmpty()) return false;
-        if (player.hasPermissions(2) || fr.pandoramc.staff.Staff.shown(player) == fr.pandoramc.staff.Grade.ADMINISTRATEUR
+        if (fr.pandoramc.staff.Staff.isOp(player) || fr.pandoramc.staff.Staff.shown(player) == fr.pandoramc.staff.Grade.ADMINISTRATEUR
                 || Comptes.hasByPlayer(player.server, base, player.getStringUUID(), "reserve")) return true;
         player.displayClientMessage(Component.literal("Réserve réservée aux membres (droit « réserve ») de " + Bases.name(player.server, base) + "."), true);
         return false;

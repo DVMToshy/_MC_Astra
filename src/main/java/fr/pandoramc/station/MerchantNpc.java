@@ -216,7 +216,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer) {
-            if (player.isShiftKeyDown() && player.hasPermissions(2) && player.getMainHandItem().isEmpty()) {
+            if (player.isShiftKeyDown() && fr.pandoramc.staff.Staff.isOp(player) && player.getMainHandItem().isEmpty()) {
                 refreshStock();
                 EditMenu.open(serverPlayer, this);
             } else if (player.isShiftKeyDown() && !config.base.isEmpty()) {

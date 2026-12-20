@@ -218,7 +218,7 @@ public final class StationNetwork {
     private static void handleAdminItem(AdminItemPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             var player = context.player();
-            if (player.hasPermissions(2) && player.containerMenu instanceof EditMenu menu && menu.stillValid(player)) {
+            if (fr.pandoramc.staff.Staff.isOp(player) && player.containerMenu instanceof EditMenu menu && menu.stillValid(player)) {
                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(payload.item())
                         .ifPresent(item -> menu.addItem(player, payload.output(), item));
             }
@@ -228,7 +228,7 @@ public final class StationNetwork {
     private static void handleAdminOutfit(AdminOutfitPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             var player = context.player();
-            if (player.hasPermissions(2) && player.containerMenu instanceof EditMenu menu && menu.stillValid(player)
+            if (fr.pandoramc.staff.Staff.isOp(player) && player.containerMenu instanceof EditMenu menu && menu.stillValid(player)
                     && menu.host() instanceof MerchantNpc npc) {
                 npc.dress(payload.slot(), payload.item());
             }
@@ -237,7 +237,7 @@ public final class StationNetwork {
 
     private static void handleRename(RenamePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player().hasPermissions(2) && context.player().containerMenu instanceof EditMenu menu) {
+            if (fr.pandoramc.staff.Staff.isOp(context.player()) && context.player().containerMenu instanceof EditMenu menu) {
                 menu.rename(payload.name());
             }
         });
@@ -245,7 +245,7 @@ public final class StationNetwork {
 
     private static void handleSkin(SkinPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player().hasPermissions(2) && context.player().containerMenu instanceof EditMenu menu) {
+            if (fr.pandoramc.staff.Staff.isOp(context.player()) && context.player().containerMenu instanceof EditMenu menu) {
                 menu.setSkin(payload.source(), payload.slim());
             }
         });
@@ -254,7 +254,7 @@ public final class StationNetwork {
     private static void handleUpload(SkinUploadPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             var player = context.player();
-            if (!player.hasPermissions(2) || !(player.containerMenu instanceof EditMenu menu)) return;
+            if (!fr.pandoramc.staff.Staff.isOp(player) || !(player.containerMenu instanceof EditMenu menu)) return;
             if (!SkinLibrary.looksLikePng(payload.png()) || player.getServer() == null) return;
             String id = SkinLibrary.get(player.getServer()).add(payload.png());
             menu.setSkin(id, payload.slim());
@@ -264,7 +264,7 @@ public final class StationNetwork {
     private static void handleApply(ApplySkinPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             var player = context.player();
-            if (!player.hasPermissions(2) || player.getServer() == null || !SkinLibrary.looksLikePng(payload.png())) return;
+            if (!fr.pandoramc.staff.Staff.isOp(player) || player.getServer() == null || !SkinLibrary.looksLikePng(payload.png())) return;
             if (!(player.level().getEntity(payload.entityId()) instanceof MerchantNpc npc)) return;
             if (npc.distanceToSqr(player) > 64 * 64) return;
             String id = SkinLibrary.get(player.getServer()).add(payload.png());

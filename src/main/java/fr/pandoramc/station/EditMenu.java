@@ -247,7 +247,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (host == null || !player.hasPermissions(2) || id < 0) return false;
+        if (host == null || !fr.pandoramc.staff.Staff.isOp(player) || id < 0) return false;
         int count = recipes();
         if ((id & PRICE) != 0) {
             if (host.isMachine()) return false;
@@ -377,7 +377,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     /** Ajoute un item choisi dans la recherche (écran admin du marchand) à la recette affichée. */
     public void addItem(Player player, boolean output, Item item) {
-        if (host == null || !player.hasPermissions(2) || item == Items.AIR) return;
+        if (host == null || !fr.pandoramc.staff.Staff.isOp(player) || item == Items.AIR) return;
         List<ItemStack> side = recipe(true).side(output);
         for (int i = 0; i < side.size(); i++) {
             if (side.get(i).is(item) && side.get(i).getComponentsPatch().isEmpty()) {
@@ -422,7 +422,7 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     /** Maj + clic sur un item de l'inventaire : l'ajoute aux items donnés de la recette affichée. */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (host == null || !player.hasPermissions(2)) return ItemStack.EMPTY;
+        if (host == null || !fr.pandoramc.staff.Staff.isOp(player)) return ItemStack.EMPTY;
         ItemStack stack = slots.get(index).getItem();
         if (stack.isEmpty()) return ItemStack.EMPTY;
         recipe(true).inputs.add(Expiry.withoutExpiry(stack).copyWithCount(Math.min(stack.getCount(), MAX_COUNT)));
@@ -432,6 +432,6 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return player.hasPermissions(2) && (host == null || host.stillValid(player));
+        return fr.pandoramc.staff.Staff.isOp(player) && (host == null || host.stillValid(player));
     }
 }

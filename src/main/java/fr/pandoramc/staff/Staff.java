@@ -43,7 +43,20 @@ public final class Staff {
     /** Grade affiché : celui du joueur, ou administrateur pour un OP sans grade. */
     public static Grade shown(ServerPlayer player) {
         Grade grade = get(player);
-        return grade == Grade.AUCUN && player.hasPermissions(2) ? Grade.ADMINISTRATEUR : grade;
+        return grade == Grade.AUCUN && isOp(player) ? Grade.ADMINISTRATEUR : grade;
+    }
+
+    /**
+     * Vrai OP du serveur. En LAN avec « Autoriser les commandes », Minecraft donne le niveau OP à TOUS les joueurs :
+     * on ne compte alors que l'hôte de la partie et ceux ajoutés à la liste des OP (/op).
+     * Sur un serveur dédié : le niveau OP normal.
+     */
+    public static boolean isOp(net.minecraft.world.entity.player.Player player) {
+        if (!(player instanceof ServerPlayer sp)) return player.hasPermissions(2);
+        var server = sp.server;
+        if (server.isDedicatedServer()) return sp.hasPermissions(2);
+        return server.isSingleplayerOwner(sp.getGameProfile())
+                || server.getPlayerList().getOps().get(sp.getGameProfile()) != null;
     }
 
     public static void sync(ServerPlayer player) {

@@ -246,11 +246,18 @@ public final class Bases {
         return b == null ? 2 : b.pannes;
     }
 
-    /** Générateur verrouillé : seuls ses membres (et les admins) l'allument ou l'éteignent. */
+    /**
+     * Qui ne peut pas allumer / éteindre ce générateur. Faction créée (membres ou comptes) : seuls ses membres
+     * avec le droit « générateur » (et les admins). Pas encore de faction : tout le monde, sauf si l'admin l'a verrouillé.
+     */
     static boolean locked(ServerLevel level, BlockPos pos, ServerPlayer player) {
         String k = key(level, pos);
         Base b = get(level.getServer(), k);
-        return b != null && b.verrou && !Comptes.isMember(b, player.getStringUUID()) && !BaseAdmin.isAdmin(player);
+        if (b == null || BaseAdmin.isAdmin(player)) return false;
+        if (!b.membres.isEmpty() || !b.comptes.isEmpty()) {
+            return !Comptes.hasByPlayer(level.getServer(), k, player.getStringUUID(), "generateur");
+        }
+        return b.verrou && !Comptes.isMember(b, player.getStringUUID());
     }
 
     public static int memberCount(MinecraftServer server, String key) {

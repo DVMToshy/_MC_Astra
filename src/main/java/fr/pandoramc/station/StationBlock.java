@@ -58,7 +58,7 @@ public class StationBlock extends BaseEntityBlock {
                 || !(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.PASS;
         }
-        if (player.isShiftKeyDown() && player.hasPermissions(2)) {
+        if (player.isShiftKeyDown() && fr.pandoramc.staff.Staff.isOp(player)) {
             EditMenu.open(serverPlayer, station);
         } else {
             StationNetwork.open(serverPlayer, new SimpleMenuProvider(

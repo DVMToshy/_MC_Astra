@@ -25,7 +25,7 @@ public final class AdminKeys {
         Minecraft mc = Minecraft.getInstance();
         while (ADMIN.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
-            if (!mc.player.hasPermissions(2) && fr.pandoramc.staff.ClientStaff.grade == fr.pandoramc.staff.Grade.AUCUN) {
+            if (fr.pandoramc.staff.ClientStaff.grade == fr.pandoramc.staff.Grade.AUCUN) {
                 mc.player.displayClientMessage(Component.literal("Le menu F6 est réservé au staff."), true);
                 continue;
             }

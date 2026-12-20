@@ -104,11 +104,8 @@ public class AdminScreen extends Screen {
 
     /** Grade affiché : celui reçu du serveur, ou administrateur pour un OP sans grade. */
     private Grade grade() {
-        Grade grade = ClientStaff.grade;
-        if (grade == Grade.AUCUN && minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2)) {
-            return Grade.ADMINISTRATEUR;
-        }
-        return grade;
+        // Le serveur envoie déjà ADMINISTRATEUR pour un vrai OP (en LAN, le niveau OP du client ne veut rien dire).
+        return ClientStaff.grade;
     }
 
     private int panelW() {

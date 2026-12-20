@@ -69,7 +69,7 @@ public final class BaseAdmin {
     }
 
     public static boolean isAdmin(ServerPlayer player) {
-        return player.hasPermissions(2) || Staff.shown(player) == Grade.ADMINISTRATEUR;
+        return fr.pandoramc.staff.Staff.isOp(player) || Staff.shown(player) == Grade.ADMINISTRATEUR;
     }
 
     /** Ouvre l'écran de réglages sur la faction de ce générateur. */
