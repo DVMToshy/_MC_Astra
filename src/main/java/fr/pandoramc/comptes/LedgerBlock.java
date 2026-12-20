@@ -24,6 +24,15 @@ public class LedgerBlock extends ContentBlock implements EntityBlock {
         return codec;
     }
 
+    /** Clic droit : on lit le livre en grand (shift garde le comportement des autres blocs). */
+    @Override
+    protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state, net.minecraft.world.level.Level level,
+            BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hit) {
+        if (player.isShiftKeyDown()) return super.useWithoutItem(state, level, pos, player, hit);
+        if (level.isClientSide) Ledgers.opener.accept(pos);
+        return net.minecraft.world.InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
     @Override
     @Nullable
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

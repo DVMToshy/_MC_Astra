@@ -21,6 +21,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * texte lisible depuis le nord) : voir aussi encre.py (texture d'encre) dans les fichiers du projet.
  */
 public final class Ledgers {
+    /** Ouvre l'écran de lecture du livre (côté client ; branché par PandoraMCClient). */
+    public static java.util.function.Consumer<BlockPos> opener = pos -> {};
+
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PandoraMC.MODID);
 
