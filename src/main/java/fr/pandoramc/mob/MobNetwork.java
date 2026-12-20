@@ -5,7 +5,11 @@ import fr.pandoramc.content.ItemEditsNetwork;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.OwnableEntity;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.RandomSource;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
@@ -218,12 +222,47 @@ public final class MobNetwork {
     private static void saveZones(MinecraftServer server) {
         MobData.get(server).storeZones(Zones.json());
         PacketDistributor.sendToAllPlayers(new ZonesPayload(Zones.json()));
+        cullLoaded(server);
+    }
+
+    /** Marque d'un mob voulu par quelqu'un (œuf, commande, menu Mob, reproduction…) : les zones ne le retirent jamais. */
+    private static final String WANTED = "pandoramc_voulu";
+
+    /**
+     * Un mob interdit là où il se trouve doit-il être retiré ? Jamais s'il a été voulu par quelqu'un
+     * ou si un joueur y tient (nommé, apprivoisé, en laisse, monté…).
+     */
+    private static boolean shouldRemove(Mob mob) {
+        if (mob.getPersistentData().getBoolean(WANTED)) return false;
+        if (mob.hasCustomName() || mob.isLeashed() || mob.isPersistenceRequired()) return false;
+        if (mob.isPassenger() || mob.isVehicle()) return false;
+        if (mob instanceof OwnableEntity owned && owned.getOwnerUUID() != null) return false;
+        return Zones.blocked(mob.getType(), mob.level().dimension().location().toString(), mob.getX(), mob.getZ());
+    }
+
+    /** Retire tout de suite les mobs déjà présents qui sont maintenant interdits (après un changement dans le menu). */
+    static void cullLoaded(MinecraftServer server) {
+        if (Zones.zones().isEmpty() && !Zones.vanillaMonsters() && !Zones.vanillaOthers()) return;
+        int removed = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            List<Mob> doomed = new ArrayList<>();
+            for (Entity e : level.getAllEntities()) {
+                if (e instanceof Mob mob && mob.isAlive() && shouldRemove(mob)) doomed.add(mob);
+            }
+            for (Mob mob : doomed) mob.discard();
+            removed += doomed.size();
+        }
+        if (removed > 0) PandoraMC.LOGGER.info("PandoraMC : {} mob(s) interdit(s) retiré(s) du monde", removed);
     }
 
     /** Zones anti-spawn : un monstre interdit dans la zone n'apparaît pas (sauf œuf, commande, menu Mob…). */
     @SubscribeEvent
     public static void onFinalizeSpawn(FinalizeSpawnEvent event) {
-        if (extraSpawn || !Zones.blockable(event.getSpawnType())) return;
+        if (!Zones.blockable(event.getSpawnType())) {
+            event.getEntity().getPersistentData().putBoolean(WANTED, true);
+            return;
+        }
+        if (extraSpawn) return;
         if (Zones.zones().isEmpty() && !Zones.vanillaMonsters() && !Zones.vanillaOthers()) return;
         Mob mob = event.getEntity();
         ServerLevel level = event.getLevel().getLevel();
@@ -300,6 +339,23 @@ public final class MobNetwork {
     /** Un monstre du mod qui arrive dans le monde (apparition ou chargement) prend les réglages actuels. */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
-        if (!event.getLevel().isClientSide() && event.getEntity() instanceof Mobs.Custom custom) custom.applyStats();
+        if (event.getLevel().isClientSide()) return;
+        if (event.getEntity() instanceof Mobs.Custom custom) custom.applyStats();
+        if (!(event.getEntity() instanceof Mob mob)) return;
+        if (Zones.zones().isEmpty() && !Zones.vanillaMonsters() && !Zones.vanillaOthers()) return;
+        if (!event.loadedFromDisk()) {
+            // Arrivée toute neuve d'un mob interdit : les apparitions naturelles ont déjà été bloquées,
+            // donc c'est quelqu'un qui l'a voulu (reproduction, œuf…) : on le garde pour de bon.
+            if (Zones.blocked(mob.getType(), mob.level().dimension().location().toString(), mob.getX(), mob.getZ())) {
+                mob.getPersistentData().putBoolean(WANTED, true);
+            }
+            return;
+        }
+        // Mob rechargé depuis la sauvegarde (reconnexion, chunk rechargé) : s'il est interdit ici, il ne revient pas.
+        if (shouldRemove(mob) && mob.getServer() != null) {
+            mob.getServer().execute(() -> {
+                if (mob.isAlive()) mob.discard();
+            });
+        }
     }
 }
