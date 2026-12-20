@@ -63,9 +63,12 @@ public class StationRecipe {
         return copy;
     }
 
-    /** L'article peut se payer en troc (il demande au moins un item). */
+    /**
+     * L'article peut se payer en troc : il demande au moins un item. Monde post-apo, plus d'argent :
+     * pour un marchand, les items demandés sont toujours un troc (le drapeau {@link #troc} ne compte plus).
+     */
     public boolean hasTroc() {
-        return troc && !inputs.isEmpty();
+        return !inputs.isEmpty();
     }
 
     /** Vrai si l'article peut être payé avec ce moyen de paiement. */

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import fr.pandoramc.money.Money;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -136,31 +135,25 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             if (merchant != null) merchant.openReserve(serverPlayer);
             return false;
         }
-        int pay = id % 3;
-        boolean bank = pay == StationRecipe.PAY_BANK;
-        boolean troc = pay == StationRecipe.PAY_TROC;
+        // Monde post-apo : plus d'argent, tout se paie en troc quel que soit le mode envoyé.
+        int pay = StationRecipe.PAY_TROC;
         int rest = id / 3;
         int index = rest / (MAX_QTY + 1);
         int times = rest % (MAX_QTY + 1);
         if (times <= 0 || index >= config.recipes.size()) return false;
         StationRecipe recipe = config.recipes.get(index);
-        if (!recipe.isUsable() || !recipe.payableBy(pay)) return false;
-        long price = recipe.priceFor(pay);
+        // Un article qui ne demande rien en échange n'est pas proposé (il serait donné).
+        if (!recipe.isUsable() || !recipe.hasTroc()) return false;
         List<ItemStack> items = recipe.itemsFor(pay);
-        long balance = troc ? Long.MAX_VALUE : Money.get(player, bank);
-        // Troc pour les statistiques : payé en mode « Troc », ou un article sans prix payé uniquement en items
-        // (article du coffre de vente réglé en troc seul : la boutique le paie en mode argent à 0 $).
-        boolean paidInItems = troc || (price == 0 && !items.isEmpty());
         int bought = 0;
         boolean full = false;
         // PNJ d'une faction : il ne vend que ce qu'il a en stock.
         boolean limited = !config.base.isEmpty() && merchant != null;
-        while (bought < times && canAfford(recipe, pay) && balance >= price && (!limited || merchant.hasStock(recipe))) {
+        while (bought < times && canAfford(recipe, pay) && (!limited || merchant.hasStock(recipe))) {
             if (!fits(recipe, pay)) { // pas de place : on refuse la vente
                 full = true;
                 break;
             }
-            balance -= price;
             if (limited && !merchant.takeFromReserve(recipe)) break;
             List<ItemStack> given = StationRecipe.take(items, playerInventory.items);
             // PNJ de faction : les items donnés par l'acheteur (troc, ou items demandés en plus du prix)
@@ -173,20 +166,16 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             }
             bought++;
         }
-        if (bought > 0 && price > 0) Money.set(serverPlayer, bank, balance);
-        // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans son coffre de vente.
+        // PNJ d'une faction : le troc compte dans ses statistiques (les items reçus sont déjà dans son coffre).
         if (limited) merchant.refreshShop(config, autoStart);
         if (bought > 0 && limited) {
-            merchant.addCoffer(price * bought);
-            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, price * bought, serverPlayer, paidInItems);
+            fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, 0, serverPlayer, true);
             StationNetwork.sendRecipes(serverPlayer, containerId, config);
         }
         if (bought == 0) {
             String why = full ? "Inventaire plein : fais de la place pour acheter."
                     : limited && recipe.stock <= 0 ? "Rupture de stock : la faction doit réapprovisionner ce PNJ."
-                    : balance < price
-                    ? (bank ? "Pas assez d'argent en banque." : "Pas assez d'argent en poche.")
-                    : troc ? "Il te manque des items pour ce troc." : "Il te manque des items pour cet achat.";
+                    : "Il te manque des items pour ce troc.";
             player.displayClientMessage(Component.literal(why), true);
             return false;
         }
@@ -194,10 +183,10 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
         // Le marchand encaisse (caisse enregistreuse à côté de lui : il l'ouvre et range l'argent).
         // Et il note la vente dans son livre de comptes, s'il en a un à portée de main.
         if (merchant != null) merchant.encaisser(player,
-                LedgerRoutine.entry(serverPlayer.serverLevel(), recipe, bought, price * bought, paidInItems ? items : java.util.List.of()));
+                LedgerRoutine.entry(serverPlayer.serverLevel(), recipe, bought, 0, items));
         if (bought < times) {
             String why = full ? "Inventaire plein" : limited && recipe.stock <= 0 ? "Stock épuisé" : "Pas assez pour tout";
-            player.displayClientMessage(Component.literal(why + " : acheté " + bought + " sur " + times + "."), true);
+            player.displayClientMessage(Component.literal(why + " : troqué " + bought + " sur " + times + "."), true);
         }
         return true;
     }

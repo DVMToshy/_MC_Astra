@@ -8,7 +8,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import fr.pandoramc.generateur.BaseAdmin;
-import fr.pandoramc.money.Money;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -357,10 +356,10 @@ public class FactionAdminScreen extends Screen {
         g.drawString(font, Ui.modern(where), cx + font.width(Ui.modernBold(etat)) + 8, y + 4, Ui.MUTED, false);
         pill(g, "Téléporter", x + w - 66, y, 66, 15, false, mx, my, () -> send("teleporter", shownKey, null));
         y += 18;
-        label(g, "Caisse", x, y + 2);
-        g.drawString(font, Ui.modernBold(Money.format(f.get("caisse").getAsLong())), cx, y + 2, Ui.TEXT, false);
+        // Plus d'argent (monde post-apo) : on ne montre plus la caisse, seulement les marchands reliés.
+        label(g, "Marchands", x, y + 2);
         long npcs = f.get("pnj").getAsLong();
-        g.drawString(font, Ui.modern(npcs + (npcs > 1 ? " PNJ marchands" : " PNJ marchand")), cx + 90, y + 2, Ui.MUTED, false);
+        g.drawString(font, Ui.modernBold(npcs + (npcs > 1 ? " PNJ marchands" : " PNJ marchand")), cx, y + 2, Ui.TEXT, false);
         y += 16;
 
         // Membres (joueurs) puis comptes libres de la faction (gérés depuis le PC administration).
