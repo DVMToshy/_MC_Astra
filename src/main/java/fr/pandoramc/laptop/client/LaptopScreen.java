@@ -1012,7 +1012,6 @@ public class LaptopScreen extends Screen {
     Component comp(String s, int style) {
         if (!terminal) return c(s, style);
         Style st = switch (style) {
-            case 1 -> Style.EMPTY.withFont(TERM).withBold(true);
             case 2 -> Style.EMPTY.withFont(TERM_BIG);
             case 3, 4 -> Style.EMPTY.withFont(TERM_TITLE);
             default -> Style.EMPTY.withFont(TERM);
