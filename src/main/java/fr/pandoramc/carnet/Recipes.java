@@ -44,6 +44,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class Recipes {
     public static final List<String> METHODS = List.of("marmite", "poele", "grill", "planche", "main");
+    /** Ustensile mis d'office sur les recettes de planche. */
+    public static final String KNIFE = "pandoramc:couteau_de_cuisine";
     public static final List<String> LEARNS = List.of("base", "page", "cache");
     public static final List<String> BONUSES = List.of("nut2", "nut4", "jours2", "vit30", "regen10", "force30");
     public static final int MAX_RECIPES = 100, MAX_INGREDIENTS = 6, MAX_TIPS = 3, MAX_RARITIES = 8;
@@ -80,6 +82,11 @@ public final class Recipes {
 
     public record Recipe(String id, String name, String result, int count, String method, int seconds, String tool,
                          List<Ing> ingredients, String learn, String rarity, List<Tip> tips) {
+
+        /** Sur la planche à découper, il faut toujours un couteau de cuisine (Ethan) : on le met d'office. */
+        public Recipe {
+            if ("planche".equals(method) && (tool == null || tool.isEmpty())) tool = KNIFE;
+        }
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();

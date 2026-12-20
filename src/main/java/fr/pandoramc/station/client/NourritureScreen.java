@@ -1404,6 +1404,7 @@ public class NourritureScreen extends Screen {
             String m = Recipes.METHODS.get(i);
             choice(g, Recipes.methodName(m), ex + i * (pw4 + 3), y, pw4, r.method.equals(m), ORANGE, mx, my, () -> {
                 r.method = m;
+                if (m.equals("planche") && r.tool.isEmpty()) r.tool = Recipes.KNIFE;   // couteau d'office
                 touchRecipes();
             });
         }
@@ -1442,12 +1443,13 @@ public class NourritureScreen extends Screen {
         y += 52;
 
         // Ustensile
-        label(g, "Ustensile (pas consommé, facultatif)", ex, y);
+        if (r.method.equals("planche") && r.tool.isEmpty()) r.tool = Recipes.KNIFE;
+        label(g, r.method.equals("planche") ? "Ustensile (pas consommé, obligatoire sur la planche)" : "Ustensile (pas consommé, facultatif)", ex, y);
         y += 10;
         slot(g, r.tool, ex, y, 20, mx, my, () -> openItemChoice("Ustensile", null, r.tool, id -> r.tool = id));
         String tn = r.tool.isEmpty() ? "Aucun" : itemName(r.tool);
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, tn, ew - 60)), ex + 26, ty(y, 20), r.tool.isEmpty() ? 0xFF8E9298 : Ui.TEXT, false);
-        if (!r.tool.isEmpty()) {
+        if (!r.tool.isEmpty() && !r.method.equals("planche")) {
             int tx = ex + 30 + font.width(Ui.modern(SystemsScreen.fit(font, tn, ew - 60)));
             boolean xh = SystemsScreen.in(mx, my, tx, y + 4, 12, 12);
             g.drawString(font, Ui.modernBold("×"), tx + 3, ty(y, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);

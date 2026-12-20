@@ -122,21 +122,35 @@ public class PotBlockEntity extends BlockEntity {
         boolean prefix = false;
         PotBlock.Spec sp = spec();
         if (sp != null && sp.board()) {
-            // Planche : rien ne cuit, la recette est prête à être découpée (3).
+            // Planche : rien ne cuit, la recette est prête à être découpée (3). L'ordre ne compte pas : on découpe tout ensemble.
             cut = "";
+            List<String> have = new ArrayList<>(now);
+            java.util.Collections.sort(have);
+            boolean unknown = false;
             for (Recipes.Recipe r : Recipes.all()) {
                 if (!r.method().equals("planche")) continue;
                 List<String> seq = sequence(r);
-                if (seq.equals(now)) {
+                List<String> need = new ArrayList<>(seq);
+                java.util.Collections.sort(need);
+                if (need.equals(have)) {
                     if (Recipes.stack(r.result()).isEmpty()) continue;
-                    if (fr.pandoramc.food.FoodSettings.get().needRecipe() && !knows(player, r)) return 2;
+                    if (fr.pandoramc.food.FoodSettings.get().needRecipe() && !knows(player, r)) {
+                        unknown = true;
+                        continue;
+                    }
                     cut = r.id();
                     changed();
                     return 3;
                 }
-                if (seq.size() > now.size() && seq.subList(0, now.size()).equals(now)) prefix = true;
+                if (need.size() > have.size()) {
+                    List<String> left = new ArrayList<>(seq);
+                    boolean all = true;
+                    for (String it : now) all &= left.remove(it);
+                    if (all) prefix = true;
+                }
             }
             changed();
+            if (unknown) return 2;
             return prefix ? 0 : -1;
         }
         for (Recipes.Recipe r : Recipes.all()) {
