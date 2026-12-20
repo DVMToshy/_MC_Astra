@@ -67,6 +67,8 @@ public class NourritureScreen extends Screen {
     /** Consommation d'un frigo / congélateur en marche sur son générateur (dixièmes de L/h). */
     private int fridgeLoad, freezerLoad;
     private final List<String> fridges = new ArrayList<>();
+    /** Frigos doubles (54 cases). */
+    private final List<String> doubleFridges = new ArrayList<>();
     private boolean freezer;
     private final List<String> freezers = new ArrayList<>();
     /** La fenêtre de choix de blocs remplit la liste du congélateur (sinon celle du frigo). */
@@ -162,6 +164,8 @@ public class NourritureScreen extends Screen {
         freezerLoad = s.freezerLoad();
         fridges.clear();
         fridges.addAll(s.fridges());
+        doubleFridges.clear();
+        doubleFridges.addAll(s.doubleFridges());
         freezer = s.freezer();
         freezers.clear();
         freezers.addAll(s.freezers());
@@ -289,7 +293,7 @@ public class NourritureScreen extends Screen {
         FoodSettings.Settings s = new FoodSettings.Settings(days, tooltip, fridge, fridgePct, List.copyOf(fridges),
                 freezer, List.copyOf(freezers), cookList == null ? null : List.copyOf(cookList),
                 burn, burnPct, burnXp, needRecipe, water, waterMinutes, waterSprint, scorch, scorchSec, qte, qtePct, thawSec, tune,
-                fridgeLoad, freezerLoad);
+                fridgeLoad, freezerLoad, List.copyOf(doubleFridges));
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
             String id = e.getKey();
@@ -677,20 +681,32 @@ public class NourritureScreen extends Screen {
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Marche seulement avec un générateur allumé à portée.", ew - 16)),
                 ex + 8, y + 31, 0xFF8A8E95, false);
         y += 44;
-        g.drawString(font, Ui.modern("Blocs qui comptent comme frigo (clic droit = rangement)"), ex + 8, y, 0xFFB4B8BE, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Blocs qui comptent comme frigo (×2 = frigo double, 54 cases)", ew - 16)), ex + 8, y, 0xFFB4B8BE, false);
         y += 12;
         int cw = (ew - 20) / 2;
         for (int i = 0; i < fridges.size(); i++) {
             int cx = ex + 8 + (i % 2) * (cw + 4), cy = y + (i / 2) * 24;
-            Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(fridges.get(i)));
+            String fid = fridges.get(i);
+            Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(fid));
             Ui.smoothRound(g, cx, cy, cw, 20, 6, Ui.alpha(BLUE, 0.14F));
             g.renderItem(new ItemStack(block.asItem()), cx + 2, cy + 2);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 36)), cx + 21, ty(cy, 20), Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, block.getName().getString(), cw - 60)), cx + 21, ty(cy, 20), Ui.TEXT, false);
+            // « ×2 » : frigo double, 54 cases au lieu de 27.
+            boolean dbl = doubleFridges.contains(fid);
+            int px = cx + cw - 38;
+            boolean ph = SystemsScreen.in(mx, my, px, cy + 3, 22, 14);
+            Ui.smoothRound(g, px, cy + 3, 22, 14, 5, dbl ? (0xFF000000 | BLUE) : ph ? 0x30FFFFFF : 0x16FFFFFF);
+            Component two = Ui.modernBold("×2");
+            g.drawString(font, two, px + 11 - font.width(two) / 2, ty(cy + 3, 14), dbl ? 0xFFFFFFFF : 0xFF8E9298, false);
+            hits.add(new Hit(px, cy + 3, 22, 14, () -> {
+                if (!doubleFridges.remove(fid)) doubleFridges.add(fid);
+                dirty = true;
+            }));
             boolean xh = SystemsScreen.in(mx, my, cx + cw - 13, cy, 13, 20);
             g.drawString(font, Ui.modernBold("×"), cx + cw - 10, ty(cy, 20), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
             int idx = i;
             hits.add(new Hit(cx + cw - 13, cy, 13, 20, () -> {
-                fridges.remove(idx);
+                doubleFridges.remove(fridges.remove(idx));
                 dirty = true;
             }));
         }

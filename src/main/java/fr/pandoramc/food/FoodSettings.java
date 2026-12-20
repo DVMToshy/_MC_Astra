@@ -40,6 +40,8 @@ public final class FoodSettings {
     /** Frigos du mod, comptés comme frigo tant qu'on n'a rien changé. */
     public static final List<String> DEFAULT_FRIDGES = List.of(
             "pandoramc:ck_fridge", "pandoramc:ck_fridge_white", "pandoramc:ck_fridge_with_dish", "pandoramc:cm_fridge");
+    /** Frigos à deux portes, doubles (54 cases) tant qu'on n'a rien changé. */
+    public static final List<String> DEFAULT_DOUBLE_FRIDGES = List.of("pandoramc:ck_fridge_white", "pandoramc:cm_fridge");
 
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
@@ -47,11 +49,11 @@ public final class FoodSettings {
                            boolean burn, int burnPct, int burnXp, boolean needRecipe,
                            boolean water, int waterMinutes, int waterSprint,
                            boolean scorch, int scorchSec, boolean qte, int qtePct, int thawSec, QteTuning qteTuning,
-                           int fridgeLoad, int freezerLoad) {
+                           int fridgeLoad, int freezerLoad, List<String> doubleFridges) {
         /** Consommation ajoutée au générateur qui alimente un frigo / un congélateur (dixièmes de L/h). */
         public static final int MAX_LOAD = 100;
         public static final Settings DEFAULT = new Settings(-1, true, true, 50, DEFAULT_FRIDGES, true, List.of(), null, true, 30, 40, false,
-                true, -1, 2, true, 10, true, 30, 10, QteTuning.NORMAL, 10, 20);
+                true, -1, 2, true, 10, true, 30, 10, QteTuning.NORMAL, 10, 20, DEFAULT_DOUBLE_FRIDGES);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -88,6 +90,9 @@ public final class FoodSettings {
             // Frigo / congélateur en marche : litres par heure en plus sur le générateur (en dixièmes).
             o.addProperty("frigoConso", fridgeLoad);
             o.addProperty("congelConso", freezerLoad);
+            JsonArray dl = new JsonArray();
+            doubleFridges.forEach(dl::add);
+            o.add("frigosDoubles", dl);
             if (cooks != null) {
                 JsonArray ck = new JsonArray();
                 for (Cook c : cooks) {
@@ -115,6 +120,15 @@ public final class FoodSettings {
                     }
                 } else {
                     fridges.addAll(DEFAULT_FRIDGES);
+                }
+                List<String> doubles = new ArrayList<>();
+                if (o.has("frigosDoubles")) {
+                    for (JsonElement e : o.getAsJsonArray("frigosDoubles")) {
+                        String id = e.getAsString();
+                        if (ResourceLocation.tryParse(id) != null && !doubles.contains(id) && doubles.size() < 64) doubles.add(id);
+                    }
+                } else {
+                    doubles.addAll(DEFAULT_DOUBLE_FRIDGES);
                 }
                 List<String> freezers = new ArrayList<>();
                 if (o.has("congels")) {
@@ -161,7 +175,8 @@ public final class FoodSettings {
                         o.has("degel") ? Math.clamp(o.get("degel").getAsInt(), 1, 7200) : 10,
                         o.has("qteJeux") && o.get("qteJeux").isJsonObject() ? QteTuning.fromJson(o.getAsJsonObject("qteJeux")) : QteTuning.NORMAL,
                         o.has("frigoConso") ? Math.clamp(o.get("frigoConso").getAsInt(), 0, MAX_LOAD) : 10,
-                        o.has("congelConso") ? Math.clamp(o.get("congelConso").getAsInt(), 0, MAX_LOAD) : 20);
+                        o.has("congelConso") ? Math.clamp(o.get("congelConso").getAsInt(), 0, MAX_LOAD) : 20,
+                        List.copyOf(doubles));
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de nourriture illisibles", e);
                 return DEFAULT;
@@ -268,6 +283,11 @@ public final class FoodSettings {
     /** Bloc compté comme congélateur : rien n'y périme (tant que le réglage est actif). */
     public static boolean isFreezer(ResourceLocation block) {
         return current.freezers().contains(block.toString());
+    }
+
+    /** Frigo double : 54 cases au lieu de 27. */
+    public static boolean isDoubleFridge(ResourceLocation block) {
+        return current.doubleFridges().contains(block.toString());
     }
 
     public static boolean isFridge(ResourceLocation block) {
