@@ -24,8 +24,11 @@ public class StationConfig {
     /** PNJ : invincible (sauf joueur en créatif), sinon points de vie et réapparition après sa mort. */
     public boolean immortal = true;
     public int health = 20;
-    /** Secondes avant de réapparaître à sa place (0 = ne revient pas). */
+    /** PNJ mortel : revient à sa place après sa mort, au bout de {@link #respawnSeconds} secondes. */
+    public boolean respawn = true;
     public int respawnSeconds = 30;
+    /** PNJ : les monstres hostiles le prennent pour cible (ils l'attaquent même s'il est immortel, sans lui faire mal). */
+    public boolean attackable = false;
     /** PNJ figé : ne tourne plus la tête vers les joueurs, garde l'orientation choisie. */
     public boolean frozen = false;
     /** PNJ : nom caché (rien n'est écrit au-dessus de sa tête). */
@@ -52,7 +55,9 @@ public class StationConfig {
         copy.slim = slim;
         copy.immortal = immortal;
         copy.health = health;
+        copy.respawn = respawn;
         copy.respawnSeconds = respawnSeconds;
+        copy.attackable = attackable;
         copy.frozen = frozen;
         copy.hideName = hideName;
         copy.base = base;
@@ -69,7 +74,9 @@ public class StationConfig {
         tag.putBoolean("Slim", slim);
         tag.putBoolean("Immortal", immortal);
         tag.putInt("Health", health);
+        tag.putBoolean("Respawns", respawn);
         tag.putInt("Respawn", respawnSeconds);
+        tag.putBoolean("Attackable", attackable);
         tag.putBoolean("Frozen", frozen);
         tag.putBoolean("HideName", hideName);
         if (!base.isEmpty()) {
@@ -89,6 +96,14 @@ public class StationConfig {
         immortal = !tag.contains("Immortal") || tag.getBoolean("Immortal");
         if (tag.contains("Health")) health = Math.clamp(tag.getInt("Health"), 1, MAX_HEALTH);
         if (tag.contains("Respawn")) respawnSeconds = Math.clamp(tag.getInt("Respawn"), 0, MAX_RESPAWN);
+        if (tag.contains("Respawns")) {
+            respawn = tag.getBoolean("Respawns");
+        } else if (respawnSeconds == 0) {
+            // Ancienne sauvegarde : 0 seconde voulait dire « ne revient pas ».
+            respawn = false;
+            respawnSeconds = 30;
+        }
+        attackable = tag.getBoolean("Attackable");
         frozen = tag.getBoolean("Frozen");
         hideName = tag.getBoolean("HideName");
         base = tag.getString("Base");
@@ -107,7 +122,9 @@ public class StationConfig {
         buf.writeBoolean(slim);
         buf.writeBoolean(immortal);
         buf.writeVarInt(health);
+        buf.writeBoolean(respawn);
         buf.writeVarInt(respawnSeconds);
+        buf.writeBoolean(attackable);
         buf.writeBoolean(frozen);
         buf.writeBoolean(hideName);
         buf.writeUtf(base, 256);
@@ -124,7 +141,9 @@ public class StationConfig {
         config.slim = buf.readBoolean();
         config.immortal = buf.readBoolean();
         config.health = buf.readVarInt();
+        config.respawn = buf.readBoolean();
         config.respawnSeconds = buf.readVarInt();
+        config.attackable = buf.readBoolean();
         config.frozen = buf.readBoolean();
         config.hideName = buf.readBoolean();
         config.base = buf.readUtf(256);

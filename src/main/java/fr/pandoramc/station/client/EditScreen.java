@@ -494,7 +494,7 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
             g.drawString(font, "Vie", E + 8, S_LIFE - 4, Ui.MUTED, false);
             int life = config.immortal ? Ui.MUTED : Ui.TEXT;
             g.drawString(font, "Points de vie : " + config.health, E + 8, S_HEALTH + 3, life, false);
-            String back = config.respawnSeconds == 0 ? "jamais" : duration(config.respawnSeconds);
+            String back = !config.respawn ? "jamais" : duration(config.respawnSeconds);
             g.drawString(font, "Retour : " + back, E + 8, S_RESPAWN + 3, life, false);
             String status = SkinCache.status(config.skin);
             String first = config.immortal ? "Invincible. Un joueur en créatif le retire."

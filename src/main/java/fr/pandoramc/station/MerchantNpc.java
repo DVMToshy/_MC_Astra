@@ -367,7 +367,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         applySkin(remote.skin, remote.slim);
         config.immortal = remote.immortal;
         config.health = remote.health;
+        config.respawn = remote.respawn;
         config.respawnSeconds = remote.respawnSeconds;
+        config.attackable = remote.attackable;
         lifeChanged();
     }
 
@@ -380,7 +382,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         }
         if (!level().isClientSide && reason.shouldDestroy()) {
             boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
-                    && config.respawnSeconds > 0 && level() instanceof ServerLevel;
+                    && config.respawn && level() instanceof ServerLevel;
             if (respawns) MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
             else {
                 GameDataSync.deleted(this);

@@ -40,6 +40,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_RESPAWN = 30;
     /** PNJ : figer / libérer, puis le tourner (TURN_STEPS degrés). */
     public static final int BUTTON_FROZEN = 40;
+    /** PNJ : réapparaît après sa mort (oui / non) ; les monstres l'attaquent (oui / non). */
+    public static final int BUTTON_RESPAWN_TOGGLE = 80, BUTTON_ATTACKABLE = 81;
     public static final int BUTTON_TURN = 41;
     /** PNJ : cacher / afficher son nom au-dessus de sa tête. */
     public static final int BUTTON_HIDE_NAME = 50;
@@ -296,6 +298,12 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             StationConfig config = host.config();
             config.health = Math.clamp(config.health + HEALTH_STEPS[id - BUTTON_HEALTH], 1, StationConfig.MAX_HEALTH);
             host.lifeChanged();
+        } else if (id == BUTTON_RESPAWN_TOGGLE) {
+            if (!host.hasSkin()) return false;
+            host.config().respawn = !host.config().respawn;
+        } else if (id == BUTTON_ATTACKABLE) {
+            if (!host.hasSkin()) return false;
+            host.config().attackable = !host.config().attackable;
         } else if (id == BUTTON_FROZEN) {
             if (!host.hasSkin()) return false;
             host.config().frozen = !host.config().frozen;

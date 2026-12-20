@@ -153,6 +153,7 @@ public class PandoraMC {
         // Synchronisation des stations et PNJ avec la plateforme (via GitHub).
         NeoForge.EVENT_BUS.register(GameDataSync.class);
         NeoForge.EVENT_BUS.register(MerchantRespawns.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.station.MerchantTargets.class);
 
         // Fichier de configuration : config/pandoramc-common.toml
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);

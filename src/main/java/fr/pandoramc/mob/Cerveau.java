@@ -93,6 +93,8 @@ public final class Cerveau {
         if (!blind && type != Comportement.FUYANT) goals.addGoal(7, new LookAtPlayerGoal(mob, Player.class, Math.min(vue, 10)));
         goals.addGoal(8, new RandomLookAroundGoal(mob));
         if (fights) targets.addGoal(1, new TrackGoal());
+        // PNJ marchands réglés « Attaquable par les mobs » : cibles quand aucun joueur n'est traqué.
+        if (fights) targets.addGoal(2, fr.pandoramc.station.MerchantTargets.goal(mob));
     }
 
     // ---- sens ----
@@ -104,6 +106,7 @@ public final class Cerveau {
     /** Une proie possible : pas en créatif, et pas en Paisible. */
     private boolean prey(@Nullable LivingEntity e) {
         if (e == null || !e.isAlive() || mob.level().getDifficulty() == Difficulty.PEACEFUL) return false;
+        if (e instanceof fr.pandoramc.station.MerchantNpc) return fr.pandoramc.station.MerchantTargets.attackable(e);
         return !(e instanceof Player p) || (!p.isCreative() && !p.isSpectator());
     }
 
