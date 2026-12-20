@@ -289,7 +289,17 @@ abstract class GenerateContentTask extends DefaultTask {
                 List parties = []
                 for (int cy = 0; cy <= 3; cy++) for (int cx = -3; cx <= 3; cx++) for (int cz = -3; cz <= 3; cz++) {
                     double ox = 16 * cx, oy = 16 * cy, oz = 16 * cz
-                    model.elements = scaled.collect { Map el ->
+                    // Seulement les cubes qui touchent cette case (boîte large pour les cubes tournés) : bien plus rapide.
+                    List<Map> near = scaled.findAll { Map el ->
+                        double[] o = [ox, oy, oz] as double[]
+                        (0..2).every { int i ->
+                            double a0 = Math.min(el.from[i] as double, el.to[i] as double), a1 = Math.max(el.from[i] as double, el.to[i] as double)
+                            double pad = el.rotation ? (0..2).collect { Math.abs((el.to[it] as double) - (el.from[it] as double)) }.max() as double : 0d
+                            a1 + pad > o[i] - 1 && a0 - pad < o[i] + 17
+                        }
+                    }
+                    if (!near) continue
+                    model.elements = near.collect { Map el ->
                         Map c = new LinkedHashMap(el)
                         c.from = [(el.from[0] as double) - ox, (el.from[1] as double) - oy, (el.from[2] as double) - oz]
                         c.to = [(el.to[0] as double) - ox, (el.to[1] as double) - oy, (el.to[2] as double) - oz]
