@@ -520,12 +520,12 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     }
 
     /**
-     * Offre fixée par la faction pour un type d'item du coffre : prix à l'unité (centimes, 0 = pas d'argent)
-     * et items demandés en troc (vide = pas de troc). Sans prix ni troc, l'item n'est pas vendu.
+     * Offre fixée par la faction pour un type d'item du coffre : items demandés en troc (vide = pas vendu).
+     * Le prix est un reste de l'ancien système à l'argent : il est gardé mais ne sert plus.
      */
     public record Offer(ItemStack item, long price, java.util.List<ItemStack> troc) {
         public boolean sold() {
-            return price > 0 || !troc.isEmpty();
+            return !troc.isEmpty(); // plus d'argent : seul le troc compte
         }
     }
 

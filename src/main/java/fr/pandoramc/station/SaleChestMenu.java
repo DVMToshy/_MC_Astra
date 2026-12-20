@@ -176,13 +176,12 @@ public class SaleChestMenu extends BaseMenu {
 
     void setOffer(ServerPlayer player, ItemStack item, long cents, List<ItemStack> troc) {
         if (npc == null || item.isEmpty() || cents < 0) return;
-        npc.setOffer(item, cents, troc);
+        // Plus d'argent : seul le troc compte (le prix envoyé est ignoré).
+        npc.setOffer(item, 0, troc);
         MerchantNpc.Offer o = npc.offerOf(item);
         String name = item.getHoverName().getString();
-        String what = o == null ? "retiré de la vente"
-                : (o.price() > 0 ? Money.format(o.price()) + " l'unité" : "")
-                + (o.price() > 0 && !o.troc().isEmpty() ? " ou " : "")
-                + (o.troc().isEmpty() ? "" : "troc (" + o.troc().size() + (o.troc().size() > 1 ? " items)" : " item)"));
+        String what = o == null || o.troc().isEmpty() ? "plus troqué"
+                : "troc contre " + o.troc().size() + (o.troc().size() > 1 ? " sortes d'items" : " sorte d'item");
         player.displayClientMessage(Component.literal(name + " : " + what + "."), true);
         sendState(true);
     }
