@@ -379,9 +379,15 @@ public final class GestionApp {
             if (ry > y + h - 24) break;
             round(g, rx, ry, rw, 22, 4, WHITE);
             String art = v.get("article").getAsString() + (v.get("qte").getAsInt() > 1 ? "  ×" + v.get("qte").getAsInt() : "");
-            s.text(g, s.fit(art, rw - 80, 0), rx + 5, ry + 2, INK, 0, false);
             String when = fmt.format(new Date(v.get("t").getAsLong()));
-            s.text(g, when, rx + rw - 4 - s.width(when, 0), ry + 2, MUTED, 0, false);
+            int whenX = rx + rw - 4 - s.width(when, 0);
+            s.text(g, when, whenX, ry + 2, MUTED, 0, false);
+            // À quel PNJ le troc a été fait (les items sont dans SON coffre de vente).
+            String pnj = s.fit("chez " + v.get("pnj").getAsString(), Math.max(30, (whenX - rx) / 2), 0);
+            int pw = s.width(pnj, 0) + 8, px = whenX - 6 - pw;
+            round(g, px, ry + 1, pw, 10, 3, 0x2AF0B050);
+            s.text(g, pnj, px + 4, ry + 2, AMBER, 0, false);
+            s.text(g, s.fit(art, px - rx - 10, 0), rx + 5, ry + 2, INK, 0, false);
             s.text(g, s.fit(v.get("acheteur").getAsString() + " a donné " + v.get("recu").getAsString(), rw - 10, 0), rx + 5, ry + 12, AMBER, 0, false);
             ry += 25;
             shown++;

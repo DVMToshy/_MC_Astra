@@ -76,6 +76,34 @@ public final class MerchantSettings {
         return count * load / 10.0;
     }
 
+    /**
+     * Détail pour l'appli Générateur : chaque coffre de vente en marche sur ce générateur
+     * (nom du PNJ, position, litres par heure).
+     */
+    public static void consumers(MinecraftServer server, String genKey, net.minecraft.core.BlockPos genPos, com.google.gson.JsonArray out) {
+        if (load <= 0) return;
+        long now = server.overworld().getGameTime();
+        for (var en : RUNNING.entrySet()) {
+            Object[] e = en.getValue();
+            if (!genKey.equals(e[0]) || Math.abs(now - (long) e[1]) > 100) continue;
+            net.minecraft.world.entity.Entity npc = null;
+            for (net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+                npc = level.getEntity(en.getKey());
+                if (npc != null) break;
+            }
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("type", "coffre_vente");
+            o.addProperty("nom", npc == null ? "" : npc.getName().getString());
+            if (npc != null) {
+                net.minecraft.core.BlockPos p = npc.blockPosition();
+                o.addProperty("pos", p.getX() + " " + p.getY() + " " + p.getZ());
+                o.addProperty("distance", (int) Math.round(Math.sqrt(p.distSqr(genPos))));
+            }
+            o.addProperty("lh", load / 10.0);
+            out.add(o);
+        }
+    }
+
     static class Data extends SavedData {
         int slow = DEFAULT_SLOW;
         int load = DEFAULT_LOAD;

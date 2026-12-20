@@ -550,6 +550,7 @@ public class LaptopScreen extends Screen {
         else if (win != null && win.kind.equals("gestion") && gestionApp != null) gestionApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("administration") && adminApp != null) adminApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("document") && documentApp != null) documentApp.scrolled(scrollY);
+        else if (win != null && win.kind.equals("generateur") && generatorApp != null) generatorApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("boutique")) {
             int max = storeArea != null ? storeArea[5] : 0;
             win.px = Mth.clamp(win.px - scrollY * 34, 0, max);
