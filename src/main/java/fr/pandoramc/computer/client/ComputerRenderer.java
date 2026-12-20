@@ -135,6 +135,11 @@ public class ComputerRenderer implements BlockEntityRenderer<ComputerBlockEntity
                 int py = Math.round((it.y + 3) * sh / 276f);
                 px = Math.max(0, Math.min(sw - 8, px));
                 py = Math.max(0, Math.min(sh - 6 - 8, py));
+                if (spec.terminal()) {
+                    // PC de faction : petit pictogramme vert phosphore (6×6), comme dans l'interface.
+                    terminalGlyph(spec, buffers, pose, it.kind, px + 1, py + 1);
+                    continue;
+                }
                 VertexConsumer ic = buffers.getBuffer(RenderType.entityCutoutNoCull(
                         ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/block/pc_portable/icone_" + it.kind + ".png")));
                 rect(spec, ic, pose, px, py, 8, 8, 0.01f, 255, 255, 255);
@@ -147,12 +152,34 @@ public class ComputerRenderer implements BlockEntityRenderer<ComputerBlockEntity
         int width = clock.length() * 4 - 1;
         int x0 = desk ? sw - width - 2 : (sw - width) / 2, y0 = desk ? sh - 5 : 4;
         int rgb = desk ? 0xE8EEF6 : 0xF2F5F9;
+        if (spec.terminal()) {
+            // PC de faction : heure en vert phosphore, en haut à droite sur l'écran de connexion.
+            rgb = 0xA6CF9C;
+            if (!desk) {
+                x0 = sw - width - 4;
+                y0 = 1;
+            }
+        }
         VertexConsumer text = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
         for (int c = 0; c < clock.length(); c++) {
             char ch = clock.charAt(c);
             String glyph = ch == ':' ? COLON : DIGITS[ch - '0'];
             for (int k = 0; k < 15; k++) {
                 if (glyph.charAt(k) == '1') rect(spec, text, pose, x0 + c * 4 + k % 3, y0 + k / 3, 1, 1, 0.02f, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
+            }
+        }
+    }
+
+    /** Pictogramme 12×12 de l'interface réduit à 6×6 (un pixel allumé si l'un des 4 l'est). */
+    private static void terminalGlyph(ComputerSpec spec, MultiBufferSource buffers, PoseStack pose, String kind, int px, int py) {
+        String[] rows = fr.pandoramc.laptop.client.LaptopScreen.glyphRows(kind);
+        VertexConsumer c = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
+        for (int y = 0; y < 6; y++) {
+            for (int x = 0; x < 6; x++) {
+                boolean on = rows == null ? (x == 0 || y == 0 || x == 5 || y == 5)
+                        : rows[2 * y].charAt(2 * x) == '#' || rows[2 * y].charAt(2 * x + 1) == '#'
+                        || rows[2 * y + 1].charAt(2 * x) == '#' || rows[2 * y + 1].charAt(2 * x + 1) == '#';
+                if (on) rect(spec, c, pose, px + x, py + y, 1, 1, 0.01f, 0xA6, 0xCF, 0x9C);
             }
         }
     }

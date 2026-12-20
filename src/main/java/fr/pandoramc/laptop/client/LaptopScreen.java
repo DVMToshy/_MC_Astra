@@ -1794,6 +1794,11 @@ public class LaptopScreen extends Screen {
                     "............", "....####....", ".##########.", "..#......#..", "..#.#..#.#..", "..#.#..#.#..",
                     "..#.#..#.#..", "..#.#..#.#..", "..#......#..", "..########..", "............", "............"}));
 
+    /** Dessin 12×12 d'un pictogramme (lignes de « # » et de « . »), ou null. Sert aussi à l'écran du bloc. */
+    public static String[] glyphRows(String kind) {
+        return GLYPHS.get(kind);
+    }
+
     /** Pictogramme d'une appli ou d'un fichier ; {@code px} : taille d'un pixel du dessin. */
     static void glyph(GuiGraphics g, String kind, int x, int y, int px, int color) {
         String[] rows = GLYPHS.get(kind);
