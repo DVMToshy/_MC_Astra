@@ -113,6 +113,7 @@ public final class ContentItems {
             if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
             if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
             if (json.has("affiches") && json.get("affiches").getAsBoolean()) fr.pandoramc.tableau.Tableaux.add(block);
+            if (json.has("comptes") && json.get("comptes").getAsBoolean()) fr.pandoramc.comptes.Ledgers.add(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> new BlockItem(block.get(), itemProperties(json)));
             // Générateur : seul le bloc éteint est rangé dans l'inventaire créatif (allumé / en panne = états).
             if ((!json.has("generateur") || fr.pandoramc.generateur.GeneratorBlock.shownInTab(id, json.getAsJsonObject("generateur")))
@@ -208,6 +209,9 @@ public final class ContentItems {
                 json.has("boxesHaut") ? boxes(json.getAsJsonArray("boxesHaut")) : null);
         boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
         double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
+        if (json.has("comptes") && json.get("comptes").getAsBoolean()) {
+            return new fr.pandoramc.comptes.LedgerBlock(props, box, flames, steam);
+        }
         if (json.has("contenant")) {
             return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
         }

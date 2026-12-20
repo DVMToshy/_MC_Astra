@@ -556,6 +556,8 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         // Tableau d'affichage (bloc haut) : on y punaise des feuilles au clic droit.
         if (data.affiches == true) block.affiches = true
+        // Livre de comptes : le marchand y écrit une ligne après les ventes (encre dessinée par le jeu).
+        if (data.comptes == true) block.comptes = true
         if (data.generateur != null) {
             // Groupe électrogène : trois blocs (éteint, allumé, en panne) ; clic droit allume / éteint, panne au hasard.
             Map g = data.generateur instanceof Map ? data.generateur as Map : [:]
