@@ -46,8 +46,7 @@ public final class Comptes {
             {"grades", "Gérer les grades et permissions"},
             {"faction", "Renommer la faction"},
             {"generateur", "Voir le générateur"},
-            {"gestion", "Voir la gestion (ventes, PNJ)"},
-            {"caisse", "Retirer l'argent de la caisse"},
+            {"gestion", "Voir la gestion (trocs, PNJ)"},
             {"reserve", "Coffre des PNJ marchands (Maj + clic droit)"},
             {"documents", "Écrire et imprimer des documents"},
             {"documents.gerer", "Supprimer les documents de la faction"}};
