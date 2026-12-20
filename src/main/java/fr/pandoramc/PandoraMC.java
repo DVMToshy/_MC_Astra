@@ -74,6 +74,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.cuisine.Qte::register);
         // Groupe électrogène : mini-jeu de réparation au tournevis.
         modEventBus.addListener(fr.pandoramc.generateur.Reparation::register);
+        modEventBus.addListener(fr.pandoramc.carburant.Pompage::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
         // Système PNJ › Marchands : péremption ralentie dans le coffre de vente.
