@@ -165,6 +165,8 @@ public class LaptopScreen extends Screen {
     private DocumentApp documentApp;
     /** Terminal : menu du clic droit sur une note ou un dossier {id, x, y} (sinon null). */
     private int[] itemMenu;
+    /** Pinceau de l'image en cours (PC de faction seulement). */
+    private PhosphorGraphics phosG;
     private boolean winDrag;
     /** Redimensionnement : 1 bord droit, 2 bord bas, 3 coin (0 = rien). */
     private int winResize;
@@ -1002,17 +1004,33 @@ public class LaptopScreen extends Screen {
         };
     }
 
+    private static final ResourceLocation TERM = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "term"),
+            TERM_BIG = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "term_big"),
+            TERM_TITLE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "term_title");
+
+    /** Texte dans la police de l'écran : moderne sur les PC, police de vieux terminal sur les PC de faction. */
+    Component comp(String s, int style) {
+        if (!terminal) return c(s, style);
+        Style st = switch (style) {
+            case 1 -> Style.EMPTY.withFont(TERM).withBold(true);
+            case 2 -> Style.EMPTY.withFont(TERM_BIG);
+            case 3, 4 -> Style.EMPTY.withFont(TERM_TITLE);
+            default -> Style.EMPTY.withFont(TERM);
+        };
+        return Component.literal(s).withStyle(st);
+    }
+
     void text(GuiGraphics g, String s, int x, int y, int color, int style, boolean shadow) {
-        g.drawString(font, c(s, style), x, y, color, shadow);
+        g.drawString(font, comp(s, style), x, y, color, shadow);
     }
 
     void textC(GuiGraphics g, String s, int cx, int y, int color, int style, boolean shadow) {
-        Component t = c(s, style);
+        Component t = comp(s, style);
         g.drawString(font, t, cx - font.width(t) / 2, y, color, shadow);
     }
 
     int width(String s, int style) {
-        return font.width(c(s, style));
+        return font.width(comp(s, style));
     }
 
     String fit(String s, int w, int style) {
@@ -1022,7 +1040,7 @@ public class LaptopScreen extends Screen {
     }
 
     List<FormattedCharSequence> wrap(String s, int w, int style) {
-        return font.split(c(s, style), w);
+        return font.split(comp(s, style), w);
     }
 
     static void image(GuiGraphics g, ResourceLocation t, int x, int y, int w, int h, int tw, int th, float alpha) {
@@ -1226,6 +1244,12 @@ public class LaptopScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g, mouseX, mouseY, partialTick);
+        // PC de faction : pinceau qui peut passer les applis au vert phosphore.
+        phosG = terminal ? new PhosphorGraphics(minecraft, g) : null;
+        if (phosG != null) {
+            g.flush();
+            g = phosG;
+        }
         scale = Math.min(1.6F, Math.min((width - 24F) / (SW + 16F), (height - 24F) / (SH + 16F)));
         long now = Util.getMillis();
         float appear = ease((now - openedAt) / 220F);
@@ -1249,8 +1273,9 @@ public class LaptopScreen extends Screen {
         }
         renderPower(g, now);
         // Terminal : vieil écran cathodique (lignes, scintillement, parasites), plus discret sur le bureau.
-        if (terminal) crt(g, now, view == LaptopNetwork.VIEW_DESKTOP && welcomeAt < 0 ? 0.45F : 1F);
+        if (terminal) crt(g, now, view == LaptopNetwork.VIEW_DESKTOP && welcomeAt < 0 ? 0.7F : 1F);
         g.pose().popPose();
+        if (phosG != null) phosG.flush();
         lastHits.clear();
         lastHits.addAll(hits);
     }
@@ -1693,14 +1718,293 @@ public class LaptopScreen extends Screen {
         hits.add(new Hit(x + dx, y + dy, w, h, HitKind.FIELD, null, 0, f));
     }
 
+    // --- PC de faction : bureau de vieux terminal (même style que la connexion) --------------
+
+    /** Vert phosphore vif, ambre et rouille : les seules teintes du vieil écran. */
+    static final int PHOS_HI = 0xC4ECB8, PHOS_RUST = 0xE0704E, PHOS_DARK = 0x070B08;
+    /** Fond des fenêtres (le « papier » des applis une fois passé au phosphore). */
+    static final int TERM_WIN = 0xFF0B110C;
+
+    /**
+     * Couleur d'une appli (pensée pour un fond clair) traduite pour le vieil écran : le clair devient sombre,
+     * l'encre devient vert phosphore ; les couleurs vives gardent leur sens (rouge → rouille, orange/jaune → ambre,
+     * le reste → vert vif). La transparence ne change pas.
+     */
+    static int phos(int argb) {
+        int a = argb >>> 24;
+        float r = ((argb >> 16) & 255) / 255F, gg = ((argb >> 8) & 255) / 255F, b = (argb & 255) / 255F;
+        float max = Math.max(r, Math.max(gg, b)), min = Math.min(r, Math.min(gg, b));
+        float lum = 0.299F * r + 0.587F * gg + 0.114F * b, sat = max - min;
+        boolean accent = sat > 0.22F;
+        int fam = PHOS_HI;
+        if (accent && r >= gg && r > b + 0.15F) fam = r > gg * 1.6F ? PHOS_RUST : (AMBER & 0xFFFFFF);
+        float level;
+        if (a < 0xF0 && lum < 0.3F && a > 0x20) {
+            return argb;                                // ombres et voiles : restent sombres
+        } else if (a >= 0xF0 && lum < 0.09F) {
+            level = 0.04F;                              // texte noir sur une pastille vive : reste sombre
+        } else if (accent && lum < 0.72F) {
+            level = 0.9F;                               // boutons, jauges, textes de couleur
+        } else if (lum >= 0.93F) {
+            level = 0.03F + (lum - 0.93F) / 0.07F * 0.07F;
+        } else {
+            level = 0.1F + (0.93F - lum) / 0.93F * 0.9F;
+        }
+        level = Mth.clamp(level, 0F, 1F);
+        int out = 0;
+        for (int sh = 0; sh <= 16; sh += 8) {
+            int c0 = (PHOS_DARK >> sh) & 255, c1 = (fam >> sh) & 255;
+            out |= Math.round(c0 + (c1 - c0) * level) << sh;
+        }
+        return (a << 24) | out;
+    }
+
+    /** Petits pictogrammes 12×12 en pixels de phosphore (les icônes colorées font trop moderne ici). */
+    private static final Map<String, String[]> GLYPHS = Map.ofEntries(
+            Map.entry("dossier", new String[] {
+                    "............", "............", ".####.......", ".#..#######.", ".##########.", ".#........#.",
+                    ".#........#.", ".#........#.", ".#........#.", ".##########.", "............", "............"}),
+            Map.entry("note", new String[] {
+                    "............", "..######....", "..#....##...", "..#.##.#.#..", "..#....####.", "..#.#####.#.",
+                    "..#.......#.", "..#.#####.#.", "..#.......#.", "..#.###...#.", "..#########.", "............"}),
+            Map.entry("generateur", new String[] {
+                    "............", ".......##...", "......##....", ".....##.....", "....##......", "...#######..",
+                    "......##....", ".....##.....", "....##......", "...##.......", "..##........", "............"}),
+            Map.entry("gestion", new String[] {
+                    "............", ".........##.", ".........##.", "......##.##.", "......##.##.", "...##.##.##.",
+                    "...##.##.##.", "...##.##.##.", "...##.##.##.", ".##########.", "............", "............"}),
+            Map.entry("document", new String[] {
+                    "............", "..#######...", "..#.....##..", "..#.###..#..", "..#......#..", "..#.####.#..",
+                    "..#......#..", "..#...##.#..", "..#..#..##..", "..#...##.#..", "..########..", "............"}),
+            Map.entry("administration", new String[] {
+                    "............", "..########..", "..#......#..", "..#..##..#..", "..#.####.#..", "..#..##..#..",
+                    "..#..##..#..", "...#....#...", "....#..#....", ".....##.....", "............", "............"}),
+            Map.entry("explorer", new String[] {
+                    "............", ".###........", ".#..........", ".#.#####....", ".#.#...#....", ".#.#####....",
+                    ".#..........", ".#.#####....", ".#.#...#....", "...#####....", "............", "............"}),
+            Map.entry("parametres", new String[] {
+                    "............", ".....##.....", "..#.####.#..", "...######...", "..###..###..", ".###....###.",
+                    ".###....###.", "..###..###..", "...######...", "..#.####.#..", ".....##.....", "............"}),
+            Map.entry("plus", new String[] {
+                    "............", "............", ".....##.....", ".....##.....", ".....##.....", "..########..",
+                    "..########..", ".....##.....", ".....##.....", ".....##.....", "............", "............"}),
+            Map.entry("alim", new String[] {
+                    "............", ".....##.....", "..#..##..#..", ".#...##...#.", ".#...##...#.", ".#........#.",
+                    ".#........#.", "..#......#..", "...######...", "............", "............", "............"}),
+            Map.entry("corbeille", new String[] {
+                    "............", "....####....", ".##########.", "..#......#..", "..#.#..#.#..", "..#.#..#.#..",
+                    "..#.#..#.#..", "..#.#..#.#..", "..#......#..", "..########..", "............", "............"}));
+
+    /** Pictogramme d'une appli ou d'un fichier ; {@code px} : taille d'un pixel du dessin. */
+    static void glyph(GuiGraphics g, String kind, int x, int y, int px, int color) {
+        String[] rows = GLYPHS.get(kind);
+        if (rows == null) {
+            // Appli sans dessin : un cadre avec sa première lettre.
+            int s = 12 * px;
+            LaptopScreen.outline(g, x + px, y + px, s - 2 * px, s - 2 * px, color);
+            String l = kind.isEmpty() ? "?" : kind.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+            Minecraft mc = Minecraft.getInstance();
+            g.pose().pushPose();
+            g.pose().translate(x + s / 2F, y + s / 2F, 0);
+            g.pose().scale(px, px, 1F);
+            g.drawString(mc.font, l, -mc.font.width(l) / 2, -4, color, false);
+            g.pose().popPose();
+            return;
+        }
+        for (int r = 0; r < rows.length; r++) {
+            String row = rows[r];
+            int run = -1;
+            for (int c = 0; c <= row.length(); c++) {
+                boolean on = c < row.length() && row.charAt(c) == '#';
+                if (on && run < 0) run = c;
+                if (!on && run >= 0) {
+                    g.fill(x + run * px, y + r * px, x + c * px, y + (r + 1) * px, color);
+                    run = -1;
+                }
+            }
+        }
+    }
+
+    /** Pictogramme avec un léger halo (comme le texte du terminal). */
+    private void glowGlyph(GuiGraphics g, String kind, int x, int y, int px, int color) {
+        int ga = (int) ((color >>> 24) * 0.16F);
+        if (ga >= 6) {
+            int glow = (ga << 24) | (color & 0xFFFFFF);
+            glyph(g, kind, x - 1, y, px, glow);
+            glyph(g, kind, x + 1, y, px, glow);
+        }
+        glyph(g, kind, x, y, px, color);
+    }
+
+    /** Bureau du PC de faction : même écran sombre que la connexion, nom de la faction en filigrane, invite en bas. */
+    private void terminalDesk(GuiGraphics g, long now) {
+        terminalBg(g);
+        float da = ease((now - deskAt) / 500F);
+        com.google.gson.JsonObject acc = account();
+        String faction = acc != null && acc.has("faction") ? acc.get("faction").getAsString() : "";
+        if (faction.isEmpty()) faction = "SECTEUR 07";
+        faction = faction.toUpperCase(java.util.Locale.ROOT);
+        // Filigrane en bas à droite (ne gêne pas les icônes, souvent en haut à gauche).
+        int fw = font.width(faction) * 2;
+        int fx = SW - 22 - fw, fy = DESK_H - 50;
+        g.pose().pushPose();
+        g.pose().translate(fx, fy, 0);
+        g.pose().scale(2F, 2F, 1F);
+        mono(g, faction, 0, 0, Ui.alpha(PHOS, 0.16F * da));
+        g.pose().popPose();
+        String sub = adminPc ? "ADMINISTRATION · TERMINAL RELIÉ AU GÉNÉRATEUR" : "TERMINAL RELIÉ AU GÉNÉRATEUR";
+        mono(g, sub, SW - 22 - font.width(sub), fy + 20, Ui.alpha(PHOS_DIM, 0.5F * da));
+        // Invite de commande qui clignote.
+        String who = acc != null && acc.has("pseudo") ? acc.get("pseudo").getAsString().toUpperCase(java.util.Locale.ROOT) : "SESSION";
+        String prompt = "C:\\" + who + ">";
+        mono(g, prompt, 14, DESK_H - 16, Ui.alpha(PHOS_DIM, 0.75F * da));
+        if ((now / 530) % 2 == 0) {
+            int cx = 14 + font.width(prompt) + 2;
+            g.fill(cx, DESK_H - 15, cx + 5, DESK_H - 8, Ui.alpha(PHOS_DIM, 0.75F * da));
+        }
+        // Mise en route : une ligne claire descend une fois sur l'écran.
+        if (now - deskAt < 700) {
+            int ly = (int) ((now - deskAt) / 700F * DESK_H);
+            g.fill(0, ly, SW, ly + 2, Ui.alpha(PHOS_HI, 0.18F));
+            g.fill(0, ly + 2, SW, DESK_H, Ui.alpha(PHOS_DARK, 0.55F));
+        }
+    }
+
+    /** Icône du bureau sur le PC de faction : pictogramme vert, nom en dessous, cadre au survol. */
+    private void terminalIcon(GuiGraphics g, Item it, long now, boolean dragging, boolean hov) {
+        int x = it.x, y = it.y, w = LaptopData.CELL_W, h = LaptopData.CELL_H;
+        long start = appearAt.getOrDefault(it.id, 0L);
+        // Apparition : l'icône « s'allume » d'un coup après un court délai (pas de rebond).
+        float on = now < start ? 0F : Mth.clamp((now - start) / 120F, 0F, 1F);
+        if (hov || dragId == it.id) {
+            g.fill(x, y, x + w, y + h, dragging ? 0x30A6CF9C : 0x1CA6CF9C);
+            outline(g, x, y, w, h, 0x905F7F59);
+        }
+        if (on > 0.01F) {
+            int col = Ui.alpha(PHOS, on);
+            glowGlyph(g, it.kind, x + (w - 24) / 2, y + 3, 2, col);
+            String name = fit(label(it).toUpperCase(java.util.Locale.ROOT), w - 2, 0);
+            textC(g, name, x + w / 2, y + 31, Ui.alpha(hov ? PHOS_HI : PHOS & 0xFFFFFF, Math.max(0.05F, on)), 0, false);
+        }
+        hits.add(new Hit(x, y, w, h, HitKind.ICON, null, it.id, null));
+    }
+
+    /** Case carrée de la barre (pictogramme) : s'inverse au survol, comme le bouton [ CONNEXION ]. */
+    private boolean termCell(GuiGraphics g, int x, int y, int size, String kind, boolean active, Runnable action) {
+        boolean hov = over(x, y, size, size);
+        if (hov) g.fill(x, y, x + size, y + size, PHOS);
+        else outline(g, x, y, size, size, active ? 0xC0A6CF9C : 0x605F7F59);
+        glyph(g, kind, x + (size - 12) / 2, y + (size - 12) / 2, 1, hov ? PHOS_BG : active ? PHOS : 0xFF8FB386);
+        if (active && !hov) g.fill(x + 3, y + size - 2, x + size - 3, y + size - 1, PHOS);
+        hit(x, y, size, size, HitKind.CLICK, action);
+        return hov;
+    }
+
+    /** Barre du bas du PC de faction : cases carrées, compte, grade et heure en caractères de terminal. */
+    private void terminalTaskbar(GuiGraphics g) {
+        int y = SH - BAR;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        g.fill(0, y, SW, SH, 0xF5050806);
+        g.fill(0, y, SW, y + 1, 0x905F7F59);
+        g.fill(0, y + 2, SW, y + 3, 0x305F7F59);
+        hit(0, y, SW, BAR, HitKind.BLOCK, null);
+        int cy = y + 6, size = 18, bx = 6;
+        termCell(g, bx, cy, size, "plus", menu != null, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null);
+        g.fill(bx + size + 5, cy + 2, bx + size + 6, cy + size - 2, 0x605F7F59);
+        String[] all = {"explorer", "generateur", "gestion", "document", "administration", "parametres"};
+        int qx = bx + size + 11;
+        for (String k : all) {
+            if (!allowed(k) || (k.equals("administration") && !adminPc)) continue;
+            boolean open = win != null && win.kind.equals(k);
+            termCell(g, qx, cy, size, k, open, () -> openKind(k));
+            qx += size + 4;
+        }
+        // À droite : [ARRÊT]  HH:MM  PSEUDO [GRADE]
+        int rx = SW - 6 - size;
+        termCell(g, rx, cy, size, "alim", false, this::powerOff);
+        String time = clock();
+        rx -= 8 + font.width(time);
+        mono(g, time, rx, cy + 5, PHOS);
+        com.google.gson.JsonObject acc = account();
+        if (acc != null && acc.has("pseudo")) {
+            String grade = "[" + acc.get("grade").getAsString().toUpperCase(java.util.Locale.ROOT) + "]";
+            int gc = acc.get("gradeCouleur").getAsInt();
+            // Couleur du grade, ramenée vers le vert du terminal pour rester dans le ton.
+            int mixed = 0xFF000000;
+            for (int sh = 0; sh <= 16; sh += 8) mixed |= ((((gc >> sh) & 255) + ((PHOS >> sh) & 255)) / 2) << sh;
+            rx -= 10 + font.width(grade);
+            g.fill(rx - 4, cy + 3, rx - 3, cy + 15, 0x605F7F59);
+            mono(g, grade, rx, cy + 5, mixed);
+            String who = acc.get("pseudo").getAsString().toUpperCase(java.util.Locale.ROOT);
+            int maxW = Math.max(30, rx - 8 - qx - 6);
+            while (who.length() > 1 && font.width(who) > maxW) who = who.substring(0, who.length() - 1);
+            rx -= 6 + font.width(who);
+            mono(g, who, rx, cy + 5, PHOS_DIM);
+        }
+        g.pose().popPose();
+    }
+
+    /** Menu du clic droit sur le PC de faction : boîte à double trait, ligne inversée au survol. */
+    private void terminalMenu(GuiGraphics g, int x, int y, String[][] rows, Runnable[] actions, int id) {
+        int w = 116, h = 6 + rows.length * 16;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);
+        g.fill(x + 3, y + 3, x + w + 3, y + h + 3, 0x80000000);
+        g.fill(x, y, x + w, y + h, 0xF5070B08);
+        outline(g, x, y, w, h, 0xC05F7F59);
+        outline(g, x + 2, y + 2, w - 4, h - 4, 0x305F7F59);
+        for (int k = 0; k < rows.length; k++) {
+            int ry = y + 3 + k * 16;
+            boolean hov = over(x + 3, ry, w - 6, 16);
+            boolean danger = rows[k][1].equals("Supprimer");
+            int fg = hov ? PHOS_BG : danger ? AMBER : PHOS;
+            if (hov) g.fill(x + 3, ry, x + w - 3, ry + 16, danger ? AMBER : PHOS);
+            glyph(g, rows[k][0], x + 6, ry + 2, 1, fg);
+            mono(g, rows[k][1].toUpperCase(java.util.Locale.ROOT), x + 22, ry + 4, fg);
+            hits.add(new Hit(x + 3, ry, w - 6, 16, HitKind.CLICK, actions[k], id, null));
+        }
+        g.pose().popPose();
+    }
+
+    /** Cadre d'une fenêtre sur le PC de faction : bord à double trait, titre en capitales, [X] pour fermer. */
+    private void terminalWindowFrame(GuiGraphics g, Item it, int x, int y, int w, int h, String title) {
+        g.fill(x + 4, y + 4, x + w + 4, y + h + 4, 0x70000000);
+        g.fill(x, y, x + w, y + h, TERM_WIN);
+        hit(x, y, w, h, HitKind.BLOCK, null);
+        g.fill(x + 1, y + 1, x + w - 1, y + 23, 0xFF101A12);
+        g.fill(x + 1, y + 23, x + w - 1, y + 24, 0xA05F7F59);
+        hit(x, y, w - 24, 24, HitKind.TITLE, null);
+        glyph(g, it.kind, x + 7, y + 6, 1, PHOS);
+        String t = title.toUpperCase(java.util.Locale.ROOT);
+        while (t.length() > 1 && font.width(t) > w - 70) t = t.substring(0, t.length() - 1);
+        mono(g, t, x + 24, y + 8, PHOS);
+        // Trait qui prolonge le titre, façon vieille interface en caractères.
+        int lx = x + 24 + font.width(t) + 6;
+        if (lx < x + w - 34) {
+            g.fill(lx, y + 11, x + w - 34, y + 12, 0x605F7F59);
+            g.fill(lx, y + 13, x + w - 34, y + 14, 0x305F7F59);
+        }
+        String close = "[X]";
+        int cw = font.width(close) + 6, cx = x + w - cw - 4;
+        boolean hov = over(cx, y + 5, cw, 14);
+        if (hov) g.fill(cx, y + 5, cx + cw, y + 19, AMBER);
+        mono(g, close, cx + 3, y + 8, hov ? PHOS_BG : PHOS_DIM);
+        hit(cx, y + 5, cw, 14, HitKind.CLICK, this::closeWin);
+    }
+
     // --- Bureau ------------------------------------------------------------------------------
 
     private void renderDesktop(GuiGraphics g, LaptopData d, long now) {
-        float da = ease((now - deskAt) / 600F);
-        g.pose().pushPose();
-        scaled(g, SW / 2F, SH / 2F, 1.05F - 0.05F * da);
-        wallpaper(g, d);
-        g.pose().popPose();
+        if (terminal) {
+            terminalDesk(g, now);
+        } else {
+            float da = ease((now - deskAt) / 600F);
+            g.pose().pushPose();
+            scaled(g, SW / 2F, SH / 2F, 1.05F - 0.05F * da);
+            wallpaper(g, d);
+            g.pose().popPose();
+        }
         hit(0, 0, SW, DESK_H, HitKind.DESK, null);
 
         // Icônes (celle qu'on déplace en dernier, au-dessus des autres).
@@ -1720,8 +2024,13 @@ public class LaptopScreen extends Screen {
         Item target = dragged == null ? null : dropTarget(d, dragged);
         if (target != null && target.onDesk() && !(win != null && win.item == target.id && over(win.x, win.y, win.w, win.h))) {
             // Le dossier (ou la corbeille) qui va recevoir l'icône s'éclaire.
-            Ui.smoothRound(g, target.x - 2, target.y - 2, LaptopData.CELL_W + 4, LaptopData.CELL_H + 4, 8, 0xB0FFFFFF);
-            Ui.smoothRound(g, target.x, target.y, LaptopData.CELL_W, LaptopData.CELL_H, 6, 0xFF3D8BD9);
+            if (terminal) {
+                g.fill(target.x, target.y, target.x + LaptopData.CELL_W, target.y + LaptopData.CELL_H, 0x40A6CF9C);
+                outline(g, target.x - 1, target.y - 1, LaptopData.CELL_W + 2, LaptopData.CELL_H + 2, PHOS);
+            } else {
+                Ui.smoothRound(g, target.x - 2, target.y - 2, LaptopData.CELL_W + 4, LaptopData.CELL_H + 4, 8, 0xB0FFFFFF);
+                Ui.smoothRound(g, target.x, target.y, LaptopData.CELL_W, LaptopData.CELL_H, 6, 0xFF3D8BD9);
+            }
             desktopIcon(g, target, now, false);
         }
 
@@ -1729,8 +2038,9 @@ public class LaptopScreen extends Screen {
         if (win != null && target != null && target.id == win.item && over(win.x, win.y, win.w, win.h)) {
             g.pose().pushPose();
             g.pose().translate(0, 0, 120);
-            outline(g, win.x - 1, win.y - 1, win.w + 2, win.h + 2, 0xFF3D8BD9);
-            outline(g, win.x, win.y, win.w, win.h, 0xFF3D8BD9);
+            int oc = terminal ? PHOS : 0xFF3D8BD9;
+            outline(g, win.x - 1, win.y - 1, win.w + 2, win.h + 2, oc);
+            outline(g, win.x, win.y, win.w, win.h, oc);
             g.pose().popPose();
         }
         if (dragged != null) {
@@ -1755,6 +2065,10 @@ public class LaptopScreen extends Screen {
         float p = now < start ? 0F : pop((now - start) / 450F);
         boolean hov = !dragging && dragId < 0 && over(x, y, LaptopData.CELL_W, LaptopData.CELL_H) && win == null
                 || dragging;
+        if (terminal) {
+            terminalIcon(g, it, now, dragging, hov);
+            return;
+        }
         if (hov || (dragId == it.id)) Ui.smoothRound(g, x, y, LaptopData.CELL_W, LaptopData.CELL_H, 6, dragging ? 0x38FFFFFF : 0x29FFFFFF);
         if (p > 0.01F) {
             g.pose().pushPose();
@@ -1768,6 +2082,12 @@ public class LaptopScreen extends Screen {
     }
 
     private void renderMenu(GuiGraphics g, long now) {
+        if (terminal) {
+            int x = Math.min(menu[0], SW - 120), y = Math.min(menu[1], DESK_H - 42);
+            terminalMenu(g, x, y, new String[][] {{"dossier", "Nouveau dossier"}, {"note", "Nouvelle note"}},
+                    new Runnable[] {() -> create("dossier"), () -> create("note")}, 7);
+            return;
+        }
         int w = 100, h = 50;
         int x = Math.min(menu[0], SW - w - 4), y = Math.min(menu[1], DESK_H - h - 4);
         g.pose().pushPose();
@@ -1795,16 +2115,8 @@ public class LaptopScreen extends Screen {
         }
         int w = 100, h = 28;
         int x = Math.min(itemMenu[1], SW - w - 4), y = Math.min(itemMenu[2], DESK_H - h - 4);
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 200);
-        Ui.smoothRound(g, x + 1, y + 3, w, h, 7, 0x40000000);
-        Ui.smoothRound(g, x, y, w, h, 7, PAPER);
-        int ry = y + 3;
-        if (over(x + 3, ry, w - 6, 22)) Ui.smoothRound(g, x + 3, ry, w - 6, 22, 5, BAR_BG);
-        icon(g, "corbeille", x + 8, ry + 5, 12);
-        text(g, "Supprimer", x + 25, ry + 8, 0xFFB3261E, 1, false);
         int id = it.id;
-        hits.add(new Hit(x + 3, ry, w - 6, 22, HitKind.CLICK, () -> {
+        Runnable delete = () -> {
             LaptopData data = data();
             if (data != null) {
                 // Disparaît tout de suite ici ; le serveur efface aussi ce qu'il contient.
@@ -1820,11 +2132,29 @@ public class LaptopScreen extends Screen {
             }
             send(LaptopNetwork.DELETE, id, 0, 0, 0, "", "");
             itemMenu = null;
-        }, 8, null));
+        };
+        if (terminal) {
+            terminalMenu(g, Math.min(itemMenu[1], SW - 120), Math.min(itemMenu[2], DESK_H - 26),
+                    new String[][] {{"corbeille", "Supprimer"}}, new Runnable[] {delete}, 8);
+            return;
+        }
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);
+        Ui.smoothRound(g, x + 1, y + 3, w, h, 7, 0x40000000);
+        Ui.smoothRound(g, x, y, w, h, 7, PAPER);
+        int ry = y + 3;
+        if (over(x + 3, ry, w - 6, 22)) Ui.smoothRound(g, x + 3, ry, w - 6, 22, 5, BAR_BG);
+        icon(g, "corbeille", x + 8, ry + 5, 12);
+        text(g, "Supprimer", x + 25, ry + 8, 0xFFB3261E, 1, false);
+        hits.add(new Hit(x + 3, ry, w - 6, 22, HitKind.CLICK, delete, 8, null));
         g.pose().popPose();
     }
 
     private void renderTaskbar(GuiGraphics g, LaptopData d) {
+        if (terminal) {
+            terminalTaskbar(g);
+            return;
+        }
         int y = SH - BAR;
         g.pose().pushPose();
         g.pose().translate(0, 0, 300);
@@ -1882,14 +2212,6 @@ public class LaptopScreen extends Screen {
         g.pose().translate(0, (1F - p) * 5F, 0);
         scaled(g, win.x + win.w / 2F, win.y + win.h / 2F, 0.94F + 0.06F * p);
         int x = win.x, y = win.y, w = win.w, h = win.h;
-        Ui.smoothRound(g, x - 2, y + 2, w + 4, h + 4, 9, 0x40000000);
-        Ui.smoothRound(g, x, y, w, h, 7, PAPER);
-        hit(x, y, w, h, HitKind.BLOCK, null);
-        // Barre de titre (on la tient pour déplacer la fenêtre).
-        Ui.smoothRound(g, x, y, w, 24, 7, BAR_BG);
-        g.fill(x, y + 12, x + w, y + 24, BAR_BG);
-        hit(x, y, w - 24, 24, HitKind.TITLE, null);
-        icon(g, it.kind, x + 7, y + 5, 14);
         String title = switch (win.kind) {
             case "explorer" -> "Dossiers";
             case "corbeille" -> "Corbeille";
@@ -1897,47 +2219,74 @@ public class LaptopScreen extends Screen {
             case "boutique" -> "Boutique";
             default -> label(it);
         };
-        text(g, fit(title, w - 60, 1), x + 26, y + 9, INK, 1, false);
-        int cx = x + w - 22;
-        if (over(cx, y + 2, 20, 20)) Ui.smoothRound(g, cx, y + 2, 20, 20, 5, 0xFFD3DAE2);
-        icon(g, "fermer", cx + 5, y + 7, 10);
-        hit(cx, y + 2, 20, 20, HitKind.CLICK, this::closeWin);
-        int bx = x + 9, by = y + 32, bw = w - 18, bh = h - 40;
-        switch (win.kind) {
-            case "dossier" -> rows(g, d, children(d, it.id), bx, by, bw, bh, "Sur le bureau",
-                    "Dossier vide. Glisse une icône du bureau sur ce dossier pour la ranger ici.", this::toDesk);
-            case "explorer" -> rows(g, d, folders(d), bx, by, bw, bh, "Sur le bureau",
-                    "Aucun dossier. Fais un clic droit sur le bureau pour en créer un.", this::toDesk);
-            case "corbeille" -> rows(g, d, trash(d), bx, by, bw, bh, "Restaurer", "La corbeille est vide.", this::restore);
-            case "note" -> renderNote(g, bx, by, bw, bh);
-            case "parametres" -> renderSettings(g, d, bx, by, bw, bh);
-            case "boutique" -> renderStore(g, d, x, y + 24, w, h - 24, now);
-            case "emploi" -> {
-                if (emploi == null) emploi = new EmbaucheApp(this);
-                emploi.render(g, x, y + 24, w, h - 24, now);
+        if (terminal) {
+            terminalWindowFrame(g, it, x, y, w, h, title);
+        } else {
+            Ui.smoothRound(g, x - 2, y + 2, w + 4, h + 4, 9, 0x40000000);
+            Ui.smoothRound(g, x, y, w, h, 7, PAPER);
+            hit(x, y, w, h, HitKind.BLOCK, null);
+            // Barre de titre (on la tient pour déplacer la fenêtre).
+            Ui.smoothRound(g, x, y, w, 24, 7, BAR_BG);
+            g.fill(x, y + 12, x + w, y + 24, BAR_BG);
+            hit(x, y, w - 24, 24, HitKind.TITLE, null);
+            icon(g, it.kind, x + 7, y + 5, 14);
+            text(g, fit(title, w - 60, 1), x + 26, y + 9, INK, 1, false);
+            int cx = x + w - 22;
+            if (over(cx, y + 2, 20, 20)) Ui.smoothRound(g, cx, y + 2, 20, 20, 5, 0xFFD3DAE2);
+            icon(g, "fermer", cx + 5, y + 7, 10);
+            hit(cx, y + 2, 20, 20, HitKind.CLICK, this::closeWin);
+        }
+        // PC de faction : le contenu des applis (pensé clair et arrondi) passe au vert phosphore, coins carrés.
+        boolean phosphor = terminal && phosG != null;
+        if (phosphor) {
+            phosG.remap = LaptopScreen::phos;
+            Ui.tint = LaptopScreen::phos;
+            Ui.square = true;
+        }
+        try {
+            int bx = x + 9, by = y + 32, bw = w - 18, bh = h - 40;
+            switch (win.kind) {
+                case "dossier" -> rows(g, d, children(d, it.id), bx, by, bw, bh, "Sur le bureau",
+                        "Dossier vide. Glisse une icône du bureau sur ce dossier pour la ranger ici.", this::toDesk);
+                case "explorer" -> rows(g, d, folders(d), bx, by, bw, bh, "Sur le bureau",
+                        "Aucun dossier. Fais un clic droit sur le bureau pour en créer un.", this::toDesk);
+                case "corbeille" -> rows(g, d, trash(d), bx, by, bw, bh, "Restaurer", "La corbeille est vide.", this::restore);
+                case "note" -> renderNote(g, bx, by, bw, bh);
+                case "parametres" -> renderSettings(g, d, bx, by, bw, bh);
+                case "boutique" -> renderStore(g, d, x, y + 24, w, h - 24, now);
+                case "emploi" -> {
+                    if (emploi == null) emploi = new EmbaucheApp(this);
+                    emploi.render(g, x, y + 24, w, h - 24, now);
+                }
+                case "empilo", "plume" -> {
+                    if (jeu == null) jeu = PcJeu.create(this, win.kind);
+                    jeu.render(g, x, y + 24, w, h - 24, now);
+                }
+                case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
+                case "generateur" -> {
+                    if (generatorApp == null) generatorApp = new GeneratorApp(this, pos);
+                    generatorApp.render(g, x, y + 24, w, h - 24, now);
+                }
+                case "administration" -> {
+                    if (adminApp == null) adminApp = new FactionAdminApp(this, pos);
+                    adminApp.render(g, x, y + 24, w, h - 24, now);
+                }
+                case "gestion" -> {
+                    if (gestionApp == null) gestionApp = new GestionApp(this, pos);
+                    gestionApp.render(g, x, y + 24, w, h - 24, now);
+                }
+                case "document" -> {
+                    if (documentApp == null) documentApp = new DocumentApp(this, pos, false);
+                    documentApp.render(g, x, y + 24, w, h - 24, now);
+                }
+                default -> renderApp(g, it, x, y + 24, w, h - 24);
             }
-            case "empilo", "plume" -> {
-                if (jeu == null) jeu = PcJeu.create(this, win.kind);
-                jeu.render(g, x, y + 24, w, h - 24, now);
+        } finally {
+            if (phosphor) {
+                phosG.remap = null;
+                Ui.tint = null;
+                Ui.square = false;
             }
-            case "calculatrice" -> renderCalc(g, bx, y + 30, bw, h - 38);
-            case "generateur" -> {
-                if (generatorApp == null) generatorApp = new GeneratorApp(this, pos);
-                generatorApp.render(g, x, y + 24, w, h - 24, now);
-            }
-            case "administration" -> {
-                if (adminApp == null) adminApp = new FactionAdminApp(this, pos);
-                adminApp.render(g, x, y + 24, w, h - 24, now);
-            }
-            case "gestion" -> {
-                if (gestionApp == null) gestionApp = new GestionApp(this, pos);
-                gestionApp.render(g, x, y + 24, w, h - 24, now);
-            }
-            case "document" -> {
-                if (documentApp == null) documentApp = new DocumentApp(this, pos, false);
-                documentApp.render(g, x, y + 24, w, h - 24, now);
-            }
-            default -> renderApp(g, it, x, y + 24, w, h - 24);
         }
         // Poignées pour agrandir / réduire : bord droit, bord bas, coin.
         hits.add(new Hit(x + w - 4, y + 24, 6, h - 24, HitKind.RESIZE, null, 1, null));
@@ -1945,7 +2294,12 @@ public class LaptopScreen extends Screen {
         hits.add(new Hit(x + w - 10, y + h - 10, 12, 12, HitKind.RESIZE, null, 3, null));
         g.pose().pushPose();
         g.pose().translate(0, 0, 80);   // au-dessus des caches de la boutique
-        int grip = over(x + w - 10, y + h - 10, 12, 12) || winResize > 0 ? 0xFF5B6B7E : 0xFFAAB4C0;
+        int grip = terminal ? (over(x + w - 10, y + h - 10, 12, 12) || winResize > 0 ? PHOS : PHOS_DIM)
+                : over(x + w - 10, y + h - 10, 12, 12) || winResize > 0 ? 0xFF5B6B7E : 0xFFAAB4C0;
+        if (terminal) {
+            outline(g, x, y, w, h, 0xC05F7F59);
+            outline(g, x + 2, y + 2, w - 4, h - 4, 0x285F7F59);
+        }
         for (int k = 0; k < 3; k++) {
             g.fill(x + w - 4 - k * 3, y + h - 4, x + w - 3 - k * 3, y + h - 3, grip);
             if (k > 0) g.fill(x + w - 4, y + h - 4 - k * 3, x + w - 3, y + h - 3 - k * 3, grip);
@@ -2052,6 +2406,16 @@ public class LaptopScreen extends Screen {
     }
 
     private void renderSettings(GuiGraphics g, LaptopData d, int x, int y, int w, int h) {
+        // PC de faction : pas de fond d'écran à choisir, seulement le code du compte.
+        if (terminal) {
+            renderPasswordBox(g, d, x, y - 2, w);
+            return;
+        }
+        renderWallpaperChoice(g, d, x, y, w);
+        renderPasswordBox(g, d, x, y + 54, w);
+    }
+
+    private void renderWallpaperChoice(GuiGraphics g, LaptopData d, int x, int y, int w) {
         Ui.smoothRound(g, x, y - 2, w, 50, 6, WHITE);
         text(g, "Fond d’écran", x + 8, y + 5, INK, 1, false);
         text(g, fit("Auto suit le jour et la nuit. Pour ce PC seulement.", w - 16, 0), x + 8, y + 16, MUTED_INK, 0, false);
@@ -2070,7 +2434,9 @@ public class LaptopScreen extends Screen {
                 send(LaptopNetwork.WALLPAPER, 0, mode, 0, 0, "", "");
             });
         }
-        int y2 = y + 54;
+    }
+
+    private void renderPasswordBox(GuiGraphics g, LaptopData d, int x, int y2, int w) {
         Ui.smoothRound(g, x, y2, w, 64, 6, WHITE);
         text(g, terminal ? "Code de mon compte" : "Mot de passe", x + 8, y2 + 7, INK, 1, false);
         text(g, fit(terminal ? "Change le code de ton compte de faction (3 caractères min.)."

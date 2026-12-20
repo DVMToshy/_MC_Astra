@@ -25,6 +25,13 @@ public final class Ui {
 
     private Ui() {}
 
+    /**
+     * Réglages provisoires pour les vieux PC de faction : {@link #tint} change chaque couleur des rectangles arrondis
+     * (palette phosphore) et {@link #square} leur retire les coins arrondis. Toujours remis à zéro après usage.
+     */
+    public static java.util.function.IntUnaryOperator tint;
+    public static boolean square;
+
     /** Texte dans la police moderne. */
     public static Component modern(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(MODERN));
@@ -75,6 +82,8 @@ public final class Ui {
      * de n'importe quelle couleur et transparence.
      */
     public static void smoothRound(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {
+        if (tint != null) argb = tint.applyAsInt(argb);
+        if (square) r = 0;
         r = Math.min(r, Math.min(w, h) / 2);
         if (w <= 0 || h <= 0) return;
         smooth(ROUND);
