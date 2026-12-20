@@ -294,7 +294,13 @@ abstract class GenerateContentTask extends DefaultTask {
                         double[] o = [ox, oy, oz] as double[]
                         (0..2).every { int i ->
                             double a0 = Math.min(el.from[i] as double, el.to[i] as double), a1 = Math.max(el.from[i] as double, el.to[i] as double)
-                            double pad = el.rotation ? (0..2).collect { Math.abs((el.to[it] as double) - (el.from[it] as double)) }.max() as double : 0d
+                            // Cube tourné : il peut bouger de sa taille + 0,8 × sa distance à l'origine de la rotation (45° au plus).
+                            double pad = 0d
+                            if (el.rotation) {
+                                List org = (el.rotation as Map).origin as List
+                                double dist = Math.sqrt((0..2).sum { int j -> double c = ((el.from[j] as double) + (el.to[j] as double)) / 2 - (org[j] as double); c * c } as double)
+                                pad = ((0..2).collect { Math.abs((el.to[it] as double) - (el.from[it] as double)) }.max() as double) + 0.8 * dist
+                            }
                             a1 + pad > o[i] - 1 && a0 - pad < o[i] + 17
                         }
                     }
