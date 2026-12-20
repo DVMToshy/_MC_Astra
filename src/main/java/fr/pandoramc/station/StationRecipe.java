@@ -229,6 +229,24 @@ public class StationRecipe {
         }
     }
 
+    /** Comme {@link #consume}, mais renvoie les items vraiment retirés (avec leurs données, péremption comprise). */
+    public static List<ItemStack> take(List<ItemStack> required, List<ItemStack> pool) {
+        List<ItemStack> removed = new ArrayList<>();
+        for (ItemStack wanted : required) {
+            if (wanted.isEmpty()) continue;
+            int left = wanted.getCount();
+            for (ItemStack stack : pool) {
+                if (left <= 0) break;
+                if (!stack.isEmpty() && same(stack, wanted)) {
+                    int taken = Math.min(left, stack.getCount());
+                    removed.add(stack.split(taken));
+                    left -= taken;
+                }
+            }
+        }
+        return removed;
+    }
+
     /**
      * Range les items {@code stacks} dans les emplacements {@code slots}.
      * Avec {@code simulate}, ne modifie rien et dit seulement si tout rentre.

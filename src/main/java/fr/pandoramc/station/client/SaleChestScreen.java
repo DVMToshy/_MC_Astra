@@ -1,5 +1,7 @@
 package fr.pandoramc.station.client;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import fr.pandoramc.inventory.Equipment;
@@ -44,6 +46,8 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     private float listScroll = 0;
     /** Ligne choisie (prix en cours de saisie), sinon -1 ; l'item choisi reste le même si la liste bouge. */
     private ItemStack editing = ItemStack.EMPTY;
+    /** Items demandés en troc pour l'item choisi (modifiés ici puis envoyés au serveur). */
+    private final List<ItemStack> editTroc = new ArrayList<>();
     private final ModernField priceField = new ModernField(12, "Prix à l'unité ($)", c -> Character.isDigit(c) || c == ',' || c == '.');
     private long errorAt = 0;
     private final long openedAt = Util.getMillis();
@@ -106,10 +110,19 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
+        int cell = trocCell(mouseX, mouseY);
+        if (cell >= 0) {
+            clickTroc(cell, button);
+            return true;
+        }
         int row = rowAt(mouseX, mouseY);
         if (row >= 0 && menu.getCarried().isEmpty()) {
             int ix = leftPos + LEFT_W + 8;
             if (mouseX < ix + 18) g.renderTooltip(font, menu.lots.get(row).item(), mouseX, mouseY);
+        }
+        int cell = trocCell(mouseX, mouseY);
+        if (cell >= 0 && cell < editTroc.size() && menu.getCarried().isEmpty()) {
+            g.renderTooltip(font, editTroc.get(cell), mouseX, mouseY);
         }
     }
 
@@ -161,7 +174,7 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
     }
 
     private int listBottom() {
-        return topPos + imageHeight - (editing.isEmpty() ? 8 : 34);
+        return topPos + imageHeight - (editing.isEmpty() ? 8 : 70);
     }
 
     private void drawSide(GuiGraphics g, int mx, int my) {
@@ -192,22 +205,41 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
             if (ry + ROW_H < top || ry > bottom) continue;
             MerchantNpc.Lot lot = menu.lots.get(i);
             long price = i < menu.prices.size() ? menu.prices.get(i) : 0;
+            boolean hasTroc = i < menu.trocs.size() && !menu.trocs.get(i).isEmpty();
+            boolean sold = price > 0 || hasTroc;
             boolean chosen = !editing.isEmpty() && StationRecipe.same(editing, lot.item());
             boolean hovered = mx >= x && mx < x + w && my >= Math.max(ry, top) && my < Math.min(ry + ROW_H - 2, bottom);
             Ui.smoothRound(g, x, ry, w, ROW_H - 2, 5, chosen ? 0x34FFFFFF : hovered ? 0x22FFFFFF : 0x0EFFFFFF);
             g.renderItem(lot.item(), x + 3, ry + 3);
-            Component p = Ui.modernBold(price > 0 ? Money.format(price) : "Prix ?");
+            String label = price > 0 ? Money.format(price) + (hasTroc ? " / troc" : "") : hasTroc ? "Troc" : "Prix ?";
+            Component p = Ui.modernBold(label);
             int pw = font.width(p) + 10;
-            Ui.smoothRound(g, x + w - pw - 3, ry + 5, pw, 12, 4, price > 0 ? 0x2A7BD88F : 0x2AF5A524);
-            g.drawString(font, p, x + w - pw + 2, ry + 7, price > 0 ? Ui.GOOD : AMBER, false);
+            Ui.smoothRound(g, x + w - pw - 3, ry + 5, pw, 12, 4, sold ? 0x2A7BD88F : 0x2AF5A524);
+            g.drawString(font, p, x + w - pw + 2, ry + 7, sold ? Ui.GOOD : AMBER, false);
             int tw = w - 26 - pw - 6;
             g.drawString(font, fit(lot.item().getHoverName().getString(), tw), x + 23, ry + 3, Ui.TEXT, false);
-            g.drawString(font, Ui.modern("× " + lot.count() + (price > 0 ? "" : " · pas en vente")), x + 23, ry + 12, Ui.MUTED, false);
+            g.drawString(font, Ui.modern("× " + lot.count() + (sold ? "" : " · pas en vente")), x + 23, ry + 12, Ui.MUTED, false);
         }
         g.disableScissor();
 
         // Saisie du prix de l'item choisi.
         if (!editing.isEmpty()) {
+            // Troc : items demandés en échange (poser un item tenu sur « + », clic main vide = retirer, clic droit = −1).
+            int ty = topPos + imageHeight - 64;
+            g.drawString(font, Ui.modern("Troc · items demandés"), x, ty, SOFT, false);
+            int cy = ty + 11;
+            for (int k = 0; k <= editTroc.size() && k < MerchantNpc.MAX_TROC; k++) {
+                int cx = x + k * 21;
+                boolean over = in(mx, my, cx, cy, 19, 19);
+                Ui.smoothRound(g, cx, cy, 19, 19, 4, over ? 0x34FFFFFF : 0x16FFFFFF);
+                if (k < editTroc.size()) {
+                    g.renderItem(editTroc.get(k), cx + 1, cy + 1);
+                    g.renderItemDecorations(font, editTroc.get(k), cx + 1, cy + 1);
+                } else {
+                    Ui.dashed(g, cx + 2, cy + 2, 15, 15, over ? 0x70FFFFFF : 0x40FFFFFF);
+                    g.drawString(font, Ui.modern("+"), cx + 7, cy + 6, SOFT, false);
+                }
+            }
             int fy = topPos + imageHeight - 28;
             boolean error = Util.getMillis() - errorAt < 1200;
             int fw = w - 40;
@@ -230,6 +262,16 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
         String cut = text;
         while (!cut.isEmpty() && font.width(Ui.modern(cut + "…")) > width) cut = cut.substring(0, cut.length() - 1);
         return Ui.modern(cut.stripTrailing() + "…");
+    }
+
+    /** Case de troc sous la souris (taille de la liste = case « + »), sinon -1. */
+    private int trocCell(double mx, double my) {
+        if (editing.isEmpty()) return -1;
+        int cy = topPos + imageHeight - 53;
+        if (my < cy || my >= cy + 19) return -1;
+        int k = (int) Math.floor((mx - sx()) / 21);
+        if (k < 0 || k > editTroc.size() || k >= MerchantNpc.MAX_TROC || mx - sx() - k * 21 >= 19) return -1;
+        return k;
     }
 
     private int rowAt(double mx, double my) {
@@ -280,6 +322,11 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
                 return true;
             }
         }
+        int cell = trocCell(mouseX, mouseY);
+        if (cell >= 0) {
+            clickTroc(cell, button);
+            return true;
+        }
         int row = rowAt(mouseX, mouseY);
         if (row >= 0 && menu.getCarried().isEmpty()) {
             ItemStack item = menu.lots.get(row).item();
@@ -288,6 +335,8 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
                 priceField.focused = false;
             } else {
                 editing = item.copy();
+                editTroc.clear();
+                if (row < menu.trocs.size()) for (ItemStack t : menu.trocs.get(row)) editTroc.add(t.copy());
                 long price = row < menu.prices.size() ? menu.prices.get(row) : 0;
                 priceField.setValue(priceText(price));
                 priceField.focused = true;
@@ -333,10 +382,41 @@ public class SaleChestScreen extends AbstractContainerScreen<SaleChestMenu> {
             errorAt = Util.getMillis();
             return;
         }
-        PacketDistributor.sendToServer(new SaleChestMenu.PricePayload(menu.containerId, editing.copy(), cents));
+        PacketDistributor.sendToServer(new SaleChestMenu.PricePayload(menu.containerId, editing.copy(), cents, editTroc.stream().map(ItemStack::copy).toList()));
         clickSound();
         editing = ItemStack.EMPTY;
         priceField.focused = false;
+    }
+
+    /** Clic sur une case de troc : poser l'item tenu, en ajouter, en enlever un, ou le retirer. */
+    private void clickTroc(int cell, int button) {
+        ItemStack carried = menu.getCarried();
+        if (cell == editTroc.size()) {
+            if (carried.isEmpty()) return;
+            int same = -1;
+            for (int k = 0; k < editTroc.size(); k++) if (StationRecipe.same(editTroc.get(k), carried)) same = k;
+            int add = button == 1 ? 1 : carried.getCount();
+            if (same >= 0) editTroc.get(same).setCount(Math.min(99, editTroc.get(same).getCount() + add));
+            else editTroc.add(carried.copyWithCount(Math.min(99, add)));
+        } else {
+            ItemStack t = editTroc.get(cell);
+            if (!carried.isEmpty() && StationRecipe.same(t, carried)) {
+                t.setCount(Math.min(99, t.getCount() + (button == 1 ? 1 : carried.getCount())));
+            } else if (!carried.isEmpty() && button == 0) {
+                editTroc.set(cell, carried.copyWithCount(Math.min(99, carried.getCount())));
+            } else if (button == 1 && t.getCount() > 1) {
+                t.shrink(1);
+            } else {
+                editTroc.remove(cell);
+            }
+        }
+        clickSound();
+        // Le troc s'applique tout de suite, avec le prix déjà enregistré pour cet item.
+        long price = 0;
+        for (int i = 0; i < menu.lots.size(); i++) {
+            if (StationRecipe.same(menu.lots.get(i).item(), editing) && i < menu.prices.size()) price = menu.prices.get(i);
+        }
+        PacketDistributor.sendToServer(new SaleChestMenu.PricePayload(menu.containerId, editing.copy(), price, editTroc.stream().map(ItemStack::copy).toList()));
     }
 
     private void send(int action) {

@@ -193,6 +193,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new LootScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Mob")) {
                     minecraft.setScreen(new MobScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("PNJ")) {
+                    minecraft.setScreen(new MerchantSystemScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Faction")) {
                     minecraft.setScreen(new FactionAdminScreen(this));
                 } else {
