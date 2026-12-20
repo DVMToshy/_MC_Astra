@@ -618,7 +618,7 @@ public final class Comptes {
     }
 
     /** Nom de l'autre faction dont ce joueur est déjà membre, ou null. */
-    private static String factionOf(MinecraftServer server, String uuid, String exceptKey) {
+    static String factionOf(MinecraftServer server, String uuid, String exceptKey) {
         for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) {
             if (!e.getKey().equals(exceptKey) && e.getValue().creee && e.getValue().membres.containsKey(uuid)) return Bases.name(server, e.getKey());
         }
