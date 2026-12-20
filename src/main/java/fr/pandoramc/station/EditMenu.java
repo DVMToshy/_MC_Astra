@@ -45,6 +45,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_HIDE_NAME = 50;
     /** Base du PNJ : ‹ le détache, › le relie au générateur le plus proche. */
     public static final int BUTTON_FACTION_PREVIOUS = 60, BUTTON_FACTION_NEXT = 61;
+    /** Liste déroulante des factions : FACTION_SET | n (0 = aucune, n = n-ième faction de la liste). */
+    public static final int FACTION_SET = 1 << 24;
     /** PNJ : l'article choisi accepte le troc (ses items demandés remplacent le prix). */
     public static final int BUTTON_TROC = 70;
     public static final int[] TURN_STEPS = {-45, -15, 15, 45};
@@ -90,6 +92,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     private boolean dirty = false;
     private final ContainerData data;
     private StationConfig clientConfig = new StationConfig("");
+    /** Côté serveur : clés des factions, dans l'ordre de la liste déroulante envoyée au client. */
+    private final List<String> factionKeys = new java.util.ArrayList<>();
     private int page = 0;
 
     /** Ouvre le menu de configuration pour un OP. */
@@ -146,6 +150,16 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
         };
         addPlayerInventory(inventory, INV_X, INV_Y);
         addDataSlots(this.data);
+        // PNJ marchand : liste des factions pour la liste déroulante de l'écran admin.
+        if (host instanceof MerchantNpc npc && npc.getServer() != null) {
+            factionKeys.addAll(fr.pandoramc.generateur.Bases.factions(npc.getServer()));
+            npc.config().factionChoices.clear();
+            for (String key : factionKeys) {
+                net.minecraft.core.BlockPos p = fr.pandoramc.generateur.Bases.pos(key);
+                npc.config().factionChoices.add(fr.pandoramc.generateur.Bases.name(npc.getServer(), key)
+                        + "\t" + p.getX() + " " + p.getY() + " " + p.getZ());
+            }
+        }
     }
 
     // --- Valeurs lues par l'écran -------------------------------------------------------
@@ -240,6 +254,14 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             recipe(true).price = Math.min(id & (PRICE - 1), StationRecipe.MAX_PRICE);
         } else if ((id & ITEM) != 0) {
             if (!clickItem(id)) return false;
+        } else if ((id & FACTION_SET) != 0) {
+            if (!(host instanceof MerchantNpc npc)) return false;
+            int n = id & (FACTION_SET - 1);
+            if (n > factionKeys.size()) return false;
+            String key = n == 0 ? "" : factionKeys.get(n - 1);
+            npc.config().base = key;
+            npc.config().baseName = key.isEmpty() ? "" : fr.pandoramc.generateur.Bases.name(npc.getServer(), key);
+            fr.pandoramc.generateur.Ressources.touch(npc);
         } else if (id >= BUTTON_SELECT) {
             page = Math.min(id - BUTTON_SELECT, count);
         } else if (id == BUTTON_PREVIOUS) {

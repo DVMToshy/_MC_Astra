@@ -33,6 +33,8 @@ public class StationConfig {
     /** PNJ relié à une base (clé de son générateur, "" = aucune) et son nom (pour l'écran admin) : stock limité, ventes suivies. */
     public String base = "";
     public String baseName = "";
+    /** Écran admin d'un PNJ : noms des factions de la liste déroulante (envoyés par le serveur, jamais sauvegardés). */
+    public final List<String> factionChoices = new ArrayList<>();
     public final List<StationRecipe> recipes = new ArrayList<>();
 
     public static final int MAX_SKIN_LENGTH = 256;
@@ -55,6 +57,7 @@ public class StationConfig {
         copy.hideName = hideName;
         copy.base = base;
         copy.baseName = baseName;
+        copy.factionChoices.addAll(factionChoices);
         for (StationRecipe recipe : recipes) copy.recipes.add(recipe.copy());
         return copy;
     }
@@ -109,6 +112,8 @@ public class StationConfig {
         buf.writeBoolean(hideName);
         buf.writeUtf(base, 256);
         buf.writeUtf(baseName, 256);
+        buf.writeVarInt(factionChoices.size());
+        for (String f : factionChoices) buf.writeUtf(f, 256);
         buf.writeVarInt(recipes.size());
         for (StationRecipe recipe : recipes) recipe.write(buf);
     }
@@ -124,6 +129,8 @@ public class StationConfig {
         config.hideName = buf.readBoolean();
         config.base = buf.readUtf(256);
         config.baseName = buf.readUtf(256);
+        int factions = buf.readVarInt();
+        for (int i = 0; i < factions; i++) config.factionChoices.add(buf.readUtf(256));
         int count = buf.readVarInt();
         for (int i = 0; i < count; i++) config.recipes.add(StationRecipe.read(buf));
         return config;

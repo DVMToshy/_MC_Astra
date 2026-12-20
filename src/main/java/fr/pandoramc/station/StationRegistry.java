@@ -70,6 +70,10 @@ public final class StationRegistry {
     public static final DeferredHolder<MenuType<?>, MenuType<TradeMenu>> TRADE_MENU =
             MENUS.register("trade", () -> new MenuType<TradeMenu>(TradeMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
+    /** Coffre de vente d'un PNJ de faction (double coffre, prix, bénéfices). */
+    public static final DeferredHolder<MenuType<?>, MenuType<SaleChestMenu>> SALE_CHEST_MENU =
+            MENUS.register("coffre_vente", () -> new MenuType<SaleChestMenu>(SaleChestMenu::new, FeatureFlags.DEFAULT_FLAGS));
+
     public static final DeferredHolder<MenuType<?>, MenuType<EditMenu>> EDIT_MENU =
             MENUS.register("edit", () -> new MenuType<EditMenu>(EditMenu::new, FeatureFlags.DEFAULT_FLAGS));
 

@@ -147,7 +147,6 @@ public final class Ressources {
             if (d.state.npcs.remove(id) != null) d.setDirty();
             return;
         }
-        npc.refreshStock();
         Npc n = d.state.npcs.computeIfAbsent(id, k -> new Npc());
         n.base = c.base;
         n.name = c.name;
@@ -156,7 +155,7 @@ public final class Ressources {
         n.y = npc.getBlockY();
         n.z = npc.getBlockZ();
         n.articles = new ArrayList<>();
-        for (StationRecipe r : c.recipes) {
+        for (StationRecipe r : npc.shopConfig().recipes) {
             if (!r.isUsable()) continue;
             Art a = new Art();
             a.label = label(r);
@@ -173,7 +172,7 @@ public final class Ressources {
         if (d != null && d.state.npcs.remove(npc.getStringUUID()) != null) d.setDirty();
     }
 
-    /** Vente faite par un PNJ de base : statistiques, journal, et l'argent va dans la caisse. */
+    /** Vente faite par un PNJ de base : statistiques et journal (l'argent est dans le coffre de vente du PNJ). */
     public static void sold(MerchantNpc npc, StationRecipe r, int qty, long amount, ServerPlayer buyer, boolean troc) {
         Data d = data(npc);
         if (d == null || qty <= 0) return;
@@ -201,7 +200,7 @@ public final class Ressources {
             recu = items(r.inputs);
         }
         if (amount > 0) {
-            d.state.caisse.merge(root, amount, (a, b) -> Math.min(Money.MAX, a + b));
+            // L'argent va dans le coffre de vente du PNJ (voir TradeMenu) ; ici on ne garde que les statistiques.
             d.state.days.computeIfAbsent(root, k -> new HashMap<>()).merge(LocalDate.now().toEpochDay(), amount, Long::sum);
         } else {
             d.state.days.computeIfAbsent(root, k -> new HashMap<>()).putIfAbsent(LocalDate.now().toEpochDay(), 0L);

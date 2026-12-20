@@ -23,6 +23,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
@@ -63,6 +64,11 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             return isAlive() && player.distanceToSqr(MerchantNpc.this) <= 64.0;
         }
     };
+
+    /** Coffre de vente : prix à l'unité de chaque type d'item (fixés par la faction) et bénéfices des ventes. */
+    private final java.util.List<ItemStack> priceItems = new java.util.ArrayList<>();
+    private final java.util.List<Long> prices = new java.util.ArrayList<>();
+    private long coffer = 0;
 
     public MerchantNpc(EntityType<? extends MerchantNpc> type, Level level) {
         super(type, level);
@@ -165,11 +171,17 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             if (player.isShiftKeyDown() && player.hasPermissions(2) && player.getMainHandItem().isEmpty()) {
                 refreshStock();
                 EditMenu.open(serverPlayer, this);
+            } else if (player.isShiftKeyDown() && !config.base.isEmpty()) {
+                // Membre de la faction (droit « coffre des PNJ » donné depuis le PC) : coffre de vente.
+                openReserve(serverPlayer);
             } else {
                 refreshStock();
-                StationNetwork.open(serverPlayer, new SimpleMenuProvider(
+                serverPlayer.openMenu(new SimpleMenuProvider(
                         (id, inventory, p) -> new TradeMenu(id, inventory, this),
-                        Component.literal(config.name)), config);
+                        Component.literal(config.name)));
+                if (serverPlayer.containerMenu instanceof TradeMenu menu) {
+                    StationNetwork.sendRecipes(serverPlayer, menu.containerId, menu.config());
+                }
             }
         }
         return InteractionResult.CONSUME;
@@ -321,7 +333,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             else {
                 GameDataSync.deleted(this);
                 fr.pandoramc.generateur.Ressources.forget(this);
-                // Retiré pour de bon : sa réserve tombe par terre.
+                // Retiré pour de bon : son coffre tombe par terre (les bénéfices restants sont perdus).
                 net.minecraft.world.Containers.dropContents(level(), blockPosition(), reserve);
             }
         }
@@ -378,8 +390,119 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void openReserve(ServerPlayer player) {
         if (config.base.isEmpty()) return;
         if (!fr.pandoramc.generateur.Ressources.mayStock(player, this)) return;
-        player.openMenu(new SimpleMenuProvider((id, inv, p) -> net.minecraft.world.inventory.ChestMenu.sixRows(id, inv, reserve),
-                Component.literal("Réserve · " + config.name)));
+        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new SaleChestMenu(id, inv, this),
+                Component.literal(config.name)));
+    }
+
+    // --- Coffre de vente : prix des items déposés et bénéfices ------------------------------
+
+    /** Un type d'item présent dans le coffre et combien il y en a. */
+    public record Lot(ItemStack item, int count) {}
+
+    /** Types d'items du coffre (dans l'ordre où ils apparaissent), sans tenir compte de la date de péremption. */
+    public java.util.List<Lot> lots() {
+        java.util.List<ItemStack> types = new java.util.ArrayList<>();
+        java.util.List<Integer> counts = new java.util.ArrayList<>();
+        for (int i = 0; i < reserve.getContainerSize(); i++) {
+            ItemStack stack = reserve.getItem(i);
+            if (stack.isEmpty()) continue;
+            int found = -1;
+            for (int t = 0; t < types.size(); t++) if (StationRecipe.same(types.get(t), stack)) found = t;
+            if (found < 0) {
+                types.add(stack.copyWithCount(1));
+                counts.add(stack.getCount());
+            } else counts.set(found, counts.get(found) + stack.getCount());
+        }
+        java.util.List<Lot> lots = new java.util.ArrayList<>();
+        for (int t = 0; t < types.size(); t++) lots.add(new Lot(types.get(t), counts.get(t)));
+        return lots;
+    }
+
+    /** Prix à l'unité fixé par la faction (centimes), 0 = pas encore de prix (pas mis en vente). */
+    public long priceOf(ItemStack item) {
+        for (int i = 0; i < priceItems.size(); i++) if (StationRecipe.same(priceItems.get(i), item)) return prices.get(i);
+        return 0;
+    }
+
+    public void setPrice(ItemStack item, long cents) {
+        if (item.isEmpty()) return;
+        cents = Math.clamp(cents, 0L, StationRecipe.MAX_PRICE);
+        for (int i = 0; i < priceItems.size(); i++) {
+            if (!StationRecipe.same(priceItems.get(i), item)) continue;
+            if (cents == 0) {
+                priceItems.remove(i);
+                prices.remove(i);
+            } else prices.set(i, cents);
+            reserveChanged();
+            return;
+        }
+        if (cents == 0) return;
+        priceItems.add(item.copyWithCount(1));
+        prices.add(cents);
+        reserveChanged();
+    }
+
+    /** Bénéfices des ventes, gardés dans le coffre (centimes). */
+    public long coffer() {
+        return coffer;
+    }
+
+    public void addCoffer(long cents) {
+        if (cents > 0) coffer = Math.min(fr.pandoramc.money.Money.MAX, coffer + cents);
+    }
+
+    /** Retire les bénéfices (tout ce qui rentre sur le compte du joueur) ; renvoie le montant pris. */
+    public long takeCoffer(long max) {
+        long take = Math.clamp(max, 0L, coffer);
+        coffer -= take;
+        return take;
+    }
+
+    /** Range des items dans le coffre (trocs reçus) ; ce qui ne rentre pas tombe aux pieds du PNJ. */
+    public void storeInReserve(ItemStack stack) {
+        ItemStack rest = reserve.addItem(stack.copy());
+        if (!rest.isEmpty()) spawnAtLocation(rest);
+    }
+
+    /**
+     * Articles de la boutique : ceux de l'admin, puis (PNJ de faction) chaque item du coffre qui a un prix,
+     * vendu à l'unité. {@link #refreshShop} met ensuite à jour une boutique ouverte sans changer l'ordre des articles.
+     */
+    public StationConfig shopConfig() {
+        refreshStock();
+        StationConfig shop = config.copy();
+        shop.factionChoices.clear();
+        refreshShop(shop, shop.recipes.size());
+        return shop;
+    }
+
+    /** Met à jour le stock et le prix des articles d'une boutique ouverte et ajoute les nouveaux items du coffre. */
+    public void refreshShop(StationConfig shop, int autoStart) {
+        for (int i = 0; i < shop.recipes.size(); i++) {
+            StationRecipe r = shop.recipes.get(i);
+            if (i < autoStart) {
+                r.stock = config.base.isEmpty() ? 0 : available(r);
+            } else if (!r.outputs.isEmpty()) {
+                r.price = config.base.isEmpty() ? 0 : priceOf(r.outputs.get(0));
+                r.stock = r.price > 0 ? available(r) : 0;
+            }
+        }
+        if (config.base.isEmpty()) return;
+        for (Lot lot : lots()) {
+            long price = priceOf(lot.item());
+            if (price <= 0) continue;
+            boolean listed = false;
+            for (int i = autoStart; i < shop.recipes.size(); i++) {
+                var out = shop.recipes.get(i).outputs;
+                if (!out.isEmpty() && StationRecipe.same(out.get(0), lot.item())) listed = true;
+            }
+            if (listed) continue;
+            StationRecipe r = new StationRecipe();
+            r.outputs.add(lot.item().copyWithCount(1));
+            r.price = price;
+            r.stock = lot.count();
+            shop.recipes.add(r);
+        }
     }
 
     // --- Sauvegarde ---------------------------------------------------------------------
@@ -389,6 +512,15 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.addAdditionalSaveData(tag);
         tag.put("Station", config.save(registryAccess()));
         if (!reserve.isEmpty()) tag.put("Reserve", reserve.createTag(registryAccess()));
+        if (coffer > 0) tag.putLong("Benefices", coffer);
+        net.minecraft.nbt.ListTag priceList = new net.minecraft.nbt.ListTag();
+        for (int i = 0; i < priceItems.size(); i++) {
+            CompoundTag entry = new CompoundTag();
+            entry.put("Item", priceItems.get(i).save(registryAccess()));
+            entry.putLong("Prix", prices.get(i));
+            priceList.add(entry);
+        }
+        if (!priceList.isEmpty()) tag.put("Prix", priceList);
         tag.put("Sync", sync.save());
     }
 
@@ -397,6 +529,17 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super.readAdditionalSaveData(tag);
         config.load(tag.getCompound("Station"), registryAccess());
         if (tag.contains("Reserve")) reserve.fromTag(tag.getList("Reserve", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
+        coffer = Math.max(0L, tag.getLong("Benefices"));
+        priceItems.clear();
+        prices.clear();
+        net.minecraft.nbt.ListTag priceList = tag.getList("Prix", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < priceList.size(); i++) {
+            ItemStack item = ItemStack.parseOptional(registryAccess(), priceList.getCompound(i).getCompound("Item"));
+            long price = Math.clamp(priceList.getCompound(i).getLong("Prix"), 0L, StationRecipe.MAX_PRICE);
+            if (item.isEmpty() || price <= 0) continue;
+            priceItems.add(item);
+            prices.add(price);
+        }
         if (config.skin.isEmpty() && tag.contains("Skin")) {
             // Ancien format (v0.1.9 à 0.1.11) : numéro de 0 à 17 (9 skins larges puis 9 fins).
             int old = Math.floorMod(tag.getInt("Skin"), MerchantSkins.PRESETS.length * 2);

@@ -27,6 +27,8 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
     private StationConfig config;
     public final Inventory playerInventory;
     private final MerchantNpc merchant; // null côté client
+    /** Côté serveur : premier article tiré du coffre de vente (les précédents sont ceux de l'admin). */
+    private final int autoStart;
 
     /** Côté client : les offres arrivent ensuite par paquet. */
     public TradeMenu(int id, Inventory inventory) {
@@ -37,7 +39,9 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
     public TradeMenu(int id, Inventory inventory, MerchantNpc merchant) {
         super(StationRegistry.TRADE_MENU.get(), id);
         this.merchant = merchant;
-        this.config = merchant != null ? merchant.config() : new StationConfig("Marchand");
+        // Boutique : articles de l'admin + items du coffre de vente qui ont un prix (PNJ de faction).
+        this.config = merchant != null ? merchant.shopConfig() : new StationConfig("Marchand");
+        this.autoStart = merchant != null ? merchant.config().recipes.size() : 0;
         this.playerInventory = inventory;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
@@ -156,6 +160,8 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             balance -= price;
             if (limited && !merchant.takeFromReserve(recipe)) break;
             StationRecipe.consume(items, playerInventory.items);
+            // Troc chez un PNJ de faction : les items reçus vont dans son coffre de vente.
+            if (limited && troc) for (ItemStack given : items) if (!given.isEmpty()) merchant.storeInReserve(given);
             for (ItemStack output : recipe.outputs) {
                 if (output.isEmpty()) continue;
                 ItemStack reward = output.copy();
@@ -164,9 +170,10 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             bought++;
         }
         if (bought > 0 && price > 0) Money.set(serverPlayer, bank, balance);
-        // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans la caisse de la faction.
-        if (limited) merchant.refreshStock();
+        // PNJ d'une faction : la vente compte dans ses statistiques et l'argent va dans son coffre de vente.
+        if (limited) merchant.refreshShop(config, autoStart);
         if (bought > 0 && limited) {
+            merchant.addCoffer(price * bought);
             fr.pandoramc.generateur.Ressources.sold(merchant, recipe, bought, price * bought, serverPlayer, troc);
             StationNetwork.sendRecipes(serverPlayer, containerId, config);
         }

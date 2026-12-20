@@ -300,10 +300,10 @@ public class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         int right = x0 + W - 12;
         right = drawBalance(g, right, y0 + 8, "En banque", ClientMoney.bank, Ui.ICON_BANK) - 5;
         right = drawBalance(g, right, y0 + 8, "En poche", ClientMoney.cash, Ui.ICON_WALLET) - 5;
-        // PNJ de faction : bouton « Réserve » (ses membres y déposent ce qu'il vend).
+        // PNJ de faction : bouton « Coffre » (coffre de vente : ses membres y déposent ce qu'il vend).
         reserveBox = null;
         if (!menu.config().base.isEmpty()) {
-            Component r = Ui.modernBold("Réserve");
+            Component r = Ui.modernBold("Coffre");
             int w = font.width(r) + 16;
             reserveBox = new int[] {right - w, y0 + 8, w, 25};
             boolean over = overAbs(lastMouseX, lastMouseY, reserveBox);
