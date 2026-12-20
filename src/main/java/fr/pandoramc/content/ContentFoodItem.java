@@ -1,5 +1,10 @@
 package fr.pandoramc.content;
 
+import fr.pandoramc.thirst.Thirst;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
@@ -20,5 +25,21 @@ public class ContentFoodItem extends Item {
         String type = ItemEdits.isContent(id) ? ItemEdits.typeOf(id) : (drink ? "drink" : "food");
         if (type.equals("drink")) return UseAnim.DRINK;
         return type.equals("food") ? UseAnim.EAT : super.getUseAnimation(stack);
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level, Player player, InteractionHand hand) {
+        // Un item qui rend de la soif se boit dès que la barre de soif n'est pas pleine,
+        // même si la faim est pleine (avant, Minecraft refusait : "on ne peut pas boire").
+        ItemStack stack = player.getItemInHand(hand);
+        FoodProperties food = stack.getFoodProperties(player);
+        if (food != null && !food.canAlwaysEat() && !player.isCreative() && Thirst.pointsFor(stack) > 0) {
+            int thirst = level.isClientSide ? Thirst.clientLevel : Thirst.get(player);
+            if (thirst < Thirst.MAX) {
+                player.startUsingItem(hand);
+                return InteractionResultHolder.consume(stack);
+            }
+        }
+        return super.use(level, player, hand);
     }
 }
