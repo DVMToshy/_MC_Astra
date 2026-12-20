@@ -21,8 +21,34 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * texte lisible depuis le nord) : voir aussi encre.py (texture d'encre) dans les fichiers du projet.
  */
 public final class Ledgers {
-    /** Ouvre l'écran de lecture du livre (côté client ; branché par PandoraMCClient). */
-    public static java.util.function.Consumer<BlockPos> opener = pos -> {};
+    /** Ouvre l'écran de lecture du livre avec ses anciennes pages (côté client ; branché par PandoraMCClient). */
+    public static java.util.function.BiConsumer<BlockPos, List<List<Entry>>> opener = (pos, archive) -> {};
+
+    /** Serveur → client : ouvre le livre en grand, avec toutes ses doubles pages déjà remplies. */
+    public record OpenPayload(BlockPos pos, net.minecraft.nbt.CompoundTag data)
+            implements net.minecraft.network.protocol.common.custom.CustomPacketPayload {
+        public static final Type<OpenPayload> TYPE = new Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "livre_comptes_ouvrir"));
+        public static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, OpenPayload> STREAM_CODEC =
+                net.minecraft.network.codec.StreamCodec.composite(BlockPos.STREAM_CODEC, OpenPayload::pos,
+                        net.minecraft.network.codec.ByteBufCodecs.COMPOUND_TAG, OpenPayload::data, OpenPayload::new);
+
+        @Override
+        public Type<? extends net.minecraft.network.protocol.common.custom.CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void registerPayloads(net.neoforged.neoforge.network.registration.PayloadRegistrar registrar) {
+        registrar.playToClient(OpenPayload.TYPE, OpenPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() ->
+                opener.accept(p.pos(), LedgerBlockEntity.loadArchive(p.data().getList("Archives", net.minecraft.nbt.Tag.TAG_LIST)))));
+    }
+
+    /** Envoie au joueur le livre à ouvrir. */
+    public static void open(net.minecraft.server.level.ServerPlayer player, LedgerBlockEntity ledger) {
+        net.minecraft.nbt.CompoundTag data = new net.minecraft.nbt.CompoundTag();
+        data.put("Archives", LedgerBlockEntity.saveArchive(ledger.archive()));
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new OpenPayload(ledger.getBlockPos(), data));
+    }
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PandoraMC.MODID);

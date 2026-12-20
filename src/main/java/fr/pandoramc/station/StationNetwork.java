@@ -196,6 +196,7 @@ public final class StationNetwork {
         registrar.playToClient(RecipesPayload.TYPE, RecipesPayload.STREAM_CODEC, StationNetwork::handleRecipes);
         SaleChestMenu.registerPayloads(registrar);
         MerchantSettings.registerPayloads(registrar);
+        NpcDirectory.registerPayloads(registrar);
         registrar.playToClient(fr.pandoramc.money.BalancePayload.TYPE, fr.pandoramc.money.BalancePayload.STREAM_CODEC,
                 fr.pandoramc.money.BalancePayload::handle);
         registrar.playToClient(fr.pandoramc.staff.GradePayload.TYPE, fr.pandoramc.staff.GradePayload.STREAM_CODEC,

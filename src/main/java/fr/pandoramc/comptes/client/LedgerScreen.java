@@ -18,7 +18,7 @@ import net.minecraft.resources.ResourceLocation;
  * Le livre de comptes ouvert en grand (clic droit sur le bloc) : la double page en cours, sur le même papier usé que le
  * bloc (texture livre_comptes_encre.png), mise à jour en direct pendant que le marchand écrit. Colonnes : jour | donné |
  * reçu (et le nom RP du client dessous). Un nom trop long est écrit plus petit, sur deux lignes s'il le faut ; la ligne survolée s'affiche en entier.
- * « ◀ Page d'avant » montre la double page d'avant quand le livre en a une.
+ * On feuillette toutes les doubles pages déjà remplies (flèches, clic sur le bord d'une page, molette, ← →).
  */
 public class LedgerScreen extends Screen {
     private static final ResourceLocation TEX = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/block/livre_comptes_encre.png");
@@ -26,18 +26,27 @@ public class LedgerScreen extends Screen {
     private static final int TW = 78, TH = 112;
     private static final int INK = 0xFF26304A, FAINT = 0xFF6E6450;
     private final BlockPos pos;
-    private boolean before;
+    /** Doubles pages déjà remplies (reçues du serveur) ; {@code spread} = celle affichée, archive.size() = la page en cours. */
+    private final List<List<Ledgers.Entry>> archive;
+    private int spread;
+    private long seenFlip = Long.MIN_VALUE;
+    /** Page qui tourne dans l'écran : début (ms) et sens (+1 en avant, -1 en arrière). */
+    private long turnAt;
+    private int turnDir;
+    private static final long TURN_MS = 280;
     /** Échelle écran / texture, et coin haut-gauche de la page de gauche. */
     private float k = 2F;
     private int x0, y0;
 
-    private LedgerScreen(BlockPos pos) {
+    private LedgerScreen(BlockPos pos, List<List<Ledgers.Entry>> archive) {
         super(Component.literal("Livre de comptes"));
         this.pos = pos;
+        this.archive = new java.util.ArrayList<>(archive);
+        this.spread = this.archive.size();
     }
 
-    public static void open(BlockPos pos) {
-        Minecraft.getInstance().setScreen(new LedgerScreen(pos));
+    public static void open(BlockPos pos, List<List<Ledgers.Entry>> archive) {
+        Minecraft.getInstance().setScreen(new LedgerScreen(pos, archive));
     }
 
     private LedgerBlockEntity ledger() {
@@ -77,20 +86,65 @@ public class LedgerScreen extends Screen {
         return Math.round(TH * k);
     }
 
-    /** Zone du bouton « ◀ » / « ▶ » sous le livre. */
-    private boolean onToggle(double mx, double my) {
-        int x = width / 2 - 45, y = y0 + pageH() + 7;
-        return mx >= x && mx < x + 90 && my >= y && my < y + 14;
+    /** Boutons « ◀ » (dir -1) et « ▶ » (dir +1) sous le livre, de chaque côté du numéro des pages. */
+    private boolean onArrow(double mx, double my, int dir) {
+        int cx = width / 2 + dir * 70, y = y0 + pageH() + 7;
+        return mx >= cx - 22 && mx < cx + 22 && my >= y && my < y + 14;
+    }
+
+    /** Tourne les pages : dir = -1 vers les anciennes, +1 vers les récentes. */
+    private void turn(int dir) {
+        int next = spread + dir;
+        if (next < 0 || next > archive.size()) return;
+        spread = next;
+        turnAt = net.minecraft.Util.getMillis();
+        turnDir = dir;
+        Minecraft.getInstance().getSoundManager().play(
+                net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.BOOK_PAGE_TURN, 1F));
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        LedgerBlockEntity l = ledger();
-        if (l != null && !l.previous().isEmpty() && onToggle(mx, my)) {
-            before = !before;
+        if (onArrow(mx, my, -1)) {
+            turn(-1);
             return true;
         }
+        if (onArrow(mx, my, 1)) {
+            turn(1);
+            return true;
+        }
+        // Clic sur le coin d'une page : on la tourne, comme dans un vrai livre.
+        int pw = pageW(), ph = pageH();
+        if (my >= y0 && my < y0 + ph) {
+            if (mx >= x0 && mx < x0 + pw / 3) {
+                turn(-1);
+                return true;
+            }
+            if (mx >= x0 + 2 * pw - pw / 3 && mx < x0 + 2 * pw) {
+                turn(1);
+                return true;
+            }
+        }
         return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT || key == org.lwjgl.glfw.GLFW.GLFW_KEY_A || key == org.lwjgl.glfw.GLFW.GLFW_KEY_Q) {
+            turn(-1);
+            return true;
+        }
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT || key == org.lwjgl.glfw.GLFW.GLFW_KEY_D) {
+            turn(1);
+            return true;
+        }
+        return super.keyPressed(key, scan, mods);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+        if (dy != 0) turn(dy > 0 ? -1 : 1);
+        return true;
     }
 
     @Override
@@ -98,8 +152,15 @@ public class LedgerScreen extends Screen {
         super.render(g, mx, my, partialTick);
         LedgerBlockEntity l = ledger();
         if (l == null) return;
-        if (l.previous().isEmpty()) before = false;
-        List<Ledgers.Entry> entries = before ? l.previous() : l.entries();
+        // Le marchand a tourné la page pendant qu'on lisait : la double page pleine rejoint les archives.
+        if (seenFlip == Long.MIN_VALUE) seenFlip = l.flipStart();
+        else if (l.flipStart() != seenFlip) {
+            seenFlip = l.flipStart();
+            boolean atEnd = spread == archive.size();
+            archive.add(new java.util.ArrayList<>(l.previous()));
+            if (atEnd) spread = archive.size();
+        }
+        List<Ledgers.Entry> entries = spread >= archive.size() ? l.entries() : archive.get(spread);
         int pw = pageW(), ph = pageH();
         cover(g, x0 - 7, y0 - 6, x0 + 2 * pw + 7, y0 + ph + 6);
         // Les deux pages : le papier jauni et taché du bloc.
@@ -111,10 +172,12 @@ public class LedgerScreen extends Screen {
             Ledgers.Entry h = page(g, entries, p, x0 + p * pw, mx, my);
             if (h != null) hovered = h;
         }
-        if (!l.previous().isEmpty()) {
-            String t = before ? "Page actuelle ▶" : "◀ Page d'avant";
-            g.drawCenteredString(font, t, width / 2, y0 + ph + 10, onToggle(mx, my) ? 0xFFFFFFFF : 0xFFCFC6B4);
-        }
+        turning(g, pw, ph);
+        // Numéro des pages et flèches.
+        int total = archive.size() + 1, by = y0 + ph + 10;
+        g.drawCenteredString(font, "Pages " + (2 * spread + 1) + "-" + (2 * spread + 2) + " sur " + 2 * total, width / 2, by, 0xFFCFC6B4);
+        if (spread > 0) g.drawCenteredString(font, "◀", width / 2 - 70, by, onArrow(mx, my, -1) ? 0xFFFFFFFF : 0xFFCFC6B4);
+        if (spread < archive.size()) g.drawCenteredString(font, "▶", width / 2 + 70, by, onArrow(mx, my, 1) ? 0xFFFFFFFF : 0xFFCFC6B4);
         if (hovered != null) {
             String got = hovered.received().isEmpty() ? "" : " contre " + hovered.received();
             List<Component> tip = new java.util.ArrayList<>();
@@ -123,6 +186,25 @@ public class LedgerScreen extends Screen {
             tip.add(Component.literal(hovered.text() + got));
             g.renderComponentTooltip(font, tip, mx, my);
         }
+    }
+
+    /** La feuille qui tourne : elle se replie vers le pli puis se déplie de l'autre côté (papier vierge, ombre). */
+    private void turning(GuiGraphics g, int pw, int ph) {
+        float t = (net.minecraft.Util.getMillis() - turnAt) / (float) TURN_MS;
+        if (turnDir == 0 || t >= 1) return;
+        int gx = x0 + pw;
+        // En avant : la page de droite se lève (t < 0,5) puis retombe à gauche ; en arrière, l'inverse.
+        boolean firstHalf = t < 0.5F;
+        float w = pw * Math.abs(1 - 2 * t);
+        boolean right = (turnDir > 0) == firstHalf;
+        int a = right ? gx : Math.round(gx - w), b = right ? Math.round(gx + w) : gx;
+        if (b - a < 1) return;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 50);
+        g.blit(TEX, a, y0 - 2, b - a, ph + 4, right ? TW : 0, 0, TW, TH, 256, 256);
+        int shade = (int) (0x50 * (1 - Math.abs(1 - 2 * t)));
+        g.fill(a, y0 - 2, b, y0 + ph + 2, shade << 24);
+        g.pose().popPose();
     }
 
     /** Couverture de cuir élimé autour des pages. */
