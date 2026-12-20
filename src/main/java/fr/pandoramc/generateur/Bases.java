@@ -255,4 +255,11 @@ public final class Bases {
         Base b = Data.get(server).state.bases.get(key);
         return b == null ? 0 : b.comptes.size();
     }
+
+    /** Toutes les factions (générateurs posés), triées par nom : pour la liste déroulante du menu admin des PNJ. */
+    public static List<String> factions(MinecraftServer server) {
+        List<String> keys = new ArrayList<>(Data.get(server).state.generators);
+        keys.sort((a, b) -> name(server, a).compareToIgnoreCase(name(server, b)));
+        return keys;
+    }
 }

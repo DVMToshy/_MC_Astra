@@ -109,6 +109,7 @@ public class PandoraMCClient {
     private static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(StationRegistry.MACHINE_MENU.get(), MachineScreen::new);
         event.register(StationRegistry.TRADE_MENU.get(), TradeScreen::new);
+        event.register(StationRegistry.SALE_CHEST_MENU.get(), fr.pandoramc.station.client.SaleChestScreen::new);
         event.register(StationRegistry.EDIT_MENU.get(), EditScreen::new);
         event.register(StationRegistry.EDIT_MERCHANT_MENU.get(), MerchantAdminScreen::new);
         event.register(ContentDoors.SAFE_MENU.get(), fr.pandoramc.content.client.SafeScreen::new);

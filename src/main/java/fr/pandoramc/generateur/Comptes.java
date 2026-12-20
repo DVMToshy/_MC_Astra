@@ -47,7 +47,7 @@ public final class Comptes {
             {"generateur", "Voir le générateur"},
             {"gestion", "Voir la gestion (ventes, PNJ)"},
             {"caisse", "Retirer l'argent de la caisse"},
-            {"reserve", "Remplir la réserve des PNJ"},
+            {"reserve", "Coffre des PNJ marchands (Maj + clic droit)"},
             {"documents", "Écrire et imprimer des documents"},
             {"documents.gerer", "Supprimer les documents de la faction"}};
     public static final int MAX_ACCOUNTS = 64, MAX_GRADES = 12, MAX_NAME = 24;

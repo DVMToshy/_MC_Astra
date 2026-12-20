@@ -110,6 +110,10 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     private int category = 0;
     private boolean dropdownOpen = false;
     private float dropdownScroll = 0;
+    /** Liste déroulante des factions (onglet Apparence et vie) : ouverte, défilement, place du champ et de la liste. */
+    private boolean factionOpen = false;
+    private float factionScroll = 0;
+    private int[] factionBox, factionListBox;
     private float gridScroll = 0;
     private List<Item> results = List.of();
 
@@ -379,6 +383,49 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             drawEditor(g, mx, my);
         }
         if (picking != null) drawPicker(g, mouseX, mouseY);
+        if (lookTab && factionOpen && factionBox != null && picking == null) drawFactions(g, mx, my);
+    }
+
+    /** Liste déroulante des factions (sous le champ « Faction » de l'onglet Apparence et vie). */
+    private void drawFactions(GuiGraphics g, int mx, int my) {
+        List<String> choices = new ArrayList<>();
+        choices.add("Aucune");
+        choices.addAll(menu.config().factionChoices);
+        int x = factionBox[0], y = factionBox[1], w = factionBox[2];
+        int rowH = 13;
+        int visible = Math.min(choices.size(), 9);
+        int h = visible * rowH + 4;
+        factionScroll = Math.clamp(factionScroll, 0, Math.max(0, (choices.size() - visible) * rowH));
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 250);
+        Ui.smoothRound(g, x - 1, y - 1, w + 2, h + 2, 7, 0x40FFFFFF);
+        Ui.smoothRound(g, x, y, w, h, 6, 0xFC2A2D33);
+        hit(x, y, w, h, () -> {});
+        factionListBox = new int[] {x, y, w, h};
+        g.enableScissor(x, y + 2, x + w, y + h - 2);
+        String current = menu.config().base.isEmpty() ? "" : menu.config().baseName;
+        for (int i = 0; i < choices.size(); i++) {
+            int ry = y + 2 + i * rowH - Math.round(factionScroll);
+            if (ry + rowH < y || ry > y + h) continue;
+            String[] parts = choices.get(i).split("\t", 2);
+            boolean selected = i == 0 ? current.isEmpty() : parts[0].equals(current);
+            boolean hoveredRow = over(mx, my, x + 2, ry, w - 4, rowH) && my >= y + 2 && my < y + h - 2;
+            if (selected || hoveredRow) Ui.smoothRound(g, x + 2, ry, w - 4, rowH, 4, selected ? 0x3AFFFFFF : 0x1CFFFFFF);
+            String where = parts.length > 1 ? parts[1] : "";
+            int ww = where.isEmpty() ? 0 : font.width(Ui.modern(where)) + 6;
+            g.drawString(font, fit(parts[0], w - 14 - ww), x + 6, ry + 3, i == 0 ? SOFT : Ui.TEXT, false);
+            if (!where.isEmpty()) g.drawString(font, Ui.modern(where), x + w - 6 - ww + 6, ry + 3, 0xFF6E727A, false);
+            int index = i;
+            int top = Math.max(ry, y + 2);
+            int bottom = Math.min(ry + rowH, y + h - 2);
+            if (bottom > top) hit(x + 2, top, w - 4, bottom - top, () -> {
+                press(EditMenu.FACTION_SET | index);
+                factionOpen = false;
+                clickSound();
+            });
+        }
+        g.disableScissor();
+        g.pose().popPose();
     }
 
     private void drawHeader(GuiGraphics g, int mx, int my) {
@@ -488,23 +535,19 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
         g.drawString(font, Ui.modern("Faction"), x + 8, y + 5, SOFT, false);
         String fname = config.base.isEmpty() ? "Aucune" : config.baseName;
-        g.drawString(font, fit(fname, EW - 120), x + 8 + font.width(Ui.modern("Faction")) + 6, y + 5,
-                config.base.isEmpty() ? SOFT : Ui.TEXT, false);
-        String[] arrows = {"Retirer", "Relier"};
-        int ax = x + EW - 3;
-        for (int i = 1; i >= 0; i--) {
-            Component c = Ui.modern(arrows[i]);
-            int w = font.width(c) + 10;
-            ax -= w;
-            int id = i == 0 ? EditMenu.BUTTON_FACTION_PREVIOUS : EditMenu.BUTTON_FACTION_NEXT;
-            Ui.smoothRound(g, ax, y + 3, w, 12, 4, over(mx, my, ax, y + 3, w, 12) ? 0x40FFFFFF : 0x20FFFFFF);
-            g.drawString(font, c, ax + 5, y + 5, Ui.TEXT, false);
-            hit(ax, y + 3, w, 12, () -> {
-                press(id);
-                clickSound();
-            });
-            ax -= 3;
-        }
+        // Liste déroulante : toutes les factions du serveur (générateurs posés).
+        int facX = x + 8 + font.width(Ui.modern("Faction")) + 8;
+        int facW = x + EW - 3 - facX;
+        boolean overFaction = over(mx, my, facX, y + 2, facW, 14);
+        Ui.smoothRound(g, facX, y + 2, facW, 14, 5, overFaction || factionOpen ? 0x40FFFFFF : 0x20FFFFFF);
+        g.drawString(font, fit(fname, facW - 20), facX + 6, y + 5, config.base.isEmpty() ? SOFT : Ui.TEXT, false);
+        g.drawString(font, Ui.modern("\u25BE"), facX + facW - 11, y + 5, SOFT, false);
+        hit(facX, y + 2, facW, 14, () -> {
+            factionOpen = !factionOpen;
+            factionScroll = 0;
+            clickSound();
+        });
+        factionBox = new int[] {facX, y + 17, facW};
         y += 21;
         boolean immortal = config.immortal;
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
@@ -1153,11 +1196,16 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
                 Hit h = hits.get(i);
                 if (over(mx, my, h.x(), h.y(), h.w(), h.h())) {
                     boolean wasName = nameField.focused;
+                    boolean inFactions = factionListBox != null && factionOpen
+                            && over(mx, my, factionListBox[0], factionListBox[1], factionListBox[2], factionListBox[3]);
+                    boolean wasOpen = factionOpen;
                     h.action().run();
+                    if (wasOpen && factionOpen && !inFactions) factionOpen = false;
                     if (wasName && !nameField.focused) sendName();
                     return true;
                 }
             }
+            factionOpen = false;
             if (priceField.focused) {
                 applyPrice();
                 priceField.focused = false;
@@ -1208,6 +1256,11 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             else gridScroll -= (float) scrollY * CELL_H;
             return true;
         }
+        if (factionOpen && factionListBox != null
+                && over(mx, my, factionListBox[0], factionListBox[1], factionListBox[2], factionListBox[3])) {
+            factionScroll -= (float) scrollY * 13F;
+            return true;
+        }
         if (outfitTab || lookTab) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (over(mx, my, leftPos + LIST_X, topPos + LIST_Y, LIST_W + 6, LIST_H)) {
             listScroll -= (float) scrollY * 20F;
@@ -1223,6 +1276,10 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (editor != null) return editor.keyPressed(keyCode);
+        if (factionOpen && keyCode == 256) { // Échap ferme d'abord la liste des factions
+            factionOpen = false;
+            return true;
+        }
         if (picking != null && keyCode == 256) { // Échap ferme d'abord la recherche
             if (dropdownOpen) dropdownOpen = false;
             else closePicker();
