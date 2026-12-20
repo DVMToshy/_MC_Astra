@@ -15,8 +15,8 @@ import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * L'appli « Administration » du PC administration de faction (officiers et dirigeants) : comptes (identifiant, code,
- * grade), grades (hiérarchie, couleur, permissions sur les PC faction) et nom de la faction. On ne gère que ce qui est
+ * L'appli « Administration » du PC administration de faction (officiers et dirigeants) : membres (joueurs ajoutés par
+ * leur pseudo, avec un grade), comptes (identifiant, code, membre associé ou grade d'un compte libre), grades (hiérarchie, couleur, permissions sur les PC faction) et nom de la faction. On ne gère que ce qui est
  * sous son propre grade ; tout est revérifié par le serveur (voir {@link Comptes}).
  */
 public final class FactionAdminApp {
@@ -44,8 +44,11 @@ public final class FactionAdminApp {
 
     private final LaptopScreen s;
     private final BlockPos pos;
-    private int tab, scroll, newGrade = -1, selGrade = -1;
+    private int tab, scroll, newGrade = -1, selGrade = -1, memberGrade = -1;
+    /** Membre pour qui on crée le compte ("" = compte libre) ; membre dont on confirme le renvoi. */
+    private String newOwner = "", firing = "";
     private long polledAt;
+    private final LaptopScreen.Field player = new LaptopScreen.Field(16, false, false, "Pseudo Minecraft");
     private final LaptopScreen.Field user = new LaptopScreen.Field(24, false, false, "Identifiant");
     private final LaptopScreen.Field code = new LaptopScreen.Field(32, true, false, "Code");
     private final LaptopScreen.Field gradeName = new LaptopScreen.Field(24, false, false, "Nom du grade");
@@ -90,7 +93,7 @@ public final class FactionAdminApp {
             s.textC(g, "Chargement…", x + w / 2, y + h / 2 + 6, MUTED, 0, false);
             return;
         }
-        String[] tabs = {"Comptes", "Grades", "Faction"};
+        String[] tabs = {"Membres", "Comptes", "Grades", "Faction"};
         int tx = x + 8;
         for (int k = 0; k < tabs.length; k++) {
             int tw = s.width(tabs[k], 1) + 16;
@@ -101,6 +104,7 @@ public final class FactionAdminApp {
             s.hit(tx, y + 6, tw, 18, LaptopScreen.HitKind.CLICK, () -> {
                 tab = t;
                 scroll = 0;
+                firing = "";
             });
             tx += tw + 4;
         }
@@ -109,9 +113,10 @@ public final class FactionAdminApp {
         int cy = y + 30, ch = h - 34;
         s.clipBegin(g, x, cy, x + w, y + h);
         switch (tab) {
-            case 1 -> renderGrades(g, st, x + 10, cy, w - 20, ch);
-            case 2 -> renderFaction(g, st, x + 10, cy, w - 20, ch);
-            default -> renderAccounts(g, st, x + 10, cy, w - 20, ch);
+            case 1 -> renderAccounts(g, st, x + 10, cy, w - 20, ch);
+            case 2 -> renderGrades(g, st, x + 10, cy, w - 20, ch);
+            case 3 -> renderFaction(g, st, x + 10, cy, w - 20, ch);
+            default -> renderMembers(g, st, x + 10, cy, w - 20, ch);
         }
         s.clipEnd(g);
 
@@ -139,6 +144,93 @@ public final class FactionAdminApp {
         return null;
     }
 
+    // --- Membres -----------------------------------------------------------------------------------
+
+    /** Membres : les joueurs de la faction, ajoutés par leur pseudo. Leur grade donne les droits au joueur et à son compte. */
+    private void renderMembers(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
+        boolean manage = droit(st, "membres");
+        List<JsonObject> lower = lowerGrades(st);
+        int top = y;
+        if (manage) {
+            if (lower.isEmpty()) memberGrade = -1;
+            else if (memberGrade < 0 || lower.stream().noneMatch(gr -> gr.get("id").getAsInt() == memberGrade)) memberGrade = lower.get(lower.size() - 1).get("id").getAsInt();
+            s.field(g, player, x, top, 130, 18, false, false);
+            JsonObject gr = gradeById(st, memberGrade);
+            pill(g, x + 134, top, 100, gr == null ? "Aucun grade" : gr.get("nom").getAsString() + " ›", gr == null ? 0xB7BDC6 : gr.get("couleur").getAsInt(),
+                    () -> memberGrade = next(lower, memberGrade));
+            s.button(g, x + w - 70, top, 70, 18, "Ajouter", LaptopScreen.BLUE, WHITE, () -> {
+                JsonObject o = new JsonObject();
+                o.addProperty("nom", player.value);
+                o.addProperty("grade", memberGrade);
+                send("membre.ajouter", o);
+                player.value = "";
+                s.focus = null;
+            });
+            top += 22;
+            s.text(g, s.fit("Le joueur doit être déjà venu sur le serveur. Son compte PC se crée à part (onglet Comptes).", w, 0), x, top, MUTED, 0, false);
+            top += 14;
+        } else {
+            s.text(g, "Tu peux voir les membres, pas les modifier.", x, top + 2, MUTED, 0, false);
+            top += 14;
+        }
+        List<JsonObject> members = list(st, "membres");
+        if (members.isEmpty()) {
+            s.text(g, "Aucun membre pour l'instant.", x, top + 4, MUTED, 0, false);
+            return;
+        }
+        int rowH = 17, visible = Math.max(1, (h - (top - y)) / rowH);
+        scroll = Mth.clamp(scroll, 0, Math.max(0, members.size() - visible));
+        for (int k = scroll; k < members.size() && k < scroll + visible; k++) {
+            JsonObject m = members.get(k);
+            int ry = top + (k - scroll) * rowH;
+            String uuid = m.get("uuid").getAsString(), nom = m.get("nom").getAsString(), acc = m.get("compte").getAsString();
+            round(g, x, ry, w, rowH - 2, 4, WHITE);
+            round(g, x + 5, ry + 5, 5, 5, 3, m.get("enLigne").getAsBoolean() ? 0xFF3FB950 : 0xFFB7BDC6);
+            s.text(g, s.fit(nom + (m.get("moi").getAsBoolean() ? "  (toi)" : ""), 110, 1), x + 14, ry + 4, INK, 1, false);
+            JsonObject gr = gradeById(st, m.get("grade").getAsInt());
+            if (gr != null) {
+                String gn = gr.get("nom").getAsString();
+                int pw = s.width(gn, 0) + 10;
+                round(g, x + 130, ry + 3, pw, 10, 4, 0xFF000000 | gr.get("couleur").getAsInt());
+                s.text(g, gn, x + 135, ry + 4, 0xFF101418, 0, false);
+            }
+            s.text(g, s.fit(acc.isEmpty() ? "sans compte" : "compte : " + acc, 90, 0), x + 206, ry + 4, acc.isEmpty() ? MUTED : INK, 0, false);
+            if (manage && m.get("modifiable").getAsBoolean()) {
+                int bx = x + w - 2;
+                boolean armed = firing.equals(uuid);
+                bx -= armed ? 58 : 40;
+                s.smallButton(g, bx, ry + 1, armed ? 56 : 38, rowH - 4, armed ? "Confirmer" : "Virer", () -> {
+                    if (!firing.equals(uuid)) {
+                        firing = uuid;
+                        msg = "Virer " + nom + " : il perd ses droits et son compte. Clique « Confirmer ».";
+                        msgAt = System.currentTimeMillis();
+                        return;
+                    }
+                    firing = "";
+                    JsonObject o = new JsonObject();
+                    o.addProperty("uuid", uuid);
+                    send("membre.virer", o);
+                });
+                bx -= 46;
+                s.smallButton(g, bx, ry + 1, 44, rowH - 4, "Grade ›", () -> {
+                    JsonObject o = new JsonObject();
+                    o.addProperty("uuid", uuid);
+                    o.addProperty("grade", next(lower, m.get("grade").getAsInt()));
+                    send("membre.grade", o);
+                });
+            }
+        }
+    }
+
+    /** Sélecteur arrondi (pastille de couleur + libellé), on clique pour passer au choix suivant. */
+    private void pill(GuiGraphics g, int x, int y, int w, String label, int color, Runnable onClick) {
+        boolean hov = s.over(x, y, w, 18);
+        round(g, x, y, w, 18, 6, hov ? 0xFFDCE3EB : LINE);
+        round(g, x + 6, y + 6, 6, 6, 3, 0xFF000000 | color);
+        s.text(g, s.fit(label, w - 22, 0), x + 16, y + 5, INK, 0, false);
+        s.hit(x, y, w, 18, LaptopScreen.HitKind.CLICK, onClick);
+    }
+
     // --- Comptes -----------------------------------------------------------------------------------
 
     private void renderAccounts(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
@@ -149,26 +241,43 @@ public final class FactionAdminApp {
             // Nouveau compte : identifiant, code, grade (cliquer pour changer), Créer.
             if (lower.isEmpty()) newGrade = -1;
             else if (newGrade < 0 || lower.stream().noneMatch(gr -> gr.get("id").getAsInt() == newGrade)) newGrade = lower.get(lower.size() - 1).get("id").getAsInt();
+            // Pour qui : un membre sans compte (sous son grade) ou un compte libre.
+            List<String[]> owners = new ArrayList<>();
+            owners.add(new String[] {"", "Compte libre"});
+            for (JsonObject m : list(st, "membres")) {
+                if (m.get("modifiable").getAsBoolean() && m.get("compte").getAsString().isEmpty()) owners.add(new String[] {m.get("uuid").getAsString(), m.get("nom").getAsString()});
+            }
+            if (owners.stream().noneMatch(o -> o[0].equals(newOwner))) newOwner = "";
             s.field(g, user, x, top, 110, 18, false, false);
             s.field(g, code, x + 114, top, 90, 18, false, false);
-            JsonObject gr = gradeById(st, newGrade);
-            String gl = gr == null ? "Aucun grade" : gr.get("nom").getAsString() + " ›";
-            int gw = 100;
-            boolean hov = s.over(x + 208, top, gw, 18);
-            round(g, x + 208, top, gw, 18, 6, hov ? 0xFFDCE3EB : LINE);
-            if (gr != null) round(g, x + 214, top + 6, 6, 6, 3, 0xFF000000 | gr.get("couleur").getAsInt());
-            s.text(g, s.fit(gl, gw - 22, 0), x + 224, top + 5, INK, 0, false);
-            s.hit(x + 208, top, gw, 18, LaptopScreen.HitKind.CLICK, () -> newGrade = next(lower, newGrade));
             s.button(g, x + w - 70, top, 70, 18, "Créer", LaptopScreen.BLUE, WHITE, () -> {
                 JsonObject o = new JsonObject();
                 o.addProperty("pseudo", user.value);
                 o.addProperty("code", code.value);
                 o.addProperty("grade", newGrade);
+                if (!newOwner.isEmpty()) o.addProperty("uuid", newOwner);
                 send("compte.creer", o);
                 user.value = "";
                 code.value = "";
+                newOwner = "";
                 s.focus = null;
             });
+            top += 22;
+            String ownerName = owners.stream().filter(o -> o[0].equals(newOwner)).map(o -> o[1]).findFirst().orElse("Compte libre");
+            s.text(g, "Pour", x, top + 5, MUTED, 0, false);
+            pill(g, x + 26, top, 120, s.fit(ownerName, 98, 0) + " ›", newOwner.isEmpty() ? 0xB7BDC6 : 0x5FD38A, () -> {
+                int i = 0;
+                for (int k = 0; k < owners.size(); k++) if (owners.get(k)[0].equals(newOwner)) i = k;
+                newOwner = owners.get((i + 1) % owners.size())[0];
+            });
+            if (newOwner.isEmpty()) {
+                JsonObject gr = gradeById(st, newGrade);
+                s.text(g, "Grade", x + 154, top + 5, MUTED, 0, false);
+                pill(g, x + 186, top, 100, gr == null ? "Aucun grade" : gr.get("nom").getAsString() + " ›", gr == null ? 0xB7BDC6 : gr.get("couleur").getAsInt(),
+                        () -> newGrade = next(lower, newGrade));
+            } else {
+                s.text(g, "Le compte suit le grade du membre.", x + 154, top + 5, MUTED, 0, false);
+            }
             top += 24;
         } else {
             s.text(g, "Tu peux voir les comptes, pas les modifier.", x, top + 2, MUTED, 0, false);
@@ -190,8 +299,9 @@ public final class FactionAdminApp {
                 round(g, x + 130, ry + 3, pw, 10, 4, 0xFF000000 | gr.get("couleur").getAsInt());
                 s.text(g, gn, x + 135, ry + 4, 0xFF101418, 0, false);
             }
-            String who = a.get("joueur").getAsString();
-            if (!who.isEmpty()) s.text(g, s.fit(who, 80, 0), x + 216, ry + 4, MUTED, 0, false);
+            String owner = a.has("membre") ? a.get("membre").getAsString() : "";
+            String who = owner.isEmpty() ? a.get("joueur").getAsString() : "→ " + owner;
+            if (!who.isEmpty()) s.text(g, s.fit(who, 80, 0), x + 216, ry + 4, owner.isEmpty() ? MUTED : 0xFF2E7D4F, 0, false);
             if (manage && a.get("modifiable").getAsBoolean()) {
                 int bx = x + w - 2;
                 bx -= 40;
@@ -213,13 +323,15 @@ public final class FactionAdminApp {
                     send("compte.code", o);
                     code.value = "";
                 });
-                bx -= 46;
-                s.smallButton(g, bx, ry + 1, 44, rowH - 4, "Grade ›", () -> {
-                    JsonObject o = new JsonObject();
-                    o.addProperty("pseudo", pseudo);
-                    o.addProperty("grade", next(lower, a.get("grade").getAsInt()));
-                    send("compte.grade", o);
-                });
+                if (owner.isEmpty()) {
+                    bx -= 46;
+                    s.smallButton(g, bx, ry + 1, 44, rowH - 4, "Grade ›", () -> {
+                        JsonObject o = new JsonObject();
+                        o.addProperty("pseudo", pseudo);
+                        o.addProperty("grade", next(lower, a.get("grade").getAsInt()));
+                        send("compte.grade", o);
+                    });
+                }
             }
         }
     }
@@ -349,8 +461,9 @@ public final class FactionAdminApp {
         round(g, x + 10, y + 12, 10, 10, 5, 0xFF000000 | st.get("couleur").getAsInt());
         s.text(g, "Faction", x + 26, y + 8, MUTED, 0, false);
         s.text(g, s.fit(st.get("faction").getAsString(), w - 40, 2), x + 26, y + 20, INK, 2, false);
-        int accounts = list(st, "comptes").size(), grades = list(st, "grades").size();
-        s.text(g, accounts + (accounts > 1 ? " comptes" : " compte") + " · " + grades + " grades", x + 26, y + 40, MUTED, 0, false);
+        int members = list(st, "membres").size(), accounts = list(st, "comptes").size(), grades = list(st, "grades").size();
+        s.text(g, members + (members > 1 ? " membres" : " membre") + " · " + accounts + (accounts > 1 ? " comptes" : " compte") + " · " + grades + " grades",
+                x + 26, y + 40, MUTED, 0, false);
         int ry = y + 64;
         if (droit(st, "faction")) {
             s.text(g, "Renommer la faction", x, ry, MUTED, 1, false);

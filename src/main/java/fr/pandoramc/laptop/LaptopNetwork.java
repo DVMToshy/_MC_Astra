@@ -135,7 +135,7 @@ public final class LaptopNetwork {
     }
 
     /** Envoie au joueur le compte connecté sur ce PC de faction. */
-    static void sendAccount(ServerPlayer player, BlockPos pos) {
+    public static void sendAccount(ServerPlayer player, BlockPos pos) {
         PacketDistributor.sendToPlayer(player, new AccountPayload(pos, fr.pandoramc.generateur.Comptes.info(player, pos).toString()));
     }
 
