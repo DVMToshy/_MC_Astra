@@ -23,7 +23,8 @@ import net.minecraft.world.item.ItemStack;
  * <pre>
  * { "id": "...", "type": "machine" | "merchant", "name": "...", "where": "...",
  *   "skin": "default:steve" | "Pseudo" | "https://…png" | "custom:…", "slim": false,   (PNJ)
- *   "immortal": true, "health": 20, "respawnSeconds": 30,                          (PNJ)
+ *   "immortal": true, "health": 20, "respawn": true, "respawnSeconds": 30,         (PNJ)
+ *   "attackable": false,                                                           (PNJ)
  *   "recipes": [ { "inputs": [ {"id":"minecraft:diamond","count":2} ], "outputs": [...],
  *                  "seconds": 5, "qte": "none" | "frappe" | "sequence" | "equilibre",   (station)
  *                  "price": 12.5 } ] }                                                  (PNJ, en dollars)
@@ -44,7 +45,9 @@ public final class StationJson {
             json.addProperty("slim", host.config().slim);
             json.addProperty("immortal", host.config().immortal);
             json.addProperty("health", host.config().health);
+            json.addProperty("respawn", host.config().respawn);
             json.addProperty("respawnSeconds", host.config().respawnSeconds);
+            json.addProperty("attackable", host.config().attackable);
             json.addProperty("frozen", host.config().frozen);
             json.addProperty("hideName", host.config().hideName);
         }
@@ -101,6 +104,14 @@ public final class StationJson {
         if (json.has("respawnSeconds")) {
             config.respawnSeconds = Math.clamp(json.get("respawnSeconds").getAsInt(), 0, StationConfig.MAX_RESPAWN);
         }
+        if (json.has("respawn")) {
+            config.respawn = json.get("respawn").getAsBoolean();
+        } else if (json.has("respawnSeconds") && config.respawnSeconds == 0) {
+            // Ancien fichier : 0 seconde voulait dire « ne revient pas ».
+            config.respawn = false;
+            config.respawnSeconds = 30;
+        }
+        if (json.has("attackable")) config.attackable = json.get("attackable").getAsBoolean();
         if (json.has("recipes")) {
             for (JsonElement element : json.getAsJsonArray("recipes")) {
                 JsonObject r = element.getAsJsonObject();

@@ -478,23 +478,25 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int x = x0 + EX;
         int y = y0 + EY;
 
-        // Skin : pseudo ou lien, puis OK.
-        g.drawString(font, Ui.modernBold("Skin"), x, y + 2, Ui.TEXT, false);
+        // Skin : pseudo ou lien, puis OK (l'état du skin s'affiche dans le champ, à droite).
+        Component skinLabel = Ui.modernBold("Skin");
+        g.drawString(font, skinLabel, x, y + 5, Ui.TEXT, false);
+        int fx = x + font.width(skinLabel) + 6;
+        int fw = x + EW - 38 - fx;
         String status = SkinCache.status(config.skin);
         boolean error = Util.getMillis() - skinErrorAt < 1500;
-        String info = error ? "Pseudo Minecraft ou lien https://…png" : status != null ? status : "";
-        if (!info.isEmpty()) {
-            Component c = fit(info, EW - 40);
-            g.drawString(font, c, x + EW - font.width(c), y + 2, error ? RED : SOFT, false);
+        Ui.smoothRound(g, fx, y, fw, 18, 6, error ? 0xC0FF6B6B : skinField.focused ? 0x60FFFFFF : 0x26FFFFFF);
+        Ui.smoothRound(g, fx + 1, y + 1, fw - 2, 16, 5, 0xFF1B1D22);
+        int textW = fw - 14;
+        if (status != null && !skinField.focused && !skinField.value().isEmpty()) {
+            Component c = fit(status, fw / 2);
+            textW = fw - 20 - font.width(c);
+            g.drawString(font, c, fx + fw - 7 - font.width(c), y + 5, SOFT, false);
         }
-        y += 13;
-        int fw = EW - 38;
-        Ui.smoothRound(g, x, y, fw, 18, 6, error ? 0xC0FF6B6B : skinField.focused ? 0x60FFFFFF : 0x26FFFFFF);
-        Ui.smoothRound(g, x + 1, y + 1, fw - 2, 16, 5, 0xFF1B1D22);
-        skinField.render(g, font, x + 7, y + 5, fw - 14, Ui.TEXT, false);
-        hit(x, y, fw, 18, () -> focus(skinField));
-        pill(g, "OK", x + fw + 4, y, 34, 18, true, true, mx, my, this::applySkin);
-        y += 23;
+        skinField.render(g, font, fx + 7, y + 5, textW, Ui.TEXT, false);
+        hit(fx, y, fw, 18, () -> focus(skinField));
+        pill(g, "OK", x + EW - 34, y, 34, 18, true, true, mx, my, this::applySkin);
+        y += 21;
 
         // Skins tout prêts ‹ nom › et largeur des bras.
         int sw = 140;
@@ -523,13 +525,13 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
                 clickSound();
             });
         }
-        y += 21;
+        y += 20;
 
         // Créer ou dessiner un skin.
         int half = (EW - 5) / 2;
         pill(g, "Créer un personnage…", x, y, half, 16, false, true, mx, my, this::openCreator);
         pill(g, "Dessiner…", x + half + 5, y, EW - half - 5, 16, false, true, mx, my, this::openEditor);
-        y += 21;
+        y += 20;
 
         // Base (générateur le plus proche) : ses ventes vont dans l'appli Gestion des terminaux, ses membres remplissent sa réserve.
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
@@ -548,23 +550,44 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             clickSound();
         });
         factionBox = new int[] {facX, y + 17, facW};
-        y += 21;
+        y += 20;
+        // Vie : immortel ou non, et les monstres l'attaquent ou non (même immortel, sans lui faire mal).
         boolean immortal = config.immortal;
-        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        int lw = 84;
+        Ui.smoothRound(g, x, y, lw, 18, 6, 0x12FFFFFF);
         g.drawString(font, Ui.modern("Immortel"), x + 8, y + 5, Ui.TEXT, false);
-        drawToggle(g, x + EW - 23, y + 5, immortal);
-        hit(x, y, EW, 18, () -> {
+        drawToggle(g, x + lw - 21, y + 5, immortal);
+        hit(x, y, lw, 18, () -> {
             press(EditMenu.BUTTON_IMMORTAL);
             clickSound();
         });
-        y += 21;
+        int ax = x + lw + 4;
+        int aw = EW - lw - 4;
+        Ui.smoothRound(g, ax, y, aw, 18, 6, 0x12FFFFFF);
+        g.drawString(font, fit("Attaquable par les mobs", aw - 36), ax + 8, y + 5, Ui.TEXT, false);
+        drawToggle(g, ax + aw - 21, y + 5, config.attackable);
+        hit(ax, y, aw, 18, () -> {
+            press(EditMenu.BUTTON_ATTACKABLE);
+            clickSound();
+        });
+        y += 20;
         stepRow(g, x, y, "Points de vie", Integer.toString(config.health),
                 new String[] {"−10", "−1", "+1", "+10"}, EditMenu.BUTTON_HEALTH, !immortal, mx, my);
-        y += 21;
-        String back = config.respawnSeconds == 0 ? "jamais" : duration(config.respawnSeconds);
-        stepRow(g, x, y, "Retour", back,
-                new String[] {"−5m", "−1m", "−10s", "+10s", "+1m", "+5m"}, EditMenu.BUTTON_RESPAWN, !immortal, mx, my);
-        y += 21;
+        y += 20;
+        // Réapparition après sa mort (PNJ mortel) : oui / non, puis le délai.
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        String respawnLabel = immortal ? "Réapparaît après sa mort (il est immortel)" : "Réapparaît à sa place après sa mort";
+        g.drawString(font, fit(respawnLabel, EW - 36), x + 8, y + 5, immortal ? 0xFF6E727A : Ui.TEXT, false);
+        drawToggle(g, x + EW - 23, y + 5, config.respawn);
+        if (!immortal) hit(x, y, EW, 18, () -> {
+            press(EditMenu.BUTTON_RESPAWN_TOGGLE);
+            clickSound();
+        });
+        y += 20;
+        String back = !config.respawn ? "jamais" : config.respawnSeconds == 0 ? "aussitôt" : duration(config.respawnSeconds);
+        stepRow(g, x, y, "Délai", back, new String[] {"−5m", "−1m", "−10s", "+10s", "+1m", "+5m"},
+                EditMenu.BUTTON_RESPAWN, !immortal && config.respawn, mx, my);
+        y += 20;
         // Figé : ne regarde plus les joueurs ; on choisit son orientation.
         boolean frozen = config.frozen;
         Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
