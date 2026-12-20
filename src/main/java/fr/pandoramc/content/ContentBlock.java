@@ -52,6 +52,17 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     /** Clic droit main vide : on reprend l'item et le bloc devient un autre (avec marmite -> vide). */
     private Swap take;
 
+    /** Bloc agrandi ("echelle") : les morceaux de hitbox posés autour, ou null. */
+    private GiantBlocks.Parts parts;
+
+    void setParts(GiantBlocks.Parts parts) {
+        this.parts = parts == null || parts.offsets.isEmpty() ? null : parts;
+    }
+
+    GiantBlocks.Parts parts() {
+        return parts;
+    }
+
     public void setSwaps(java.util.List<Swap> put, java.util.List<Swap> take) {
         this.put = put;
         this.take = take.isEmpty() ? null : take.get(0);
@@ -108,7 +119,47 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        BlockState state = defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        if (parts != null) {
+            // Bloc agrandi : toutes les cases de ses morceaux doivent être libres.
+            Level level = context.getLevel();
+            for (BlockPos d : parts.cells(shapeIndex(state))) {
+                BlockPos p = context.getClickedPos().offset(d);
+                if (p.getY() >= level.getMaxBuildHeight() || !level.getBlockState(p).canBeReplaced(context)) {
+                    if (!level.isClientSide && context.getPlayer() != null) {
+                        context.getPlayer().displayClientMessage(net.minecraft.network.chat.Component.literal("Pas assez de place"), true);
+                    }
+                    return null;
+                }
+            }
+        }
+        return state;
+    }
+
+    /** Bloc agrandi : pose les morceaux invisibles de sa hitbox autour de lui. */
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (parts == null || level.isClientSide) return;
+        for (BlockPos d : parts.cells(shapeIndex(state))) {
+            BlockPos p = pos.offset(d);
+            if (level.getBlockState(p).canBeReplaced()) level.setBlock(p, GiantPartBlock.at(d.getX(), d.getY(), d.getZ()), Block.UPDATE_ALL);
+        }
+    }
+
+    /** Bloc agrandi enlevé (pas seulement changé en sa version ouverte / fermée) : ses morceaux partent avec lui. */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
+        if (parts != null && !level.isClientSide && !(now.getBlock() instanceof ContentBlock other && other.parts != null)) {
+            for (BlockPos d : parts.cells(shapeIndex(state))) {
+                BlockPos p = pos.offset(d);
+                BlockState s = level.getBlockState(p);
+                if (s.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(s, p).equals(pos)) {
+                    level.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+                }
+            }
+        }
+        super.onRemove(state, level, pos, now, moving);
     }
 
     @Override

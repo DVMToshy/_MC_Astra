@@ -97,12 +97,14 @@ public final class ContentItems {
             count++;
         }
         int blocks = 0;
+        GiantBlocks.init();
         for (JsonElement element : readIndex("blocks.json")) {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
             DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> {
                 ContentBlock b = createBlock(json);
                 b.setSwaps(swap(json, "poser"), swap(json, "retirer"));
+                if (json.has("parties")) b.setParts(GiantBlocks.Parts.fromJson(json.getAsJsonArray("parties")));
                 return b;
             });
             ItemEdits.remember(json, "block");
