@@ -256,7 +256,7 @@ abstract class GenerateContentTask extends DefaultTask {
                     pools : [[rolls     : 1,
                               // Un bloc ouvert redonne le bloc fermé quand on le casse.
                               // Générateur allumé / en panne : redonne le générateur éteint.
-                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : (block.imprimante ? block.imprimante.vide : id))}".toString()]],
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : (block.imprimante ? block.imprimante.vide : (block.carburant?.ferme ?: id)))}".toString()]],
                               // Bloc haut : seul le bloc du bas redonne l'item.
                               conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
                                       condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
@@ -329,6 +329,10 @@ abstract class GenerateContentTask extends DefaultTask {
         blocks.each { Map b ->
             (b.generateur as Map)?.each { k, String target ->
                 if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"generateur.${k}\" : le bloc « ${target} » n'existe pas."
+            }
+            ['ferme', 'ouvert'].each { String k ->
+                String target = (b.carburant as Map)?.get(k)
+                if (target && !blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"carburant.${k}\" : le bloc « ${target} » n'existe pas."
             }
             (b.imprimante as Map)?.each { k, String target ->
                 if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"imprimante.${k}\" : le bloc « ${target} » n'existe pas."
@@ -569,6 +573,23 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             if (etats.size() == 3 && !(id in etats.values())) errors << "${where} : \"generateur\" : ce bloc doit être l'un des trois états."
             if (etats.size() == 3) block.generateur = etats
+        }
+        if (data.carburant != null) {
+            // Source de carburant (draisine, cuve, jerrican posé) : on y remplit un jerrican vide (mini-jeu de pompage),
+            // la réserve remonte lentement. "ferme" / "ouvert" = bloc trappe fermée / ouverte (facultatif),
+            // "outil" = item à tenir pour pomper, "ramasser" = clic droit main vide : on prend cet item et le bloc disparaît.
+            Map c = data.carburant instanceof Map ? data.carburant as Map : [:]
+            Map carb = [reserve : number(c.reserve, 40, 0, 10000, true, "${where} : \"carburant.reserve\" (litres)"),
+                        recharge: number(c.recharge, 10, 0, 1000, false, "${where} : \"carburant.recharge\" (litres par heure)")]
+            ['ferme', 'ouvert', 'outil', 'ramasser'].each { String k ->
+                if (c[k] == null) return
+                String v = c[k] instanceof String ? (c[k] as String).trim() : ''
+                if (v ==~ /[a-z0-9_]+/) carb[k] = v
+                else errors << "${where} : \"carburant.${k}\" : identifiant."
+            }
+            if (carb.ouvert && !carb.ferme) errors << "${where} : \"carburant.ouvert\" demande aussi \"carburant.ferme\"."
+            if (carb.ferme && !(id in [carb.ferme, carb.ouvert])) errors << "${where} : \"carburant\" : ce bloc doit être le bloc fermé ou ouvert."
+            block.carburant = carb
         }
         if (data.imprimante != null) {
             // Imprimante : trois blocs (vide, avec papier, en train d'imprimer) ; clic droit = interface papier / impressions.
