@@ -53,6 +53,8 @@ public final class Ressources {
         String label = "";
         long price;
         int stock;
+        /** Items demandés en troc (« 2 × Terre »), vide sans troc. */
+        String troc = "";
     }
 
     static final class Npc {
@@ -161,6 +163,7 @@ public final class Ressources {
             a.label = label(r);
             a.price = r.price;
             a.stock = r.stock;
+            a.troc = r.hasTroc() ? items(r.inputs) : "";
             n.articles.add(a);
         }
         d.setDirty();
@@ -392,6 +395,7 @@ public final class Ressources {
                 av.addProperty("nom", a.label);
                 av.addProperty("prix", a.price);
                 av.addProperty("stock", a.stock);
+                av.addProperty("demande", a.troc == null ? "" : a.troc);
                 long[] t = n.totals.getOrDefault(a.label, new long[3]);
                 av.addProperty("vendus", t[0]);
                 av.addProperty("recette", t[1]);
