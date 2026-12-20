@@ -159,9 +159,10 @@ public class TradeMenu extends BaseMenu implements ConfigMenu {
             }
             balance -= price;
             if (limited && !merchant.takeFromReserve(recipe)) break;
-            StationRecipe.consume(items, playerInventory.items);
-            // Troc chez un PNJ de faction : les items reçus vont dans son coffre de vente.
-            if (limited && troc) for (ItemStack given : items) if (!given.isEmpty()) merchant.storeInReserve(given);
+            List<ItemStack> given = StationRecipe.take(items, playerInventory.items);
+            // PNJ de faction : les items donnés par l'acheteur (troc, ou items demandés en plus du prix)
+            // vont dans son coffre de vente, tels quels.
+            if (limited) for (ItemStack stack : given) if (!stack.isEmpty()) merchant.storeInReserve(stack);
             for (ItemStack output : recipe.outputs) {
                 if (output.isEmpty()) continue;
                 ItemStack reward = output.copy();
