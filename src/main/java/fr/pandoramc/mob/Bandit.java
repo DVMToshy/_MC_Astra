@@ -82,7 +82,7 @@ public class Bandit extends Monster implements Mobs.Custom {
     private boolean respawn = true;
     private int respawnDelay = 60;
     /** Les monstres l'attaquent, et lui attaque les monstres hostiles qu'il voit. */
-    private boolean mobsAttack = false;
+    private boolean mobsAttack = true;
     private final Set<String> spared = new LinkedHashSet<>();
     /** Ses réglages de combat et de comportement (sans initialiseur : lus pendant le constructeur de Mob). */
     private Map<String, Integer> stats;
@@ -271,7 +271,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         tag.putInt("Rayon", radius);
         tag.putBoolean("Reapparait", respawn);
         tag.putInt("Delai", respawnDelay);
-        tag.putBoolean("AttaqueParMobs", mobsAttack);
+        tag.putBoolean("AttaqueMobs", mobsAttack);
         ListTag list = new ListTag();
         for (String key : spared) list.add(StringTag.valueOf(key));
         tag.put("Epargne", list);
@@ -293,7 +293,8 @@ public class Bandit extends Monster implements Mobs.Custom {
         if (tag.contains("Rayon")) radius = tag.getInt("Rayon");
         if (tag.contains("Reapparait")) respawn = tag.getBoolean("Reapparait");
         if (tag.contains("Delai")) respawnDelay = tag.getInt("Delai");
-        mobsAttack = tag.getBoolean("AttaqueParMobs");
+        // Absent (bandits posés avant que l'option soit cochée de base) = attaqué par les mobs.
+        mobsAttack = !tag.contains("AttaqueMobs") || tag.getBoolean("AttaqueMobs");
         spared.clear();
         ListTag list = tag.getList("Epargne", Tag.TAG_STRING);
         for (int i = 0; i < list.size(); i++) spared.add(list.getString(i));

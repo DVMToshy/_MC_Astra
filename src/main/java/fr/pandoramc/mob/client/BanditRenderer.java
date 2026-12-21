@@ -45,4 +45,10 @@ public class BanditRenderer extends HumanoidMobRenderer<Bandit, PlayerModel<Band
     public ResourceLocation getTextureLocation(Bandit entity) {
         return SkinCache.texture(entity.skinSource(), entity.slimArms());
     }
+
+    /** Nom caché = jamais affiché, même quand on le vise (sinon Minecraft le montre au survol). */
+    @Override
+    protected boolean shouldShowName(Bandit entity) {
+        return entity.isCustomNameVisible() && super.shouldShowName(entity);
+    }
 }
