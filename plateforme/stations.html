@@ -446,6 +446,7 @@ function renderEditor() {
         <label class="chip"><input type="checkbox" id="fAttackable" ${d.attackable ? "checked" : ""}>Attaquable par les mobs</label>
         <label class="chip"><input type="checkbox" id="fRespawnOn" ${respawnOn(d) ? "checked" : ""} ${d.immortal !== false ? "disabled" : ""}>Réapparaît après sa mort</label></div>
       <div class="field"><label>Face aux monstres</label><select id="fReaction">${[["rien", "Rien"], ["fuit", "S'enfuit"], ["defend", "Se défend"]].map(([v, l]) => `<option value="${v}" ${(d.reaction || "rien") === v ? "selected" : ""}>${l}</option>`).join("")}</select><div class="hint">L'arme se choisit dans le jeu (onglet Tenue)</div></div>
+      <div class="field"><label>Dégâts par coup (PV)</label><input type="number" id="fDamage" min="0" max="200" value="${d.damage || 0}"><div class="hint">0 = selon son arme</div></div>
       <div class="field"><label>Points de vie</label><input type="number" id="fHealth" min="1" max="1024" value="${d.health ?? 20}" ${d.immortal !== false ? "disabled" : ""}><div class="hint">20 = un joueur (10 cœurs)</div></div>
       <div class="field"><label>Délai de réapparition (secondes)</label><input type="number" id="fRespawn" min="0" max="86400" value="${d.respawnSeconds || 30}" ${d.immortal !== false || !respawnOn(d) ? "disabled" : ""}><div class="hint">Revient à sa place après ce délai</div></div>
       <div class="field" ${skinPreview(src) ? "" : 'style="display:none"'}><img id="skinPreview" src="${esc(skinPreview(src))}" alt="" style="height:90px;image-rendering:pixelated" onerror="this.style.visibility='hidden'"></div>
@@ -480,6 +481,7 @@ function bindEditor(e) {
   if ($("fSlim")) $("fSlim").onchange = (ev) => { d.slim = ev.target.checked; touch(e); };
   if ($("fImmortal")) $("fImmortal").onchange = (ev) => { d.immortal = ev.target.checked; touch(e); renderEditor(); };
   if ($("fHealth")) $("fHealth").onchange = (ev) => { d.health = Math.max(1, Math.min(1024, Math.round(+ev.target.value || 20))); touch(e); renderEditor(); };
+  if ($("fDamage")) $("fDamage").onchange = (ev) => { d.damage = Math.max(0, Math.min(200, Math.round(+ev.target.value || 0))); touch(e); };
   if ($("fReaction")) $("fReaction").onchange = (ev) => { d.reaction = ev.target.value; touch(e); };
   if ($("fAttackable")) $("fAttackable").onchange = (ev) => { d.attackable = ev.target.checked; touch(e); };
   if ($("fRespawnOn")) $("fRespawnOn").onchange = (ev) => { d.respawn = ev.target.checked; if (!d.respawnSeconds) d.respawnSeconds = 30; touch(e); renderEditor(); };
