@@ -139,6 +139,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
         if (!level().isClientSide && !config.base.isEmpty() && tickCount % 200 == 1) fr.pandoramc.generateur.Ressources.touch(this);
         if (!level().isClientSide && tickCount % 100 == 1) NpcDirectory.seen(this, false);
+        if (!level().isClientSide && danger != null) danger.ensurePlace();
         if (!level().isClientSide) {
             cash.tick();
             ledger.tick(cash.busy());
@@ -209,6 +210,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void turn(float degrees) {
         float yaw = net.minecraft.util.Mth.wrapDegrees(getYRot() + degrees);
         setYRot(yaw);
+        if (!level().isClientSide) danger.turned(yaw);
         setYHeadRot(yaw);
         setYBodyRot(yaw);
         markChanged();
@@ -262,8 +264,15 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             if (source.is(DamageTypes.GENERIC_KILL)) removedForGood = true;
             return super.hurt(source, amount);
         }
+        // Un joueur ne peut pas frapper un PNJ de sa propre faction.
+        if (source.getEntity() instanceof Player attacker && !config.base.isEmpty() && getServer() != null
+                && fr.pandoramc.generateur.Comptes.isMemberOf(getServer(), attacker.getStringUUID(), config.base)) {
+            return false;
+        }
         float before = getHealth();
         boolean took = !config.immortal && super.hurt(source, amount);
+        // Frappé par un joueur (autre faction ou sans faction) : il riposte s'il est réglé sur « Se défend ».
+        if (!level().isClientSide && source.getEntity() instanceof Player attacker) danger.hitBy(attacker);
         // PNJ de faction : l'attaque est notée dans l'onglet Incidents de l'appli Gestion.
         if (!level().isClientSide && !config.base.isEmpty()) {
             fr.pandoramc.generateur.Ressources.attacked(this, source, took ? before - getHealth() : 0, took && isDeadOrDying());
@@ -798,6 +807,10 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     float homeYaw() {
         return danger.homeYaw();
+    }
+
+    MerchantDanger danger() {
+        return danger;
     }
 
     /** Index de l'emplacement « Arme » dans l'onglet Tenue (après les 4 emplacements de vêtements). */

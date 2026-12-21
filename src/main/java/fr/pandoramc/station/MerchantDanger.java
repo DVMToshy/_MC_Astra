@@ -19,6 +19,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Réaction d'un PNJ marchand quand un monstre approche (réglage « Face aux monstres ») :
@@ -37,9 +38,14 @@ public final class MerchantDanger {
 
     private final MerchantNpc npc;
     /** Sa place et son orientation avant le danger, ou null s'il est chez lui. */
-    private BlockPos home;
-    private float homeYaw;
     private int returnTicks;
+
+    /** Joueur qui l'a frappé (il riposte s'il « se défend ») et jusqu'à quand (temps du monde) il lui en veut. */
+    private java.util.UUID aggressor;
+    private long aggressorUntil;
+    /** Il lui en veut 30 s après le dernier coup, et le lâche au-delà de 24 blocs. */
+    private static final int GRUDGE_TICKS = 30 * 20;
+    private static final double GRUDGE_RANGE = 24;
 
     MerchantDanger(MerchantNpc npc) {
         this.npc = npc;
@@ -58,6 +64,21 @@ public final class MerchantDanger {
     /** Une menace pour CE marchand : un bandit qui épargne sa faction n'en est pas une. */
     private boolean threatHere(LivingEntity e) {
         return threat(e) && !(e instanceof fr.pandoramc.mob.Bandit b && b.spares(npc));
+    }
+
+    /** Un joueur vient de le frapper : s'il se défend, il le prend pour cible (jamais un joueur en créatif). */
+    void hitBy(net.minecraft.world.entity.player.Player player) {
+        if (player.isCreative() || player.isSpectator()) return;
+        aggressor = player.getUUID();
+        aggressorUntil = npc.level().getGameTime() + GRUDGE_TICKS;
+        if (reaction() == DEFEND && !threatHere(npc.getTarget())) npc.setTarget(player);
+    }
+
+    /** Le joueur qui l'a frappé récemment, toujours là, proche, ni en créatif ni spectateur. */
+    private boolean aggressor(LivingEntity e) {
+        if (!(e instanceof net.minecraft.world.entity.player.Player p) || aggressor == null) return false;
+        if (!p.getUUID().equals(aggressor) || npc.level().getGameTime() > aggressorUntil) return false;
+        return p.isAlive() && !p.isCreative() && !p.isSpectator() && npc.distanceToSqr(p) <= GRUDGE_RANGE * GRUDGE_RANGE;
     }
 
     /** Une arme : un item qui donne des dégâts d'attaque en main (épée, hache, trident, masse…). */
@@ -95,7 +116,13 @@ public final class MerchantDanger {
 
             @Override
             public boolean canContinueToUse() {
-                return reaction() == DEFEND && threatHere(npc.getTarget()) && super.canContinueToUse();
+                LivingEntity target = npc.getTarget();
+                if (reaction() != DEFEND || !(threatHere(target) || aggressor(target)) || !super.canContinueToUse()) {
+                    // Joueur lâché (créatif, trop loin, rancune passée) : il n'est plus sa cible.
+                    if (target instanceof net.minecraft.world.entity.player.Player) npc.setTarget(null);
+                    return false;
+                }
+                return true;
             }
 
             @Override
@@ -132,33 +159,74 @@ public final class MerchantDanger {
         });
     }
 
-    /** Il quitte sa place à cause d'un monstre : on retient où il était (la première fois seulement). */
-    private void leaveHome() {
-        if (home != null) return;
-        home = npc.blockPosition();
-        homeYaw = npc.getYRot();
+    /**
+     * Sa place : position exacte et orientation où il doit se tenir. Notée une fois pour toutes (à sa pose, ou à son
+     * premier chargement pour les anciens PNJ) au lieu d'être reprise à chaque combat : avant, un PNJ poussé
+     * (explosion, recul…) adoptait l'endroit poussé comme nouvelle place et dérivait petit à petit.
+     * Changée seulement par un admin : boutons d'orientation, ou /tp du PNJ.
+     */
+    private Vec3 place;
+    private float placeYaw;
+
+    /** Premier tick sans place connue : sa position actuelle devient sa place. */
+    void ensurePlace() {
+        if (place == null) setPlace(npc.position(), npc.getYRot());
+    }
+
+    /** Admin : orientation changée avec les boutons du menu (sa place garde la nouvelle orientation). */
+    void turned(float yaw) {
+        ensurePlace();
+        placeYaw = yaw;
+    }
+
+    /** Un admin téléporte le PNJ (/tp) : l'arrivée devient sa nouvelle place. */
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onTeleportCommand(net.neoforged.neoforge.event.entity.EntityTeleportEvent.TeleportCommand event) {
+        if (event.getEntity() instanceof MerchantNpc npc && !npc.level().isClientSide) {
+            npc.danger().setPlace(new Vec3(event.getTargetX(), event.getTargetY(), event.getTargetZ()), npc.getYRot());
+        }
+    }
+
+    /** Nouvelle place (admin : /tp du PNJ, orientation changée). */
+    void setPlace(Vec3 pos, float yaw) {
+        place = pos;
+        placeYaw = yaw;
         returnTicks = 0;
     }
 
-    /** Sa place (là où il réapparaît s'il meurt loin de chez lui). */
+    /** Il quitte sa place à cause d'un monstre ou d'un joueur. */
+    private void leaveHome() {
+        ensurePlace();
+        returnTicks = 0;
+    }
+
+    /** Sa place (là où il réapparaît s'il meurt). */
     BlockPos homePos() {
-        return home != null ? home : npc.blockPosition();
+        return place != null ? BlockPos.containing(place) : npc.blockPosition();
     }
 
     float homeYaw() {
-        return home != null ? homeYaw : npc.getYRot();
+        return place != null ? placeYaw : npc.getYRot();
     }
 
-    /** Remis à sa place : il est chez lui. */
-    private void arrive() {
+    /** Il n'est pas à sa place (un peu de marge pour ne pas bouger pour rien). */
+    private boolean displaced() {
+        if (place == null) return false;
+        double dx = npc.getX() - place.x, dz = npc.getZ() - place.z;
+        return dx * dx + dz * dz > 0.25 * 0.25 || Math.abs(npc.getY() - place.y) > 0.6;
+    }
+
+    /** Remis pile à sa place, tourné comme il faut (aussi juste après sa réapparition). */
+    void snapHome() {
+        if (place == null) return;
         npc.getNavigation().stop();
-        npc.moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, homeYaw, 0F);
-        npc.setYHeadRot(homeYaw);
-        npc.setYBodyRot(homeYaw);
-        home = null;
+        npc.moveTo(place.x, place.y, place.z, placeYaw, 0F);
+        npc.setYHeadRot(placeYaw);
+        npc.setYBodyRot(placeYaw);
+        returnTicks = 0;
     }
 
-    /** Le danger est passé (personne à fuir ni à combattre) : il rentre. */
+    /** Personne à fuir ni à combattre et pas à sa place : il rentre (même s'il a été poussé sans combattre). */
     private class ReturnGoal extends Goal {
         ReturnGoal() {
             setFlags(EnumSet.of(Goal.Flag.MOVE));
@@ -166,12 +234,12 @@ public final class MerchantDanger {
 
         @Override
         public boolean canUse() {
-            return home != null && npc.getTarget() == null;
+            return npc.getTarget() == null && !npc.isPassenger() && displaced();
         }
 
         @Override
         public boolean canContinueToUse() {
-            return home != null && npc.getTarget() == null;
+            return npc.getTarget() == null && !npc.isPassenger() && displaced();
         }
 
         @Override
@@ -180,39 +248,48 @@ public final class MerchantDanger {
         }
 
         @Override
+        public void stop() {
+            returnTicks = 0;
+        }
+
+        @Override
         public void tick() {
-            // Sa place a pu être effacée entre-temps (arrivée, PNJ déplacé…) : plus rien à faire.
-            if (home == null) return;
+            if (place == null) return;
             returnTicks++;
-            double d = npc.position().distanceToSqr(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
-            if (d < 0.6 * 0.6 || returnTicks > RETURN_TIMEOUT) {
-                arrive();
-                return;
-            }
-            if (d < 1.5 * 1.5 && npc.getNavigation().isDone()) {
-                // Les derniers centimètres : il se recale pile au centre de son bloc.
-                arrive();
+            double d = npc.position().distanceToSqr(place);
+            if (d < 0.6 * 0.6 || returnTicks > RETURN_TIMEOUT || (d < 1.5 * 1.5 && npc.getNavigation().isDone())) {
+                // Arrivé (ou bloqué trop longtemps) : il se recale pile à sa place.
+                snapHome();
                 return;
             }
             if (npc.getNavigation().isDone() && returnTicks % 20 == 1) {
-                npc.getNavigation().moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, 1.0);
+                npc.getNavigation().moveTo(place.x, place.y, place.z, 1.0);
             }
         }
     }
 
     void save(CompoundTag tag) {
-        if (home == null) return;
+        if (place == null) return;
         CompoundTag t = new CompoundTag();
-        t.putLong("Pos", home.asLong());
-        t.putFloat("Yaw", homeYaw);
-        tag.put("Danger", t);
+        t.putDouble("X", place.x);
+        t.putDouble("Y", place.y);
+        t.putDouble("Z", place.z);
+        t.putFloat("Yaw", placeYaw);
+        tag.put("Place", t);
     }
 
     void load(CompoundTag tag) {
-        if (!tag.contains("Danger")) return;
-        CompoundTag t = tag.getCompound("Danger");
-        home = BlockPos.of(t.getLong("Pos"));
-        homeYaw = t.getFloat("Yaw");
+        if (tag.contains("Place")) {
+            CompoundTag t = tag.getCompound("Place");
+            place = new Vec3(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z"));
+            placeYaw = t.getFloat("Yaw");
+        } else if (tag.contains("Danger")) {
+            // Ancienne sauvegarde : il était parti se battre ou fuir, on garde la place notée à ce moment-là.
+            CompoundTag t = tag.getCompound("Danger");
+            BlockPos home = BlockPos.of(t.getLong("Pos"));
+            place = new Vec3(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+            placeYaw = t.getFloat("Yaw");
+        }
         returnTicks = 0;
     }
 }

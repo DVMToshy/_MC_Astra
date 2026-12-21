@@ -67,6 +67,7 @@ public class MerchantRespawns extends SavedData {
             npc.load(p.entity());
             npc.setHealth(npc.getMaxHealth());
             npc.moveTo(p.pos().getX() + 0.5, p.pos().getY(), p.pos().getZ() + 0.5, npc.getYRot(), 0F);
+            npc.danger().snapHome(); // pile à sa place exacte, s'il en a une
             if (!level.addFreshEntity(npc)) {
                 PandoraMC.LOGGER.warn("PandoraMC : le PNJ « {} » n'a pas pu réapparaître", npc.config().name);
             }
