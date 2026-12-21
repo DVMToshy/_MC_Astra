@@ -105,6 +105,8 @@ public final class Armurerie {
     public record State(List<Craft> crafts, int[] mods) {
     }
 
+    // avant « state » : defaults() s'en sert pendant l'initialisation de la classe
+    private static final int[] NONE = {};
     private static volatile State state = defaults();
     /** Côté client : plans appris par le joueur. */
     private static volatile Set<String> knownClient = Set.of();
@@ -196,11 +198,10 @@ public final class Armurerie {
 
     private static Part p(String nom, String item, String os, int[] apres, boolean serrage) {
         List<Integer> a = new ArrayList<>();
-        for (int x : apres) a.add(x);
+        if (apres != null) for (int x : apres) a.add(x);
         return new Part(nom, "pandoramc:" + item, List.of(os.split(",")), List.copyOf(a), serrage);
     }
 
-    private static final int[] NONE = {};
 
     private static Craft m9() {
         return new Craft("pistolet_m9", "Pistolet M9", "tacz:m9a4", 68, 45, "base", List.of(
