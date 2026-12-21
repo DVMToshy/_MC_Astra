@@ -81,6 +81,8 @@ public class Bandit extends Monster implements Mobs.Custom {
     private int radius = 8;
     private boolean respawn = true;
     private int respawnDelay = 60;
+    /** Les monstres l'attaquent, et lui attaque les monstres hostiles qu'il voit. */
+    private boolean mobsAttack = false;
     private final Set<String> spared = new LinkedHashSet<>();
     /** Ses réglages de combat et de comportement (sans initialiseur : lus pendant le constructeur de Mob). */
     private Map<String, Integer> stats;
@@ -121,6 +123,14 @@ public class Bandit extends Monster implements Mobs.Custom {
     protected void registerGoals() {
         brain().install(goalSelector, targetSelector, new HuntGoal());
         goalSelector.addGoal(5, new HomeGoal());
+        // « Attaqué par les mobs » : il prend aussi pour cible les monstres hostiles proches (pas les autres bandits).
+        targetSelector.addGoal(3, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal<>(this,
+                net.minecraft.world.entity.Mob.class, 10, true, false, e -> mobsAttack && hostileMob(e)) {
+            @Override
+            public boolean canUse() {
+                return mobsAttack && super.canUse();
+            }
+        });
     }
 
     @Override
@@ -261,6 +271,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         tag.putInt("Rayon", radius);
         tag.putBoolean("Reapparait", respawn);
         tag.putInt("Delai", respawnDelay);
+        tag.putBoolean("AttaqueParMobs", mobsAttack);
         ListTag list = new ListTag();
         for (String key : spared) list.add(StringTag.valueOf(key));
         tag.put("Epargne", list);
@@ -282,6 +293,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         if (tag.contains("Rayon")) radius = tag.getInt("Rayon");
         if (tag.contains("Reapparait")) respawn = tag.getBoolean("Reapparait");
         if (tag.contains("Delai")) respawnDelay = tag.getInt("Delai");
+        mobsAttack = tag.getBoolean("AttaqueParMobs");
         spared.clear();
         ListTag list = tag.getList("Epargne", Tag.TAG_STRING);
         for (int i = 0; i < list.size(); i++) spared.add(list.getString(i));
@@ -327,6 +339,22 @@ public class Bandit extends Monster implements Mobs.Custom {
 
     public void setRespawnDelay(int s) {
         respawnDelay = Mth.clamp(s, 1, 86400);
+    }
+
+    public boolean attackedByMobs() {
+        return mobsAttack;
+    }
+
+    public void setAttackedByMobs(boolean on) {
+        mobsAttack = on;
+        if (!on && getTarget() != null && hostileMob(getTarget())) setTarget(null);
+    }
+
+    /** Un monstre hostile (zombie, squelette, monstre du mod…), sauf un autre bandit. */
+    private static boolean hostileMob(@Nullable LivingEntity e) {
+        if (e == null || !e.isAlive() || e instanceof Bandit) return false;
+        if (!(e instanceof net.minecraft.world.entity.monster.Enemy)) return false;
+        return !(e instanceof net.minecraft.world.entity.NeutralMob n) || n.isAngry();
     }
 
     public Set<String> spared() {

@@ -36,6 +36,21 @@ public final class MerchantTargets {
         };
     }
 
+    /** Un bandit réglé « Attaqué par les mobs ». */
+    public static boolean attackableBandit(LivingEntity e) {
+        return e instanceof fr.pandoramc.mob.Bandit b && b.isAlive() && b.attackedByMobs();
+    }
+
+    /** But de ciblage : le bandit attaquable le plus proche (accepté par {@code also}). */
+    public static NearestAttackableTargetGoal<fr.pandoramc.mob.Bandit> banditGoal(Mob mob, java.util.function.Predicate<LivingEntity> also) {
+        return new NearestAttackableTargetGoal<>(mob, fr.pandoramc.mob.Bandit.class, 10, true, false, e -> attackableBandit(e) && also.test(e)) {
+            @Override
+            public boolean canContinueToUse() {
+                return attackableBandit(mob.getTarget()) && also.test(mob.getTarget()) && super.canContinueToUse();
+            }
+        };
+    }
+
     /** Monstres hostiles de Minecraft (zombies, squelettes…) ; pas les neutres comme les endermen. */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -43,5 +58,6 @@ public final class MerchantTargets {
         if (!(event.getEntity() instanceof Mob mob) || !(mob instanceof Enemy)) return;
         if (mob instanceof NeutralMob || mob instanceof Mobs.Custom) return;
         mob.targetSelector.addGoal(3, goal(mob));
+        mob.targetSelector.addGoal(3, banditGoal(mob, e -> true));
     }
 }

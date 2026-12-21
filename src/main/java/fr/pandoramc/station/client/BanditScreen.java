@@ -219,7 +219,7 @@ public class BanditScreen extends Screen {
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Glisse pour le tourner", w)), x, ty + 11, 0xFF8A8E95, false);
     }
 
-    private static final String[] TABS = {"Apparence", "Combat", "Butin", "Zone", "Factions"};
+    private static final String[] TABS = {"Apparence", "Combat", "Butin", "Zone", "Cibles"};
 
     private void renderEditor(GuiGraphics g, int mx, int my) {
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
@@ -660,8 +660,13 @@ public class BanditScreen extends Screen {
     // ---- Factions ----
 
     private int tabFactions(GuiGraphics g, int ex, int y, int ew, int hx, int hy) {
-        y = title(g, "Factions qu'il épargne", ex, y);
         int half = (ew - 4) / 2;
+        y = title(g, "Monstres", ex, y);
+        boolean mobs = state.getBoolean("Mobs");
+        y = toggle(g, hx, hy, ex, y, half, "Attaqué par les mobs", mobs, () -> send("mobs", mobs ? 0 : 1, ""));
+        y = hint(g, mobs ? "Les monstres hostiles l'attaquent, et il attaque ceux qu'il voit."
+                : "Les monstres l'ignorent (il se défend quand même si on le frappe).", ex, y, ew);
+        y = title(g, "Factions qu'il épargne", ex, y + 4);
         ListTag factions = state.getList("Factions", Tag.TAG_COMPOUND);
         List<String> spared = new ArrayList<>();
         ListTag sp = state.getList("Epargne", Tag.TAG_STRING);

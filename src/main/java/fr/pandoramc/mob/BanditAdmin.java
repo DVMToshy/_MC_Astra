@@ -93,6 +93,7 @@ public final class BanditAdmin {
         s.putInt("Rayon", bandit.radius());
         s.putBoolean("Reapparait", bandit.respawns());
         s.putInt("Delai", bandit.respawnDelay());
+        s.putBoolean("Mobs", bandit.attackedByMobs());
         s.putString("Skin", bandit.skinSource());
         ListTag spared = new ListTag();
         for (String key : bandit.spared()) spared.add(StringTag.valueOf(key));
@@ -170,6 +171,7 @@ public final class BanditAdmin {
                 case "centre_bandit" -> bandit.setHome(bandit.blockPosition());
                 case "reapparait" -> bandit.setRespawn(p.value() != 0);
                 case "delai" -> bandit.setRespawnDelay(p.value());
+                case "mobs" -> bandit.setAttackedByMobs(p.value() != 0);
                 case "epargne" -> {
                     if (p.value() != 0) bandit.spared().add(p.arg());
                     else bandit.spared().remove(p.arg());
