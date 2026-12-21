@@ -75,8 +75,8 @@ public class PlanScreen extends Screen {
         int yy = y0 + (h - hh) / 2;
         Pages.paper(g, x0, yy, w, hh, 0);
         if (k < 1) return;
-        g.drawString(font, Ui.modernTitle(ArmurerieClient.fit(font, c.nom(), w - 28)), x0 + 14, y0 + 10, Pages.INK, false);
-        g.drawString(font, Ui.modern(ArmurerieClient.gunName(c.gun()) + " · " + c.parts().size() + " pièces · base " + c.base() + " %"),
+        g.drawString(font, Pages.handBig(Pages.fitHand(font, c.nom(), w - 28)), x0 + 14, y0 + 8, Pages.INK, false);
+        g.drawString(font, Pages.hand(ArmurerieClient.gunName(c.gun()) + " · " + c.parts().size() + " pièces · base " + c.base() + " %"),
                 x0 + 14, y0 + 25, Pages.MUTED, false);
         int gh = Math.round(h * 0.36F);
         if (!touched && !rotating) yaw = (float) Math.sin(Util.getMillis() / 1800.0) * 25;
@@ -86,16 +86,14 @@ public class PlanScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
         int iy = y0 + 42 + gh;
-        g.drawString(font, Ui.modernBold("Ingrédients"), x0 + 14, iy, Pages.INK, false);
+        g.drawString(font, Pages.hand("Ingrédients :"), x0 + 14, iy, Pages.INK, false);
         int rows = Math.max(1, (y0 + h - 36 - (iy + 13)) / 15);
         scroll = Math.max(0, Math.min(scroll, c.parts().size() - rows));
         Pages.ingredients(g, font, c, null, x0 + 14, iy + 13, w - 28, rows, scroll);
         int[] b = learnButton();
         boolean known = Armurerie.knows(minecraft.player, c);
-        int bg = known ? 0x22000000 : ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3]) ? 0xFF2B2620 : 0xFF3A332B;
-        Ui.smoothRound(g, b[0], b[1], b[2], b[3], 5, bg);
-        Component bt = Ui.modernBold(known ? "Tu connais déjà ce plan" : "Apprendre ce plan");
-        g.drawString(font, bt, b[0] + (b[2] - font.width(bt)) / 2, b[1] + 5, known ? 0x66000000 : 0xFFEAE3D2, false);
+        Pages.plate(g, font, known ? "Tu connais déjà ce plan" : "Apprendre ce plan", b[0], b[1], b[2], b[3],
+                ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3]), true, !known);
         g.pose().popPose();
     }
 
