@@ -59,7 +59,7 @@ public class ArmurerieAdminScreen extends Screen {
         }
     }
 
-    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Serrage parfait", "Serrage raté"};
+    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré"};
     private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B};
 
     private final Screen parent;
@@ -194,13 +194,17 @@ public class ArmurerieAdminScreen extends Screen {
         return y0 + 34 + i * 24;
     }
 
-    /** Lignes des points (Neuf, Bon, Usé, Abîmé, serrage parfait, serrage raté) : une par ligne. */
+    /**
+     * Points (Neuf, Bon, Usé, Abîmé, serrage parfait, serrage raté), communs à tous les crafts : affichés à droite
+     * quand aucune pièce n'est choisie, une ligne chacun.
+     */
     private int modY(int i) {
-        return rowY(4) + 14 + i * 15;
+        int top = top2() + 14, row = Math.max(11, Math.min(15, (y0 + h - 10 - top) / 6));
+        return top + i * row;
     }
 
     private int modX() {
-        return midX() + MID_W - 48;
+        return edX() + edW() - 48;
     }
 
     private int top2() {
@@ -298,15 +302,6 @@ public class ArmurerieAdminScreen extends Screen {
             Component t = Ui.modernBold(chips[i]);
             g.drawString(font, t, cx + (cw - font.width(t)) / 2, rowY(3) + 5, on ? 0xFF101214 : Ui.TEXT, false);
         }
-        g.drawString(font, Ui.modern("Points : états et serrages"), mx0, rowY(4) + 4, Ui.MUTED, false);
-        for (int i = 0; i < 6; i++) {
-            int ey = modY(i), bx = modX();
-            g.drawString(font, Ui.modern(MOD_NOMS[i]), mx0, ey + 3, 0xFF000000 | MOD_COULEURS[i], false);
-            ArmurerieClient.button(g, font, "−", bx, ey, 13, 13, in(mx, my, bx, ey, 13, 13), false, true);
-            Component mv = Ui.modernBold((mods[i] > 0 ? "+" : "") + mods[i]);
-            g.drawString(font, mv, bx + 13 + (22 - font.width(mv)) / 2, ey + 3, Ui.TEXT, false);
-            ArmurerieClient.button(g, font, "+", bx + 35, ey, 13, 13, in(mx, my, bx + 35, ey, 13, 13), false, true);
-        }
         int by = y0 + h - 28, hw = (MID_W - 6) / 2;
         ArmurerieClient.button(g, font, "Donner le plan", mx0, by, hw, 18, in(mx, my, mx0, by, hw, 18), false, true);
         boolean armed = Util.getMillis() - deleteArmed < 3000;
@@ -378,9 +373,15 @@ public class ArmurerieAdminScreen extends Screen {
         EPart p = curPart();
         int ex = edX(), ew = edW();
         if (p == null) {
-            var help = font.split(Ui.modern("Chaque pièce est un ingrédient du craft. Choisis-en une pour régler son item, "
-                    + "ses morceaux du modèle 3D, l'ordre de montage et le serrage. « Découper l'arme » crée une pièce par morceau du modèle."), ew);
-            for (int i = 0; i < help.size(); i++) g.drawString(font, help.get(i), ex, top + 2 + i * 10, Ui.MUTED, false);
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Points (tous les crafts)", ew)), ex, top + 2, Ui.MUTED, false);
+            for (int i = 0; i < 6; i++) {
+                int ey = modY(i), bx = modX();
+                g.drawString(font, Ui.modern(MOD_NOMS[i]), ex, ey + 3, 0xFF000000 | MOD_COULEURS[i], false);
+                ArmurerieClient.button(g, font, "−", bx, ey, 13, 13, in(mx, my, bx, ey, 13, 13), false, true);
+                Component mv = Ui.modernBold((mods[i] > 0 ? "+" : "") + mods[i]);
+                g.drawString(font, mv, bx + 13 + (22 - font.width(mv)) / 2, ey + 3, Ui.TEXT, false);
+                ArmurerieClient.button(g, font, "+", bx + 35, ey, 13, 13, in(mx, my, bx + 35, ey, 13, 13), false, true);
+            }
             return;
         }
         partField.render(g, font, ex, top, ew, 15, "Nom de la pièce");
@@ -590,7 +591,7 @@ public class ArmurerieAdminScreen extends Screen {
                 return true;
             }
         }
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 6 && curPart() == null; i++) {
             int ey = modY(i), bx = modX();
             if (in(mx, my, bx, ey, 13, 13) || in(mx, my, bx + 35, ey, 13, 13)) {
                 mods[i] = Math.max(-100, Math.min(100, mods[i] + (mx >= bx + 35 ? 1 : -1)));
