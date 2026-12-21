@@ -252,11 +252,8 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** La mort est animée (il tombe sur le flanc) : le corps reste un peu plus longtemps. */
     @Override
     protected void tickDeath() {
-        ++deathTime;
-        if (deathTime >= DEATH_TICKS && !level().isClientSide() && !isRemoved()) {
-            level().broadcastEntityEvent(this, (byte) 60);
-            remove(Entity.RemovalReason.KILLED);
-        }
+        // Puis le cadavre reste au sol le temps réglé (Systèmes › Mob › Butin et cadavre), pour le dépeçage.
+        Corps.tickDeath(this, DEATH_TICKS);
     }
 
     // ---- divers ----

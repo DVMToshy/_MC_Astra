@@ -1,0 +1,293 @@
+package fr.pandoramc.mob;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.content.ItemEditsNetwork;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+/**
+ * Butin des mobs du mod (Systèmes › Mob › Butin et cadavre) : pour chaque mob, les items qu'il lâche
+ * à sa mort ou qu'on récupère en le dépeçant au couteau, combien de temps son cadavre reste au sol
+ * et combien de coupes demande le dépeçage. Vaut pour toutes les entrées de {@link Mobs#DEFS}.
+ * Gardé dans la sauvegarde du monde (« pandoramc_butin »), à part des autres réglages.
+ */
+public final class Butin {
+    /** Valeurs de base : cadavre 30 s, 4 coupes, aucun item (Ethan : pas de butin par défaut). */
+    public static final int CORPS_DEF = 30, CORPS_MAX = 600, COUPES_DEF = 4, COUPES_MIN = 1, COUPES_MAX = 10;
+    public static final int MAX_DROPS = 16, COUNT_MAX = 64;
+
+    /** Un item du butin : {@code skin} = obtenu en dépeçant (sinon lâché à la mort). */
+    public record Drop(String item, int min, int max, int chance, boolean skin) {
+        public Drop {
+            min = Math.max(1, Math.min(COUNT_MAX, min));
+            max = Math.max(min, Math.min(COUNT_MAX, max));
+            chance = Math.max(1, Math.min(100, chance));
+        }
+
+        /** Tire l'item au sort ; vide si la chance n'est pas passée ou si l'item n'existe plus. */
+        public ItemStack roll(RandomSource random) {
+            if (random.nextInt(100) >= chance) return ItemStack.EMPTY;
+            ResourceLocation rl = ResourceLocation.tryParse(item);
+            if (rl == null) return ItemStack.EMPTY;
+            Item it = BuiltInRegistries.ITEM.get(rl);
+            if (it == Items.AIR) return ItemStack.EMPTY;
+            return new ItemStack(it, min + random.nextInt(max - min + 1));
+        }
+    }
+
+    /** Réglages d'un mob : durée du cadavre (s), coupes au dépeçage, items. */
+    public record Entry(int corps, int coupes, List<Drop> drops) {
+        public Entry {
+            corps = Math.max(0, Math.min(CORPS_MAX, corps));
+            coupes = Math.max(COUPES_MIN, Math.min(COUPES_MAX, coupes));
+            drops = List.copyOf(drops.size() > MAX_DROPS ? drops.subList(0, MAX_DROPS) : drops);
+        }
+
+        public boolean hasSkin() {
+            for (Drop d : drops) if (d.skin()) return true;
+            return false;
+        }
+    }
+
+    public static final Entry DEFAULT = new Entry(CORPS_DEF, COUPES_DEF, List.of());
+
+    private static volatile Map<String, Entry> values = Map.of();
+
+    /** Appelé quand les réglages changent (écran Mob ouvert). */
+    public static Runnable listener = () -> {};
+
+    private Butin() {}
+
+    public static Entry of(String mob) {
+        Entry e = values.get(mob);
+        return e == null ? DEFAULT : e;
+    }
+
+    public static Map<String, Entry> all() {
+        return values;
+    }
+
+    // ---- JSON ----
+
+    public static void load(String json) {
+        Map<String, Entry> all = new LinkedHashMap<>();
+        if (json != null && !json.isBlank()) {
+            try {
+                JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+                JsonObject mobs = root.has("mobs") && root.get("mobs").isJsonObject() ? root.getAsJsonObject("mobs") : new JsonObject();
+                for (Map.Entry<String, JsonElement> m : mobs.entrySet()) {
+                    if (Mobs.def(m.getKey()) == null || !m.getValue().isJsonObject()) continue;
+                    JsonObject o = m.getValue().getAsJsonObject();
+                    List<Drop> drops = new ArrayList<>();
+                    if (o.has("drops") && o.get("drops").isJsonArray()) {
+                        for (JsonElement el : o.getAsJsonArray("drops")) {
+                            if (!el.isJsonObject()) continue;
+                            JsonObject d = el.getAsJsonObject();
+                            String item = str(d, "item");
+                            if (item.isEmpty()) continue;
+                            drops.add(new Drop(item, num(d, "min", 1), num(d, "max", 1), num(d, "chance", 100),
+                                    d.has("depecage") && d.get("depecage").getAsBoolean()));
+                        }
+                    }
+                    all.put(m.getKey(), new Entry(num(o, "corps", CORPS_DEF), num(o, "coupes", COUPES_DEF), drops));
+                }
+            } catch (Exception ignored) {
+                // JSON abîmé : réglages de base plutôt que de planter.
+            }
+        }
+        values = Map.copyOf(all);
+    }
+
+    private static String str(JsonObject o, String key) {
+        try {
+            return o.has(key) ? o.get(key).getAsString() : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static int num(JsonObject o, String key, int def) {
+        try {
+            return o.has(key) ? (int) Math.round(o.get(key).getAsDouble()) : def;
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    public static String json() {
+        return toJson(values);
+    }
+
+    public static String toJson(Map<String, Entry> all) {
+        JsonObject mobs = new JsonObject();
+        for (Map.Entry<String, Entry> m : all.entrySet()) {
+            Entry e = m.getValue();
+            JsonObject o = new JsonObject();
+            o.addProperty("corps", e.corps());
+            o.addProperty("coupes", e.coupes());
+            JsonArray drops = new JsonArray();
+            for (Drop d : e.drops()) {
+                JsonObject j = new JsonObject();
+                j.addProperty("item", d.item());
+                j.addProperty("min", d.min());
+                j.addProperty("max", d.max());
+                j.addProperty("chance", d.chance());
+                j.addProperty("depecage", d.skin());
+                drops.add(j);
+            }
+            o.add("drops", drops);
+            mobs.add(m.getKey(), o);
+        }
+        JsonObject root = new JsonObject();
+        root.addProperty("v", 1);
+        root.add("mobs", mobs);
+        return root.toString();
+    }
+
+    // ---- butin à la mort ----
+
+    /** À la mort d'un mob du mod : il lâche les items « à la mort » de son butin. */
+    @SubscribeEvent
+    public static void onDrops(LivingDropsEvent event) {
+        LivingEntity entity = event.getEntity();
+        String id = Corps.id(entity);
+        if (id == null) return;
+        Entry e = of(id);
+        for (Drop d : e.drops()) {
+            if (d.skin()) continue;
+            ItemStack stack = d.roll(entity.getRandom());
+            if (stack.isEmpty()) continue;
+            ItemEntity drop = new ItemEntity(entity.level(), entity.getX(), entity.getY() + 0.3, entity.getZ(), stack);
+            drop.setDefaultPickUpDelay();
+            event.getDrops().add(drop);
+        }
+    }
+
+    // ---- réseau ----
+
+    /** Serveur → client : tout le butin. */
+    public record AllPayload(String json) implements CustomPacketPayload {
+        public static final Type<AllPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "butin_reglages"));
+        public static final StreamCodec<ByteBuf, AllPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(1 << 18), AllPayload::json, AllPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → serveur : un administrateur actualise le butin. */
+    public record SavePayload(String json) implements CustomPacketPayload {
+        public static final Type<SavePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "butin_actualiser"));
+        public static final StreamCodec<ByteBuf, SavePayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(1 << 18), SavePayload::json, SavePayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void register(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            load(p.json());
+            listener.run();
+        }));
+        registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, Butin::handleSave);
+        Corps.register(registrar);
+    }
+
+    private static void handleSave(SavePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            if (!ItemEditsNetwork.canEdit(player)) {
+                player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent modifier le butin des mobs."), true);
+                return;
+            }
+            load(payload.json());
+            Data.get(player.server).store(json());
+            PandoraMC.LOGGER.info("PandoraMC : {} a actualisé le butin des mobs", player.getGameProfile().getName());
+            PacketDistributor.sendToAllPlayers(new AllPayload(json()));
+        });
+    }
+
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        load(Data.get(event.getServer()).json);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        load("");
+        Corps.clear();
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, new AllPayload(json()));
+    }
+
+    /** Sauvegarde du butin dans le monde. */
+    static final class Data extends SavedData {
+        private static final String NAME = "pandoramc_butin";
+        private String json = "";
+
+        static Data get(MinecraftServer server) {
+            return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(Data::new, Data::load, null), NAME);
+        }
+
+        void store(String state) {
+            json = state;
+            setDirty();
+        }
+
+        private static Data load(CompoundTag tag, HolderLookup.Provider registries) {
+            Data data = new Data();
+            data.json = tag.getString("Butin");
+            return data;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            tag.putString("Butin", json);
+            return tag;
+        }
+    }
+}
