@@ -59,8 +59,12 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private final CashRoutine cash = new CashRoutine(this);
     /** Quelques secondes après les ventes : il écrit une ligne dans son livre de comptes (et tourne la page s'il le faut). */
     private final LedgerRoutine ledger = new LedgerRoutine(this);
-    /** Face aux monstres : rien, il s'enfuit ou il se défend, puis revient à sa place. */
-    private final MerchantDanger danger = new MerchantDanger(this);
+    /**
+     * Face aux monstres : rien, il s'enfuit ou il se défend, puis revient à sa place.
+     * Créé dans registerGoals (appelé par le constructeur de Mob, AVANT les initialiseurs de champs de cette classe) :
+     * surtout pas d'initialiseur ici, sinon il vaut null pendant registerGoals et le PNJ ne peut plus être chargé.
+     */
+    private MerchantDanger danger;
     /**
      * Réserve d'un PNJ de faction : ce qu'il a à vendre. Ses membres y déposent les ressources (bouton « Réserve »
      * de la boutique) ; chaque vente y prend les items de l'article. Le stock d'un article = combien de fois la
@@ -101,6 +105,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
 
     @Override
     protected void registerGoals() {
+        danger = new MerchantDanger(this);
         danger.install(goalSelector, targetSelector);
         // Les deux regards sont coupés quand le PNJ est figé (option « Immobile »).
         goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F) {
