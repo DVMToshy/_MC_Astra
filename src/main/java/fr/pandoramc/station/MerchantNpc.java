@@ -262,7 +262,13 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             if (source.is(DamageTypes.GENERIC_KILL)) removedForGood = true;
             return super.hurt(source, amount);
         }
-        return !config.immortal && super.hurt(source, amount);
+        float before = getHealth();
+        boolean took = !config.immortal && super.hurt(source, amount);
+        // PNJ de faction : l'attaque est notée dans l'onglet Incidents de l'appli Gestion.
+        if (!level().isClientSide && !config.base.isEmpty()) {
+            fr.pandoramc.generateur.Ressources.attacked(this, source, took ? before - getHealth() : 0, took && isDeadOrDying());
+        }
+        return took;
     }
 
     /** Avance l'animation du coup de bras (les monstres le font dans Monster.aiStep, pas les PathfinderMob). */
