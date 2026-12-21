@@ -294,17 +294,34 @@ public final class Ressources {
         inc.x = npc.getBlockX();
         inc.y = npc.getBlockY();
         inc.z = npc.getBlockZ();
-        ItemStack weapon = attacker.getMainHandItem();
-        if (source.getDirectEntity() != null && source.getDirectEntity() != attacker) {
-            // Flèche, boule de feu… : on note le projectile.
-            inc.arme = source.getDirectEntity().getType().getDescription().getString();
-        } else if (!weapon.isEmpty()) {
-            inc.arme = weapon.getHoverName().getString();
-        }
+        inc.arme = weapon(attacker, source);
         inc.coups++;
         inc.degats += Math.max(0, lost);
         if (killed) inc.tue = true;
         d.setDirty();
+    }
+
+    /**
+     * Avec quoi : l'item en main (pistolet, arc, couteau…), même pour un tir, car le projectile (balle TaCZ, flèche) n'a
+     * souvent pas de nom traduit. Sans rien en main, le nom du projectile s'il en a un.
+     */
+    private static String weapon(net.minecraft.world.entity.LivingEntity attacker, net.minecraft.world.damagesource.DamageSource source) {
+        ItemStack hand = attacker.getMainHandItem();
+        if (!hand.isEmpty()) return hand.getHoverName().getString();
+        net.minecraft.world.entity.Entity direct = source.getDirectEntity();
+        if (direct != null && direct != attacker) return readable(direct.getType().getDescription().getString(),
+                direct.getType().builtInRegistryHolder().key().location().getPath());
+        return "";
+    }
+
+    /** Un nom non traduit (« entity.tacz.bullet ») devient « Arme à feu » ou « Projectile ». */
+    static String readable(String name, String id) {
+        if (name == null || name.isEmpty()) return "";
+        if (!name.contains(" ") && name.matches("[a-z0-9_]+(\\.[a-z0-9_]+)+")) {
+            String low = (id + " " + name).toLowerCase(java.util.Locale.ROOT);
+            return low.contains("bullet") || low.contains("balle") || low.contains("shot") ? "Arme à feu" : "Projectile";
+        }
+        return name;
     }
 
     /** Totaux d'un article (anciens enregistrements à 2 cases agrandis). */
@@ -515,7 +532,7 @@ public final class Ressources {
         o.add("recus", recus);
         // Incidents : attaques contre les PNJ de la faction (les plus récentes d'abord).
         JsonArray incidents = new JsonArray();
-        for (int i = s.incidents.size() - 1; i >= 0 && incidents.size() < 100; i--) {
+        for (int i = s.incidents.size() - 1; i >= 0 && incidents.size() < MAX_INCIDENTS; i--) {
             Incident x = s.incidents.get(i);
             if (!main.equals(x.base)) continue;
             JsonObject v = new JsonObject();
@@ -523,10 +540,11 @@ public final class Ressources {
             v.addProperty("fin", x.fin);
             v.addProperty("jour", x.jour);
             v.addProperty("pnj", x.npc);
+            v.addProperty("pnjId", x.npcId == null ? "" : x.npcId);
             v.addProperty("pos", x.x + " " + x.y + " " + x.z);
             v.addProperty("qui", x.who);
             v.addProperty("genre", x.kind);
-            v.addProperty("arme", x.arme == null ? "" : x.arme);
+            v.addProperty("arme", x.arme == null ? "" : readable(x.arme, ""));
             v.addProperty("coups", x.coups);
             v.addProperty("degats", Math.round(x.degats * 10) / 10.0);
             v.addProperty("tue", x.tue);
