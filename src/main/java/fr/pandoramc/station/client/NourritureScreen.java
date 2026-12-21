@@ -937,13 +937,13 @@ public class NourritureScreen extends Screen {
         Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(RED, 0.2F));
         g.renderItem(stack("viande_humaine"), ex + 9, y + 9);
         g.drawString(font, Ui.modernBold("Nausée"), ex + 32, y + 8, Ui.TEXT, false);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "En mangeant un des aliments de la liste plus bas", ew - 40)), ex + 32, y + 19, 0xFF8A8E95, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.active() ? "En mangeant un aliment de la liste, plus du tout une fois dépendant" : "En mangeant un des aliments de la liste plus bas", ew - 40)), ex + 32, y + 19, 0xFF8A8E95, false);
         stepper(g, "Chance de nausée", s.nauseaPct() + " %", ex + 8, y + 34, hw, mx, my, d -> setDep(s.active(), s.nauseaPct() + d * 5, s.nauseaSec(),
                 s.habituation(), s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
         stepper(g, "Durée", s.nauseaSec() + " s", ex + 16 + hw, y + 34, hw, mx, my, d -> setDep(s.active(), s.nauseaPct(), s.nauseaSec() + d,
                 s.habituation(), s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.habituation() ? "Accoutumance : à 50 de dépendance, plus que " + s.nauseaFor(50) + " % de chance"
-                : "Accoutumance : non, la nausée ne diminue jamais", ew - 46)), ex + 8, y + 69, 0xFF9DA1A8, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.habituation() ? "Accoutumance : la nausée baisse peu à peu"
+                : "Accoutumance : non, la nausée ne baisse pas peu à peu", ew - 46)), ex + 8, y + 69, 0xFF9DA1A8, false);
         toggle(g, ex + ew - 30, y + 67, s.habituation(), () -> setDep(s.active(), s.nauseaPct(), s.nauseaSec(), !s.habituation(),
                 s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
         y += 92;
