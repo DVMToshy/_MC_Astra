@@ -497,7 +497,7 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
             String back = !config.respawn ? "jamais" : duration(config.respawnSeconds);
             g.drawString(font, "Retour : " + back, E + 8, S_RESPAWN + 3, life, false);
             String status = SkinCache.status(config.skin);
-            String first = config.immortal ? "Invincible. Un joueur en créatif le retire."
+            String first = config.immortal ? "Invincible."
                     : "Mortel : revient à sa place après le délai.";
             String second = config.immortal ? "Désactive « Immortel » pour régler sa vie."
                     : "Créatif ou /kill : retiré pour de bon.";

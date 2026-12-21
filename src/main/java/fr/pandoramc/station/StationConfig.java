@@ -21,7 +21,7 @@ public class StationConfig {
     public String skin = "";
     /** Bras fins (modèle « Alex »). Ignoré pour un pseudo : Minecraft le sait déjà. */
     public boolean slim = false;
-    /** PNJ : invincible (sauf joueur en créatif), sinon points de vie et réapparition après sa mort. */
+    /** PNJ : invincible, sinon points de vie et réapparition après sa mort. */
     public boolean immortal = true;
     public int health = 20;
     /** PNJ mortel : revient à sa place après sa mort, au bout de {@link #respawnSeconds} secondes. */
