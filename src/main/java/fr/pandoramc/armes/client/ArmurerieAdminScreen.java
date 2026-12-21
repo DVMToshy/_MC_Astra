@@ -362,7 +362,7 @@ public class ArmurerieAdminScreen extends Screen {
     // ---- actions ----
 
     private void click() {
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.6F));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F, 0.6F));
     }
 
     private void say(String t) {

@@ -577,7 +577,7 @@ public class ArmurerieScreen extends Screen {
 
     private void click() {
         minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.6F));
+                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), 1.0F, 0.6F));
     }
 
     @Override
