@@ -17,6 +17,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -41,18 +42,18 @@ import net.neoforged.neoforge.common.NeoForge;
  */
 public final class DeuxMainsClient {
     /**
-     * gripMain, gripFront : hauteur des mains sur le modèle en 1re personne, en pixels ; gripPose : celle de la main
-     * principale vue par les autres ; dy, dz : décalage de l'affichage « thirdperson_righthand » du modèle.
+     * gripMain, gripFront : hauteur des mains sur le modèle en 1re personne, en pixels.
+     * Vue par les autres, la main principale est à -3 px sur tous les modèles.
      */
-    private record Arme(boolean hache, float gripMain, float gripFront, float gripPose, float dy, float dz) {}
+    private record Arme(boolean hache, float gripMain, float gripFront) {}
 
-    private static final Arme LANCE = new Arme(false, 2F, 9.5F, 3F, 2F, 1.5F);
-    private static final Arme HACHE = new Arme(true, -3F, 5F, -3F, 6.45F, 3.3F);
+    private static final Arme LANCE = new Arme(false, 2F, 9.5F);
+    private static final Arme HACHE = new Arme(true, -3F, 5F);
     private static final Map<ResourceLocation, Arme> ARMES = Map.of(
             id("lance_couteau"), LANCE, id("lance_tournevis"), LANCE, id("hache_d_incendie"), HACHE);
     private static final float DEG = Mth.DEG_TO_RAD;
-    /** Distance épaule - paume, en pixels. */
-    private static final float ARM = 9F;
+    /** Distance épaule - milieu de la main, en pixels : 1re personne, et vue des autres. */
+    private static final float ARM = 9F, ARM_POSE = 8.5F;
     /** Vrai pendant qu'on dessine nos bras de 1re personne : le modèle du joueur doit alors rester au repos. */
     private static boolean drawingArms;
 
@@ -146,26 +147,33 @@ public final class DeuxMainsClient {
         model.body.yRot = side * turn;
         place(main, side, mx, my, mz, xRot, yRot, zRot);
 
+        // Bras fins (skin « slim ») : la main est à 0,5 px de l'axe de l'épaule au lieu de 1.
+        boolean slim = entity instanceof AbstractClientPlayer p && p.getSkin().model() == PlayerSkin.Model.SLIM;
+        float palm = slim ? 0.5F : 1F;
+
         // Où passe le manche de l'arme : mêmes transformations que ItemInHandLayer puis l'affichage
-        // « thirdperson_righthand » du modèle (rotation 22° en x, décalage 0/dy/dz, taille 0,8).
-        Matrix4f held = new Matrix4f().translation(mx, my, mz).rotateZYX(zRot, yRot, xRot)
+        // « thirdperson_righthand » du modèle (rotation 22° en x, décalage 0/6,45/4,8, taille 0,8).
+        Matrix4f held = new Matrix4f().translation(mx + (slim ? 0.5F : 0F), my, mz).rotateZYX(zRot, yRot, xRot)
                 .rotateX(-90F * DEG).rotateY(180F * DEG).translate(1F, 2F, -10F)
-                .translate(0F, arme.dy(), arme.dz()).rotateX(22F * DEG).scale(0.8F);
-        Vector3f grip = held.transformPosition(new Vector3f(0F, arme.gripPose() - 8F, 0F));
+                .translate(0F, 6.45F, 4.8F).rotateX(22F * DEG).scale(0.8F);
+        Vector3f grip = held.transformPosition(new Vector3f(0F, -3F - 8F, 0F));
         Vector3f dir = held.transformDirection(new Vector3f(0F, 1F, 0F)).normalize();
 
         // L'autre main se pose sur le manche, le plus loin possible ; s'il manque un peu, l'épaule s'avance.
         Vector3f shoulder = new Vector3f(cos, shoulderY, -sin - forward);
         Vector3f w = new Vector3f(grip).sub(shoulder);
-        float reach2 = ARM * ARM + 1F;   // la paume est décalée d'un pixel de l'axe de l'épaule
+        float reach2 = ARM_POSE * ARM_POSE + palm * palm;
         float b = w.dot(dir), q = b * b - (w.lengthSquared() - reach2);
         float along = -b + (q > 0F ? Mth.sqrt(q) : 0F);
-        Vector3f arm = w.add(new Vector3f(dir).mul(along));
-        float missing = Mth.clamp(arm.length() - Mth.sqrt(reach2), 0F, 3F);
-        arm.normalize();
-        shoulder.add(new Vector3f(arm).mul(missing));
-        place(front, side, shoulder.x, shoulder.y, shoulder.z,
-                -(float) Math.acos(Mth.clamp(arm.y, -1F, 1F)), (float) Mth.atan2(-arm.x, -arm.z), 0F);
+        Vector3f hand = w.add(new Vector3f(dir).mul(along));
+        float missing = Math.max(0F, hand.length() - Mth.sqrt(reach2));
+        Vector3f gap = new Vector3f(hand).normalize();
+        shoulder.add(new Vector3f(gap).mul(Math.min(missing, 3F)));
+        hand.sub(gap.mul(missing));
+        // Rotation qui amène le milieu de la main (et pas l'axe de l'épaule) sur le manche.
+        float frontX = -(float) Math.acos(Mth.clamp(hand.y / ARM_POSE, -1F, 1F));
+        float frontY = (float) (Mth.atan2(hand.x, hand.z) - Mth.atan2(palm, ARM_POSE * Mth.sin(frontX)));
+        place(front, side, shoulder.x, shoulder.y, shoulder.z, frontX, frontY, 0F);
     }
 
     private static void place(ModelPart part, float side, float x, float y, float z, float xRot, float yRot, float zRot) {
