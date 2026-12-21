@@ -47,7 +47,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * Gardé dans la sauvegarde du monde (« pandoramc_butin »), à part des autres réglages.
  */
 public final class Butin {
-    /** Valeurs de base : cadavre 30 s, 4 coupes, aucun item (Ethan : pas de butin par défaut). */
+    /** Valeurs de base : cadavre 30 s, 4 coupes ; items de départ seulement pour les mobs de {@link #BASE}. */
     public static final int CORPS_DEF = 30, CORPS_MAX = 600, COUPES_DEF = 4, COUPES_MIN = 1, COUPES_MAX = 10;
     public static final int MAX_DROPS = 16, COUNT_MAX = 64;
 
@@ -95,8 +95,23 @@ public final class Butin {
 
     public static Entry of(String mob) {
         Entry e = values.get(mob);
-        return e == null ? DEFAULT : e;
+        if (e != null) return e;
+        Entry base = BASE.get(mob);
+        return base == null ? DEFAULT : base;
     }
+
+    private static Drop skin(String item, int min, int max, int chance) {
+        return new Drop(PandoraMC.MODID + ":" + item, min, max, chance, true);
+    }
+
+    /** Butin de départ des mobs qui ont leurs items de dépeçage (cuir, viande, os, œil, tendons) ; modifiable en jeu. */
+    private static final Map<String, Entry> BASE = Map.of(
+            Fossoyeur.ID, new Entry(CORPS_DEF, COUPES_DEF, List.of(skin("cuir_fossoyeur", 1, 2, 100), skin("viande_de_fossoyeur", 2, 3, 100),
+                    skin("os", 1, 2, 70), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 50))),
+            Veilleur.ID, new Entry(CORPS_DEF, 5, List.of(skin("cuir_veilleur", 1, 2, 100), skin("viande_de_veilleur", 2, 4, 100),
+                    skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60))),
+            Rat.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30))),
+            Mulot.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))));
 
     public static Map<String, Entry> all() {
         return values;

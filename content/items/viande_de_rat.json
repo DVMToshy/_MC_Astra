@@ -1,0 +1,19 @@
+{
+  "name": "Viande de rat",
+  "description": "Une petite cuisse, crue.",
+  "tab": "ingredients",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 1,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 50
+      }
+    ]
+  }
+}
