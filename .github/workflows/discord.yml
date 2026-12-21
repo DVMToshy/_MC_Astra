@@ -41,7 +41,6 @@ jobs:
           PR_CORPS: ${{ github.event.pull_request.body }}
           LIEN: ${{ github.event.pull_request.html_url }}
           AUTEUR: ${{ github.event.pull_request.user.login }}
-          COULEUR: "5793266"
         run: |
           # On garde la section "## Ce qui change" si elle existe, sinon le premier paragraphe.
           CORPS=$(printf '%s\n' "${PR_CORPS:-}" | tr -d '\r' \
@@ -52,6 +51,9 @@ jobs:
           if [ -z "$(printf '%s' "$RESUME" | tr -d '[:space:]')" ]; then
             RESUME=$(printf '%s\n' "$CORPS" | awk 'NF{p=1} p&&!NF{exit} p')
           fi
-          export TITRE="🆕 ${PR_TITRE} (#${PR_NUMERO})"
+          # 🆕 nouveauté, 🐛 correctif de bug, 🎨 correctif d'interface (voir type-annonce.sh).
+          IFS='|' read -r EMOTE COULEUR _ <<< "$(.github/scripts/type-annonce.sh "$PR_TITRE")"
+          export COULEUR
+          export TITRE="${EMOTE} ${PR_TITRE} (#${PR_NUMERO})"
           export TEXTE="$RESUME"
           .github/scripts/discord-annonce.sh
