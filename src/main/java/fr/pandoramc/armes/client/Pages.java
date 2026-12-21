@@ -131,29 +131,6 @@ final class Pages {
     }
 
     /**
-     * Liste des ingrédients : une ligne par pièce de l'arme (nom de la pièce, item demandé, ✓ si on l'a).
-     * Renvoie la hauteur utilisée. {@code player} null = pas de coche.
-     */
-    static int ingredients(GuiGraphics g, Font font, Craft c, Player player, int x, int y, int w, int maxRows, int scroll) {
-        Map<String, Integer> left = new HashMap<>();
-        if (player != null) for (Part p : c.parts()) left.putIfAbsent(p.item(), count(player, p.item()));
-        int row = 0;
-        for (int i = 0; i < c.parts().size(); i++) {
-            Part p = c.parts().get(i);
-            boolean ok = player == null || left.merge(p.item(), -1, Integer::sum) >= 0;
-            if (i < scroll || row >= maxRows) continue;
-            int yy = y + row * 15;
-            ItemStack ic = icon(p.item());
-            ArmurerieClient.item(g, ic, x, yy, 12);
-            String line = p.nom() + " · " + ic.getHoverName().getString();
-            g.drawString(font, hand(fitHand(font, line, w - 26)), x + 15, yy + 2, ok ? INK : BAD, false);
-            if (player != null) g.drawString(font, hand(ok ? "✓" : "✗"), x + w - 8, yy + 2, ok ? OK : BAD, false);
-            row++;
-        }
-        return row * 15;
-    }
-
-    /**
      * L'arme montée, en 3D (tournée de {@code yaw}/{@code pitch} autour de sa vue de profil). {@code alpha} &lt; 1 :
      * transparente (arme pas encore faite). Sans modèle TaCZ : l'item de l'arme.
      */
