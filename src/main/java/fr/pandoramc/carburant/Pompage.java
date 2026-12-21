@@ -138,6 +138,29 @@ public final class Pompage {
         return Loot.fuelFor(ruleKey(block));
     }
 
+    /** Jerrican plein en main sur un stockage : on le verse dedans. */
+    public static boolean canPour(ItemStack stack, Loot.Fuel rule) {
+        return rule.stockage() && fr.pandoramc.generateur.Carburant.isFuel(stack);
+    }
+
+    /** Verse le jerrican plein tenu en main dans le stockage (+20 L), le jerrican ressort vide. */
+    static void pour(ServerPlayer player, ServerLevel level, BlockPos pos, Loot.Fuel rule) {
+        ItemStack hand = player.getMainHandItem();
+        if (!canPour(hand, rule)) return;
+        double l = level(level, pos, rule);
+        if (l + JERRICAN > rule.litres()) {
+            player.displayClientMessage(Component.literal("Plein : " + (int) Math.floor(l) + "/" + rule.litres() + " L"), true);
+            return;
+        }
+        ItemStack empty = fr.pandoramc.generateur.Carburant.emptied(hand);
+        hand.shrink(1);
+        if (hand.isEmpty()) player.setItemInHand(InteractionHand.MAIN_HAND, empty);
+        else if (!empty.isEmpty() && !player.getInventory().add(empty)) player.drop(empty, false);
+        set(level, pos, l + JERRICAN);
+        level.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.8F, 0.7F);
+        player.displayClientMessage(Component.literal("Versé · " + (int) Math.floor(l + JERRICAN) + "/" + rule.litres() + " L"), true);
+    }
+
     /** Le bon objet en main pour ce réglage : la pompe à main, ou un jerrican vide. */
     public static boolean holdsTool(ItemStack stack, Loot.Fuel rule) {
         if ("pompe".equals(rule.outil())) return stack.is(item("pompe_main"));
@@ -163,16 +186,21 @@ public final class Pompage {
         }
         if (state.getBlock() instanceof FuelSourceBlock) return;
         Loot.Fuel rule = rule(state.getBlock());
-        if (rule == null || !holdsTool(event.getItemStack(), rule)) return;
+        if (rule == null) return;
+        boolean pour = canPour(event.getItemStack(), rule);
+        if (!pour && !holdsTool(event.getItemStack(), rule)) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
-        if (event.getEntity() instanceof ServerPlayer sp && level instanceof ServerLevel sl) start(sp, sl, pos.immutable(), rule);
+        if (event.getEntity() instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
+            if (pour) pour(sp, sl, pos.immutable(), rule);
+            else start(sp, sl, pos.immutable(), rule);
+        }
     }
 
     /** Ce clic sert à prendre du carburant (la fouille doit le laisser passer) ? */
     public static boolean isFuelClick(Player player, Level level, BlockPos pos, ItemStack stack) {
         Loot.Fuel rule = rule(level.getBlockState(pos).getBlock());
-        return rule != null && holdsTool(stack, rule);
+        return rule != null && (holdsTool(stack, rule) || canPour(stack, rule));
     }
 
     /** Réglages de base (avant tout enregistrement dans F6) : les draisines / cuves du mod avec les valeurs de leur JSON. */
@@ -182,7 +210,7 @@ public final class Pompage {
             if (!(b instanceof FuelSourceBlock f) || f.pickup() || f.isOpen()) continue;
             int minutes = f.recharge() <= 0 ? Loot.MAX_MINUTES : (int) Math.min(Loot.MAX_MINUTES, Math.round(f.reserveMax() * 60 / f.recharge()));
             list.add(new Loot.Fuel(ruleKey(b), Math.max(20, f.reserveMax()), Math.max(1, minutes), f.pumpTool() ? "pompe" : "jerrican",
-                    f.hasHatch() ? "pompe" : "vanne"));
+                    f.hasHatch() ? "pompe" : "vanne", !f.hasHatch()));
         }
         return list;
     }
@@ -226,7 +254,9 @@ public final class Pompage {
     static double level(ServerLevel level, BlockPos pos, Loot.Fuel rule) {
         Reserves r = Reserves.get(level.getServer());
         double[] v = r.map.get(key(level, pos));
-        if (v == null) return rule.litres();
+        // Jamais utilisé : une source est pleine, un stockage est vide.
+        if (v == null) return rule.stockage() ? 0 : rule.litres();
+        if (rule.stockage()) return Math.min(rule.litres(), v[0]);
         long now = level.getGameTime();
         double l = v[0] + Math.max(0, now - (long) v[1]) * perHour(rule) / TICKS_PER_HOUR;
         return Math.min(rule.litres(), l);
@@ -256,6 +286,11 @@ public final class Pompage {
             return;
         }
         int l = liters(level, pos, rule);
+        if (l < JERRICAN && rule.stockage()) {
+            player.displayClientMessage(Component.literal("Vide : " + l + " L · verse-y des jerricans pleins"), true);
+            level.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.5F, 1.6F);
+            return;
+        }
         if (l < JERRICAN) {
             int need = JERRICAN - l;
             int minutes = (int) Math.ceil(need * 60 / perHour(rule));

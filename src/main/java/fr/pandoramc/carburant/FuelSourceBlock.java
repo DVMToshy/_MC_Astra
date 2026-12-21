@@ -117,11 +117,15 @@ public class FuelSourceBlock extends ContentBlock {
                                               InteractionHand hand, BlockHitResult hit) {
         if (ramasser != null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         Loot.Fuel rule = Pompage.rule(this);
-        if (rule == null || !Pompage.holdsTool(stack, rule)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (rule == null || hand != InteractionHand.MAIN_HAND) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        boolean pour = Pompage.canPour(stack, rule);
+        if (!pour && !Pompage.holdsTool(stack, rule)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (level instanceof ServerLevel sl && player instanceof ServerPlayer sp) {
             if (hasHatch() && !open) {
                 // Outil en main sur la trappe fermée : on l'ouvre d'abord.
                 toggle(sl, pos, state, sp);
+            } else if (pour) {
+                Pompage.pour(sp, sl, pos, rule);
             } else {
                 Pompage.start(sp, sl, pos, rule);
             }

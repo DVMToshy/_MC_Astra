@@ -50,9 +50,10 @@ public class LootScreen extends Screen {
     private static final class FuelRow {
         String block, outil, qte;
         int litres, minutes;
+        boolean stockage;
 
         Loot.Fuel freeze() {
-            return new Loot.Fuel(block, litres, minutes, outil, qte);
+            return new Loot.Fuel(block, litres, minutes, outil, qte, stockage);
         }
     }
 
@@ -125,7 +126,11 @@ public class LootScreen extends Screen {
         sel = 0;
         for (int i = 0; i < cats.size(); i++) if (cats.get(i).id.equals(keep)) sel = i;
         fuels.clear();
-        for (Loot.Fuel f : Loot.fuel()) fuels.add(row(f.block(), f.litres(), f.minutes(), f.outil(), f.qte()));
+        for (Loot.Fuel f : Loot.fuel()) {
+            FuelRow r = row(f.block(), f.litres(), f.minutes(), f.outil(), f.qte());
+            r.stockage = f.stockage();
+            fuels.add(r);
+        }
         syncName();
     }
 
@@ -513,7 +518,7 @@ public class LootScreen extends Screen {
         for (int i = 0; i < fuels.size(); i++) {
             FuelRow r = fuels.get(i);
             int cy = y, pad = 6, ix = ex + pad, iw = ew - 2 * pad;
-            Ui.smoothRound(g, ex, cy, ew, 92, 8, 0x12FFFFFF);
+            Ui.smoothRound(g, ex, cy, ew, 120, 8, 0x12FFFFFF);
             Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(r.block));
             g.renderItem(new ItemStack(block.asItem()), ix, cy + 4);
             g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, block.getName().getString(), iw - 120)), ix + 21, ty(cy + 4, 16), Ui.TEXT, false);
@@ -527,20 +532,27 @@ public class LootScreen extends Screen {
                 dirty = true;
             }));
             int half = (iw - 6) / 2;
-            stepper(g, "Quantité (réserve pleine)", r.litres + " L", ix, cy + 24, half, hx, hy,
+            stepper(g, r.stockage ? "Capacité" : "Quantité (réserve pleine)", r.litres + " L", ix, cy + 24, half, hx, hy,
                     d -> r.litres = clamp(r.litres + d * Pompage_JERRICAN, Pompage_JERRICAN, Loot.MAX_LITRES));
-            stepper(g, "Se remplit en", longDuration(r.minutes), ix + half + 6, cy + 24, half, hx, hy,
-                    d -> r.minutes = clamp(r.minutes + d * fuelStep(r.minutes, d), 1, Loot.MAX_MINUTES));
+            label(g, "Réserve", ix + half + 6, cy + 24);
+            segments(g, ix + half + 6, cy + 34, half, new String[]{"Se recharge", "Stockage"}, r.stockage ? 1 : 0, hx, hy, k -> r.stockage = k == 1);
             label(g, "Outil en main", ix, cy + 52);
             segments(g, ix, cy + 62, half, new String[]{"Pompe à main", "Jerrican vide"}, Loot.OUTILS.indexOf(r.outil), hx, hy, k -> r.outil = Loot.OUTILS.get(k));
             label(g, "Mini-jeu (QTE)", ix + half + 6, cy + 52);
             segments(g, ix + half + 6, cy + 62, half, new String[]{"Pompe", "Vanne", "Aucun"}, Loot.QTES.indexOf(r.qte), hx, hy, k -> r.qte = Loot.QTES.get(k));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "pompe".equals(r.outil)
-                    ? "Pompe à main en main + un jerrican vide sur soi." : "Jerrican vide en main.", iw)), ix, cy + 81, 0xFF8A8E95, false);
-            y += 96;
+            if (r.stockage) {
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Vide quand on le pose, ne se recharge pas tout seul.", iw)), ix, cy + 84, 0xFFC8CBD0, false);
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Jerrican plein en main : on le verse dedans (+20 L).", iw)), ix, cy + 96, 0xFF8A8E95, false);
+            } else {
+                stepper(g, "Se remplit en", longDuration(r.minutes), ix, cy + 80, half, hx, hy,
+                        d -> r.minutes = clamp(r.minutes + d * fuelStep(r.minutes, d), 1, Loot.MAX_MINUTES));
+            }
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Pour prendre : " + ("pompe".equals(r.outil)
+                    ? "pompe à main en main + un jerrican vide sur soi." : "jerrican vide en main."), iw)), ix, cy + 109, 0xFF8A8E95, false);
+            y += 124;
         }
         y = button(g, "+ Ajouter un bloc", ex, y + 2, ew, hx, hy, () -> openPicker("carburant")) + 8;
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "La réserve baisse de 20 L par jerrican puis remonte toute seule.", ew)),
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Chaque jerrican pris enlève 20 L de la réserve.", ew)),
                 ex, y, 0xFF8A8E95, false);
         y += 14;
         contentH = y + scroll - top;
