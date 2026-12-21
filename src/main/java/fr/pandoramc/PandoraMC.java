@@ -96,6 +96,10 @@ public class PandoraMC {
         fr.pandoramc.thirst.Thirst.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.Thirst.class);
 
+        // Dépendance à la viande humaine : nausée, accoutumance, manque.
+        fr.pandoramc.dependance.Dependance.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.dependance.Dependance.class);
+
         // PC portable (s'ouvre, s'allume, écran jour/nuit et heure du jeu).
         fr.pandoramc.laptop.Laptop.register(modEventBus);
         // Autres ordinateurs : portables en coloris, VEKTA, PC fixes anciens et récents.

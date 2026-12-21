@@ -166,6 +166,30 @@ public final class Recipes {
         return rl == null ? "" : rl.toString();
     }
 
+    /** Recettes de départ des plats de viande de mobs ; ajoutées une seule fois, ensuite modifiables ou supprimables en jeu. */
+    private static final List<Recipe> STARTERS = List.of(
+            starter("brochettes_de_rat", 1, "planche", 0, "page", "commune", new Ing("viande_de_rat_cuite", 2), new Ing("tomate", 1), new Ing("champignon", 1)),
+            starter("civet_de_mulot", 3, "marmite", 40, "page", "commune", new Ing("viande_de_mulot", 2), new Ing("pomme_de_terre", 1), new Ing("champignon", 1)),
+            starter("steak_de_fossoyeur", 1, "poele", 30, "page", "peu", new Ing("viande_de_fossoyeur", 1), new Ing("beurre", 1), new Ing("pomme_de_terre", 1)),
+            starter("emince_de_veilleur", 1, "poele", 30, "page", "peu", new Ing("viande_de_veilleur", 1), new Ing("champignon", 2), new Ing("lait", 1)),
+            starter("ragout_du_boucher", 3, "marmite", 45, "cache", "rare", new Ing("viande_humaine", 2), new Ing("pomme_de_terre", 1), new Ing("tomate", 1)),
+            starter("roti_du_boucher", 1, "poele", 40, "cache", "rare", new Ing("viande_humaine", 2), new Ing("beurre", 1), new Ing("champignon", 1)));
+
+    private static Recipe starter(String dish, int count, String method, int seconds, String learn, String rarity, Ing... ings) {
+        List<Ing> list = new ArrayList<>();
+        for (Ing i : ings) list.add(new Ing(PandoraMC.MODID + ":" + i.item(), i.count()));
+        return new Recipe("base_" + dish, "", PandoraMC.MODID + ":" + dish, count, method, seconds, "", List.copyOf(list), learn, rarity, List.of());
+    }
+
+    /** Ajoute les recettes de départ qui manquent (rareté remplacée par la première si elle n'existe plus). */
+    private static void addStarters(List<Recipe> recipes, List<String> rarityIds) {
+        for (Recipe r : STARTERS) {
+            if (recipes.size() >= MAX_RECIPES || recipes.stream().anyMatch(x -> x.id().equals(r.id()) || x.result().equals(r.result()))) continue;
+            recipes.add(new Recipe(r.id(), r.name(), r.result(), r.count(), r.method(), r.seconds(), r.tool(), r.ingredients(),
+                    r.learn(), oneOf(r.rarity(), rarityIds), r.tips()));
+        }
+    }
+
     private static volatile State current = State.EMPTY;
     /** Côté client : appelé quand de nouvelles recettes arrivent (pour rafraîchir le menu ouvert). */
     public static Runnable listener = () -> {};
@@ -300,11 +324,12 @@ public final class Recipes {
         JsonObject o = new JsonObject();
         o.add("raretes", rar);
         o.add("recettes", list);
+        o.addProperty("v", 2);
         return o.toString();
     }
 
     public static State fromJson(String json) {
-        if (json == null || json.isBlank()) return State.EMPTY;
+        if (json == null || json.isBlank()) return new State(DEFAULT_RARITIES, STARTERS);
         try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
             List<Rarity> rarities = new ArrayList<>();
@@ -335,6 +360,7 @@ public final class Recipes {
                     out.add(r);
                 }
             }
+            if (!o.has("v")) addStarters(out, rarityIds);
             return new State(List.copyOf(rarities), List.copyOf(out));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : recettes illisibles", e);
