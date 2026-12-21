@@ -50,6 +50,11 @@ public final class GestionApp {
     private final LaptopScreen s;
     private final BlockPos pos;
     private int tab, scroll;
+    /** Filtres de l'onglet Incidents : période (index de PERIODS) et PNJ (identifiant, vide = tous). */
+    private int period;
+    private String npcFilter = "";
+    private static final String[] PERIODS = {"Tout", "Aujourd'hui", "3 jours", "7 jours", "30 jours"};
+    private static final int[] PERIOD_DAYS = {0, 1, 3, 7, 30};
     private long polledAt;
 
     GestionApp(LaptopScreen screen, BlockPos pos) {
@@ -345,14 +350,33 @@ public final class GestionApp {
 
     // --- Incidents -----------------------------------------------------------------------------------
 
-    /** Attaques contre les PNJ marchands : résumé (aujourd'hui, 7 jours, agresseur le plus fréquent) puis la liste. */
+    /**
+     * Attaques contre les PNJ marchands : résumé (aujourd'hui, 7 jours, agresseur le plus fréquent), filtres (période et
+     * PNJ) puis la liste.
+     */
     private void renderIncidents(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
-        List<JsonObject> all = list(st, "incidents");
+        List<JsonObject> raw = list(st, "incidents");
+        // PNJ présents dans les incidents (même nom → on ajoute la position pour les distinguer).
+        java.util.LinkedHashMap<String, String> npcs = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> sameName = new java.util.HashMap<>();
+        for (JsonObject v : raw) {
+            String id = npcId(v);
+            if (npcs.putIfAbsent(id, v.get("pnj").getAsString()) == null) sameName.merge(v.get("pnj").getAsString(), 1, Integer::sum);
+        }
+        for (JsonObject v : raw) {
+            String id = npcId(v), name = v.get("pnj").getAsString();
+            if (sameName.getOrDefault(name, 0) > 1 && npcs.get(id).equals(name)) npcs.put(id, name + " (" + v.get("pos").getAsString() + ")");
+        }
+        if (!npcFilter.isEmpty() && !npcs.containsKey(npcFilter)) npcFilter = "";
+        // Le filtre PNJ s'applique aux chiffres du haut ; la période seulement à la liste.
+        List<JsonObject> mine = new ArrayList<>();
+        for (JsonObject v : raw) if (npcFilter.isEmpty() || npcFilter.equals(npcId(v))) mine.add(v);
         long now = System.currentTimeMillis(), dayMs = 86_400_000L;
         java.time.LocalDate today = java.time.LocalDate.now();
         int nToday = 0, nWeek = 0, kills = 0;
         java.util.Map<String, Integer> byWho = new java.util.HashMap<>();
-        for (JsonObject v : all) {
+        List<JsonObject> all = new ArrayList<>();
+        for (JsonObject v : mine) {
             long t = v.get("t").getAsLong();
             java.time.LocalDate d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
             if (d.equals(today)) nToday++;
@@ -361,6 +385,9 @@ public final class GestionApp {
                 byWho.merge(v.get("qui").getAsString(), 1, Integer::sum);
                 if (v.get("tue").getAsBoolean()) kills++;
             }
+            // Période : « Aujourd'hui » = depuis minuit, « N jours » = aujourd'hui et les N-1 jours d'avant.
+            int days = PERIOD_DAYS[period];
+            if (days == 0 || !d.isBefore(today.minusDays(days - 1))) all.add(v);
         }
         String top = "—";
         int topN = 0;
@@ -373,14 +400,53 @@ public final class GestionApp {
         int cw = (w - 12) / 4;
         for (int k = 0; k < cards.length; k++) {
             int cx = x + k * (cw + 4);
-            round(g, cx, y, cw, 34, 6, WHITE);
-            s.text(g, s.fit(cards[k][0], cw - 12, 0), cx + 8, y + 6, MUTED, 0, false);
+            round(g, cx, y, cw, 30, 6, WHITE);
+            s.text(g, s.fit(cards[k][0], cw - 12, 0), cx + 8, y + 5, MUTED, 0, false);
             boolean red = (k < 3 && !cards[k][1].equals("0")) || (k == 3 && topN > 0);
-            s.text(g, s.fit(cards[k][1], cw - 14, k == 3 ? 1 : 2), cx + 8, y + (k == 3 ? 20 : 18), red ? RED : INK, k == 3 ? 1 : 2, false);
+            s.text(g, s.fit(cards[k][1], cw - 14, k == 3 ? 1 : 2), cx + 8, y + (k == 3 ? 17 : 15), red ? RED : INK, k == 3 ? 1 : 2, false);
         }
-        int ly = y + 42, lh = h - 42;
+        // Filtres : période (pastilles) à gauche, PNJ (< nom >) à droite.
+        int fy = y + 35, fx = x;
+        for (int k = 0; k < PERIODS.length; k++) {
+            int pw = s.width(PERIODS[k], 0) + 10;
+            boolean on = period == k, hov = s.over(fx, fy, pw, 13);
+            round(g, fx, fy, pw, 13, 4, on ? INK : hov ? LINE : 0x14000000);
+            s.text(g, PERIODS[k], fx + 5, fy + 3, on ? WHITE : INK, 0, false);
+            final int p = k;
+            s.hit(fx, fy, pw, 13, LaptopScreen.HitKind.CLICK, () -> {
+                period = p;
+                scroll = 0;
+            });
+            fx += pw + 3;
+        }
+        List<String> ids = new ArrayList<>(npcs.keySet());
+        ids.add(0, "");
+        int cur = Math.max(0, ids.indexOf(npcFilter));
+        String label = s.fit(npcFilter.isEmpty() ? "Tous les PNJ" : npcs.get(npcFilter), Math.max(40, x + w - fx - 44), 0);
+        int lw = s.width(label, 0) + 12, rx = x + w - 13, lx = rx - 3 - lw, lxBtn = lx - 16;
+        String[] arrows = {"<", ">"};
+        int[] ax = {lxBtn, rx};
+        for (int k = 0; k < 2; k++) {
+            boolean hov = s.over(ax[k], fy, 13, 13);
+            round(g, ax[k], fy, 13, 13, 4, hov ? LINE : 0x14000000);
+            s.textC(g, arrows[k], ax[k] + 7, fy + 3, INK, 0, false);
+            final int step = k == 0 ? -1 : 1;
+            s.hit(ax[k], fy, 13, 13, LaptopScreen.HitKind.CLICK, () -> {
+                npcFilter = ids.get(Math.floorMod(cur + step, ids.size()));
+                scroll = 0;
+            });
+        }
+        round(g, lx, fy, lw, 13, 4, npcFilter.isEmpty() ? 0x14000000 : 0x33B7791F);
+        s.text(g, label, lx + 6, fy + 3, npcFilter.isEmpty() ? INK : AMBER, 0, false);
+        s.hit(lx, fy, lw, 13, LaptopScreen.HitKind.CLICK, () -> {
+            npcFilter = ids.get((cur + 1) % ids.size());
+            scroll = 0;
+        });
+
+        int ly = y + 54, lh = h - 54;
         if (all.isEmpty()) {
-            s.textC(g, "Aucune attaque contre les PNJ de la faction.", x + w / 2, ly + lh / 2 - 4, MUTED, 0, false);
+            s.textC(g, raw.isEmpty() ? "Aucune attaque contre les PNJ de la faction." : "Aucune attaque pour ces filtres.",
+                    x + w / 2, ly + lh / 2 - 4, MUTED, 0, false);
             return;
         }
         SimpleDateFormat fmt = new SimpleDateFormat("dd/MM HH:mm");
@@ -425,6 +491,12 @@ public final class GestionApp {
             s.text(g, s.fit(sub, whoEnd - cWho, 0), cWho, ry + 12, MUTED, 0, false);
             ry += rowH;
         }
+    }
+
+    /** Identifiant du PNJ d'un incident (les anciens n'en ont pas : leur nom sert d'identifiant). */
+    private static String npcId(JsonObject v) {
+        String id = v.has("pnjId") ? v.get("pnjId").getAsString() : "";
+        return id.isEmpty() ? "nom:" + v.get("pnj").getAsString() : id;
     }
 
     private static String fmtPv(double pv) {
