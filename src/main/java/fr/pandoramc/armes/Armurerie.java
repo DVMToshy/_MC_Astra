@@ -77,9 +77,11 @@ public final class Armurerie {
     public static final String[] SOURCE_NOMS = {"Connu de base", "Trouvé (loot)", "Acheté (PNJ)"};
     public static final int MAX_CRAFTS = 64;
     public static final int MAX_PARTS = 16;
-    /** Index dans {@code mods} : points d'un serrage parfait, puis d'un serrage raté. */
-    public static final int MOD_PARFAIT = 4, MOD_RATE = 5;
-    private static final int[] MODS_DEFAUT = {6, 0, -7, -15, 3, -5};
+    /** Index dans {@code mods} : points d'un serrage parfait, d'un serrage raté, et de chaque pièce mal posée. */
+    public static final int MOD_PARFAIT = 4, MOD_RATE = 5, MOD_ERREUR = 6;
+    private static final int[] MODS_DEFAUT = {6, 0, -7, -15, 3, -12, -2};
+    /** Erreurs de pose comptées au plus (le client les envoie, le serveur les borne). */
+    public static final int MAX_ERREURS = 50;
 
     public static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, PandoraMC.MODID);
@@ -212,12 +214,15 @@ public final class Armurerie {
     }
 
     public static int taux(Craft c, int[] etats) {
-        return taux(c, etats, null);
+        return taux(c, etats, null, 0);
     }
 
-    /** {@code serrages} : par pièce, 0 = rien, 1 = correct, 2 = parfait, 3 = raté (null = aucun). */
-    public static int taux(Craft c, int[] etats, int[] serrages) {
-        int t = c.base();
+    /**
+     * {@code serrages} : par pièce, 0 = rien, 1 = correct, 2 = parfait, 3 = raté (null = aucun). {@code erreurs} :
+     * pièces mal posées (mauvais endroit ou mauvais ordre).
+     */
+    public static int taux(Craft c, int[] etats, int[] serrages, int erreurs) {
+        int t = c.base() + erreurs * mod(MOD_ERREUR);
         for (int e : etats) t += mod(e);
         if (serrages != null) for (int i = 0; i < serrages.length && i < c.parts().size(); i++) {
             if (!c.parts().get(i).serrage()) continue;
@@ -411,6 +416,8 @@ public final class Armurerie {
         int[] m = tag.getIntArray("Etats");
         int[] mods = new int[MODS_DEFAUT.length];
         for (int i = 0; i < mods.length; i++) mods[i] = i < m.length ? clamp(m[i], -100, 100) : MODS_DEFAUT[i];
+        // ancienne sauvegarde (6 valeurs) restée sur l'ancien « serrage raté » par défaut (-5) : nouvelle valeur, plus dure
+        if (m.length == 6 && m[MOD_RATE] == -5) mods[MOD_RATE] = MODS_DEFAUT[MOD_RATE];
         List<Rarete> raretes = new ArrayList<>();
         Set<String> rids = new HashSet<>();
         ListTag rl = tag.getList("Raretes", Tag.TAG_COMPOUND);
@@ -653,12 +660,13 @@ public final class Armurerie {
      * {@code slots} = case d'inventaire de chaque pièce, dans l'ordre du craft ; {@code serrages} = résultat des
      * serrages (0 rien, 1 correct, 2 parfait, 3 raté).
      */
-    public record AssemblePayload(String craft, BlockPos pos, int phase, List<Integer> slots, List<Integer> serrages) implements CustomPacketPayload {
+    public record AssemblePayload(String craft, BlockPos pos, int phase, List<Integer> slots, List<Integer> serrages, int erreurs) implements CustomPacketPayload {
         public static final Type<AssemblePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "armurerie_assembler"));
         public static final StreamCodec<FriendlyByteBuf, AssemblePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.stringUtf8(64), AssemblePayload::craft, BlockPos.STREAM_CODEC, AssemblePayload::pos,
                 ByteBufCodecs.VAR_INT, AssemblePayload::phase, ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(MAX_PARTS)), AssemblePayload::slots,
-                ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(MAX_PARTS)), AssemblePayload::serrages, AssemblePayload::new);
+                ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(MAX_PARTS)), AssemblePayload::serrages,
+                ByteBufCodecs.VAR_INT, AssemblePayload::erreurs, AssemblePayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -818,11 +826,11 @@ public final class Armurerie {
             }
             int[] serrages = new int[c.parts().size()];
             for (int i = 0; i < serrages.length && i < p.serrages().size(); i++) serrages[i] = Math.max(0, Math.min(3, p.serrages().get(i)));
-            finish(player, c, p.slots(), etats, serrages);
+            finish(player, c, p.slots(), etats, serrages, Math.max(0, Math.min(MAX_ERREURS, p.erreurs())));
         });
     }
 
-    private static void finish(ServerPlayer player, Craft c, List<Integer> slots, int[] etats, int[] serrages) {
+    private static void finish(ServerPlayer player, Craft c, List<Integer> slots, int[] etats, int[] serrages, int erreurs) {
         Inventory inv = player.getInventory();
         List<ItemStack> taken = new ArrayList<>();
         for (int slot : slots) {
@@ -831,7 +839,7 @@ public final class Armurerie {
             stack.shrink(1);
         }
         inv.setChanged();
-        int taux = taux(c, etats, serrages);
+        int taux = taux(c, etats, serrages, erreurs);
         boolean ok = player.getRandom().nextInt(100) < taux;
         if (ok) {
             ItemStack gun = Tacz.loaded() ? TaczGuns.build(c.gun(), player.server.registryAccess()) : ItemStack.EMPTY;

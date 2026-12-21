@@ -73,12 +73,12 @@ public class ArmurerieAdminScreen extends Screen {
         }
     }
 
-    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré"};
-    private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B};
+    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré", "Pièce mal posée"};
+    private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B, 0xE8B65C};
 
     private final Screen parent;
     private final List<ECraft> crafts = new ArrayList<>();
-    private int[] mods = {6, 0, -7, -15, 3, -5};
+    private int[] mods = {6, 0, -7, -15, 3, -12, -2};
     private int sel, part = -1, listScroll, partScroll, boneScroll;
     private boolean dirty;
     private List<TaczGunList.Gun> guns;
@@ -227,7 +227,7 @@ public class ArmurerieAdminScreen extends Screen {
      * quand aucune pièce n'est choisie, une ligne chacun.
      */
     private int modY(int i) {
-        int top = top2() + 14, row = Math.max(11, Math.min(15, (y0 + h - 10 - top) / 6));
+        int top = top2() + 14, row = Math.max(11, Math.min(15, (y0 + h - 10 - top) / 7));
         return top + i * row;
     }
 
@@ -427,7 +427,7 @@ public class ArmurerieAdminScreen extends Screen {
         int ex = edX(), ew = edW();
         if (p == null) {
             g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Points (tous les crafts)", ew)), ex, top + 2, Ui.MUTED, false);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 7; i++) {
                 int ey = modY(i), bx = modX();
                 g.drawString(font, Ui.modern(MOD_NOMS[i]), ex, ey + 3, 0xFF000000 | MOD_COULEURS[i], false);
                 ArmurerieClient.button(g, font, "−", bx, ey, 13, 13, in(mx, my, bx, ey, 13, 13), false, true);
@@ -787,7 +787,7 @@ public class ArmurerieAdminScreen extends Screen {
             if (clickRaretes(mx, my)) return true;
             return super.mouseClicked(mx, my, button);
         }
-        for (int i = 0; i < 6 && curPart() == null; i++) {
+        for (int i = 0; i < 7 && curPart() == null; i++) {
             int ey = modY(i), bx = modX();
             if (in(mx, my, bx, ey, 13, 13) || in(mx, my, bx + 35, ey, 13, 13)) {
                 mods[i] = Math.max(-100, Math.min(100, mods[i] + (mx >= bx + 35 ? 1 : -1)));

@@ -64,6 +64,8 @@ public class ArmurerieScreen extends Screen {
     private int[] slots = new int[0];
     private boolean[] placed = new boolean[0];
     private int[] serrages = new int[0];
+    /** Pièces mal posées pendant ce montage (mauvais endroit ou mauvais ordre) : chacune baisse les chances. */
+    private int erreurs;
     private int drag = -1;
     private float dragX, dragY;
     private int shake = -1;
@@ -185,7 +187,7 @@ public class ArmurerieScreen extends Screen {
 
     private int liveTaux() {
         int[] e = etats(slots);
-        int t = craft.base();
+        int t = craft.base() + erreurs * Armurerie.mod(Armurerie.MOD_ERREUR);
         for (int i = 0; i < e.length; i++) {
             if (!placed[i]) continue;
             t += Armurerie.mod(e[i]);
@@ -401,6 +403,7 @@ public class ArmurerieScreen extends Screen {
         int n = craft.parts().size();
         placed = new boolean[n];
         serrages = new int[n];
+        erreurs = 0;
         drag = -1;
         lock = -1;
         lastPlaced = -1;
@@ -414,7 +417,7 @@ public class ArmurerieScreen extends Screen {
         layout();
         say(firstHint(), false);
         waiting = true;
-        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 0, slotList(), serrageList()));
+        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 0, slotList(), serrageList(), erreurs));
     }
 
     private String firstHint() {
@@ -771,7 +774,7 @@ public class ArmurerieScreen extends Screen {
         sentFinish = true;
         waiting = true;
         say("Essai à vide…", false);
-        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 1, slotList(), serrageList()));
+        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 1, slotList(), serrageList(), erreurs));
     }
 
     // ---- résultat ----
@@ -921,6 +924,7 @@ public class ArmurerieScreen extends Screen {
             float[] t = target(i);
             double d = Math.hypot(mx - t[0], my - t[1]);
             if (d > snapDist()) {
+                if (d < snapDist() * 4) erreurs = Math.min(Armurerie.MAX_ERREURS, erreurs + 1);
                 if (d < snapDist() * 4) say(craft.difficile() ? "Ce n'est pas tout à fait là." : "Presque… ajuste mieux la pièce sur la silhouette.", false);
                 return true;
             }
@@ -928,6 +932,7 @@ public class ArmurerieScreen extends Screen {
             if (!miss.isEmpty()) {
                 List<String> names = new ArrayList<>();
                 for (int a : miss) names.add(craft.parts().get(a).nom().toLowerCase());
+                erreurs = Math.min(Armurerie.MAX_ERREURS, erreurs + 1);
                 say("Pas encore : il faut d'abord " + String.join(", ", names) + ".", true);
                 shake = i;
                 shakeAt = Util.getMillis();
