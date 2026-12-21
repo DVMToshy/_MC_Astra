@@ -95,7 +95,11 @@ public final class Butin {
 
     public static Entry of(String mob) {
         Entry e = values.get(mob);
-        if (e != null) return e;
+        return e != null ? e : base(mob);
+    }
+
+    /** Butin de départ d'un mob (bouton « Butin de base » du menu). */
+    public static Entry base(String mob) {
         Entry base = BASE.get(mob);
         return base == null ? DEFAULT : base;
     }
@@ -129,6 +133,8 @@ public final class Butin {
             try {
                 JsonObject root = JsonParser.parseString(json).getAsJsonObject();
                 JsonObject mobs = root.has("mobs") && root.get("mobs").isJsonObject() ? root.getAsJsonObject("mobs") : new JsonObject();
+                // Sauvegardes d'avant les items de dépeçage (v1) : un mob resté sans butin reçoit celui de départ.
+                boolean old = num(root, "v", 1) < 2;
                 for (Map.Entry<String, JsonElement> m : mobs.entrySet()) {
                     if (Mobs.def(m.getKey()) == null || !m.getValue().isJsonObject()) continue;
                     JsonObject o = m.getValue().getAsJsonObject();
@@ -143,6 +149,7 @@ public final class Butin {
                                     d.has("depecage") && d.get("depecage").getAsBoolean()));
                         }
                     }
+                    if (old && drops.isEmpty()) drops.addAll(base(m.getKey()).drops());
                     all.put(m.getKey(), new Entry(num(o, "corps", CORPS_DEF), num(o, "coupes", COUPES_DEF), drops));
                 }
                 // Réglages enregistrés avant la viande humaine : les bandits reçoivent leur butin de dépeçage s'ils n'en ont pas.
@@ -200,7 +207,7 @@ public final class Butin {
             mobs.add(m.getKey(), o);
         }
         JsonObject root = new JsonObject();
-        root.addProperty("v", 1);
+        root.addProperty("v", 2);
         root.addProperty("humain", true);
         root.add("mobs", mobs);
         return root.toString();

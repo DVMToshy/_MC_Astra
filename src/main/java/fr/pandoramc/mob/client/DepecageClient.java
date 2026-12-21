@@ -221,12 +221,14 @@ public final class DepecageClient {
 
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        // Tout à la fin du monde, profondeur effacée : le mini-jeu passe toujours devant le cadavre.
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         Game g = game;
         if (g == null) return;
         Minecraft mc = Minecraft.getInstance();
         LivingEntity body = body(g);
         if (body == null || mc.level == null) return;
+        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
