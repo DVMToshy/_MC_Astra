@@ -37,6 +37,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import fr.pandoramc.outfit.OutfitItem;
+import fr.pandoramc.station.MerchantDanger;
 import fr.pandoramc.station.MerchantNpc;
 import fr.pandoramc.station.MerchantSkins;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -211,8 +212,12 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
     /** Vêtements (et armures) qui vont à l'emplacement de tenue {@code slot}, les tenues PandoraMC d'abord. */
     private static List<Item> outfitItems(int slot) {
-        EquipmentSlot target = MerchantNpc.OUTFIT_SLOTS[slot];
         List<Item> items = new ArrayList<>();
+        if (slot == MerchantNpc.WEAPON_SLOT) {
+            for (Item item : BuiltInRegistries.ITEM) if (MerchantDanger.weapon(item)) items.add(item);
+            return items;
+        }
+        EquipmentSlot target = MerchantNpc.OUTFIT_SLOTS[slot];
         for (Item item : BuiltInRegistries.ITEM) {
             if (item instanceof OutfitItem outfit ? outfit.piece().slot() == target
                     : item instanceof ArmorItem armor && armor.getEquipmentSlot() == target) {
@@ -753,7 +758,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
     // --- Onglet Tenue ---------------------------------------------------------------------
 
-    private static final String[] OUTFIT_NAMES = {"Tête", "Haut", "Bas", "Chaussures"};
+    /** Les 4 emplacements de vêtements, puis l'arme ({@link MerchantNpc#WEAPON_SLOT}). */
+    private static final String[] OUTFIT_NAMES = {"Tête", "Haut", "Bas", "Chaussures", "Arme"};
 
     private LivingEntity npc() {
         if (minecraft == null || minecraft.level == null) return null;
@@ -769,37 +775,64 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
         int x = x0 + EX;
         int y = y0 + EY;
         g.drawString(font, Ui.modernBold("Ce que porte le PNJ"), x, y + 2, Ui.TEXT, false);
-        y += 16;
+        y += 14;
+        // Tête, haut, bas, chaussures, puis l'arme (sortie seulement quand il se défend).
         for (int i = 0; i < OUTFIT_NAMES.length; i++) {
-            ItemStack worn = npc != null ? npc.getItemBySlot(MerchantNpc.OUTFIT_SLOTS[i]) : ItemStack.EMPTY;
-            Ui.smoothRound(g, x, y, EW, 30, 7, 0x12FFFFFF);
-            g.drawString(font, Ui.modern(OUTFIT_NAMES[i]), x + 8, y + 4, SOFT, false);
+            boolean weaponRow = i == MerchantNpc.WEAPON_SLOT;
+            ItemStack worn = npc == null ? ItemStack.EMPTY
+                    : weaponRow ? (npc instanceof MerchantNpc merchant ? merchant.weapon() : ItemStack.EMPTY)
+                    : npc.getItemBySlot(MerchantNpc.OUTFIT_SLOTS[i]);
+            Ui.smoothRound(g, x, y, EW, 24, 7, 0x12FFFFFF);
+            g.drawString(font, Ui.modern(OUTFIT_NAMES[i]), x + 8, y + 8, SOFT, false);
+            int ix = x + 72;
             if (worn.isEmpty()) {
-                Ui.dashed(g, x + 8, y + 13, 14, 14, 0x40FFFFFF);
-                g.drawString(font, Ui.modern("Rien"), x + 28, y + 16, SOFT, false);
+                Ui.dashed(g, ix, y + 5, 14, 14, 0x40FFFFFF);
+                g.drawString(font, Ui.modern(weaponRow ? "Mains nues" : "Rien"), ix + 20, y + 8, SOFT, false);
             } else {
-                g.renderItem(worn, x + 7, y + 12);
-                g.drawString(font, fit(worn.getHoverName().getString(), EW - 120), x + 28, y + 16, Ui.TEXT, false);
+                g.renderItem(worn, ix - 1, y + 4);
+                g.drawString(font, fit(worn.getHoverName().getString(), EW - 170), ix + 20, y + 8, Ui.TEXT, false);
             }
             int index = i;
             Component choose = Ui.modernBold(worn.isEmpty() ? "Choisir" : "Changer");
             int cw = font.width(choose) + 14;
             int cx = x + EW - 26 - cw;
-            boolean overChoose = over(mx, my, cx, y + 8, cw, 14);
-            Ui.smoothRound(g, cx, y + 8, cw, 14, 5, overChoose ? 0x48FFFFFF : 0x24FFFFFF);
-            g.drawString(font, choose, cx + 7, y + 11, Ui.TEXT, false);
-            hit(cx, y + 8, cw, 14, () -> openOutfitPicker(index));
+            boolean overChoose = over(mx, my, cx, y + 5, cw, 14);
+            Ui.smoothRound(g, cx, y + 5, cw, 14, 5, overChoose ? 0x48FFFFFF : 0x24FFFFFF);
+            g.drawString(font, choose, cx + 7, y + 8, Ui.TEXT, false);
+            hit(cx, y + 5, cw, 14, () -> openOutfitPicker(index));
             if (!worn.isEmpty()) {
-                boolean overRemove = over(mx, my, x + EW - 18, y + 9, 12, 12);
-                g.drawString(font, Ui.modernBig("×"), x + EW - 15, y + 10, overRemove ? RED : SOFT, false);
-                hit(x + EW - 18, y + 9, 12, 12, () -> {
+                boolean overRemove = over(mx, my, x + EW - 18, y + 6, 12, 12);
+                g.drawString(font, Ui.modernBig("×"), x + EW - 15, y + 7, overRemove ? RED : SOFT, false);
+                hit(x + EW - 18, y + 6, 12, 12, () -> {
                     PacketDistributor.sendToServer(new StationNetwork.AdminOutfitPayload(index,
                             BuiltInRegistries.ITEM.getKey(Items.AIR)));
                     clickSound();
                 });
             }
-            y += 34;
+            y += 26;
         }
+        // Face aux monstres : rien, il s'enfuit, ou il se défend (avec l'arme ci-dessus).
+        y += 2;
+        Ui.smoothRound(g, x, y, EW, 18, 6, 0x12FFFFFF);
+        String[] choices = {"Rien", "S'enfuit", "Se défend"};
+        int reaction = menu.config().reaction;
+        int bx = x + EW - 3;
+        for (int i = choices.length - 1; i >= 0; i--) {
+            Component c = Ui.modern(choices[i]);
+            int w = font.width(c) + 10;
+            bx -= w;
+            int id = EditMenu.BUTTON_REACTION + i;
+            boolean on = reaction == i;
+            boolean hovered = over(mx, my, bx, y + 3, w, 12);
+            Ui.smoothRound(g, bx, y + 3, w, 12, 4, on ? 0xFF3FBF7F : hovered ? 0x40FFFFFF : 0x20FFFFFF);
+            g.drawString(font, c, bx + 5, y + 5, Ui.TEXT, false);
+            hit(bx, y + 3, w, 12, () -> {
+                press(id);
+                clickSound();
+            });
+            bx -= 3;
+        }
+        g.drawString(font, fit("Face aux monstres", bx - x - 10), x + 8, y + 5, Ui.TEXT, false);
     }
 
     private void drawList(GuiGraphics g, int mx, int my) {
@@ -1001,7 +1034,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             dropdownOpen = false;
             searchField.focused = false;
         });
-        String pickTitle = outfitSlot >= 0 ? "Habiller : " + OUTFIT_NAMES[outfitSlot].toLowerCase(Locale.ROOT)
+        String pickTitle = outfitSlot == MerchantNpc.WEAPON_SLOT ? "Choisir son arme"
+                : outfitSlot >= 0 ? "Habiller : " + OUTFIT_NAMES[outfitSlot].toLowerCase(Locale.ROOT)
                 : picking ? "Choisir l'item vendu" : "Choisir un item demandé";
         g.drawString(font, Ui.modernBig(pickTitle),
                 px + 12, py + 10, Ui.TEXT, false);

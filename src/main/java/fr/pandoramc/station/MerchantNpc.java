@@ -47,6 +47,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
     private static final EntityDataAccessor<Boolean> LEDGER_TURN =
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.BOOLEAN);
+    /** Arme donnée par l'admin (onglet Tenue) : sortie seulement quand il se défend contre un monstre. */
+    private static final EntityDataAccessor<ItemStack> WEAPON =
+            SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.ITEM_STACK);
 
     private final StationConfig config = new StationConfig("Marchand");
     private final SyncState sync = new SyncState();
@@ -56,6 +59,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private final CashRoutine cash = new CashRoutine(this);
     /** Quelques secondes après les ventes : il écrit une ligne dans son livre de comptes (et tourne la page s'il le faut). */
     private final LedgerRoutine ledger = new LedgerRoutine(this);
+    /** Face aux monstres : rien, il s'enfuit ou il se défend, puis revient à sa place. */
+    private final MerchantDanger danger = new MerchantDanger(this);
     /**
      * Réserve d'un PNJ de faction : ce qu'il a à vendre. Ses membres y déposent les ressources (bouton « Réserve »
      * de la boutique) ; chaque vente y prend les items de l'article. Le stock d'un article = combien de fois la
@@ -88,12 +93,15 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0)
-                .add(Attributes.MOVEMENT_SPEED, 0.0)
+                .add(Attributes.MOVEMENT_SPEED, MerchantDanger.SPEED)
+                .add(Attributes.ATTACK_DAMAGE, 1.0)
+                .add(Attributes.ATTACK_KNOCKBACK, 0.0)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
 
     @Override
     protected void registerGoals() {
+        danger.install(goalSelector, targetSelector);
         // Les deux regards sont coupés quand le PNJ est figé (option « Immobile »).
         goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F) {
             @Override
@@ -210,6 +218,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         builder.define(LEDGER_START, -1);
         builder.define(LEDGER_POS, java.util.Optional.empty());
         builder.define(LEDGER_TURN, false);
+        builder.define(WEAPON, ItemStack.EMPTY);
     }
 
     @Override
@@ -257,6 +266,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         var attribute = getAttribute(Attributes.MAX_HEALTH);
         if (attribute != null) attribute.setBaseValue(Math.clamp(config.health, 1, StationConfig.MAX_HEALTH));
         if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
+        // Anciens PNJ sauvegardés avec une vitesse nulle : il doit pouvoir fuir ou revenir à sa place.
+        var speed = getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null && speed.getBaseValue() != MerchantDanger.SPEED) speed.setBaseValue(MerchantDanger.SPEED);
     }
 
     @Override
@@ -369,6 +381,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         config.respawn = remote.respawn;
         config.respawnSeconds = remote.respawnSeconds;
         config.attackable = remote.attackable;
+        config.reaction = remote.reaction;
         lifeChanged();
     }
 
@@ -699,6 +712,8 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         }
         if (!priceList.isEmpty()) tag.put("Prix", priceList);
         tag.put("Sync", sync.save());
+        if (!weapon().isEmpty()) tag.put("Arme", weapon().save(registryAccess()));
+        danger.save(tag);
     }
 
     @Override
@@ -734,12 +749,31 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         applyName();
         lifeChanged();
         sync.load(tag.getCompound("Sync"));
+        entityData.set(WEAPON, tag.contains("Arme") ? ItemStack.parseOptional(registryAccess(), tag.getCompound("Arme")) : ItemStack.EMPTY);
+        danger.load(tag);
         // Sauvegardé au milieu de l'encaissement : il ne garde pas le billet ou la monnaie en main.
         var hand = getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
         if (hand.is(net.minecraft.world.item.Items.PAPER) || hand.is(net.minecraft.world.item.Items.GOLD_NUGGET)) {
             setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
         }
     }
+
+    /** Arme qu'il sort pour se défendre (vide = à mains nues). */
+    public ItemStack weapon() {
+        return entityData.get(WEAPON);
+    }
+
+    /** Place et orientation où il réapparaît (sa place d'origine s'il est mort en fuyant ou en se battant). */
+    net.minecraft.core.BlockPos homePos() {
+        return danger.homePos();
+    }
+
+    float homeYaw() {
+        return danger.homeYaw();
+    }
+
+    /** Index de l'emplacement « Arme » dans l'onglet Tenue (après les 4 emplacements de vêtements). */
+    public static final int WEAPON_SLOT = 4;
 
     /** Emplacements de tenue, dans l'ordre de l'écran admin : tête, haut, bas, chaussures. */
     public static final net.minecraft.world.entity.EquipmentSlot[] OUTFIT_SLOTS = {
@@ -751,6 +785,19 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
      * Seuls les vêtements et armures qui vont à cet emplacement sont acceptés. Rien ne tombe à sa mort.
      */
     public void dress(int slotIndex, net.minecraft.resources.ResourceLocation id) {
+        if (slotIndex == WEAPON_SLOT) {
+            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
+            if (item != net.minecraft.world.item.Items.AIR && !MerchantDanger.weapon(item)) return;
+            ItemStack old = weapon();
+            entityData.set(WEAPON, item == net.minecraft.world.item.Items.AIR ? ItemStack.EMPTY : new ItemStack(item));
+            // En plein combat : l'arme en main change aussi.
+            ItemStack hand = getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+            if (!old.isEmpty() && ItemStack.isSameItem(hand, old)) {
+                setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, weapon().copy());
+            }
+            markChanged();
+            return;
+        }
         if (slotIndex < 0 || slotIndex >= OUTFIT_SLOTS.length) return;
         var slot = OUTFIT_SLOTS[slotIndex];
         var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
