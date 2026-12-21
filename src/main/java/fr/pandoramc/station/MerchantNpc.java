@@ -30,7 +30,7 @@ import net.minecraft.world.level.Level;
  * PNJ marchand à apparence humaine. Il reste sur place, regarde les joueurs autour de lui
  * et propose les échanges configurés par un OP (accroupi + clic droit main vide).
  * Immortel par défaut ; sinon il a des points de vie et réapparaît à sa place après sa mort.
- * Un joueur en créatif le retire d'un coup, pour de bon.
+ * On le retire pour de bon avec le bouton « Supprimer le PNJ » de son menu de configuration (ou /kill).
  */
 public class MerchantNpc extends PathfinderMob implements RecipeHost {
     private static final EntityDataAccessor<String> SKIN =
@@ -237,15 +237,13 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     }
 
     /**
-     * Un joueur en créatif le retire d'un coup (pour de bon, sans réapparition), tout comme /kill.
+     * Un joueur en créatif ne lui fait rien (pour éviter les suppressions par erreur : on le supprime avec le bouton
+     * « Supprimer » de son menu de configuration). /kill le retire pour de bon.
      * Sinon : invincible s'il est immortel, ou il perd des points de vie normalement.
      */
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (source.isCreativePlayer()) {
-            removedForGood = true;
-            return super.hurt(source, Float.MAX_VALUE);
-        }
+        if (source.isCreativePlayer()) return false;
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             if (source.is(DamageTypes.GENERIC_KILL)) removedForGood = true;
             return super.hurt(source, amount);

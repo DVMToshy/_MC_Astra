@@ -38,7 +38,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class NpcDirectory {
     /** Une ligne de la liste envoyée au client. */
-    public record Row(String id, String name, String type, String faction, String dim, int x, int y, int z, boolean dead) {}
+    public record Row(String id, String name, String type, String faction, int color, String dim, int x, int y, int z,
+                      boolean dead) {}
 
     /** Côté client : dernière liste reçue, et ce qu'il faut rafraîchir quand elle arrive. */
     public static List<Row> clientRows = List.of();
@@ -161,11 +162,16 @@ public final class NpcDirectory {
         List<Row> rows = new ArrayList<>();
         for (var en : Data.get(server).npcs.entrySet()) {
             Entry e = en.getValue();
-            String faction = !e.base.isEmpty() && factions.contains(e.base) ? fr.pandoramc.generateur.Bases.name(server, e.base) : "";
-            rows.add(new Row(en.getKey().toString(), e.name.isBlank() ? "Sans nom" : e.name, typeLabel(e.type), faction,
+            boolean inFaction = !e.base.isEmpty() && factions.contains(e.base);
+            String faction = inFaction ? fr.pandoramc.generateur.Bases.name(server, e.base) : "";
+            int color = inFaction ? fr.pandoramc.generateur.Bases.color(server, e.base) & 0xFFFFFF : 0;
+            rows.add(new Row(en.getKey().toString(), e.name.isBlank() ? "Sans nom" : e.name, typeLabel(e.type), faction, color,
                     dimLabel(e.dim), e.x, e.y, e.z, e.dead));
         }
-        rows.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+        // Rangés par faction (les PNJ sans faction à la fin), puis par nom.
+        rows.sort(java.util.Comparator.comparing((Row r) -> r.faction().isEmpty())
+                .thenComparing(Row::faction, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Row::name, String.CASE_INSENSITIVE_ORDER));
         return rows;
     }
 
@@ -192,6 +198,7 @@ public final class NpcDirectory {
                 buf.writeUtf(r.name(), 256);
                 buf.writeUtf(r.type(), 64);
                 buf.writeUtf(r.faction(), 256);
+                buf.writeInt(r.color());
                 buf.writeUtf(r.dim(), 256);
                 buf.writeVarInt(r.x());
                 buf.writeVarInt(r.y());
@@ -202,7 +209,7 @@ public final class NpcDirectory {
             int n = Math.min(buf.readVarInt(), 100000);
             List<Row> rows = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
-                rows.add(new Row(buf.readUtf(64), buf.readUtf(256), buf.readUtf(64), buf.readUtf(256), buf.readUtf(256),
+                rows.add(new Row(buf.readUtf(64), buf.readUtf(256), buf.readUtf(64), buf.readUtf(256), buf.readInt(), buf.readUtf(256),
                         buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
             }
             return new ListPayload(rows);

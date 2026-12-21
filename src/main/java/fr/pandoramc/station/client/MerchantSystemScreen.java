@@ -1,5 +1,8 @@
 package fr.pandoramc.station.client;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import fr.pandoramc.station.MerchantSettings;
 import fr.pandoramc.station.NpcDirectory;
 import net.minecraft.Util;
@@ -11,24 +14,37 @@ import net.minecraft.sounds.SoundEvents;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu F6 › Systèmes › PNJ : réglages des marchands. De combien la péremption des aliments ralentit dans le
- * coffre de vente des marchands de faction (0 % = normale, 100 % = ne périme plus), et combien de courant ce coffre
- * prend au générateur de la faction quand il contient des aliments (en dixièmes de L/h, comme les frigos).
- * En haut, une liste déroulante de tous les PNJ posés (nom, type, faction, coordonnées) avec un bouton pour s'y
- * téléporter.
+ * Menu F6 › Systèmes › PNJ, en deux onglets.
+ * <ul>
+ *   <li>« Liste des PNJ » : tous les PNJ posés, groupés par faction (nom de la faction dans sa couleur), avec des
+ *   filtres par type et par faction, et un bouton pour se téléporter à chacun.</li>
+ *   <li>« Marchands » : de combien la péremption ralentit dans le coffre de vente des marchands de faction, et combien
+ *   de courant ce coffre prend au générateur (en dixièmes de L/h, comme les frigos).</li>
+ * </ul>
  */
 public class MerchantSystemScreen extends Screen {
-    private static final int W = 300, H = 262, PAD = 12;
-    /** Décalage des cartes de réglage sous la carte « PNJ posés ». */
-    private static final int SHIFT = 50, ROW = 30;
+    private static final int W = 300, PAD = 12, ROW = 30, HEADER = 16, TOP = 70;
     private static final int[] STEPS = {-10, -1, 1, 10};
     private static final String[] PCT_LABELS = {"−10", "−1", "+1", "+10"};
     /** Consommation en dixièmes de L/h : les boutons affichent des litres. */
     private static final String[] LOAD_LABELS = {"−1", "−0,1", "+0,1", "+1"};
+    private static final String[] TABS = {"Liste des PNJ", "Marchands"};
+    private static final String ALL = null;
+    private static int tab;
+    /** Filtres (null = tous) ; faction "" = sans faction. Gardés tant que le jeu tourne. */
+    private static String typeFilter, factionFilter;
+
     private final Screen parent;
     private final long openedAt = Util.getMillis();
-    private boolean listOpen;
     private double scroll;
+    /** Menu de filtre ouvert : 0 aucun, 1 type, 2 faction. */
+    private int menu;
+
+    /** Une ligne affichée : en-tête de faction (row == null) ou PNJ. */
+    private record Item(NpcDirectory.Row row, String header, int color, int count, int y, int h) {}
+
+    /** Un choix d'un menu de filtre. */
+    private record Choice(String label, String value, int color) {}
 
     public MerchantSystemScreen(Screen parent) {
         super(Component.literal("PNJ"));
@@ -40,12 +56,16 @@ public class MerchantSystemScreen extends Screen {
         PacketDistributor.sendToServer(new NpcDirectory.RequestPayload());
     }
 
+    private int h() {
+        return Math.max(200, Math.min(250, height - 8));
+    }
+
     private int x0() {
         return (width - W) / 2;
     }
 
     private int y0() {
-        return Math.max(4, (height - H) / 2 - 10);
+        return Math.max(4, (height - h()) / 2);
     }
 
     @Override
@@ -61,105 +81,51 @@ public class MerchantSystemScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        int x0 = x0(), y0 = y0();
+        int x0 = x0(), y0 = y0(), h = h();
         float appear = Math.min(1F, (Util.getMillis() - openedAt) / 180F);
         g.pose().pushPose();
         g.pose().translate(0, (1F - appear) * 6F, 0);
-        Ui.smoothRound(g, x0, y0, W, H, 9, 0xD8141619);
+        Ui.smoothRound(g, x0, y0, W, h, 9, 0xD8141619);
         g.drawString(font, Ui.modernTitle("PNJ"), x0 + PAD + 2, y0 + 8, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("Réglages des marchands"), x0 + PAD + 2, y0 + 21, 0xFFA2A6AD, false);
+        g.drawString(font, Ui.modern(tab == 0 ? "Tous les PNJ posés sur le serveur" : "Réglages des marchands"),
+                x0 + PAD + 2, y0 + 21, 0xFFA2A6AD, false);
         boolean closeHover = in(mouseX, mouseY, x0 + W - PAD - 20, y0 + 7, 20, 20);
         Ui.smoothRound(g, x0 + W - PAD - 20, y0 + 7, 20, 20, 5, closeHover ? 0x33FFFFFF : 0x18FFFFFF);
         Ui.icon(g, SystemsScreen.icon("fermer"), x0 + W - PAD - 15, y0 + 12, 10);
         g.fill(x0, y0 + 36, x0 + W, y0 + 37, 0x18FFFFFF);
 
-        int cx = x0 + PAD, cw = W - 2 * PAD;
+        // Onglets
+        int tx = x0 + PAD;
+        for (int i = 0; i < TABS.length; i++) {
+            int tw = tabWidth(i);
+            boolean over = in(mouseX, mouseY, tx, y0 + 44, tw, 18);
+            Ui.smoothRound(g, tx, y0 + 44, tw, 18, 6, tab == i ? 0x40FFFFFF : over ? 0x22FFFFFF : 0x10FFFFFF);
+            g.drawCenteredString(font, tab == i ? Ui.modernBold(TABS[i]) : Ui.modern(TABS[i]), tx + tw / 2, y0 + 49,
+                    tab == i ? Ui.TEXT : 0xFFA8ACB3);
+            tx += tw + 6;
+        }
+
+        if (tab == 0) npcTab(g, mouseX, mouseY);
+        else merchantTab(g, mouseX, mouseY);
+        g.pose().popPose();
+    }
+
+    private int tabWidth(int i) {
+        return font.width(Ui.modernBold(TABS[i])) + 20;
+    }
+
+    // --- Onglet « Marchands » ------------------------------------------------------------
+
+    private void merchantTab(GuiGraphics g, int mouseX, int mouseY) {
+        int cx = x0() + PAD, cw = W - 2 * PAD, y0 = y0();
         int pct = MerchantSettings.chestSlowPct();
-        npcCard(g, cx, y0 + 48, cw, mouseX, mouseY);
-        card(g, cx, y0 + 48 + SHIFT, cw, "Frigo du coffre de vente", "Les aliments dans le frigo allumé d'un marchand",
+        card(g, cx, y0 + TOP, cw, "Frigo du coffre de vente", "Les aliments dans le frigo allumé d'un marchand",
                 "périment moins vite (100 % = plus du tout).",
                 pct == 0 ? "Normale" : pct >= 100 ? "Arrêtée" : "Ralentie de " + pct + " %", pct > 0, PCT_LABELS, mouseX, mouseY);
         int load = MerchantSettings.chestLoad();
-        card(g, cx, y0 + 128 + SHIFT, cw, "Consommation sur le générateur", "Un frigo de coffre de vente allumé prend du courant",
+        card(g, cx, y0 + TOP + 80, cw, "Consommation sur le générateur", "Un frigo de coffre de vente allumé prend du courant",
                 "au générateur de la faction.",
                 load == 0 ? "Aucune" : String.format(java.util.Locale.FRANCE, "%.1f L/h", load / 10.0), load > 0, LOAD_LABELS, mouseX, mouseY);
-        if (listOpen) npcList(g, mouseX, mouseY);
-        g.pose().popPose();
-    }
-
-    /** Carte « PNJ posés » : combien il y en a et le bouton qui ouvre la liste déroulante. */
-    private void npcCard(GuiGraphics g, int cx, int cy, int cw, int mouseX, int mouseY) {
-        Ui.smoothRound(g, cx, cy, cw, 40, 7, 0x14FFFFFF);
-        g.drawString(font, Ui.modernBold("PNJ posés"), cx + 10, cy + 9, Ui.TEXT, false);
-        int n = NpcDirectory.clientRows.size();
-        g.drawString(font, Ui.modern(n == 0 ? "Aucun PNJ sur le serveur" : n + " PNJ sur le serveur"),
-                cx + 10, cy + 22, 0xFFA8ACB3, false);
-        int bw = 86, bx = cx + cw - 10 - bw, by = cy + 12;
-        boolean over = in(mouseX, mouseY, bx, by, bw, 16);
-        Ui.smoothRound(g, bx, by, bw, 16, 5, listOpen ? 0x40FFFFFF : over ? 0x33FFFFFF : 0x20FFFFFF);
-        g.drawCenteredString(font, Ui.modern(listOpen ? "Masquer la liste" : "Voir la liste"), bx + bw / 2, by + 4, Ui.TEXT);
-    }
-
-    private int listX() {
-        return x0() + PAD;
-    }
-
-    private int listY() {
-        return y0() + 48 + 44;
-    }
-
-    private int listW() {
-        return W - 2 * PAD;
-    }
-
-    private int listH() {
-        return H - 48 - 44 - 8;
-    }
-
-    private int maxScroll() {
-        return Math.max(0, NpcDirectory.clientRows.size() * ROW - (listH() - 8));
-    }
-
-    /** Liste déroulante des PNJ : nom, type, faction, dimension et coordonnées, bouton « TP ». */
-    private void npcList(GuiGraphics g, int mouseX, int mouseY) {
-        int lx = listX(), ly = listY(), lw = listW(), lh = listH();
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 200);
-        Ui.smoothRound(g, lx, ly, lw, lh, 7, 0xF01C1F24);
-        var rows = NpcDirectory.clientRows;
-        if (rows.isEmpty()) {
-            g.drawCenteredString(font, Ui.modern("Aucun PNJ posé pour l'instant."), lx + lw / 2, ly + lh / 2 - 4, 0xFFA8ACB3);
-        } else {
-            scroll = Math.clamp(scroll, 0, maxScroll());
-            g.enableScissor(lx, ly + 4, lx + lw, ly + lh - 4);
-            for (int i = 0; i < rows.size(); i++) {
-                int ry = ly + 4 + i * ROW - (int) scroll;
-                if (ry + ROW < ly || ry > ly + lh) continue;
-                NpcDirectory.Row r = rows.get(i);
-                boolean rowOver = in(mouseX, mouseY, lx + 4, ry, lw - 8, ROW - 2) && in(mouseX, mouseY, lx, ly + 4, lw, lh - 8);
-                if (rowOver) Ui.smoothRound(g, lx + 4, ry, lw - 8, ROW - 2, 5, 0x14FFFFFF);
-                String name = fit(r.name(), lw - 130, true);
-                g.drawString(font, Ui.modernBold(name), lx + 10, ry + 4, r.dead() ? 0xFF8E8E8E : Ui.TEXT, false);
-                int tx = lx + 14 + font.width(Ui.modernBold(name));
-                String tag = r.type() + (r.dead() ? " · mort" : "");
-                int tw = font.width(Ui.modern(tag)) + 8;
-                Ui.smoothRound(g, tx, ry + 2, tw, 12, 4, r.dead() ? 0x30FF6B6B : 0x305AC8FA);
-                g.drawString(font, Ui.modern(tag), tx + 4, ry + 4, r.dead() ? 0xFFFF9A9A : 0xFF9FDCFB, false);
-                String line = (r.faction().isEmpty() ? "Sans faction" : r.faction()) + "  ·  " + r.dim() + " " + r.x() + " " + r.y() + " " + r.z();
-                g.drawString(font, Ui.modern(fit(line, lw - 74, false)), lx + 10, ry + 16, 0xFFA8ACB3, false);
-                int bx = lx + lw - 10 - 44, by = ry + 6;
-                boolean over = rowOver && in(mouseX, mouseY, bx, by, 44, 16);
-                Ui.smoothRound(g, bx, by, 44, 16, 5, over ? 0x557BD88F : 0x2A7BD88F);
-                g.drawCenteredString(font, Ui.modern("TP"), bx + 22, by + 4, 0xFFBFF0C9);
-            }
-            g.disableScissor();
-            if (maxScroll() > 0) {
-                int track = lh - 8, bar = Math.max(16, track * (lh - 8) / (rows.size() * ROW));
-                int barY = ly + 4 + (int) ((track - bar) * (scroll / maxScroll()));
-                g.fill(lx + lw - 4, barY, lx + lw - 2, barY + bar, 0x55FFFFFF);
-            }
-        }
-        g.pose().popPose();
     }
 
     /** Carte de réglage : titre, deux lignes d'explication, valeur et boutons −10 −1 +1 +10. */
@@ -195,6 +161,233 @@ public class MerchantSystemScreen extends Screen {
         return 0;
     }
 
+    // --- Onglet « Liste des PNJ » --------------------------------------------------------
+
+    private int listX() {
+        return x0() + PAD;
+    }
+
+    private int listY() {
+        return y0() + TOP + 24;
+    }
+
+    private int listW() {
+        return W - 2 * PAD;
+    }
+
+    private int listH() {
+        return h() - TOP - 24 - 10;
+    }
+
+    private static int argb(int rgb) {
+        return 0xFF000000 | rgb;
+    }
+
+    private static boolean keep(NpcDirectory.Row r) {
+        return (typeFilter == null || typeFilter.equals(r.type())) && (factionFilter == null || factionFilter.equals(r.faction()));
+    }
+
+    /** Lignes à afficher (filtrées), avec un en-tête par faction. Le serveur les envoie déjà rangées par faction. */
+    private List<Item> items() {
+        List<Item> out = new ArrayList<>();
+        List<NpcDirectory.Row> rows = NpcDirectory.clientRows.stream().filter(MerchantSystemScreen::keep).toList();
+        int y = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            NpcDirectory.Row r = rows.get(i);
+            if (i == 0 || !rows.get(i - 1).faction().equals(r.faction())) {
+                int count = 0;
+                for (int j = i; j < rows.size() && rows.get(j).faction().equals(r.faction()); j++) count++;
+                out.add(new Item(null, r.faction().isEmpty() ? "Sans faction" : r.faction(),
+                        r.faction().isEmpty() ? 0xFF8E8E8E : argb(r.color()), count, y, HEADER));
+                y += HEADER;
+            }
+            out.add(new Item(r, null, 0, 0, y, ROW));
+            y += ROW;
+        }
+        return out;
+    }
+
+    private int maxScroll(List<Item> items) {
+        int total = items.isEmpty() ? 0 : items.getLast().y() + items.getLast().h();
+        return Math.max(0, total - (listH() - 8));
+    }
+
+    private List<Choice> typeChoices() {
+        List<Choice> out = new ArrayList<>();
+        out.add(new Choice("Tous les types", ALL, Ui.TEXT));
+        List<String> seen = new ArrayList<>();
+        for (NpcDirectory.Row r : NpcDirectory.clientRows) {
+            if (!seen.contains(r.type())) seen.add(r.type());
+        }
+        seen.sort(String.CASE_INSENSITIVE_ORDER);
+        for (String t : seen) out.add(new Choice(t, t, Ui.TEXT));
+        return out;
+    }
+
+    private List<Choice> factionChoices() {
+        List<Choice> out = new ArrayList<>();
+        out.add(new Choice("Toutes les factions", ALL, Ui.TEXT));
+        List<String> seen = new ArrayList<>();
+        boolean none = false;
+        for (NpcDirectory.Row r : NpcDirectory.clientRows) {
+            if (r.faction().isEmpty()) none = true;
+            else if (!seen.contains(r.faction())) {
+                seen.add(r.faction());
+                out.add(new Choice(r.faction(), r.faction(), argb(r.color())));
+            }
+        }
+        if (none) out.add(new Choice("Sans faction", "", 0xFF8E8E8E));
+        return out;
+    }
+
+    private String typeLabel() {
+        return "Type : " + (typeFilter == null ? "tous" : typeFilter);
+    }
+
+    private String factionLabel() {
+        return "Faction : " + (factionFilter == null ? "toutes" : factionFilter.isEmpty() ? "sans" : fit(factionFilter, 70, false));
+    }
+
+    private int pillW(String label) {
+        return font.width(Ui.modern(label)) + 22;
+    }
+
+    /** Positions x des deux filtres : type, faction. */
+    private int[] pillX() {
+        int a = listX(), b = a + pillW(typeLabel()) + 6;
+        return new int[] {a, b};
+    }
+
+    private void npcTab(GuiGraphics g, int mouseX, int mouseY) {
+        int fy = y0() + TOP;
+        int[] px = pillX();
+        pill(g, px[0], fy, typeLabel(), typeFilter != null, menu == 1, mouseX, mouseY);
+        pill(g, px[1], fy, factionLabel(), factionFilter != null, menu == 2, mouseX, mouseY);
+        long shown = NpcDirectory.clientRows.stream().filter(MerchantSystemScreen::keep).count();
+        String count = shown + (shown == 1 ? " PNJ" : " PNJ");
+        g.drawString(font, Ui.modern(count), listX() + listW() - font.width(Ui.modern(count)) - 4, fy + 5, 0xFFA8ACB3, false);
+
+        int lx = listX(), ly = listY(), lw = listW(), lh = listH();
+        Ui.smoothRound(g, lx, ly, lw, lh, 7, 0x14FFFFFF);
+        List<Item> items = items();
+        if (items.isEmpty()) {
+            String msg = NpcDirectory.clientRows.isEmpty() ? "Aucun PNJ posé pour l'instant." : "Aucun PNJ pour ces filtres.";
+            g.drawCenteredString(font, Ui.modern(msg), lx + lw / 2, ly + lh / 2 - 4, 0xFFA8ACB3);
+        } else {
+            boolean menuOpen = menu != 0;
+            scroll = Math.clamp(scroll, 0, maxScroll(items));
+            g.enableScissor(lx, ly + 4, lx + lw, ly + lh - 4);
+            for (Item it : items) {
+                int ry = ly + 4 + it.y() - (int) scroll;
+                if (ry + it.h() < ly || ry > ly + lh) continue;
+                if (it.row() == null) {
+                    header(g, lx, ry, lw, it);
+                    continue;
+                }
+                NpcDirectory.Row r = it.row();
+                boolean rowOver = !menuOpen && in(mouseX, mouseY, lx + 4, ry, lw - 8, ROW - 2)
+                        && in(mouseX, mouseY, lx, ly + 4, lw, lh - 8);
+                if (rowOver) Ui.smoothRound(g, lx + 4, ry, lw - 8, ROW - 2, 5, 0x14FFFFFF);
+                // Petite barre à gauche dans la couleur de la faction.
+                if (!r.faction().isEmpty()) g.fill(lx + 6, ry + 4, lx + 8, ry + ROW - 6, argb(r.color()));
+                String name = fit(r.name(), lw - 140, true);
+                g.drawString(font, Ui.modernBold(name), lx + 13, ry + 4, r.dead() ? 0xFF8E8E8E : Ui.TEXT, false);
+                int tx = lx + 17 + font.width(Ui.modernBold(name));
+                String tag = r.type() + (r.dead() ? " · mort" : "");
+                int tw = font.width(Ui.modern(tag)) + 8;
+                Ui.smoothRound(g, tx, ry + 2, tw, 12, 4, r.dead() ? 0x30FF6B6B : 0x305AC8FA);
+                g.drawString(font, Ui.modern(tag), tx + 4, ry + 4, r.dead() ? 0xFFFF9A9A : 0xFF9FDCFB, false);
+                String where = r.dim() + "  " + r.x() + "  " + r.y() + "  " + r.z();
+                g.drawString(font, Ui.modern(fit(where, lw - 80, false)), lx + 13, ry + 16, 0xFFA8ACB3, false);
+                int bx = lx + lw - 12 - 40, by = ry + 6;
+                boolean over = rowOver && in(mouseX, mouseY, bx, by, 40, 16);
+                Ui.smoothRound(g, bx, by, 40, 16, 5, over ? 0x557BD88F : 0x2A7BD88F);
+                g.drawCenteredString(font, Ui.modern("TP"), bx + 20, by + 4, 0xFFBFF0C9);
+            }
+            g.disableScissor();
+            int max = maxScroll(items);
+            if (max > 0) {
+                int total = items.getLast().y() + items.getLast().h();
+                int track = lh - 8, bar = Math.max(16, track * track / total);
+                int barY = ly + 4 + (int) ((track - bar) * (scroll / max));
+                g.fill(lx + lw - 4, barY, lx + lw - 2, barY + bar, 0x55FFFFFF);
+            }
+        }
+        if (menu != 0) dropdown(g, mouseX, mouseY);
+    }
+
+    /** En-tête d'un groupe : nom de la faction dans sa couleur et nombre de PNJ. */
+    private void header(GuiGraphics g, int lx, int ry, int lw, Item it) {
+        g.fill(lx + 8, ry + 6, lx + 12, ry + 10, it.color());
+        Component c = Ui.modernBold(fit(it.header(), lw - 80, true));
+        g.drawString(font, c, lx + 16, ry + 4, it.color(), false);
+        String n = it.count() + " PNJ";
+        g.drawString(font, Ui.modern(n), lx + 22 + font.width(c), ry + 4, 0xFF7A7E85, false);
+        g.fill(lx + 30 + font.width(c) + font.width(Ui.modern(n)), ry + 8, lx + lw - 10, ry + 9, 0x14FFFFFF);
+    }
+
+    private void pill(GuiGraphics g, int x, int y, String label, boolean active, boolean open, int mouseX, int mouseY) {
+        int w = pillW(label);
+        boolean over = in(mouseX, mouseY, x, y, w, 18);
+        Ui.smoothRound(g, x, y, w, 18, 6, open ? 0x40FFFFFF : active ? 0x305AC8FA : over ? 0x28FFFFFF : 0x18FFFFFF);
+        g.drawString(font, Ui.modern(label), x + 8, y + 5, active ? 0xFF9FDCFB : Ui.TEXT, false);
+        // Petit chevron vers le bas
+        int cx = x + w - 11, cy = y + 8;
+        g.fill(cx - 2, cy, cx + 3, cy + 1, 0xFFA8ACB3);
+        g.fill(cx - 1, cy + 1, cx + 2, cy + 2, 0xFFA8ACB3);
+        g.fill(cx, cy + 2, cx + 1, cy + 3, 0xFFA8ACB3);
+    }
+
+    private List<Choice> menuChoices() {
+        return menu == 1 ? typeChoices() : factionChoices();
+    }
+
+    private int menuX() {
+        return pillX()[menu == 1 ? 0 : 1];
+    }
+
+    private int menuY() {
+        return y0() + TOP + 21;
+    }
+
+    private int menuW(List<Choice> choices) {
+        int w = 90;
+        for (Choice c : choices) w = Math.max(w, font.width(Ui.modern(c.label())) + 26);
+        return Math.min(w, listX() + listW() - menuX());
+    }
+
+    private int menuVisible(List<Choice> choices) {
+        return Math.min(choices.size(), Math.max(1, (listH() - 4) / 16));
+    }
+
+    /** Menu déroulant d'un filtre, dessiné par-dessus la liste. */
+    private void dropdown(GuiGraphics g, int mouseX, int mouseY) {
+        List<Choice> choices = menuChoices();
+        int mx = menuX(), my = menuY(), mw = menuW(choices), n = menuVisible(choices);
+        String current = menu == 1 ? typeFilter : factionFilter;
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        Ui.smoothRound(g, mx, my, mw, n * 16 + 6, 6, 0xFF24282E);
+        for (int i = 0; i < n; i++) {
+            Choice c = choices.get(i);
+            int cy = my + 3 + i * 16;
+            boolean sel = java.util.Objects.equals(current, c.value());
+            if (in(mouseX, mouseY, mx, cy, mw, 16)) Ui.smoothRound(g, mx + 3, cy, mw - 6, 16, 4, 0x22FFFFFF);
+            int tx = mx + 8;
+            if (menu == 2 && c.value() != null) {
+                g.fill(tx, cy + 6, tx + 4, cy + 10, c.color());
+                tx += 8;
+            }
+            g.drawString(font, Ui.modern(fit(c.label(), mw - (tx - mx) - 14, false)), tx, cy + 4,
+                    menu == 2 && c.value() != null ? c.color() : Ui.TEXT, false);
+            if (sel) g.fill(mx + mw - 10, cy + 6, mx + mw - 6, cy + 10, 0xFF7BD88F);
+        }
+        g.pose().popPose();
+    }
+
+    // --- Souris et clavier ---------------------------------------------------------------
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int x0 = x0(), y0 = y0();
@@ -204,37 +397,46 @@ public class MerchantSystemScreen extends Screen {
             onClose();
             return true;
         }
-        int cx = x0 + PAD, cw = W - 2 * PAD;
-        if (in(mouseX, mouseY, cx + cw - 10 - 86, y0 + 48 + 12, 86, 16)) {
-            click();
-            listOpen = !listOpen;
-            scroll = 0;
-            if (listOpen) PacketDistributor.sendToServer(new NpcDirectory.RequestPayload());
-            return true;
-        }
-        if (listOpen) {
-            int lx = listX(), ly = listY(), lw = listW(), lh = listH();
-            if (in(mouseX, mouseY, lx, ly + 4, lw, lh - 8)) {
-                var rows = NpcDirectory.clientRows;
-                int i = (int) ((mouseY - ly - 4 + scroll) / ROW);
-                if (i >= 0 && i < rows.size()) {
-                    int by = ly + 4 + i * ROW - (int) scroll + 6;
-                    if (in(mouseX, mouseY, lx + lw - 10 - 44, by, 44, 16)) {
-                        click();
-                        PacketDistributor.sendToServer(new NpcDirectory.TeleportPayload(rows.get(i).id()));
-                        minecraft.setScreen(null);
-                    }
+        // Menu de filtre ouvert : un choix, ou un clic ailleurs le ferme.
+        if (menu != 0) {
+            List<Choice> choices = menuChoices();
+            int mx = menuX(), my = menuY(), mw = menuW(choices), n = menuVisible(choices);
+            if (in(mouseX, mouseY, mx, my, mw, n * 16 + 6)) {
+                int i = (int) ((mouseY - my - 3) / 16);
+                if (i >= 0 && i < n) {
+                    click();
+                    if (menu == 1) typeFilter = choices.get(i).value();
+                    else factionFilter = choices.get(i).value();
+                    scroll = 0;
+                    menu = 0;
                 }
                 return true;
             }
-            if (!in(mouseX, mouseY, lx, ly, lw, lh)) listOpen = false;
-            return true;
+            int was = menu;
+            menu = 0;
+            int[] px = pillX();
+            if (was == 1 && in(mouseX, mouseY, px[0], y0 + TOP, pillW(typeLabel()), 18)) return true;
+            if (was == 2 && in(mouseX, mouseY, px[1], y0 + TOP, pillW(factionLabel()), 18)) return true;
         }
+        int tx = x0 + PAD;
+        for (int i = 0; i < TABS.length; i++) {
+            int tw = tabWidth(i);
+            if (in(mouseX, mouseY, tx, y0 + 44, tw, 18)) {
+                if (tab != i) click();
+                tab = i;
+                if (i == 0) PacketDistributor.sendToServer(new NpcDirectory.RequestPayload());
+                return true;
+            }
+            tx += tw + 6;
+        }
+        if (tab == 0) return clickList(mouseX, mouseY) || super.mouseClicked(mouseX, mouseY, button);
+
+        int cx = x0 + PAD, cw = W - 2 * PAD;
         int slow = MerchantSettings.chestSlowPct(), load = MerchantSettings.chestLoad();
-        int d = stepAt(mouseX, mouseY, cx, y0 + 48 + SHIFT, cw, PCT_LABELS);
+        int d = stepAt(mouseX, mouseY, cx, y0 + TOP, cw, PCT_LABELS);
         if (d != 0) slow = Math.clamp(slow + d, 0, 100);
         else {
-            d = stepAt(mouseX, mouseY, cx, y0 + 128 + SHIFT, cw, LOAD_LABELS);
+            d = stepAt(mouseX, mouseY, cx, y0 + TOP + 80, cw, LOAD_LABELS);
             if (d != 0) load = Math.clamp(load + d, 0, MerchantSettings.MAX_LOAD);
         }
         if (d != 0) {
@@ -245,10 +447,38 @@ public class MerchantSystemScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    private boolean clickList(double mouseX, double mouseY) {
+        int fy = y0() + TOP;
+        int[] px = pillX();
+        if (in(mouseX, mouseY, px[0], fy, pillW(typeLabel()), 18)) {
+            click();
+            menu = 1;
+            return true;
+        }
+        if (in(mouseX, mouseY, px[1], fy, pillW(factionLabel()), 18)) {
+            click();
+            menu = 2;
+            return true;
+        }
+        int lx = listX(), ly = listY(), lw = listW(), lh = listH();
+        if (!in(mouseX, mouseY, lx, ly + 4, lw, lh - 8)) return false;
+        for (Item it : items()) {
+            if (it.row() == null) continue;
+            int by = ly + 4 + it.y() - (int) scroll + 6;
+            if (in(mouseX, mouseY, lx + lw - 12 - 40, by, 40, 16)) {
+                click();
+                PacketDistributor.sendToServer(new NpcDirectory.TeleportPayload(it.row().id()));
+                minecraft.setScreen(null);
+                return true;
+            }
+        }
+        return true;
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (listOpen && scrollY != 0) {
-            scroll = Math.clamp(scroll - scrollY * ROW, 0, maxScroll());
+        if (tab == 0 && menu == 0 && scrollY != 0) {
+            scroll = Math.clamp(scroll - scrollY * ROW, 0, maxScroll(items()));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -256,8 +486,8 @@ public class MerchantSystemScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (listOpen && keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
-            listOpen = false;
+        if (menu != 0 && keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            menu = 0;
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

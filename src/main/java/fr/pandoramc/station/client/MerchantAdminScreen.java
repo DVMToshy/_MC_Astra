@@ -450,6 +450,19 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             press(EditMenu.BUTTON_HIDE_NAME);
             clickSound();
         });
+        // Supprimer le PNJ : deux clics (le premier demande confirmation pendant 3 s).
+        boolean confirm = Util.getMillis() - removeAskedAt < 3000;
+        Component del = Ui.modern(confirm ? "Confirmer la suppression" : "Supprimer le PNJ");
+        int dw = font.width(del) + 12;
+        int dx = x0 + W - 12 - dw;
+        boolean delHover = over(mx, my, dx, y0 + 1, dw, 12);
+        Ui.smoothRound(g, dx, y0 + 1, dw, 12, 4, confirm ? (delHover ? 0xFFE0524F : 0xD0D0453F) : delHover ? 0x40FF6B6B : 0x1CFF6B6B);
+        g.drawString(font, del, dx + 6, y0 + 3, confirm ? 0xFFFFFFFF : 0xFFFF9A9A, false);
+        hit(dx, y0 + 1, dw, 12, () -> {
+            clickSound();
+            if (Util.getMillis() - removeAskedAt < 3000) press(EditMenu.BUTTON_REMOVE_NPC);
+            else removeAskedAt = Util.getMillis();
+        });
         // Onglets : Articles | Tenue | Apparence et vie.
         int tx = x0 + W - 12 - 196;
         int ty = y0 + 14;
@@ -622,6 +635,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     private static final int PREVIEW_TOP = 50;
     private static final int SLIDER_Y = H - 20;
     /** Angle de l'aperçu, en degrés (0 = de face). */
+    /** Moment du premier clic sur « Supprimer le PNJ » (le second, dans les 3 s, confirme). */
+    private long removeAskedAt = -10000L;
     private float previewYaw = 0F;
     private boolean draggingSlider = false;
 
