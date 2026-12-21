@@ -23,10 +23,15 @@ public final class MerchantTargets {
 
     /** But de ciblage : le marchand attaquable le plus proche, lâché dès que l'option est coupée. */
     public static NearestAttackableTargetGoal<MerchantNpc> goal(Mob mob) {
-        return new NearestAttackableTargetGoal<>(mob, MerchantNpc.class, 10, true, false, MerchantTargets::attackable) {
+        return goal(mob, e -> true);
+    }
+
+    /** Pareil, mais seulement les marchands acceptés par {@code also} (un bandit épargne certaines factions). */
+    public static NearestAttackableTargetGoal<MerchantNpc> goal(Mob mob, java.util.function.Predicate<LivingEntity> also) {
+        return new NearestAttackableTargetGoal<>(mob, MerchantNpc.class, 10, true, false, e -> attackable(e) && also.test(e)) {
             @Override
             public boolean canContinueToUse() {
-                return attackable(mob.getTarget()) && super.canContinueToUse();
+                return attackable(mob.getTarget()) && also.test(mob.getTarget()) && super.canContinueToUse();
             }
         };
     }

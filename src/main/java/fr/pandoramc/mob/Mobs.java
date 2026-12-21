@@ -299,6 +299,8 @@ public final class Mobs {
         NeoForge.EVENT_BUS.addListener(Veilleur::onLogout);
         // Bandits : apparences et armes (menu Mob), dégâts de leurs balles.
         modEventBus.addListener(Bandits::register);
+        modEventBus.addListener(BanditAdmin::register);
+        NeoForge.EVENT_BUS.register(BanditRespawns.class);
         NeoForge.EVENT_BUS.register(Bandits.class);
         NeoForge.EVENT_BUS.addListener(Bandit::onIncomingDamage);
     }
