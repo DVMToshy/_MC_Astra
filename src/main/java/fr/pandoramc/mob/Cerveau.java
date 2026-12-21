@@ -100,6 +100,8 @@ public final class Cerveau {
         if (fights) targets.addGoal(1, new TrackGoal());
         // PNJ marchands réglés « Attaquable par les mobs » : cibles quand aucun joueur n'est traqué.
         if (fights) targets.addGoal(2, fr.pandoramc.station.MerchantTargets.goal(mob, e -> !spare.test(e)));
+        // Bandits réglés « Attaqué par les mobs » (un bandit, lui, épargne toujours les autres bandits).
+        if (fights) targets.addGoal(2, fr.pandoramc.station.MerchantTargets.banditGoal(mob, e -> !spare.test(e)));
     }
 
     // ---- sens ----
@@ -113,6 +115,7 @@ public final class Cerveau {
         if (e == null || !e.isAlive() || mob.level().getDifficulty() == Difficulty.PEACEFUL) return false;
         if (spare.test(e)) return false;
         if (e instanceof fr.pandoramc.station.MerchantNpc) return fr.pandoramc.station.MerchantTargets.attackable(e);
+        if (e instanceof Bandit b) return b.attackedByMobs();
         return !(e instanceof Player p) || (!p.isCreative() && !p.isSpectator());
     }
 
