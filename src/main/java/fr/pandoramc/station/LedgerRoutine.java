@@ -87,7 +87,7 @@ public final class LedgerRoutine {
     }
 
     /** « Prénom Nom » du personnage RP, ou le pseudo s'il n'a pas encore créé son personnage. */
-    private static String rpName(net.minecraft.server.level.ServerPlayer player) {
+    public static String rpName(net.minecraft.server.level.ServerPlayer player) {
         net.minecraft.nbt.CompoundTag p = player.getData(fr.pandoramc.personnage.Personnage.DATA);
         String name = (p.getString("prenom") + " " + p.getString("nom")).trim();
         return name.isEmpty() ? player.getGameProfile().getName() : name;
