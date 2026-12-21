@@ -97,8 +97,17 @@ public final class Corps {
         LOCKS.clear();
     }
 
+    /** Couteau de chasse : le dépeçage est plus facile (zone verte plus grande, lame plus lente, un raté de plus). */
+    public static final String HUNTING_KNIFE = PandoraMC.MODID + ":couteau_de_chasse";
+
     public static boolean isKnife(ItemStack stack) {
-        return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(Recipes.KNIFE);
+        if (stack.isEmpty()) return false;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        return id.equals(Recipes.KNIFE) || id.equals(HUNTING_KNIFE);
+    }
+
+    public static boolean isHuntingKnife(ItemStack stack) {
+        return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(HUNTING_KNIFE);
     }
 
     // ---- clic droit sur le cadavre ----
@@ -114,7 +123,7 @@ public final class Corps {
             // Main vide ou autre chose : un petit rappel, une seule fois (main principale).
             if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && entry.hasSkin()
                     && !isKnife(event.getEntity().getOffhandItem()) && event.getEntity() instanceof ServerPlayer p) {
-                p.displayClientMessage(Component.literal("Prends un couteau de cuisine pour dépecer ce corps."), true);
+                p.displayClientMessage(Component.literal("Prends un couteau (de cuisine ou de chasse) pour dépecer ce corps."), true);
             }
             return;
         }
@@ -131,16 +140,16 @@ public final class Corps {
             return;
         }
         LOCKS.put(body.getUUID(), new Lock(player.getUUID(), player.level().getGameTime()));
-        PacketDistributor.sendToPlayer(player, new Open(body.getId(), entry.coupes()));
+        PacketDistributor.sendToPlayer(player, new Open(body.getId(), entry.coupes(), isHuntingKnife(held) ? 1 : 0));
     }
 
     // ---- réseau ----
 
     /** Serveur → client : ouvre le mini-jeu de dépeçage sur ce corps. */
-    public record Open(int entity, int cuts) implements CustomPacketPayload {
+    public record Open(int entity, int cuts, int hunting) implements CustomPacketPayload {
         public static final Type<Open> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage"));
         public static final StreamCodec<ByteBuf, Open> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Open::entity, ByteBufCodecs.VAR_INT, Open::cuts, Open::new);
+                ByteBufCodecs.VAR_INT, Open::entity, ByteBufCodecs.VAR_INT, Open::cuts, ByteBufCodecs.VAR_INT, Open::hunting, Open::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

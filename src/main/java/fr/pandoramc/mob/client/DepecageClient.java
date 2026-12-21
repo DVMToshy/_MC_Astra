@@ -44,6 +44,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class DepecageClient {
     private static final int MAX_MISSES = 3;
+    /** Couteau de chasse : zone verte ×1,5, lame 30 % plus lente, un raté de plus. */
+    private static final float HUNT_ZONE = 1.5F, HUNT_SLOW = 1.3F;
     private static final long LIMIT_MS = 40_000;
     private static final float BASE_PERIOD = 1.5F;
     private static final float ZONE_HALF = 0.13F;
@@ -55,7 +57,10 @@ public final class DepecageClient {
     private DepecageClient() {}
 
     private static final class Game {
-        final int entity, cuts;
+        final int entity, cuts, maxMisses;
+        final boolean hunting;
+        final float zoneHalf;
+        final ItemStack knife;
         final long startAt = Util.getMillis();
         final float[] lineX, zone;
         final List<float[]> gashes = new ArrayList<>();
@@ -66,9 +71,14 @@ public final class DepecageClient {
         long endAt = 0, flashAt = -10_000;
         boolean flashOk = false, sent = false;
 
-        Game(int entity, int cuts) {
+        Game(int entity, int cuts, boolean hunting) {
             this.entity = entity;
             this.cuts = Math.max(1, cuts);
+            this.hunting = hunting;
+            this.maxMisses = MAX_MISSES + (hunting ? 1 : 0);
+            this.zoneHalf = ZONE_HALF * (hunting ? HUNT_ZONE : 1F);
+            ResourceLocation rl = ResourceLocation.tryParse(hunting ? Corps.HUNTING_KNIFE : Recipes.KNIFE);
+            this.knife = rl == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(rl));
             lineX = new float[this.cuts];
             zone = new float[this.cuts];
             var random = new java.util.Random(entity * 31L + startAt);
@@ -80,7 +90,7 @@ public final class DepecageClient {
 
         /** Position du couteau le long de la ligne (0 = haut, 1 = bas), va-et-vient régulier. */
         float blade(long now) {
-            float period = BASE_PERIOD * (float) Math.pow(0.88, done);
+            float period = BASE_PERIOD * (hunting ? HUNT_SLOW : 1F) * (float) Math.pow(0.88, done);
             float t = ((now - cutAt) / 1000F) / period;
             float f = t - (float) Math.floor(t);
             return 1F - Math.abs(2F * f - 1F);
@@ -89,7 +99,7 @@ public final class DepecageClient {
 
     public static void open(Corps.Open open) {
         if (game != null && game.result < 0) send(game, Corps.ABANDON);
-        game = new Game(open.entity(), open.cuts());
+        game = new Game(open.entity(), open.cuts(), open.hunting() != 0);
         hud();
     }
 
@@ -116,7 +126,7 @@ public final class DepecageClient {
     private static void cut(Game g) {
         long now = Util.getMillis();
         if (g.result >= 0 || now - g.startAt < GRACE_MS) return;
-        boolean ok = Math.abs(g.blade(now) - g.zone[g.done]) <= ZONE_HALF;
+        boolean ok = Math.abs(g.blade(now) - g.zone[g.done]) <= g.zoneHalf;
         g.flashAt = now;
         g.flashOk = ok;
         if (ok) {
@@ -128,7 +138,7 @@ public final class DepecageClient {
         } else {
             g.misses++;
             play(SoundEvents.SLIME_SQUISH_SMALL, 0.7F);
-            if (g.misses >= MAX_MISSES) end(g, false);
+            if (g.misses >= g.maxMisses) end(g, false);
         }
         hud();
     }
@@ -147,7 +157,7 @@ public final class DepecageClient {
         else if (g.result == 0) text = "Corps abîmé";
         else {
             StringBuilder dots = new StringBuilder();
-            for (int i = 0; i < MAX_MISSES; i++) dots.append(i < g.misses ? "●" : "○");
+            for (int i = 0; i < g.maxMisses; i++) dots.append(i < g.misses ? "●" : "○");
             long left = Math.max(0, (LIMIT_MS - (Util.getMillis() - g.startAt) + 999) / 1000);
             text = "Coupes " + g.done + "/" + g.cuts + "   Ratés " + dots + "   " + left + " s   ·   clic gauche dans le vert";
         }
@@ -252,7 +262,7 @@ public final class DepecageClient {
             // Pointillés.
             for (float v = 0.02F; v < 0.98F; v += 0.08F) plane.quad(vc, last, lu - du / 2, v, lu + du / 2, Math.min(v + 0.04F, 0.98F), 0xD0FFFFFF);
             // Zone verte.
-            float z0 = g.zone[g.done] - ZONE_HALF, z1 = g.zone[g.done] + ZONE_HALF;
+            float z0 = g.zone[g.done] - g.zoneHalf, z1 = g.zone[g.done] + g.zoneHalf;
             plane.quad(vc, last, lu - du * 3, z0, lu + du * 3, z1, 0x6030A55E);
             plane.quad(vc, last, lu - du * 3, z0, lu + du * 3, z0 + dv, 0xFF3DBA6F);
             plane.quad(vc, last, lu - du * 3, z1 - dv, lu + du * 3, z1, 0xFF3DBA6F);
@@ -260,8 +270,7 @@ public final class DepecageClient {
             bladeU = lu;
             bladeV = g.blade(now);
             plane.quad(vc, last, lu - du * 5, bladeV - dv / 2, lu + du * 5, bladeV + dv / 2, 0xFFFFFFFF);
-            ResourceLocation rl = ResourceLocation.tryParse(Recipes.KNIFE);
-            if (rl != null) knife = new ItemStack(BuiltInRegistries.ITEM.get(rl));
+            knife = g.knife;
         }
         // Éclair vert ou rouge sur tout le corps juste après un coup.
         long since = now - g.flashAt;
