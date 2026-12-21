@@ -147,7 +147,7 @@ public final class Butin {
                 }
                 // Réglages enregistrés avant la viande humaine : les bandits reçoivent leur butin de dépeçage s'ils n'en ont pas.
                 Entry bandit = all.get(Bandit.ID);
-                if (num(root, "v", 1) < 2 && bandit != null && !bandit.hasSkin()) {
+                if (!root.has("humain") && bandit != null && !bandit.hasSkin()) {
                     List<Drop> drops = new ArrayList<>(bandit.drops());
                     drops.addAll(HUMAN);
                     all.put(Bandit.ID, new Entry(bandit.corps(), bandit.coupes(), drops));
@@ -200,7 +200,8 @@ public final class Butin {
             mobs.add(m.getKey(), o);
         }
         JsonObject root = new JsonObject();
-        root.addProperty("v", 2);
+        root.addProperty("v", 1);
+        root.addProperty("humain", true);
         root.add("mobs", mobs);
         return root.toString();
     }
