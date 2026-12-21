@@ -139,6 +139,10 @@ public class PandoraMC {
         // Système Mob : monstres du mod (Fossoyeur) et leurs réglages faits en jeu.
         fr.pandoramc.mob.Mobs.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.MobNetwork.class);
+        // Butin des mobs (à la mort / au dépeçage) et cadavres qu'on dépèce au couteau.
+        modEventBus.addListener(fr.pandoramc.mob.Butin::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Butin.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Corps.class);
         // Bases : chaque générateur alimente les terminaux proches ; appli Gestion (PNJ marchands, ventes, caisse).
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.Ressources.registerPayloads(event.registrar("1")));

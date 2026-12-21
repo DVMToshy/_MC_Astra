@@ -6,12 +6,14 @@
   "mixins": [
     "InventoryMenuMixin",
     "InventoryMixin",
+    "LivingEntityMixin",
     "SlotMixin"
   ],
   "client": [
     "client.AbstractClientPlayerMixin",
     "client.GuiGraphicsMixin",
     "client.HumanoidModelMixin",
+    "client.LivingEntityRendererMixin",
     "client.PlayerInfoMixin"
   ],
   "injectors": {

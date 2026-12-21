@@ -8,6 +8,7 @@ import java.util.Map;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import fr.pandoramc.mob.Butin;
 import fr.pandoramc.mob.Comportement;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
@@ -25,6 +26,11 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import java.util.Locale;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -89,6 +95,46 @@ public class MobScreen extends Screen {
 
     private final List<Cat> cats = new ArrayList<>();
     private int cat = -1;
+
+    /** Butin et cadavre en cours de modification, par monstre (voir {@link Butin}). */
+    private static final class DropEdit {
+        String item;
+        int min, max, chance;
+        boolean skin;
+
+        DropEdit(Butin.Drop d) {
+            item = d.item();
+            min = d.min();
+            max = d.max();
+            chance = d.chance();
+            skin = d.skin();
+        }
+    }
+
+    private static final class LootEdit {
+        int corps, coupes;
+        final List<DropEdit> drops = new ArrayList<>();
+
+        LootEdit(Butin.Entry e) {
+            corps = e.corps();
+            coupes = e.coupes();
+            for (Butin.Drop d : e.drops()) drops.add(new DropEdit(d));
+        }
+
+        Butin.Entry freeze() {
+            List<Butin.Drop> list = new ArrayList<>();
+            for (DropEdit d : drops) list.add(new Butin.Drop(d.item, d.min, d.max, d.chance, d.skin));
+            return new Butin.Entry(corps, coupes, list);
+        }
+    }
+
+    private final Map<String, LootEdit> loot = new LinkedHashMap<>();
+    /** Fenêtre de choix d'un item pour le butin. */
+    private boolean picking = false;
+    private int pickScroll = 0, pickMax = 0;
+    private String pickQuery = null;
+    private List<ResourceLocation> pickList = List.of();
+    private final ModernField search = new ModernField(32, "Rechercher", c -> true);
     private final ModernField nameField = new ModernField(32, "Nom de la catégorie", c -> true);
     private boolean namePending = false;
     private long deleteAskedAt = -10_000;
@@ -99,6 +145,10 @@ public class MobScreen extends Screen {
         reload();
         Mobs.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !dirty) reload();
+        };
+        reloadLoot();
+        Butin.listener = () -> {
+            if (minecraft != null && minecraft.screen == this && !dirty) reloadLoot();
         };
         reloadCats();
         Zones.listener = () -> {
@@ -114,6 +164,15 @@ public class MobScreen extends Screen {
             nameField.focused = false;
             pushCats();
         };
+    }
+
+    private void reloadLoot() {
+        loot.clear();
+        for (Mobs.Def d : Mobs.DEFS) loot.put(d.id(), new LootEdit(Butin.of(d.id())));
+    }
+
+    private LootEdit loot(Mobs.Def d) {
+        return loot.computeIfAbsent(d.id(), k -> new LootEdit(Butin.of(k)));
     }
 
     private void reloadCats() {
@@ -165,6 +224,9 @@ public class MobScreen extends Screen {
 
     private void actualiser() {
         PacketDistributor.sendToServer(new MobNetwork.SavePayload(Mobs.toJson(edit)));
+        Map<String, Butin.Entry> frozen = new LinkedHashMap<>();
+        for (Map.Entry<String, LootEdit> e : loot.entrySet()) frozen.put(e.getKey(), e.getValue().freeze());
+        PacketDistributor.sendToServer(new Butin.SavePayload(Butin.toJson(frozen)));
         dirty = false;
         toast("Monstres actualisés pour tout le serveur");
     }
@@ -206,6 +268,7 @@ public class MobScreen extends Screen {
         if (namePending) pushCats();
         Zones.listener = () -> {};
         Mobs.listener = () -> {};
+        Butin.listener = () -> {};
         minecraft.setScreen(parent);
     }
 
@@ -221,8 +284,12 @@ public class MobScreen extends Screen {
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
         g.fill(x0 + LEFT - 1, bodyTop(), x0 + LEFT, y0 + H - 4, 0x14FFFFFF);
         renderList(g, mx, my);
-        renderEditor(g, mx, my);
+        renderEditor(g, picking ? -1 : mx, picking ? -1 : my);
         renderToast(g);
+        if (picking) {
+            hits.clear();
+            renderPicker(g, mx, my);
+        }
     }
 
     private void renderHeader(GuiGraphics g, int mx, int my) {
@@ -413,6 +480,7 @@ public class MobScreen extends Screen {
         y += 18;
 
         y = renderBehaviour(g, d, ex, y, ew, hx, hy);
+        y = renderLoot(g, d, ex, y, ew, hx, hy);
 
         // Retour aux valeurs de base.
         Component reset = Ui.modernBold("Valeurs de base");
@@ -422,6 +490,9 @@ public class MobScreen extends Screen {
         hits.add(new Hit(ex, y, rw, 16, () -> {
             for (Mobs.Stat s : d.all()) set(d, s.key(), s.def());
             set(d, Mobs.VARIANTS, d.base(Mobs.VARIANTS));
+            // Le butin (items) est gardé : seuls le cadavre et les coupes reviennent à leur valeur de base.
+            loot(d).corps = Butin.CORPS_DEF;
+            loot(d).coupes = Butin.COUPES_DEF;
         }));
         y += 24;
         contentH = y + scroll - top;
@@ -506,6 +577,184 @@ public class MobScreen extends Screen {
             case AGRESSIF -> "Il attaque ce qu'il voit ou entend, puis cherche encore un moment.";
             case TRES_AGRESSIF -> "Une fois lancé, il ne lâche qu'à la distance d'abandon.";
         };
+    }
+
+    // ---- butin et cadavre ----
+
+    /** Butin (à la mort / au dépeçage), durée du cadavre et coupes du mini-jeu de dépeçage. */
+    private int renderLoot(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        LootEdit l = loot(d);
+        int before = hits.size();
+        g.drawString(font, Ui.modernBold("Butin et cadavre"), ex, y, Ui.TEXT, false);
+        y += 14;
+        int q = (ew - 8) / 3;
+        stepper(g, "Cadavre au sol", l.corps == 0 ? "Aussitôt parti" : l.corps + " s", ex, y, q, hx, hy, delta -> {
+            l.corps = Math.max(0, Math.min(Butin.CORPS_MAX, l.corps + delta * 5));
+            dirty = true;
+        });
+        stepper(g, "Coupes au dépeçage", String.valueOf(l.coupes), ex + q + 4, y, q, hx, hy, delta -> {
+            l.coupes = Math.max(Butin.COUPES_MIN, Math.min(Butin.COUPES_MAX, l.coupes + Integer.signum(delta)));
+            dirty = true;
+        });
+        y += 32;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                "Après sa mort, il reste couché ce temps. Clic droit avec un couteau de cuisine : dépeçage.", ew)),
+                ex, y, 0xFF8A8E95, false);
+        y += 14;
+
+        if (l.drops.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucun item : il ne lâche rien et le dépeçage ne donne rien."), ex, y, 0xFF8A8E95, false);
+            y += 14;
+        }
+        for (int i = 0; i < l.drops.size(); i++) {
+            DropEdit e = l.drops.get(i);
+            int rh = 48;
+            Ui.smoothRound(g, ex, y, ew, rh - 3, 6, 0x10FFFFFF);
+            ItemStack stack = stackOf(e.item);
+            g.renderItem(stack, ex + 4, y + 2);
+            String name = stack.isEmpty() ? e.item + " (introuvable)" : stack.getHoverName().getString();
+            // Quand : à la mort ou au dépeçage (clic = bascule).
+            Component when = Ui.modernBold(e.skin ? "Au dépeçage" : "À la mort");
+            int ww = font.width(when) + 14, wx = ex + ew - 22 - ww;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, wx - ex - 28)), ex + 24, ty(y + 2, 16), Ui.TEXT, false);
+            boolean wh = SystemsScreen.in(hx, hy, wx, y + 3, ww, 14);
+            pill(g, when, wx, y + 3, ww, 14, e.skin ? (wh ? 0xFFE0956A : 0xFFD08A3A) : (wh ? 0x38FFFFFF : 0x24FFFFFF),
+                    e.skin ? 0xFF111111 : Ui.TEXT);
+            hits.add(new Hit(wx, y + 3, ww, 14, () -> {
+                e.skin = !e.skin;
+                dirty = true;
+            }));
+            int xb = ex + ew - 18;
+            boolean xh = SystemsScreen.in(hx, hy, xb, y + 3, 14, 14);
+            Ui.smoothRound(g, xb, y + 3, 14, 14, 4, xh ? 0xFFB83A3F : 0x22FFFFFF);
+            g.drawString(font, Ui.modern("×"), xb + 4, ty(y + 3, 14), 0xFFFFFFFF, false);
+            hits.add(new Hit(xb, y + 3, 14, 14, () -> {
+                l.drops.remove(e);
+                dirty = true;
+            }));
+            int sy = y + 18, sq = (ew - 16) / 3;
+            stepper(g, "Minimum", String.valueOf(e.min), ex + 4, sy, sq, hx, hy, delta -> {
+                e.min = Math.max(1, Math.min(Butin.COUNT_MAX, e.min + delta));
+                if (e.max < e.min) e.max = e.min;
+                dirty = true;
+            });
+            stepper(g, "Maximum", String.valueOf(e.max), ex + 8 + sq, sy, sq, hx, hy, delta -> {
+                e.max = Math.max(1, Math.min(Butin.COUNT_MAX, e.max + delta));
+                if (e.min > e.max) e.min = e.max;
+                dirty = true;
+            });
+            stepper(g, "Chance", e.chance + " %", ex + 12 + 2 * sq, sy, sq, hx, hy, delta -> {
+                int step = Math.abs(delta) >= 10 ? 10 : 5;
+                e.chance = Math.max(1, Math.min(100, (e.chance == 1 && delta > 0 ? 0 : e.chance) + Integer.signum(delta) * step));
+                dirty = true;
+            });
+            y += rh + 2;
+        }
+        if (l.drops.size() < Butin.MAX_DROPS) {
+            Component add = Ui.modernBold("+ Ajouter un item");
+            int aw = font.width(add) + 20;
+            boolean ah = SystemsScreen.in(hx, hy, ex, y, aw, 16);
+            pill(g, add, ex, y, aw, 16, ah ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
+            hits.add(new Hit(ex, y, aw, 16, this::openPicker));
+            y += 20;
+        }
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                "« À la mort » : tombe au sol quand il meurt. « Au dépeçage » : seulement si le mini-jeu est réussi.", ew)),
+                ex, y, 0xFF8A8E95, false);
+        // Seules les zones cliquables visibles comptent (le reste est caché par le défilement).
+        List<Hit> added = new ArrayList<>(hits.subList(before, hits.size()));
+        hits.subList(before, hits.size()).clear();
+        for (Hit h : added) vis(top, bottom, h);
+        return y + 18;
+    }
+
+    private static ItemStack stackOf(String id) {
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        if (rl == null) return ItemStack.EMPTY;
+        Item item = BuiltInRegistries.ITEM.get(rl);
+        return item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
+    private void openPicker() {
+        picking = true;
+        pickScroll = 0;
+        pickQuery = null;
+        search.setValue("");
+        search.focused = true;
+        nameField.focused = false;
+    }
+
+    private List<ResourceLocation> pickList() {
+        String q = search.value().toLowerCase(Locale.ROOT).strip();
+        if (q.equals(pickQuery)) return pickList;
+        pickQuery = q;
+        List<ResourceLocation> mod = new ArrayList<>(), other = new ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item == Items.AIR) continue;
+            ResourceLocation rl = BuiltInRegistries.ITEM.getKey(item);
+            String name = new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT);
+            if (!q.isEmpty() && !name.contains(q) && !rl.getPath().contains(q)) continue;
+            (rl.getNamespace().equals(fr.pandoramc.PandoraMC.MODID) ? mod : other).add(rl);
+        }
+        mod.addAll(other);
+        pickList = mod;
+        return pickList;
+    }
+
+    /** Fenêtre de choix : clic sur un item = il rejoint le butin du monstre (au dépeçage par défaut). */
+    private void renderPicker(GuiGraphics g, int mx, int my) {
+        Mobs.Def d = def();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
+        int w = Math.min(W() - 40, 300), h = Math.min(H() - 30, 220), x = (width - w) / 2, y = (height - h) / 2;
+        hits.add(new Hit(0, 0, width, height, () -> picking = false));
+        Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
+        hits.add(new Hit(x, y, w, h, () -> {}));
+        g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, "Butin de « " + d.name() + " »", w - 170)), x + 8, ty(y + 5, 16), Ui.TEXT, false);
+        int sw = 90, sx = x + w - sw - 60;
+        Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
+        search.render(g, font, sx + 6, ty(y + 5, 16), sw - 12, Ui.TEXT, false);
+        Component ok = Ui.modernBold("Fermer");
+        int ow = font.width(ok) + 18, ox = x + w - ow - 6;
+        pill(g, ok, ox, y + 5, ow, 16, 0xFFE6E6E6, 0xFF111111);
+        hits.add(new Hit(ox, y + 5, ow, 16, () -> picking = false));
+        g.fill(x, y + 25, x + w, y + 26, 0x18FFFFFF);
+
+        List<ResourceLocation> list = pickList();
+        int cell = 22, cols = (w - 12) / cell, gx = x + 6 + ((w - 12) - cols * cell) / 2, gy = y + 30;
+        int viewH = h - 34;
+        g.enableScissor(x, gy, x + w, gy + viewH);
+        ItemStack hoverStack = ItemStack.EMPTY;
+        for (int i = 0; i < list.size(); i++) {
+            int cx = gx + (i % cols) * cell, cy = gy + (i / cols) * cell - pickScroll;
+            if (cy + cell < gy || cy > gy + viewH) continue;
+            ResourceLocation rl = list.get(i);
+            ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(rl));
+            boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
+            Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, hv ? 0x22FFFFFF : 0x0EFFFFFF);
+            g.renderItem(stack, cx + 2, cy + 2);
+            if (hv) hoverStack = stack;
+            if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) {
+                String key = rl.toString();
+                hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> {
+                    LootEdit l = loot(d);
+                    if (l.drops.size() < Butin.MAX_DROPS) {
+                        l.drops.add(new DropEdit(new Butin.Drop(key, 1, 1, 100, true)));
+                        dirty = true;
+                        toast(stack.getHoverName().getString() + " ajouté au butin");
+                    }
+                    picking = false;
+                }));
+            }
+        }
+        g.disableScissor();
+        int rows = (list.size() + cols - 1) / cols;
+        pickMax = Math.max(0, rows * cell - viewH);
+        if (list.isEmpty()) g.drawCenteredString(font, Ui.modern("Rien ne correspond"), x + w / 2, gy + 20, 0xFF8E9298);
+        if (!hoverStack.isEmpty()) g.renderTooltip(font, hoverStack, mx, my);
+        g.pose().popPose();
     }
 
     /** Une catégorie de zones : nom, couleur, monstres bloqués, zones posées. */
@@ -803,6 +1052,17 @@ public class MobScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0) return super.mouseClicked(mx, my, button);
+        if (picking) {
+            for (int i = hits.size() - 1; i >= 0; i--) {
+                Hit h = hits.get(i);
+                if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                    h.action().run();
+                    click();
+                    return true;
+                }
+            }
+            return true;
+        }
         if (nameField.focused) {
             nameField.focused = false;
             if (namePending) pushCats();
@@ -842,6 +1102,10 @@ public class MobScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (picking) {
+            pickScroll = Math.max(0, Math.min(pickMax, pickScroll - (int) Math.round(scrollY * 18)));
+            return true;
+        }
         if (mx >= x0() + LEFT) {
             int view = H() - HEAD - 5;
             scroll = Math.max(0, Math.min(Math.max(0, contentH - view), scroll - (int) Math.round(scrollY * 18)));
@@ -851,6 +1115,15 @@ public class MobScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (picking) {
+            if (key == 256) {
+                picking = false;
+                return true;
+            }
+            search.focused = true;
+            search.keyPressed(key);
+            return true;
+        }
         if (nameField.focused) {
             boolean was = nameField.focused;
             nameField.keyPressed(key);
@@ -862,6 +1135,10 @@ public class MobScreen extends Screen {
 
     @Override
     public boolean charTyped(char c, int modifiers) {
+        if (picking) {
+            if (search.charTyped(c)) pickScroll = 0;
+            return true;
+        }
         return nameField.charTyped(c) || super.charTyped(c, modifiers);
     }
 

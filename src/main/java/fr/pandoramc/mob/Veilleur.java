@@ -1205,11 +1205,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
     /** La mort est animée (il s'effondre sur le flanc) : le corps reste plus longtemps que chez les autres monstres. */
     @Override
     protected void tickDeath() {
-        ++deathTime;
-        if (deathTime >= DEATH_TICKS && !level().isClientSide() && !isRemoved()) {
-            level().broadcastEntityEvent(this, (byte) 60);
-            remove(Entity.RemovalReason.KILLED);
-        }
+        // Puis le cadavre reste au sol le temps réglé (Systèmes › Mob › Butin et cadavre), pour le dépeçage.
+        Corps.tickDeath(this, DEATH_TICKS);
     }
 
     // ---- divers ----
