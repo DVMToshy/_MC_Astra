@@ -61,7 +61,7 @@ public class PompageScreen extends Screen {
     }
 
     private PompageScreen(BlockPos pos, int mode, int liters, int max) {
-        super(Component.literal(mode == Pompage.POMPE ? "Pompe à main" : "Vanne de la cuve"));
+        super(Component.literal(mode == Pompage.POMPE ? "Pompe à main" : "Vanne"));
         this.pos = pos;
         this.mode = mode;
         this.liters = liters;
@@ -372,7 +372,7 @@ public class PompageScreen extends Screen {
         g.pose().translate(0, 0, 950);
         int x = width / 2;
         Ui.smoothRound(g, x - 180, 6, 360, 46, 10, 0xB0101216);
-        Component t = Ui.modernBold(mode == Pompage.POMPE ? "Vidange de la draisine · pompe à main" : "Cuve du dépôt · vanne");
+        Component t = Ui.modernBold(mode == Pompage.POMPE ? "Carburant · pompe à main" : "Carburant · vanne");
         g.drawString(font, t, x - font.width(t) / 2, 12, 0xFFFFFFFF, false);
         Component h = Ui.modern(hint);
         g.drawString(font, h, x - font.width(h) / 2, 25, hintColor, false);
