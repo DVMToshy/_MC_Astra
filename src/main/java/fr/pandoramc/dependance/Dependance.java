@@ -149,9 +149,11 @@ public final class Dependance {
             return o.has(key) ? Math.clamp(o.get(key).getAsInt(), lo, hi) : def;
         }
 
-        /** Chance de nausée (%) pour ce niveau : elle baisse avec l'accoutumance. */
+        /** Chance de nausée (%) pour ce niveau : nulle une fois dépendant, elle baisse peu à peu avant avec l'accoutumance. */
         public int nauseaFor(float level) {
-            return habituation ? Math.round(nauseaPct * (1 - Math.min(MAX, level) / MAX)) : nauseaPct;
+            if (active && level >= threshold) return 0;
+            float end = active ? threshold : MAX;
+            return habituation ? Math.round(nauseaPct * (1 - Math.min(end, level) / end)) : nauseaPct;
         }
     }
 
