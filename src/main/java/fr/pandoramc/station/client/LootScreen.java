@@ -780,8 +780,8 @@ public class LootScreen extends Screen {
                 List<Component> lines = new ArrayList<>();
                 lines.add(name);
                 if (fuel) {
-                    String h = hover;
-                    if (fuels.stream().anyMatch(r -> r.block.equals(h))) lines.add(Component.literal("Donne du carburant").withColor(0xFF9F0A));
+                    String hk = hover;
+                    if (fuels.stream().anyMatch(r -> r.block.equals(hk))) lines.add(Component.literal("Donne du carburant").withColor(0xFF9F0A));
                 } else if (other != null) lines.add(Component.literal("Déjà dans « " + other.name + " »").withColor(other.color));
                 else if (c.blocks.contains(hover)) lines.add(Component.literal("Dans cette catégorie").withColor(c.color));
                 g.renderComponentTooltip(font, lines, mx, my);
