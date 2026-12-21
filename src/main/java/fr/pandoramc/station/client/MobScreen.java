@@ -919,14 +919,30 @@ public class MobScreen extends Screen {
             });
             y += rh + 2;
         }
+        int bx = ex;
         if (l.drops.size() < Butin.MAX_DROPS) {
             Component add = Ui.modernBold("+ Ajouter un item");
             int aw = font.width(add) + 20;
-            boolean ah = SystemsScreen.in(hx, hy, ex, y, aw, 16);
-            pill(g, add, ex, y, aw, 16, ah ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
-            hits.add(new Hit(ex, y, aw, 16, this::openPicker));
-            y += 20;
+            boolean ah = SystemsScreen.in(hx, hy, bx, y, aw, 16);
+            pill(g, add, bx, y, aw, 16, ah ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
+            hits.add(new Hit(bx, y, aw, 16, this::openPicker));
+            bx += aw + 6;
         }
+        Butin.Entry base = Butin.base(d.id());
+        if (!base.drops().isEmpty()) {
+            // Remet le butin de départ (cuir, viande, os, œil, tendons…) à la place de la liste actuelle.
+            Component reset = Ui.modernBold("Butin de base");
+            int rw = font.width(reset) + 20;
+            boolean rh = SystemsScreen.in(hx, hy, bx, y, rw, 16);
+            pill(g, reset, bx, y, rw, 16, rh ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+            hits.add(new Hit(bx, y, rw, 16, () -> {
+                l.drops.clear();
+                for (Butin.Drop dr : base.drops()) l.drops.add(new DropEdit(dr));
+                dirty = true;
+                toast("Butin de base remis : clique sur Actualiser");
+            }));
+        }
+        y += 20;
         g.drawString(font, Ui.modern(SystemsScreen.fit(font,
                 "« À la mort » : tombe au sol quand il meurt. « Au dépeçage » : seulement si le mini-jeu est réussi.", ew)),
                 ex, y, 0xFF8A8E95, false);
