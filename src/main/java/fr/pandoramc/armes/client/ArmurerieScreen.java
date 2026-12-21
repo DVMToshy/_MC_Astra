@@ -1,49 +1,81 @@
 package fr.pandoramc.armes.client;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 
 import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
 import fr.pandoramc.armes.Armurerie.Part;
+import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Établi d'armurier : choix de l'arme (aperçu 3D, pièces, chances) puis montage sur le plan bleu. */
+/**
+ * Établi d'armurier. 1) Le livre des plans appris : une arme par double page (ingrédients à gauche, arme à droite,
+ * transparente tant qu'il manque des ingrédients), on tourne les pages. 2) Montage pièce par pièce : les pièces
+ * (découpées dans le modèle 3D de l'arme) sont éparpillées sur l'établi ; on les glisse une à une sur la silhouette,
+ * dans l'ordre, et certaines demandent un serrage au bon moment.
+ */
 public class ArmurerieScreen extends Screen {
     private final BlockPos pos;
     private List<Craft> crafts = List.of();
+    private int page;
     private Craft craft;
-    private boolean planMode;
-    private int listScroll, trayScroll;
+    private boolean montage;
+    private int partScroll;
+    private long turnedAt;
+    private int turnDir;
 
     // aperçu
-    private float yaw = 30, pitch = 12, zoom = 1;
-    private boolean dragging, touched;
+    private float yaw = 0, pitch = 0;
+    private boolean rotating, touched;
     private double lastX, lastY;
 
     // montage
-    private int[] placed = new int[0];
-    private int selected = -1;
+    private Object model;
+    private final List<Set<String>> bones = new ArrayList<>();
+    private final List<Set<String>> others = new ArrayList<>();
+    private float[] gunBox;
+    private float[][] boxes;
+    private float[][] homes; // x, y, angle, échelle
+    private int[] slots = new int[0];
+    private boolean[] placed = new boolean[0];
+    private int[] serrages = new int[0];
+    private int drag = -1;
+    private float dragX, dragY;
     private int shake = -1;
-    private long shakeAt;
-    private boolean waiting;
-    private long progStart = -1;
-    private boolean sentFinish;
-    private String error = "";
-    private long errorAt;
+    private long shakeAt, placedAt;
+    private int lastPlaced = -1;
+    private int lock = -1;
+    private long lockStart;
+    private float lockC, lockW, lockSpeed;
+    private boolean waiting, sentFinish;
+    private String msg = "";
+    private boolean msgBad;
+    private long msgAt;
     private Armurerie.ResultPayload result;
+    private float scale;
+    private float gcx, gcy;
 
     private int x0, y0, w, h;
 
@@ -54,11 +86,12 @@ public class ArmurerieScreen extends Screen {
 
     @Override
     protected void init() {
-        w = Math.min(width - 16, 460);
-        h = Math.min(height - 16, 270);
+        w = Math.min(width - 16, 470);
+        h = Math.min(height - 16, 280);
         x0 = (width - w) / 2;
         y0 = (height - h) / 2;
         refresh();
+        if (montage) layout();
     }
 
     @Override
@@ -66,51 +99,46 @@ public class ArmurerieScreen extends Screen {
         return false;
     }
 
-    /** Les crafts ou les plans connus ont changé (envoi du serveur). */
+    /** Les crafts ou les plans appris ont changé (envoi du serveur). */
     public void refresh() {
         List<Craft> list = new ArrayList<>();
-        for (Craft c : Armurerie.state().crafts()) if (Armurerie.knowsClient(c)) list.add(c);
+        if (minecraft != null && minecraft.player != null)
+            for (Craft c : Armurerie.state().crafts()) if (Armurerie.knows(minecraft.player, c)) list.add(c);
         crafts = list;
         if (craft != null) {
             Craft now = Armurerie.craft(craft.id());
             if (now == null || !list.contains(now)) {
                 craft = null;
-                planMode = false;
+                montage = false;
             } else if (!now.equals(craft)) {
                 craft = now;
-                resetPlan();
+                if (montage && result == null) montage = false;
             }
         }
-        if (craft == null && !crafts.isEmpty()) craft = crafts.get(0);
+        if (craft != null) page = Math.max(0, list.indexOf(craft));
+        page = Math.max(0, Math.min(page, list.size() - 1));
+        if (!montage) craft = list.isEmpty() ? null : list.get(page);
     }
 
-    private void resetPlan() {
-        placed = new int[craft == null ? 0 : craft.parts().size()];
-        Arrays.fill(placed, -1);
-        selected = -1;
-        waiting = false;
-        progStart = -1;
-        sentFinish = false;
-    }
-
-    /** Réponse du serveur à un assemblage. */
+    /** Réponse du serveur. */
     public void result(Armurerie.ResultPayload p) {
-        if (p.kind() == 1) {
-            waiting = false;
-            progStart = Util.getMillis();
-            sentFinish = false;
-            return;
-        }
         waiting = false;
-        progStart = -1;
+        if (p.kind() == 1) return;
         if (p.kind() == 0) {
-            error = p.text();
-            errorAt = Util.getMillis();
+            say(p.text(), true);
+            if (sentFinish) {
+                sentFinish = false;
+                montage = false;
+            }
             return;
         }
         result = p;
-        Arrays.fill(placed, -1);
-        selected = -1;
+    }
+
+    private void say(String text, boolean bad) {
+        msg = text;
+        msgBad = bad;
+        msgAt = Util.getMillis();
     }
 
     // ---- inventaire ----
@@ -119,128 +147,277 @@ public class ArmurerieScreen extends Screen {
         return minecraft.player.getInventory();
     }
 
-    private int count(String item) {
-        int n = 0;
-        for (int i = 0; i < 36; i++) {
-            ItemStack s = inv().getItem(i);
-            if (!s.isEmpty() && Armurerie.itemId(s).equals(item)) n += s.getCount();
-        }
-        return n;
-    }
-
-    private int bestEtat(String item) {
-        int best = -1;
-        for (int i = 0; i < 36; i++) {
-            ItemStack s = inv().getItem(i);
-            if (s.isEmpty() || !Armurerie.itemId(s).equals(item)) continue;
-            int e = Armurerie.etat(s);
-            if (best < 0 || Armurerie.mod(e) > Armurerie.mod(best)) best = e;
-        }
-        return best;
-    }
-
-    private Map<String, Integer> needs(Craft c) {
-        Map<String, Integer> m = new HashMap<>();
-        for (Part p : c.parts()) m.merge(p.item(), 1, Integer::sum);
-        return m;
-    }
-
-    private boolean complete(Craft c) {
-        for (Map.Entry<String, Integer> e : needs(c).entrySet()) if (count(e.getKey()) < e.getValue()) return false;
-        return true;
-    }
-
-    private int estimate(Craft c) {
-        int[] etats = new int[c.parts().size()];
-        for (int i = 0; i < etats.length; i++) {
-            int e = bestEtat(c.parts().get(i).item());
-            etats[i] = e < 0 ? 1 : e;
-        }
-        return Armurerie.taux(c, etats);
-    }
-
-    /** Cases d'inventaire qui contiennent une pièce de ce plan. */
-    private List<Integer> tray() {
-        List<Integer> out = new ArrayList<>();
-        if (craft == null) return out;
-        for (int i = 0; i < 36; i++) {
-            ItemStack s = inv().getItem(i);
-            if (s.isEmpty()) continue;
-            String id = Armurerie.itemId(s);
-            for (Part p : craft.parts()) {
-                if (p.item().equals(id)) {
-                    out.add(i);
-                    break;
-                }
+    /** Pour chaque pièce, la case d'inventaire au meilleur état encore libre (-1 si aucune). */
+    private int[] pick(Craft c) {
+        int[] out = new int[c.parts().size()];
+        Map<Integer, Integer> used = new HashMap<>();
+        for (int i = 0; i < out.length; i++) {
+            int best = -1;
+            for (int s = 0; s < 36; s++) {
+                ItemStack st = inv().getItem(s);
+                if (st.isEmpty() || !Armurerie.itemId(st).equals(c.parts().get(i).item())) continue;
+                if (used.getOrDefault(s, 0) >= st.getCount()) continue;
+                if (best < 0 || Armurerie.mod(Armurerie.etat(st)) > Armurerie.mod(Armurerie.etat(inv().getItem(best)))) best = s;
             }
+            out[i] = best;
+            if (best >= 0) used.merge(best, 1, Integer::sum);
         }
         return out;
     }
 
-    private int used(int slot) {
-        int n = 0;
-        for (int p : placed) if (p == slot) n++;
-        return n;
+    private int[] etats(int[] picked) {
+        int[] e = new int[picked.length];
+        for (int i = 0; i < e.length; i++) e[i] = picked[i] < 0 ? 1 : Armurerie.etat(inv().getItem(picked[i]));
+        return e;
     }
 
-    private int left(int slot) {
-        return inv().getItem(slot).getCount() - used(slot);
+    private int estimate(Craft c) {
+        return Armurerie.taux(c, etats(pick(c)));
     }
 
     private int liveTaux() {
-        int[] etats = new int[placed.length];
-        for (int i = 0; i < placed.length; i++) etats[i] = placed[i] < 0 ? 1 : Armurerie.etat(inv().getItem(placed[i]));
+        int[] e = etats(slots);
         int t = craft.base();
-        for (int i = 0; i < placed.length; i++) if (placed[i] >= 0) t += Armurerie.mod(etats[i]);
+        for (int i = 0; i < e.length; i++) {
+            if (!placed[i]) continue;
+            t += Armurerie.mod(e[i]);
+            if (craft.parts().get(i).serrage() && serrages[i] == 2) t += Armurerie.mod(Armurerie.MOD_PARFAIT);
+            if (craft.parts().get(i).serrage() && serrages[i] == 3) t += Armurerie.mod(Armurerie.MOD_RATE);
+        }
         return Math.max(0, Math.min(100, t));
-    }
-
-    private int placedCount() {
-        int n = 0;
-        for (int p : placed) if (p >= 0) n++;
-        return n;
-    }
-
-    private boolean busy() {
-        return waiting || progStart >= 0 || result != null;
     }
 
     // ---- géométrie ----
 
-    private int listX() {
-        return x0 + 10;
-    }
-
-    private int listY() {
-        return y0 + 34;
-    }
-
-    private static final int LIST_W = 124, ROW = 22;
-
-    private int listRows() {
-        return Math.max(1, (h - 44) / ROW);
-    }
-
-    private int[] previewBox() {
-        int px = x0 + 10 + LIST_W + 8, right = x0 + w - 10 - 150 - 8;
-        return new int[]{px, y0 + 34, right - px, h - 44};
-    }
-
-    private int[] planBox() {
-        int px = x0 + 10 + LIST_W + 8;
-        return new int[]{px, y0 + 34, x0 + w - 10 - px, h - 34 - 40};
+    /** Le livre ouvert : x, y, largeur, hauteur (deux pages). */
+    private int[] book() {
+        int bw = Math.min(w - 20, 440), bh = h - 34 - 10;
+        return new int[]{x0 + (w - bw) / 2, y0 + 30, bw, bh};
     }
 
     private int[] openButton() {
-        return new int[]{x0 + w - 10 - 150, y0 + h - 10 - 20, 150, 20};
+        int[] b = book();
+        int rx = b[0] + b[2] / 2 + 10, rw = b[2] / 2 - 20;
+        return new int[]{rx, b[1] + b[3] - 28, rw, 18};
+    }
+
+    private int[] arrow(int dir) {
+        int[] b = book();
+        return dir < 0 ? new int[]{b[0] + 8, b[1] + b[3] - 24, 16, 14} : new int[]{b[0] + b[2] / 2 - 24, b[1] + b[3] - 24, 16, 14};
+    }
+
+    private int[] mat() {
+        return new int[]{x0 + 10, y0 + 34, w - 20 - 118, h - 34 - 36};
     }
 
     private int[] backButton() {
         return new int[]{x0 + w - 10 - 70, y0 + 8, 70, 18};
     }
 
-    private int[] assembleButton() {
-        return new int[]{x0 + w - 10 - 110, y0 + h - 10 - 22, 110, 22};
+    // ---- livre ----
+
+    private void turn(int dir) {
+        int np = Math.max(0, Math.min(crafts.size() - 1, page + dir));
+        if (np == page) return;
+        page = np;
+        craft = crafts.get(page);
+        partScroll = 0;
+        touched = false;
+        turnedAt = Util.getMillis();
+        turnDir = dir;
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
+    }
+
+    private void renderBook(GuiGraphics g, int mx, int my, float pt) {
+        title(g, "Établi d'armurier", crafts.size() + (crafts.size() > 1 ? " plans appris" : " plan appris"));
+        int[] b = book();
+        int half = b[2] / 2;
+        // couverture + deux pages
+        Ui.smoothRound(g, b[0] - 4, b[1] - 3, b[2] + 8, b[3] + 6, 6, 0xFF3A2C22);
+        Pages.paper(g, b[0], b[1], half, b[3], 1);
+        Pages.paper(g, b[0] + half, b[1], half, b[3], -1);
+        g.fill(b[0] + half - 1, b[1] + 2, b[0] + half + 1, b[1] + b[3] - 2, 0x40000000);
+        // petite animation de page tournée
+        long since = Util.getMillis() - turnedAt;
+        if (since < 220) {
+            float k = since / 220F;
+            int fw = Math.round(half * (1 - k));
+            int fx = turnDir > 0 ? b[0] + half : b[0] + half - fw;
+            g.fill(fx, b[1] + 2, fx + fw, b[1] + b[3] - 2, Ui.alpha(0xF4EEDF, 0.85F * (1 - k)));
+        }
+        Craft c = craft;
+        int miss = Pages.missing(minecraft.player, c);
+        // page de gauche : la recette
+        int lx = b[0] + 12, lw = half - 22;
+        g.drawString(font, Ui.modernTitle(ArmurerieClient.fit(font, c.nom(), lw)), lx, b[1] + 9, Pages.INK, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.gunName(c.gun()) + " · " + Pages.source(c)), lx, b[1] + 24, Pages.MUTED, false);
+        g.drawString(font, Ui.modernBold("Ingrédients"), lx, b[1] + 40, Pages.INK, false);
+        int rows = Math.max(1, (b[3] - 40 - 14 - 34) / 15);
+        partScroll = Math.max(0, Math.min(partScroll, c.parts().size() - rows));
+        Pages.ingredients(g, font, c, minecraft.player, lx, b[1] + 53, lw, rows, partScroll);
+        if (c.parts().size() > rows) {
+            g.drawString(font, Ui.modern((partScroll + rows) + " / " + c.parts().size()), lx + lw - 24, b[1] + 40, Pages.MUTED, false);
+        }
+        // pagination
+        int[] pa = arrow(-1), na = arrow(1);
+        boolean hasPrev = page > 0, hasNext = page < crafts.size() - 1;
+        g.drawString(font, Ui.modernBold("‹"), pa[0] + 5, pa[1] + 3, hasPrev ? (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
+        g.drawString(font, Ui.modernBold("›"), na[0] + 6, na[1] + 3, hasNext ? (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
+        Component pg = Ui.modern((page + 1) + " / " + crafts.size());
+        g.drawString(font, pg, b[0] + half / 2 - font.width(pg) / 2, pa[1] + 3, Pages.MUTED, false);
+        // page de droite : l'arme, transparente tant qu'elle ne peut pas être faite
+        int rx = b[0] + half + 10, rw = half - 20;
+        int gy = b[1] + 8, gh = b[3] - 8 - 52;
+        if (!touched && !rotating) yaw = (float) Math.sin(Util.getMillis() / 1800.0) * 25;
+        g.enableScissor(b[0] + half + 2, b[1] + 2, b[0] + b[2] - 2, b[1] + b[3] - 40);
+        Pages.gun(g, c, rx + rw / 2F, gy + gh / 2F, rw * 0.9F, gh * 0.85F, yaw, pitch, miss > 0 ? 0.32F : 1);
+        g.disableScissor();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        int t = estimate(c);
+        String state = miss > 0 ? (miss == 1 ? "Il manque 1 ingrédient" : "Il manque " + miss + " ingrédients") : "Chances : " + t + " %";
+        Component st = Ui.modernBold(state);
+        g.drawString(font, st, rx + (rw - font.width(st)) / 2, b[1] + b[3] - 44, miss > 0 ? Pages.BAD : Pages.OK, false);
+        int[] ob = openButton();
+        boolean ok = miss == 0;
+        int bg = !ok ? 0x22000000 : ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]) ? 0xFF2B2620 : 0xFF3A332B;
+        Ui.smoothRound(g, ob[0], ob[1], ob[2], ob[3], 5, bg);
+        Component bt = Ui.modernBold("Monter l'arme");
+        g.drawString(font, bt, ob[0] + (ob[2] - font.width(bt)) / 2, ob[1] + 5, ok ? 0xFFEAE3D2 : 0x66000000, false);
+        g.pose().popPose();
+        renderMsg(g);
+    }
+
+    private void renderMsg(GuiGraphics g) {
+        if (msg.isEmpty() || Util.getMillis() - msgAt > 4500) return;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 450);
+        Component c = Ui.modern(ArmurerieClient.fit(font, msg, w - 24));
+        int tw = font.width(c) + 12;
+        Ui.smoothRound(g, x0 + (w - tw) / 2, y0 + h - 4, tw, 14, 4, 0xEE0F1216);
+        g.drawString(font, c, x0 + (w - tw) / 2 + 6, y0 + h - 1, msgBad ? 0xFFF29A8B : 0xFFC3CAD2, false);
+        g.pose().popPose();
+    }
+
+    // ---- montage : mise en place ----
+
+    private void startMontage() {
+        montage = true;
+        slots = pick(craft);
+        int n = craft.parts().size();
+        placed = new boolean[n];
+        serrages = new int[n];
+        drag = -1;
+        lock = -1;
+        lastPlaced = -1;
+        result = null;
+        sentFinish = false;
+        model = Tacz.loaded() ? TaczParts.modelFor(craft.gun()) : null;
+        bones.clear();
+        others.clear();
+        for (Part p : craft.parts()) bones.add(new HashSet<>(p.os()));
+        for (int i = 0; i < n; i++) others.add(model == null ? Set.of() : TaczParts.others(bones, i));
+        layout();
+        say(firstHint(), false);
+        waiting = true;
+        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 0, slotList(), serrageList()));
+    }
+
+    private String firstHint() {
+        for (int i = 0; i < placed.length; i++) if (craft.parts().get(i).apres().isEmpty()) return "Commence par : " + craft.parts().get(i).nom().toLowerCase() + ".";
+        return "Glisse chaque pièce à sa place sur la silhouette.";
+    }
+
+    private boolean has3d(int i) {
+        return model != null && boxes != null && boxes[i] != null;
+    }
+
+    /** Mesure les pièces, place l'arme au centre de l'établi et éparpille les pièces autour. */
+    private void layout() {
+        if (craft == null) return;
+        int n = craft.parts().size();
+        int[] m = mat();
+        boxes = new float[n][];
+        gunBox = null;
+        if (model != null) {
+            Set<String> all = new HashSet<>();
+            for (Set<String> b : bones) all.addAll(b);
+            float[] gb = TaczParts.boxOf(model, all, Set.of());
+            if (gb[3] - gb[0] > 0) {
+                gunBox = gb;
+                for (int i = 0; i < n; i++) {
+                    if (bones.get(i).isEmpty()) continue;
+                    float[] b = TaczParts.boxOf(model, bones.get(i), others.get(i));
+                    if (b[3] - b[0] > 0) boxes[i] = b;
+                }
+            }
+        }
+        gcx = m[0] + m[2] / 2F;
+        gcy = m[1] + m[3] * 0.47F;
+        if (gunBox != null) {
+            float gw = gunBox[3] - gunBox[0], gh = gunBox[4] - gunBox[1];
+            scale = Math.min(m[2] * 0.62F / gw, m[3] * 0.56F / gh);
+        } else scale = 1;
+        // éparpillées sur une ellipse autour de l'arme, un peu de travers
+        homes = new float[n][];
+        Random r = new Random(craft.id().hashCode());
+        float start = r.nextFloat() * 6.28F;
+        for (int i = 0; i < n; i++) {
+            double a = start + i * Math.PI * 2 / n;
+            float hx = gcx + (float) Math.cos(a) * m[2] * 0.42F, hy = gcy + (float) Math.sin(a) * m[3] * 0.4F;
+            float k = 1;
+            if (boxes[i] != null) {
+                float pw = (boxes[i][3] - boxes[i][0]) * scale, ph = (boxes[i][4] - boxes[i][1]) * scale;
+                k = Math.min(0.6F, Math.min(70 / Math.max(1, pw), 46 / Math.max(1, ph)));
+            }
+            homes[i] = new float[]{Math.max(m[0] + 20, Math.min(m[0] + m[2] - 20, hx)), Math.max(m[1] + 16, Math.min(m[1] + m[3] - 16, hy)),
+                    (r.nextFloat() - 0.5F) * 40, k};
+        }
+    }
+
+    /** Centre de la pièce une fois en place. */
+    private float[] target(int i) {
+        if (boxes[i] != null && gunBox != null) {
+            float cx = (boxes[i][0] + boxes[i][3]) / 2 - (gunBox[0] + gunBox[3]) / 2;
+            float cy = (boxes[i][1] + boxes[i][4]) / 2 - (gunBox[1] + gunBox[4]) / 2;
+            return new float[]{gcx + cx * scale, gcy + cy * scale};
+        }
+        // pièce sans morceau du modèle : petite case sous l'arme
+        int k = 0, total = 0;
+        for (int j = 0; j < placed.length; j++) if (boxes[j] == null) {
+            if (j < i) k++;
+            total++;
+        }
+        int[] m = mat();
+        return new float[]{gcx + (k - (total - 1) / 2F) * 24, m[1] + m[3] - 16};
+    }
+
+    private float[] size(int i, float k) {
+        if (boxes[i] == null) return new float[]{18 * k, 18 * k};
+        return new float[]{(boxes[i][3] - boxes[i][0]) * scale * k, (boxes[i][4] - boxes[i][1]) * scale * k};
+    }
+
+    private List<Integer> missing(int i) {
+        List<Integer> out = new ArrayList<>();
+        for (int a : craft.parts().get(i).apres()) if (a < placed.length && !placed[a]) out.add(a);
+        return out;
+    }
+
+    private boolean allPlaced() {
+        for (boolean b : placed) if (!b) return false;
+        return true;
+    }
+
+    private List<Integer> slotList() {
+        List<Integer> l = new ArrayList<>();
+        for (int s : slots) l.add(s);
+        return l;
+    }
+
+    private List<Integer> serrageList() {
+        List<Integer> l = new ArrayList<>();
+        for (int s : serrages) l.add(s);
+        return l;
     }
 
     // ---- dessin ----
@@ -254,339 +431,357 @@ public class ArmurerieScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         if (minecraft.player == null) return;
-        tickAssembly();
         Ui.smoothRound(g, x0, y0, w, h, 8, 0xE61B1E22);
-        if (crafts.isEmpty()) {
+        if (crafts.isEmpty() || craft == null) {
             title(g, "Établi d'armurier", "");
-            Component c = Ui.modern("Tu ne connais encore aucun plan d'arme.");
+            Component c = Ui.modern("Tu n'as encore appris aucun plan d'arme.");
             g.drawString(font, c, x0 + (w - font.width(c)) / 2, y0 + h / 2 - 4, Ui.MUTED, false);
             return;
         }
-        if (planMode) renderPlan(g, mx, my);
-        else renderChoice(g, mx, my, pt);
-        if (!error.isEmpty() && Util.getMillis() - errorAt < 4000) {
-            Component c = Ui.modern(error);
-            int tw = font.width(c) + 16;
-            Ui.smoothRound(g, (width - tw) / 2, y0 - 26 < 2 ? y0 + 4 : y0 - 26, tw, 20, 6, 0xEE5A2A2A);
-            g.drawString(font, c, (width - tw) / 2 + 8, (y0 - 26 < 2 ? y0 + 4 : y0 - 26) + 6, 0xFFFFD9D2, false);
-        }
+        if (montage) renderMontage(g, mx, my);
+        else renderBook(g, mx, my, pt);
         if (result != null) renderResult(g, mx, my);
     }
 
     private void title(GuiGraphics g, String title, String sub) {
         g.drawString(font, Ui.modernTitle(title), x0 + 12, y0 + 10, Ui.TEXT, false);
-        if (!sub.isEmpty()) {
-            int tw = font.width(Ui.modernTitle(title));
-            g.drawString(font, Ui.modern(sub), x0 + 12 + tw + 8, y0 + 12, Ui.MUTED, false);
-        }
+        if (!sub.isEmpty()) g.drawString(font, Ui.modern(sub), x0 + 12 + font.width(Ui.modernTitle(title)) + 8, y0 + 12, Ui.MUTED, false);
     }
 
-    private void renderChoice(GuiGraphics g, int mx, int my, float pt) {
-        title(g, "Établi d'armurier", "Plans connus");
-        // liste des armes
-        int lx = listX(), ly = listY(), rows = listRows();
-        listScroll = Math.max(0, Math.min(listScroll, crafts.size() - rows));
-        for (int i = 0; i < rows && i + listScroll < crafts.size(); i++) {
-            Craft c = crafts.get(i + listScroll);
-            int ry = ly + i * ROW;
-            boolean sel = c == craft, hover = ArmurerieClient.in(mx, my, lx, ry, LIST_W, ROW - 2);
-            Ui.smoothRound(g, lx, ry, LIST_W, ROW - 2, 5, sel ? 0x30FFFFFF : hover ? 0x18FFFFFF : 0x0CFFFFFF);
-            int t = estimate(c);
-            String pc = t + " %";
-            int pw = font.width(Ui.modernBold(pc));
-            g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, c.nom(), LIST_W - pw - 16)), lx + 6, ry + 6, Ui.TEXT, false);
-            g.drawString(font, Ui.modernBold(pc), lx + LIST_W - pw - 6, ry + 6, complete(c) ? ArmurerieClient.tauxColor(t) : 0xFF6E727A, false);
-        }
-        if (craft == null) return;
-        // aperçu 3D
-        int[] b = previewBox();
-        Ui.smoothRound(g, b[0], b[1], b[2], b[3], 6, 0x14FFFFFF);
-        if (!touched && !dragging) yaw += pt * 0.6F;
-        g.enableScissor(b[0], b[1], b[0] + b[2], b[1] + b[3]);
-        ArmurerieClient.renderGun(g, ArmurerieClient.gun(craft.gun()), b[0] + b[2] / 2F, b[1] + b[3] / 2F + 4,
-                Math.min(b[2], b[3] * 1.6F) * 0.55F * zoom, yaw, pitch);
-        g.disableScissor();
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 400);
-        g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, ArmurerieClient.gunName(craft.gun()), b[2] - 12)), b[0] + 7, b[1] + 7, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("Montage : " + craft.temps() + " s"), b[0] + 7, b[1] + b[3] - 13, Ui.MUTED, false);
-        g.pose().popPose();
-        // pièces
-        int rx = x0 + w - 10 - 150, ry = y0 + 34;
-        g.drawString(font, Ui.modernBold("Pièces"), rx, ry, Ui.TEXT, false);
-        Map<String, Integer> need = needs(craft);
-        int maxRows = (openButton()[1] - 34 - (ry + 14)) / 16;
-        int i = 0;
-        for (Map.Entry<String, Integer> e : need.entrySet()) {
-            if (i >= maxRows) break;
-            int yy = ry + 14 + i * 16;
-            ItemStack icon = icon(e.getKey());
-            ArmurerieClient.item(g, icon, rx, yy, 12);
-            int have = count(e.getKey());
-            boolean ok = have >= e.getValue();
-            String right = have + "/" + e.getValue();
-            int rw = font.width(Ui.modern(right));
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, icon.getHoverName().getString(), 150 - 18 - rw - 6)), rx + 16, yy + 2,
-                    ok ? Ui.TEXT : 0xFF8E8E8E, false);
-            g.drawString(font, Ui.modern(right), rx + 150 - rw, yy + 2, ok ? 0xFF7FD18B : 0xFFF29A8B, false);
-            i++;
-        }
-        boolean ok = complete(craft);
-        int t = estimate(craft);
-        int[] ob = openButton();
-        g.drawString(font, Ui.modern("Chances estimées"), rx, ob[1] - 30, Ui.MUTED, false);
-        g.drawString(font, Ui.modernBig(ok ? t + " %" : "—"), rx, ob[1] - 20, ok ? ArmurerieClient.tauxColor(t) : 0xFF6E727A, false);
-        ArmurerieClient.button(g, font, ok ? "Ouvrir le plan" : "Pièces manquantes", ob[0], ob[1], ob[2], ob[3],
-                ok && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, ok);
-    }
-
-    private final Map<String, ItemStack> icons = new HashMap<>();
-
-    private ItemStack icon(String id) {
-        return icons.computeIfAbsent(id, k -> {
-            var rl = net.minecraft.resources.ResourceLocation.tryParse(k);
-            var item = rl == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(rl).orElse(null);
-            return item == null ? new ItemStack(net.minecraft.world.item.Items.BARRIER) : new ItemStack(item);
-        });
-    }
-
-    private void renderPlan(GuiGraphics g, int mx, int my) {
-        title(g, craft.nom(), placedCount() + " / " + placed.length + " pièces");
-        int[] bb = backButton();
-        ArmurerieClient.button(g, font, "Retour", bb[0], bb[1], bb[2], bb[3], !busy() && ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3]), false, !busy());
-        // plateau des pièces
-        int lx = listX(), ly = listY();
-        g.drawString(font, Ui.modernBold("Tes pièces"), lx, ly, Ui.TEXT, false);
-        List<Integer> tray = tray();
-        int rows = Math.max(1, (h - 34 - 16 - 10) / ROW);
-        trayScroll = Math.max(0, Math.min(trayScroll, tray.size() - rows));
-        for (int i = 0; i < rows && i + trayScroll < tray.size(); i++) {
-            int slot = tray.get(i + trayScroll);
-            ItemStack s = inv().getItem(slot);
-            int ry = ly + 14 + i * ROW, left = left(slot);
-            boolean sel = slot == selected, hover = ArmurerieClient.in(mx, my, lx, ry, LIST_W, ROW - 2);
-            Ui.smoothRound(g, lx, ry, LIST_W, ROW - 2, 5, sel ? 0x38FFFFFF : hover && left > 0 ? 0x1CFFFFFF : 0x0CFFFFFF);
-            ArmurerieClient.item(g, s, lx + 3, ry + 2, 16);
-            int e = Armurerie.etat(s);
-            String n = "×" + left;
-            int nw = font.width(Ui.modern(n));
-            int col = left > 0 ? Ui.TEXT : 0xFF6E727A;
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, s.getHoverName().getString(), LIST_W - 26 - nw - 6)), lx + 22, ry + 2, col, false);
-            g.drawString(font, Ui.modern(Armurerie.ETAT_NOMS[e]), lx + 22, ry + 11, 0xFF000000 | Armurerie.ETAT_COULEURS[e], false);
-            g.drawString(font, Ui.modern(n), lx + LIST_W - nw - 5, ry + 6, col, false);
-        }
-        if (tray.isEmpty()) g.drawString(font, Ui.modern("Aucune pièce sur toi."), lx, ly + 16, Ui.MUTED, false);
-        // plan bleu
-        int[] pb = planBox();
-        g.enableScissor(pb[0], pb[1], pb[0] + pb[2], pb[1] + pb[3]);
-        ArmurerieClient.blueprint(g, craft.gun(), pb[0], pb[1], pb[2], pb[3]);
-        float[] f = ArmurerieClient.planFrame(pb[0], pb[1], pb[2], pb[3]);
-        String selItem = selected >= 0 ? Armurerie.itemId(inv().getItem(selected)) : null;
-        int hovered = -1;
-        for (int i = 0; i < placed.length; i++) {
-            Part p = craft.parts().get(i);
-            boolean hover = ArmurerieClient.inSlot(f, p, mx, my);
-            if (hover) hovered = i;
-            float[] c = ArmurerieClient.slotCenter(f, p);
+    private void drawPiece(GuiGraphics g, int i, float cx, float cy, float k, float rot, float z, float alpha) {
+        if (!has3d(i)) {
+            int s = Math.round(18 * k);
+            ItemStack st = slots[i] >= 0 ? inv().getItem(slots[i]) : ItemStack.EMPTY;
             g.pose().pushPose();
+            g.pose().translate(0, 0, z);
+            ArmurerieClient.item(g, st.isEmpty() ? Pages.icon(craft.parts().get(i).item()) : st, Math.round(cx - s / 2F), Math.round(cy - s / 2F), s);
+            g.pose().popPose();
+            return;
+        }
+        float[] b = boxes[i];
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(cx, cy, z);
+        ps.mulPose(Axis.ZP.rotationDegrees(rot));
+        float s = scale * k;
+        ps.scale(s, s, s);
+        ps.translate(-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -(b[2] + b[5]) / 2);
+        g.flush();
+        Lighting.setupFor3DItems();
+        RenderSystem.enableDepthTest();
+        TaczParts.draw(ps, g.bufferSource(), model, bones.get(i), others.get(i), 1, 1, 1, alpha);
+        g.flush();
+        ps.popPose();
+    }
+
+    private void renderMontage(GuiGraphics g, int mx, int my) {
+        int done = 0;
+        for (boolean b : placed) if (b) done++;
+        title(g, craft.nom(), done + " / " + placed.length + " pièces");
+        int[] bb = backButton();
+        boolean busy = waiting || lock >= 0 || result != null;
+        ArmurerieClient.button(g, font, "Retour", bb[0], bb[1], bb[2], bb[3], !busy && ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3]), false, !busy);
+        int[] m = mat();
+        Ui.smoothRound(g, m[0], m[1], m[2], m[3], 6, 0x20FFFFFF);
+        g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
+        // silhouette : l'arme montée, pâle et transparente
+        if (gunBox != null) {
+            PoseStack ps = g.pose();
+            ps.pushPose();
+            ps.translate(gcx, gcy, 40);
+            ps.scale(scale, scale, scale * 0.05F);
+            ps.translate(-(gunBox[0] + gunBox[3]) / 2, -(gunBox[1] + gunBox[4]) / 2, -(gunBox[2] + gunBox[5]) / 2);
+            Set<String> all = new HashSet<>();
+            for (Set<String> b : bones) all.addAll(b);
+            g.flush();
+            Lighting.setupForFlatItems();
+            TaczParts.draw(ps, g.bufferSource(), model, all, Set.of(), 0.75F, 0.85F, 1F, 0.22F);
+            g.flush();
+            ps.popPose();
+        }
+        for (int i = 0; i < placed.length; i++) {
+            if (has3d(i) || placed[i]) continue;
+            float[] t = target(i);
+            Ui.smoothRound(g, Math.round(t[0]) - 11, Math.round(t[1]) - 11, 22, 22, 4, 0x26E6F0FF);
+        }
+        // pièces en place
+        for (int i = 0; i < placed.length; i++) {
+            if (!placed[i]) continue;
+            float[] t = target(i);
+            float pop = i == lastPlaced ? Math.max(0, 1 - (Util.getMillis() - placedAt) / 250F) * 0.06F : 0;
+            drawPiece(g, i, t[0], t[1], 1 + pop, 0, 100, 1);
+        }
+        // pièces sur l'établi
+        List<Integer> next = new ArrayList<>();
+        for (int i = 0; i < placed.length; i++) if (!placed[i] && missing(i).isEmpty()) next.add(i);
+        int hoverHome = drag < 0 && lock < 0 ? pieceAt(mx, my) : -1;
+        for (int i = 0; i < placed.length; i++) {
+            if (placed[i] || i == drag) continue;
+            float[] hm = homes[i];
+            float dx = 0;
             if (i == shake && Util.getMillis() - shakeAt < 400) {
                 float tt = (Util.getMillis() - shakeAt) / 400F;
-                g.pose().translate((float) Math.sin(tt * 30) * 3 * (1 - tt), 0, 0);
+                dx = (float) Math.sin(tt * 30) * 4 * (1 - tt);
             }
-            boolean match = selItem != null && placed[i] < 0 && selItem.equals(p.item());
-            int fill = placed[i] >= 0 ? 0x40FFFFFF : match ? 0x307FD18B : hover ? 0x26FFFFFF : 0x14FFFFFF;
-            int border = i == shake && Util.getMillis() - shakeAt < 400 ? 0xFFF29A8B : match ? 0xFF9BE3A6 : 0xCCE6F0FF;
-            ArmurerieClient.slot(g, f, p, fill, border);
-            if (placed[i] >= 0) {
-                int size = (int) Math.max(8, Math.min(16, Math.min(p.w(), p.h()) * f[2] - 2));
-                ArmurerieClient.item(g, inv().getItem(placed[i]), Math.round(c[0] - size / 2F), Math.round(c[1] - size / 2F), size);
+            if (i == hoverHome) {
+                float[] sz = size(i, hm[3]);
+                Ui.smoothRound(g, Math.round(hm[0] - sz[0] / 2) - 3, Math.round(hm[1] - sz[1] / 2) - 3, Math.round(sz[0]) + 6, Math.round(sz[1]) + 6, 5, 0x1CFFFFFF);
             }
-            g.pose().popPose();
+            drawPiece(g, i, hm[0] + dx, hm[1], hm[3], hm[2], 160, 1);
+        }
+        // pièce tenue
+        if (drag >= 0) {
+            float[] t = target(drag);
+            boolean near = Math.hypot(dragX - t[0], dragY - t[1]) < snapDist();
+            if (near && missing(drag).isEmpty()) {
+                float[] sz = size(drag, 1);
+                Ui.smoothRound(g, Math.round(t[0] - sz[0] / 2) - 3, Math.round(t[1] - sz[1] / 2) - 3, Math.round(sz[0]) + 6, Math.round(sz[1]) + 6, 5, 0x307FD18B);
+            }
+            drawPiece(g, drag, dragX, dragY, 1, 0, 260, 1);
         }
         g.disableScissor();
-        if (hovered >= 0) {
-            Part p = craft.parts().get(hovered);
-            String txt = placed[hovered] >= 0
-                    ? p.nom() + " · " + Armurerie.ETAT_NOMS[Armurerie.etat(inv().getItem(placed[hovered]))]
-                    : p.nom() + " · " + icon(p.item()).getHoverName().getString();
+        // nom de la pièce survolée
+        int hover = drag >= 0 ? drag : hoverHome;
+        if (hover >= 0) {
+            Part p = craft.parts().get(hover);
+            ItemStack st = slots[hover] >= 0 ? inv().getItem(slots[hover]) : ItemStack.EMPTY;
+            String txt = p.nom() + " · " + Armurerie.ETAT_NOMS[st.isEmpty() ? 1 : Armurerie.etat(st)] + (p.serrage() ? " · serrage" : "");
             g.pose().pushPose();
             g.pose().translate(0, 0, 400);
             Component c = Ui.modern(txt);
-            int tw = font.width(c) + 10;
-            int tx = Math.min(mx + 8, x0 + w - tw - 4);
+            int tw = font.width(c) + 10, tx = Math.min(mx + 8, x0 + w - tw - 4);
             Ui.smoothRound(g, tx, my - 18, tw, 14, 4, 0xEE0F1216);
             g.drawString(font, c, tx + 5, my - 15, Ui.TEXT, false);
             g.pose().popPose();
         }
-        // barre du bas
-        int by = y0 + h - 10 - 22;
-        int[] ab = assembleButton();
-        if (progStart >= 0 || waiting) {
-            float k = progStart < 0 ? 0 : Math.min(1, (Util.getMillis() - progStart) / (craft.temps() * 1000F));
-            int bx = pb[0], bw = ab[0] - 10 - pb[0];
-            Ui.smoothRound(g, bx, by + 7, bw, 8, 4, 0x20FFFFFF);
-            if (k > 0) Ui.smoothRound(g, bx, by + 7, Math.max(8, Math.round(bw * k)), 8, 4, 0xFFE9EDF1);
-            int remain = progStart < 0 ? craft.temps() : (int) Math.ceil(craft.temps() * (1 - k));
-            ArmurerieClient.button(g, font, "Montage… " + remain + " s", ab[0], ab[1], ab[2], ab[3], false, false, false);
-        } else {
-            int t = liveTaux();
-            boolean full = placedCount() == placed.length;
-            g.drawString(font, Ui.modern("Chances"), pb[0], by + 1, Ui.MUTED, false);
-            g.drawString(font, Ui.modernBig(t + " %"), pb[0] + font.width(Ui.modern("Chances")) + 8, by + 2, ArmurerieClient.tauxColor(t), false);
-            String hint = selected >= 0 ? "Pose la pièce à sa place sur le plan." : full ? "Tout est en place." : "Choisis une pièce dans ta liste.";
-            g.drawString(font, Ui.modern(hint), pb[0], by + 14, Ui.MUTED, false);
-            ArmurerieClient.button(g, font, "Assembler", ab[0], ab[1], ab[2], ab[3], full && ArmurerieClient.in(mx, my, ab[0], ab[1], ab[2], ab[3]), true, full);
+        // à droite : chances et ordre
+        int rx = m[0] + m[2] + 8, rw = x0 + w - 10 - rx;
+        int t = liveTaux();
+        g.drawString(font, Ui.modern("Chances"), rx, m[1], Ui.MUTED, false);
+        g.drawString(font, Ui.modernBig(t + " %"), rx, m[1] + 10, ArmurerieClient.tauxColor(t), false);
+        int sy = m[1] + 34;
+        g.drawString(font, Ui.modernBold("Ordre"), rx, sy, Ui.TEXT, false);
+        int maxRows = (m[1] + m[3] - (sy + 12)) / 12;
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < placed.length; i++) if (placed[i]) order.add(i);
+        order.addAll(next);
+        for (int i = 0; i < placed.length; i++) if (!order.contains(i)) order.add(i);
+        for (int k = 0; k < Math.min(maxRows, order.size()); k++) {
+            int i = order.get(k);
+            int col = placed[i] ? 0xFF7FD18B : next.contains(i) ? Ui.TEXT : 0xFF6E727A;
+            String mark = placed[i] ? (craft.parts().get(i).serrage() ? serrageMark(serrages[i]) : "✓ ") : "• ";
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, mark + craft.parts().get(i).nom(), rw)), rx, sy + 12 + k * 12, col, false);
         }
+        String text = !msg.isEmpty() && Util.getMillis() - msgAt < 5000 ? msg : "";
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, text, w - 24)), x0 + 12, y0 + h - 24, msgBad ? 0xFFF29A8B : 0xFFC3CAD2, false);
+        if (lock >= 0) renderLock(g, mx, my);
     }
 
-    private void renderResult(GuiGraphics g, int mx, int my) {
+    private static String serrageMark(int s) {
+        return s == 2 ? "★ " : s == 3 ? "✗ " : "✓ ";
+    }
+
+    private float snapDist() {
+        return Math.max(10, mat()[2] * 0.05F);
+    }
+
+    private int pieceAt(double mx, double my) {
+        if (homes == null) return -1;
+        for (int i = placed.length - 1; i >= 0; i--) {
+            if (placed[i]) continue;
+            float[] hm = homes[i], sz = size(i, hm[3]);
+            float pw = Math.max(12, sz[0]), ph = Math.max(12, sz[1]);
+            if (Math.abs(mx - hm[0]) <= pw / 2 && Math.abs(my - hm[1]) <= ph / 2) return i;
+        }
+        return -1;
+    }
+
+    // ---- serrage ----
+
+    private float lockNeedle() {
+        float t = (Util.getMillis() - lockStart) / 1000F;
+        return (float) (Math.sin(t * lockSpeed * Math.PI - Math.PI / 2) + 1) / 2;
+    }
+
+    private void openLock(int i) {
+        Random r = new Random();
+        lock = i;
+        lockStart = Util.getMillis();
+        lockW = 0.16F + r.nextFloat() * 0.06F;
+        lockC = 0.25F + r.nextFloat() * 0.5F;
+        int n = 0;
+        for (boolean b : placed) if (b) n++;
+        lockSpeed = 0.9F + n * 0.04F;
+    }
+
+    private int[] lockCard() {
+        int cw = 200, ch = 92;
+        int[] m = mat();
+        return new int[]{m[0] + (m[2] - cw) / 2, m[1] + (m[3] - ch) / 2, cw, ch};
+    }
+
+    private void renderLock(GuiGraphics g, int mx, int my) {
+        int[] c = lockCard();
         g.pose().pushPose();
         g.pose().translate(0, 0, 500);
-        g.fill(x0, y0, x0 + w, y0 + h, 0x00000000);
-        int cw = Math.min(260, w - 40), ch = 110;
-        int cx = x0 + (w - cw) / 2, cy = y0 + (h - ch) / 2;
-        Ui.smoothRound(g, cx, cy, cw, ch, 8, 0xF2262A30);
-        boolean ok = result.kind() == 2;
-        g.drawString(font, Ui.modernTitle(ok ? "Arme assemblée" : "Montage raté"), cx + 12, cy + 12, ok ? 0xFF7FD18B : 0xFFF29A8B, false);
-        List<FormattedCharSequence> lines = font.split(Ui.modern(result.text()), cw - 24);
-        for (int i = 0; i < Math.min(4, lines.size()); i++) g.drawString(font, lines.get(i), cx + 12, cy + 32 + i * 10, Ui.TEXT, false);
-        int bw = (cw - 30) / 2;
-        ArmurerieClient.button(g, font, "Nouvel essai", cx + 12, cy + ch - 30, bw, 20, ArmurerieClient.in(mx, my, cx + 12, cy + ch - 30, bw, 20), true, true);
-        ArmurerieClient.button(g, font, "Retour aux armes", cx + 18 + bw, cy + ch - 30, bw, 20,
-                ArmurerieClient.in(mx, my, cx + 18 + bw, cy + ch - 30, bw, 20), false, true);
+        Ui.smoothRound(g, c[0], c[1], c[2], c[3], 8, 0xF2262A30);
+        Component t = Ui.modernBold("Serrage : " + craft.parts().get(lock).nom().toLowerCase());
+        g.drawString(font, t, c[0] + (c[2] - font.width(t)) / 2, c[1] + 8, Ui.TEXT, false);
+        int bx = c[0] + 14, bw = c[2] - 28, by = c[1] + 26;
+        Ui.smoothRound(g, bx, by, bw, 12, 4, 0x24FFFFFF);
+        int zx = bx + Math.round((lockC - lockW / 2) * bw), zw = Math.round(lockW * bw);
+        g.fill(zx, by, zx + zw, by + 12, 0xFF5FAF6B);
+        int px = bx + Math.round((lockC - lockW * 0.175F) * bw), pwid = Math.max(2, Math.round(lockW * 0.35F * bw));
+        g.fill(px, by, px + pwid, by + 12, 0xFFBDF5C6);
+        int nx = bx + Math.round(lockNeedle() * bw);
+        g.fill(nx - 1, by - 4, nx + 1, by + 16, 0xFFFFFFFF);
+        Component s = Ui.modern("Serre quand l'aiguille est dans le vert.");
+        g.drawString(font, s, c[0] + (c[2] - font.width(s)) / 2, c[1] + 46, Ui.MUTED, false);
+        ArmurerieClient.button(g, font, "Serrer", c[0] + 14, c[1] + c[3] - 28, c[2] - 28, 18,
+                ArmurerieClient.in(mx, my, c[0] + 14, c[1] + c[3] - 28, c[2] - 28, 18), true, true);
         g.pose().popPose();
     }
 
-    private void tickAssembly() {
-        if (progStart < 0 || sentFinish || craft == null) return;
-        if (Util.getMillis() - progStart >= craft.temps() * 1000L) {
-            sentFinish = true;
-            waiting = true;
-            progStart = -1;
-            PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 1, slots()));
+    private void hitLock() {
+        if (lock < 0) return;
+        float d = Math.abs(lockNeedle() - lockC);
+        int v = d <= lockW * 0.175F ? 2 : d <= lockW / 2 ? 1 : 3;
+        serrages[lock] = v;
+        String nom = craft.parts().get(lock).nom().toLowerCase();
+        lock = -1;
+        if (v == 2) {
+            say("Serrage parfait : " + nom + " bien en place.", false);
+            minecraft.player.playSound(SoundEvents.ANVIL_PLACE, 0.25F, 1.8F);
+        } else if (v == 1) {
+            say("Serrage correct.", false);
+            minecraft.player.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.6F, 1.2F);
+        } else {
+            say("Serrage raté : " + nom + " a pris du jeu.", true);
+            minecraft.player.playSound(SoundEvents.CHAIN_BREAK, 0.6F, 0.8F);
         }
+        afterPlace();
     }
 
-    private List<Integer> slots() {
-        List<Integer> l = new ArrayList<>();
-        for (int p : placed) l.add(p);
-        return l;
+    private void afterPlace() {
+        if (!allPlaced()) return;
+        sentFinish = true;
+        waiting = true;
+        say("Essai à vide…", false);
+        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 1, slotList(), serrageList()));
+    }
+
+    // ---- résultat ----
+
+    private int[] resultCard() {
+        int cw = Math.min(260, w - 40), ch = 110;
+        return new int[]{x0 + (w - cw) / 2, y0 + (h - ch) / 2, cw, ch};
+    }
+
+    private void renderResult(GuiGraphics g, int mx, int my) {
+        int[] c = resultCard();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 600);
+        Ui.smoothRound(g, c[0], c[1], c[2], c[3], 8, 0xF2262A30);
+        boolean ok = result.kind() == 2;
+        g.drawString(font, Ui.modernTitle(ok ? "Arme assemblée" : "Montage raté"), c[0] + 12, c[1] + 12, ok ? 0xFF7FD18B : 0xFFF29A8B, false);
+        List<FormattedCharSequence> lines = font.split(Ui.modern(result.text()), c[2] - 24);
+        for (int i = 0; i < Math.min(4, lines.size()); i++) g.drawString(font, lines.get(i), c[0] + 12, c[1] + 32 + i * 10, Ui.TEXT, false);
+        int bw = (c[2] - 30) / 2;
+        ArmurerieClient.button(g, font, "Nouvel essai", c[0] + 12, c[1] + c[3] - 30, bw, 20, ArmurerieClient.in(mx, my, c[0] + 12, c[1] + c[3] - 30, bw, 20), true, true);
+        ArmurerieClient.button(g, font, "Retour au livre", c[0] + 18 + bw, c[1] + c[3] - 30, bw, 20,
+                ArmurerieClient.in(mx, my, c[0] + 18 + bw, c[1] + c[3] - 30, bw, 20), false, true);
+        g.pose().popPose();
     }
 
     // ---- souris ----
+
+    private void click() {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F, 0.6F));
+    }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (crafts.isEmpty() || craft == null) return super.mouseClicked(mx, my, button);
         if (result != null) {
-            int cw = Math.min(260, w - 40), ch = 110;
-            int cx = x0 + (w - cw) / 2, cy = y0 + (h - ch) / 2, bw = (cw - 30) / 2;
-            if (ArmurerieClient.in(mx, my, cx + 12, cy + ch - 30, bw, 20)) {
+            int[] c = resultCard();
+            int bw = (c[2] - 30) / 2;
+            if (ArmurerieClient.in(mx, my, c[0] + 12, c[1] + c[3] - 30, bw, 20)) {
                 result = null;
-                resetPlan();
-                if (!complete(craft)) planMode = false;
                 click();
-            } else if (ArmurerieClient.in(mx, my, cx + 18 + bw, cy + ch - 30, bw, 20)) {
+                if (Pages.missing(minecraft.player, craft) == 0) startMontage();
+                else montage = false;
+            } else if (ArmurerieClient.in(mx, my, c[0] + 18 + bw, c[1] + c[3] - 30, bw, 20)) {
                 result = null;
-                resetPlan();
-                planMode = false;
+                montage = false;
                 click();
             }
             return true;
         }
-        if (!planMode) {
-            int lx = listX(), ly = listY();
-            for (int i = 0; i < listRows() && i + listScroll < crafts.size(); i++) {
-                if (ArmurerieClient.in(mx, my, lx, ly + i * ROW, LIST_W, ROW - 2)) {
-                    craft = crafts.get(i + listScroll);
-                    touched = false;
-                    zoom = 1;
-                    click();
-                    return true;
-                }
-            }
-            int[] b = previewBox();
-            if (ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3])) {
-                dragging = true;
-                touched = true;
-                lastX = mx;
-                lastY = my;
-                return true;
-            }
-            int[] ob = openButton();
-            if (ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]) && complete(craft)) {
-                planMode = true;
-                resetPlan();
-                click();
-                return true;
-            }
-            return super.mouseClicked(mx, my, button);
+        if (!montage) return clickBook(mx, my, button);
+        if (lock >= 0) {
+            int[] c = lockCard();
+            if (ArmurerieClient.in(mx, my, c[0], c[1], c[2], c[3])) hitLock();
+            return true;
         }
-        if (busy()) return true;
+        if (waiting) return true;
         int[] bb = backButton();
         if (ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3])) {
-            planMode = false;
+            montage = false;
             click();
             return true;
         }
-        int lx = listX(), ly = listY();
-        List<Integer> tray = tray();
-        int rows = Math.max(1, (h - 34 - 16 - 10) / ROW);
-        for (int i = 0; i < rows && i + trayScroll < tray.size(); i++) {
-            if (ArmurerieClient.in(mx, my, lx, ly + 14 + i * ROW, LIST_W, ROW - 2)) {
-                int slot = tray.get(i + trayScroll);
-                selected = selected == slot || left(slot) <= 0 ? -1 : slot;
-                click();
-                return true;
-            }
-        }
-        int[] pb = planBox();
-        float[] f = ArmurerieClient.planFrame(pb[0], pb[1], pb[2], pb[3]);
-        if (ArmurerieClient.in(mx, my, pb[0], pb[1], pb[2], pb[3])) {
-            for (int i = placed.length - 1; i >= 0; i--) {
-                Part p = craft.parts().get(i);
-                if (!ArmurerieClient.inSlot(f, p, mx, my)) continue;
-                if (selected >= 0) {
-                    if (placed[i] < 0 && Armurerie.itemId(inv().getItem(selected)).equals(p.item()) && left(selected) > 0) {
-                        placed[i] = selected;
-                        if (left(selected) <= 0) selected = -1;
-                        minecraft.player.playSound(net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON.value(), 0.6F, 1.3F);
-                    } else {
-                        shake = i;
-                        shakeAt = Util.getMillis();
-                        minecraft.player.playSound(net.minecraft.sounds.SoundEvents.CHAIN_HIT, 0.6F, 0.7F);
-                    }
-                } else if (placed[i] >= 0) {
-                    placed[i] = -1;
-                    minecraft.player.playSound(net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_CHAIN.value(), 0.5F, 1.0F);
-                }
-                return true;
-            }
-            selected = -1;
-            return true;
-        }
-        int[] ab = assembleButton();
-        if (ArmurerieClient.in(mx, my, ab[0], ab[1], ab[2], ab[3]) && placedCount() == placed.length) {
-            waiting = true;
-            click();
-            PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 0, slots()));
+        int i = pieceAt(mx, my);
+        if (i >= 0) {
+            drag = i;
+            dragX = (float) mx;
+            dragY = (float) my;
+            minecraft.player.playSound(SoundEvents.ARMOR_EQUIP_CHAIN.value(), 0.4F, 1.4F);
             return true;
         }
         return super.mouseClicked(mx, my, button);
     }
 
-    private void click() {
-        minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), 1.0F, 0.6F));
+    private boolean clickBook(double mx, double my, int button) {
+        int[] pa = arrow(-1), na = arrow(1);
+        if (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3])) {
+            turn(-1);
+            return true;
+        }
+        if (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3])) {
+            turn(1);
+            return true;
+        }
+        int[] ob = openButton();
+        if (ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3])) {
+            if (Pages.missing(minecraft.player, craft) == 0) {
+                click();
+                startMontage();
+            }
+            return true;
+        }
+        int[] b = book();
+        if (ArmurerieClient.in(mx, my, b[0] + b[2] / 2, b[1], b[2] / 2, b[3] - 40)) {
+            rotating = true;
+            touched = true;
+            lastX = mx;
+            lastY = my;
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
     }
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging) {
+        if (rotating) {
             yaw += (float) (mx - lastX) * 1.2F;
             pitch = Math.max(-80, Math.min(80, pitch + (float) (my - lastY) * 1.2F));
             lastX = mx;
             lastY = my;
+            return true;
+        }
+        if (drag >= 0) {
+            dragX = (float) mx;
+            dragY = (float) my;
             return true;
         }
         return super.mouseDragged(mx, my, button, dx, dy);
@@ -594,21 +789,59 @@ public class ArmurerieScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        dragging = false;
+        rotating = false;
+        if (drag >= 0) {
+            int i = drag;
+            drag = -1;
+            float[] t = target(i);
+            double d = Math.hypot(mx - t[0], my - t[1]);
+            if (d > snapDist()) {
+                if (d < snapDist() * 4) say("Presque… ajuste mieux la pièce sur la silhouette.", false);
+                return true;
+            }
+            List<Integer> miss = missing(i);
+            if (!miss.isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (int a : miss) names.add(craft.parts().get(a).nom().toLowerCase());
+                say("Pas encore : il faut d'abord " + String.join(", ", names) + ".", true);
+                shake = i;
+                shakeAt = Util.getMillis();
+                minecraft.player.playSound(SoundEvents.CHAIN_HIT, 0.6F, 0.7F);
+                return true;
+            }
+            placed[i] = true;
+            lastPlaced = i;
+            placedAt = Util.getMillis();
+            minecraft.player.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.7F, 1.3F);
+            if (craft.parts().get(i).serrage()) openLock(i);
+            else {
+                say(craft.parts().get(i).nom() + " en place.", false);
+                afterPlace();
+            }
+            return true;
+        }
         return super.mouseReleased(mx, my, button);
     }
 
     @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (lock >= 0 && (key == 32 || key == 257)) {
+            hitLock();
+            return true;
+        }
+        if (!montage && (key == 262 || key == 263)) {
+            turn(key == 262 ? 1 : -1);
+            return true;
+        }
+        if (key == 256 && (lock >= 0 || waiting)) return true;
+        return super.keyPressed(key, scan, mods);
+    }
+
+    @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        if (!planMode) {
-            int[] b = previewBox();
-            if (ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3])) {
-                zoom = Math.max(0.5F, Math.min(2.5F, zoom + (float) sy * 0.1F));
-                return true;
-            }
-            listScroll -= (int) Math.signum(sy);
-        } else {
-            trayScroll -= (int) Math.signum(sy);
+        if (!montage) {
+            int[] b = book();
+            if (mx < b[0] + b[2] / 2) partScroll -= (int) Math.signum(sy);
         }
         return true;
     }

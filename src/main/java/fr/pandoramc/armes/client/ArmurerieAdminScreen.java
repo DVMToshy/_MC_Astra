@@ -5,36 +5,41 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+
 import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
 import fr.pandoramc.armes.Armurerie.Part;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** F6 › Systèmes › Craft Arme : les admins ajoutent et règlent les crafts d'armes, puis « Actualiser » les envoie à tout le serveur. */
+/**
+ * F6 › Systèmes › Craft Arme : les admins ajoutent et règlent les crafts d'armes (pièces = ingrédients, morceaux du
+ * modèle 3D de chaque pièce, ordre de montage, serrages), puis « Actualiser » les envoie à tout le serveur.
+ */
 public class ArmurerieAdminScreen extends Screen {
     private static final class EPart {
         String nom, item;
-        int x, y, w, h, rot;
+        List<String> os;
+        List<Integer> apres;
+        boolean serrage;
 
         EPart(Part p) {
             nom = p.nom();
             item = p.item();
-            x = p.x();
-            y = p.y();
-            w = p.w();
-            h = p.h();
-            rot = p.rot();
+            os = new ArrayList<>(p.os());
+            apres = new ArrayList<>(p.apres());
+            serrage = p.serrage();
         }
     }
 
@@ -54,15 +59,16 @@ public class ArmurerieAdminScreen extends Screen {
         }
     }
 
+    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Parfait", "Raté"};
+    private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B};
+
     private final Screen parent;
     private final List<ECraft> crafts = new ArrayList<>();
-    private int[] mods = {6, 0, -7, -15};
-    private int sel, part = -1, listScroll, partScroll;
+    private int[] mods = {6, 0, -7, -15, 3, -5};
+    private int sel, part = -1, listScroll, partScroll, boneScroll;
     private boolean dirty;
     private List<TaczGunList.Gun> guns;
     private final Field nameField = new Field(40), partField = new Field(40);
-    private boolean draggingSlot;
-    private double dragOffX, dragOffY;
     private long deleteArmed = -10000;
     private String toast = "";
     private long toastAt = -10000;
@@ -110,6 +116,7 @@ public class ArmurerieAdminScreen extends Screen {
         nameField.set(c == null ? "" : c.nom);
         EPart p = curPart();
         partField.set(p == null ? "" : p.nom);
+        boneScroll = 0;
     }
 
     private ECraft cur() {
@@ -130,6 +137,15 @@ public class ArmurerieAdminScreen extends Screen {
             }
         }
         return guns;
+    }
+
+    private Object model(ECraft c) {
+        return Tacz.loaded() ? TaczParts.modelFor(c.gun) : null;
+    }
+
+    private List<String> modelBones(ECraft c) {
+        Object m = model(c);
+        return m == null ? List.of() : TaczParts.bonesOf(m);
     }
 
     @Override
@@ -166,12 +182,29 @@ public class ArmurerieAdminScreen extends Screen {
         return x0 + w - 10 - rightX();
     }
 
-    private int[] planBox() {
-        return new int[]{rightX(), y0 + 34, rightW(), Math.round(rightW() * Armurerie.PLAN_H / (float) Armurerie.PLAN_W)};
+    private int[] preview() {
+        return new int[]{rightX(), y0 + 34, rightW(), Math.max(50, (h - 34) / 3)};
     }
 
     private int listRows() {
         return Math.max(1, (h - 34 - 34) / ROW);
+    }
+
+    private int rowY(int i) {
+        return y0 + 34 + i * 24;
+    }
+
+    private int top2() {
+        int[] p = preview();
+        return p[1] + p[3] + 6;
+    }
+
+    private int edX() {
+        return rightX() + PART_W + 8;
+    }
+
+    private int edW() {
+        return x0 + w - 10 - edX();
     }
 
     private static boolean in(double mx, double my, int x, int y, int w, int h) {
@@ -190,8 +223,8 @@ public class ArmurerieAdminScreen extends Screen {
         super.render(g, mx, my, pt);
         Ui.smoothRound(g, x0, y0, w, h, 8, 0xE61B1E22);
         g.drawString(font, Ui.modernTitle("Craft Arme"), x0 + 12, y0 + 10, Ui.TEXT, false);
-        ArmurerieClient.button(g, font, "Retour", x0 + w - 10 - 60, y0 + 8, 60, 18, in(mx, my, x0 + w - 70, y0 + 8, 60, 18), false, true);
-        ArmurerieClient.button(g, font, dirty ? "Actualiser" : "À jour", x0 + w - 10 - 60 - 8 - 80, y0 + 8, 80, 18,
+        ArmurerieClient.button(g, font, "Retour", x0 + w - 70, y0 + 8, 60, 18, in(mx, my, x0 + w - 70, y0 + 8, 60, 18), false, true);
+        ArmurerieClient.button(g, font, dirty ? "Actualiser" : "À jour", x0 + w - 148, y0 + 8, 80, 18,
                 dirty && in(mx, my, x0 + w - 148, y0 + 8, 80, 18), true, dirty);
         renderList(g, mx, my);
         ECraft c = cur();
@@ -199,13 +232,16 @@ public class ArmurerieAdminScreen extends Screen {
             g.drawString(font, Ui.modern("Aucun craft. Crée le premier avec « Nouveau craft »."), midX(), y0 + 40, Ui.MUTED, false);
         } else {
             renderEditor(g, mx, my, c);
-            renderPlan(g, mx, my, c);
+            renderParts(g, mx, my, c);
         }
-        if (!toast.isEmpty() && net.minecraft.Util.getMillis() - toastAt < 2500) {
+        if (!toast.isEmpty() && Util.getMillis() - toastAt < 2500) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 500);
             Component t = Ui.modern(toast);
             int tw = font.width(t) + 16;
             Ui.smoothRound(g, (width - tw) / 2, y0 + h - 26, tw, 18, 6, 0xEE2E3238);
             g.drawString(font, t, (width - tw) / 2 + 8, y0 + h - 21, Ui.TEXT, false);
+            g.pose().popPose();
         }
     }
 
@@ -219,144 +255,184 @@ public class ArmurerieAdminScreen extends Screen {
             Ui.smoothRound(g, lx, ry, LIST_W, ROW - 2, 5, s ? 0x30FFFFFF : in(mx, my, lx, ry, LIST_W, ROW - 2) ? 0x18FFFFFF : 0x0CFFFFFF);
             g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, c.nom.isEmpty() ? "Sans nom" : c.nom, LIST_W - 12)), lx + 6, ry + 5, Ui.TEXT, false);
         }
-        int by = y0 + h - 10 - 18;
-        ArmurerieClient.button(g, font, "+ Nouveau craft", lx, by, LIST_W, 18, in(mx, my, lx, by, LIST_W, 18), false,
-                crafts.size() < Armurerie.MAX_CRAFTS);
-    }
-
-    // rangées de l'éditeur (milieu)
-    private int rowY(int i) {
-        return y0 + 34 + i * 24;
+        int by = y0 + h - 28;
+        ArmurerieClient.button(g, font, "+ Nouveau craft", lx, by, LIST_W, 18, in(mx, my, lx, by, LIST_W, 18), false, crafts.size() < Armurerie.MAX_CRAFTS);
     }
 
     private void label(GuiGraphics g, String text, int y) {
         g.drawString(font, Ui.modern(text), midX(), y + 5, Ui.MUTED, false);
     }
 
-    private void stepper(GuiGraphics g, int mx, int my, int y, String value) {
-        int x = midX() + 62, bw = 18;
-        ArmurerieClient.button(g, font, "−", x, y, bw, 18, in(mx, my, x, y, bw, 18), false, true);
-        Component v = Ui.modernBold(value);
-        g.drawString(font, v, x + bw + (MID_W - 62 - 2 * bw - font.width(v)) / 2, y + 5, Ui.TEXT, false);
-        ArmurerieClient.button(g, font, "+", midX() + MID_W - bw, y, bw, 18, in(mx, my, midX() + MID_W - bw, y, bw, 18), false, true);
-    }
-
     private void renderEditor(GuiGraphics g, int mx, int my, ECraft c) {
         int mx0 = midX();
         nameField.render(g, font, mx0, rowY(0), MID_W, 18, "Nom du craft");
-        // arme
         label(g, "Arme", rowY(1));
-        int ax = mx0 + 40, aw = MID_W - 40;
+        int ax = mx0 + 34, aw = MID_W - 34;
         Ui.smoothRound(g, ax, rowY(1), aw, 18, 5, in(mx, my, ax, rowY(1), aw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
-        String gn = ArmurerieClient.gunName(c.gun);
         g.drawString(font, Ui.modernBold("‹"), ax + 5, rowY(1) + 5, Ui.MUTED, false);
         g.drawString(font, Ui.modernBold("›"), ax + aw - 9, rowY(1) + 5, Ui.MUTED, false);
-        Component gc = Ui.modern(ArmurerieClient.fit(font, gn, aw - 28));
+        Component gc = Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun), aw - 28));
         g.drawString(font, gc, ax + (aw - font.width(gc)) / 2, rowY(1) + 5, Ui.TEXT, false);
         label(g, "Taux de base", rowY(2));
-        stepper(g, mx, my, rowY(2), c.base + " %");
-        label(g, "Montage", rowY(3));
-        stepper(g, mx, my, rowY(3), c.temps + " s");
-        // source du plan
-        label(g, "Plan", rowY(4));
-        String[] short_ = {"Base", "Loot", "PNJ"};
+        int sx = mx0 + 62;
+        ArmurerieClient.button(g, font, "−", sx, rowY(2), 18, 18, in(mx, my, sx, rowY(2), 18, 18), false, true);
+        Component v = Ui.modernBold(c.base + " %");
+        g.drawString(font, v, sx + 18 + (MID_W - 62 - 36 - font.width(v)) / 2, rowY(2) + 5, Ui.TEXT, false);
+        ArmurerieClient.button(g, font, "+", mx0 + MID_W - 18, rowY(2), 18, 18, in(mx, my, mx0 + MID_W - 18, rowY(2), 18, 18), false, true);
+        label(g, "Plan", rowY(3));
+        String[] chips = {"Base", "Loot", "PNJ"};
         int cw = (MID_W - 30) / 3;
         for (int i = 0; i < 3; i++) {
             int cx = mx0 + 30 + i * cw;
             boolean on = c.source.equals(Armurerie.SOURCES[i]);
-            Ui.smoothRound(g, cx + 1, rowY(4), cw - 2, 18, 5, on ? 0xFFE9EDF1 : in(mx, my, cx, rowY(4), cw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
-            Component t = Ui.modernBold(short_[i]);
-            g.drawString(font, t, cx + (cw - font.width(t)) / 2, rowY(4) + 5, on ? 0xFF101214 : Ui.TEXT, false);
+            Ui.smoothRound(g, cx + 1, rowY(3), cw - 2, 18, 5, on ? 0xFFE9EDF1 : in(mx, my, cx, rowY(3), cw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
+            Component t = Ui.modernBold(chips[i]);
+            g.drawString(font, t, cx + (cw - font.width(t)) / 2, rowY(3) + 5, on ? 0xFF101214 : Ui.TEXT, false);
         }
-        // états (pour tous les crafts)
-        g.drawString(font, Ui.modern("Points par état"), mx0, rowY(5) + 4, Ui.MUTED, false);
+        g.drawString(font, Ui.modern("Points : états et serrages"), mx0, rowY(4) + 4, Ui.MUTED, false);
         int ew = MID_W / 2;
-        for (int i = 0; i < 4; i++) {
-            int ex = mx0 + (i % 2) * ew, ey = rowY(6) + (i / 2) * 20;
-            int bx = ex + ew - 44;
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, Armurerie.ETAT_NOMS[i], bx - ex - 2)), ex, ey + 5, 0xFF000000 | Armurerie.ETAT_COULEURS[i], false);
+        for (int i = 0; i < 6; i++) {
+            int ex = mx0 + (i % 2) * ew, ey = rowY(5) - 4 + (i / 2) * 19, bx = ex + ew - 44;
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, MOD_NOMS[i], bx - ex - 2)), ex, ey + 5, 0xFF000000 | MOD_COULEURS[i], false);
             ArmurerieClient.button(g, font, "−", bx, ey, 12, 16, in(mx, my, bx, ey, 12, 16), false, true);
-            Component v = Ui.modernBold((mods[i] > 0 ? "+" : "") + mods[i]);
-            g.drawString(font, v, bx + 12 + (18 - font.width(v)) / 2, ey + 4, Ui.TEXT, false);
+            Component mv = Ui.modernBold((mods[i] > 0 ? "+" : "") + mods[i]);
+            g.drawString(font, mv, bx + 12 + (18 - font.width(mv)) / 2, ey + 4, Ui.TEXT, false);
             ArmurerieClient.button(g, font, "+", bx + 30, ey, 12, 16, in(mx, my, bx + 30, ey, 12, 16), false, true);
         }
-        int by = y0 + h - 10 - 18;
-        int hw = (MID_W - 6) / 2;
+        int by = y0 + h - 28, hw = (MID_W - 6) / 2;
         ArmurerieClient.button(g, font, "Donner le plan", mx0, by, hw, 18, in(mx, my, mx0, by, hw, 18), false, true);
-        boolean armed = net.minecraft.Util.getMillis() - deleteArmed < 3000;
+        boolean armed = Util.getMillis() - deleteArmed < 3000;
         int dx = mx0 + hw + 6;
         Ui.smoothRound(g, dx, by, hw, 18, 5, armed ? 0xFFD9534F : in(mx, my, dx, by, hw, 18) ? 0x55D9534F : 0x30D9534F);
         Component dt = Ui.modernBold(armed ? "Confirmer" : "Supprimer");
         g.drawString(font, dt, dx + (hw - font.width(dt)) / 2, by + 5, armed ? 0xFFFFFFFF : 0xFFF2B8B5, false);
     }
 
-    private Part toPart(EPart p) {
-        return new Part(p.nom, p.item, p.x, p.y, p.w, p.h, p.rot);
-    }
-
-    private ItemStack itemOf(String id) {
-        ResourceLocation rl = ResourceLocation.tryParse(id);
-        var it = rl == null ? null : BuiltInRegistries.ITEM.getOptional(rl).orElse(null);
-        return it == null ? new ItemStack(Items.BARRIER) : new ItemStack(it);
-    }
-
-    private void renderPlan(GuiGraphics g, int mx, int my, ECraft c) {
-        int[] pb = planBox();
-        ArmurerieClient.blueprint(g, c.gun, pb[0], pb[1], pb[2], pb[3]);
-        float[] f = ArmurerieClient.planFrame(pb[0], pb[1], pb[2], pb[3]);
-        g.enableScissor(pb[0], pb[1], pb[0] + pb[2], pb[1] + pb[3]);
-        for (int i = 0; i < c.parts.size(); i++) {
-            Part p = toPart(c.parts.get(i));
-            boolean s = i == part;
-            ArmurerieClient.slot(g, f, p, s ? 0x40FFFFFF : 0x18FFFFFF, s ? 0xFFFFFFFF : 0x99E6F0FF);
-            float[] ct = ArmurerieClient.slotCenter(f, p);
-            int size = (int) Math.max(8, Math.min(14, Math.min(p.w(), p.h()) * f[2] - 2));
-            ArmurerieClient.item(g, itemOf(p.item()), Math.round(ct[0] - size / 2F), Math.round(ct[1] - size / 2F), size);
+    /** Aperçu de profil : toute l'arme, ou l'arme en transparence et la pièce choisie en couleur. */
+    private void renderPreview(GuiGraphics g, ECraft c) {
+        int[] p = preview();
+        Ui.smoothRound(g, p[0], p[1], p[2], p[3], 6, 0x14FFFFFF);
+        Object m = model(c);
+        if (m == null) {
+            Component t = Ui.modern(Tacz.loaded() ? "Modèle de l'arme introuvable" : "TaCZ n'est pas chargé");
+            g.drawString(font, t, p[0] + (p[2] - font.width(t)) / 2, p[1] + p[3] / 2 - 4, Ui.MUTED, false);
+            return;
         }
+        List<Set<String>> all = new ArrayList<>();
+        Set<String> union = new HashSet<>();
+        for (EPart e : c.parts) {
+            all.add(new HashSet<>(e.os));
+            union.addAll(e.os);
+        }
+        Set<String> whole = union.isEmpty() ? null : union;
+        float[] b = TaczParts.boxOf(m, whole, Set.of());
+        if (b[3] - b[0] <= 0 || b[4] - b[1] <= 0) return;
+        float k = Math.min((p[2] - 16) / (b[3] - b[0]), (p[3] - 12) / (b[4] - b[1]));
+        g.enableScissor(p[0], p[1], p[0] + p[2], p[1] + p[3]);
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(p[0] + p[2] / 2F, p[1] + p[3] / 2F, 120);
+        ps.scale(k, k, k);
+        ps.translate(-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -(b[2] + b[5]) / 2);
+        g.flush();
+        Lighting.setupFor3DItems();
+        RenderSystem.enableDepthTest();
+        EPart sp = curPart();
+        if (sp == null) {
+            TaczParts.draw(ps, g.bufferSource(), m, whole, Set.of(), 1, 1, 1, 1);
+        } else {
+            if (!sp.os.isEmpty()) TaczParts.draw(ps, g.bufferSource(), m, new HashSet<>(sp.os), TaczParts.others(all, part), 1, 1, 1, 1);
+            g.flush();
+            TaczParts.draw(ps, g.bufferSource(), m, whole, Set.of(), 0.7F, 0.8F, 0.95F, 0.18F);
+        }
+        g.flush();
+        ps.popPose();
         g.disableScissor();
-        // liste des pièces + réglages de la pièce choisie
-        int top = pb[1] + pb[3] + 8, rx = rightX(), lw = PART_W;
-        int bottom = y0 + h - 10;
-        int rows = Math.max(1, (bottom - 18 - 4 - top) / 18);
+    }
+
+    private void renderParts(GuiGraphics g, int mx, int my, ECraft c) {
+        renderPreview(g, c);
+        int top = top2(), rx = rightX(), bottom = y0 + h - 10;
+        int rows = Math.max(1, (bottom - 40 - top) / 16);
         partScroll = Math.max(0, Math.min(partScroll, c.parts.size() - rows));
         for (int i = 0; i < rows && i + partScroll < c.parts.size(); i++) {
             EPart p = c.parts.get(i + partScroll);
-            int ry = top + i * 18;
+            int ry = top + i * 16;
             boolean s = i + partScroll == part;
-            Ui.smoothRound(g, rx, ry, lw, 16, 4, s ? 0x30FFFFFF : in(mx, my, rx, ry, lw, 16) ? 0x18FFFFFF : 0x0CFFFFFF);
-            ArmurerieClient.item(g, itemOf(p.item), rx + 2, ry + 2, 12);
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, p.nom.isEmpty() ? "Pièce" : p.nom, lw - 20)), rx + 17, ry + 4, Ui.TEXT, false);
+            Ui.smoothRound(g, rx, ry, PART_W, 14, 4, s ? 0x30FFFFFF : in(mx, my, rx, ry, PART_W, 14) ? 0x18FFFFFF : 0x0CFFFFFF);
+            ArmurerieClient.item(g, Pages.icon(p.item), rx + 2, ry + 1, 12);
+            String n = (i + partScroll + 1) + ". " + (p.nom.isEmpty() ? "Pièce" : p.nom);
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, n, PART_W - 18)), rx + 16, ry + 3, Ui.TEXT, false);
         }
-        ArmurerieClient.button(g, font, "+ Pièce", rx, bottom - 18, lw, 18, in(mx, my, rx, bottom - 18, lw, 18), false,
+        ArmurerieClient.button(g, font, "+ Pièce", rx, bottom - 38, PART_W, 16, in(mx, my, rx, bottom - 38, PART_W, 16), false,
                 c.parts.size() < Armurerie.MAX_PARTS);
+        ArmurerieClient.button(g, font, "Découper l'arme", rx, bottom - 18, PART_W, 16, in(mx, my, rx, bottom - 18, PART_W, 16), false, true);
         EPart p = curPart();
-        int ex = rx + lw + 8, ew = x0 + w - 10 - ex;
+        int ex = edX(), ew = edW();
         if (p == null) {
-            List<net.minecraft.util.FormattedCharSequence> help = font.split(
-                    Ui.modern("Choisis une pièce pour la régler. Fais glisser sa zone sur le plan pour la déplacer."), ew);
-            for (int i = 0; i < help.size(); i++) g.drawString(font, help.get(i), ex, top + 4 + i * 10, Ui.MUTED, false);
+            var help = font.split(Ui.modern("Chaque pièce est un ingrédient du craft. Choisis-en une pour régler son item, "
+                    + "ses morceaux du modèle 3D, l'ordre de montage et le serrage. « Découper l'arme » crée une pièce par morceau du modèle."), ew);
+            for (int i = 0; i < help.size(); i++) g.drawString(font, help.get(i), ex, top + 2 + i * 10, Ui.MUTED, false);
             return;
         }
-        partField.render(g, font, ex, top, ew, 16, "Nom de la pièce");
-        int iy = top + 20;
-        ItemStack held = itemOf(p.item);
-        int hb = Math.min(66, ew - 20);
-        ArmurerieClient.item(g, held, ex, iy + 1, 14);
-        if (ew - 18 - hb - 4 > 20)
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, held.getHoverName().getString(), ew - 18 - hb - 4)), ex + 18, iy + 4, Ui.TEXT, false);
-        ArmurerieClient.button(g, font, "Item en main", ex + ew - hb, iy, hb, 16, in(mx, my, ex + ew - hb, iy, hb, 16), false, true);
-        int sy = iy + 20, bw = (ew - 12) / 4;
-        String[] labels = {"L −", "L +", "H −", "H +"};
-        for (int i = 0; i < 4; i++)
-            ArmurerieClient.button(g, font, labels[i], ex + i * (bw + 4), sy, bw, 16, in(mx, my, ex + i * (bw + 4), sy, bw, 16), false, true);
-        int ry = sy + 20;
-        ArmurerieClient.button(g, font, "−15°", ex, ry, bw, 16, in(mx, my, ex, ry, bw, 16), false, true);
-        ArmurerieClient.button(g, font, "+15°", ex + bw + 4, ry, bw, 16, in(mx, my, ex + bw + 4, ry, bw, 16), false, true);
-        int rmx = ex + 2 * (bw + 4), rmw = ew - 2 * (bw + 4);
-        Ui.smoothRound(g, rmx, ry, rmw, 16, 4, in(mx, my, rmx, ry, rmw, 16) ? 0x55D9534F : 0x30D9534F);
+        partField.render(g, font, ex, top, ew, 15, "Nom de la pièce");
+        int iy = top + 19, hb = Math.min(70, ew / 2);
+        ItemStack it = Pages.icon(p.item);
+        ArmurerieClient.item(g, it, ex, iy + 1, 13);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, it.getHoverName().getString(), ew - hb - 22)), ex + 16, iy + 4, Ui.TEXT, false);
+        ArmurerieClient.button(g, font, "Item en main", ex + ew - hb, iy, hb, 15, in(mx, my, ex + ew - hb, iy, hb, 15), false, true);
+        int ty = iy + 19, tw = (ew - 4) / 2;
+        Ui.smoothRound(g, ex, ty, tw, 15, 4, p.serrage ? 0xFFE9EDF1 : in(mx, my, ex, ty, tw, 15) ? 0x26FFFFFF : 0x14FFFFFF);
+        Component st = Ui.modernBold(p.serrage ? "Serrage : oui" : "Serrage : non");
+        g.drawString(font, st, ex + (tw - font.width(st)) / 2, ty + 4, p.serrage ? 0xFF101214 : Ui.TEXT, false);
+        int rmx = ex + tw + 4;
+        Ui.smoothRound(g, rmx, ty, tw, 15, 4, in(mx, my, rmx, ty, tw, 15) ? 0x55D9534F : 0x30D9534F);
         Component rt = Ui.modernBold("Retirer");
-        g.drawString(font, rt, rmx + (rmw - font.width(rt)) / 2, ry + 4, 0xFFF2B8B5, false);
-        g.drawString(font, Ui.modern("Taille " + p.w + " × " + p.h + " · " + p.rot + "°"), ex, ry + 21, Ui.MUTED, false);
+        g.drawString(font, rt, rmx + (tw - font.width(rt)) / 2, ty + 4, 0xFFF2B8B5, false);
+        int[] chipsEnd = afterChips(g, mx, my, c, p, ex, ty + 19, ew, true);
+        int by = chipsEnd[1] + 16;
+        g.drawString(font, Ui.modern("Morceaux du modèle"), ex, by, Ui.MUTED, false);
+        List<String> bones = modelBones(c);
+        int brows = Math.max(1, (bottom - (by + 11)) / 11);
+        boneScroll = Math.max(0, Math.min(boneScroll, bones.size() - brows));
+        for (int i = 0; i < brows && i + boneScroll < bones.size(); i++) {
+            String bn = bones.get(i + boneScroll);
+            int ry = by + 11 + i * 11;
+            boolean on = p.os.contains(bn);
+            String owner = "";
+            for (int k = 0; k < c.parts.size(); k++) if (k != part && c.parts.get(k).os.contains(bn)) owner = "  (pièce " + (k + 1) + ")";
+            Ui.smoothRound(g, ex, ry + 1, 8, 8, 2, on ? 0xFF7FD18B : 0x26FFFFFF);
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, bn + owner, ew - 12)), ex + 11, ry + 1, on ? Ui.TEXT : 0xFF8E8E8E, false);
+        }
+        if (bones.isEmpty()) g.drawString(font, Ui.modern("Aucun (modèle introuvable)"), ex, by + 11, 0xFF6E727A, false);
+    }
+
+    /**
+     * Puces « Après : 1 2 3… » (les pièces qui doivent être posées avant celle-ci). Dessine si {@code draw}, sinon
+     * renvoie la puce sous la souris dans [0] (-1 = aucune). [1] = y de la dernière ligne.
+     */
+    private int[] afterChips(GuiGraphics g, double mx, double my, ECraft c, EPart p, int ex, int ay, int ew, boolean draw) {
+        Component lbl = Ui.modern("Après :");
+        if (draw) g.drawString(font, lbl, ex, ay + 2, Ui.MUTED, false);
+        int cx = ex + font.width(lbl) + 4, cy = ay, hit = -1;
+        for (int i = 0; i < c.parts.size(); i++) {
+            if (i == part) continue;
+            Component t = Ui.modernBold(String.valueOf(i + 1));
+            int cw = font.width(t) + 8;
+            if (cx + cw > ex + ew) {
+                cx = ex;
+                cy += 13;
+            }
+            boolean hover = in(mx, my, cx, cy, cw, 12);
+            if (hover) hit = i;
+            if (draw) {
+                boolean on = p.apres.contains(i);
+                Ui.smoothRound(g, cx, cy, cw, 12, 3, on ? 0xFFE9EDF1 : hover ? 0x26FFFFFF : 0x14FFFFFF);
+                g.drawString(font, t, cx + 4, cy + 2, on ? 0xFF101214 : Ui.TEXT, false);
+            }
+            cx += cw + 3;
+        }
+        return new int[]{hit, cy};
     }
 
     // ---- actions ----
@@ -367,14 +443,14 @@ public class ArmurerieAdminScreen extends Screen {
 
     private void say(String t) {
         toast = t;
-        toastAt = net.minecraft.Util.getMillis();
+        toastAt = Util.getMillis();
     }
 
     private Armurerie.State build() {
         List<Craft> list = new ArrayList<>();
         for (ECraft c : crafts) {
             List<Part> parts = new ArrayList<>();
-            for (EPart p : c.parts) parts.add(toPart(p));
+            for (EPart p : c.parts) parts.add(new Part(p.nom, p.item, List.copyOf(p.os), List.copyOf(p.apres), p.serrage));
             list.add(new Craft(c.id, c.nom.isBlank() ? "Arme" : c.nom.strip(), c.gun, c.base, c.temps, c.source, parts));
         }
         return new Armurerie.State(list, mods.clone());
@@ -403,7 +479,39 @@ public class ArmurerieAdminScreen extends Screen {
         for (int i = 0; i < list.size(); i++) if (list.get(i).id().equals(c.gun)) idx = i;
         idx = Math.floorMod(idx + dir, list.size());
         c.gun = list.get(idx).id();
+        for (EPart p : c.parts) p.os.clear();
         dirty = true;
+        if (!c.parts.isEmpty()) say("Nouvelle arme : refais le découpage des pièces");
+    }
+
+    /** Une pièce par morceau du modèle (la première sert de base : toutes les autres viennent après elle). */
+    private void autoSplit(ECraft c) {
+        List<String> bones = modelBones(c);
+        if (bones.isEmpty()) {
+            say("Modèle de l'arme introuvable");
+            return;
+        }
+        c.parts.clear();
+        for (int i = 0; i < bones.size() && i < Armurerie.MAX_PARTS; i++) {
+            List<Integer> apres = i == 0 ? List.of() : List.of(0);
+            c.parts.add(new EPart(new Part(bones.get(i), "pandoramc:vis", List.of(bones.get(i)), apres, false)));
+        }
+        if (bones.size() > Armurerie.MAX_PARTS) say("Trop de morceaux : seuls les " + Armurerie.MAX_PARTS + " premiers sont gardés");
+        else say("Arme découpée : règle l'item de chaque pièce");
+        part = -1;
+        partScroll = 0;
+        dirty = true;
+        sync();
+    }
+
+    /** Retire la pièce {@code i} et recale les « après » des autres. */
+    private void removePart(ECraft c, int i) {
+        c.parts.remove(i);
+        for (EPart p : c.parts) {
+            List<Integer> a = new ArrayList<>();
+            for (int x : p.apres) if (x != i) a.add(x > i ? x - 1 : x);
+            p.apres = a;
+        }
     }
 
     @Override
@@ -420,28 +528,28 @@ public class ArmurerieAdminScreen extends Screen {
             send();
             return true;
         }
-        // liste
         int lx = x0 + 10, ly = y0 + 34;
         for (int i = 0; i < listRows() && i + listScroll < crafts.size(); i++) {
             if (in(mx, my, lx, ly + i * ROW, LIST_W, ROW - 2)) {
                 sel = i + listScroll;
                 part = -1;
+                partScroll = 0;
                 sync();
                 click();
                 return true;
             }
         }
         if (in(mx, my, lx, y0 + h - 28, LIST_W, 18) && crafts.size() < Armurerie.MAX_CRAFTS) {
-            List<TaczGunList.Gun> g = guns();
-            String gun = g.isEmpty() ? "tacz:glock_17" : g.get(0).id();
-            crafts.add(new ECraft(new Craft(newId(), "Nouvelle arme", gun, 50, 60, "base",
-                    List.of(new Part("Canon", "pandoramc:canon_d_arme", 300, 160, 200, 40, 0)))));
+            List<TaczGunList.Gun> gl = guns();
+            String gun = gl.isEmpty() ? "tacz:glock_17" : gl.get(0).id();
+            crafts.add(new ECraft(new Craft(newId(), "Nouvelle arme", gun, 50, 60, "base", List.of())));
             sel = crafts.size() - 1;
-            part = 0;
+            part = -1;
             listScroll = Math.max(0, crafts.size() - listRows());
             dirty = true;
             sync();
             click();
+            say("Choisis l'arme, puis « Découper l'arme »");
             return true;
         }
         ECraft c = cur();
@@ -451,30 +559,23 @@ public class ArmurerieAdminScreen extends Screen {
             nameField.focused = true;
             return true;
         }
-        int ax = mx0 + 40, aw = MID_W - 40;
+        int ax = mx0 + 34, aw = MID_W - 34;
         if (in(mx, my, ax, rowY(1), aw, 18)) {
             cycleGun(c, mx < ax + aw / 2.0 ? -1 : 1);
             click();
             return true;
         }
-        int bw = 18, minus = mx0 + 62, plus = mx0 + MID_W - bw;
-        int step = Screen.hasShiftDown() ? 10 : 1;
-        if (in(mx, my, minus, rowY(2), bw, 18) || in(mx, my, plus, rowY(2), bw, 18)) {
+        int sx = mx0 + 62, plus = mx0 + MID_W - 18;
+        if (in(mx, my, sx, rowY(2), 18, 18) || in(mx, my, plus, rowY(2), 18, 18)) {
+            int step = Screen.hasShiftDown() ? 10 : 1;
             c.base = Math.max(0, Math.min(100, c.base + (mx >= plus ? step : -step)));
-            dirty = true;
-            click();
-            return true;
-        }
-        if (in(mx, my, minus, rowY(3), bw, 18) || in(mx, my, plus, rowY(3), bw, 18)) {
-            int st = Screen.hasShiftDown() ? 60 : 5;
-            c.temps = Math.max(0, Math.min(3600, c.temps + (mx >= plus ? st : -st)));
             dirty = true;
             click();
             return true;
         }
         int cw = (MID_W - 30) / 3;
         for (int i = 0; i < 3; i++) {
-            if (in(mx, my, mx0 + 30 + i * cw, rowY(4), cw, 18)) {
+            if (in(mx, my, mx0 + 30 + i * cw, rowY(3), cw, 18)) {
                 c.source = Armurerie.SOURCES[i];
                 dirty = true;
                 click();
@@ -482,8 +583,8 @@ public class ArmurerieAdminScreen extends Screen {
             }
         }
         int ew = MID_W / 2;
-        for (int i = 0; i < 4; i++) {
-            int ex = mx0 + (i % 2) * ew, ey = rowY(6) + (i / 2) * 20, bx = ex + ew - 44;
+        for (int i = 0; i < 6; i++) {
+            int ex = mx0 + (i % 2) * ew, ey = rowY(5) - 4 + (i / 2) * 19, bx = ex + ew - 44;
             if (in(mx, my, bx, ey, 12, 16) || in(mx, my, bx + 30, ey, 12, 16)) {
                 mods[i] = Math.max(-100, Math.min(100, mods[i] + (mx >= bx + 30 ? 1 : -1)));
                 dirty = true;
@@ -500,48 +601,29 @@ public class ArmurerieAdminScreen extends Screen {
         }
         if (in(mx, my, mx0 + hw + 6, by, hw, 18)) {
             click();
-            if (net.minecraft.Util.getMillis() - deleteArmed < 3000) {
+            if (Util.getMillis() - deleteArmed < 3000) {
                 crafts.remove(sel);
                 sel = Math.max(0, sel - 1);
                 part = -1;
                 dirty = true;
                 deleteArmed = -10000;
                 sync();
-            } else {
-                deleteArmed = net.minecraft.Util.getMillis();
-            }
+            } else deleteArmed = Util.getMillis();
             return true;
         }
-        // plan : choisir / déplacer une zone
-        int[] pb = planBox();
-        float[] f = ArmurerieClient.planFrame(pb[0], pb[1], pb[2], pb[3]);
-        if (in(mx, my, pb[0], pb[1], pb[2], pb[3])) {
-            for (int i = c.parts.size() - 1; i >= 0; i--) {
-                Part p = toPart(c.parts.get(i));
-                if (!ArmurerieClient.inSlot(f, p, mx, my)) continue;
-                part = i;
-                sync();
-                draggingSlot = true;
-                dragOffX = (mx - f[0]) / f[2] - p.x();
-                dragOffY = (my - f[1]) / f[2] - p.y();
-                return true;
-            }
-            part = -1;
-            sync();
-            return true;
-        }
-        int top = pb[1] + pb[3] + 8, rx = rightX(), lw = PART_W, bottom = y0 + h - 10;
-        int rows = Math.max(1, (bottom - 18 - 4 - top) / 18);
+        int top = top2(), rx = rightX(), bottom = y0 + h - 10;
+        int rows = Math.max(1, (bottom - 40 - top) / 16);
         for (int i = 0; i < rows && i + partScroll < c.parts.size(); i++) {
-            if (in(mx, my, rx, top + i * 18, lw, 16)) {
-                part = i + partScroll;
+            if (in(mx, my, rx, top + i * 16, PART_W, 14)) {
+                part = part == i + partScroll ? -1 : i + partScroll;
                 sync();
                 click();
                 return true;
             }
         }
-        if (in(mx, my, rx, bottom - 18, lw, 18) && c.parts.size() < Armurerie.MAX_PARTS) {
-            c.parts.add(new EPart(new Part("Pièce " + (c.parts.size() + 1), "pandoramc:vis", 340, 180, 100, 40, 0)));
+        if (in(mx, my, rx, bottom - 38, PART_W, 16) && c.parts.size() < Armurerie.MAX_PARTS) {
+            List<Integer> apres = c.parts.isEmpty() ? List.of() : List.of(0);
+            c.parts.add(new EPart(new Part("Pièce " + (c.parts.size() + 1), "pandoramc:vis", List.of(), apres, false)));
             part = c.parts.size() - 1;
             partScroll = Math.max(0, c.parts.size() - rows);
             dirty = true;
@@ -549,53 +631,66 @@ public class ArmurerieAdminScreen extends Screen {
             click();
             return true;
         }
+        if (in(mx, my, rx, bottom - 18, PART_W, 16)) {
+            click();
+            autoSplit(c);
+            return true;
+        }
         EPart p = curPart();
-        if (p != null) {
-            int ex = rx + lw + 8, ew2 = x0 + w - 10 - ex;
-            if (in(mx, my, ex, top, ew2, 16)) {
-                partField.focused = true;
-                return true;
-            }
-            int iy = top + 20;
-            int hb = Math.min(66, ew2 - 20);
-            if (in(mx, my, ex + ew2 - hb, iy, hb, 16)) {
-                ItemStack hand = minecraft.player.getMainHandItem();
-                click();
-                if (hand.isEmpty()) say("Prends la pièce en main d'abord");
-                else {
-                    p.item = Armurerie.itemId(hand);
-                    dirty = true;
-                }
-                return true;
-            }
-            int sy = iy + 20, bw4 = (ew2 - 12) / 4, d = Screen.hasShiftDown() ? 40 : 10;
-            for (int i = 0; i < 4; i++) {
-                if (in(mx, my, ex + i * (bw4 + 4), sy, bw4, 16)) {
-                    if (i == 0) p.w = Math.max(6, p.w - d);
-                    if (i == 1) p.w = Math.min(Armurerie.PLAN_W, p.w + d);
-                    if (i == 2) p.h = Math.max(6, p.h - d);
-                    if (i == 3) p.h = Math.min(Armurerie.PLAN_H, p.h + d);
-                    dirty = true;
-                    click();
-                    return true;
-                }
-            }
-            int ry = sy + 20;
-            if (in(mx, my, ex, ry, bw4, 16) || in(mx, my, ex + bw4 + 4, ry, bw4, 16)) {
-                p.rot = Armurerie.angle(p.rot + (mx >= ex + bw4 + 4 ? 15 : -15));
+        if (p == null) return super.mouseClicked(mx, my, button);
+        int ex = edX(), ew2 = edW();
+        if (in(mx, my, ex, top, ew2, 15)) {
+            partField.focused = true;
+            return true;
+        }
+        int iy = top + 19, hb = Math.min(70, ew2 / 2);
+        if (in(mx, my, ex + ew2 - hb, iy, hb, 15)) {
+            ItemStack hand = minecraft.player.getMainHandItem();
+            click();
+            if (hand.isEmpty()) say("Prends l'ingrédient en main d'abord");
+            else {
+                p.item = Armurerie.itemId(hand);
                 dirty = true;
-                click();
-                return true;
             }
-            int rmx = ex + 2 * (bw4 + 4), rmw = ew2 - 2 * (bw4 + 4);
-            if (in(mx, my, rmx, ry, rmw, 16)) {
-                if (c.parts.size() <= 1) say("Un craft garde au moins une pièce");
+            return true;
+        }
+        int ty = iy + 19, tw = (ew2 - 4) / 2;
+        if (in(mx, my, ex, ty, tw, 15)) {
+            p.serrage = !p.serrage;
+            dirty = true;
+            click();
+            return true;
+        }
+        if (in(mx, my, ex + tw + 4, ty, tw, 15)) {
+            removePart(c, part);
+            part = -1;
+            dirty = true;
+            sync();
+            click();
+            return true;
+        }
+        int[] chips = afterChips(null, mx, my, c, p, ex, ty + 19, ew2, false);
+        if (chips[0] >= 0) {
+            Integer k = chips[0];
+            if (p.apres.contains(k)) p.apres.remove(k);
+            else p.apres.add(k);
+            dirty = true;
+            click();
+            return true;
+        }
+        int bby = chips[1] + 16;
+        List<String> bones = modelBones(c);
+        int brows = Math.max(1, (bottom - (bby + 11)) / 11);
+        for (int i = 0; i < brows && i + boneScroll < bones.size(); i++) {
+            if (in(mx, my, ex, bby + 11 + i * 11, ew2, 11)) {
+                String bn = bones.get(i + boneScroll);
+                if (p.os.contains(bn)) p.os.remove(bn);
                 else {
-                    c.parts.remove(part);
-                    part = -1;
-                    dirty = true;
-                    sync();
+                    p.os.add(bn);
+                    // un morceau n'appartient qu'à une seule pièce
+                    for (int k = 0; k < c.parts.size(); k++) if (k != part) c.parts.get(k).os.remove(bn);
                 }
+                dirty = true;
                 click();
                 return true;
             }
@@ -604,52 +699,23 @@ public class ArmurerieAdminScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        EPart p = curPart();
-        if (draggingSlot && p != null) {
-            int[] pb = planBox();
-            float[] f = ArmurerieClient.planFrame(pb[0], pb[1], pb[2], pb[3]);
-            int nx = (int) Math.round((mx - f[0]) / f[2] - dragOffX), ny = (int) Math.round((my - f[1]) / f[2] - dragOffY);
-            p.x = Math.max(-p.w / 2, Math.min(Armurerie.PLAN_W - p.w / 2, nx));
-            p.y = Math.max(-p.h / 2, Math.min(Armurerie.PLAN_H - p.h / 2, ny));
-            dirty = true;
-            return true;
-        }
-        return super.mouseDragged(mx, my, button, dx, dy);
-    }
-
-    @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        draggingSlot = false;
-        return super.mouseReleased(mx, my, button);
-    }
-
-    @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        if (mx < midX()) listScroll -= (int) Math.signum(sy);
-        else partScroll -= (int) Math.signum(sy);
+        int d = (int) Math.signum(sy);
+        if (mx < midX()) listScroll -= d;
+        else if (mx >= edX() && my > top2()) boneScroll -= d;
+        else if (mx >= rightX()) partScroll -= d;
         return true;
     }
 
     @Override
-    public boolean charTyped(char c, int mods) {
-        if (nameField.charTyped(c) || partField.charTyped(c)) return true;
-        return super.charTyped(c, mods);
+    public boolean charTyped(char ch, int modifiers) {
+        if (nameField.charTyped(ch) || partField.charTyped(ch)) return true;
+        return super.charTyped(ch, modifiers);
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int mods) {
+    public boolean keyPressed(int key, int scan, int modifiers) {
         if (nameField.keyPressed(key) || partField.keyPressed(key)) return true;
-        EPart p = curPart();
-        if (p != null && key >= 262 && key <= 265) {
-            int d = Screen.hasShiftDown() ? 10 : 2;
-            if (key == 262) p.x += d;
-            if (key == 263) p.x -= d;
-            if (key == 264) p.y += d;
-            if (key == 265) p.y -= d;
-            dirty = true;
-            return true;
-        }
-        return super.keyPressed(key, scan, mods);
+        return super.keyPressed(key, scan, modifiers);
     }
 }

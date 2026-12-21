@@ -16,8 +16,8 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
 /**
- * Plan d'arme. Vierge (trouvé dans le loot) : plié, on le déplie pour découvrir l'arme (un plan « loot » au hasard).
- * Déplié (ou acheté à un PNJ) : on l'étudie pour apprendre le plan, qui apparaît alors à l'établi d'armes.
+ * Plan d'arme. Vierge (trouvé dans le loot) : roulé, on le déroule pour découvrir l'arme (un plan « loot » au hasard).
+ * Déroulé : on l'ouvre devant soi pour le lire et l'apprendre ; le plan disparaît et l'arme apparaît à l'établi d'armes.
  */
 public class PlanItem extends Item {
     public PlanItem(Properties properties) {
@@ -38,38 +38,25 @@ public class PlanItem extends Item {
             return;
         }
         lines.add(Component.literal(c.parts().size() + " pièces · base " + c.base() + " %").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.literal(Armurerie.knowsClient(c) ? "Tu connais déjà ce plan." : "Étudie-le pour l'apprendre.")
-                .withStyle(Armurerie.knowsClient(c) ? ChatFormatting.DARK_GRAY : ChatFormatting.GOLD));
+        lines.add(Component.literal("Ouvre-le pour l'étudier.").withStyle(ChatFormatting.GOLD));
     }
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+        if (stack.get(Armurerie.PLAN.get()) != null) {
+            if (level.isClientSide) Armurerie.openPlan.accept(hand);
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
         if (!(player instanceof ServerPlayer sp)) return InteractionResultHolder.success(stack);
-        String id = stack.get(Armurerie.PLAN.get());
-        if (id == null) {
-            Armurerie.Craft c = Armurerie.drawLootPlan(sp);
-            if (c == null) {
-                sp.displayClientMessage(Component.literal("Ce plan est trop abîmé pour être lu."), true);
-                return InteractionResultHolder.fail(stack);
-            }
-            Armurerie.name(stack, c);
-            level.playSound(null, sp.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8F, 0.9F);
-            sp.displayClientMessage(Component.literal("Un plan de « " + c.nom() + " »"), true);
-            return InteractionResultHolder.consume(stack);
-        }
-        Armurerie.Craft c = Armurerie.craft(id);
+        Armurerie.Craft c = Armurerie.drawLootPlan(sp);
         if (c == null) {
-            sp.displayClientMessage(Component.literal("Ce plan est devenu illisible."), true);
+            sp.displayClientMessage(Component.literal("Ce plan est trop abîmé pour être lu."), true);
             return InteractionResultHolder.fail(stack);
         }
-        if (!Armurerie.learn(sp, c)) {
-            sp.displayClientMessage(Component.literal("Tu connais déjà ce plan."), true);
-            return InteractionResultHolder.fail(stack);
-        }
-        if (!sp.getAbilities().instabuild) stack.shrink(1);
-        level.playSound(null, sp.blockPosition(), SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.8F, 1.0F);
-        sp.displayClientMessage(Component.literal("Plan appris : " + c.nom() + ". Il t'attend à l'établi d'armes."), true);
+        Armurerie.name(stack, c);
+        level.playSound(null, sp.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8F, 0.9F);
+        sp.displayClientMessage(Component.literal("Un plan de « " + c.nom() + " »"), true);
         return InteractionResultHolder.consume(stack);
     }
 }

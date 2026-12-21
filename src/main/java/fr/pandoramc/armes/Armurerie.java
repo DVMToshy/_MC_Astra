@@ -34,7 +34,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.IEventBus;
@@ -54,7 +56,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * <ul>
  *   <li>Chaque craft (réglé dans F6 › Systèmes › Craft Arme) : un nom, l'arme TaCZ obtenue, un taux de réussite de base,
  *   un temps d'assemblage, comment le plan s'obtient (connu de base, trouvé dans le loot, acheté à un PNJ) et ses pièces.
- *   Chaque pièce = un nom (« Glissière »), l'item demandé (« Tôle d'acier ») et son emplacement sur le plan bleu.</li>
+ *   Chaque pièce = un nom (« Glissière »), l'item demandé (« Tôle d'acier »), les morceaux (os) du modèle 3D de l'arme
+ *   qu'elle représente, les pièces à poser avant elle et si elle demande un serrage. Le joueur emboîte les pièces une à
+ *   une sur la silhouette de l'arme (montage pièce par pièce).</li>
  *   <li>Les pièces ont un état (Neuf, Bon, Usé, Abîmé) qui ajoute ou retire des points au taux de réussite.
  *   Un item sans état compte comme « Bon » ; celles trouvées dans le loot reçoivent un état au hasard.</li>
  *   <li>Raté : une pièce au hasard casse, les autres sont rendues.</li>
@@ -73,8 +77,9 @@ public final class Armurerie {
     public static final String[] SOURCE_NOMS = {"Connu de base", "Trouvé (loot)", "Acheté (PNJ)"};
     public static final int MAX_CRAFTS = 64;
     public static final int MAX_PARTS = 16;
-    /** Taille du plan bleu (les emplacements des pièces sont dans cet espace). */
-    public static final int PLAN_W = 780, PLAN_H = 420;
+    /** Index dans {@code mods} : points d'un serrage parfait, puis d'un serrage raté. */
+    public static final int MOD_PARFAIT = 4, MOD_RATE = 5;
+    private static final int[] MODS_DEFAUT = {6, 0, -7, -15, 3, -5};
 
     public static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, PandoraMC.MODID);
@@ -85,22 +90,25 @@ public final class Armurerie {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> PLAN =
             COMPONENTS.registerComponentType("plan_arme", b -> b.persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8));
 
-    /** Une pièce du plan : son nom, l'item demandé, son emplacement (rectangle tourné de {@code rot} degrés). */
-    public record Part(String nom, String item, int x, int y, int w, int h, int rot) {
+    /**
+     * Une pièce : son nom, l'item demandé, les os du modèle TaCZ qu'elle dessine (avec leurs sous-os), les pièces
+     * (index) à poser avant elle, et si elle demande un serrage.
+     */
+    public record Part(String nom, String item, List<String> os, List<Integer> apres, boolean serrage) {
     }
 
     /** Un craft d'arme. {@code gun} = identifiant TaCZ (« tacz:ak47 »). */
     public record Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts) {
     }
 
-    /** Tous les crafts et les points donnés par chaque état. */
+    /** Tous les crafts et les points : 4 états, puis serrage parfait et serrage raté. */
     public record State(List<Craft> crafts, int[] mods) {
     }
 
     private static volatile State state = defaults();
-    /** Côté client : plans connus du joueur. */
+    /** Côté client : plans appris par le joueur. */
     private static volatile Set<String> knownClient = Set.of();
-    /** Côté serveur : plans connus par joueur. */
+    /** Côté serveur : plans appris, par joueur. */
     private static final Map<UUID, Set<String>> KNOWN = new HashMap<>();
     /** Côté serveur : assemblages en cours (début, en ticks). */
     private static final Map<UUID, Pending> PENDING = new HashMap<>();
@@ -112,7 +120,8 @@ public final class Armurerie {
     public static Runnable listener = () -> {};
     public static Consumer<BlockPos> opener = p -> {};
     public static Consumer<ResultPayload> onResult = r -> {};
-    public static java.util.function.BooleanSupplier clientCreative = () -> false;
+    /** Client : ouvre un plan d'arme tenu en main (déplié devant soi). */
+    public static Consumer<InteractionHand> openPlan = h -> {};
 
     private Armurerie() {
     }
@@ -124,10 +133,6 @@ public final class Armurerie {
 
     public static State state() {
         return state;
-    }
-
-    public static Set<String> knownClient() {
-        return knownClient;
     }
 
     public static Craft craft(String id) {
@@ -172,52 +177,104 @@ public final class Armurerie {
     }
 
     public static int taux(Craft c, int[] etats) {
+        return taux(c, etats, null);
+    }
+
+    /** {@code serrages} : par pièce, 0 = rien, 1 = correct, 2 = parfait, 3 = raté (null = aucun). */
+    public static int taux(Craft c, int[] etats, int[] serrages) {
         int t = c.base();
         for (int e : etats) t += mod(e);
+        if (serrages != null) for (int i = 0; i < serrages.length && i < c.parts().size(); i++) {
+            if (!c.parts().get(i).serrage()) continue;
+            if (serrages[i] == 2) t += mod(MOD_PARFAIT);
+            if (serrages[i] == 3) t += mod(MOD_RATE);
+        }
         return Math.max(0, Math.min(100, t));
     }
 
     // ---- valeurs par défaut (les 4 armes de la maquette, faites avec les items existants) ----
 
-    private static Part p(String nom, String item, int x, int y, int w, int h, int rot) {
-        return new Part(nom, "pandoramc:" + item, x, y, w, h, rot);
+    private static Part p(String nom, String item, String os, int[] apres, boolean serrage) {
+        List<Integer> a = new ArrayList<>();
+        for (int x : apres) a.add(x);
+        return new Part(nom, "pandoramc:" + item, List.of(os.split(",")), List.copyOf(a), serrage);
+    }
+
+    private static final int[] NONE = {};
+
+    private static Craft m9() {
+        return new Craft("pistolet_m9", "Pistolet M9", "tacz:m9a4", 68, 45, "base", List.of(
+                p("Carcasse", "plaque_de_fer", "lower_base", NONE, false),
+                p("Détente", "engrenage", "trigger", new int[]{0}, false),
+                p("Chien", "ressort", "hammer", new int[]{0}, false),
+                p("Arrêtoir de culasse", "vis", "slide_release,mag_release", new int[]{0}, false),
+                p("Plaquettes de crosse", "crosse_d_arme", "grip", new int[]{0}, false),
+                p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
+                p("Glissière", "tole_d_acier", "slide_base,strips", new int[]{1, 2, 5}, true),
+                p("Sûreté", "vis", "safety", new int[]{6}, false),
+                p("Organes de visée", "vis", "iron_sight", new int[]{6}, false),
+                p("Chargeur", "chute_de_tole", "mag_standard", new int[]{6}, false)));
     }
 
     private static State defaults() {
         List<Craft> list = new ArrayList<>();
         list.add(new Craft("pistolet", "Pistolet 9 mm", "tacz:glock_17", 70, 40, "base", List.of(
-                p("Glissière", "tole_d_acier", 172, 32, 465, 68, 0),
-                p("Canon", "canon_d_arme", 495, 100, 140, 30, 0),
-                p("Ressort récupérateur", "ressort", 380, 102, 110, 18, 0),
-                p("Carcasse", "plaque_de_fer", 200, 102, 170, 28, 0),
-                p("Mécanisme de détente", "engrenage", 338, 140, 56, 55, 0),
-                p("Poignée", "crosse_d_arme", 175, 150, 105, 200, 20),
-                p("Chargeur", "chute_de_tole", 150, 330, 115, 38, 0),
-                p("Vis de montage", "vis", 295, 96, 26, 18, 0))));
+                p("Carcasse", "plaque_de_fer", "grip_lower,deco", NONE, false),
+                p("Mécanisme de détente", "engrenage", "trigger", new int[]{0}, false),
+                p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
+                p("Glissière", "tole_d_acier", "slide_base,latter", new int[]{1, 2}, true),
+                p("Organes de visée", "vis", "iron_sight", new int[]{3}, false),
+                p("Chargeur", "chute_de_tole", "mag_standard", new int[]{3}, false))));
+        list.add(m9());
         list.add(new Craft("revolver", "Revolver .357", "tacz:rhino357", 66, 50, "loot", List.of(
-                p("Canon", "canon_d_arme", 350, 40, 355, 118, 0),
-                p("Barillet", "roulement_a_billes", 245, 52, 105, 100, 0),
-                p("Carcasse", "plaque_de_fer", 180, 35, 65, 150, 0),
-                p("Crosse", "crosse_d_arme", 95, 115, 115, 245, 28),
-                p("Mécanisme de détente", "engrenage", 262, 172, 100, 70, 0),
-                p("Ressort du chien", "ressort", 178, 22, 45, 40, 0))));
+                p("Carcasse", "plaque_de_fer", "gun_body", NONE, false),
+                p("Crosse", "crosse_d_arme", "grip", new int[]{0}, false),
+                p("Mécanisme de détente", "engrenage", "trigger", new int[]{0}, false),
+                p("Chien", "ressort", "hammer", new int[]{0}, false),
+                p("Barillet", "roulement_a_billes", "cylinder_crane", new int[]{0}, true),
+                p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
+                p("Hausse et verrou", "vis", "rear_sight,cylinder_release", new int[]{4, 5}, false))));
         list.add(new Craft("pompe", "Fusil à pompe", "tacz:m870", 58, 70, "loot", List.of(
-                p("Crosse", "crosse_d_arme", 30, 150, 250, 120, 0),
-                p("Boîte de culasse", "tole_d_acier", 300, 135, 180, 55, 0),
-                p("Canon long", "canon_d_arme", 480, 138, 270, 20, 0),
-                p("Pompe", "plaque_de_fer", 485, 160, 140, 30, 0),
-                p("Tube magasin", "tuyau_en_metal", 630, 160, 110, 16, 0),
-                p("Mécanisme de détente", "engrenage", 268, 175, 50, 40, 0))));
+                p("Boîte de culasse", "tole_d_acier", "body,panel,screw", NONE, false),
+                p("Crosse", "crosse_d_arme", "stock", new int[]{0}, false),
+                p("Mécanisme de détente", "engrenage", "trigger,safety,safety2", new int[]{0}, false),
+                p("Canon long", "canon_d_arme", "barrel,sight", new int[]{0}, true),
+                p("Tube magasin", "tuyau_en_metal", "magazine", new int[]{3}, false),
+                p("Pompe", "plaque_de_fer", "slide2", new int[]{4}, true))));
         list.add(new Craft("assaut", "Fusil d'assaut", "tacz:ak47", 40, 120, "pnj", List.of(
-                p("Crosse", "crosse_d_arme", 30, 148, 210, 115, 0),
-                p("Couvercle de culasse", "tole_d_acier", 240, 105, 175, 24, 0),
-                p("Carcasse", "plaque_de_fer", 240, 130, 175, 45, 0),
-                p("Tube à gaz", "tuyau_en_metal", 420, 106, 200, 14, 0),
-                p("Garde-main", "crosse_d_arme", 425, 122, 135, 38, 0),
-                p("Canon", "canon_d_arme", 560, 133, 190, 22, 0),
-                p("Chargeur", "chute_de_tole", 365, 170, 70, 130, -25),
-                p("Mécanisme de détente", "engrenage", 288, 165, 45, 35, 0))));
-        return new State(List.copyOf(list), new int[]{6, 0, -7, -15});
+                p("Carcasse", "plaque_de_fer", "lower2", NONE, false),
+                p("Crosse et poignée", "crosse_d_arme", "oem_stock_heavy,grip2", new int[]{0}, false),
+                p("Mécanisme de détente", "engrenage", "trigger2,safety3", new int[]{0}, false),
+                p("Canon", "canon_d_arme", "barrel4,muzzle_default,iron_sight4", new int[]{0}, true),
+                p("Tube à gaz", "tuyau_en_metal", "gastube", new int[]{3}, false),
+                p("Garde-main et hausse", "crosse_d_arme", "iron_sight3", new int[]{4}, false),
+                p("Couvercle et culasse", "tole_d_acier", "upper2,bolt", new int[]{2, 3}, true),
+                p("Chargeur", "chute_de_tole", "mag_standard", new int[]{6}, false))));
+        return new State(List.copyOf(list), MODS_DEFAUT.clone());
+    }
+
+    /**
+     * Ancienne sauvegarde (pièces posées sur le plan bleu, sans os) : les crafts des armes par défaut reprennent leurs
+     * nouvelles pièces, et le Pistolet M9 est ajouté.
+     */
+    private static State migrate(State old) {
+        State def = defaults();
+        List<Craft> out = new ArrayList<>();
+        boolean hasM9 = false;
+        for (Craft c : old.crafts()) {
+            if (c.gun().equals("tacz:m9a4")) hasM9 = true;
+            boolean noBones = c.parts().stream().allMatch(p -> p.os().isEmpty());
+            Craft d = null;
+            for (Craft x : def.crafts()) if (x.gun().equals(c.gun())) d = x;
+            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts()) : c);
+        }
+        if (!hasM9 && out.size() < MAX_CRAFTS && craftIn(out, "pistolet_m9") == null) out.add(m9());
+        return new State(List.copyOf(out), old.mods());
+    }
+
+    private static Craft craftIn(List<Craft> list, String id) {
+        for (Craft c : list) if (c.id().equals(id)) return c;
+        return null;
     }
 
     // ---- lecture / écriture (sauvegarde et réseau) ----
@@ -238,7 +295,11 @@ public final class Armurerie {
                 CompoundTag pt = new CompoundTag();
                 pt.putString("Nom", p.nom());
                 pt.putString("Item", p.item());
-                pt.putIntArray("Zone", new int[]{p.x(), p.y(), p.w(), p.h(), p.rot()});
+                ListTag os = new ListTag();
+                for (String o : p.os()) os.add(StringTag.valueOf(o));
+                pt.put("Os", os);
+                pt.putIntArray("Apres", p.apres().stream().mapToInt(Integer::intValue).toArray());
+                pt.putBoolean("Serrage", p.serrage());
                 parts.add(pt);
             }
             ct.put("Pieces", parts);
@@ -277,11 +338,23 @@ public final class Armurerie {
             ListTag pl = ct.getList("Pieces", Tag.TAG_COMPOUND);
             for (int j = 0; j < pl.size() && parts.size() < MAX_PARTS; j++) {
                 CompoundTag pt = pl.getCompound(j);
-                int[] z = pt.getIntArray("Zone");
-                if (z.length < 5) z = new int[]{300, 150, 120, 40, 0};
-                int w = clamp(z[2], 6, PLAN_W), h = clamp(z[3], 6, PLAN_H);
-                parts.add(new Part(cut(pt.getString("Nom"), 40), cut(pt.getString("Item"), 120),
-                        clamp(z[0], -w / 2, PLAN_W - w / 2), clamp(z[1], -h / 2, PLAN_H - h / 2), w, h, angle(z[4])));
+                List<String> os = new ArrayList<>();
+                ListTag ol = pt.getList("Os", Tag.TAG_STRING);
+                for (int k = 0; k < ol.size() && os.size() < 32; k++) {
+                    String o = cut(ol.getString(k), 64);
+                    if (!o.isEmpty() && !os.contains(o)) os.add(o);
+                }
+                List<Integer> apres = new ArrayList<>();
+                for (int a : pt.getIntArray("Apres")) if (a >= 0 && a < MAX_PARTS && a != parts.size() && !apres.contains(a)) apres.add(a);
+                parts.add(new Part(cut(pt.getString("Nom"), 40), cut(pt.getString("Item"), 120), List.copyOf(os), List.copyOf(apres),
+                        pt.getBoolean("Serrage")));
+            }
+            // une pièce ne peut attendre qu'une pièce qui existe
+            for (int k = 0; k < parts.size(); k++) {
+                Part q = parts.get(k);
+                int n = parts.size();
+                List<Integer> ok = q.apres().stream().filter(a -> a < n).toList();
+                if (ok.size() != q.apres().size()) parts.set(k, new Part(q.nom(), q.item(), q.os(), ok, q.serrage()));
             }
             String source = ct.getString("Source");
             if (!List.of(SOURCES).contains(source)) source = "base";
@@ -289,8 +362,8 @@ public final class Armurerie {
                     clamp(ct.getInt("Base"), 0, 100), clamp(ct.getInt("Temps"), 0, 3600), source, List.copyOf(parts)));
         }
         int[] m = tag.getIntArray("Etats");
-        int[] mods = new int[4];
-        for (int i = 0; i < 4; i++) mods[i] = i < m.length ? clamp(m[i], -100, 100) : new int[]{6, 0, -7, -15}[i];
+        int[] mods = new int[MODS_DEFAUT.length];
+        for (int i = 0; i < mods.length; i++) mods[i] = i < m.length ? clamp(m[i], -100, 100) : MODS_DEFAUT[i];
         return new State(List.copyOf(crafts), mods);
     }
 
@@ -321,10 +394,11 @@ public final class Armurerie {
         Data d = Data.get(server);
         CompoundTag tag = write(state);
         tag.putBoolean("Init", true);
+        tag.putBoolean("Pieces3D", true);
         CompoundTag known = new CompoundTag();
         KNOWN.forEach((uuid, set) -> {
             ListTag l = new ListTag();
-            for (String s : set) l.add(StringTag.valueOf(s));
+            for (String x : set) l.add(StringTag.valueOf(x));
             known.put(uuid.toString(), l);
         });
         tag.put("Connus", known);
@@ -335,10 +409,9 @@ public final class Armurerie {
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
         CompoundTag tag = Data.get(event.getServer()).tag;
-        KNOWN.clear();
         PENDING.clear();
+        KNOWN.clear();
         if (tag.getBoolean("Init")) {
-            state = read(tag);
             CompoundTag known = tag.getCompound("Connus");
             for (String key : known.getAllKeys()) {
                 try {
@@ -350,6 +423,11 @@ public final class Armurerie {
                     // clé abîmée : on l'oublie
                 }
             }
+            state = read(tag);
+            if (!tag.getBoolean("Pieces3D")) {
+                state = migrate(state);
+                save(event.getServer());
+            }
         } else {
             state = defaults();
             save(event.getServer());
@@ -359,8 +437,8 @@ public final class Armurerie {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         state = defaults();
-        KNOWN.clear();
         PENDING.clear();
+        KNOWN.clear();
     }
 
     @SubscribeEvent
@@ -373,19 +451,18 @@ public final class Armurerie {
 
     // ---- plans connus ----
 
-    public static boolean knows(ServerPlayer player, Craft c) {
-        return c.source().equals("base") || player.isCreative() || KNOWN.getOrDefault(player.getUUID(), Set.of()).contains(c.id());
-    }
-
-    public static boolean knowsClient(Craft c) {
-        return c.source().equals("base") || clientCreative.getAsBoolean() || knownClient.contains(c.id());
+    /** Le joueur connaît-il ce plan ? Oui s'il est « de base », en créatif, ou s'il l'a appris (marche des deux côtés). */
+    public static boolean knows(Player player, Craft c) {
+        if (c.source().equals("base") || player.isCreative()) return true;
+        if (player.level().isClientSide) return knownClient.contains(c.id());
+        return KNOWN.getOrDefault(player.getUUID(), Set.of()).contains(c.id());
     }
 
     private static void sendKnown(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, new KnownPayload(List.copyOf(KNOWN.getOrDefault(player.getUUID(), Set.of()))));
     }
 
-    /** Apprend un plan (étudié depuis un Plan d'arme). false s'il était déjà connu. */
+    /** Apprend un plan. false s'il était déjà connu. */
     static boolean learn(ServerPlayer player, Craft c) {
         if (knows(player, c)) return false;
         KNOWN.computeIfAbsent(player.getUUID(), u -> new HashSet<>()).add(c.id());
@@ -442,6 +519,7 @@ public final class Armurerie {
     }
 
     /** Serveur → client : les plans que le joueur connaît. */
+    /** Serveur → client : plans appris par le joueur. */
     public record KnownPayload(List<String> ids) implements CustomPacketPayload {
         public static final Type<KnownPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "armurerie_connus"));
         public static final StreamCodec<FriendlyByteBuf, KnownPayload> STREAM_CODEC =
@@ -453,7 +531,6 @@ public final class Armurerie {
         }
     }
 
-    /** Serveur → client : ouvre l'atelier de l'établi en {@code pos}. */
     public record OpenPayload(BlockPos pos) implements CustomPacketPayload {
         public static final Type<OpenPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "armurerie_ouvrir"));
         public static final StreamCodec<FriendlyByteBuf, OpenPayload> STREAM_CODEC =
@@ -490,15 +567,16 @@ public final class Armurerie {
     }
 
     /**
-     * Client → serveur : assemblage. {@code phase} 0 = le joueur lance l'assemblage, 1 = le temps est écoulé.
-     * {@code slots} = case d'inventaire choisie pour chaque pièce, dans l'ordre du plan.
+     * Client → serveur : montage. {@code phase} 0 = le joueur commence à monter l'arme, 1 = toutes les pièces sont posées.
+     * {@code slots} = case d'inventaire de chaque pièce, dans l'ordre du craft ; {@code serrages} = résultat des
+     * serrages (0 rien, 1 correct, 2 parfait, 3 raté).
      */
-    public record AssemblePayload(String craft, BlockPos pos, int phase, List<Integer> slots) implements CustomPacketPayload {
+    public record AssemblePayload(String craft, BlockPos pos, int phase, List<Integer> slots, List<Integer> serrages) implements CustomPacketPayload {
         public static final Type<AssemblePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "armurerie_assembler"));
         public static final StreamCodec<FriendlyByteBuf, AssemblePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.stringUtf8(64), AssemblePayload::craft, BlockPos.STREAM_CODEC, AssemblePayload::pos,
                 ByteBufCodecs.VAR_INT, AssemblePayload::phase, ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(MAX_PARTS)), AssemblePayload::slots,
-                AssemblePayload::new);
+                ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(MAX_PARTS)), AssemblePayload::serrages, AssemblePayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -551,7 +629,12 @@ public final class Armurerie {
 
     private static void handleAction(ActionPayload p, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            if (!(ctx.player() instanceof ServerPlayer player) || !ItemEditsNetwork.canEdit(player)) return;
+            if (!(ctx.player() instanceof ServerPlayer player)) return;
+            if (p.action().equals("apprendre")) {
+                learnFromHand(player, p.arg().equals("autre") ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+                return;
+            }
+            if (!ItemEditsNetwork.canEdit(player)) return;
             if (p.action().equals("plan")) {
                 Craft c = craft(p.arg());
                 if (c == null) {
@@ -563,6 +646,24 @@ public final class Armurerie {
                 player.displayClientMessage(Component.literal("Plan « " + c.nom() + " » ajouté à ton inventaire"), true);
             }
         });
+    }
+
+    /** Le joueur apprend le plan qu'il tient : le plan disparaît, l'arme apparaît à l'établi d'armes. */
+    private static void learnFromHand(ServerPlayer player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof PlanItem)) return;
+        Craft c = craft(stack.get(PLAN.get()));
+        if (c == null) {
+            player.displayClientMessage(Component.literal("Ce plan est devenu illisible."), true);
+            return;
+        }
+        if (!learn(player, c)) {
+            player.displayClientMessage(Component.literal("Tu connais déjà ce plan."), true);
+            return;
+        }
+        if (!player.getAbilities().instabuild) stack.shrink(1);
+        player.level().playSound(null, player.blockPosition(), SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.8F, 1.0F);
+        player.displayClientMessage(Component.literal("Plan appris : " + c.nom() + ". Il t'attend à l'établi d'armes."), true);
     }
 
     private static void refuse(ServerPlayer player, String text) {
@@ -629,15 +730,17 @@ public final class Armurerie {
             }
             Pending pending = PENDING.remove(player.getUUID());
             if (pending == null || !pending.craft().equals(c.id()) || !pending.pos().equals(p.pos())
-                    || now - pending.start() < c.temps() * 20L - 20) {
-                refuse(player, "L'assemblage a été interrompu.");
+                    || now - pending.start() < c.parts().size() * 10L) {
+                refuse(player, "Le montage a été interrompu.");
                 return;
             }
-            finish(player, c, p.slots(), etats);
+            int[] serrages = new int[c.parts().size()];
+            for (int i = 0; i < serrages.length && i < p.serrages().size(); i++) serrages[i] = Math.max(0, Math.min(3, p.serrages().get(i)));
+            finish(player, c, p.slots(), etats, serrages);
         });
     }
 
-    private static void finish(ServerPlayer player, Craft c, List<Integer> slots, int[] etats) {
+    private static void finish(ServerPlayer player, Craft c, List<Integer> slots, int[] etats, int[] serrages) {
         Inventory inv = player.getInventory();
         List<ItemStack> taken = new ArrayList<>();
         for (int slot : slots) {
@@ -646,7 +749,7 @@ public final class Armurerie {
             stack.shrink(1);
         }
         inv.setChanged();
-        int taux = taux(c, etats);
+        int taux = taux(c, etats, serrages);
         boolean ok = player.getRandom().nextInt(100) < taux;
         if (ok) {
             ItemStack gun = Tacz.loaded() ? TaczGuns.build(c.gun(), player.server.registryAccess()) : ItemStack.EMPTY;
