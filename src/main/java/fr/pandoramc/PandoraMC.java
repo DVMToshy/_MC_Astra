@@ -44,6 +44,9 @@ public class PandoraMC {
         this.modContainer = modContainer;
         modEventBus.addListener(this::commonSetup);
 
+        // Armes modernes : le mod TaCZ, téléchargé s'il manque.
+        fr.pandoramc.armes.Tacz.ensureInstalled();
+
         // Objets créés depuis la plateforme (dossier content/).
         ContentItems.register();
 
