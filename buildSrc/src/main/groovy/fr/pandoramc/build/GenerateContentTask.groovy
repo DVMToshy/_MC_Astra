@@ -292,8 +292,8 @@ abstract class GenerateContentTask extends DefaultTask {
             if (model.tall) {
                 // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
                 block.tall = true
-                if (block.carburant && (block.carburant.ouvert || block.carburant.ramasser))
-                    errors << "content/blocks/${id}.bbmodel : plus de 32 px de haut : une source de carburant avec trappe ou à ramasser doit tenir dans 32 px (seule la cuve peut faire deux blocs)."
+                if (block.carburant)
+                    errors << "content/blocks/${id}.bbmodel : plus de 32 px de haut : une source de carburant doit tenir dans 32 px (pour plus grand : \"echelle\")."
                 block.boxesHaut = block.boxes
                 block.boxes = model.hitboxes(16d) ?: [[0d, 0d, 0d, 16d, 16d, 16d]]
                 if (!block.boxesHaut) block.boxesHaut = [[0d, 0d, 0d, 16d, 1d, 16d]]

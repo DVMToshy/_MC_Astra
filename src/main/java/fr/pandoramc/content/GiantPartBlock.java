@@ -59,7 +59,7 @@ public class GiantPartBlock extends Block {
 
     static int dz(BlockState s) { return s.getValue(DZ) - R; }
 
-    static BlockPos main(BlockState state, BlockPos pos) {
+    public static BlockPos main(BlockState state, BlockPos pos) {
         return pos.offset(-dx(state), -state.getValue(DY), -dz(state));
     }
 

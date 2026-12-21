@@ -71,8 +71,19 @@ public final class Carburant {
         return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, path);
     }
 
+    /** Jerricans pleins → leur version vide (le rouge et le militaire). */
+    public static final java.util.Map<String, String> CANS = java.util.Map.of("jerrican", "jerrican_vide", "jerrican_olive", "jerrican_olive_vide");
+
     public static boolean isFuel(ItemStack stack) {
-        return rl("jerrican").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return PandoraMC.MODID.equals(id.getNamespace()) && CANS.containsKey(id.getPath());
+    }
+
+    /** Jerrican vide de la même couleur que ce jerrican plein (vide si inconnu). */
+    public static ItemStack emptied(ItemStack full) {
+        String vide = CANS.get(BuiltInRegistries.ITEM.getKey(full.getItem()).getPath());
+        net.minecraft.world.item.Item item = vide == null ? net.minecraft.world.item.Items.AIR : BuiltInRegistries.ITEM.get(rl(vide));
+        return item == net.minecraft.world.item.Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
     }
 
     public static boolean isTool(ItemStack stack) {
@@ -227,8 +238,7 @@ public final class Carburant {
             // Jerrican posé : on le vide dans le réservoir dès qu'il y a au moins 10 L de place.
             if (isFuel(t.getItem(0)) && cap - t.fuel >= 10) {
                 // Le jerrican vidé reste dans la case : on le reprend pour aller le remplir (draisine, cuve...).
-                net.minecraft.world.item.Item vide = BuiltInRegistries.ITEM.get(rl("jerrican_vide"));
-                t.setItem(0, vide == net.minecraft.world.item.Items.AIR ? ItemStack.EMPTY : new ItemStack(vide));
+                t.setItem(0, emptied(t.getItem(0)));
                 t.fuel = Math.min(cap, t.fuel + JERRICAN);
                 t.setChanged();
                 level.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.6F, 0.7F);

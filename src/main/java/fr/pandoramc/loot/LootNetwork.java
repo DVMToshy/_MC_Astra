@@ -169,6 +169,8 @@ public final class LootNetwork {
         Player player = event.getEntity();
         Loot.Category category = Loot.forBlock(event.getLevel().getBlockState(event.getPos()).getBlock());
         if (category == null) return;
+        // Outil à carburant en main sur un bloc à carburant (F6 › Loot › Carburant) : on remplit, on ne fouille pas.
+        if (fr.pandoramc.carburant.Pompage.isFuelClick(player, event.getLevel(), event.getPos(), event.getItemStack())) return;
         // En créatif, accroupi : on peut toujours poser des blocs contre la caisse.
         if (player.isCreative() && player.isShiftKeyDown()) return;
         event.setCanceled(true);

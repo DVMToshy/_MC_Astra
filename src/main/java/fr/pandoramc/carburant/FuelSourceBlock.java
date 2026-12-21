@@ -5,6 +5,7 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ContentBlock;
+import fr.pandoramc.loot.Loot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -26,13 +27,13 @@ import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Source de carburant du métro (content/blocks/*.json, champ "carburant") :
- * - draisine : clic droit = ouvre / ferme la trappe du réservoir ; trappe ouverte + pompe à main en main
- *   + un jerrican vide sur soi = mini-jeu de pompage, le jerrican vide devient un jerrican plein (20 L) ;
- * - cuve du dépôt : jerrican vide en main = mini-jeu de la vanne ;
+ * - draisine : clic droit = ouvre / ferme la trappe du réservoir ; trappe ouverte + l'outil en main = remplissage ;
+ * - cuve du dépôt : l'outil en main = remplissage ;
  * - jerrican posé : clic droit main vide = on le ramasse (l'item donné par "ramasser").
- * La réserve de chaque bloc baisse de 20 L par jerrican et remonte lentement (voir Pompage.Reserves).
+ * Quantité, outil, recharge et mini-jeu : F6 › Systèmes › Loot › Carburant (Pompage.rule) ; les valeurs du JSON
+ * ne servent que de réglage de départ. Un bloc retiré de cette liste ne donne plus de carburant.
  */
-public class FuelSourceBlock extends ContentBlock implements FuelSource {
+public class FuelSourceBlock extends ContentBlock {
     private final ResourceLocation ferme, ouvert, outil, ramasser;
     private final boolean open;
     private final int reserve;
@@ -50,15 +51,6 @@ public class FuelSourceBlock extends ContentBlock implements FuelSource {
         this.reserve = reserve;
         this.recharge = recharge;
         this.codec = simpleCodec(p -> new FuelSourceBlock(p, boxes, ferme, ouvert, open, outil, ramasser, reserve, recharge));
-    }
-
-    /** Cuve de deux blocs de haut ("tall" dans le JSON généré) : pas de trappe ni de ramassage, seulement la vanne. */
-    public static ContentBlock fromJson(Properties properties, double[][] boxes, double[][] boxesHaut, String id, JsonObject c) {
-        if (boxesHaut != null && !c.has("ouvert") && !c.has("ramasser")) {
-            return new TallFuelSourceBlock(properties, boxes, boxesHaut, c.has("outil") ? rl(c.get("outil").getAsString()) : null,
-                    c.has("reserve") ? c.get("reserve").getAsInt() : 40, c.has("recharge") ? c.get("recharge").getAsDouble() : 10);
-        }
-        return fromJson(properties, boxes, id, c);
     }
 
     public static FuelSourceBlock fromJson(Properties properties, double[][] boxes, String id, JsonObject c) {
@@ -86,40 +78,52 @@ public class FuelSourceBlock extends ContentBlock implements FuelSource {
         return codec;
     }
 
-    @Override
+    /** Réserve de départ (JSON), avant tout réglage dans F6. */
     public int reserveMax() {
         return reserve;
     }
 
-    @Override
+    /** Recharge de départ (JSON), litres par heure. */
     public double recharge() {
         return recharge;
     }
 
     /** Une trappe à ouvrir avant de pomper (draisine) ? */
-    @Override
     public boolean hasHatch() {
         return ouvert != null;
     }
 
-    boolean isOpen() {
+    public boolean isOpen() {
         return open;
     }
 
-    private boolean isTool(ItemStack stack) {
-        return outil != null && outil.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+    /** Jerrican posé qu'on ramasse (pas une source qu'on vide) ? */
+    public boolean pickup() {
+        return ramasser != null;
+    }
+
+    /** Outil de départ = la pompe à main ? */
+    public boolean pumpTool() {
+        return outil != null && outil.getPath().equals("pompe_main");
+    }
+
+    /** Bloc fermé (draisine) : clé commune des deux états dans les réglages ; null sans trappe. */
+    public ResourceLocation closedId() {
+        return ferme;
     }
 
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
-        if (ramasser != null || !isTool(stack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (ramasser != null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        Loot.Fuel rule = Pompage.rule(this);
+        if (rule == null || !Pompage.holdsTool(stack, rule)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (level instanceof ServerLevel sl && player instanceof ServerPlayer sp) {
             if (hasHatch() && !open) {
-                // Pompe en main sur la trappe fermée : on l'ouvre d'abord.
+                // Outil en main sur la trappe fermée : on l'ouvre d'abord.
                 toggle(sl, pos, state, sp);
             } else {
-                Pompage.start(sp, sl, pos, this);
+                Pompage.start(sp, sl, pos, rule);
             }
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -139,8 +143,9 @@ public class FuelSourceBlock extends ContentBlock implements FuelSource {
         if (hasHatch()) {
             toggle(sl, pos, state, sp);
         } else {
-            int l = Pompage.liters(sl, pos, this);
-            sp.displayClientMessage(Component.literal("Réserve : " + l + "/" + reserve + " L"), true);
+            Loot.Fuel rule = Pompage.rule(this);
+            sp.displayClientMessage(Component.literal(rule == null ? "Plus de carburant ici"
+                    : "Réserve : " + Pompage.liters(sl, pos, rule) + "/" + rule.litres() + " L"), true);
         }
         return InteractionResult.CONSUME;
     }
@@ -152,8 +157,9 @@ public class FuelSourceBlock extends ContentBlock implements FuelSource {
         level.setBlock(pos, target.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
         level.playSound(null, pos, open ? SoundEvents.IRON_TRAPDOOR_CLOSE : SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.8F, 0.8F);
         if (!open) {
-            int l = Pompage.liters(level, pos, this);
-            player.displayClientMessage(Component.literal("Trappe ouverte · " + l + "/" + reserve + " L"), true);
+            Loot.Fuel rule = Pompage.rule(this);
+            player.displayClientMessage(Component.literal(rule == null ? "Trappe ouverte · réservoir sec"
+                    : "Trappe ouverte · " + Pompage.liters(level, pos, rule) + "/" + rule.litres() + " L"), true);
         }
     }
 
