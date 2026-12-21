@@ -117,6 +117,19 @@ public final class Mobs {
             PandoraMC.ITEMS.register("veilleur_spawn_egg",
                     () -> new DeferredSpawnEggItem(VEILLEUR, 0x2E241C, 0xD9772B, new Item.Properties()));
 
+    // --- Bandit ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Bandit>> BANDIT =
+            ENTITIES.register(Bandit.ID, () -> EntityType.Builder.of(Bandit::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.8F)
+                    .eyeHeight(1.62F)
+                    .clientTrackingRange(10)
+                    .build(Bandit.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> BANDIT_EGG =
+            PandoraMC.ITEMS.register("bandit_spawn_egg",
+                    () -> new DeferredSpawnEggItem(BANDIT, 0x3A3F36, 0xB0463C, new Item.Properties()));
+
     /** Délimiteur de zone : pose les zones anti-spawn (catégories réglées dans Systèmes › Mob). */
     public static final DeferredItem<ZoneWandItem> ZONE_WAND =
             PandoraMC.ITEMS.register("delimiteur_zone", () -> new ZoneWandItem(new Item.Properties()));
@@ -220,6 +233,27 @@ public final class Mobs {
                             // 1 = il passe le bras par un trou d'un bloc dans un mur quand sa proie est juste derrière.
                             new Stat("trous", "Bras par les trous", "", 0, 1, 1, 1)),
                     Comportement.settings(Comportement.AGRESSIF, 28, 16, 5, 8, 12, 48)),
+            // Bandit : apparences (créateur de personnage + tenue) et armes réglées à part, voir Bandits.
+            new Def(Bandit.ID, "Bandit", "Humain hostile, armé (armes à feu TaCZ ou armes blanches)", 0xB0463C, BANDIT,
+                    List.of(),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course")),
+                    List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 20, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 2, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 0, 1),
+                            // Corps à corps : s'ajoute aux dégâts de l'arme blanche tenue.
+                            new Stat("poing", "Dégâts corps à corps", "PV", 0, 200, 3, 1),
+                            new Stat("cadence", "Délai entre coups", "s", 5, 100, 12, 10),
+                            // Armes à feu : % des dégâts normaux de l'arme TaCZ.
+                            new Stat("degats_balles", "Dégâts des balles", "%", 0, 500, 100, 1),
+                            new Stat("precision", "Précision", "%", 0, 100, 70, 1),
+                            new Stat("portee", "Distance de tir", "blocs", 4, 64, 20, 1),
+                            new Stat("rafale", "Tirs par rafale", "", 1, 30, 3, 1),
+                            new Stat("pause", "Pause entre rafales", "s", 0, 100, 15, 10),
+                            new Stat("reaction", "Temps de réaction", "s", 0, 50, 8, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 25, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 50, 10)),
+                    Comportement.settings(Comportement.AGRESSIF, 32, 16, 5, 8, 12, 48)),
             new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
                             new Variant("Albinos", 0xE6E2DC)),
@@ -263,6 +297,10 @@ public final class Mobs {
         // Veilleur : le joueur qu'il tient ne peut ni se dégager ni se sauver en se déconnectant.
         NeoForge.EVENT_BUS.addListener(Veilleur::onMount);
         NeoForge.EVENT_BUS.addListener(Veilleur::onLogout);
+        // Bandits : apparences et armes (menu Mob), dégâts de leurs balles.
+        modEventBus.addListener(Bandits::register);
+        NeoForge.EVENT_BUS.register(Bandits.class);
+        NeoForge.EVENT_BUS.addListener(Bandit::onIncomingDamage);
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {
@@ -270,6 +308,7 @@ public final class Mobs {
         event.put(RAT.get(), Rat.createAttributes().build());
         event.put(MULOT.get(), Mulot.createAttributes().build());
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
+        event.put(BANDIT.get(), Bandit.createAttributes().build());
     }
 
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
@@ -279,6 +318,7 @@ public final class Mobs {
             event.accept(RAT_EGG.get());
             event.accept(MULOT_EGG.get());
             event.accept(VEILLEUR_EGG.get());
+            event.accept(BANDIT_EGG.get());
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
             event.accept(ZONE_WAND.get());

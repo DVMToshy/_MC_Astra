@@ -134,6 +134,7 @@ public class PandoraMCClient {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.FOSSOYEUR.get(), fr.pandoramc.mob.client.FossoyeurRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.VEILLEUR.get(), fr.pandoramc.mob.client.VeilleurRenderer::new);
+        event.registerEntityRenderer(fr.pandoramc.mob.Mobs.BANDIT.get(), fr.pandoramc.mob.client.BanditRenderer::new);
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.RAT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Rat.ID, new String[] {"classique", "urbain", "albinos"}, 0.15F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.MULOT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
