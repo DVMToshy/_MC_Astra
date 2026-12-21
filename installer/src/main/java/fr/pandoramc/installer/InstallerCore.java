@@ -115,7 +115,9 @@ public final class InstallerCore {
         installMods(modsDir, log);
 
         log.progress(86, "Téléchargement des armes (TaCZ)...");
-        installTacz(modsDir, log);
+        for (String id : props.getProperty("extra_mods", "").split(",")) {
+            if (!id.trim().isEmpty()) installExtra(modsDir, id.trim(), log);
+        }
 
         log.progress(90, "Installation de la mise à jour automatique...");
         String versionId = installUpdater(mcDir, modsDir, log);
@@ -190,30 +192,32 @@ public final class InstallerCore {
         installMod(modsDir, "pandoramc", log);
     }
 
-    /** Armes modernes : le mod TaCZ, téléchargé depuis Modrinth (trop gros pour être rangé dans l'installeur). */
-    private void installTacz(File modsDir, Log log) throws Exception {
-        String file = props.getProperty("tacz_file");
+    /** Mod externe (TaCZ et ses addons), téléchargé à l'installation (trop gros pour être rangé dans l'installeur). */
+    private void installExtra(File modsDir, String id, Log log) throws Exception {
+        String file = props.getProperty(id + "_file");
+        String sha1 = props.getProperty(id + "_sha1");
+        String prefix = props.getProperty(id + "_prefix", id + "-");
         File target = new File(modsDir, file);
-        if (target.isFile() && props.getProperty("tacz_sha1").equals(sha1(target))) {
-            log.info("TaCZ (armes) est déjà installé.");
+        if (target.isFile() && sha1.equals(sha1(target))) {
+            log.info(id + " est déjà installé.");
             return;
         }
         File tmp = new File(modsDir, file + ".part");
-        log.info("Téléchargement de TaCZ (armes modernes)...");
+        log.info("Téléchargement de " + id + "...");
         try {
-            download(props.getProperty("tacz_url"), tmp, (done, total) -> {
+            download(props.getProperty(id + "_url"), tmp, (done, total) -> {
                 String mo = (done / 1024 / 1024) + (total > 0 ? " / " + (total / 1024 / 1024) : "") + " Mo";
-                log.progress(86, "Téléchargement des armes (TaCZ)... " + mo);
+                log.progress(86, "Téléchargement des armes (" + id + ")... " + mo);
             });
-            if (!props.getProperty("tacz_sha1").equals(sha1(tmp))) {
+            if (!sha1.equals(sha1(tmp))) {
                 throw new IOException("fichier abîmé, relance l'installeur");
             }
         } catch (IOException e) {
             Files.deleteIfExists(tmp.toPath());
-            throw new IOException("Impossible de télécharger TaCZ (les armes). Vérifie ta connexion internet.\n(" + e.getMessage() + ")", e);
+            throw new IOException("Impossible de télécharger " + id + " (armes). Vérifie ta connexion internet.\n(" + e.getMessage() + ")", e);
         }
-        // Retire les autres versions de TaCZ.
-        File[] old = modsDir.listFiles((dir, name) -> name.toLowerCase(Locale.ENGLISH).startsWith("tacz") && name.endsWith(".jar"));
+        // Retire les autres versions de ce mod.
+        File[] old = modsDir.listFiles((dir, name) -> name.toLowerCase(Locale.ENGLISH).startsWith(prefix) && name.endsWith(".jar"));
         if (old != null) {
             for (File f : old) Files.delete(f.toPath());
         }
