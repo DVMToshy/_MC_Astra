@@ -75,7 +75,8 @@ public class PandoraMC {
         // Groupe électrogène : mini-jeu de réparation au tournevis.
         modEventBus.addListener(fr.pandoramc.generateur.Reparation::register);
         modEventBus.addListener(fr.pandoramc.carburant.Pompage::register);
-        NeoForge.EVENT_BUS.addListener(fr.pandoramc.carburant.Pompage::onRightClick);
+        // HIGH : avant la fouille (LootNetwork), pour qu'un bloc à la fois fouillable et à carburant montre son niveau.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGH, fr.pandoramc.carburant.Pompage::onRightClick);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.FoodSettings.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
         // Système PNJ › Marchands : péremption ralentie dans le coffre de vente.
