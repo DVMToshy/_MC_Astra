@@ -55,6 +55,11 @@ public final class MerchantDanger {
         return !(e instanceof NeutralMob neutral) || neutral.isAngry();
     }
 
+    /** Une menace pour CE marchand : un bandit qui épargne sa faction n'en est pas une. */
+    private boolean threatHere(LivingEntity e) {
+        return threat(e) && !(e instanceof fr.pandoramc.mob.Bandit b && b.spares(npc));
+    }
+
     /** Une arme : un item qui donne des dégâts d'attaque en main (épée, hache, trident, masse…). */
     public static boolean weapon(Item item) {
         ItemAttributeModifiers mods = item.components().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
@@ -65,7 +70,7 @@ public final class MerchantDanger {
     }
 
     void install(GoalSelector goals, GoalSelector targets) {
-        goals.addGoal(0, new AvoidEntityGoal<>(npc, Mob.class, FLEE_RANGE, 1.0, 1.4, MerchantDanger::threat) {
+        goals.addGoal(0, new AvoidEntityGoal<>(npc, Mob.class, FLEE_RANGE, 1.0, 1.4, this::threatHere) {
             @Override
             public boolean canUse() {
                 return reaction() == FLEE && super.canUse();
@@ -90,7 +95,7 @@ public final class MerchantDanger {
 
             @Override
             public boolean canContinueToUse() {
-                return reaction() == DEFEND && threat(npc.getTarget()) && super.canContinueToUse();
+                return reaction() == DEFEND && threatHere(npc.getTarget()) && super.canContinueToUse();
             }
 
             @Override
@@ -114,7 +119,7 @@ public final class MerchantDanger {
             }
         });
         goals.addGoal(1, new ReturnGoal());
-        targets.addGoal(0, new NearestAttackableTargetGoal<>(npc, Mob.class, 5, true, false, MerchantDanger::threat) {
+        targets.addGoal(0, new NearestAttackableTargetGoal<>(npc, Mob.class, 5, true, false, this::threatHere) {
             @Override
             public boolean canUse() {
                 return reaction() == DEFEND && super.canUse();
