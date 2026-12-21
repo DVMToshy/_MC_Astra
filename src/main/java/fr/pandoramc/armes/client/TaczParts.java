@@ -179,6 +179,22 @@ final class TaczParts {
         render(ps, buffers, (Model) m, want, others, r, g, b, a);
     }
 
+    /** Toutes les faces de l'arme, de profil, avec le numéro de leur pièce (sans pièce réglée : toute l'arme, numéro -1). */
+    static List<Dessin.Face> faces(Object m, List<Set<String>> parts) {
+        Model md = (Model) m;
+        List<Dessin.Face> out = new ArrayList<>();
+        boolean none = parts.stream().allMatch(Set::isEmpty);
+        for (int i = none ? -1 : 0; i < (none ? 0 : parts.size()); i++) {
+            int part = i;
+            PoseStack ps = new PoseStack();
+            ps.last().pose().set(md.view());
+            VertexConsumer rec = new Faces(out, part);
+            walk(md.root(), ps, none ? null : parts.get(i), none ? Set.of() : others(parts, i), false,
+                    (pose, p) -> p.compile(pose, rec, 0xF000F0, OverlayTexture.NO_OVERLAY, 1, 1, 1, 1));
+        }
+        return out;
+    }
+
     /** Os des autres pièces d'un craft (pour ne pas les dessiner avec celle-ci). */
     static Set<String> others(List<Set<String>> all, int i) {
         Set<String> out = new HashSet<>();
@@ -186,25 +202,8 @@ final class TaczParts {
         return out;
     }
 
-    /** Faux tampon qui ne dessine rien : il note seulement où tombent les sommets (pour mesurer une pièce). */
-    private static final class Recorder implements VertexConsumer {
-        private final float[] b;
-
-        Recorder(float[] b) {
-            this.b = b;
-        }
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            b[0] = Math.min(b[0], x);
-            b[1] = Math.min(b[1], y);
-            b[2] = Math.min(b[2], z);
-            b[3] = Math.max(b[3], x);
-            b[4] = Math.max(b[4], y);
-            b[5] = Math.max(b[5], z);
-            return this;
-        }
-
+    /** Faux tampon qui ne dessine rien : on ne lui prend que la position des sommets. */
+    private abstract static class Silent implements VertexConsumer {
         @Override
         public VertexConsumer setColor(int r, int g, int bl, int a) {
             return this;
@@ -227,6 +226,53 @@ final class TaczParts {
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
+            return this;
+        }
+    }
+
+    /** Note seulement où tombent les sommets (pour mesurer une pièce). */
+    private static final class Recorder extends Silent {
+        private final float[] b;
+
+        Recorder(float[] b) {
+            this.b = b;
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            b[0] = Math.min(b[0], x);
+            b[1] = Math.min(b[1], y);
+            b[2] = Math.min(b[2], z);
+            b[3] = Math.max(b[3], x);
+            b[4] = Math.max(b[4], y);
+            b[5] = Math.max(b[5], z);
+            return this;
+        }
+    }
+
+    /** Range les sommets par faces de 4 (pour le dessin du plan). */
+    private static final class Faces extends Silent {
+        private final List<Dessin.Face> out;
+        private final int part;
+        private float[] cur = new float[12];
+        private int n;
+
+        Faces(List<Dessin.Face> out, int part) {
+            this.out = out;
+            this.part = part;
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            cur[n] = x;
+            cur[n + 1] = y;
+            cur[n + 2] = z;
+            n += 3;
+            if (n == 12) {
+                out.add(new Dessin.Face(cur, part));
+                cur = new float[12];
+                n = 0;
+            }
             return this;
         }
     }

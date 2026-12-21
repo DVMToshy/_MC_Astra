@@ -1,28 +1,53 @@
 package fr.pandoramc.armes.client;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+
 import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
+import fr.pandoramc.armes.Armurerie.Part;
 import fr.pandoramc.armes.PlanItem;
+import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Plan d'arme ouvert devant soi : l'arme, ses ingrédients, et « Apprendre ce plan » (le plan disparaît). */
+/**
+ * Plan d'arme ouvert devant soi : une feuille bleue de dessin technique. L'arme est dessinée au trait, de profil, chaque
+ * pièce porte un numéro, et la liste numérotée en bas de la feuille dit avec quoi la fabriquer. Tout tient sur la feuille.
+ * Le bouton, sous la feuille, apprend le plan (il disparaît).
+ */
 public class PlanScreen extends Screen {
+    private static final ResourceLocation FEUILLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/plan_bleu.png");
+    private static final ResourceLocation DESSIN = ResourceLocation.fromNamespaceAndPath("pandoramc", "plan_arme_dessin");
+    private static final int BLEU = 0xFF1E426C, TRAIT = 0xFFEAF2FA, PALE = 0xFFA9C2DA;
+
     private final InteractionHand hand;
     private final long openedAt = Util.getMillis();
-    private float yaw, pitch;
-    private boolean rotating, touched;
-    private double lastX, lastY;
-    private int scroll;
     private int x0, y0, w, h;
+
+    /** Le dessin en cours : le craft, sa zone à l'écran, et la place des numéros (null = pas de dessin au trait). */
+    private Craft drawn;
+    private int[] area;
+    private float[][] anchors;
+    private int[][] balloons;
+    private boolean ready;
 
     public PlanScreen(InteractionHand hand) {
         super(Component.literal("Plan d'arme"));
@@ -31,10 +56,18 @@ public class PlanScreen extends Screen {
 
     @Override
     protected void init() {
-        w = Math.min(width - 20, 300);
-        h = Math.min(height - 20, 250);
+        w = Math.min(width - 20, 440);
+        h = Math.min(height - 44, 216);
         x0 = (width - w) / 2;
-        y0 = (height - h) / 2;
+        y0 = (height - h - 26) / 2;
+        drawn = null;
+    }
+
+    @Override
+    public void removed() {
+        minecraft.getTextureManager().release(DESSIN);
+        drawn = null;
+        super.removed();
     }
 
     @Override
@@ -50,8 +83,108 @@ public class PlanScreen extends Screen {
     }
 
     private int[] learnButton() {
-        return new int[]{x0 + 14, y0 + h - 30, w - 28, 18};
+        int bw = Math.min(150, w);
+        return new int[]{x0 + (w - bw) / 2, y0 + h + 6, bw, 20};
     }
+
+    private static int rows(Craft c) {
+        return (c.parts().size() + 1) / 2;
+    }
+
+    private static int rowH(Craft c) {
+        return rows(c) > 6 ? 11 : 13;
+    }
+
+    private int listTop(Craft c) {
+        return y0 + h - 12 - rows(c) * rowH(c);
+    }
+
+    // ---- dessin technique ----
+
+    /** Trace l'arme à la taille exacte de sa zone (une seule fois, refait si le craft ou la fenêtre change). */
+    private void prepare(Craft c) {
+        drawn = c;
+        ready = false;
+        anchors = new float[c.parts().size()][];
+        int top = y0 + 42;
+        area = new int[]{x0 + 16, top, w - 32, Math.max(20, listTop(c) - 20 - top)};
+        balloons = new int[c.parts().size()][];
+        Object model = Tacz.loaded() ? TaczParts.modelFor(c.gun()) : null;
+        if (model == null) return;
+        List<Set<String>> bones = new ArrayList<>();
+        for (Part p : c.parts()) bones.add(new HashSet<>(p.os()));
+        int scale = Math.max(1, (int) minecraft.getWindow().getGuiScale());
+        Dessin.Image img = Dessin.trace(TaczParts.faces(model, bones), c.parts().size(), area[2] * scale, area[3] * scale, Math.max(1, scale / 2));
+        if (img == null) return;
+        NativeImage ni = new NativeImage(img.w(), img.h(), false);
+        // blanc partout : l'ordre des couleurs ne compte pas, seule la transparence change
+        for (int y = 0; y < img.h(); y++) for (int x = 0; x < img.w(); x++) ni.setPixelRGBA(x, y, img.argb()[y * img.w() + x]);
+        minecraft.getTextureManager().register(DESSIN, new DynamicTexture(ni));
+        for (int i = 0; i < anchors.length; i++) {
+            float[] a = img.anchors()[i];
+            if (a != null) anchors[i] = new float[]{area[0] + a[0] / scale, area[1] + a[1] / scale};
+        }
+        placeBalloons();
+        ready = true;
+    }
+
+    /** Numéros au-dessus ou au-dessous de l'arme, rangés de gauche à droite pour que les traits ne se croisent pas. */
+    private void placeBalloons() {
+        List<Integer> seen = new ArrayList<>();
+        for (int i = 0; i < anchors.length; i++) if (anchors[i] != null) seen.add(i);
+        List<Integer> byY = new ArrayList<>(seen);
+        byY.sort((a, b) -> Float.compare(anchors[a][1], anchors[b][1]));
+        int half = (byY.size() + 1) / 2;
+        for (int side = 0; side < 2; side++) {
+            List<Integer> row = new ArrayList<>(side == 0 ? byY.subList(0, half) : byY.subList(half, byY.size()));
+            row.sort((a, b) -> Float.compare(anchors[a][0], anchors[b][0]));
+            int by = side == 0 ? area[1] - 9 : area[1] + area[3] + 9, gap = 20, last = Integer.MIN_VALUE / 2;
+            for (int i : row) {
+                last = Math.max(Math.round(anchors[i][0]), last + gap);
+                balloons[i] = new int[]{last, by};
+            }
+            // la rangée est recentrée au-dessus de ses pièces
+            float shift = 0;
+            for (int i : row) shift += (anchors[i][0] - balloons[i][0]) / row.size();
+            int least = area[0] + 6;
+            for (int i : row) {
+                balloons[i][0] = Math.max(balloons[i][0] + Math.round(shift), least);
+                least = balloons[i][0] + gap;
+            }
+            int limit = area[0] + area[2] - 6;
+            for (int k = row.size() - 1; k >= 0; k--) {
+                int[] b = balloons[row.get(k)];
+                b[0] = Math.min(b[0], limit);
+                limit = b[0] - gap;
+            }
+        }
+    }
+
+    private static void line(GuiGraphics g, float ax, float ay, float bx, float by, int color) {
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(ax, ay, 0);
+        ps.mulPose(Axis.ZP.rotationDegrees((float) Math.toDegrees(Math.atan2(by - ay, bx - ax))));
+        ps.scale((float) Math.hypot(bx - ax, by - ay), 0.5F, 1);
+        g.fill(0, 0, 1, 1, color);
+        ps.popPose();
+    }
+
+    private void number(GuiGraphics g, int n, int cx, int cy) {
+        Ui.smoothRound(g, cx - 6, cy - 6, 12, 12, 6, TRAIT);
+        Ui.smoothRound(g, cx - 5, cy - 5, 10, 10, 5, BLEU);
+        Component t = Pages.hand(String.valueOf(n));
+        g.drawString(font, t, cx - font.width(t) / 2, cy - 5, TRAIT, false);
+    }
+
+    private void frame(GuiGraphics g, int x, int y, int fw, int fh, int color) {
+        g.fill(x, y, x + fw, y + 1, color);
+        g.fill(x, y + fh - 1, x + fw, y + fh, color);
+        g.fill(x, y + 1, x + 1, y + fh - 1, color);
+        g.fill(x + fw - 1, y + 1, x + fw, y + fh - 1, color);
+    }
+
+    // ---- écran ----
 
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
@@ -72,29 +205,65 @@ public class PlanScreen extends Screen {
         // la feuille se déroule à l'ouverture
         float k = Math.min(1, (Util.getMillis() - openedAt) / 180F);
         int hh = Math.max(20, Math.round(h * (0.3F + 0.7F * k)));
-        int yy = y0 + (h - hh) / 2;
-        Pages.paper(g, x0, yy, w, hh, 0);
+        RenderSystem.enableBlend();
+        g.blit(FEUILLE, x0, y0 + (h - hh) / 2, w, hh, 0, 0, 220, 108, 220, 108);
         if (k < 1) return;
-        g.drawString(font, Pages.handBig(Pages.fitHand(font, c.nom(), w - 28)), x0 + 14, y0 + 8, Pages.INK, false);
-        g.drawString(font, Pages.hand(ArmurerieClient.gunName(c.gun()) + " · " + c.parts().size() + " pièces · base " + c.base() + " %"),
-                x0 + 14, y0 + 25, Pages.MUTED, false);
-        int gh = Math.round(h * 0.36F);
-        if (!touched && !rotating) yaw = (float) Math.sin(Util.getMillis() / 1800.0) * 25;
-        g.enableScissor(x0 + 4, y0 + 38, x0 + w - 4, y0 + 38 + gh);
-        Pages.gun(g, c, x0 + w / 2F, y0 + 38 + gh / 2F, w * 0.8F, gh * 0.9F, yaw, pitch, 1);
-        g.disableScissor();
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 400);
-        int iy = y0 + 42 + gh;
-        g.drawString(font, Pages.hand("Ingrédients :"), x0 + 14, iy, Pages.INK, false);
-        int rows = Math.max(1, (y0 + h - 36 - (iy + 13)) / 15);
-        scroll = Math.max(0, Math.min(scroll, c.parts().size() - rows));
-        Pages.ingredients(g, font, c, null, x0 + 14, iy + 13, w - 28, rows, scroll);
+        if (!c.equals(drawn)) prepare(c);
+        renderSheet(g, c);
         int[] b = learnButton();
         boolean known = Armurerie.knows(minecraft.player, c);
         Pages.plate(g, font, known ? "Tu connais déjà ce plan" : "Apprendre ce plan", b[0], b[1], b[2], b[3],
                 ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3]), true, !known);
-        g.pose().popPose();
+    }
+
+    private void renderSheet(GuiGraphics g, Craft c) {
+        // quadrillage et cadre
+        for (int x = x0 + 16; x < x0 + w - 7; x += 10) g.fill(x, y0 + 7, x + 1, y0 + h - 7, 0x0EFFFFFF);
+        for (int y = y0 + 16; y < y0 + h - 7; y += 10) g.fill(x0 + 7, y, x0 + w - 7, y + 1, 0x0EFFFFFF);
+        frame(g, x0 + 6, y0 + 6, w - 12, h - 12, 0xB0EAF2FA);
+
+        // titre à gauche, modèle et rareté à droite
+        String info = ArmurerieClient.gunName(c.gun()) + " · base " + c.base() + " %" + (c.difficile() ? " · difficile" : "");
+        int infoW = font.width(Pages.hand(info)), right = x0 + w - 14;
+        g.drawString(font, Pages.handBig(Pages.fitHand(font, c.nom(), (w - 40 - infoW) * 2 / 3)), x0 + 14, y0 + 10, TRAIT, false);
+        g.drawString(font, Pages.hand(info), right - infoW, y0 + 11, PALE, false);
+        if (c.source().equals("loot")) {
+            Component r = Pages.hand(Armurerie.rarete(c).nom());
+            g.drawString(font, r, right - font.width(r), y0 + 21, Armurerie.rareteCouleur(c), false);
+        }
+
+        // l'arme au trait et ses numéros
+        if (ready) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            g.blit(DESSIN, area[0], area[1], area[2], area[3], 0, 0, area[2], area[3], area[2], area[3]);
+            for (int i = 0; i < anchors.length; i++) {
+                if (anchors[i] == null) continue;
+                int[] b = balloons[i];
+                line(g, anchors[i][0], anchors[i][1], b[0], b[1], 0xC0EAF2FA);
+                int ax = Math.round(anchors[i][0]), ay = Math.round(anchors[i][1]);
+                g.fill(ax - 1, ay - 1, ax + 1, ay + 1, TRAIT);
+            }
+            for (int i = 0; i < anchors.length; i++) if (anchors[i] != null) number(g, i + 1, balloons[i][0], balloons[i][1]);
+        } else {
+            ArmurerieClient.renderGun(g, ArmurerieClient.gun(c.gun()), area[0] + area[2] / 2F, area[1] + area[3] / 2F, area[3] * 1.4F, 90, 0);
+        }
+
+        // liste des pièces, sur deux colonnes
+        int top = listTop(c), rows = rows(c), rh = rowH(c), cw = (w - 28) / 2;
+        g.fill(x0 + 7, top - 4, x0 + w - 7, top - 3, 0x70EAF2FA);
+        for (int i = 0; i < c.parts().size(); i++) {
+            Part p = c.parts().get(i);
+            int lx = x0 + 14 + (i / rows) * cw, ly = top + (i % rows) * rh;
+            g.drawString(font, Pages.hand((i + 1) + "."), lx, ly + 2, TRAIT, false);
+            ItemStack ic = Pages.icon(p.item());
+            ArmurerieClient.item(g, ic, lx + 14, ly, 11);
+            String nom = Pages.fitHand(font, p.nom(), cw - 34);
+            g.drawString(font, Pages.hand(nom), lx + 28, ly + 2, TRAIT, false);
+            int used = font.width(Pages.hand(nom)) + 32;
+            if (cw - used > 24)
+                g.drawString(font, Pages.hand(Pages.fitHand(font, ic.getHoverName().getString(), cw - used - 6)), lx + used, ly + 2, PALE, false);
+        }
     }
 
     @Override
@@ -109,38 +278,6 @@ public class PlanScreen extends Screen {
             }
             return true;
         }
-        int gh = Math.round(h * 0.36F);
-        if (ArmurerieClient.in(mx, my, x0, y0 + 38, w, gh)) {
-            rotating = true;
-            touched = true;
-            lastX = mx;
-            lastY = my;
-            return true;
-        }
         return super.mouseClicked(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (rotating) {
-            yaw += (float) (mx - lastX) * 1.2F;
-            pitch = Math.max(-80, Math.min(80, pitch + (float) (my - lastY) * 1.2F));
-            lastX = mx;
-            lastY = my;
-            return true;
-        }
-        return super.mouseDragged(mx, my, button, dx, dy);
-    }
-
-    @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        rotating = false;
-        return super.mouseReleased(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        scroll -= (int) Math.signum(sy);
-        return true;
     }
 }

@@ -43,9 +43,21 @@ public class ArmurerieAdminScreen extends Screen {
         }
     }
 
+    private static final class ERar {
+        String id, nom;
+        int taux;
+
+        ERar(String id, String nom, int taux) {
+            this.id = id;
+            this.nom = nom;
+            this.taux = taux;
+        }
+    }
+
     private static final class ECraft {
-        String id, nom, gun, source;
+        String id, nom, gun, source, rarete;
         int base, temps;
+        boolean difficile;
         List<EPart> parts = new ArrayList<>();
 
         ECraft(Craft c) {
@@ -53,22 +65,28 @@ public class ArmurerieAdminScreen extends Screen {
             nom = c.nom();
             gun = c.gun();
             source = c.source();
+            rarete = c.rarete();
+            difficile = c.difficile();
             base = c.base();
             temps = c.temps();
             for (Part p : c.parts()) parts.add(new EPart(p));
         }
     }
 
-    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré"};
-    private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B};
+    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré", "Pièce mal posée"};
+    private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B, 0xE8B65C};
 
     private final Screen parent;
     private final List<ECraft> crafts = new ArrayList<>();
-    private int[] mods = {6, 0, -7, -15, 3, -5};
+    private int[] mods = {6, 0, -7, -15, 3, -12, -2};
     private int sel, part = -1, listScroll, partScroll, boneScroll;
     private boolean dirty;
     private List<TaczGunList.Gun> guns;
-    private final Field nameField = new Field(40), partField = new Field(40);
+    private final Field nameField = new Field(40), partField = new Field(40), rarField = new Field(24);
+    private final List<ERar> raretes = new ArrayList<>();
+    /** Éditeur des raretés affiché à droite à la place des pièces. */
+    private boolean rarMode;
+    private int rarSel = -1;
     private long deleteArmed = -10000;
     private String toast = "";
     private long toastAt = -10000;
@@ -93,6 +111,12 @@ public class ArmurerieAdminScreen extends Screen {
                 dirty = true;
             }
         };
+        rarField.onChange = v -> {
+            if (rarSel >= 0 && rarSel < raretes.size()) {
+                raretes.get(rarSel).nom = v;
+                dirty = true;
+            }
+        };
     }
 
     private void load() {
@@ -100,6 +124,10 @@ public class ArmurerieAdminScreen extends Screen {
         Armurerie.State s = Armurerie.state();
         for (Craft c : s.crafts()) crafts.add(new ECraft(c));
         mods = s.mods().clone();
+        raretes.clear();
+        for (Armurerie.Rarete r : s.raretes()) raretes.add(new ERar(r.id(), r.nom(), r.taux()));
+        rarSel = -1;
+        rarField.set("");
         sel = Math.max(0, Math.min(sel, crafts.size() - 1));
         part = -1;
         dirty = false;
@@ -199,7 +227,7 @@ public class ArmurerieAdminScreen extends Screen {
      * quand aucune pièce n'est choisie, une ligne chacun.
      */
     private int modY(int i) {
-        int top = top2() + 14, row = Math.max(11, Math.min(15, (y0 + h - 10 - top) / 6));
+        int top = top2() + 14, row = Math.max(11, Math.min(15, (y0 + h - 10 - top) / 7));
         return top + i * row;
     }
 
@@ -245,7 +273,8 @@ public class ArmurerieAdminScreen extends Screen {
             g.drawString(font, Ui.modern("Aucun craft. Crée le premier avec « Nouveau craft »."), midX(), y0 + 40, Ui.MUTED, false);
         } else {
             renderEditor(g, mx, my, c);
-            renderParts(g, mx, my, c);
+            if (rarMode) renderRaretes(g, mx, my);
+            else renderParts(g, mx, my, c);
         }
         if (!toast.isEmpty() && Util.getMillis() - toastAt < 2500) {
             g.pose().pushPose();
@@ -302,6 +331,30 @@ public class ArmurerieAdminScreen extends Screen {
             Component t = Ui.modernBold(chips[i]);
             g.drawString(font, t, cx + (cw - font.width(t)) / 2, rowY(3) + 5, on ? 0xFF101214 : Ui.TEXT, false);
         }
+        label(g, "Montage", rowY(4));
+        String[] dif = {"Facile", "Difficile"};
+        int dw = (MID_W - 44) / 2;
+        for (int i = 0; i < 2; i++) {
+            int cx = mx0 + 44 + i * dw;
+            boolean on = c.difficile == (i == 1);
+            Ui.smoothRound(g, cx + 1, rowY(4), dw - 2, 18, 5, on ? 0xFFE9EDF1 : in(mx, my, cx, rowY(4), dw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
+            Component t = Ui.modernBold(dif[i]);
+            g.drawString(font, t, cx + (dw - font.width(t)) / 2, rowY(4) + 5, on ? 0xFF101214 : Ui.TEXT, false);
+        }
+        if (in(mx, my, mx0, rowY(4), MID_W, 18))
+            g.renderTooltip(font, Component.literal(c.difficile ? "Pas de silhouette de l'arme pendant le montage" : "La silhouette de l'arme guide le montage"), mx, my);
+        if (c.source.equals("loot")) {
+            label(g, "Rareté", rowY(5));
+            int rx = mx0 + 40, rw = MID_W - 40;
+            ERar r = rarOf(c);
+            Ui.smoothRound(g, rx, rowY(5), rw, 18, 5, in(mx, my, rx, rowY(5), rw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
+            g.drawString(font, Ui.modernBold("‹"), rx + 5, rowY(5) + 5, Ui.MUTED, false);
+            g.drawString(font, Ui.modernBold("›"), rx + rw - 9, rowY(5) + 5, Ui.MUTED, false);
+            Component rc = Ui.modernBold(ArmurerieClient.fit(font, r == null ? "?" : r.nom, rw - 28));
+            g.drawString(font, rc, rx + (rw - font.width(rc)) / 2, rowY(5) + 5, rarColor(raretes.indexOf(r)), false);
+        }
+        ArmurerieClient.button(g, font, rarMode ? "Fermer les raretés" : "Raretés des plans", mx0, rowY(6), MID_W, 18,
+                in(mx, my, mx0, rowY(6), MID_W, 18), rarMode, true);
         int by = y0 + h - 28, hw = (MID_W - 6) / 2;
         ArmurerieClient.button(g, font, "Donner le plan", mx0, by, hw, 18, in(mx, my, mx0, by, hw, 18), false, true);
         boolean armed = Util.getMillis() - deleteArmed < 3000;
@@ -374,7 +427,7 @@ public class ArmurerieAdminScreen extends Screen {
         int ex = edX(), ew = edW();
         if (p == null) {
             g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Points (tous les crafts)", ew)), ex, top + 2, Ui.MUTED, false);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 7; i++) {
                 int ey = modY(i), bx = modX();
                 g.drawString(font, Ui.modern(MOD_NOMS[i]), ex, ey + 3, 0xFF000000 | MOD_COULEURS[i], false);
                 ArmurerieClient.button(g, font, "−", bx, ey, 13, 13, in(mx, my, bx, ey, 13, 13), false, true);
@@ -444,6 +497,117 @@ public class ArmurerieAdminScreen extends Screen {
         return new int[]{hit, cy};
     }
 
+    // ---- raretés des plans trouvés ----
+
+    private static final int RAR_ROW = 18;
+
+    private ERar rarOf(ECraft c) {
+        for (ERar r : raretes) if (r.id.equals(c.rarete)) return r;
+        return raretes.isEmpty() ? null : raretes.get(0);
+    }
+
+    private static int rarColor(int i) {
+        return 0xFF000000 | Armurerie.RARETE_COULEURS[Math.max(0, i) % Armurerie.RARETE_COULEURS.length];
+    }
+
+    private int rarTop() {
+        return y0 + 62;
+    }
+
+    /** Nombre de plans « trouvés » de cette rareté. */
+    private int rarCount(ERar r) {
+        int n = 0;
+        for (ECraft c : crafts) if (c.source.equals("loot") && rarOf(c) == r) n++;
+        return n;
+    }
+
+    /** Colonnes d'une ligne : [nom, −, +, ×] (x de chacun). */
+    private int[] rarCols() {
+        int rx = rightX(), rw = rightW();
+        int del = rx + rw - 16, plus = del - 22, minus = plus - 50;
+        return new int[]{rx, minus, plus, del};
+    }
+
+    private void renderRaretes(GuiGraphics g, int mx, int my) {
+        int rx = rightX(), rw = rightW();
+        g.drawString(font, Ui.modernBold("Raretés des plans trouvés"), rx, y0 + 36, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Un plan vierge tire une rareté selon son taux, puis un plan de cette rareté.", rw)),
+                rx, y0 + 48, Ui.MUTED, false);
+        int total = 0;
+        for (ERar r : raretes) if (rarCount(r) > 0) total += r.taux;
+        int[] col = rarCols();
+        int nameW = col[1] - 70 - rx;
+        for (int i = 0; i < raretes.size(); i++) {
+            ERar r = raretes.get(i);
+            int ry = rarTop() + i * RAR_ROW;
+            if (i == rarSel) rarField.render(g, font, rx, ry, nameW, 15, "Nom de la rareté");
+            else {
+                Ui.smoothRound(g, rx, ry, nameW, 15, 4, in(mx, my, rx, ry, nameW, 15) ? 0x22FFFFFF : 0x10FFFFFF);
+                g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, r.nom, nameW - 8)), rx + 4, ry + 4, rarColor(i), false);
+            }
+            int n = rarCount(r);
+            String info = n == 0 ? "aucun plan" : n + (n > 1 ? " plans · " : " plan · ") + Math.round(100F * r.taux / Math.max(1, total)) + " %";
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, info, 66)), rx + nameW + 4, ry + 4, n == 0 ? 0xFF6E727A : Ui.MUTED, false);
+            ArmurerieClient.button(g, font, "−", col[1], ry, 15, 15, in(mx, my, col[1], ry, 15, 15), false, true);
+            Component tv = Ui.modernBold("Taux " + r.taux);
+            g.drawString(font, tv, col[1] + 15 + (col[2] - col[1] - 15 - font.width(tv)) / 2, ry + 4, Ui.TEXT, false);
+            ArmurerieClient.button(g, font, "+", col[2], ry, 15, 15, in(mx, my, col[2], ry, 15, 15), false, true);
+            boolean can = raretes.size() > 1;
+            Ui.smoothRound(g, col[3], ry, 15, 15, 4, !can ? 0x10FFFFFF : in(mx, my, col[3], ry, 15, 15) ? 0x55D9534F : 0x30D9534F);
+            g.drawString(font, Ui.modernBold("×"), col[3] + 5, ry + 4, can ? 0xFFF2B8B5 : 0xFF6E727A, false);
+        }
+        int by = rarTop() + raretes.size() * RAR_ROW + 2;
+        if (raretes.size() < Armurerie.MAX_RARETES)
+            ArmurerieClient.button(g, font, "+ Rareté", rx, by, 80, 15, in(mx, my, rx, by, 80, 15), false, true);
+    }
+
+    private boolean clickRaretes(double mx, double my) {
+        int rx = rightX();
+        int[] col = rarCols();
+        int nameW = col[1] - 70 - rx;
+        for (int i = 0; i < raretes.size(); i++) {
+            ERar r = raretes.get(i);
+            int ry = rarTop() + i * RAR_ROW;
+            if (in(mx, my, rx, ry, nameW, 15)) {
+                rarSel = i;
+                rarField.set(r.nom);
+                rarField.focused = true;
+                return true;
+            }
+            if (in(mx, my, col[1], ry, 15, 15) || in(mx, my, col[2], ry, 15, 15)) {
+                int step = Screen.hasShiftDown() ? 10 : 1;
+                r.taux = Math.max(1, Math.min(100, r.taux + (mx >= col[2] ? step : -step)));
+                dirty = true;
+                click();
+                return true;
+            }
+            if (in(mx, my, col[3], ry, 15, 15) && raretes.size() > 1) {
+                raretes.remove(i);
+                String first = raretes.get(0).id;
+                for (ECraft c : crafts) if (c.rarete.equals(r.id)) c.rarete = first;
+                rarSel = -1;
+                dirty = true;
+                click();
+                return true;
+            }
+        }
+        int by = rarTop() + raretes.size() * RAR_ROW + 2;
+        if (raretes.size() < Armurerie.MAX_RARETES && in(mx, my, rx, by, 80, 15)) {
+            Set<String> ids = new HashSet<>();
+            for (ERar r : raretes) ids.add(r.id);
+            int n = raretes.size() + 1;
+            while (ids.contains("rarete_" + n)) n++;
+            raretes.add(new ERar("rarete_" + n, "Nouvelle rareté", 5));
+            rarSel = raretes.size() - 1;
+            rarField.set(raretes.get(rarSel).nom);
+            rarField.focused = true;
+            dirty = true;
+            click();
+            return true;
+        }
+        return false;
+    }
+
     // ---- actions ----
 
     private void click() {
@@ -460,9 +624,13 @@ public class ArmurerieAdminScreen extends Screen {
         for (ECraft c : crafts) {
             List<Part> parts = new ArrayList<>();
             for (EPart p : c.parts) parts.add(new Part(p.nom, p.item, List.copyOf(p.os), List.copyOf(p.apres), p.serrage));
-            list.add(new Craft(c.id, c.nom.isBlank() ? "Arme" : c.nom.strip(), c.gun, c.base, c.temps, c.source, parts));
+            ERar r = rarOf(c);
+            list.add(new Craft(c.id, c.nom.isBlank() ? "Arme" : c.nom.strip(), c.gun, c.base, c.temps, c.source, parts,
+                    r == null ? "commune" : r.id, c.difficile));
         }
-        return new Armurerie.State(list, mods.clone());
+        List<Armurerie.Rarete> rl = new ArrayList<>();
+        for (ERar r : raretes) rl.add(new Armurerie.Rarete(r.id, r.nom.isBlank() ? "Rareté" : r.nom.strip(), r.taux));
+        return new Armurerie.State(list, mods.clone(), rl);
     }
 
     private void send() {
@@ -527,6 +695,7 @@ public class ArmurerieAdminScreen extends Screen {
     public boolean mouseClicked(double mx, double my, int button) {
         nameField.focused = false;
         partField.focused = false;
+        rarField.focused = false;
         if (in(mx, my, x0 + w - 70, y0 + 8, 60, 18)) {
             click();
             onClose();
@@ -591,7 +760,34 @@ public class ArmurerieAdminScreen extends Screen {
                 return true;
             }
         }
-        for (int i = 0; i < 6 && curPart() == null; i++) {
+        int dw = (MID_W - 44) / 2;
+        for (int i = 0; i < 2; i++) {
+            if (in(mx, my, mx0 + 44 + i * dw, rowY(4), dw, 18)) {
+                c.difficile = i == 1;
+                dirty = true;
+                click();
+                return true;
+            }
+        }
+        if (c.source.equals("loot") && in(mx, my, mx0 + 40, rowY(5), MID_W - 40, 18) && !raretes.isEmpty()) {
+            int idx = Math.max(0, raretes.indexOf(rarOf(c)));
+            idx = Math.floorMod(idx + (mx < mx0 + 40 + (MID_W - 40) / 2.0 ? -1 : 1), raretes.size());
+            c.rarete = raretes.get(idx).id;
+            dirty = true;
+            click();
+            return true;
+        }
+        if (in(mx, my, mx0, rowY(6), MID_W, 18)) {
+            rarMode = !rarMode;
+            rarSel = -1;
+            click();
+            return true;
+        }
+        if (rarMode) {
+            if (clickRaretes(mx, my)) return true;
+            return super.mouseClicked(mx, my, button);
+        }
+        for (int i = 0; i < 7 && curPart() == null; i++) {
             int ey = modY(i), bx = modX();
             if (in(mx, my, bx, ey, 13, 13) || in(mx, my, bx + 35, ey, 13, 13)) {
                 mods[i] = Math.max(-100, Math.min(100, mods[i] + (mx >= bx + 35 ? 1 : -1)));
@@ -717,13 +913,13 @@ public class ArmurerieAdminScreen extends Screen {
 
     @Override
     public boolean charTyped(char ch, int modifiers) {
-        if (nameField.charTyped(ch) || partField.charTyped(ch)) return true;
+        if (nameField.charTyped(ch) || partField.charTyped(ch) || rarField.charTyped(ch)) return true;
         return super.charTyped(ch, modifiers);
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        if (nameField.keyPressed(key) || partField.keyPressed(key)) return true;
+        if (nameField.keyPressed(key) || partField.keyPressed(key) || rarField.keyPressed(key)) return true;
         return super.keyPressed(key, scan, modifiers);
     }
 }
