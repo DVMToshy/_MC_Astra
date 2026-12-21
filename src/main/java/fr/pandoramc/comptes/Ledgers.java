@@ -21,6 +21,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * texte lisible depuis le nord) : voir aussi encre.py (texture d'encre) dans les fichiers du projet.
  */
 public final class Ledgers {
+    /** Sépare les items d'une même colonne (« 2 Terre + 1 Bûche de chêne ») ; l'écran met chacun sur sa ligne. */
+    public static final String SEP = " + ";
+
     /** Ouvre l'écran de lecture du livre avec ses anciennes pages (côté client ; branché par PandoraMCClient). */
     public static java.util.function.BiConsumer<BlockPos, List<List<Entry>>> opener = (pos, archive) -> {};
 
