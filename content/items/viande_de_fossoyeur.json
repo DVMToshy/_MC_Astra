@@ -1,0 +1,25 @@
+{
+  "name": "Viande de Fossoyeur",
+  "description": "Crue et mutante : mieux vaut ne pas la manger telle quelle.",
+  "tab": "ingredients",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 30,
+        "chance": 60
+      },
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 10,
+        "chance": 30
+      }
+    ]
+  }
+}

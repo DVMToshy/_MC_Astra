@@ -1,0 +1,25 @@
+{
+  "name": "Viande de Veilleur",
+  "description": "Fibreuse et noirâtre, crue.",
+  "tab": "ingredients",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.2,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 30,
+        "chance": 60
+      },
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 12,
+        "chance": 40
+      }
+    ]
+  }
+}
