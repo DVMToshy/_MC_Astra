@@ -1,6 +1,6 @@
 package fr.pandoramc.armes.client;
 
-import java.util.Set;
+import java.util.Map;
 
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -35,90 +35,127 @@ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsE
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * Lances : tenues à deux mains (vue des autres et 1re personne), et le coup part droit devant (estoc).
- * Si l'autre main tient un objet, la lance est tenue à une main.
+ * Armes longues (lances, hache d'incendie) : tenues à deux mains, vue des autres et 1re personne.
+ * La lance pique droit devant, la hache se lève puis s'abat.
+ * Si l'autre main tient un objet, l'arme est tenue à une main.
  */
-public final class LanceClient {
-    private static final Set<ResourceLocation> LANCES = Set.of(id("lance_couteau"), id("lance_tournevis"));
+public final class DeuxMainsClient {
+    /**
+     * gripMain, gripFront : hauteur des mains sur le modèle en 1re personne, en pixels ; gripPose : celle de la main
+     * principale vue par les autres ; dy, dz : décalage de l'affichage « thirdperson_righthand » du modèle.
+     */
+    private record Arme(boolean hache, float gripMain, float gripFront, float gripPose, float dy, float dz) {}
+
+    private static final Arme LANCE = new Arme(false, 2F, 9.5F, 3F, 2F, 1.5F);
+    private static final Arme HACHE = new Arme(true, -3F, 5F, -3F, 6.45F, 3.3F);
+    private static final Map<ResourceLocation, Arme> ARMES = Map.of(
+            id("lance_couteau"), LANCE, id("lance_tournevis"), LANCE, id("hache_d_incendie"), HACHE);
     private static final float DEG = Mth.DEG_TO_RAD;
     /** Distance épaule - paume, en pixels. */
     private static final float ARM = 9F;
-    /** Hauteur des mains sur le modèle de la lance, en pixels : main principale sur la corde, l'autre devant. */
-    private static final float GRIP_MAIN = 2F, GRIP_FRONT = 9.5F;
     /** Vrai pendant qu'on dessine nos bras de 1re personne : le modèle du joueur doit alors rester au repos. */
     private static boolean drawingArms;
 
-    private LanceClient() {}
+    private DeuxMainsClient() {}
 
     private static ResourceLocation id(String name) {
         return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, name);
     }
 
     public static void register(IEventBus modEventBus) {
-        modEventBus.addListener(LanceClient::clientExtensions);
-        NeoForge.EVENT_BUS.register(LanceClient.class);
+        modEventBus.addListener(DeuxMainsClient::clientExtensions);
+        NeoForge.EVENT_BUS.register(DeuxMainsClient.class);
     }
 
     private static void clientExtensions(RegisterClientExtensionsEvent event) {
-        IClientItemExtensions estoc = new IClientItemExtensions() {
+        ARMES.forEach((id, arme) -> BuiltInRegistries.ITEM.getOptional(id).ifPresent((Item item) -> event.registerItem(new IClientItemExtensions() {
             @Override
             public boolean applyForgeHandTransform(PoseStack pose, LocalPlayer player, HumanoidArm arm, ItemStack stack,
                                                    float partialTick, float equipProcess, float swingProcess) {
-                firstPerson(pose, arm == HumanoidArm.RIGHT ? 1 : -1, equipProcess, swingProcess);
+                firstPerson(arme, pose, arm == HumanoidArm.RIGHT ? 1 : -1, equipProcess, swingProcess);
                 return true;
             }
-        };
-        for (ResourceLocation lance : LANCES) {
-            BuiltInRegistries.ITEM.getOptional(lance).ifPresent((Item item) -> event.registerItem(estoc, item));
-        }
+        }, item)));
     }
 
-    private static boolean twoHanded(LivingEntity entity) {
-        return entity instanceof Player && entity.getOffhandItem().isEmpty()
-                && LANCES.contains(BuiltInRegistries.ITEM.getKey(entity.getMainHandItem().getItem()))
-                && SearchAnim.get(entity.getId()) == null;
+    /** L'arme tenue à deux mains par ce joueur, ou null. */
+    private static Arme twoHanded(LivingEntity entity) {
+        if (!(entity instanceof Player) || !entity.getOffhandItem().isEmpty() || SearchAnim.get(entity.getId()) != null) return null;
+        return ARMES.get(BuiltInRegistries.ITEM.getKey(entity.getMainHandItem().getItem()));
     }
 
-    /** Avancée du coup : 0 au repos, 1 bras tendus. */
+    /** Avancée du coup de lance : 0 au repos, 1 bras tendus. */
     private static float thrust(float swing) {
         return Mth.sin(Mth.sqrt(swing) * Mth.PI);
     }
 
+    /** Coup de hache : 0 au repos, {@code up} quand elle est levée, {@code down} à l'impact, puis retour à 0. */
+    private static float chop(float swing, float up, float down) {
+        if (swing <= 0F) return 0F;
+        if (swing < 0.3F) return up * smooth(swing / 0.3F);
+        if (swing < 0.6F) return Mth.lerp(smooth((swing - 0.3F) / 0.3F), up, down);
+        return down * (1F - smooth((swing - 0.6F) / 0.4F));
+    }
+
+    private static float smooth(float t) {
+        t = Mth.clamp(t, 0F, 1F);
+        return t * t * (3F - 2F * t);
+    }
+
     // ---------------------------------------------------------------- vue des autres
 
-    /** Appelé à la fin de HumanoidModel.setupAnim : buste de profil, une main sur la corde, l'autre plus loin sur le manche. */
+    /** Appelé à la fin de HumanoidModel.setupAnim : buste de profil, une main en bas du manche, l'autre plus loin sur le manche. */
     public static void pose(HumanoidModel<?> model, LivingEntity entity) {
         if (drawingArms) {
             model.rightArm.zRot = 0F;
             model.leftArm.zRot = 0F;
             return;
         }
-        if (!twoHanded(entity) || model.swimAmount > 0F || entity.isFallFlying() || entity.isSleeping()) return;
+        Arme arme = twoHanded(entity);
+        if (arme == null || model.swimAmount > 0F || entity.isFallFlying() || entity.isSleeping()) return;
         // Calculé pour un droitier ; pour un gaucher tout est inversé (side = -1).
         boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
         float side = right ? 1F : -1F;
         ModelPart main = right ? model.rightArm : model.leftArm;
         ModelPart front = right ? model.leftArm : model.rightArm;
-        float t = thrust(model.attackTime);
-        float turn = (35F - 38F * t) * DEG;
-        float sin = Mth.sin(turn) * 5F, cos = Mth.cos(turn) * 5F;
         float shoulderY = main.y;   // plus bas quand le joueur est accroupi
-
-        float mx = -cos, my = shoulderY - 1.5F * t, mz = sin - 3.5F * t;
-        float xRot = (8F - 14F * t) * DEG, yRot = (-28F + 10F * t) * DEG, zRot = (10F - 18F * t) * DEG;
+        float turn, forward, raise, xRot, yRot, zRot;
+        if (arme.hache()) {
+            float u = chop(model.attackTime, 1F, 0F), d = chop(model.attackTime, 0F, 1F);
+            turn = 35F - 25F * u - 22F * d;
+            forward = 1.5F * d;
+            raise = 0F;
+            xRot = 4F + chop(model.attackTime, -120F, -2F);
+            yRot = -28F + 8F * u + 8F * d;
+            zRot = 10F - 14F * u - 10F * d;
+        } else {
+            float t = thrust(model.attackTime);
+            turn = 35F - 38F * t;
+            forward = 3.5F * t;
+            raise = 1.5F * t;
+            xRot = 8F - 14F * t;
+            yRot = -28F + 10F * t;
+            zRot = 10F - 18F * t;
+        }
+        turn *= DEG;
+        xRot *= DEG;
+        yRot *= DEG;
+        zRot *= DEG;
+        float sin = Mth.sin(turn) * 5F, cos = Mth.cos(turn) * 5F;
+        float mx = -cos, my = shoulderY - raise, mz = sin - forward;
         model.body.yRot = side * turn;
         place(main, side, mx, my, mz, xRot, yRot, zRot);
 
-        // Où passe le manche de la lance : mêmes transformations que ItemInHandLayer puis l'affichage
-        // « thirdperson_righthand » du modèle (rotation 22° en x, décalage 0/2/1,5, taille 0,8).
-        Matrix4f lance = new Matrix4f().translation(mx, my, mz).rotateZYX(zRot, yRot, xRot)
+        // Où passe le manche de l'arme : mêmes transformations que ItemInHandLayer puis l'affichage
+        // « thirdperson_righthand » du modèle (rotation 22° en x, décalage 0/dy/dz, taille 0,8).
+        Matrix4f held = new Matrix4f().translation(mx, my, mz).rotateZYX(zRot, yRot, xRot)
                 .rotateX(-90F * DEG).rotateY(180F * DEG).translate(1F, 2F, -10F)
-                .translate(0F, 2F, 1.5F).rotateX(22F * DEG).scale(0.8F);
-        Vector3f grip = lance.transformPosition(new Vector3f(0F, -5F, 0F));
-        Vector3f dir = lance.transformDirection(new Vector3f(0F, 1F, 0F)).normalize();
+                .translate(0F, arme.dy(), arme.dz()).rotateX(22F * DEG).scale(0.8F);
+        Vector3f grip = held.transformPosition(new Vector3f(0F, arme.gripPose() - 8F, 0F));
+        Vector3f dir = held.transformDirection(new Vector3f(0F, 1F, 0F)).normalize();
 
         // L'autre main se pose sur le manche, le plus loin possible ; s'il manque un peu, l'épaule s'avance.
-        Vector3f shoulder = new Vector3f(cos, shoulderY, -sin - 3.5F * t);
+        Vector3f shoulder = new Vector3f(cos, shoulderY, -sin - forward);
         Vector3f w = new Vector3f(grip).sub(shoulder);
         float reach2 = ARM * ARM + 1F;   // la paume est décalée d'un pixel de l'axe de l'épaule
         float b = w.dot(dir), q = b * b - (w.lengthSquared() - reach2);
@@ -138,39 +175,58 @@ public final class LanceClient {
 
     // ---------------------------------------------------------------- 1re personne
 
-    private static void firstPerson(PoseStack pose, int side, float equip, float swing) {
+    private static void firstPerson(Arme arme, PoseStack pose, int side, float equip, float swing) {
+        if (arme.hache()) {
+            pose.translate(side * (0.56F + chop(swing, -0.08F, -0.22F)), -0.52F + chop(swing, 0.14F, 0.02F) - 0.6F * equip,
+                    -0.72F + chop(swing, 0.05F, -0.25F));
+            pose.mulPose(Axis.XP.rotationDegrees(chop(swing, 28F, -50F)));
+            return;
+        }
         float t = thrust(swing);
         pose.translate(side * (0.56F - 0.22F * t), -0.52F + 0.12F * t - 0.6F * equip, -0.72F - 0.45F * t);
         pose.mulPose(Axis.XP.rotationDegrees(-14F * t));
     }
 
-    /** Dessine les deux bras ; la lance elle-même est ensuite dessinée normalement par le jeu. */
+    /** Dessine les deux bras ; l'arme elle-même est ensuite dessinée normalement par le jeu. */
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (event.getHand() != InteractionHand.MAIN_HAND || player == null || player.isInvisible() || player.isScoping()
-                || !twoHanded(player) || event.getItemStack().isEmpty()) return;
+                || event.getItemStack().isEmpty()) return;
+        Arme arme = twoHanded(player);
+        if (arme == null) return;
         boolean right = player.getMainArm() == HumanoidArm.RIGHT;
         int side = right ? 1 : -1;
-        float t = thrust(event.getSwingProgress());
+        float swing = event.getSwingProgress();
         float drop = -0.6F * event.getEquipProgress();
 
-        PoseStack lance = new PoseStack();
-        firstPerson(lance, side, event.getEquipProgress(), event.getSwingProgress());
+        PoseStack held = new PoseStack();
+        firstPerson(arme, held, side, event.getEquipProgress(), swing);
         mc.getItemRenderer().getModel(event.getItemStack(), player.level(), player, 0).getTransforms()
                 .getTransform(right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND)
-                .apply(!right, lance);
-        Matrix4f m = lance.last().pose();
-        Vector3f mainHand = m.transformPosition(new Vector3f(0F, (GRIP_MAIN - 8F) / 16F, 0F));
-        Vector3f frontHand = m.transformPosition(new Vector3f(0F, (GRIP_FRONT - 8F) / 16F, 0F));
+                .apply(!right, held);
+        Matrix4f m = held.last().pose();
+        Vector3f mainHand = m.transformPosition(new Vector3f(0F, (arme.gripMain() - 8F) / 16F, 0F));
+        Vector3f frontHand = m.transformPosition(new Vector3f(0F, (arme.gripFront() - 8F) / 16F, 0F));
+
+        // Épaules hors de l'écran ; elles suivent un peu le coup.
+        Vector3f mainShoulder = new Vector3f(side * 0.75F, -1.2F + drop, 0.1F);
+        Vector3f frontShoulder = new Vector3f(side * -0.32F, -1.35F + drop, -0.45F);
+        if (arme.hache()) {
+            float up = chop(swing, 0.15F, 0F);
+            mainShoulder.add(side * chop(swing, 0F, -0.2F), up, 0F);
+            frontShoulder.add(0F, up, 0F);
+        } else {
+            float t = thrust(swing);
+            mainShoulder.add(side * -0.22F * t, 0.12F * t, -0.1F * t);
+            frontShoulder.add(0F, -0.05F * t, -0.1F * t);
+        }
 
         drawingArms = true;
         try {
-            arm(event, player, right, mainHand,
-                    new Vector3f(side * (0.75F - 0.22F * t), -1.2F + 0.12F * t + drop, 0.1F - 0.1F * t));
-            arm(event, player, !right, frontHand,
-                    new Vector3f(side * -0.32F, -1.35F - 0.05F * t + drop, -0.45F - 0.1F * t));
+            arm(event, player, right, mainHand, mainShoulder);
+            arm(event, player, !right, frontHand, frontShoulder);
         } finally {
             drawingArms = false;
         }
