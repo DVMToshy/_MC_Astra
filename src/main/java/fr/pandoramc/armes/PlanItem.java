@@ -38,6 +38,8 @@ public class PlanItem extends Item {
             return;
         }
         lines.add(Component.literal(c.parts().size() + " pièces · base " + c.base() + " %").withStyle(ChatFormatting.GRAY));
+        if (c.source().equals("loot"))
+            lines.add(Component.literal("Rareté : " + Armurerie.rarete(c).nom()).withStyle(st -> st.withColor(Armurerie.rareteCouleur(c) & 0xFFFFFF)));
         lines.add(Component.literal("Ouvre-le pour l'étudier.").withStyle(ChatFormatting.GOLD));
     }
 

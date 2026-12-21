@@ -419,7 +419,7 @@ public class ArmurerieScreen extends Screen {
 
     private String firstHint() {
         for (int i = 0; i < placed.length; i++) if (craft.parts().get(i).apres().isEmpty()) return "Commence par : " + craft.parts().get(i).nom().toLowerCase() + ".";
-        return "Glisse chaque pièce à sa place sur la silhouette.";
+        return craft.difficile() ? "Remets chaque pièce à sa place, de mémoire." : "Glisse chaque pièce à sa place sur la silhouette.";
     }
 
     private boolean has3d(int i) {
@@ -586,8 +586,9 @@ public class ArmurerieScreen extends Screen {
         Pages.plate(g, font, "Retour", bb[0], bb[1], bb[2], bb[3], !busy && ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3]), false, !busy);
         int[] m = mat();
         g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
-        // silhouette : l'arme montée, pâle et transparente
-        if (gunBox != null) {
+        // silhouette : l'arme montée, pâle et transparente (pas en montage difficile)
+        boolean guide = !craft.difficile();
+        if (gunBox != null && guide) {
             PoseStack ps = g.pose();
             ps.pushPose();
             ps.translate(gcx, gcy, 40);
@@ -602,7 +603,7 @@ public class ArmurerieScreen extends Screen {
             ps.popPose();
         }
         for (int i = 0; i < placed.length; i++) {
-            if (has3d(i) || placed[i]) continue;
+            if (!guide || has3d(i) || placed[i]) continue;
             float[] t = target(i);
             Ui.smoothRound(g, Math.round(t[0]) - 11, Math.round(t[1]) - 11, 22, 22, 4, 0x26E6F0FF);
         }
@@ -625,18 +626,14 @@ public class ArmurerieScreen extends Screen {
                 float tt = (Util.getMillis() - shakeAt) / 400F;
                 dx = (float) Math.sin(tt * 30) * 4 * (1 - tt);
             }
-            // petit fond sous chaque pièce posée sur l'établi (plus clair au survol) pour bien les repérer
-            float[] sz = size(i, hm[3]);
-            int pad = thin[i] ? 6 : 3;
-            Ui.smoothRound(g, Math.round(hm[0] + dx - sz[0] / 2) - pad, Math.round(hm[1] - sz[1] / 2) - pad, Math.round(sz[0]) + pad * 2,
-                    Math.round(sz[1]) + pad * 2, 5, i == hoverHome ? 0x34FFFFFF : thin[i] ? 0x24E6F0FF : 0x12FFFFFF);
-            drawPiece(g, i, hm[0] + dx, hm[1], hm[3], hm[2], 160, 1);
+            // posée à même la bâche, sans cadre ; un peu plus grosse au survol
+            drawPiece(g, i, hm[0] + dx, hm[1], hm[3] * (i == hoverHome ? 1.08F : 1), hm[2], 160, 1);
         }
         // pièce tenue
         if (drag >= 0) {
             float[] t = target(drag);
             boolean near = Math.hypot(dragX - t[0], dragY - t[1]) < snapDist();
-            if (near && missing(drag).isEmpty()) {
+            if (guide && near && missing(drag).isEmpty()) {
                 float[] sz = size(drag, 1);
                 Ui.smoothRound(g, Math.round(t[0] - sz[0] / 2) - 3, Math.round(t[1] - sz[1] / 2) - 3, Math.round(sz[0]) + 6, Math.round(sz[1]) + 6, 5, 0x307FD18B);
             }
@@ -924,7 +921,7 @@ public class ArmurerieScreen extends Screen {
             float[] t = target(i);
             double d = Math.hypot(mx - t[0], my - t[1]);
             if (d > snapDist()) {
-                if (d < snapDist() * 4) say("Presque… ajuste mieux la pièce sur la silhouette.", false);
+                if (d < snapDist() * 4) say(craft.difficile() ? "Ce n'est pas tout à fait là." : "Presque… ajuste mieux la pièce sur la silhouette.", false);
                 return true;
             }
             List<Integer> miss = missing(i);

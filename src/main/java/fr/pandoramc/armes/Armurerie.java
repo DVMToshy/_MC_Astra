@@ -98,11 +98,44 @@ public final class Armurerie {
     }
 
     /** Un craft d'arme. {@code gun} = identifiant TaCZ (« tacz:ak47 »). */
-    public record Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts) {
+    /**
+     * {@code rarete} : rareté du plan s'il est trouvé (loot). {@code difficile} : pas de silhouette de l'arme pendant le
+     * montage, il faut savoir où va chaque pièce.
+     */
+    public record Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts, String rarete,
+                        boolean difficile) {
+        public Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts) {
+            this(id, nom, gun, base, temps, source, parts, "commune", false);
+        }
     }
 
-    /** Tous les crafts et les points : 4 états, puis serrage parfait et serrage raté. */
-    public record State(List<Craft> crafts, int[] mods) {
+    /** Rareté d'un plan trouvé : un nom et un taux (plus il est haut, plus les plans de cette rareté sortent). */
+    public record Rarete(String id, String nom, int taux) {
+    }
+
+    public static final int MAX_RARETES = 8;
+    public static final List<Rarete> RARETES_DEFAUT = List.of(new Rarete("commune", "Commune", 60),
+            new Rarete("peu_commune", "Peu commune", 30), new Rarete("rare", "Rare", 10));
+    /** Couleurs des raretés, dans l'ordre de la liste. */
+    public static final int[] RARETE_COULEURS = {0xCFD6DF, 0x7FD18B, 0x6FA8FF, 0xC48BFF, 0xF2C14E, 0xF29A8B, 0x5FD3D3, 0xE8B65C};
+
+    /** Tous les crafts, les points (4 états, puis serrage parfait et serrage raté) et les raretés des plans trouvés. */
+    public record State(List<Craft> crafts, int[] mods, List<Rarete> raretes) {
+        public State(List<Craft> crafts, int[] mods) {
+            this(crafts, mods, RARETES_DEFAUT);
+        }
+    }
+
+    /** Rareté du craft (la première de la liste si la sienne n'existe plus). */
+    public static Rarete rarete(Craft c) {
+        List<Rarete> l = state.raretes();
+        for (Rarete r : l) if (r.id().equals(c.rarete())) return r;
+        return l.isEmpty() ? RARETES_DEFAUT.get(0) : l.get(0);
+    }
+
+    public static int rareteCouleur(Craft c) {
+        int i = state.raretes().indexOf(rarete(c));
+        return 0xFF000000 | RARETE_COULEURS[Math.max(0, i) % RARETE_COULEURS.length];
     }
 
     // avant « state » : defaults() s'en sert pendant l'initialisation de la classe
@@ -267,10 +300,10 @@ public final class Armurerie {
             boolean noBones = c.parts().stream().allMatch(p -> p.os().isEmpty());
             Craft d = null;
             for (Craft x : def.crafts()) if (x.gun().equals(c.gun())) d = x;
-            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts()) : c);
+            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts(), c.rarete(), c.difficile()) : c);
         }
         if (!hasM9 && out.size() < MAX_CRAFTS && craftIn(out, "pistolet_m9") == null) out.add(m9());
-        return new State(List.copyOf(out), old.mods());
+        return new State(List.copyOf(out), old.mods(), old.raretes());
     }
 
     private static Craft craftIn(List<Craft> list, String id) {
@@ -291,6 +324,8 @@ public final class Armurerie {
             ct.putInt("Base", c.base());
             ct.putInt("Temps", c.temps());
             ct.putString("Source", c.source());
+            ct.putString("Rarete", c.rarete());
+            ct.putBoolean("Difficile", c.difficile());
             ListTag parts = new ListTag();
             for (Part p : c.parts()) {
                 CompoundTag pt = new CompoundTag();
@@ -308,6 +343,15 @@ public final class Armurerie {
         }
         tag.put("Crafts", list);
         tag.putIntArray("Etats", s.mods());
+        ListTag rl = new ListTag();
+        for (Rarete r : s.raretes()) {
+            CompoundTag rt = new CompoundTag();
+            rt.putString("Id", r.id());
+            rt.putString("Nom", r.nom());
+            rt.putInt("Taux", r.taux());
+            rl.add(rt);
+        }
+        tag.put("Raretes", rl);
         return tag;
     }
 
@@ -359,13 +403,26 @@ public final class Armurerie {
             }
             String source = ct.getString("Source");
             if (!List.of(SOURCES).contains(source)) source = "base";
+            String rar = cut(ct.getString("Rarete"), 16);
             crafts.add(new Craft(id, cut(ct.getString("Nom"), 40), cut(ct.getString("Arme"), 120),
-                    clamp(ct.getInt("Base"), 0, 100), clamp(ct.getInt("Temps"), 0, 3600), source, List.copyOf(parts)));
+                    clamp(ct.getInt("Base"), 0, 100), clamp(ct.getInt("Temps"), 0, 3600), source, List.copyOf(parts),
+                    rar.isEmpty() ? "commune" : rar, ct.getBoolean("Difficile")));
         }
         int[] m = tag.getIntArray("Etats");
         int[] mods = new int[MODS_DEFAUT.length];
         for (int i = 0; i < mods.length; i++) mods[i] = i < m.length ? clamp(m[i], -100, 100) : MODS_DEFAUT[i];
-        return new State(List.copyOf(crafts), mods);
+        List<Rarete> raretes = new ArrayList<>();
+        Set<String> rids = new HashSet<>();
+        ListTag rl = tag.getList("Raretes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < rl.size() && raretes.size() < MAX_RARETES; i++) {
+            CompoundTag rt = rl.getCompound(i);
+            String rid = cut(rt.getString("Id"), 16);
+            if (rid.isEmpty() || !rids.add(rid)) continue;
+            String nom = cut(rt.getString("Nom"), 24);
+            raretes.add(new Rarete(rid, nom.isEmpty() ? "Rareté" : nom, clamp(rt.getInt("Taux"), 1, 100)));
+        }
+        if (raretes.isEmpty()) raretes.addAll(RARETES_DEFAUT);
+        return new State(List.copyOf(crafts), mods, List.copyOf(raretes));
     }
 
     // ---- sauvegarde ----
@@ -485,16 +542,40 @@ public final class Armurerie {
         stack.set(DataComponents.ITEM_NAME, Component.literal("Plan : " + c.nom()));
     }
 
-    /** Plan vierge déplié : un plan « loot » au hasard, de préférence un que le joueur ne connaît pas. */
+    /**
+     * Plan vierge déplié : on tire d'abord une rareté selon les taux (parmi celles qui ont au moins un plan « loot »),
+     * puis un plan de cette rareté au hasard, de préférence un que le joueur ne connaît pas.
+     */
     static Craft drawLootPlan(ServerPlayer player) {
+        RandomSource random = player.getRandom();
+        List<Rarete> pool = new ArrayList<>();
+        int total = 0;
+        for (Rarete r : state.raretes()) {
+            boolean has = false;
+            for (Craft c : state.crafts()) if (c.source().equals("loot") && rarete(c).equals(r)) has = true;
+            if (has) {
+                pool.add(r);
+                total += r.taux();
+            }
+        }
+        if (pool.isEmpty()) return null;
+        int roll = random.nextInt(total);
+        Rarete pick = pool.get(pool.size() - 1);
+        for (Rarete r : pool) {
+            roll -= r.taux();
+            if (roll < 0) {
+                pick = r;
+                break;
+            }
+        }
         List<Craft> loot = new ArrayList<>(), unknown = new ArrayList<>();
         for (Craft c : state.crafts()) {
-            if (!c.source().equals("loot")) continue;
+            if (!c.source().equals("loot") || !rarete(c).equals(pick)) continue;
             loot.add(c);
             if (!knows(player, c)) unknown.add(c);
         }
-        List<Craft> pool = unknown.isEmpty() ? loot : unknown;
-        return pool.isEmpty() ? null : pool.get(player.getRandom().nextInt(pool.size()));
+        List<Craft> list = unknown.isEmpty() ? loot : unknown;
+        return list.get(random.nextInt(list.size()));
     }
 
     // ---- ouverture de l'établi ----
