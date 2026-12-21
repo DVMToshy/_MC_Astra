@@ -41,6 +41,13 @@ public final class MerchantDanger {
     private float homeYaw;
     private int returnTicks;
 
+    /** Joueur qui l'a frappé (il riposte s'il « se défend ») et jusqu'à quand (temps du monde) il lui en veut. */
+    private java.util.UUID aggressor;
+    private long aggressorUntil;
+    /** Il lui en veut 30 s après le dernier coup, et le lâche au-delà de 24 blocs. */
+    private static final int GRUDGE_TICKS = 30 * 20;
+    private static final double GRUDGE_RANGE = 24;
+
     MerchantDanger(MerchantNpc npc) {
         this.npc = npc;
     }
@@ -58,6 +65,21 @@ public final class MerchantDanger {
     /** Une menace pour CE marchand : un bandit qui épargne sa faction n'en est pas une. */
     private boolean threatHere(LivingEntity e) {
         return threat(e) && !(e instanceof fr.pandoramc.mob.Bandit b && b.spares(npc));
+    }
+
+    /** Un joueur vient de le frapper : s'il se défend, il le prend pour cible (jamais un joueur en créatif). */
+    void hitBy(net.minecraft.world.entity.player.Player player) {
+        if (player.isCreative() || player.isSpectator()) return;
+        aggressor = player.getUUID();
+        aggressorUntil = npc.level().getGameTime() + GRUDGE_TICKS;
+        if (reaction() == DEFEND && !threatHere(npc.getTarget())) npc.setTarget(player);
+    }
+
+    /** Le joueur qui l'a frappé récemment, toujours là, proche, ni en créatif ni spectateur. */
+    private boolean aggressor(LivingEntity e) {
+        if (!(e instanceof net.minecraft.world.entity.player.Player p) || aggressor == null) return false;
+        if (!p.getUUID().equals(aggressor) || npc.level().getGameTime() > aggressorUntil) return false;
+        return p.isAlive() && !p.isCreative() && !p.isSpectator() && npc.distanceToSqr(p) <= GRUDGE_RANGE * GRUDGE_RANGE;
     }
 
     /** Une arme : un item qui donne des dégâts d'attaque en main (épée, hache, trident, masse…). */
@@ -95,7 +117,13 @@ public final class MerchantDanger {
 
             @Override
             public boolean canContinueToUse() {
-                return reaction() == DEFEND && threatHere(npc.getTarget()) && super.canContinueToUse();
+                LivingEntity target = npc.getTarget();
+                if (reaction() != DEFEND || !(threatHere(target) || aggressor(target)) || !super.canContinueToUse()) {
+                    // Joueur lâché (créatif, trop loin, rancune passée) : il n'est plus sa cible.
+                    if (target instanceof net.minecraft.world.entity.player.Player) npc.setTarget(null);
+                    return false;
+                }
+                return true;
             }
 
             @Override

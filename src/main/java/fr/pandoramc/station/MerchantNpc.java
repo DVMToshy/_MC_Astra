@@ -262,8 +262,15 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             if (source.is(DamageTypes.GENERIC_KILL)) removedForGood = true;
             return super.hurt(source, amount);
         }
+        // Un joueur ne peut pas frapper un PNJ de sa propre faction.
+        if (source.getEntity() instanceof Player attacker && !config.base.isEmpty() && getServer() != null
+                && fr.pandoramc.generateur.Comptes.isMemberOf(getServer(), attacker.getStringUUID(), config.base)) {
+            return false;
+        }
         float before = getHealth();
         boolean took = !config.immortal && super.hurt(source, amount);
+        // Frappé par un joueur (autre faction ou sans faction) : il riposte s'il est réglé sur « Se défend ».
+        if (!level().isClientSide && source.getEntity() instanceof Player attacker) danger.hitBy(attacker);
         // PNJ de faction : l'attaque est notée dans l'onglet Incidents de l'appli Gestion.
         if (!level().isClientSide && !config.base.isEmpty()) {
             fr.pandoramc.generateur.Ressources.attacked(this, source, took ? before - getHealth() : 0, took && isDeadOrDying());
