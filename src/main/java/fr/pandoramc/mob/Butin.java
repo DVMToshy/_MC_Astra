@@ -137,20 +137,9 @@ public final class Butin {
                 boolean old = num(root, "v", 1) < 2;
                 for (Map.Entry<String, JsonElement> m : mobs.entrySet()) {
                     if (Mobs.def(m.getKey()) == null || !m.getValue().isJsonObject()) continue;
-                    JsonObject o = m.getValue().getAsJsonObject();
-                    List<Drop> drops = new ArrayList<>();
-                    if (o.has("drops") && o.get("drops").isJsonArray()) {
-                        for (JsonElement el : o.getAsJsonArray("drops")) {
-                            if (!el.isJsonObject()) continue;
-                            JsonObject d = el.getAsJsonObject();
-                            String item = str(d, "item");
-                            if (item.isEmpty()) continue;
-                            drops.add(new Drop(item, num(d, "min", 1), num(d, "max", 1), num(d, "chance", 100),
-                                    d.has("depecage") && d.get("depecage").getAsBoolean()));
-                        }
-                    }
-                    if (old && drops.isEmpty()) drops.addAll(base(m.getKey()).drops());
-                    all.put(m.getKey(), new Entry(num(o, "corps", CORPS_DEF), num(o, "coupes", COUPES_DEF), drops));
+                    Entry entry = entry(m.getValue().getAsJsonObject());
+                    if (old && entry.drops().isEmpty()) entry = new Entry(entry.corps(), entry.coupes(), base(m.getKey()).drops());
+                    all.put(m.getKey(), entry);
                 }
                 // Réglages enregistrés avant la viande humaine : les bandits reçoivent leur butin de dépeçage s'ils n'en ont pas.
                 Entry bandit = all.get(Bandit.ID);
@@ -164,6 +153,42 @@ public final class Butin {
             }
         }
         values = Map.copyOf(all);
+    }
+
+    /** Réglages d'un mob lus dans un objet JSON (cadavre, coupes, items). */
+    private static Entry entry(JsonObject o) {
+        List<Drop> drops = new ArrayList<>();
+        if (o.has("drops") && o.get("drops").isJsonArray()) {
+            for (JsonElement el : o.getAsJsonArray("drops")) {
+                if (!el.isJsonObject()) continue;
+                JsonObject d = el.getAsJsonObject();
+                String item = str(d, "item");
+                if (item.isEmpty()) continue;
+                drops.add(new Drop(item, num(d, "min", 1), num(d, "max", 1), num(d, "chance", 100),
+                        d.has("depecage") && d.get("depecage").getAsBoolean()));
+            }
+        }
+        return new Entry(num(o, "corps", CORPS_DEF), num(o, "coupes", COUPES_DEF), drops);
+    }
+
+    /** Le butin d'un seul mob (ex. un bandit réglé à part) en texte JSON, et retour. */
+    public static String entryJson(Entry e) {
+        return entryObject(e).toString();
+    }
+
+    public static @org.jetbrains.annotations.Nullable Entry parseEntry(String json) {
+        try {
+            JsonElement el = JsonParser.parseString(json);
+            return el.isJsonObject() ? entry(el.getAsJsonObject()) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Butin de ce mob-là : le sien s'il a été réglé à part (bandit), sinon celui de son espèce. */
+    public static Entry of(LivingEntity entity, String id) {
+        if (entity instanceof Bandit b && b.loot() != null) return b.loot();
+        return of(id);
     }
 
     private static String str(JsonObject o, String key) {
@@ -189,28 +214,31 @@ public final class Butin {
     public static String toJson(Map<String, Entry> all) {
         JsonObject mobs = new JsonObject();
         for (Map.Entry<String, Entry> m : all.entrySet()) {
-            Entry e = m.getValue();
-            JsonObject o = new JsonObject();
-            o.addProperty("corps", e.corps());
-            o.addProperty("coupes", e.coupes());
-            JsonArray drops = new JsonArray();
-            for (Drop d : e.drops()) {
-                JsonObject j = new JsonObject();
-                j.addProperty("item", d.item());
-                j.addProperty("min", d.min());
-                j.addProperty("max", d.max());
-                j.addProperty("chance", d.chance());
-                j.addProperty("depecage", d.skin());
-                drops.add(j);
-            }
-            o.add("drops", drops);
-            mobs.add(m.getKey(), o);
+            mobs.add(m.getKey(), entryObject(m.getValue()));
         }
         JsonObject root = new JsonObject();
         root.addProperty("v", 2);
         root.addProperty("humain", true);
         root.add("mobs", mobs);
         return root.toString();
+    }
+
+    private static JsonObject entryObject(Entry e) {
+        JsonObject o = new JsonObject();
+        o.addProperty("corps", e.corps());
+        o.addProperty("coupes", e.coupes());
+        JsonArray drops = new JsonArray();
+        for (Drop d : e.drops()) {
+            JsonObject j = new JsonObject();
+            j.addProperty("item", d.item());
+            j.addProperty("min", d.min());
+            j.addProperty("max", d.max());
+            j.addProperty("chance", d.chance());
+            j.addProperty("depecage", d.skin());
+            drops.add(j);
+        }
+        o.add("drops", drops);
+        return o;
     }
 
     // ---- butin à la mort ----
@@ -221,7 +249,7 @@ public final class Butin {
         LivingEntity entity = event.getEntity();
         String id = Corps.id(entity);
         if (id == null) return;
-        Entry e = of(id);
+        Entry e = of(entity, id);
         for (Drop d : e.drops()) {
             if (d.skin()) continue;
             ItemStack stack = d.roll(entity.getRandom());

@@ -60,11 +60,11 @@ public final class BanditAdmin {
                     buf.writeVarInt(p.entityId());
                     buf.writeUtf(p.action(), 32);
                     buf.writeVarInt(p.value());
-                    buf.writeUtf(p.arg(), 256);
+                    buf.writeUtf(p.arg(), 8192);
                     buf.writeByteArray(p.png());
                     buf.writeBoolean(p.slim());
                 },
-                buf -> new EditPayload(buf.readVarInt(), buf.readUtf(32), buf.readVarInt(), buf.readUtf(256),
+                buf -> new EditPayload(buf.readVarInt(), buf.readUtf(32), buf.readVarInt(), buf.readUtf(8192),
                         buf.readByteArray(SkinLibrary.MAX_BYTES), buf.readBoolean()));
 
         public static EditPayload of(int entityId, String action, int value, String arg) {
@@ -106,6 +106,15 @@ public final class BanditAdmin {
             factions.add(f);
         }
         s.put("Factions", factions);
+        // Ses réglages de combat / comportement, et ceux qu'il a à lui (les autres = valeurs de base).
+        CompoundTag stats = new CompoundTag();
+        Mobs.Def def = Mobs.def(Bandit.ID);
+        if (def != null) for (Mobs.Stat st : def.all()) stats.putInt(st.key(), bandit.stat(st.key()));
+        s.put("Reglages", stats);
+        Butin.Entry loot = Butin.of(bandit, Bandit.ID);
+        s.putString("Butin", Butin.entryJson(loot));
+        s.putBoolean("ButinPropre", bandit.loot() != null);
+        s.putString("Nom", bandit.hasCustomName() ? bandit.getCustomName().getString() : "");
         PacketDistributor.sendToPlayer(player, new StatePayload(bandit.getId(), s, bandit.weapon()));
     }
 
@@ -166,7 +175,31 @@ public final class BanditAdmin {
                     // Il lâche tout de suite une cible qu'il doit maintenant épargner.
                     bandit.setTarget(null);
                 }
+                case "reglage" -> bandit.setStat(p.arg(), p.value());
+                case "reglages_base" -> bandit.resetStats();
+                case "butin" -> {
+                    Butin.Entry entry = Butin.parseEntry(p.arg());
+                    if (entry != null) bandit.setLoot(entry);
+                }
+                case "butin_base" -> bandit.setLoot(null);
+                case "nom" -> {
+                    String name = p.arg().strip();
+                    if (name.length() > 32) name = name.substring(0, 32);
+                    bandit.setCustomName(name.isEmpty() ? null : Component.literal(name));
+                    bandit.setCustomNameVisible(false);
+                }
+                case "liste_apparence" -> {
+                    java.util.List<ItemStack> outfit = new java.util.ArrayList<>();
+                    for (EquipmentSlot slot : Bandits.OUTFIT) outfit.add(bandit.getItemBySlot(slot).copyWithCount(1));
+                    say(player, Bandits.addLook(player.server, new Bandits.Look(bandit.skinSource(), bandit.slimArms(), java.util.List.copyOf(outfit)))
+                            ? "Apparence enregistrée dans la liste" : "La liste est pleine");
+                }
+                case "liste_apparence_retirer" -> Bandits.removeLook(player.server, p.value());
+                case "liste_arme" -> say(player, Bandits.addWeapon(player.server, bandit.weapon())
+                        ? "Arme enregistrée dans la liste" : "Rien à enregistrer, ou liste pleine");
+                case "liste_arme_retirer" -> Bandits.removeWeapon(player.server, p.value());
                 case "supprimer" -> {
+                    fr.pandoramc.station.NpcDirectory.forget(bandit);
                     bandit.discard();
                     say(player, "Bandit retiré (il ne réapparaîtra pas)");
                     return;

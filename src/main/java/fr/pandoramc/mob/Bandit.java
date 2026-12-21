@@ -6,7 +6,9 @@ import java.util.List;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.TaczGuns;
 import fr.pandoramc.station.MerchantSkins;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
@@ -80,6 +82,10 @@ public class Bandit extends Monster implements Mobs.Custom {
     private boolean respawn = true;
     private int respawnDelay = 60;
     private final Set<String> spared = new LinkedHashSet<>();
+    /** Ses réglages de combat et de comportement (sans initialiseur : lus pendant le constructeur de Mob). */
+    private Map<String, Integer> stats;
+    /** Son butin à lui (null = celui de base des bandits). */
+    private @Nullable Butin.Entry loot;
 
     /** Aperçu du menu Mob : l'arme montrée dans sa main (choisie dans la liste). */
     public static ItemStack previewWeapon = ItemStack.EMPTY;
@@ -106,6 +112,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         if (brain == null) {
             brain = new Cerveau(this, ID, () -> walkFactor);
             brain.spare = this::spares;
+            brain.stat = this::stat;
         }
         return brain;
     }
@@ -257,6 +264,12 @@ public class Bandit extends Monster implements Mobs.Custom {
         ListTag list = new ListTag();
         for (String key : spared) list.add(StringTag.valueOf(key));
         tag.put("Epargne", list);
+        if (stats != null && !stats.isEmpty()) {
+            CompoundTag st = new CompoundTag();
+            stats.forEach(st::putInt);
+            tag.put("Reglages", st);
+        }
+        if (loot != null) tag.putString("Butin", Butin.entryJson(loot));
     }
 
     @Override
@@ -272,6 +285,11 @@ public class Bandit extends Monster implements Mobs.Custom {
         spared.clear();
         ListTag list = tag.getList("Epargne", Tag.TAG_STRING);
         for (int i = 0; i < list.size(); i++) spared.add(list.getString(i));
+        stats().clear();
+        CompoundTag st = tag.getCompound("Reglages");
+        for (String key : st.getAllKeys()) stats().put(key, st.getInt(key));
+        loot = tag.contains("Butin") ? Butin.parseEntry(tag.getString("Butin")) : null;
+        if (!level().isClientSide) applyStats();
         applyZone();
     }
 
@@ -321,7 +339,7 @@ public class Bandit extends Monster implements Mobs.Custom {
     }
 
     /** Épargné : un joueur membre ou un PNJ d'une des factions choisies (et jamais un autre bandit). */
-    private boolean spares(@Nullable LivingEntity e) {
+    public boolean spares(@Nullable LivingEntity e) {
         if (e == null) return false;
         if (e instanceof Bandit) return true;
         if (spared.isEmpty() || !(level() instanceof ServerLevel server)) return false;
@@ -348,20 +366,63 @@ public class Bandit extends Monster implements Mobs.Custom {
     @Override
     public void die(DamageSource source) {
         super.die(source);
-        if (!level().isClientSide && respawn && level() instanceof ServerLevel server) BanditRespawns.schedule(server, this);
+        if (!level().isClientSide && level() instanceof ServerLevel server) {
+            if (respawn) {
+                BanditRespawns.schedule(server, this);
+                fr.pandoramc.station.NpcDirectory.seen(this, "bandit", "", true);
+            } else {
+                fr.pandoramc.station.NpcDirectory.forget(this);
+            }
+        }
+    }
+
+    // ---- ses réglages de combat (menu du bandit) ----
+
+    private Map<String, Integer> stats() {
+        if (stats == null) stats = new LinkedHashMap<>();
+        return stats;
+    }
+
+    /** Valeur d'un réglage : la sienne, sinon celle de base des bandits. */
+    public int stat(String key) {
+        Integer v = stats().get(key);
+        return v != null ? v : Mobs.get(ID, key);
+    }
+
+    /** Change un réglage (borné à ses limites). */
+    public void setStat(String key, int value) {
+        Mobs.Def def = Mobs.def(ID);
+        Mobs.Stat s = def == null ? null : def.stat(key);
+        if (s == null) return;
+        stats().put(key, Mth.clamp(value, s.min(), s.max()));
+        applyStats();
+    }
+
+    /** Tous ses réglages reviennent aux valeurs de base. */
+    public void resetStats() {
+        stats().clear();
+        applyStats();
+    }
+
+    public @Nullable Butin.Entry loot() {
+        return loot;
+    }
+
+    public void setLoot(@Nullable Butin.Entry entry) {
+        loot = entry;
     }
 
     // ---- réglages du système Mob ----
 
     @Override
     public void applyStats() {
-        double runSpeed = Mobs.get(ID, "course") / 10.0;
-        double walkSpeed = Math.min(runSpeed, Mobs.get(ID, "marche") / 10.0);
+        double runSpeed = stat("course") / 10.0;
+        double walkSpeed = Math.min(runSpeed, stat("marche") / 10.0);
         float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
-        setBase(Attributes.MAX_HEALTH, Mobs.get(ID, "vie"));
-        setBase(Attributes.ARMOR, Mobs.get(ID, "armure"));
-        setBase(Attributes.KNOCKBACK_RESISTANCE, Mobs.get(ID, "recul") / 100.0);
-        setBase(Attributes.ATTACK_DAMAGE, Mobs.get(ID, "poing"));
+        setBase(Attributes.MAX_HEALTH, stat("vie"));
+        setBase(Attributes.ARMOR, stat("armure"));
+        setBase(Attributes.KNOCKBACK_RESISTANCE, stat("recul") / 100.0);
+        setBase(Attributes.ATTACK_DAMAGE, stat("poing"));
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
         if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
@@ -369,7 +430,7 @@ public class Bandit extends Monster implements Mobs.Custom {
             goalSelector.removeAllGoals(goal -> true);
             targetSelector.removeAllGoals(goal -> true);
             registerGoals();
-            setBase(Attributes.FOLLOW_RANGE, Math.max(brain().range(), Mobs.get(ID, "portee") + 8));
+            setBase(Attributes.FOLLOW_RANGE, Math.max(brain().range(), stat("portee") + 8));
         }
     }
 
@@ -391,6 +452,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         updateSwingTime();
         if (level().isClientSide || !isAlive()) return;
         if (home == null) setHome(blockPosition());
+        if (tickCount % 100 == 1) fr.pandoramc.station.NpcDirectory.seen(this, "bandit", "", false);
         // Arme à feu : sortie en combat, rangée après 3 s de calme (il ne vise pas en se promenant).
         boolean fighting = getTarget() != null && isAggressive();
         if (fighting) {
@@ -423,7 +485,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         double flat = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90F;
         float pitch = (float) -(Mth.atan2(dy, flat) * (180.0 / Math.PI));
-        float spread = (100 - Mobs.get(ID, "precision")) * 0.08F;
+        float spread = (100 - stat("precision")) * 0.08F;
         yaw += (float) random.nextGaussian() * spread;
         pitch += (float) random.nextGaussian() * spread * 0.7F;
         return new float[]{pitch, yaw};
@@ -442,11 +504,11 @@ public class Bandit extends Monster implements Mobs.Custom {
             return;
         }
         if (pause > 0 || aimFor > 0) return;
-        if (burstLeft <= 0) burstLeft = Math.max(1, Mobs.get(ID, "rafale"));
+        if (burstLeft <= 0) burstLeft = Math.max(1, stat("rafale"));
         float[] angle = aimAt(target);
         switch (TaczGuns.shoot(this, angle[0], angle[1])) {
             case OK -> {
-                if (--burstLeft <= 0) pause = Mobs.get(ID, "pause") * 2;
+                if (--burstLeft <= 0) pause = stat("pause") * 2;
             }
             case EMPTY -> startReload(gun);
             case BOLT -> TaczGuns.bolt(this);
@@ -470,7 +532,8 @@ public class Bandit extends Monster implements Mobs.Custom {
         }
         Entity direct = event.getSource().getDirectEntity();
         if (direct != null && !(direct instanceof Bandit)) {
-            event.setAmount(event.getAmount() * Mobs.get(ID, "degats_balles") / 100F);
+            Bandit shooter = (Bandit) event.getSource().getEntity();
+            event.setAmount(event.getAmount() * shooter.stat("degats_balles") / 100F);
         }
     }
 
@@ -536,7 +599,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         private void meleeTick(LivingEntity target) {
             chase(target, 1.0);
             if (cooldown <= 0 && isWithinMeleeAttackRange(target) && getSensing().hasLineOfSight(target)) {
-                cooldown = Math.max(6, Mobs.get(ID, "cadence") * 2);
+                cooldown = Math.max(6, stat("cadence") * 2);
                 swing(InteractionHand.MAIN_HAND);
                 doHurtTarget(target);
             }
@@ -545,7 +608,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         private void gunTick(LivingEntity target) {
             double dist = distanceTo(target);
             boolean sees = getSensing().hasLineOfSight(target);
-            int range = Mobs.get(ID, "portee");
+            int range = stat("portee");
             if (!sees || dist > range) {
                 // Trop loin ou caché : il avance, arme baissée.
                 sawTarget = false;
@@ -556,7 +619,7 @@ public class Bandit extends Monster implements Mobs.Custom {
             }
             if (!sawTarget) {
                 sawTarget = true;
-                aimFor = Mobs.get(ID, "reaction") * 2;   // temps de réaction avant le premier tir
+                aimFor = stat("reaction") * 2;   // temps de réaction avant le premier tir
             }
             if (aimFor > 0) aimFor--;
             getNavigation().stop();

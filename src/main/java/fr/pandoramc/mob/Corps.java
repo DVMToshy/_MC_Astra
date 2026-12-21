@@ -73,7 +73,7 @@ public final class Corps {
         if (e.deathTime < 30_000) ++e.deathTime;
         if (e.level().isClientSide() || e.isRemoved()) return;
         String id = id(e);
-        int total = animTicks + (id == null ? 0 : Butin.of(id).corps() * 20);
+        int total = animTicks + (id == null ? 0 : Butin.of(e, id).corps() * 20);
         if (e.deathTime >= total && !locked(e)) vanish(e);
     }
 
@@ -117,7 +117,7 @@ public final class Corps {
         if (!(event.getTarget() instanceof LivingEntity body) || !body.isDeadOrDying()) return;
         String id = id(body);
         if (id == null) return;
-        Butin.Entry entry = Butin.of(id);
+        Butin.Entry entry = Butin.of(body, id);
         ItemStack held = event.getItemStack();
         if (!isKnife(held)) {
             // Main vide ou autre chose : un petit rappel, une seule fois (main principale).
@@ -187,7 +187,7 @@ public final class Corps {
             String id = id(body);
             if (id == null || !body.isDeadOrDying() || body.isRemoved() || payload.result() == ABANDON) return;
             if (player.distanceToSqr(body) > 8 * 8) return;
-            Butin.Entry entry = Butin.of(id);
+            Butin.Entry entry = Butin.of(body, id);
             boolean ok = payload.result() == OK
                     && level.getGameTime() - l.since() >= (long) entry.coupes() * MIN_TICKS_PER_CUT;
             if (!ok) {

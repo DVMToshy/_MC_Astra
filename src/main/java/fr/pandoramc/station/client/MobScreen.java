@@ -219,8 +219,15 @@ public class MobScreen extends Screen {
         }
     }
 
+    /** Les monstres réglés ici. Les bandits sont des PNJ posés : réglés un par un (Maj + clic droit sur eux). */
+    private static final List<Mobs.Def> DEFS = Mobs.DEFS.stream().filter(d -> !d.id().equals(Bandit.ID)).toList();
+
+    private static List<Mobs.Def> defs() {
+        return DEFS;
+    }
+
     private Mobs.Def def() {
-        return Mobs.DEFS.get(Math.max(0, Math.min(Mobs.DEFS.size() - 1, sel)));
+        return defs().get(Math.max(0, Math.min(defs().size() - 1, sel)));
     }
 
     private int value(Mobs.Def d, String key) {
@@ -331,8 +338,8 @@ public class MobScreen extends Screen {
         int x = x0() + 6, y = bodyTop() + 8, w = LEFT - 12;
         g.drawString(font, Ui.modernBold("MONSTRES"), x + 4, y, 0xFF8A8E95, false);
         y += 12;
-        for (int i = 0; i < Mobs.DEFS.size(); i++) {
-            Mobs.Def d = Mobs.DEFS.get(i);
+        for (int i = 0; i < defs().size(); i++) {
+            Mobs.Def d = defs().get(i);
             boolean on = cat < 0 && i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
             if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
             Ui.smoothRound(g, x + 6, y + 6, 4, 4, 2, 0xFF000000 | d.color());
@@ -1120,8 +1127,8 @@ public class MobScreen extends Screen {
         y += 22;
         g.drawString(font, Ui.modernBold("Mobs du mod"), ex, y, 0xFFB4B8BE, false);
         y += 12;
-        for (int i = 0; i < Mobs.DEFS.size(); i++) {
-            Mobs.Def d = Mobs.DEFS.get(i);
+        for (int i = 0; i < defs().size(); i++) {
+            Mobs.Def d = defs().get(i);
             String key = fr.pandoramc.PandoraMC.MODID + ":" + d.id();
             int sx = ex + (i % 2) * (half + 4), sy = y + (i / 2) * 18;
             boolean allowed = !c.blocked.contains(key);
@@ -1130,7 +1137,7 @@ public class MobScreen extends Screen {
                 pushCats();
             });
         }
-        y += ((Mobs.DEFS.size() + 1) / 2) * 18 + 6;
+        y += ((defs().size() + 1) / 2) * 18 + 6;
 
         // Taux d'apparition.
         g.drawString(font, Ui.modernBold("Taux d'apparition"), ex, y, Ui.TEXT, false);

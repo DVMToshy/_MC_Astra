@@ -299,6 +299,41 @@ public final class Bandits {
         });
     }
 
+    /** Menu d'un bandit : ajoute son apparence ou son arme aux listes (prises au hasard par les nouveaux bandits). */
+    static boolean addLook(MinecraftServer server, Look look) {
+        if (looks.size() >= MAX) return false;
+        List<Look> l = new ArrayList<>(looks);
+        l.add(look);
+        looks = List.copyOf(l);
+        save(server);
+        return true;
+    }
+
+    static void removeLook(MinecraftServer server, int index) {
+        if (index < 0 || index >= looks.size()) return;
+        List<Look> l = new ArrayList<>(looks);
+        l.remove(index);
+        looks = List.copyOf(l);
+        save(server);
+    }
+
+    static boolean addWeapon(MinecraftServer server, ItemStack weapon) {
+        if (weapon.isEmpty() || weapons.size() >= MAX) return false;
+        List<ItemStack> w = new ArrayList<>(weapons);
+        w.add(weapon.copyWithCount(1));
+        weapons = List.copyOf(w);
+        save(server);
+        return true;
+    }
+
+    static void removeWeapon(MinecraftServer server, int index) {
+        if (index < 0 || index >= weapons.size()) return;
+        List<ItemStack> w = new ArrayList<>(weapons);
+        w.remove(index);
+        weapons = List.copyOf(w);
+        save(server);
+    }
+
     private static void say(ServerPlayer player, String text) {
         player.displayClientMessage(Component.literal(text), true);
     }
