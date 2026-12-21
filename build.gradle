@@ -28,6 +28,11 @@ sourceSets.main.resources {
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
+    // Modrinth : TaCZ (armes à feu), pour compiler les bandits qui s'en servent. Le jeu le télécharge à part (voir armes/Tacz.java).
+    maven {
+        url = "https://api.modrinth.com/maven"
+        content { includeGroup "maven.modrinth" }
+    }
 }
 
 base {
@@ -119,6 +124,10 @@ dependencies {
     // Le mod à côté PandoraEdit (mode éditeur) est rangé DANS le .jar de PandoraMC (Jar-in-Jar) :
     // il est chargé partout où PandoraMC l'est, et la mise à jour automatique le tient à jour avec lui.
     jarJar(project(':editeur'))
+
+    // TaCZ 1.2.0-hotfix2 (même version que dans armes/Tacz.java) : seulement pour compiler.
+    // Le code qui s'en sert n'est appelé que si TaCZ est chargé.
+    compileOnly "maven.modrinth:SzzJttH8:ynVt8gti"
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

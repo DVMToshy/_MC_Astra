@@ -47,6 +47,11 @@ public final class Tacz {
     private Tacz() {
     }
 
+    /** TaCZ est-il chargé dans cette partie ? Sinon, ne jamais toucher à {@link TaczGuns}. */
+    public static boolean loaded() {
+        return ModList.get().isLoaded("tacz");
+    }
+
     public static void ensureInstalled() {
         // Pas en développement (runClient/runServer) : seulement dans le vrai jeu.
         if (!FMLEnvironment.production) return;

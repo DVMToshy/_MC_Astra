@@ -9,6 +9,10 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import fr.pandoramc.mob.Butin;
+import fr.pandoramc.armes.Tacz;
+import fr.pandoramc.armes.client.TaczGunList;
+import fr.pandoramc.mob.Bandit;
+import fr.pandoramc.mob.Bandits;
 import fr.pandoramc.mob.Comportement;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
@@ -139,6 +143,12 @@ public class MobScreen extends Screen {
     private boolean namePending = false;
     private long deleteAskedAt = -10_000;
 
+    /** Bandit : arme montrée dans l'aperçu, choix d'une arme TaCZ ouvert, liste des armes TaCZ. */
+    private int weaponSel = 0;
+    private boolean pickingGun = false;
+    private List<TaczGunList.Gun> guns = null;
+    private long removeLookAskedAt = -10_000;
+
     public MobScreen(Screen parent) {
         super(Component.literal("Mob"));
         this.parent = parent;
@@ -150,6 +160,7 @@ public class MobScreen extends Screen {
         Butin.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !dirty) reloadLoot();
         };
+        Bandits.listener = () -> {};
         reloadCats();
         Zones.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !namePending) reloadCats();
@@ -269,6 +280,8 @@ public class MobScreen extends Screen {
         Zones.listener = () -> {};
         Mobs.listener = () -> {};
         Butin.listener = () -> {};
+        Bandits.listener = () -> {};
+        Bandit.previewWeapon = ItemStack.EMPTY;
         minecraft.setScreen(parent);
     }
 
@@ -332,6 +345,8 @@ public class MobScreen extends Screen {
                 sel = idx;
                 scroll = 0;
                 look = 0;
+                weaponSel = 0;
+                pickingGun = false;
                 anim = "idle";
                 animAt = Util.getMillis();
             }));
@@ -395,6 +410,10 @@ public class MobScreen extends Screen {
             return;
         }
         Mobs.Def d = def();
+        if (pickingGun && d.id().equals(Bandit.ID)) {
+            renderGunPicker(g, mx, my);
+            return;
+        }
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
         int top = bodyTop() + 1, bottom = y0() + H() - 4;
         boolean inView = my >= top && my < bottom;
@@ -433,35 +452,43 @@ public class MobScreen extends Screen {
         }
         // Les animations tiennent sur 2 lignes ; s'il en faut plus, les couleurs descendent d'autant.
         int colY = Math.max(y + 74, cy + 19);
-        label(g, "Couleurs qui apparaissent", ix, colY);
-        int mask = value(d, Mobs.VARIANTS);
-        int half = (iw - 3) / 2;
-        for (int i = 0; i < d.variants().size(); i++) {
-            Mobs.Variant v = d.variants().get(i);
-            int vx = ix + (i % 2) * (half + 3), vy = colY + 10 + (i / 2) * 17;
-            boolean enabled = (mask & (1 << i)) != 0;
-            boolean hover = SystemsScreen.in(hx, hy, vx, vy, half, 14);
-            Ui.smoothRound(g, vx, vy, half, 14, 6, i == look ? 0x38FFFFFF : hover ? 0x26FFFFFF : 0x16FFFFFF);
-            Ui.smoothRound(g, vx + 5, vy + 4, 6, 6, 3, 0xFF000000 | v.color());
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, v.name(), half - 36)), vx + 15, ty(vy, 14),
-                    enabled ? Ui.TEXT : 0xFF8E9298, false);
-            // Petit interrupteur : cette couleur peut apparaître ou non.
-            int sx = vx + half - 19;
-            Ui.smoothRound(g, sx, vy + 3, 14, 8, 4, enabled ? 0xFF30A55E : 0x30FFFFFF);
-            Ui.smoothRound(g, enabled ? sx + 7 : sx + 1, vy + 4, 6, 6, 3, 0xFFFFFFFF);
-            int idx = i;
-            hits.add(new Hit(vx, vy, half - 22, 14, () -> look = idx));
-            hits.add(new Hit(sx - 3, vy, 22, 14, () -> {
-                int next = mask ^ (1 << idx);
-                if (next == 0) {
-                    toast("Il faut garder au moins une couleur");
-                } else {
-                    set(d, Mobs.VARIANTS, next);
-                    look = idx;
-                }
-            }));
+        if (d.variants().isEmpty()) {
+            // Bandit : pas de couleurs, mais l'apparence et l'arme montrées (choisies plus bas).
+            if (d.id().equals(Bandit.ID)) banditPreviewInfo(g, ix, cy + 22, iw);
+        } else {
+            label(g, "Couleurs qui apparaissent", ix, colY);
+            int mask = value(d, Mobs.VARIANTS);
+            int half = (iw - 3) / 2;
+            for (int i = 0; i < d.variants().size(); i++) {
+                Mobs.Variant v = d.variants().get(i);
+                int vx = ix + (i % 2) * (half + 3), vy = colY + 10 + (i / 2) * 17;
+                boolean enabled = (mask & (1 << i)) != 0;
+                boolean hover = SystemsScreen.in(hx, hy, vx, vy, half, 14);
+                Ui.smoothRound(g, vx, vy, half, 14, 6, i == look ? 0x38FFFFFF : hover ? 0x26FFFFFF : 0x16FFFFFF);
+                Ui.smoothRound(g, vx + 5, vy + 4, 6, 6, 3, 0xFF000000 | v.color());
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, v.name(), half - 36)), vx + 15, ty(vy, 14),
+                        enabled ? Ui.TEXT : 0xFF8E9298, false);
+                // Petit interrupteur : cette couleur peut apparaître ou non.
+                int sx = vx + half - 19;
+                Ui.smoothRound(g, sx, vy + 3, 14, 8, 4, enabled ? 0xFF30A55E : 0x30FFFFFF);
+                Ui.smoothRound(g, enabled ? sx + 7 : sx + 1, vy + 4, 6, 6, 3, 0xFFFFFFFF);
+                int idx = i;
+                hits.add(new Hit(vx, vy, half - 22, 14, () -> look = idx));
+                hits.add(new Hit(sx - 3, vy, 22, 14, () -> {
+                    int next = mask ^ (1 << idx);
+                    if (next == 0) {
+                        toast("Il faut garder au moins une couleur");
+                    } else {
+                        set(d, Mobs.VARIANTS, next);
+                        look = idx;
+                    }
+                }));
+            }
         }
-        y = Math.max(y + PREVIEW_H, colY + 10 + ((d.variants().size() + 1) / 2) * 17) + 10;
+        y = Math.max(y + PREVIEW_H, d.variants().isEmpty() ? cy + 19 : colY + 10 + ((d.variants().size() + 1) / 2) * 17) + 10;
+
+        // Bandit : apparences (créateur de personnage + tenue) et armes.
+        if (d.id().equals(Bandit.ID)) y = renderBandit(g, ex, y, ew, hx, hy);
 
         // Réglages.
         g.drawString(font, Ui.modernBold("Réglages"), ex, y, Ui.TEXT, false);
@@ -495,6 +522,247 @@ public class MobScreen extends Screen {
             loot(d).coupes = Butin.COUPES_DEF;
         }));
         y += 24;
+        contentH = y + scroll - top;
+        g.disableScissor();
+    }
+
+    // ---- bandit ----
+
+    private void banditAction(String action, int index, String arg) {
+        PacketDistributor.sendToServer(Bandits.ActionPayload.of(action, index, arg));
+    }
+
+    /** À droite de l'aperçu : quelle apparence et quelle arme on regarde. */
+    private void banditPreviewInfo(GuiGraphics g, int ix, int y, int iw) {
+        List<Bandits.Look> looks = Bandits.looks();
+        List<ItemStack> weapons = Bandits.weapons();
+        label(g, "Montré dans l'aperçu", ix, y);
+        String a = looks.isEmpty() ? "Skin de base (aucune apparence)" : "Apparence " + (Math.floorMod(look, looks.size()) + 1) + " sur " + looks.size();
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, a, iw)), ix, y + 11, Ui.TEXT, false);
+        String w = weapons.isEmpty() ? "À mains nues (aucune arme)"
+                : weapons.get(Math.floorMod(weaponSel, weapons.size())).getHoverName().getString();
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, w, iw)), ix, y + 22, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Clique une apparence ou une arme plus bas.", iw)), ix, y + 34, 0xFF8A8E95, false);
+    }
+
+    /** Liste des apparences (skin du créateur + tenue) et des armes des bandits. */
+    private int renderBandit(GuiGraphics g, int ex, int y, int ew, int hx, int hy) {
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        List<Bandits.Look> looks = Bandits.looks();
+        List<ItemStack> weapons = Bandits.weapons();
+
+        // Apparences.
+        g.drawString(font, Ui.modernBold("Apparences (" + looks.size() + ")"), ex, y + 3, Ui.TEXT, false);
+        Component create = Ui.modernBold("+ Créer avec le créateur");
+        int cw = font.width(create) + 16, cx = ex + ew - cw;
+        pill(g, create, cx, y, cw, 14, SystemsScreen.in(hx, hy, cx, y, cw, 14) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
+        vis(top, bottom, new Hit(cx, y, cw, 14, this::openBanditCreator));
+        y += 18;
+        if (looks.isEmpty()) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Aucune : les bandits prennent un skin de base de Minecraft.", ew)),
+                    ex, y, 0xFF8A8E95, false);
+            y += 14;
+        } else {
+            int px = ex;
+            for (int i = 0; i < looks.size(); i++) {
+                Component text = Ui.modern("Apparence " + (i + 1));
+                int pw = font.width(text) + 12;
+                if (px + pw > ex + ew) {
+                    px = ex;
+                    y += 17;
+                }
+                boolean on = i == Math.floorMod(look, looks.size()), hover = SystemsScreen.in(hx, hy, px, y, pw, 14);
+                pill(g, text, px, y, pw, 14, on ? 0xFFE6E6E6 : hover ? 0x30FFFFFF : 0x1CFFFFFF, on ? 0xFF111111 : Ui.TEXT);
+                int idx = i;
+                vis(top, bottom, new Hit(px, y, pw, 14, () -> look = idx));
+                px += pw + 3;
+            }
+            y += 19;
+            // L'apparence choisie : sa tenue et ses boutons.
+            int cur = Math.floorMod(look, looks.size());
+            Bandits.Look sel = looks.get(cur);
+            Ui.smoothRound(g, ex, y, ew, 22, 6, 0x12FFFFFF);
+            g.drawString(font, Ui.modern("Tenue"), ex + 6, ty(y + 3, 16), 0xFFB4B8BE, false);
+            int ix = ex + 36;
+            boolean any = false;
+            for (int i = 0; i < Bandits.OUTFIT.length; i++) {
+                ItemStack piece = sel.piece(i);
+                if (piece.isEmpty()) continue;
+                g.renderItem(piece, ix, y + 3);
+                ix += 18;
+                any = true;
+            }
+            if (!any) g.drawString(font, Ui.modern("aucune"), ix, ty(y + 3, 16), 0xFF8A8E95, false);
+            boolean asking = Util.getMillis() - removeLookAskedAt < 3000;
+            Component del = Ui.modernBold(asking ? "Confirmer" : "Retirer");
+            int dw = font.width(del) + 14, dx = ex + ew - dw - 4;
+            pill(g, del, dx, y + 4, dw, 14, asking ? 0xFFB83A3F : SystemsScreen.in(hx, hy, dx, y + 4, dw, 14) ? 0x30FFFFFF : 0x1CFFFFFF,
+                    asking ? 0xFFFFFFFF : Ui.TEXT);
+            vis(top, bottom, new Hit(dx, y + 4, dw, 14, () -> {
+                if (Util.getMillis() - removeLookAskedAt >= 3000) {
+                    removeLookAskedAt = Util.getMillis();
+                    return;
+                }
+                removeLookAskedAt = -10_000;
+                banditAction("retirer_apparence", cur, "");
+                look = Math.max(0, cur - 1);
+                toast("Apparence retirée");
+            }));
+            Component wear = Ui.modernBold("Mettre ma tenue");
+            int ww = font.width(wear) + 14, wx = dx - ww - 4;
+            pill(g, wear, wx, y + 4, ww, 14, SystemsScreen.in(hx, hy, wx, y + 4, ww, 14) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+            vis(top, bottom, new Hit(wx, y + 4, ww, 14, () -> banditAction("tenue", cur, "")));
+            y += 25;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                    "« Mettre ma tenue » copie ce que tu portes (tête, torse, jambes, pieds) sur cette apparence.", ew)),
+                    ex, y, 0xFF8A8E95, false);
+            y += 13;
+        }
+        y += 6;
+
+        // Armes.
+        g.drawString(font, Ui.modernBold("Armes (" + weapons.size() + ")"), ex, y + 3, Ui.TEXT, false);
+        int bx = ex + ew;
+        if (Tacz.loaded()) {
+            Component tacz = Ui.modernBold("+ Arme à feu TaCZ");
+            int tw = font.width(tacz) + 16;
+            bx -= tw;
+            int tx = bx;
+            pill(g, tacz, tx, y, tw, 14, SystemsScreen.in(hx, hy, tx, y, tw, 14) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
+            vis(top, bottom, new Hit(tx, y, tw, 14, () -> {
+                pickingGun = true;
+                scroll = 0;
+                if (guns == null) guns = TaczGunList.all();
+            }));
+            bx -= 4;
+        }
+        Component hand = Ui.modernBold("+ Arme en main");
+        int hw = font.width(hand) + 16;
+        bx -= hw;
+        int hx0 = bx;
+        pill(g, hand, hx0, y, hw, 14, SystemsScreen.in(hx, hy, hx0, y, hw, 14) ? 0x38FFFFFF : 0x22FFFFFF, Ui.TEXT);
+        vis(top, bottom, new Hit(hx0, y, hw, 14, () -> banditAction("arme_main", 0, "")));
+        y += 18;
+        if (weapons.isEmpty()) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Aucune : les bandits se battent à mains nues.", ew)), ex, y, 0xFF8A8E95, false);
+            y += 14;
+        } else {
+            int half = (ew - 4) / 2;
+            for (int i = 0; i < weapons.size(); i++) {
+                ItemStack stack = weapons.get(i);
+                int wx = ex + (i % 2) * (half + 4), wy = y + (i / 2) * 20;
+                boolean on = i == Math.floorMod(weaponSel, weapons.size());
+                boolean hover = SystemsScreen.in(hx, hy, wx, wy, half, 18);
+                Ui.smoothRound(g, wx, wy, half, 18, 5, on ? 0x34FFFFFF : hover ? 0x24FFFFFF : 0x14FFFFFF);
+                g.renderItem(stack, wx + 2, wy + 1);
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, stack.getHoverName().getString(), half - 42)), wx + 21, ty(wy, 18),
+                        Ui.TEXT, false);
+                int xb = wx + half - 16;
+                boolean xh = SystemsScreen.in(hx, hy, xb, wy + 3, 13, 12);
+                Ui.smoothRound(g, xb, wy + 3, 13, 12, 4, xh ? 0xFFB83A3F : 0x22FFFFFF);
+                g.drawString(font, Ui.modern("×"), xb + 4, ty(wy + 3, 12), 0xFFFFFFFF, false);
+                int idx = i;
+                vis(top, bottom, new Hit(wx, wy, half - 18, 18, () -> weaponSel = idx));
+                vis(top, bottom, new Hit(xb, wy + 3, 13, 12, () -> {
+                    banditAction("retirer_arme", idx, "");
+                    if (weaponSel >= idx && weaponSel > 0) weaponSel--;
+                }));
+            }
+            y += ((weapons.size() + 1) / 2) * 20 + 2;
+        }
+        for (String line : List.of(
+                Tacz.loaded() ? "Arme à feu : il vise et tire par rafales, recharge quand le chargeur est vide."
+                        : "TaCZ n'est pas chargé : seulement des armes blanches (relance le jeu après son téléchargement).",
+                "Chaque bandit prend une apparence et une arme au hasard en apparaissant.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+        y += 3;
+        Component again = Ui.modernBold("Rééquiper les bandits déjà posés");
+        int aw = font.width(again) + 20;
+        pill(g, again, ex, y, aw, 15, SystemsScreen.in(hx, hy, ex, y, aw, 15) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+        vis(top, bottom, new Hit(ex, y, aw, 15, () -> banditAction("reequiper", 0, "")));
+        return y + 24;
+    }
+
+    private void openBanditCreator() {
+        if (minecraft == null) return;
+        minecraft.setScreen(new CharacterCreatorScreen(this, new CharacterCreatorScreen.Target() {
+            @Override
+            public String label() {
+                return "Nouvelle apparence de bandit";
+            }
+
+            @Override
+            public boolean available() {
+                return true;
+            }
+
+            @Override
+            public void apply(byte[] png, com.mojang.blaze3d.platform.NativeImage copy, boolean slim) {
+                SkinCache.put(fr.pandoramc.station.SkinLibrary.idOf(png), copy);
+                PacketDistributor.sendToServer(new Bandits.ActionPayload("apparence", 0, "", png, slim));
+                look = Bandits.looks().size();   // la nouvelle, dès qu'elle arrive
+            }
+        }));
+    }
+
+    /** Choix d'une arme à feu parmi celles des packs TaCZ installés. */
+    private void renderGunPicker(GuiGraphics g, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        boolean inView = my >= top && my < bottom;
+        int hx = inView ? mx : -1, hy = inView ? my : -1;
+        g.enableScissor(x0() + LEFT, top, x0() + W(), bottom);
+        int y = top + 6 - scroll;
+        g.drawString(font, Ui.modernBig("Armes à feu TaCZ"), ex, y + 2, Ui.TEXT, false);
+        Component close = Ui.modernBold("Fermer");
+        int cw = font.width(close) + 18, cx = ex + ew - cw;
+        pill(g, close, cx, y, cw, 15, SystemsScreen.in(hx, hy, cx, y, cw, 15) ? 0x38FFFFFF : 0x22FFFFFF, Ui.TEXT);
+        vis(top, bottom, new Hit(cx, y, cw, 15, () -> {
+            pickingGun = false;
+            scroll = 0;
+        }));
+        y += 20;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Clique une arme pour l'ajouter à la liste des bandits.", ew)),
+                ex, y, 0xFF8A8E95, false);
+        y += 14;
+        List<TaczGunList.Gun> list = guns == null ? List.of() : guns;
+        if (list.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucune arme trouvée (pack d'armes TaCZ absent ?)."), ex, y, 0xFF8A8E95, false);
+            y += 14;
+        }
+        int half = (ew - 4) / 2;
+        String lastType = null;
+        int col = 0;
+        for (TaczGunList.Gun gun : list) {
+            if (!gun.type().equals(lastType)) {
+                if (col != 0) y += 18;
+                col = 0;
+                lastType = gun.type();
+                g.drawString(font, Ui.modernBold(gun.type().isEmpty() ? "AUTRES" : gun.type().toUpperCase(java.util.Locale.ROOT)),
+                        ex + 2, y + 2, 0xFF8A8E95, false);
+                y += 13;
+            }
+            int gx = ex + col * (half + 4);
+            boolean hover = SystemsScreen.in(hx, hy, gx, y, half, 16);
+            Ui.smoothRound(g, gx, y, half, 16, 5, hover ? 0x30FFFFFF : 0x16FFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, gun.name(), half - 12)), gx + 6, ty(y, 16), Ui.TEXT, false);
+            vis(top, bottom, new Hit(gx, y, half, 16, () -> {
+                banditAction("arme_tacz", 0, gun.id());
+                weaponSel = Bandits.weapons().size();
+                pickingGun = false;
+                scroll = 0;
+                toast(gun.name() + " ajouté");
+            }));
+            col++;
+            if (col == 2) {
+                col = 0;
+                y += 18;
+            }
+        }
+        if (col != 0) y += 18;
+        y += 8;
         contentH = y + scroll - top;
         g.disableScissor();
     }
@@ -968,6 +1236,10 @@ public class MobScreen extends Screen {
             figureOf = d.id();
         }
         if (figure == null) return;
+        if (figure instanceof Bandit) {
+            List<ItemStack> weapons = Bandits.weapons();
+            Bandit.previewWeapon = weapons.isEmpty() ? ItemStack.EMPTY : weapons.get(Math.floorMod(weaponSel, weapons.size()));
+        }
         if (figure instanceof Mobs.Custom custom) custom.preview(anim, (Util.getMillis() - animAt) / 50F, look);
         float angle = 180F + yaw;
         figure.yBodyRot = angle;

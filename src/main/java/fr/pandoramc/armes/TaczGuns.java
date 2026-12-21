@@ -1,0 +1,118 @@
+package fr.pandoramc.armes;
+
+import java.util.function.Supplier;
+
+import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.api.entity.ShootResult;
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.builder.GunItemBuilder;
+import com.tacz.guns.api.item.gun.FireMode;
+import com.tacz.guns.resource.index.CommonGunIndex;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Pont vers TaCZ pour les mobs armés (bandits) : tenir une arme à feu, viser, tirer, recharger.
+ * À n'appeler QUE si {@link Tacz#loaded()} : cette classe utilise directement les classes de TaCZ.
+ * Les animations (bras qui tiennent l'arme, mise en joue) sont faites par TaCZ lui-même sur tout
+ * modèle humanoïde, comme pour un joueur.
+ */
+public final class TaczGuns {
+    private TaczGuns() {
+    }
+
+    /** Résultats de tir utiles au mob. */
+    public enum Shot { OK, WAIT, EMPTY, BOLT, NOT_DRAWN, NO_GUN }
+
+    public static boolean isGun(ItemStack stack) {
+        return !stack.isEmpty() && IGun.getIGunOrNull(stack) != null;
+    }
+
+    private static @Nullable CommonGunIndex index(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return null;
+        return TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).orElse(null);
+    }
+
+    /** Sort l'arme tenue en main (il faut le faire avant de tirer). */
+    public static void draw(LivingEntity shooter) {
+        IGunOperator op = IGunOperator.fromLivingEntity(shooter);
+        op.draw(shooter::getMainHandItem);
+    }
+
+    /** Met en joue (pose de visée, tir plus précis) ou baisse l'arme. */
+    public static void aim(LivingEntity shooter, boolean aim) {
+        IGunOperator op = IGunOperator.fromLivingEntity(shooter);
+        if (op.getSynIsAiming() != aim) op.aim(aim);
+    }
+
+    /** Tire une fois vers l'angle donné (degrés Minecraft). */
+    public static Shot shoot(LivingEntity shooter, float pitch, float yaw) {
+        IGunOperator op = IGunOperator.fromLivingEntity(shooter);
+        Supplier<Float> p = () -> pitch, y = () -> yaw;
+        ShootResult result = op.shoot(p, y);
+        return switch (result) {
+            case SUCCESS -> Shot.OK;
+            case NO_AMMO -> Shot.EMPTY;
+            case NEED_BOLT -> Shot.BOLT;
+            case NOT_DRAW -> Shot.NOT_DRAWN;
+            case NOT_GUN, ID_NOT_EXIST -> Shot.NO_GUN;
+            default -> Shot.WAIT;
+        };
+    }
+
+    /** Arme à verrou (fusil à pompe, sniper) : réarme entre deux tirs. */
+    public static void bolt(LivingEntity shooter) {
+        IGunOperator.fromLivingEntity(shooter).bolt();
+    }
+
+    /** Balles dans le chargeur. */
+    public static int ammo(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        return gun == null ? 0 : gun.getCurrentAmmoCount(stack);
+    }
+
+    /** Taille du chargeur de cette arme. */
+    public static int magazine(ItemStack stack) {
+        CommonGunIndex index = index(stack);
+        return index == null ? 30 : Math.max(1, index.getGunData().getAmmoAmount());
+    }
+
+    /** Recharge le chargeur (le mob n'a pas de munitions sur lui : elles sont « fournies »). */
+    public static void refill(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return;
+        gun.setCurrentAmmoCount(stack, magazine(stack));
+        gun.setBulletInBarrel(stack, true);
+    }
+
+    /** Temps de rechargement de l'arme, en ticks (selon le pack d'armes). */
+    public static int reloadTicks(ItemStack stack) {
+        CommonGunIndex index = index(stack);
+        if (index == null || index.getGunData().getReloadData() == null) return 50;
+        try {
+            float s = index.getGunData().getReloadData().getCooldown().getEmptyTime();
+            return s > 0 ? Math.round(s * 20F) : 50;
+        } catch (RuntimeException e) {
+            return 50;
+        }
+    }
+
+    /** Une arme à feu toute neuve, chargeur plein, d'après son identifiant TaCZ (ex. « tacz:ak47 »). */
+    public static ItemStack build(String gunId, HolderLookup.Provider registries) {
+        ResourceLocation id = ResourceLocation.tryParse(gunId);
+        if (id == null) return ItemStack.EMPTY;
+        CommonGunIndex index = TimelessAPI.getCommonGunIndex(id).orElse(null);
+        if (index == null) return ItemStack.EMPTY;
+        FireMode mode = index.getGunData().getFireModeSet().isEmpty() ? FireMode.SEMI
+                : index.getGunData().getFireModeSet().contains(FireMode.AUTO) ? FireMode.AUTO
+                : index.getGunData().getFireModeSet().get(0);
+        return GunItemBuilder.create().setId(id).setFireMode(mode)
+                .setAmmoCount(Math.max(1, index.getGunData().getAmmoAmount())).setAmmoInBarrel(true).build(registries);
+    }
+}
