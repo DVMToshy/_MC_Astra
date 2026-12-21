@@ -46,6 +46,16 @@ public class LootScreen extends Screen {
         }
     }
 
+    /** Réglage carburant en cours de modification (voir Loot.Fuel). */
+    private static final class FuelRow {
+        String block, outil, qte;
+        int litres, minutes;
+
+        Loot.Fuel freeze() {
+            return new Loot.Fuel(block, litres, minutes, outil, qte);
+        }
+    }
+
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     /** Curseur de chance d'un item (valeur dans {@code n[0]}). */
@@ -58,6 +68,9 @@ public class LootScreen extends Screen {
 
     private final Screen parent;
     private final List<Cat> cats = new ArrayList<>();
+    private final List<FuelRow> fuels = new ArrayList<>();
+    /** Page « Blocs à carburant » ouverte (au lieu d'une catégorie). */
+    private boolean fuelSel = false;
     private final List<Hit> hits = new ArrayList<>();
     private final ModernField nameField = new ModernField(40, "Nom de la catégorie", c -> true);
     private final ModernField search = new ModernField(40, "Rechercher", c -> true);
@@ -111,11 +124,23 @@ public class LootScreen extends Screen {
         }
         sel = 0;
         for (int i = 0; i < cats.size(); i++) if (cats.get(i).id.equals(keep)) sel = i;
+        fuels.clear();
+        for (Loot.Fuel f : Loot.fuel()) fuels.add(row(f.block(), f.litres(), f.minutes(), f.outil(), f.qte()));
         syncName();
     }
 
+    private static FuelRow row(String block, int litres, int minutes, String outil, String qte) {
+        FuelRow r = new FuelRow();
+        r.block = block;
+        r.litres = litres;
+        r.minutes = minutes;
+        r.outil = outil;
+        r.qte = qte;
+        return r;
+    }
+
     private Cat cat() {
-        return sel >= 0 && sel < cats.size() ? cats.get(sel) : null;
+        return !fuelSel && sel >= 0 && sel < cats.size() ? cats.get(sel) : null;
     }
 
     private void syncName() {
@@ -143,6 +168,7 @@ public class LootScreen extends Screen {
         c.respawn = 10;
         cats.add(c);
         sel = cats.size() - 1;
+        fuelSel = false;
         scroll = 0;
         syncName();
         nameField.focused = true;
@@ -152,7 +178,9 @@ public class LootScreen extends Screen {
     private void actualiser() {
         List<Loot.Category> out = new ArrayList<>();
         for (Cat c : cats) out.add(c.freeze());
-        PacketDistributor.sendToServer(new LootNetwork.SavePayload(Loot.toJson(out).toString()));
+        List<Loot.Fuel> fuelOut = new ArrayList<>();
+        for (FuelRow r : fuels) fuelOut.add(r.freeze());
+        PacketDistributor.sendToServer(new LootNetwork.SavePayload(Loot.toJson(out, fuelOut).toString()));
         dirty = false;
         toast("Loot actualisé pour tout le serveur");
     }
@@ -205,7 +233,8 @@ public class LootScreen extends Screen {
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
         g.fill(x0 + LEFT - 1, bodyTop(), x0 + LEFT, y0 + H - 4, 0x14FFFFFF);
         renderCats(g, hx, hy);
-        if (cat() == null) renderEmpty(g, hx, hy);
+        if (fuelSel) renderFuel(g, hx, hy);
+        else if (cat() == null) renderEmpty(g, hx, hy);
         else renderEditor(g, hx, hy);
         renderToast(g);
         if (blocked) {
@@ -237,6 +266,22 @@ public class LootScreen extends Screen {
 
     private void renderCats(GuiGraphics g, int mx, int my) {
         int x = x0() + 6, y = bodyTop() + 8, w = LEFT - 12;
+        // Carburant : quels blocs en donnent, combien, avec quel outil (en haut : toujours visible).
+        g.drawString(font, Ui.modernBold("CARBURANT"), x + 4, y, 0xFF8A8E95, false);
+        y += 12;
+        boolean fh = SystemsScreen.in(mx, my, x, y, w, 16);
+        if (fuelSel || fh) Ui.smoothRound(g, x, y, w, 16, 5, fuelSel ? 0x2AFFFFFF : 0x12FFFFFF);
+        Ui.smoothRound(g, x + 6, y + 6, 4, 4, 2, 0xFFFF9F0A);
+        String fc = String.valueOf(fuels.size());
+        int fcw = font.width(Ui.modern(fc));
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Blocs à carburant", w - fcw - 22)), x + 14, ty(y, 16), Ui.TEXT, false);
+        g.drawString(font, Ui.modern(fc), x + w - fcw - 6, ty(y, 16), 0xFFA0A4AA, false);
+        hits.add(new Hit(x, y, w, 16, () -> {
+            fuelSel = true;
+            scroll = 0;
+            nameField.focused = false;
+        }));
+        y += 24;
         g.drawString(font, Ui.modernBold("CATÉGORIES"), x + 4, y, 0xFF8A8E95, false);
         y += 12;
         if (cats.isEmpty()) {
@@ -245,7 +290,7 @@ public class LootScreen extends Screen {
         }
         for (int i = 0; i < cats.size(); i++) {
             Cat c = cats.get(i);
-            boolean on = i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
+            boolean on = !fuelSel && i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
             if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
             Ui.smoothRound(g, x + 6, y + 6, 4, 4, 2, 0xFF000000 | c.color);
             String count = String.valueOf(c.items.size());
@@ -255,6 +300,7 @@ public class LootScreen extends Screen {
             int idx = i;
             hits.add(new Hit(x, y, w, 16, () -> {
                 sel = idx;
+                fuelSel = false;
                 scroll = 0;
                 syncName();
             }));
@@ -446,6 +492,105 @@ public class LootScreen extends Screen {
         g.disableScissor();
     }
 
+    // ---- carburant ----
+
+    private void renderFuel(GuiGraphics g, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        boolean inView = my >= top && my < bottom;
+        int hx = inView ? mx : -1, hy = inView ? my : -1;
+        g.enableScissor(x0() + LEFT, top, x0() + W(), bottom);
+        int y = top + 6 - scroll;
+        g.drawString(font, Ui.modernBold("Récolte de carburant · " + fuels.size()), ex, y, Ui.TEXT, false);
+        y += 12;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "L'outil en main sur un de ces blocs : un jerrican vide se remplit (20 L).", ew)),
+                ex, y, 0xFF8A8E95, false);
+        y += 14;
+        if (fuels.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucun bloc : personne ne peut récolter de carburant."), ex, y + 2, 0xFFFFB25A, false);
+            y += 16;
+        }
+        for (int i = 0; i < fuels.size(); i++) {
+            FuelRow r = fuels.get(i);
+            int cy = y, pad = 6, ix = ex + pad, iw = ew - 2 * pad;
+            Ui.smoothRound(g, ex, cy, ew, 92, 8, 0x12FFFFFF);
+            Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(r.block));
+            g.renderItem(new ItemStack(block.asItem()), ix, cy + 4);
+            g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, block.getName().getString(), iw - 120)), ix + 21, ty(cy + 4, 16), Ui.TEXT, false);
+            Component cans = Ui.modern(r.litres / Pompage_JERRICAN + " jerricans");
+            g.drawString(font, cans, ix + iw - 16 - font.width(cans), ty(cy + 4, 16), 0xFF8A8E95, false);
+            int idx = i;
+            boolean xh = SystemsScreen.in(hx, hy, ix + iw - 12, cy + 4, 12, 16);
+            g.drawString(font, Ui.modernBold("×"), ix + iw - 9, ty(cy + 4, 16), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
+            hits.add(new Hit(ix + iw - 12, cy + 4, 12, 16, () -> {
+                fuels.remove(idx);
+                dirty = true;
+            }));
+            int half = (iw - 6) / 2;
+            stepper(g, "Quantité (réserve pleine)", r.litres + " L", ix, cy + 24, half, hx, hy,
+                    d -> r.litres = clamp(r.litres + d * Pompage_JERRICAN, Pompage_JERRICAN, Loot.MAX_LITRES));
+            stepper(g, "Se remplit en", longDuration(r.minutes), ix + half + 6, cy + 24, half, hx, hy,
+                    d -> r.minutes = clamp(r.minutes + d * fuelStep(r.minutes, d), 1, Loot.MAX_MINUTES));
+            label(g, "Outil en main", ix, cy + 52);
+            segments(g, ix, cy + 62, half, new String[]{"Pompe à main", "Jerrican vide"}, Loot.OUTILS.indexOf(r.outil), hx, hy, k -> r.outil = Loot.OUTILS.get(k));
+            label(g, "Mini-jeu (QTE)", ix + half + 6, cy + 52);
+            segments(g, ix + half + 6, cy + 62, half, new String[]{"Pompe", "Vanne", "Aucun"}, Loot.QTES.indexOf(r.qte), hx, hy, k -> r.qte = Loot.QTES.get(k));
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "pompe".equals(r.outil)
+                    ? "Pompe à main en main + un jerrican vide sur soi." : "Jerrican vide en main.", iw)), ix, cy + 81, 0xFF8A8E95, false);
+            y += 96;
+        }
+        y = button(g, "+ Ajouter un bloc", ex, y + 2, ew, hx, hy, () -> openPicker("carburant")) + 8;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "La réserve baisse de 20 L par jerrican puis remonte toute seule.", ew)),
+                ex, y, 0xFF8A8E95, false);
+        y += 14;
+        contentH = y + scroll - top;
+        g.disableScissor();
+    }
+
+    private static final int Pompage_JERRICAN = fr.pandoramc.generateur.Carburant.JERRICAN;
+
+    /** Choix parmi quelques options, côte à côte ; celle choisie en clair. */
+    private void segments(GuiGraphics g, int x, int y, int w, String[] labels, int selected, int mx, int my, Step pick) {
+        Ui.smoothRound(g, x, y, w, 16, 5, 0x16FFFFFF);
+        int n = labels.length;
+        for (int k = 0; k < n; k++) {
+            int sx = x + w * k / n, sw = x + w * (k + 1) / n - sx;
+            boolean on = k == selected, hv = SystemsScreen.in(mx, my, sx, y, sw, 16);
+            if (on) Ui.smoothRound(g, sx + 1, y + 1, sw - 2, 14, 4, 0xFFE6E6E6);
+            else if (hv) Ui.smoothRound(g, sx + 1, y + 1, sw - 2, 14, 4, 0x22FFFFFF);
+            Component t = Ui.modern(SystemsScreen.fit(font, labels[k], sw - 4));
+            g.drawString(font, t, sx + (sw - font.width(t)) / 2, ty(y, 16), on ? 0xFF111111 : Ui.TEXT, false);
+            int kk = k;
+            hits.add(new Hit(sx, y, sw, 16, () -> {
+                pick.apply(kk);
+                dirty = true;
+            }));
+        }
+    }
+
+    /** 1 min jusqu'à 10, 5 min jusqu'à 1 h, 15 min jusqu'à 4 h, 30 min jusqu'à 1 jour, puis 1 h. */
+    private static int fuelStep(int min, int d) {
+        int at = d > 0 ? min : min - 1;
+        int step = at < 10 ? 1 : at < 60 ? 5 : at < 240 ? 15 : at < 1440 ? 30 : 60;
+        return Math.abs(d) >= 10 ? step * 2 : step;
+    }
+
+    private static String longDuration(int min) {
+        if (min < 1440) return duration(min);
+        int d = min / 1440, h = (min % 1440) / 60;
+        return h == 0 ? d + " j" : d + " j " + h + " h";
+    }
+
+    /** Bloc proposé dans la liste du carburant : pas la draisine ouverte (même réglage que la fermée) ni un jerrican posé. */
+    private static boolean fuelCandidate(Block block) {
+        return !(block instanceof fr.pandoramc.carburant.FuelSourceBlock f) || !(f.isOpen() || f.pickup());
+    }
+
+    private void toggleFuel(String key) {
+        if (!fuels.removeIf(r -> r.block.equals(key)) && fuels.size() < 128) fuels.add(row(key, 40, 240, "jerrican", "vanne"));
+        dirty = true;
+    }
+
     private static String rarity(int pct) {
         return pct >= 50 ? "Courant" : pct >= 20 ? "Peu courant" : pct >= 8 ? "Rare" : pct > 0 ? "Très rare" : "Ne tombe jamais";
     }
@@ -547,6 +692,7 @@ public class LootScreen extends Screen {
         } else {
             for (Block block : BuiltInRegistries.BLOCK) {
                 if (block.asItem() == Items.AIR) continue;
+                if (picker.equals("carburant") && !fuelCandidate(block)) continue;
                 ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(block);
                 if (!matches(rl, block.getName().getString(), q)) continue;
                 (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);
@@ -571,7 +717,8 @@ public class LootScreen extends Screen {
 
     private void renderPicker(GuiGraphics g, int mx, int my) {
         Cat c = cat();
-        if (c == null) {
+        boolean fuel = picker.equals("carburant");
+        if (c == null && !fuel) {
             picker = "";
             return;
         }
@@ -580,7 +727,7 @@ public class LootScreen extends Screen {
         g.fill(x0(), y0(), x0() + W(), y0() + H(), 0x80000000);
         int w = pw(), h = ph(), x = (width - w) / 2, y = (height - h) / 2;
         Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
-        String title = picker.equals("items") ? "Ajouter à « " + c.name + " »" : "Blocs à fouiller";
+        String title = fuel ? "Blocs à carburant" : picker.equals("items") ? "Ajouter à « " + c.name + " »" : "Blocs à fouiller";
         g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, title, w - 170)), x + 8, ty(y + 5, 16), Ui.TEXT, false);
         int sw = 90, sx = x + w - sw - 60;
         Ui.smoothRound(g, sx, y + 5, sw, 16, 5, 0x1FFFFFFF);
@@ -603,21 +750,23 @@ public class LootScreen extends Screen {
             if (cy + cell < gy || cy > gy + viewH) continue;
             ResourceLocation rl = list.get(i);
             String key = rl.toString();
-            boolean on = picker.equals("items") ? c.items.contains(key) : c.blocks.contains(key);
+            boolean on = fuel ? fuels.stream().anyMatch(r -> r.block.equals(key))
+                    : picker.equals("items") ? c.items.contains(key) : c.blocks.contains(key);
             ItemStack stack = picker.equals("items") ? new ItemStack(BuiltInRegistries.ITEM.get(rl))
                     : new ItemStack(BuiltInRegistries.BLOCK.get(rl).asItem());
             boolean hv = SystemsScreen.in(mx, my, cx, cy, cell - 2, cell - 2) && my >= gy && my < gy + viewH;
             Ui.smoothRound(g, cx, cy, cell - 2, cell - 2, 4, on ? 0x40FFFFFF : hv ? 0x22FFFFFF : 0x0EFFFFFF);
-            if (on) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | c.color);
+            if (on) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, fuel ? 0xFFFF9F0A : 0xFF000000 | c.color);
             // Bloc déjà fouillable dans une autre catégorie : pastille à sa couleur.
-            Cat other = picker.equals("items") ? null : owner(key, c);
+            Cat other = picker.equals("items") || fuel ? null : owner(key, c);
             if (other != null) Ui.smoothRound(g, cx + cell - 8, cy + 1, 5, 5, 2, 0xFF000000 | other.color);
             g.renderItem(stack, cx + 2, cy + 2);
             if (hv) {
                 hover = key;
                 hoverStack = stack;
             }
-            if (cy >= gy - 2 && cy + cell <= gy + viewH + 2) hits.add(new Hit(cx, cy, cell - 2, cell - 2, () -> toggle(c, key)));
+            if (cy >= gy - 2 && cy + cell <= gy + viewH + 2)
+                hits.add(new Hit(cx, cy, cell - 2, cell - 2, fuel ? () -> toggleFuel(key) : () -> toggle(c, key)));
         }
         g.disableScissor();
         int rows = (list.size() + cols - 1) / cols;
@@ -627,10 +776,13 @@ public class LootScreen extends Screen {
             if (picker.equals("items")) g.renderTooltip(font, hoverStack, mx, my);
             else {
                 Component name = hoverStack.isEmpty() ? BuiltInRegistries.BLOCK.get(ResourceLocation.parse(hover)).getName() : hoverStack.getHoverName();
-                Cat other = owner(hover, c);
+                Cat other = fuel ? null : owner(hover, c);
                 List<Component> lines = new ArrayList<>();
                 lines.add(name);
-                if (other != null) lines.add(Component.literal("Déjà dans « " + other.name + " »").withColor(other.color));
+                if (fuel) {
+                    String hk = hover;
+                    if (fuels.stream().anyMatch(r -> r.block.equals(hk))) lines.add(Component.literal("Donne du carburant").withColor(0xFF9F0A));
+                } else if (other != null) lines.add(Component.literal("Déjà dans « " + other.name + " »").withColor(other.color));
                 else if (c.blocks.contains(hover)) lines.add(Component.literal("Dans cette catégorie").withColor(c.color));
                 g.renderComponentTooltip(font, lines, mx, my);
             }

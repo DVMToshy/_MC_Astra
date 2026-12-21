@@ -38,6 +38,23 @@ public final class Loot {
     public record Category(String id, String name, int color, int rollsMin, int rollsMax, int reveal, int slotsMin, int slots,
                            int respawn, List<String> blocks, List<Entry> items) {}
 
+    /**
+     * Récolte de carburant (Systèmes › Loot › Carburant) : sur ce bloc, un jerrican vide se remplit (20 L).
+     * litres = réserve du bloc ; minutes = temps pour qu'une réserve vide redevienne pleine ;
+     * outil = "pompe" (pompe à main en main + jerrican vide sur soi) ou "jerrican" (jerrican vide en main) ;
+     * qte = mini-jeu : "pompe", "vanne" ou "aucun" (rempli tout de suite).
+     */
+    public record Fuel(String block, int litres, int minutes, String outil, String qte) {}
+
+    public static final List<String> OUTILS = List.of("pompe", "jerrican"), QTES = List.of("pompe", "vanne", "aucun");
+    public static final int MAX_LITRES = 10000, MAX_MINUTES = 10080;
+
+    /** Réglages par défaut tant que l'admin n'a rien enregistré (draisine, cuve : valeurs de leur JSON). */
+    public static java.util.function.Supplier<List<Fuel>> fuelDefaults = List::of;
+
+    private static volatile List<Fuel> fuel = List.of();
+    private static volatile Map<String, Fuel> fuelByBlock = Map.of();
+
     /** Catégories actuelles (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile List<Category> categories = List.of();
     /** Bloc → catégorie, pour savoir vite si un clic droit lance une fouille. */
@@ -56,10 +73,20 @@ public final class Loot {
         return byBlock.get(BuiltInRegistries.BLOCK.getKey(block).toString());
     }
 
+    public static List<Fuel> fuel() {
+        return fuel;
+    }
+
+    /** Réglage carburant du bloc (identifiant "pandoramc:draisine"...), ou null. */
+    public static @Nullable Fuel fuelFor(String block) {
+        return fuelByBlock.get(block);
+    }
+
     // ---- JSON ----
 
     public static void load(String json) {
         List<Category> list = new ArrayList<>();
+        List<Fuel> fuels = null;
         if (json != null && !json.isBlank()) {
             try {
                 JsonObject root = JsonParser.parseString(json).getAsJsonObject();
@@ -70,10 +97,23 @@ public final class Loot {
                         if (c != null && n++ < 200) list.add(c);
                     }
                 }
+                if (root.has("carburant") && root.get("carburant").isJsonArray()) {
+                    fuels = new ArrayList<>();
+                    for (JsonElement e : root.getAsJsonArray("carburant")) {
+                        Fuel f = e.isJsonObject() ? parseFuel(e.getAsJsonObject()) : null;
+                        if (f != null && fuels.size() < 128 && fuels.stream().noneMatch(x -> x.block().equals(f.block()))) fuels.add(f);
+                    }
+                }
             } catch (Exception ignored) {
                 // JSON abîmé : on garde une liste vide plutôt que de planter.
             }
         }
+        // Jamais réglé : les blocs à carburant du mod avec leurs valeurs de base.
+        if (fuels == null) fuels = new ArrayList<>(fuelDefaults.get());
+        Map<String, Fuel> fb = new ConcurrentHashMap<>();
+        for (Fuel f : fuels) fb.putIfAbsent(f.block(), f);
+        fuel = List.copyOf(fuels);
+        fuelByBlock = fb;
         Map<String, Category> blocks = new ConcurrentHashMap<>();
         for (Category c : list) for (String b : c.blocks()) blocks.putIfAbsent(b, c);
         categories = List.copyOf(list);
@@ -81,10 +121,10 @@ public final class Loot {
     }
 
     public static String json() {
-        return toJson(categories).toString();
+        return toJson(categories, fuel).toString();
     }
 
-    public static JsonObject toJson(List<Category> list) {
+    public static JsonObject toJson(List<Category> list, List<Fuel> fuels) {
         JsonArray arr = new JsonArray();
         for (Category c : list) {
             JsonObject o = new JsonObject();
@@ -114,7 +154,27 @@ public final class Loot {
         }
         JsonObject root = new JsonObject();
         root.add("categories", arr);
+        JsonArray fa = new JsonArray();
+        for (Fuel f : fuels) {
+            JsonObject o = new JsonObject();
+            o.addProperty("block", f.block());
+            o.addProperty("litres", f.litres());
+            o.addProperty("minutes", f.minutes());
+            o.addProperty("outil", f.outil());
+            o.addProperty("qte", f.qte());
+            fa.add(o);
+        }
+        root.add("carburant", fa);
         return root;
+    }
+
+    private static @Nullable Fuel parseFuel(JsonObject o) {
+        ResourceLocation rl = ResourceLocation.tryParse(str(o, "block", ""));
+        if (rl == null || !BuiltInRegistries.BLOCK.containsKey(rl)) return null;
+        String outil = str(o, "outil", "jerrican"), qte = str(o, "qte", "vanne");
+        if (!OUTILS.contains(outil)) outil = "jerrican";
+        if (!QTES.contains(qte)) qte = "vanne";
+        return new Fuel(rl.toString(), clamp(num(o, "litres", 40), 20, MAX_LITRES), clamp(num(o, "minutes", 240), 1, MAX_MINUTES), outil, qte);
     }
 
     private static @Nullable Category parse(JsonObject o) {
