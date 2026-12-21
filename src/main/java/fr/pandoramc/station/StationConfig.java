@@ -29,6 +29,8 @@ public class StationConfig {
     public int respawnSeconds = 30;
     /** PNJ : les monstres hostiles le prennent pour cible (ils l'attaquent même s'il est immortel, sans lui faire mal). */
     public boolean attackable = false;
+    /** PNJ face aux monstres : {@link MerchantDanger#NOTHING}, {@link MerchantDanger#FLEE} ou {@link MerchantDanger#DEFEND}. */
+    public int reaction = MerchantDanger.NOTHING;
     /** PNJ figé : ne tourne plus la tête vers les joueurs, garde l'orientation choisie. */
     public boolean frozen = false;
     /** PNJ : nom caché (rien n'est écrit au-dessus de sa tête). */
@@ -58,6 +60,7 @@ public class StationConfig {
         copy.respawn = respawn;
         copy.respawnSeconds = respawnSeconds;
         copy.attackable = attackable;
+        copy.reaction = reaction;
         copy.frozen = frozen;
         copy.hideName = hideName;
         copy.base = base;
@@ -77,6 +80,7 @@ public class StationConfig {
         tag.putBoolean("Respawns", respawn);
         tag.putInt("Respawn", respawnSeconds);
         tag.putBoolean("Attackable", attackable);
+        tag.putInt("Reaction", reaction);
         tag.putBoolean("Frozen", frozen);
         tag.putBoolean("HideName", hideName);
         if (!base.isEmpty()) {
@@ -104,6 +108,7 @@ public class StationConfig {
             respawnSeconds = 30;
         }
         attackable = tag.getBoolean("Attackable");
+        reaction = Math.clamp(tag.getInt("Reaction"), 0, MerchantDanger.NAMES.length - 1);
         frozen = tag.getBoolean("Frozen");
         hideName = tag.getBoolean("HideName");
         base = tag.getString("Base");
@@ -125,6 +130,7 @@ public class StationConfig {
         buf.writeBoolean(respawn);
         buf.writeVarInt(respawnSeconds);
         buf.writeBoolean(attackable);
+        buf.writeVarInt(reaction);
         buf.writeBoolean(frozen);
         buf.writeBoolean(hideName);
         buf.writeUtf(base, 256);
@@ -144,6 +150,7 @@ public class StationConfig {
         config.respawn = buf.readBoolean();
         config.respawnSeconds = buf.readVarInt();
         config.attackable = buf.readBoolean();
+        config.reaction = Math.clamp(buf.readVarInt(), 0, MerchantDanger.NAMES.length - 1);
         config.frozen = buf.readBoolean();
         config.hideName = buf.readBoolean();
         config.base = buf.readUtf(256);

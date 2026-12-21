@@ -42,6 +42,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     public static final int BUTTON_FROZEN = 40;
     /** PNJ : réapparaît après sa mort (oui / non) ; les monstres l'attaquent (oui / non). */
     public static final int BUTTON_RESPAWN_TOGGLE = 80, BUTTON_ATTACKABLE = 81;
+    /** 90 + n : réaction face aux monstres (0 rien, 1 s'enfuit, 2 se défend). */
+    public static final int BUTTON_REACTION = 90;
     /** PNJ : le supprimer pour de bon (son coffre tombe par terre, pas de réapparition). */
     public static final int BUTTON_REMOVE_NPC = 82;
     public static final int BUTTON_TURN = 41;
@@ -308,6 +310,9 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
             npc.discard();
             player.closeContainer();
             return true;
+        } else if (id >= BUTTON_REACTION && id < BUTTON_REACTION + MerchantDanger.NAMES.length) {
+            if (!host.hasSkin()) return false;
+            host.config().reaction = id - BUTTON_REACTION;
         } else if (id == BUTTON_ATTACKABLE) {
             if (!host.hasSkin()) return false;
             host.config().attackable = !host.config().attackable;

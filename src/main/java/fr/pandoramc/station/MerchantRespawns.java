@@ -37,11 +37,16 @@ public class MerchantRespawns extends SavedData {
         CompoundTag tag = new CompoundTag();
         npc.saveWithoutId(tag);
         for (String key : new String[] {"Health", "DeathTime", "HurtTime", "HurtByTimestamp", "Fire", "Motion",
-                "active_effects", "FallDistance"}) {
+                "active_effects", "FallDistance", "Danger", "HandItems"}) {
             tag.remove(key);
         }
+        // Mort en fuyant ou en se battant : il revient à sa place d'origine, tourné comme avant.
+        net.minecraft.nbt.ListTag rotation = new net.minecraft.nbt.ListTag();
+        rotation.add(net.minecraft.nbt.FloatTag.valueOf(npc.homeYaw()));
+        rotation.add(net.minecraft.nbt.FloatTag.valueOf(0F));
+        tag.put("Rotation", rotation);
         MerchantRespawns data = get(level);
-        data.pending.add(new Pending(tag, npc.blockPosition(), level.getGameTime() + seconds * 20L));
+        data.pending.add(new Pending(tag, npc.homePos(), level.getGameTime() + seconds * 20L));
         data.setDirty();
     }
 
