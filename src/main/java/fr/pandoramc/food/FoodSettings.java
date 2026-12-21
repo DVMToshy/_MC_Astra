@@ -43,6 +43,9 @@ public final class FoodSettings {
     /** Frigos à deux portes, doubles (54 cases) tant qu'on n'a rien changé. */
     public static final List<String> DEFAULT_DOUBLE_FRIDGES = List.of("pandoramc:ck_fridge_white", "pandoramc:cm_fridge");
 
+    /** Viandes de dépeçage devenues cuisables après les premières cuissons réglées en jeu. */
+    private static final List<String> NEW_MEATS = List.of("viande_humaine", "viande_de_fossoyeur", "viande_de_veilleur", "viande_de_rat", "viande_de_mulot");
+
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
                            boolean freezer, List<String> freezers, List<Cook> cooks,
@@ -104,6 +107,7 @@ public final class FoodSettings {
                     ck.add(e);
                 }
                 o.add("cuissons", ck);
+                o.addProperty("cuissonsV", 2);
             }
             return o;
         }
@@ -149,6 +153,15 @@ public final class FoodSettings {
                         if (!block.isEmpty() && ResourceLocation.tryParse(block) == null) block = "";
                         int sec = c.has("sec") ? Math.clamp(c.get("sec").getAsInt(), 1, 3600) : 30;
                         if (cooks.size() < 512) cooks.add(new Cook(raw, res, sec, block));
+                    }
+                    // Liste enregistrée avant les viandes de mobs cuites : on ajoute leurs cuissons, une seule fois.
+                    if (!o.has("cuissonsV")) {
+                        var content = fr.pandoramc.cuisine.Cuisine.contentRecipes();
+                        for (String id : NEW_MEATS) {
+                            String raw = PandoraMC.MODID + ":" + id;
+                            String[] r = content.get(id);
+                            if (r != null && cooks.stream().noneMatch(c -> c.raw().equals(raw))) cooks.add(new Cook(raw, r[0], Integer.parseInt(r[1]), ""));
+                        }
                     }
                     cooks = List.copyOf(cooks);
                 }

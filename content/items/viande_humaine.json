@@ -1,0 +1,23 @@
+{
+  "name": "Viande humaine",
+  "description": "Mieux vaut ne pas demander d'où elle vient.",
+  "tab": "ingredients",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 30,
+        "chance": 60
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "viande_humaine_cuite",
+    "duree": 30
+  }
+}
