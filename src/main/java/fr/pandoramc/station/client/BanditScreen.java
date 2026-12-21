@@ -121,6 +121,14 @@ public class BanditScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        // Nom tapé sans Entrée : on l'enregistre quand même.
+        if (nameField.focused && !nameField.value().equals(state.getString("Nom"))) send("nom", 0, nameField.value());
+        nameField.focused = false;
+        super.removed();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }
@@ -144,8 +152,20 @@ public class BanditScreen extends Screen {
         Ui.smoothRound(g, x0 + 8, y0 + 8, 18, 18, 6, back ? 0x33FFFFFF : 0x1AFFFFFF);
         Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
         hits.add(new Hit(x0 + 8, y0 + 8, 18, 18, this::onClose));
-        g.drawString(font, Ui.modern("PNJ hostile"), x0 + 33, y0 + 6, 0xFF8E9298, false);
-        g.drawString(font, Ui.modernTitle("Bandit"), x0 + 33, y0 + 17, Ui.TEXT, false);
+        // Son nom : on clique dessus pour le changer (Entrée pour valider). Vide = « Bandit ».
+        int nw = Math.min(170, W - 230), nx = x0 + 31, ny = y0 + 15;
+        boolean nh = SystemsScreen.in(mx, my, nx, ny, nw, 16);
+        g.drawString(font, Ui.modern(nameField.focused ? "Nom du bandit · Entrée pour valider" : nh ? "PNJ hostile · clique pour renommer" : "PNJ hostile"),
+                x0 + 33, y0 + 5, 0xFF8E9298, false);
+        Ui.smoothRound(g, nx, ny, nw, 16, 5, nameField.focused ? 0x2AFFFFFF : nh ? 0x1CFFFFFF : 0x0CFFFFFF);
+        nameField.render(g, font, nx + 3, ty(ny, 16), nw - 8, Ui.TEXT, true);
+        hits.add(new Hit(nx, ny, nw, 16, () -> nameField.focused = true));
+        // Nom au-dessus de sa tête : visible ou caché.
+        boolean shown = state.getBoolean("NomVisible");
+        Component vt = Ui.modernBold(shown ? "Nom visible" : "Nom caché");
+        int vw = font.width(vt) + 14, vx = nx + nw + 5;
+        pill(g, vt, vx, ny + 2, vw, 12, shown ? 0xFF30A55E : SystemsScreen.in(mx, my, vx, ny + 2, vw, 12) ? 0x38FFFFFF : 0x22FFFFFF, Ui.TEXT);
+        hits.add(new Hit(vx, ny + 2, vw, 12, () -> send("nom_visible", shown ? 0 : 1, "")));
         boolean asking = Util.getMillis() - deleteAskedAt < 3000;
         Component del = Ui.modernBold(asking ? "Confirmer" : "Supprimer le bandit");
         int dw = font.width(del) + 20, dx = x0 + W - dw - 10;
@@ -265,15 +285,7 @@ public class BanditScreen extends Screen {
     // ---- Apparence : nom, skin, tenue ----
 
     private int tabLook(GuiGraphics g, int ex, int y, int ew, int hx, int hy) {
-        y = title(g, "Nom", ex, y);
-        int fw = Math.min(200, ew);
-        Ui.smoothRound(g, ex, y, fw, 16, 5, nameField.focused ? 0x2AFFFFFF : 0x16FFFFFF);
-        nameField.render(g, font, ex + 6, ty(y, 16), fw - 12, Ui.TEXT, false);
-        vis(new Hit(ex, y, fw, 16, () -> nameField.focused = true));
-        y += 20;
-        y = hint(g, "Affiché dans F6 › Systèmes › PNJ (Entrée pour valider). Vide = « Bandit ».", ex, y, ew);
-
-        y = title(g, "Skin", ex, y + 4);
+        y = title(g, "Skin", ex, y);
         List<Bandits.Look> looks = Bandits.looks();
         String skin = state.getString("Skin");
         int listed = -1;

@@ -298,8 +298,10 @@ public class MerchantSystemScreen extends Screen {
                 String tag = r.type() + (r.dead() ? " · mort" : r.missing() ? " · absent" : "");
                 int tw = font.width(Ui.modern(tag)) + 8;
                 boolean warn = r.dead() || r.missing();
-                Ui.smoothRound(g, tx, ry + 2, tw, 12, 4, warn ? 0x30FF6B6B : 0x305AC8FA);
-                g.drawString(font, Ui.modern(tag), tx + 4, ry + 4, warn ? 0xFFFF9A9A : 0xFF9FDCFB, false);
+                // Bandits (PNJ hostiles) en rouge.
+                boolean hostile = r.type().equals("Bandit");
+                Ui.smoothRound(g, tx, ry + 2, tw, 12, 4, hostile ? 0x66D0464B : warn ? 0x30FF6B6B : 0x305AC8FA);
+                g.drawString(font, Ui.modern(tag), tx + 4, ry + 4, hostile ? 0xFFFF8A8A : warn ? 0xFFFF9A9A : 0xFF9FDCFB, false);
                 String where = r.dim() + "  " + r.x() + "  " + r.y() + "  " + r.z();
                 g.drawString(font, Ui.modern(fit(where, lw - 80, false)), lx + 13, ry + 16, 0xFFA8ACB3, false);
                 int bx = lx + lw - 12 - 40, by = ry + 6;

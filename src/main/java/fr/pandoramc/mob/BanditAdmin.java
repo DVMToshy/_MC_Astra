@@ -115,6 +115,7 @@ public final class BanditAdmin {
         s.putString("Butin", Butin.entryJson(loot));
         s.putBoolean("ButinPropre", bandit.loot() != null);
         s.putString("Nom", bandit.hasCustomName() ? bandit.getCustomName().getString() : "");
+        s.putBoolean("NomVisible", bandit.isCustomNameVisible());
         PacketDistributor.sendToPlayer(player, new StatePayload(bandit.getId(), s, bandit.weapon()));
     }
 
@@ -186,8 +187,10 @@ public final class BanditAdmin {
                     String name = p.arg().strip();
                     if (name.length() > 32) name = name.substring(0, 32);
                     bandit.setCustomName(name.isEmpty() ? null : Component.literal(name));
-                    bandit.setCustomNameVisible(false);
+                    fr.pandoramc.station.NpcDirectory.seen(bandit, "bandit", "", false);
+                    say(player, name.isEmpty() ? "Nom retiré" : "Bandit renommé « " + name + " »");
                 }
+                case "nom_visible" -> bandit.setCustomNameVisible(p.value() != 0);
                 case "liste_apparence" -> {
                     java.util.List<ItemStack> outfit = new java.util.ArrayList<>();
                     for (EquipmentSlot slot : Bandits.OUTFIT) outfit.add(bandit.getItemBySlot(slot).copyWithCount(1));
