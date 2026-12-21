@@ -454,7 +454,7 @@ public final class Armurerie {
 
     /** Le joueur connaît-il ce plan ? Oui s'il est « de base », en créatif, ou s'il l'a appris (marche des deux côtés). */
     public static boolean knows(Player player, Craft c) {
-        if (c.source().equals("base") || player.isCreative()) return true;
+        if (c.source().equals("base")) return true;
         if (player.level().isClientSide) return knownClient.contains(c.id());
         return KNOWN.getOrDefault(player.getUUID(), Set.of()).contains(c.id());
     }
