@@ -585,6 +585,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.affiches == true) block.affiches = true
         // Livre de comptes : le marchand y écrit une ligne après les ventes (encre dessinée par le jeu).
         if (data.comptes == true) block.comptes = true
+        // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
+        if (data.armurier == true) block.armurier = true
         if (data.generateur != null) {
             // Groupe électrogène : trois blocs (éteint, allumé, en panne) ; clic droit allume / éteint, panne au hasard.
             Map g = data.generateur instanceof Map ? data.generateur as Map : [:]

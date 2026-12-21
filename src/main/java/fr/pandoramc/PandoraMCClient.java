@@ -50,6 +50,8 @@ public class PandoraMCClient {
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.TaczNotice.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.ArmurerieClient.class);
+        fr.pandoramc.armes.client.ArmurerieClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.client.PlayerSkins.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));

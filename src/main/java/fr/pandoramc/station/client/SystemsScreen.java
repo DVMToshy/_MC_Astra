@@ -195,6 +195,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new MobScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("PNJ")) {
                     minecraft.setScreen(new MerchantSystemScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Craft Arme")) {
+                    minecraft.setScreen(new fr.pandoramc.armes.client.ArmurerieAdminScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Faction")) {
                     minecraft.setScreen(new FactionAdminScreen(this));
                 } else {
