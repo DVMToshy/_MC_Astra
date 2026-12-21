@@ -283,7 +283,11 @@ abstract class GenerateContentTask extends DefaultTask {
                     el.to = (0..2).collect { sx(it, el.to[it]) }
                     if (el.rotation) (el.rotation as Map).origin = (0..2).collect { sx(it, (el.rotation as Map).origin[it]) }
                 }
-                block.boxes = model.hitboxes(0d, 32) ?: [block.shape]
+                // Hitbox sur mesure, case par case : le bloc posé garde sa case, les autres cases deviennent des morceaux
+                // invisibles (GiantPartBlock, 3 blocs de chaque côté, 3 au-dessus au plus).
+                GiantHitbox giant = new GiantHitbox(model.elements)
+                block.boxes = giant.main ?: [[0d, 0d, 0d, 16d, 2d, 16d]]
+                block.parties = giant.parties
             }
             if (model.tall) {
                 // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
