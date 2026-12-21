@@ -246,9 +246,11 @@ public class LedgerScreen extends Screen {
             float top = first + r * row;
             // Date sur deux lignes (« 20/12 » puis « 21:37 »), le client sous ce qu'il a donné.
             pair(g, e.date(), e.hour(), FAINT, x + 2, cDate - 1, top, row);
-            cell(g, e.text(), cDate + 3, cRecu - 3, top, row);
-            if (e.who().isEmpty()) cell(g, e.received(), cRecu + 3, x + pw - 4, top, row);
-            else pair(g, e.received(), e.who(), INK, cRecu + 3, x + pw - 4, top, row);
+            List<String> given = items(e.text()), got = items(e.received());
+            if (given.size() > 1) stack(g, given, "", cDate + 3, cRecu - 3, top, row);
+            else cell(g, e.text(), cDate + 3, cRecu - 3, top, row);
+            if (got.size() <= 1 && e.who().isEmpty()) cell(g, e.received(), cRecu + 3, x + pw - 4, top, row);
+            else stack(g, got, e.who(), cRecu + 3, x + pw - 4, top, row);
             if (mx >= x && mx < x + pw && my >= top && my < top + row) hovered = e;
         }
         return hovered;
@@ -293,10 +295,29 @@ public class LedgerScreen extends Screen {
         line(g, b, x1, x2, a.isEmpty() ? top + row / 2 - 4.5F * s : y + 9 * s, s, FAINT);
     }
 
+    /** Les items d'une colonne, un par élément (« 2 Terre + 1 Bûche » → deux). */
+    private static List<String> items(String s) {
+        if (s.isEmpty()) return List.of();
+        return List.of(s.split(java.util.regex.Pattern.quote(Ledgers.SEP)));
+    }
+
+    /** Un item par ligne (encre), puis le client (plus pâle) ; tout est réduit pour tenir dans la hauteur de la ligne. */
+    private void stack(GuiGraphics g, List<String> lines, String who, int x1, int x2, float top, float row) {
+        int n = lines.size() + (who.isEmpty() ? 0 : 1);
+        if (n == 0) return;
+        float s = Math.max(0.45F, Math.min(0.8F, (row - 1) / (9F * n)));
+        float y = top + row / 2 - 4.5F * s * n;
+        for (String l : lines) {
+            line(g, l, x1, x2, y, s, INK);
+            y += 9 * s;
+        }
+        if (!who.isEmpty()) line(g, who, x1, x2, y, s, FAINT);
+    }
+
     /** Une ligne à la taille s au plus, réduite jusqu'à 0,55 pour tenir, puis coupée « … ». */
     private void line(GuiGraphics g, String text, int x1, int x2, float y, float s, int color) {
         float room = x2 - x1, w = Math.max(1, font.width(text));
-        float k = Math.max(0.55F, Math.min(s, room / w));
+        float k = Math.max(Math.min(s, 0.55F), Math.min(s, room / w));
         if (w * k > room) text = font.plainSubstrByWidth(text, (int) (room / k) - font.width("…")) + "…";
         draw(g, text, x1, y + (s - k) * 4.5F, k, color);
     }

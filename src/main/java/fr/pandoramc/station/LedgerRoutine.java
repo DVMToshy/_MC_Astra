@@ -93,18 +93,16 @@ public final class LedgerRoutine {
         return name.isEmpty() ? player.getGameProfile().getName() : name;
     }
 
-    /** « 3 Pain », ou « 3 Pain +2 » quand il y a plusieurs sortes d'items. */
+    /** « 3 Pain », ou « 3 Pain + 6 Bois » quand il y a plusieurs sortes d'items. */
     private static String describe(java.util.List<ItemStack> items, int times) {
-        ItemStack first = ItemStack.EMPTY;
-        int kinds = 0;
+        // Tous les items, chacun une fois (« 2 Terre + 1 Bûche de chêne ») : le livre doit montrer tout ce qui a changé de main.
+        java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
         for (ItemStack it : items) {
-            if (it.isEmpty()) continue;
-            if (first.isEmpty()) first = it;
-            kinds++;
+            if (!it.isEmpty()) counts.merge(it.getHoverName().getString(), it.getCount() * times, Integer::sum);
         }
-        if (first.isEmpty()) return "";
-        String s = first.getCount() * times + " " + first.getHoverName().getString();
-        return kinds > 1 ? s + " +" + (kinds - 1) : s;
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        counts.forEach((name, n) -> parts.add(n + " " + name));
+        return String.join(Ledgers.SEP, parts);
     }
 
     /** Appelé à chaque tick du PNJ, côté serveur ; {@code otherBusy} = il encaisse en ce moment. */
