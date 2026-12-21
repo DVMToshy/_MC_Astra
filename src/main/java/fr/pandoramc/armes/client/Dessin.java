@@ -91,7 +91,34 @@ final class Dessin {
                 if ((out[o] >>> 24) < alpha) out[o] = (alpha << 24) | 0xFFFFFF;
             }
         }
+        // encre passée : plus pâle par plaques, avec des manques le long des traits
+        float cell = Math.max(3, trait * 2.5F);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int o = y * w + x, al = out[o] >>> 24;
+            if (al == 0) continue;
+            float pale = 0.62F + 0.38F * Math.min(1, 1.5F * noise(x / (cell * 14), y / (cell * 14), 3));
+            float gap = noise(x / cell, y / cell, 7) * 0.65F + noise(x / (cell * 5), y / (cell * 5), 11) * 0.35F;
+            float worn = gap < 0.27F ? 0.12F : gap < 0.36F ? 0.55F : 1;
+            out[o] = (Math.round(al * pale * worn) << 24) | 0xFFFFFF;
+        }
         return new Image(w, h, out, anchors(faces, parts, w, h, seen));
+    }
+
+    private static float hash(int x, int y, int seed) {
+        int v = x * 374761393 + y * 668265263 + seed * 974634777;
+        v = (v ^ (v >>> 13)) * 1274126177;
+        return ((v ^ (v >>> 16)) & 0xFFFF) / 65535F;
+    }
+
+    /** Bruit doux entre 0 et 1, toujours le même au même endroit. */
+    private static float noise(float x, float y, int seed) {
+        int i = (int) Math.floor(x), j = (int) Math.floor(y);
+        float u = x - i, v = y - j;
+        u = u * u * (3 - 2 * u);
+        v = v * v * (3 - 2 * v);
+        float a = hash(i, j, seed) * (1 - u) + hash(i + 1, j, seed) * u;
+        float b = hash(i, j + 1, seed) * (1 - u) + hash(i + 1, j + 1, seed) * u;
+        return a * (1 - v) + b * v;
     }
 
     private static float[] normal(float[] p) {

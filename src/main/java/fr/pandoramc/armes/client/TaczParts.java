@@ -179,6 +179,35 @@ final class TaczParts {
         render(ps, buffers, (Model) m, want, others, r, g, b, a);
     }
 
+    /** Découpe automatique : toutes les pièces proposées pour cette arme (aucun morceau oublié). */
+    static List<Decoupe.Piece> decouper(Object m) {
+        Model md = (Model) m;
+        List<Decoupe.Os> out = new ArrayList<>();
+        PoseStack ps = new PoseStack();
+        ps.last().pose().set(md.view());
+        os(md.root(), ps, List.of(), out);
+        return Decoupe.decouper(out);
+    }
+
+    private static void os(BedrockPart p, PoseStack ps, List<String> parents, List<Decoupe.Os> out) {
+        if (p.name != null && JUNK.matcher(p.name).find()) return;
+        ps.pushPose();
+        p.translateAndRotateAndScale(ps);
+        if (p.name != null && !p.cubes.isEmpty()) {
+            float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            p.compile(ps.last(), new Recorder(b), 0xF000F0, OverlayTexture.NO_OVERLAY, 1, 1, 1, 1);
+            out.add(new Decoupe.Os(p.name, parents, b));
+        }
+        List<String> next = parents;
+        if (p.name != null) {
+            next = new ArrayList<>();
+            next.add(p.name);
+            next.addAll(parents);
+        }
+        for (BedrockPart c : p.children) os(c, ps, next, out);
+        ps.popPose();
+    }
+
     /** Toutes les faces de l'arme, de profil, avec le numéro de leur pièce (sans pièce réglée : toute l'arme, numéro -1). */
     static List<Dessin.Face> faces(Object m, List<Set<String>> parts) {
         Model md = (Model) m;
