@@ -336,7 +336,8 @@ public final class ContentItems {
                     return new MobEffectInstance(BuiltInRegistries.MOB_EFFECT.getHolderOrThrow(
                             ResourceKey.create(Registries.MOB_EFFECT, ResourceLocation.withDefaultNamespace("luck"))), 1, 0);
                 }
-                return new MobEffectInstance(holder.get(), ticks, amplifier);
+                // Sans particules autour du joueur (l'icône reste visible en haut à droite).
+                return new MobEffectInstance(holder.get(), ticks, amplifier, false, false, true);
             }, chance);
         }
         return builder.build();
