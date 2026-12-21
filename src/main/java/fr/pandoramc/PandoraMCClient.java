@@ -40,6 +40,7 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(AdminKeys.class);
         // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
+        fr.pandoramc.armes.client.LanceClient.register(modEventBus);
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
