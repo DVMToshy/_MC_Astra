@@ -313,7 +313,7 @@ final class DocumentApp {
             int c = Documents.SEALS[k], cx = sx + k * (size + gap);
             boolean on = c == cur, hov = s.over(cx - 1, y - 1, size + 2, size + 2);
             if (on || hov) round(g, cx - 2, y - 2, size + 4, size + 4, 6, on ? INK : 0xFF9AA6B4);
-            round(g, cx, y, size, size, 4, 0xFF000000 | c);
+            s.realColors(() -> round(g, cx, y, size, size, 4, 0xFF000000 | c));
             s.hit(cx - 1, y - 1, size + 2, size + 2, LaptopScreen.HitKind.CLICK, () -> {
                 pendingSeal = c;
                 pendingSealId = id;
@@ -352,8 +352,11 @@ final class DocumentApp {
         if (!lieu.isEmpty()) s.text(g, s.fit("Lieu : " + lieu, pw, 0), px, ey + 9, MUTED, 0, false);
         if (d.has("sceau")) {
             // Sceau de cire en haut à gauche de l'aperçu.
-            round(g, x + 5, y + 4, 10, 10, 5, 0xFF000000 | d.get("sceau").getAsInt());
-            round(g, x + 7, y + 6, 6, 6, 3, 0x33000000);
+            int seal = d.get("sceau").getAsInt();
+            s.realColors(() -> {
+                round(g, x + 5, y + 4, 10, 10, 5, 0xFF000000 | seal);
+                round(g, x + 7, y + 6, 6, 6, 3, 0x33000000);
+            });
         }
         if (faction) {
             String by = "par " + str(d, "auteur");

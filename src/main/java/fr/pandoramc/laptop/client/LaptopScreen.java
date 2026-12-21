@@ -1759,6 +1759,25 @@ public class LaptopScreen extends Screen {
         return (a << 24) | out;
     }
 
+    /**
+     * Dessine sans la palette phosphore (vraies couleurs), p. ex. les sceaux de cire : sinon le rouge, le bordeaux
+     * et l'orange deviennent la même rouille et le vert, le bleu, le violet et le noir le même vert.
+     */
+    void realColors(Runnable draw) {
+        java.util.function.IntUnaryOperator remap = phosG != null ? phosG.remap : null, tint = Ui.tint;
+        boolean square = Ui.square;
+        if (phosG != null) phosG.remap = null;
+        Ui.tint = null;
+        Ui.square = false;
+        try {
+            draw.run();
+        } finally {
+            if (phosG != null) phosG.remap = remap;
+            Ui.tint = tint;
+            Ui.square = square;
+        }
+    }
+
     /** Petits pictogrammes 12×12 en pixels de phosphore (les icônes colorées font trop moderne ici). */
     private static final Map<String, String[]> GLYPHS = Map.ofEntries(
             Map.entry("dossier", new String[] {
