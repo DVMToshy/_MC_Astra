@@ -3,7 +3,9 @@ package fr.pandoramc.mob.client;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -13,6 +15,7 @@ import fr.pandoramc.mob.Corps;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -32,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -219,16 +223,23 @@ public final class DepecageClient {
 
     // ---- dessin sur le cadavre ----
 
+    /** Où le corps est à l'écran (centre et demi-tailles en pixels d'interface), calculé à chaque image. */
+    private static boolean onScreen = false;
+    private static float scrX, scrY, scrHalfW, scrHalfH;
+
+    /**
+     * Pendant le rendu du monde : on projette le corps à l'écran (centre + largeur + hauteur, face à la caméra).
+     * Le mini-jeu est ensuite dessiné par-dessus l'image, à cet endroit : il est toujours visible, collé au corps.
+     */
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
-        // Tout à la fin du monde, profondeur effacée : le mini-jeu passe toujours devant le cadavre.
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        onScreen = false;
         Game g = game;
         if (g == null) return;
         Minecraft mc = Minecraft.getInstance();
         LivingEntity body = body(g);
         if (body == null || mc.level == null) return;
-        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
@@ -238,79 +249,59 @@ public final class DepecageClient {
         // Le corps est couché : sa longueur ~ la plus grande dimension, son épaisseur ~ la plus petite.
         float width = Math.max(0.3F, Math.max(bw, bh) * 0.9F);
         float height = Math.max(0.25F, Math.min(1.0F, lying * 0.9F));
-        Vec3 center = pos.add(0, lying * 0.5, 0);
+        Vec3 c = pos.add(0, lying * 0.5, 0).subtract(cam);
         Vector3f left = camera.getLeftVector(), up = camera.getUpVector();
-        // Repère du plan face à la caméra : u de gauche à droite, v de haut en bas.
-        Plane plane = new Plane(center.subtract(cam), new Vector3f(left).negate(), new Vector3f(up), width, height);
+        Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix()).mul(event.getPoseStack().last().pose());
+        float[] p0 = project(m, c), pr = project(m, c.add(-left.x() * width / 2, -left.y() * width / 2, -left.z() * width / 2)),
+                pu = project(m, c.add(up.x() * height / 2, up.y() * height / 2, up.z() * height / 2));
+        if (p0 == null || pr == null || pu == null) return;
+        float gw = mc.getWindow().getGuiScaledWidth(), gh = mc.getWindow().getGuiScaledHeight();
+        scrX = (p0[0] + 1) / 2 * gw;
+        scrY = (1 - p0[1]) / 2 * gh;
+        scrHalfW = Math.max(12, Math.abs(pr[0] - p0[0]) / 2 * gw);
+        scrHalfH = Math.max(10, Math.abs(pu[1] - p0[1]) / 2 * gh);
+        onScreen = true;
+    }
 
-        PoseStack pose = event.getPoseStack();
-        pose.pushPose();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        VertexConsumer vc = buffers.getBuffer(RenderType.guiOverlay());
-        PoseStack.Pose last = pose.last();
-        float t = 0.02F;   // épaisseur d'un trait, en blocs
-        float du = t / width, dv = t / height;
+    /** Coordonnées écran normalisées (-1..1) d'un point relatif à la caméra, ou null s'il est derrière. */
+    private static float[] project(Matrix4f m, Vec3 p) {
+        Vector4f v = m.transform(new Vector4f((float) p.x, (float) p.y, (float) p.z, 1F));
+        if (v.w <= 0.05F) return null;
+        return new float[]{v.x / v.w, v.y / v.w};
+    }
+
+    /** Le mini-jeu, dessiné sur le corps (par-dessus le monde, sous le reste de l'interface). */
+    @SubscribeEvent
+    public static void onGui(RenderGuiEvent.Post event) {
+        Game g = game;
+        if (g == null || !onScreen) return;
+        GuiGraphics gr = event.getGuiGraphics();
+        float hw = scrHalfW, hh = scrHalfH;
+        int x0 = Math.round(scrX - hw), y0 = Math.round(scrY - hh), w = Math.round(hw * 2), h = Math.round(hh * 2);
         long now = Util.getMillis();
-
-        // Entailles déjà faites : rouge sombre, cœur plus vif.
+        gr.pose().pushPose();
+        // Entailles déjà faites.
         for (float[] gash : g.gashes) {
-            plane.quad(vc, last, gash[0] - du * 1.5F, gash[1] - 0.16F, gash[0] + du * 1.5F, gash[1] + 0.16F, 0xE07A1010);
-            plane.quad(vc, last, gash[0] - du * 0.5F, gash[1] - 0.14F, gash[0] + du * 0.5F, gash[1] + 0.14F, 0xFFC03030);
+            int gx = x0 + Math.round(gash[0] * w), gy = y0 + Math.round(gash[1] * h), half = Math.max(6, Math.round(h * 0.16F));
+            gr.fill(gx - 2, gy - half, gx + 2, gy + half, 0xE07A1010);
+            gr.fill(gx - 1, gy - half + 2, gx + 1, gy + half - 2, 0xFFC03030);
         }
-        ItemStack knife = ItemStack.EMPTY;
-        float bladeU = 0, bladeV = 0;
         if (g.result < 0 && g.done < g.cuts) {
-            float lu = g.lineX[g.done];
-            // Pointillés.
-            for (float v = 0.02F; v < 0.98F; v += 0.08F) plane.quad(vc, last, lu - du / 2, v, lu + du / 2, Math.min(v + 0.04F, 0.98F), 0xD0FFFFFF);
-            // Zone verte.
-            float z0 = g.zone[g.done] - g.zoneHalf, z1 = g.zone[g.done] + g.zoneHalf;
-            plane.quad(vc, last, lu - du * 3, z0, lu + du * 3, z1, 0x6030A55E);
-            plane.quad(vc, last, lu - du * 3, z0, lu + du * 3, z0 + dv, 0xFF3DBA6F);
-            plane.quad(vc, last, lu - du * 3, z1 - dv, lu + du * 3, z1, 0xFF3DBA6F);
-            // Repère de la lame.
-            bladeU = lu;
-            bladeV = g.blade(now);
-            plane.quad(vc, last, lu - du * 5, bladeV - dv / 2, lu + du * 5, bladeV + dv / 2, 0xFFFFFFFF);
-            knife = g.knife;
+            int lx = x0 + Math.round(g.lineX[g.done] * w);
+            for (int y = y0; y < y0 + h; y += 6) gr.fill(lx, y, lx + 1, Math.min(y + 3, y0 + h), 0xD0FFFFFF);
+            int z0 = y0 + Math.round((g.zone[g.done] - g.zoneHalf) * h), z1 = y0 + Math.round((g.zone[g.done] + g.zoneHalf) * h);
+            gr.fill(lx - 4, z0, lx + 5, z1, 0x6030A55E);
+            gr.fill(lx - 4, z0, lx + 5, z0 + 1, 0xFF3DBA6F);
+            gr.fill(lx - 4, z1 - 1, lx + 5, z1, 0xFF3DBA6F);
+            int ky = y0 + Math.round(g.blade(now) * h);
+            gr.fill(lx - 7, ky, lx + 8, ky + 1, 0xFFFFFFFF);
+            if (!g.knife.isEmpty()) gr.renderItem(g.knife, lx + 6, ky - 14);
         }
-        // Éclair vert ou rouge sur tout le corps juste après un coup.
         long since = now - g.flashAt;
         if (since < 250) {
             int a = (int) (0x50 * (1F - since / 250F));
-            plane.quad(vc, last, 0F, 0F, 1F, 1F, (a << 24) | (g.flashOk ? 0x30A55E : 0xD0464B));
+            gr.fill(x0, y0, x0 + w, y0 + h, (a << 24) | (g.flashOk ? 0x30A55E : 0xD0464B));
         }
-        buffers.endBatch(RenderType.guiOverlay());
-
-        // Le couteau, à côté du repère, tourné vers la caméra.
-        if (!knife.isEmpty()) {
-            Vec3 p = plane.at(bladeU + 0.1F / width * 2F, bladeV);
-            pose.translate(p.x, p.y, p.z);
-            pose.mulPose(camera.rotation());
-            pose.scale(0.35F, 0.35F, 0.35F);
-            mc.getItemRenderer().renderStatic(knife, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                    pose, buffers, mc.level, 0);
-            buffers.endBatch();
-        }
-        pose.popPose();
-    }
-
-    /** Un rectangle face à la caméra, centré sur le corps (coordonnées relatives à la caméra). */
-    private record Plane(Vec3 center, Vector3f right, Vector3f up, float width, float height) {
-        Vec3 at(float u, float v) {
-            float x = (u - 0.5F) * width, y = (0.5F - v) * height;
-            return center.add(right.x * x + up.x * y, right.y * x + up.y * y, right.z * x + up.z * y);
-        }
-
-        void quad(VertexConsumer vc, PoseStack.Pose pose, float u0, float v0, float u1, float v1, int argb) {
-            vertex(vc, pose, at(u0, v0), argb);
-            vertex(vc, pose, at(u0, v1), argb);
-            vertex(vc, pose, at(u1, v1), argb);
-            vertex(vc, pose, at(u1, v0), argb);
-        }
-
-        private static void vertex(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, int argb) {
-            vc.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor(argb);
-        }
+        gr.pose().popPose();
     }
 }
