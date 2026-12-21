@@ -42,6 +42,8 @@ public class MerchantSystemScreen extends Screen {
 
     /** Une ligne affichée : en-tête de faction (row == null) ou PNJ. */
     private record Item(NpcDirectory.Row row, String header, int color, int count, int y, int h) {}
+    /** Boutons des PNJ absents de la map. */
+    private static final int RECREATE_W = 52, RETIRE_W = 48;
 
     /** Un choix d'un menu de filtre. */
     private record Choice(String label, String value, int color) {}
@@ -290,19 +292,31 @@ public class MerchantSystemScreen extends Screen {
                 if (rowOver) Ui.smoothRound(g, lx + 4, ry, lw - 8, ROW - 2, 5, 0x14FFFFFF);
                 // Petite barre à gauche dans la couleur de la faction.
                 if (!r.faction().isEmpty()) g.fill(lx + 6, ry + 4, lx + 8, ry + ROW - 6, argb(r.color()));
-                String name = fit(r.name(), lw - 140, true);
+                String name = fit(r.name(), lw - (r.missing() ? 250 : 140), true);
                 g.drawString(font, Ui.modernBold(name), lx + 13, ry + 4, r.dead() ? 0xFF8E8E8E : Ui.TEXT, false);
                 int tx = lx + 17 + font.width(Ui.modernBold(name));
-                String tag = r.type() + (r.dead() ? " · mort" : "");
+                String tag = r.type() + (r.dead() ? " · mort" : r.missing() ? " · absent" : "");
                 int tw = font.width(Ui.modern(tag)) + 8;
-                Ui.smoothRound(g, tx, ry + 2, tw, 12, 4, r.dead() ? 0x30FF6B6B : 0x305AC8FA);
-                g.drawString(font, Ui.modern(tag), tx + 4, ry + 4, r.dead() ? 0xFFFF9A9A : 0xFF9FDCFB, false);
+                boolean warn = r.dead() || r.missing();
+                Ui.smoothRound(g, tx, ry + 2, tw, 12, 4, warn ? 0x30FF6B6B : 0x305AC8FA);
+                g.drawString(font, Ui.modern(tag), tx + 4, ry + 4, warn ? 0xFFFF9A9A : 0xFF9FDCFB, false);
                 String where = r.dim() + "  " + r.x() + "  " + r.y() + "  " + r.z();
                 g.drawString(font, Ui.modern(fit(where, lw - 80, false)), lx + 13, ry + 16, 0xFFA8ACB3, false);
                 int bx = lx + lw - 12 - 40, by = ry + 6;
                 boolean over = rowOver && in(mouseX, mouseY, bx, by, 40, 16);
                 Ui.smoothRound(g, bx, by, 40, 16, 5, over ? 0x557BD88F : 0x2A7BD88F);
                 g.drawCenteredString(font, Ui.modern("TP"), bx + 20, by + 4, 0xFFBFF0C9);
+                if (r.missing()) {
+                    // Absent de la map (sauvegarde perdue) : le recréer à sa place, ou le retirer de la liste.
+                    int rx = bx - 4 - RETIRE_W;
+                    boolean overR = rowOver && in(mouseX, mouseY, rx, by, RETIRE_W, 16);
+                    Ui.smoothRound(g, rx, by, RETIRE_W, 16, 5, overR ? 0x55FF6B6B : 0x2AFF6B6B);
+                    g.drawCenteredString(font, Ui.modern("Retirer"), rx + RETIRE_W / 2, by + 4, 0xFFFFB3B3);
+                    int cx = rx - 4 - RECREATE_W;
+                    boolean overC = rowOver && in(mouseX, mouseY, cx, by, RECREATE_W, 16);
+                    Ui.smoothRound(g, cx, by, RECREATE_W, 16, 5, overC ? 0x557BD88F : 0x2A7BD88F);
+                    g.drawCenteredString(font, Ui.modern("Recréer"), cx + RECREATE_W / 2, by + 4, 0xFFBFF0C9);
+                }
             }
             g.disableScissor();
             int max = maxScroll(items);
@@ -465,7 +479,19 @@ public class MerchantSystemScreen extends Screen {
         for (Item it : items()) {
             if (it.row() == null) continue;
             int by = ly + 4 + it.y() - (int) scroll + 6;
-            if (in(mouseX, mouseY, lx + lw - 12 - 40, by, 40, 16)) {
+            int bx = lx + lw - 12 - 40;
+            if (it.row().missing()) {
+                int rx = bx - 4 - RETIRE_W;
+                int cx = rx - 4 - RECREATE_W;
+                int action = in(mouseX, mouseY, rx, by, RETIRE_W, 16) ? NpcDirectory.ActionPayload.FORGET
+                        : in(mouseX, mouseY, cx, by, RECREATE_W, 16) ? NpcDirectory.ActionPayload.RECREATE : -1;
+                if (action >= 0) {
+                    click();
+                    PacketDistributor.sendToServer(new NpcDirectory.ActionPayload(it.row().id(), action));
+                    return true;
+                }
+            }
+            if (in(mouseX, mouseY, bx, by, 40, 16)) {
                 click();
                 PacketDistributor.sendToServer(new NpcDirectory.TeleportPayload(it.row().id()));
                 minecraft.setScreen(null);

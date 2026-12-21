@@ -39,7 +39,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class NpcDirectory {
     /** Une ligne de la liste envoyée au client. */
     public record Row(String id, String name, String type, String faction, int color, String dim, int x, int y, int z,
-                      boolean dead) {}
+                      boolean dead, boolean missing) {}
 
     /** Côté client : dernière liste reçue, et ce qu'il faut rafraîchir quand elle arrive. */
     public static List<Row> clientRows = List.of();
@@ -166,7 +166,7 @@ public final class NpcDirectory {
             String faction = inFaction ? fr.pandoramc.generateur.Bases.name(server, e.base) : "";
             int color = inFaction ? fr.pandoramc.generateur.Bases.color(server, e.base) & 0xFFFFFF : 0;
             rows.add(new Row(en.getKey().toString(), e.name.isBlank() ? "Sans nom" : e.name, typeLabel(e.type), faction, color,
-                    dimLabel(e.dim), e.x, e.y, e.z, e.dead));
+                    dimLabel(e.dim), e.x, e.y, e.z, e.dead, missing(server, en.getKey(), e)));
         }
         // Rangés par faction (les PNJ sans faction à la fin), puis par nom.
         rows.sort(java.util.Comparator.comparing((Row r) -> r.faction().isEmpty())
@@ -204,13 +204,14 @@ public final class NpcDirectory {
                 buf.writeVarInt(r.y());
                 buf.writeVarInt(r.z());
                 buf.writeBoolean(r.dead());
+                buf.writeBoolean(r.missing());
             }
         }, buf -> {
             int n = Math.min(buf.readVarInt(), 100000);
             List<Row> rows = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 rows.add(new Row(buf.readUtf(64), buf.readUtf(256), buf.readUtf(64), buf.readUtf(256), buf.readInt(), buf.readUtf(256),
-                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
+                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(), buf.readBoolean()));
             }
             return new ListPayload(rows);
         });
@@ -233,7 +234,26 @@ public final class NpcDirectory {
         }
     }
 
+    /** Client → serveur : un PNJ absent de la map est recréé à sa place ({@link #RECREATE}) ou retiré de la liste ({@link #FORGET}). */
+    public record ActionPayload(String id, int action) implements CustomPacketPayload {
+        public static final int RECREATE = 0, FORGET = 1;
+        public static final Type<ActionPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "pnj_absent"));
+        public static final StreamCodec<FriendlyByteBuf, ActionPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeUtf(p.id(), 64);
+                    buf.writeVarInt(p.action());
+                }, buf -> new ActionPayload(buf.readUtf(64), buf.readVarInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     static void registerPayloads(PayloadRegistrar registrar) {
+        registrar.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer player) absent(player, p.id(), p.action());
+        }));
         registrar.playToServer(RequestPayload.TYPE, RequestPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) send(player);
         }));
@@ -252,6 +272,74 @@ public final class NpcDirectory {
             return;
         }
         PacketDistributor.sendToPlayer(player, new ListPayload(rows(player.server)));
+    }
+
+    private static ServerLevel level(MinecraftServer server, Entry e) {
+        ResourceLocation dim = ResourceLocation.tryParse(e.dim);
+        return dim == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dim));
+    }
+
+    /**
+     * Le PNJ n'est plus sur la map : sa place est chargée mais il n'y est pas (et il n'attend pas de réapparaître).
+     * Arrive si sa sauvegarde a été perdue (ex. bug de la v0.1.245 où les marchands ne pouvaient plus être chargés).
+     */
+    private static boolean missing(MinecraftServer server, UUID uuid, Entry e) {
+        if (e.dead) return false;
+        ServerLevel level = level(server, e);
+        if (level == null) return true;
+        BlockPos pos = new BlockPos(e.x, e.y, e.z);
+        return level.isPositionEntityTicking(pos) && level.getEntity(uuid) == null;
+    }
+
+    /** Recrée un PNJ absent à sa place (nom, orientation, faction ; articles et tenue à refaire), ou l'oublie. */
+    private static void absent(ServerPlayer player, String id, int action) {
+        if (!ItemEditsNetwork.canEdit(player)) return;
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(id);
+        } catch (IllegalArgumentException ex) {
+            return;
+        }
+        MinecraftServer server = player.server;
+        Data data = Data.get(server);
+        Entry e = data.npcs.get(uuid);
+        if (e == null) {
+            send(player);
+            return;
+        }
+        if (action == ActionPayload.FORGET) {
+            data.npcs.remove(uuid);
+            data.setDirty();
+            player.displayClientMessage(Component.literal("« " + (e.name.isBlank() ? "Sans nom" : e.name) + " » retiré de la liste."), true);
+            send(player);
+            return;
+        }
+        if (action != ActionPayload.RECREATE) return;
+        ServerLevel level = level(server, e);
+        if (level == null || !missing(server, uuid, e)) {
+            player.displayClientMessage(Component.literal(level == null ? "La dimension de ce PNJ n'existe pas."
+                    : "Ce PNJ est déjà là, ou sa zone n'est pas chargée (téléporte-toi d'abord)."), true);
+            send(player);
+            return;
+        }
+        Entity created = StationRegistry.MERCHANT.get().create(level);
+        if (!(created instanceof MerchantNpc npc)) return;
+        npc.setUUID(uuid);
+        npc.moveTo(e.x + 0.5, e.y, e.z + 0.5, e.yaw, 0F);
+        npc.setYHeadRot(e.yaw);
+        npc.setYBodyRot(e.yaw);
+        if (!e.name.isBlank()) npc.rename(e.name);
+        if (!e.base.isEmpty() && fr.pandoramc.generateur.Bases.factions(server).contains(e.base)) {
+            npc.config().base = e.base;
+            npc.config().baseName = fr.pandoramc.generateur.Bases.name(server, e.base);
+        }
+        if (level.addFreshEntity(npc)) {
+            seen(npc, false);
+            player.displayClientMessage(Component.literal("« " + (e.name.isBlank() ? "Sans nom" : e.name) + " » recréé à sa place."), true);
+        } else {
+            player.displayClientMessage(Component.literal("Impossible de recréer ce PNJ ici."), true);
+        }
+        send(player);
     }
 
     private static void teleport(ServerPlayer player, String id) {
