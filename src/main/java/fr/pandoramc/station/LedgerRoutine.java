@@ -104,10 +104,6 @@ public final class LedgerRoutine {
         counts.forEach((name, n) -> parts.add(n + " " + name));
         return String.join(Ledgers.SEP, parts);
     }
-        if (first.isEmpty()) return "";
-        String s = first.getCount() * times + " " + first.getHoverName().getString();
-        return kinds > 1 ? s + " +" + (kinds - 1) : s;
-    }
 
     /** Appelé à chaque tick du PNJ, côté serveur ; {@code otherBusy} = il encaisse en ce moment. */
     void tick(boolean otherBusy) {
