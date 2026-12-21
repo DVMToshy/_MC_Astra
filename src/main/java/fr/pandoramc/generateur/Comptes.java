@@ -617,6 +617,12 @@ public final class Comptes {
         return cache == null ? null : cache.get(name).orElse(null);
     }
 
+    /** Ce joueur est-il membre de la faction de cette clé de base ? (bandits qui épargnent une faction) */
+    public static boolean isMemberOf(MinecraftServer server, String uuid, String key) {
+        Bases.Base b = Bases.Data.get(server).state.bases.get(key);
+        return b != null && b.creee && b.membres.containsKey(uuid);
+    }
+
     /** Nom de l'autre faction dont ce joueur est déjà membre, ou null. */
     static String factionOf(MinecraftServer server, String uuid, String exceptKey) {
         for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) {

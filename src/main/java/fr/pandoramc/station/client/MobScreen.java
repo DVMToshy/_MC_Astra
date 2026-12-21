@@ -673,7 +673,8 @@ public class MobScreen extends Screen {
         for (String line : List.of(
                 Tacz.loaded() ? "Arme à feu : il vise et tire par rafales, recharge quand le chargeur est vide."
                         : "TaCZ n'est pas chargé : seulement des armes blanches (relance le jeu après son téléchargement).",
-                "Chaque bandit prend une apparence et une arme au hasard en apparaissant.")) {
+                "Chaque bandit prend une apparence et une arme au hasard en apparaissant.",
+                "Maj + clic droit sur un bandit : son menu (équipement, zone, réapparition, factions).")) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF8A8E95, false);
             y += 11;
         }

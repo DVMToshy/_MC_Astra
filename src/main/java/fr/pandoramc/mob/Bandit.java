@@ -6,8 +6,19 @@ import java.util.List;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.TaczGuns;
 import fr.pandoramc.station.MerchantSkins;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -37,6 +48,9 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
+ * Bandit : un humain hostile, posé à un endroit précis comme un PNJ (Maj + clic droit par un admin : son menu).
+ * Chacun a son équipement, sa zone de déplacement autour de sa place, sa réapparition et les factions qu'il
+ * épargne ; ses réglages de combat (vie, précision…) sont ceux du système Mob.
  * Bandit : un humain hostile, dessiné avec le modèle du joueur. Son skin vient d'une des apparences faites
  * avec le créateur de personnage (Systèmes › Mob › Bandit), avec la tenue choisie, et il porte une arme tirée
  * au hasard dans la liste : une arme à feu TaCZ (il la tient, vise et tire comme un joueur, recharge quand
@@ -56,6 +70,16 @@ public class Bandit extends Monster implements Mobs.Custom {
     private boolean drawn = false;
     private int cooldown = 0, reloadLeft = 0, burstLeft = 0, pause = 0, aimFor = 0, strafeFor = 0;
     private boolean strafeLeft = false;
+    /** Arme à feu rangée hors combat (il ne vise plus en se promenant) ; ressortie dès qu'il chasse. */
+    private ItemStack holster = ItemStack.EMPTY;
+    private int calm = 0;
+
+    // Réglages propres à ce bandit (menu admin).
+    private @Nullable BlockPos home = null;
+    private int radius = 8;
+    private boolean respawn = true;
+    private int respawnDelay = 60;
+    private final Set<String> spared = new LinkedHashSet<>();
 
     /** Aperçu du menu Mob : l'arme montrée dans sa main (choisie dans la liste). */
     public static ItemStack previewWeapon = ItemStack.EMPTY;
@@ -79,13 +103,17 @@ public class Bandit extends Monster implements Mobs.Custom {
     private Cerveau brain;
 
     private Cerveau brain() {
-        if (brain == null) brain = new Cerveau(this, ID, () -> walkFactor);
+        if (brain == null) {
+            brain = new Cerveau(this, ID, () -> walkFactor);
+            brain.spare = this::spares;
+        }
         return brain;
     }
 
     @Override
     protected void registerGoals() {
         brain().install(goalSelector, targetSelector, new HuntGoal());
+        goalSelector.addGoal(5, new HomeGoal());
     }
 
     @Override
@@ -129,11 +157,44 @@ public class Bandit extends Monster implements Mobs.Custom {
     private void applyWeapon() {
         List<ItemStack> weapons = Bandits.weapons();
         ItemStack weapon = weapons.isEmpty() ? ItemStack.EMPTY : weapons.get(random.nextInt(weapons.size())).copy();
-        if (!weapon.isEmpty() && Tacz.loaded() && TaczGuns.isGun(weapon)) TaczGuns.refill(weapon);
-        setItemSlot(EquipmentSlot.MAINHAND, weapon);
+        setWeapon(weapon);
+    }
+
+    /** Son arme : en main, ou rangée (arme à feu hors combat). */
+    public ItemStack weapon() {
+        return getMainHandItem().isEmpty() ? holster : getMainHandItem();
+    }
+
+    /** Lui donne une arme (vide = à mains nues). Une arme à feu est rangée jusqu'au prochain combat. */
+    public void setWeapon(ItemStack weapon) {
+        weapon = weapon.copy();
+        boolean gun = !weapon.isEmpty() && Tacz.loaded() && TaczGuns.isGun(weapon);
+        if (gun) TaczGuns.refill(weapon);
+        if (gun && getTarget() == null) {
+            holster = weapon;
+            setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        } else {
+            holster = ItemStack.EMPTY;
+            setItemSlot(EquipmentSlot.MAINHAND, weapon);
+        }
         setDropChance(EquipmentSlot.MAINHAND, 0F);
         drawn = false;
         reloadLeft = 0;
+    }
+
+    /** Met une apparence de la liste (skin + tenue), ou un skin envoyé par le créateur. */
+    public void setLook(String skin, boolean slim) {
+        entityData.set(SKIN, skin);
+        entityData.set(SLIM, slim);
+    }
+
+    public void setOutfit(int i, ItemStack piece) {
+        setItemSlot(Bandits.OUTFIT[i], piece.copyWithCount(Math.min(1, piece.getCount())));
+        setDropChance(Bandits.OUTFIT[i], 0F);
+    }
+
+    public void lookFromList(int index) {
+        applyLook(index);
     }
 
     /** Nouvelle apparence et nouvelle arme, au hasard. */
@@ -148,6 +209,7 @@ public class Bandit extends Monster implements Mobs.Custom {
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
         setLeftHanded(false);
         equipRandom();
+        setHome(blockPosition());
         return data;
     }
 
@@ -187,6 +249,14 @@ public class Bandit extends Monster implements Mobs.Custom {
         super.addAdditionalSaveData(tag);
         tag.putString("Skin", entityData.get(SKIN));
         tag.putBoolean("Fins", slimArms());
+        if (!holster.isEmpty()) tag.put("Arme", holster.save(registryAccess()));
+        if (home != null) tag.putLong("Maison", home.asLong());
+        tag.putInt("Rayon", radius);
+        tag.putBoolean("Reapparait", respawn);
+        tag.putInt("Delai", respawnDelay);
+        ListTag list = new ListTag();
+        for (String key : spared) list.add(StringTag.valueOf(key));
+        tag.put("Epargne", list);
     }
 
     @Override
@@ -194,6 +264,91 @@ public class Bandit extends Monster implements Mobs.Custom {
         super.readAdditionalSaveData(tag);
         entityData.set(SKIN, tag.getString("Skin"));
         entityData.set(SLIM, tag.getBoolean("Fins"));
+        holster = tag.contains("Arme") ? ItemStack.parseOptional(registryAccess(), tag.getCompound("Arme")) : ItemStack.EMPTY;
+        if (tag.contains("Maison")) home = BlockPos.of(tag.getLong("Maison"));
+        if (tag.contains("Rayon")) radius = tag.getInt("Rayon");
+        if (tag.contains("Reapparait")) respawn = tag.getBoolean("Reapparait");
+        if (tag.contains("Delai")) respawnDelay = tag.getInt("Delai");
+        spared.clear();
+        ListTag list = tag.getList("Epargne", Tag.TAG_STRING);
+        for (int i = 0; i < list.size(); i++) spared.add(list.getString(i));
+        applyZone();
+    }
+
+    // ---- place, zone, réapparition, factions épargnées ----
+
+    public @Nullable BlockPos home() {
+        return home;
+    }
+
+    public void setHome(BlockPos pos) {
+        home = pos.immutable();
+        applyZone();
+    }
+
+    public int radius() {
+        return radius;
+    }
+
+    public void setRadius(int r) {
+        radius = Mth.clamp(r, 0, 128);
+        applyZone();
+    }
+
+    public boolean respawns() {
+        return respawn;
+    }
+
+    public void setRespawn(boolean on) {
+        respawn = on;
+    }
+
+    public int respawnDelay() {
+        return respawnDelay;
+    }
+
+    public void setRespawnDelay(int s) {
+        respawnDelay = Mth.clamp(s, 1, 86400);
+    }
+
+    public Set<String> spared() {
+        return spared;
+    }
+
+    /** Il ne se promène pas plus loin que son rayon autour de sa place (0 = il reste à sa place). */
+    private void applyZone() {
+        if (home != null) restrictTo(home, radius);
+    }
+
+    /** Épargné : un joueur membre ou un PNJ d'une des factions choisies (et jamais un autre bandit). */
+    private boolean spares(@Nullable LivingEntity e) {
+        if (e == null) return false;
+        if (e instanceof Bandit) return true;
+        if (spared.isEmpty() || !(level() instanceof ServerLevel server)) return false;
+        if (e instanceof fr.pandoramc.station.MerchantNpc npc) return spared.contains(npc.config().base);
+        if (e instanceof Player p) {
+            for (String key : spared) {
+                if (fr.pandoramc.generateur.Comptes.isMemberOf(server.getServer(), p.getStringUUID(), key)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Maj + clic droit par un administrateur : le menu de ce bandit. */
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || !player.isShiftKeyDown() || !isAlive()) return super.mobInteract(player, hand);
+        if (player instanceof ServerPlayer sp) {
+            if (!fr.pandoramc.content.ItemEditsNetwork.canEdit(sp)) return super.mobInteract(player, hand);
+            BanditAdmin.open(sp, this);
+        }
+        return InteractionResult.sidedSuccess(level().isClientSide);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        if (!level().isClientSide && respawn && level() instanceof ServerLevel server) BanditRespawns.schedule(server, this);
     }
 
     // ---- réglages du système Mob ----
@@ -235,6 +390,22 @@ public class Bandit extends Monster implements Mobs.Custom {
         super.aiStep();
         updateSwingTime();
         if (level().isClientSide || !isAlive()) return;
+        if (home == null) setHome(blockPosition());
+        // Arme à feu : sortie en combat, rangée après 3 s de calme (il ne vise pas en se promenant).
+        boolean fighting = getTarget() != null && isAggressive();
+        if (fighting) {
+            calm = 0;
+            if (getMainHandItem().isEmpty() && !holster.isEmpty()) {
+                setItemSlot(EquipmentSlot.MAINHAND, holster);
+                holster = ItemStack.EMPTY;
+                drawn = false;
+            }
+        } else if (hasGun() && ++calm > 60 && reloadLeft <= 0) {
+            TaczGuns.aim(this, false);
+            holster = getMainHandItem();
+            setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            drawn = false;
+        }
         if (cooldown > 0) cooldown--;
         if (pause > 0) pause--;
         if (reloadLeft > 0 && --reloadLeft == 0 && hasGun()) {
@@ -400,6 +571,33 @@ public class Bandit extends Monster implements Mobs.Custom {
             setYRot(yHeadRot);
             yBodyRot = yHeadRot;
             fire(target);
+        }
+    }
+
+    /** Sans proie, il revient dans sa zone s'il en est sorti (poursuite, fuite…). */
+    private class HomeGoal extends Goal {
+        HomeGoal() {
+            setFlags(EnumSet.of(Goal.Flag.MOVE));
+        }
+
+        private boolean away() {
+            return home != null && getTarget() == null
+                    && home.distToCenterSqr(position()) > (radius + 2.0) * (radius + 2.0) + 1.0;
+        }
+
+        @Override
+        public boolean canUse() {
+            return away();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return away() && !getNavigation().isDone();
+        }
+
+        @Override
+        public void start() {
+            if (home != null) getNavigation().moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, walkFactor);
         }
     }
 
