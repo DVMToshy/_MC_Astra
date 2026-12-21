@@ -91,6 +91,14 @@ public final class TaczGuns {
         gun.setBulletInBarrel(stack, true);
     }
 
+    /** Arme vide (chargeur à zéro, pas de balle engagée) : une arme fabriquée sort de l'établi sans munitions. */
+    public static void unload(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return;
+        gun.setCurrentAmmoCount(stack, 0);
+        gun.setBulletInBarrel(stack, false);
+    }
+
     /** Temps de rechargement de l'arme, en ticks (selon le pack d'armes). */
     public static int reloadTicks(ItemStack stack) {
         CommonGunIndex index = index(stack);

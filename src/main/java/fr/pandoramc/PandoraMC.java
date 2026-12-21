@@ -143,6 +143,9 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.mob.Butin::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Butin.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Corps.class);
+        // Atelier d'armurier : crafts d'armes TaCZ (établi d'armes, plans, pièces avec un état).
+        fr.pandoramc.armes.Armurerie.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Armurerie.class);
         // Bases : chaque générateur alimente les terminaux proches ; appli Gestion (PNJ marchands, ventes, caisse).
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.Ressources.registerPayloads(event.registrar("1")));

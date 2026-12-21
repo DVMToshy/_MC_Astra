@@ -217,6 +217,9 @@ public final class ContentItems {
                 json.has("boxesHaut") ? boxes(json.getAsJsonArray("boxesHaut")) : null);
         boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
         double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
+        if (json.has("armurier") && json.get("armurier").getAsBoolean()) {
+            return new fr.pandoramc.armes.ArmurierBlock(props, box, flames, steam);
+        }
         if (json.has("comptes") && json.get("comptes").getAsBoolean()) {
             return new fr.pandoramc.comptes.LedgerBlock(props, box, flames, steam);
         }
@@ -276,6 +279,7 @@ public final class ContentItems {
         String id = json.get("id").getAsString();
         if (id.equals("livre_de_recettes")) return new fr.pandoramc.carnet.RecipeBookItem(props.stacksTo(1));
         if (id.equals("page_de_recette")) return new fr.pandoramc.carnet.RecipePageItem(props.stacksTo(1));
+        if (id.equals("plan_d_arme")) return new fr.pandoramc.armes.PlanItem(props.stacksTo(1));
         // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
         if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));
         if (id.equals("crayon") || id.equals("stylo")) return new fr.pandoramc.ecriture.OutilEcriture(props.stacksTo(json.get("stack").getAsInt()));

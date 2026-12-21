@@ -265,7 +265,10 @@ public final class Loot {
             Item item = item(e.item());
             if (item == Items.AIR) continue;
             int count = e.min() + (e.max() > e.min() ? random.nextInt(e.max() - e.min() + 1) : 0);
-            box.setItem(cells.get(next++), new ItemStack(item, Math.min(count, new ItemStack(item).getMaxStackSize())));
+            ItemStack stack = new ItemStack(item, Math.min(count, new ItemStack(item).getMaxStackSize()));
+            // Pièce d'arme : un état au hasard (neuf, bon, usé, abîmé).
+            fr.pandoramc.armes.Armurerie.stampLoot(stack, random);
+            box.setItem(cells.get(next++), stack);
         }
         Item dust = BuiltInRegistries.ITEM.get(DUST);
         for (int i = next; i < cells.size(); i++) {
