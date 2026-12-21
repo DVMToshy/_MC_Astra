@@ -782,34 +782,34 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             ItemStack worn = npc == null ? ItemStack.EMPTY
                     : weaponRow ? (npc instanceof MerchantNpc merchant ? merchant.weapon() : ItemStack.EMPTY)
                     : npc.getItemBySlot(MerchantNpc.OUTFIT_SLOTS[i]);
-            Ui.smoothRound(g, x, y, EW, 24, 7, 0x12FFFFFF);
-            g.drawString(font, Ui.modern(OUTFIT_NAMES[i]), x + 8, y + 8, SOFT, false);
+            Ui.smoothRound(g, x, y, EW, 22, 7, 0x12FFFFFF);
+            g.drawString(font, Ui.modern(OUTFIT_NAMES[i]), x + 8, y + 7, SOFT, false);
             int ix = x + 72;
             if (worn.isEmpty()) {
-                Ui.dashed(g, ix, y + 5, 14, 14, 0x40FFFFFF);
-                g.drawString(font, Ui.modern(weaponRow ? "Mains nues" : "Rien"), ix + 20, y + 8, SOFT, false);
+                Ui.dashed(g, ix, y + 4, 14, 14, 0x40FFFFFF);
+                g.drawString(font, Ui.modern(weaponRow ? "Mains nues" : "Rien"), ix + 20, y + 7, SOFT, false);
             } else {
-                g.renderItem(worn, ix - 1, y + 4);
-                g.drawString(font, fit(worn.getHoverName().getString(), EW - 170), ix + 20, y + 8, Ui.TEXT, false);
+                g.renderItem(worn, ix - 1, y + 3);
+                g.drawString(font, fit(worn.getHoverName().getString(), EW - 170), ix + 20, y + 7, Ui.TEXT, false);
             }
             int index = i;
             Component choose = Ui.modernBold(worn.isEmpty() ? "Choisir" : "Changer");
             int cw = font.width(choose) + 14;
             int cx = x + EW - 26 - cw;
-            boolean overChoose = over(mx, my, cx, y + 5, cw, 14);
-            Ui.smoothRound(g, cx, y + 5, cw, 14, 5, overChoose ? 0x48FFFFFF : 0x24FFFFFF);
-            g.drawString(font, choose, cx + 7, y + 8, Ui.TEXT, false);
-            hit(cx, y + 5, cw, 14, () -> openOutfitPicker(index));
+            boolean overChoose = over(mx, my, cx, y + 4, cw, 14);
+            Ui.smoothRound(g, cx, y + 4, cw, 14, 5, overChoose ? 0x48FFFFFF : 0x24FFFFFF);
+            g.drawString(font, choose, cx + 7, y + 7, Ui.TEXT, false);
+            hit(cx, y + 4, cw, 14, () -> openOutfitPicker(index));
             if (!worn.isEmpty()) {
-                boolean overRemove = over(mx, my, x + EW - 18, y + 6, 12, 12);
-                g.drawString(font, Ui.modernBig("×"), x + EW - 15, y + 7, overRemove ? RED : SOFT, false);
-                hit(x + EW - 18, y + 6, 12, 12, () -> {
+                boolean overRemove = over(mx, my, x + EW - 18, y + 5, 12, 12);
+                g.drawString(font, Ui.modernBig("×"), x + EW - 15, y + 6, overRemove ? RED : SOFT, false);
+                hit(x + EW - 18, y + 5, 12, 12, () -> {
                     PacketDistributor.sendToServer(new StationNetwork.AdminOutfitPayload(index,
                             BuiltInRegistries.ITEM.getKey(Items.AIR)));
                     clickSound();
                 });
             }
-            y += 26;
+            y += 24;
         }
         // Face aux monstres : rien, il s'enfuit, ou il se défend (avec l'arme ci-dessus).
         y += 2;
@@ -833,6 +833,12 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
             bx -= 3;
         }
         g.drawString(font, fit("Face aux monstres", bx - x - 10), x + 8, y + 5, Ui.TEXT, false);
+        y += 20;
+        // Dégâts de chaque coup quand il se défend : selon l'arme (0), ou une valeur fixe en points de vie.
+        int damage = menu.config().damage;
+        String value = damage == 0 ? "selon l'arme" : damage + " PV";
+        stepRow(g, x, y, "Dégâts / coup", value, new String[] {"−5", "−1", "+1", "+5"}, EditMenu.BUTTON_DAMAGE,
+                reaction == MerchantDanger.DEFEND, mx, my);
     }
 
     private void drawList(GuiGraphics g, int mx, int my) {

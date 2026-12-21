@@ -24,7 +24,7 @@ import net.minecraft.world.item.ItemStack;
  * { "id": "...", "type": "machine" | "merchant", "name": "...", "where": "...",
  *   "skin": "default:steve" | "Pseudo" | "https://…png" | "custom:…", "slim": false,   (PNJ)
  *   "immortal": true, "health": 20, "respawn": true, "respawnSeconds": 30,         (PNJ)
- *   "attackable": false, "reaction": "rien" | "fuit" | "defend",                   (PNJ)
+ *   "attackable": false, "reaction": "rien" | "fuit" | "defend", "damage": 0,      (PNJ, 0 = selon l'arme)
  *   "recipes": [ { "inputs": [ {"id":"minecraft:diamond","count":2} ], "outputs": [...],
  *                  "seconds": 5, "qte": "none" | "frappe" | "sequence" | "equilibre",   (station)
  *                  "price": 12.5 } ] }                                                  (PNJ, en dollars)
@@ -49,6 +49,7 @@ public final class StationJson {
             json.addProperty("respawnSeconds", host.config().respawnSeconds);
             json.addProperty("attackable", host.config().attackable);
             json.addProperty("reaction", fr.pandoramc.station.MerchantDanger.NAMES[host.config().reaction]);
+            json.addProperty("damage", host.config().damage);
             json.addProperty("frozen", host.config().frozen);
             json.addProperty("hideName", host.config().hideName);
         }
@@ -113,6 +114,7 @@ public final class StationJson {
             config.respawnSeconds = 30;
         }
         if (json.has("attackable")) config.attackable = json.get("attackable").getAsBoolean();
+        if (json.has("damage")) config.damage = Math.clamp(json.get("damage").getAsInt(), 0, StationConfig.MAX_DAMAGE);
         if (json.has("reaction")) {
             config.reaction = Math.max(0, java.util.Arrays.asList(fr.pandoramc.station.MerchantDanger.NAMES)
                     .indexOf(json.get("reaction").getAsString()));

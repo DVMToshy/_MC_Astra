@@ -265,6 +265,22 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         return !config.immortal && super.hurt(source, amount);
     }
 
+    /** Avance l'animation du coup de bras (les monstres le font dans Monster.aiStep, pas les PathfinderMob). */
+    @Override
+    public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
+    }
+
+    /** Coup porté en se défendant : dégâts fixes réglés par l'admin, sinon ceux de son arme (attributs). */
+    @Override
+    public boolean doHurtTarget(Entity target) {
+        if (config.damage <= 0) return super.doHurtTarget(target);
+        boolean hit = target.hurt(damageSources().mobAttack(this), config.damage);
+        if (hit) setLastHurtMob(target);
+        return hit;
+    }
+
     /** Applique les points de vie réglés par l'admin. */
     @Override
     public void lifeChanged() {
@@ -387,6 +403,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         config.respawnSeconds = remote.respawnSeconds;
         config.attackable = remote.attackable;
         config.reaction = remote.reaction;
+        config.damage = remote.damage;
         lifeChanged();
     }
 
