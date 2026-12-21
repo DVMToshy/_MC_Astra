@@ -114,6 +114,9 @@ public final class InstallerCore {
         }
         installMods(modsDir, log);
 
+        log.progress(86, "Téléchargement des armes (TaCZ)...");
+        installTacz(modsDir, log);
+
         log.progress(90, "Installation de la mise à jour automatique...");
         String versionId = installUpdater(mcDir, modsDir, log);
 
@@ -185,6 +188,49 @@ public final class InstallerCore {
             for (File f : edit) Files.delete(f.toPath());
         }
         installMod(modsDir, "pandoramc", log);
+    }
+
+    /** Armes modernes : le mod TaCZ, téléchargé depuis Modrinth (trop gros pour être rangé dans l'installeur). */
+    private void installTacz(File modsDir, Log log) throws Exception {
+        String file = props.getProperty("tacz_file");
+        File target = new File(modsDir, file);
+        if (target.isFile() && props.getProperty("tacz_sha1").equals(sha1(target))) {
+            log.info("TaCZ (armes) est déjà installé.");
+            return;
+        }
+        File tmp = new File(modsDir, file + ".part");
+        log.info("Téléchargement de TaCZ (armes modernes)...");
+        try {
+            download(props.getProperty("tacz_url"), tmp, (done, total) -> {
+                String mo = (done / 1024 / 1024) + (total > 0 ? " / " + (total / 1024 / 1024) : "") + " Mo";
+                log.progress(86, "Téléchargement des armes (TaCZ)... " + mo);
+            });
+            if (!props.getProperty("tacz_sha1").equals(sha1(tmp))) {
+                throw new IOException("fichier abîmé, relance l'installeur");
+            }
+        } catch (IOException e) {
+            Files.deleteIfExists(tmp.toPath());
+            throw new IOException("Impossible de télécharger TaCZ (les armes). Vérifie ta connexion internet.\n(" + e.getMessage() + ")", e);
+        }
+        // Retire les autres versions de TaCZ.
+        File[] old = modsDir.listFiles((dir, name) -> name.toLowerCase(Locale.ENGLISH).startsWith("tacz") && name.endsWith(".jar"));
+        if (old != null) {
+            for (File f : old) Files.delete(f.toPath());
+        }
+        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        log.info("Mod copié : " + target.getAbsolutePath());
+    }
+
+    private static String sha1(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+        try (InputStream in = Files.newInputStream(f.toPath())) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     private void installMod(File modsDir, String name, Log log) throws IOException {
