@@ -42,9 +42,10 @@ public final class Loot {
      * Récolte de carburant (Systèmes › Loot › Carburant) : sur ce bloc, un jerrican vide se remplit (20 L).
      * litres = réserve du bloc ; minutes = temps pour qu'une réserve vide redevienne pleine ;
      * outil = "pompe" (pompe à main en main + jerrican vide sur soi) ou "jerrican" (jerrican vide en main) ;
-     * qte = mini-jeu : "pompe", "vanne" ou "aucun" (rempli tout de suite).
+     * qte = mini-jeu : "pompe", "vanne" ou "aucun" (rempli tout de suite) ;
+     * stockage = ne se recharge pas tout seul : vide quand on le pose, on le remplit en y versant des jerricans pleins.
      */
-    public record Fuel(String block, int litres, int minutes, String outil, String qte) {}
+    public record Fuel(String block, int litres, int minutes, String outil, String qte, boolean stockage) {}
 
     public static final List<String> OUTILS = List.of("pompe", "jerrican"), QTES = List.of("pompe", "vanne", "aucun");
     public static final int MAX_LITRES = 10000, MAX_MINUTES = 10080;
@@ -162,6 +163,7 @@ public final class Loot {
             o.addProperty("minutes", f.minutes());
             o.addProperty("outil", f.outil());
             o.addProperty("qte", f.qte());
+            o.addProperty("stockage", f.stockage());
             fa.add(o);
         }
         root.add("carburant", fa);
@@ -174,7 +176,8 @@ public final class Loot {
         String outil = str(o, "outil", "jerrican"), qte = str(o, "qte", "vanne");
         if (!OUTILS.contains(outil)) outil = "jerrican";
         if (!QTES.contains(qte)) qte = "vanne";
-        return new Fuel(rl.toString(), clamp(num(o, "litres", 40), 20, MAX_LITRES), clamp(num(o, "minutes", 240), 1, MAX_MINUTES), outil, qte);
+        return new Fuel(rl.toString(), clamp(num(o, "litres", 40), 20, MAX_LITRES), clamp(num(o, "minutes", 240), 1, MAX_MINUTES), outil, qte,
+                o.has("stockage") && o.get("stockage").isJsonPrimitive() && o.get("stockage").getAsBoolean());
     }
 
     private static @Nullable Category parse(JsonObject o) {
