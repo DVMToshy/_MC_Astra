@@ -19,6 +19,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -26,7 +27,62 @@ import net.minecraft.world.item.Items;
 
 /** Pages des plans d'armes (livre de l'établi et plan ouvert en main) : papier, ingrédients, arme en 3D. */
 final class Pages {
-    static final int INK = 0xFF2B2620, MUTED = 0xFF7A6F60, OK = 0xFF3F7F4A, BAD = 0xFFB0473A, PAPER = 0xFFEAE3D2;
+    static final int INK = 0xFF33281D, MUTED = 0xFF76664E, OK = 0xFF4A6A2A, BAD = 0xFF9B3A24, PAPER = 0xFFD8CAA4;
+    /** Écriture claire sur la bâche ou le métal. */
+    static final int CHALK = 0xFFEFE2C0, CHALK_BAD = 0xFFE8A07A, CHALK_OK = 0xFFB9D98A;
+
+    private static final ResourceLocation PAPIER = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/papier.png");
+    private static final ResourceLocation F_HAND = ResourceLocation.fromNamespaceAndPath("pandoramc", "crayon"),
+            F_HAND_BIG = ResourceLocation.fromNamespaceAndPath("pandoramc", "crayon_grand");
+
+    /** Écrit à la main (crayon), pour le carnet, les plans et les notes. */
+    static Component hand(String text) {
+        return Component.literal(text).withStyle(st -> st.withFont(F_HAND));
+    }
+
+    static Component handBig(String text) {
+        return Component.literal(text).withStyle(st -> st.withFont(F_HAND_BIG));
+    }
+
+    /** Coupe un texte écrit à la main pour qu'il tienne dans {@code max}. */
+    static String fitHand(Font font, String text, int max) {
+        if (font.width(hand(text)) <= max) return text;
+        String t = text;
+        while (t.length() > 1 && font.width(hand(t + "…")) > max) t = t.substring(0, t.length() - 1);
+        return t + "…";
+    }
+
+    /** Morceau de ruban adhésif (gris, un peu transparent). */
+    static void tape(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w, y + h, 0xC8A9A595);
+        for (int i = x + 2; i < x + w; i += 4) g.fill(i, y, i + 1, y + h, 0x18000000);
+        g.fill(x, y, x + w, y + 1, 0x30FFFFFF);
+    }
+
+    /** Petite note de papier scotchée (cartes du montage). */
+    static void note(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x + 2, y + 3, x + w + 2, y + h + 3, 0x50000000);
+        paper(g, x, y, w, h, 0);
+        tape(g, x + 6, y - 4, 22, 8);
+        tape(g, x + w - 28, y - 4, 22, 8);
+    }
+
+    /** Bouton en plaque de métal rouillée, texte peint. */
+    static void plate(GuiGraphics g, Font font, String text, int x, int y, int w, int h, boolean hover, boolean primary, boolean enabled) {
+        int bg = !enabled ? 0xFF3A3530 : primary ? (hover ? 0xFF8A5230 : 0xFF77442A) : (hover ? 0xFF54504A : 0xFF46423D);
+        g.fill(x, y, x + w, y + h, 0xFF1E1B18);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, enabled ? 0x40FFFFFF : 0x14FFFFFF);
+        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x40000000);
+        // rivets
+        int rv = enabled ? 0xFFB08A60 : 0xFF6A6258;
+        g.fill(x + 3, y + 3, x + 4, y + 4, rv);
+        g.fill(x + w - 4, y + 3, x + w - 3, y + 4, rv);
+        g.fill(x + 3, y + h - 4, x + 4, y + h - 3, rv);
+        g.fill(x + w - 4, y + h - 4, x + w - 3, y + h - 3, rv);
+        Component c = Ui.modernBold(text);
+        g.drawString(font, c, x + (w - font.width(c)) / 2, y + (h - 8) / 2, enabled ? CHALK : 0xFF7A7268, enabled);
+    }
 
     private static final Map<String, ItemStack> ICONS = new HashMap<>();
 
@@ -41,14 +97,14 @@ final class Pages {
         });
     }
 
-    /** Une feuille de papier (légèrement ombrée côté reliure si {@code spine} = -1 gauche / 1 droite). */
+    /** Une feuille de papier jaunie et tachée (légèrement ombrée côté reliure si {@code spine} = -1 gauche / 1 droite). */
     static void paper(GuiGraphics g, int x, int y, int w, int h, int spine) {
-        Ui.smoothRound(g, x, y, w, h, 4, PAPER);
-        for (int j = y + 18; j < y + h - 8; j += 12) g.fill(x + 8, j, x + w - 8, j + 1, 0x12000000);
+        g.blit(PAPIER, x, y, w, h, 0, 0, 96, 128, 96, 128);
+        for (int j = y + 18; j < y + h - 8; j += 12) g.fill(x + 8, j, x + w - 8, j + 1, 0x10000000);
         if (spine != 0) {
             int sx = spine < 0 ? x : x + w - 10;
             for (int k = 0; k < 10; k++) {
-                int a = (int) (0x30 * (1 - k / 10F));
+                int a = (int) (0x38 * (1 - k / 10F));
                 int xx = spine < 0 ? sx + k : sx + 9 - k;
                 g.fill(xx, y + 2, xx + 1, y + h - 2, a << 24);
             }
@@ -90,8 +146,8 @@ final class Pages {
             ItemStack ic = icon(p.item());
             ArmurerieClient.item(g, ic, x, yy, 12);
             String line = p.nom() + " · " + ic.getHoverName().getString();
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, line, w - 26)), x + 15, yy + 2, ok ? INK : BAD, false);
-            if (player != null) g.drawString(font, Ui.modernBold(ok ? "✓" : "✗"), x + w - 8, yy + 2, ok ? OK : BAD, false);
+            g.drawString(font, hand(fitHand(font, line, w - 26)), x + 15, yy + 2, ok ? INK : BAD, false);
+            if (player != null) g.drawString(font, hand(ok ? "✓" : "✗"), x + w - 8, yy + 2, ok ? OK : BAD, false);
             row++;
         }
         return row * 15;

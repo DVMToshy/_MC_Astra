@@ -197,7 +197,8 @@ public class ArmurerieScreen extends Screen {
 
     // ---- géométrie ----
 
-    private static final ResourceLocation TABLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/etabli.png");
+    private static final ResourceLocation TABLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/etabli.png"),
+            TABLE_MONTAGE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/etabli_montage.png");
 
     /** Point (x, y) de la texture de l'établi (320×180) à l'écran. */
     private int tx(float u) {
@@ -242,12 +243,18 @@ public class ArmurerieScreen extends Screen {
         return Math.max(1, (book()[3] - 54 - 8) / 15);
     }
 
+    /** Montage : la bâche étalée sur l'établi (texture etabli_montage). */
     private int[] mat() {
-        return new int[]{x0 + 10, y0 + 34, w - 20 - 118, h - 34 - 36};
+        return new int[]{tx(8), ty(23), tx(239) - tx(8), ty(156) - ty(23)};
     }
 
     private int[] backButton() {
-        return new int[]{x0 + w - 10 - 70, y0 + 8, 70, 18};
+        return new int[]{x0 + w - 8 - 64, y0 + Math.max(2, (ty(21) - y0 - 18) / 2), 64, 18};
+    }
+
+    /** Note scotchée à droite de la bâche : chances et ordre de montage. */
+    private int[] sideNote() {
+        return new int[]{tx(248), ty(26), tx(314) - tx(248), ty(152) - ty(26)};
     }
 
     // ---- livre ----
@@ -283,34 +290,45 @@ public class ArmurerieScreen extends Screen {
         int half = b[2] / 2;
         // le livre posé dessus (ombre, couverture, deux pages)
         g.fill(b[0] - 2, b[1] + 3, b[0] + b[2] + 6, b[1] + b[3] + 7, 0x40000000);
-        Ui.smoothRound(g, b[0] - 4, b[1] - 3, b[2] + 8, b[3] + 6, 6, 0xFF3A2C22);
+        // carnet de terrain : couverture en carton usé, dos rafistolé au ruban adhésif
+        g.fill(b[0] - 4, b[1] - 3, b[0] + b[2] + 4, b[1] + b[3] + 3, 0xFF4A3826);
+        g.fill(b[0] - 4, b[1] - 3, b[0] + b[2] + 4, b[1] - 2, 0xFF6A5238);
+        g.fill(b[0] - 3, b[1] + b[3] + 1, b[0] + 6, b[1] + b[3] + 3, 0xFF33261A);
         Pages.paper(g, b[0], b[1], half, b[3], 1);
         Pages.paper(g, b[0] + half, b[1], half, b[3], -1);
         g.fill(b[0] + half - 1, b[1] + 2, b[0] + half + 1, b[1] + b[3] - 2, 0x40000000);
+        Pages.tape(g, b[0] + half - 5, b[1] - 6, 10, 14);
+        Pages.tape(g, b[0] + half - 5, b[1] + b[3] - 8, 10, 14);
         // page de gauche : le sommaire des plans appris
         int lx = b[0] + 10, lw = half - 18;
-        g.drawString(font, Ui.modernTitle(crafts.size() > 1 ? "Plans appris" : "Plan appris"), lx, b[1] + 9, Pages.INK, false);
+        g.drawString(font, Pages.handBig(crafts.size() > 1 ? "Plans appris" : "Plan appris"), lx, b[1] + 5, Pages.INK, false);
         int per = sommaireRows(), first = page / per * per;
         for (int k = 0; k < per && first + k < crafts.size(); k++) {
             int[] r = sommaireRow(k);
             boolean sel = first + k == page, hov = ArmurerieClient.in(mx, my, r[0], r[1], r[2], r[3]);
-            if (sel || hov) Ui.smoothRound(g, r[0], r[1], r[2], r[3], 3, sel ? 0x1E2B2620 : 0x0F2B2620);
-            String n = ArmurerieClient.fit(font, crafts.get(first + k).nom(), lw);
-            g.drawString(font, sel ? Ui.modernBold(n) : Ui.modern(n), lx, r[1] + 3, sel ? Pages.INK : Pages.MUTED, false);
+            if (hov && !sel) g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], 0x0F33281D);
+            String n = Pages.fitHand(font, crafts.get(first + k).nom(), lw - 8);
+            g.drawString(font, Pages.hand(n), lx, r[1] + 3, sel ? Pages.INK : Pages.MUTED, false);
+            // le plan choisi est entouré au crayon
+            if (sel) {
+                int nw = font.width(Pages.hand(n));
+                g.fill(lx - 3, r[1] + r[3] - 1, lx + nw + 4, r[1] + r[3], 0xB0A33A24);
+                g.fill(lx - 3, r[1] + 1, lx - 2, r[1] + r[3], 0xB0A33A24);
+            }
         }
         int pages = (crafts.size() + per - 1) / per, cur = page / per;
         int[] pa = arrow(-1), na = arrow(1);
         boolean hasPrev = cur > 0, hasNext = cur < pages - 1;
         g.drawString(font, Ui.modernBold("‹"), pa[0] + 5, pa[1] + 3, hasPrev ? (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
         g.drawString(font, Ui.modernBold("›"), na[0] + 6, na[1] + 3, hasNext ? (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
-        Component pg = Ui.modern((cur + 1) + " / " + pages);
+        Component pg = Pages.hand((cur + 1) + " / " + pages);
         g.drawString(font, pg, b[0] + half / 2 - font.width(pg) / 2, pa[1] + 3, Pages.MUTED, false);
         // page de droite : la recette choisie
         Craft c = craft;
         int rx = b[0] + half + 10, rw = half - 18;
-        g.drawString(font, Ui.modernTitle(ArmurerieClient.fit(font, c.nom(), rw)), rx, b[1] + 9, Pages.INK, false);
-        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun()) + " · " + Pages.source(c), rw)), rx, b[1] + 24, Pages.MUTED, false);
-        g.drawString(font, Ui.modernBold("Ingrédients"), rx, b[1] + 40, Pages.INK, false);
+        g.drawString(font, Pages.handBig(Pages.fitHand(font, c.nom(), rw)), rx, b[1] + 5, Pages.INK, false);
+        g.drawString(font, Pages.hand(Pages.fitHand(font, ArmurerieClient.gunName(c.gun()) + " · " + Pages.source(c), rw)), rx, b[1] + 24, Pages.MUTED, false);
+        g.drawString(font, Pages.hand("Ingrédients :"), rx, b[1] + 40, Pages.INK, false);
         List<Map.Entry<String, List<String>>> gr = new ArrayList<>(groups(c).entrySet());
         int rows = ingredientRows();
         partScroll = Math.max(0, Math.min(partScroll, gr.size() - rows));
@@ -322,20 +340,20 @@ public class ArmurerieScreen extends Screen {
             ItemStack ic = Pages.icon(e.getKey());
             ArmurerieClient.item(g, ic, rx, yy, 12);
             String cnt = Math.min(have, need) + "/" + need;
-            int cw = font.width(Ui.modernBold(cnt));
+            int cw = font.width(Pages.hand(cnt));
             String line = (need > 1 ? need + " × " : "") + ic.getHoverName().getString();
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, line, rw - 18 - cw)), rx + 15, yy + 2, ok ? Pages.INK : Pages.BAD, false);
-            g.drawString(font, Ui.modernBold(cnt), rx + rw - cw, yy + 2, ok ? Pages.OK : Pages.BAD, false);
+            g.drawString(font, Pages.hand(Pages.fitHand(font, line, rw - 18 - cw)), rx + 15, yy + 2, ok ? Pages.INK : Pages.BAD, false);
+            g.drawString(font, Pages.hand(cnt), rx + rw - cw, yy + 2, ok ? Pages.OK : Pages.BAD, false);
             if (ArmurerieClient.in(mx, my, rx, yy - 1, rw, 14)) hover = e.getValue();
         }
-        if (gr.size() > rows) g.drawString(font, Ui.modern((partScroll + rows) + " / " + gr.size()), rx + rw - 24, b[1] + 40, Pages.MUTED, false);
+        if (gr.size() > rows) g.drawString(font, Pages.hand((partScroll + rows) + " / " + gr.size()), rx + rw - 24, b[1] + 40, Pages.MUTED, false);
         // petite animation de page tournée (page de droite)
         long since = Util.getMillis() - turnedAt;
         if (since < 220) {
             float k = since / 220F;
             int fw = Math.round(half * (1 - k));
             int fx = turnDir > 0 ? b[0] + half : b[0] + b[2] - fw;
-            g.fill(fx, b[1] + 2, fx + fw, b[1] + b[3] - 2, Ui.alpha(0xF4EEDF, 0.85F * (1 - k)));
+            g.fill(fx, b[1] + 2, fx + fw, b[1] + b[3] - 2, Ui.alpha(0xD8CAA4, 0.85F * (1 - k)));
         }
         // à droite, sur le tapis : l'arme, transparente tant qu'elle ne peut pas être faite
         int miss = Pages.missing(minecraft.player, c);
@@ -352,13 +370,13 @@ public class ArmurerieScreen extends Screen {
         String state = miss > 0 ? (miss == 1 ? "Il manque 1 ingrédient" : "Il manque " + miss + " ingrédients") : "Chances : " + t + " %";
         Component st = Ui.modernBold(state);
         int[] ob = openButton();
-        g.drawString(font, st, m[0] + (m[2] - font.width(st)) / 2, ob[1] - 13, miss > 0 ? 0xFFF29A8B : ArmurerieClient.tauxColor(t), false);
-        ArmurerieClient.button(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], miss == 0 && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, miss == 0);
+        g.drawString(font, st, m[0] + (m[2] - font.width(st)) / 2, ob[1] - 13, miss > 0 ? Pages.CHALK_BAD : Pages.CHALK_OK, true);
+        Pages.plate(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], miss == 0 && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, miss == 0);
         if (hover != null) {
-            Component tip = Ui.modern(ArmurerieClient.fit(font, "Pour : " + String.join(", ", hover), w - 40));
+            Component tip = Pages.hand(Pages.fitHand(font, "Pour : " + String.join(", ", hover), w - 40));
             int tw = font.width(tip) + 10, tx = Math.min(mx + 8, x0 + w - tw - 4);
-            Ui.smoothRound(g, tx, my - 18, tw, 14, 4, 0xEE0F1216);
-            g.drawString(font, tip, tx + 5, my - 15, Ui.TEXT, false);
+            Pages.paper(g, tx, my - 19, tw, 15, 0);
+            g.drawString(font, tip, tx + 5, my - 15, Pages.INK, false);
         }
         g.pose().popPose();
         renderMsg(g);
@@ -370,8 +388,8 @@ public class ArmurerieScreen extends Screen {
         g.pose().translate(0, 0, 450);
         Component c = Ui.modern(ArmurerieClient.fit(font, msg, w - 24));
         int tw = font.width(c) + 12;
-        Ui.smoothRound(g, x0 + (w - tw) / 2, y0 + h - 4, tw, 14, 4, 0xEE0F1216);
-        g.drawString(font, c, x0 + (w - tw) / 2 + 6, y0 + h - 1, msgBad ? 0xFFF29A8B : 0xFFC3CAD2, false);
+        Pages.paper(g, x0 + (w - tw) / 2, y0 + h - 5, tw, 15, 0);
+        g.drawString(font, c, x0 + (w - tw) / 2 + 6, y0 + h - 1, msgBad ? Pages.BAD : Pages.INK, false);
         g.pose().popPose();
     }
 
@@ -514,11 +532,11 @@ public class ArmurerieScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         if (minecraft.player == null) return;
-        if (montage || crafts.isEmpty() || craft == null) Ui.smoothRound(g, x0, y0, w, h, 8, 0xE61B1E22);
+        if (crafts.isEmpty() || craft == null) g.blit(TABLE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         if (crafts.isEmpty() || craft == null) {
             title(g, "Établi d'armurier", "");
             Component c = Ui.modern("Tu n'as encore appris aucun plan d'arme.");
-            g.drawString(font, c, x0 + (w - font.width(c)) / 2, y0 + h / 2 - 4, Ui.MUTED, false);
+            g.drawString(font, c, x0 + (w - font.width(c)) / 2, y0 + h / 2 - 4, Pages.CHALK, true);
             return;
         }
         if (montage) renderMontage(g, mx, my);
@@ -527,8 +545,9 @@ public class ArmurerieScreen extends Screen {
     }
 
     private void title(GuiGraphics g, String title, String sub) {
-        g.drawString(font, Ui.modernTitle(title), x0 + 12, y0 + 10, Ui.TEXT, false);
-        if (!sub.isEmpty()) g.drawString(font, Ui.modern(sub), x0 + 12 + font.width(Ui.modernTitle(title)) + 8, y0 + 12, Ui.MUTED, false);
+        int ty0 = y0 + Math.max(2, (ty(21) - y0 - 10) / 2);
+        g.drawString(font, Ui.modernTitle(title), x0 + 12, ty0, Pages.CHALK, true);
+        if (!sub.isEmpty()) g.drawString(font, Ui.modern(sub), x0 + 12 + font.width(Ui.modernTitle(title)) + 8, ty0 + 2, 0xFFB8AC90, true);
     }
 
     private void drawPiece(GuiGraphics g, int i, float cx, float cy, float k, float rot, float z, float alpha) {
@@ -558,14 +577,14 @@ public class ArmurerieScreen extends Screen {
     }
 
     private void renderMontage(GuiGraphics g, int mx, int my) {
+        g.blit(TABLE_MONTAGE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         int done = 0;
         for (boolean b : placed) if (b) done++;
         title(g, craft.nom(), done + " / " + placed.length + " pièces");
         int[] bb = backButton();
         boolean busy = waiting || lock >= 0 || result != null;
-        ArmurerieClient.button(g, font, "Retour", bb[0], bb[1], bb[2], bb[3], !busy && ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3]), false, !busy);
+        Pages.plate(g, font, "Retour", bb[0], bb[1], bb[2], bb[3], !busy && ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3]), false, !busy);
         int[] m = mat();
-        Ui.smoothRound(g, m[0], m[1], m[2], m[3], 6, 0x20FFFFFF);
         g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
         // silhouette : l'arme montée, pâle et transparente
         if (gunBox != null) {
@@ -632,32 +651,34 @@ public class ArmurerieScreen extends Screen {
             String txt = p.nom() + " · " + Armurerie.ETAT_NOMS[st.isEmpty() ? 1 : Armurerie.etat(st)] + (p.serrage() ? " · serrage" : "");
             g.pose().pushPose();
             g.pose().translate(0, 0, 400);
-            Component c = Ui.modern(txt);
+            Component c = Pages.hand(txt);
             int tw = font.width(c) + 10, tx = Math.min(mx + 8, x0 + w - tw - 4);
-            Ui.smoothRound(g, tx, my - 18, tw, 14, 4, 0xEE0F1216);
-            g.drawString(font, c, tx + 5, my - 15, Ui.TEXT, false);
+            Pages.paper(g, tx, my - 19, tw, 15, 0);
+            g.drawString(font, c, tx + 5, my - 15, Pages.INK, false);
             g.pose().popPose();
         }
         // à droite : chances et ordre
-        int rx = m[0] + m[2] + 8, rw = x0 + w - 10 - rx;
+        int[] sn = sideNote();
+        Pages.note(g, sn[0], sn[1], sn[2], sn[3]);
+        int rx = sn[0] + 7, rw = sn[2] - 12;
         int t = liveTaux();
-        g.drawString(font, Ui.modern("Chances"), rx, m[1], Ui.MUTED, false);
-        g.drawString(font, Ui.modernBig(t + " %"), rx, m[1] + 10, ArmurerieClient.tauxColor(t), false);
-        int sy = m[1] + 34;
-        g.drawString(font, Ui.modernBold("Ordre"), rx, sy, Ui.TEXT, false);
-        int maxRows = (m[1] + m[3] - (sy + 12)) / 12;
+        g.drawString(font, Pages.hand("Chances :"), rx, sn[1] + 6, Pages.MUTED, false);
+        g.drawString(font, Pages.handBig(t + " %"), rx, sn[1] + 14, t >= 60 ? Pages.OK : t >= 35 ? 0xFF8A6A1E : Pages.BAD, false);
+        int sy = sn[1] + 36;
+        g.drawString(font, Pages.hand("Ordre :"), rx, sy, Pages.INK, false);
+        int maxRows = (sn[1] + sn[3] - 4 - (sy + 11)) / 11;
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < placed.length; i++) if (placed[i]) order.add(i);
         order.addAll(next);
         for (int i = 0; i < placed.length; i++) if (!order.contains(i)) order.add(i);
         for (int k = 0; k < Math.min(maxRows, order.size()); k++) {
             int i = order.get(k);
-            int col = placed[i] ? 0xFF7FD18B : next.contains(i) ? Ui.TEXT : 0xFF6E727A;
-            String mark = placed[i] ? (craft.parts().get(i).serrage() ? serrageMark(serrages[i]) : "✓ ") : "• ";
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, mark + craft.parts().get(i).nom(), rw)), rx, sy + 12 + k * 12, col, false);
+            int col = placed[i] ? Pages.OK : next.contains(i) ? Pages.INK : 0xFF9A8B70;
+            String mark = placed[i] ? (craft.parts().get(i).serrage() ? serrageMark(serrages[i]) : "✓ ") : "- ";
+            g.drawString(font, Pages.hand(Pages.fitHand(font, mark + craft.parts().get(i).nom(), rw)), rx, sy + 11 + k * 11, col, false);
         }
         String text = !msg.isEmpty() && Util.getMillis() - msgAt < 5000 ? msg : "";
-        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, text, w - 24)), x0 + 12, y0 + h - 24, msgBad ? 0xFFF29A8B : 0xFFC3CAD2, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, text, w - 24)), x0 + 12, ty(167), msgBad ? Pages.CHALK_BAD : Pages.CHALK, true);
         if (lock >= 0) renderLock(g, mx, my);
     }
 
@@ -708,20 +729,22 @@ public class ArmurerieScreen extends Screen {
         int[] c = lockCard();
         g.pose().pushPose();
         g.pose().translate(0, 0, 500);
-        Ui.smoothRound(g, c[0], c[1], c[2], c[3], 8, 0xF2262A30);
-        Component t = Ui.modernBold("Serrage : " + craft.parts().get(lock).nom().toLowerCase());
-        g.drawString(font, t, c[0] + (c[2] - font.width(t)) / 2, c[1] + 8, Ui.TEXT, false);
+        Pages.note(g, c[0], c[1], c[2], c[3]);
+        Component t = Pages.hand("Serrage : " + craft.parts().get(lock).nom().toLowerCase());
+        g.drawString(font, t, c[0] + (c[2] - font.width(t)) / 2, c[1] + 8, Pages.INK, false);
+        // jauge peinte à la main sur une plaque de métal
         int bx = c[0] + 14, bw = c[2] - 28, by = c[1] + 26;
-        Ui.smoothRound(g, bx, by, bw, 12, 4, 0x24FFFFFF);
+        g.fill(bx - 1, by - 1, bx + bw + 1, by + 13, 0xFF1E1B18);
+        g.fill(bx, by, bx + bw, by + 12, 0xFF4A4640);
         int zx = bx + Math.round((lockC - lockW / 2) * bw), zw = Math.round(lockW * bw);
-        g.fill(zx, by, zx + zw, by + 12, 0xFF5FAF6B);
+        g.fill(zx, by, zx + zw, by + 12, 0xFF5E7A34);
         int px = bx + Math.round((lockC - lockW * 0.175F) * bw), pwid = Math.max(2, Math.round(lockW * 0.35F * bw));
-        g.fill(px, by, px + pwid, by + 12, 0xFFBDF5C6);
+        g.fill(px, by, px + pwid, by + 12, 0xFF9DBF5A);
         int nx = bx + Math.round(lockNeedle() * bw);
-        g.fill(nx - 1, by - 4, nx + 1, by + 16, 0xFFFFFFFF);
-        Component s = Ui.modern("Serre quand l'aiguille est dans le vert.");
-        g.drawString(font, s, c[0] + (c[2] - font.width(s)) / 2, c[1] + 46, Ui.MUTED, false);
-        ArmurerieClient.button(g, font, "Serrer", c[0] + 14, c[1] + c[3] - 28, c[2] - 28, 18,
+        g.fill(nx - 1, by - 4, nx + 1, by + 16, 0xFFD9C08A);
+        Component s = Pages.hand("Serre quand l'aiguille est dans le vert.");
+        g.drawString(font, s, c[0] + (c[2] - font.width(s)) / 2, c[1] + 44, Pages.MUTED, false);
+        Pages.plate(g, font, "Serrer", c[0] + 14, c[1] + c[3] - 28, c[2] - 28, 18,
                 ArmurerieClient.in(mx, my, c[0] + 14, c[1] + c[3] - 28, c[2] - 28, 18), true, true);
         g.pose().popPose();
     }
@@ -780,14 +803,15 @@ public class ArmurerieScreen extends Screen {
         int[] c = resultCard();
         g.pose().pushPose();
         g.pose().translate(0, 0, 600);
-        Ui.smoothRound(g, c[0], c[1], c[2], c[3], 8, 0xF2262A30);
+        g.fill(x0, y0, x0 + w, y0 + h, 0x60000000);
+        Pages.note(g, c[0], c[1], c[2], c[3]);
         boolean ok = result.kind() == 2;
-        g.drawString(font, Ui.modernTitle(ok ? "Arme assemblée" : "Montage raté"), c[0] + 12, c[1] + 12, ok ? 0xFF7FD18B : 0xFFF29A8B, false);
-        List<FormattedCharSequence> lines = font.split(Ui.modern(result.text()), c[2] - 24);
-        for (int i = 0; i < Math.min(4, lines.size()); i++) g.drawString(font, lines.get(i), c[0] + 12, c[1] + 32 + i * 10, Ui.TEXT, false);
+        g.drawString(font, Pages.handBig(ok ? "Arme assemblée" : "Montage raté"), c[0] + 12, c[1] + 6, ok ? Pages.OK : Pages.BAD, false);
+        List<FormattedCharSequence> lines = font.split(Pages.hand(result.text()), c[2] - 24);
+        for (int i = 0; i < Math.min(4, lines.size()); i++) g.drawString(font, lines.get(i), c[0] + 12, c[1] + 32 + i * 10, Pages.INK, false);
         int[] back = backResult(), retry = retryResult();
-        if (retry != null) ArmurerieClient.button(g, font, "Réessayer", retry[0], retry[1], retry[2], retry[3], ArmurerieClient.in(mx, my, retry[0], retry[1], retry[2], retry[3]), false, true);
-        ArmurerieClient.button(g, font, "Retour au livre", back[0], back[1], back[2], back[3], ArmurerieClient.in(mx, my, back[0], back[1], back[2], back[3]), true, true);
+        if (retry != null) Pages.plate(g, font, "Réessayer", retry[0], retry[1], retry[2], retry[3], ArmurerieClient.in(mx, my, retry[0], retry[1], retry[2], retry[3]), false, true);
+        Pages.plate(g, font, "Retour au livre", back[0], back[1], back[2], back[3], ArmurerieClient.in(mx, my, back[0], back[1], back[2], back[3]), true, true);
         g.pose().popPose();
     }
 
