@@ -39,9 +39,13 @@ public final class TaczGuns {
         return TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).orElse(null);
     }
 
-    /** Sort l'arme tenue en main (il faut le faire avant de tirer). */
+    /**
+     * Sort l'arme tenue en main (il faut le faire avant de tirer). initialData() prépare aussi les propriétés
+     * de l'arme (portée du son, dispersion…) : sans elle, le tir d'un mob échouait sans bruit.
+     */
     public static void draw(LivingEntity shooter) {
         IGunOperator op = IGunOperator.fromLivingEntity(shooter);
+        op.initialData();
         op.draw(shooter::getMainHandItem);
     }
 
