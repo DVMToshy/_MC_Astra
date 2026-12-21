@@ -176,6 +176,8 @@ public final class MerchantDanger {
 
         @Override
         public void tick() {
+            // Sa place a pu être effacée entre-temps (arrivée, PNJ déplacé…) : plus rien à faire.
+            if (home == null) return;
             returnTicks++;
             double d = npc.position().distanceToSqr(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
             if (d < 0.6 * 0.6 || returnTicks > RETURN_TIMEOUT) {

@@ -16,7 +16,7 @@ public final class TaczNotice {
     public static void onLogin(ClientPlayerNetworkEvent.LoggingIn event) {
         if (!Tacz.justInstalled) return;
         event.getPlayer().displayClientMessage(Component.literal(
-                "Les armes (mod TaCZ) viennent d'être installées : relance le jeu pour les avoir.")
+                "Les armes (TaCZ et ses chargeurs) viennent d'être installées : relance le jeu pour les avoir.")
                 .withStyle(ChatFormatting.GOLD), false);
     }
 }
