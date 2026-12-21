@@ -55,6 +55,8 @@ public class PandoraMCClient {
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));
         // Mini-jeux de cuisine (touiller, faire sauter, découper).
         fr.pandoramc.cuisine.Qte.opener = fr.pandoramc.cuisine.client.QteScreen::open;
+        // Dépeçage d'un cadavre au couteau de cuisine.
+        fr.pandoramc.mob.Corps.opener = fr.pandoramc.mob.client.DepecageScreen::open;
         fr.pandoramc.tableau.Tableaux.opener = fr.pandoramc.tableau.client.FeuilleTableauScreen::open;
         // Livre de comptes lu en grand (clic droit).
         fr.pandoramc.comptes.Ledgers.opener = fr.pandoramc.comptes.client.LedgerScreen::open;
