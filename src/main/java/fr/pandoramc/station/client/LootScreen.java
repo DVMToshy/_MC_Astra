@@ -458,7 +458,7 @@ public class LootScreen extends Screen {
         int bx = ex;
         for (int i = 0; i < c.blocks.size(); i++) {
             Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(c.blocks.get(i)));
-            String name = block.getName().getString();
+            String name = blockName(block);
             int cw = Math.min(140, font.width(Ui.modern(name)) + 36);
             if (bx + cw > ex + ew) {
                 bx = ex;
@@ -521,7 +521,7 @@ public class LootScreen extends Screen {
             Ui.smoothRound(g, ex, cy, ew, 120, 8, 0x12FFFFFF);
             Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(r.block));
             g.renderItem(new ItemStack(block.asItem()), ix, cy + 4);
-            g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, block.getName().getString(), iw - 120)), ix + 21, ty(cy + 4, 16), Ui.TEXT, false);
+            g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, blockName(block), iw - 120)), ix + 21, ty(cy + 4, 16), Ui.TEXT, false);
             Component cans = Ui.modern(r.litres / Pompage_JERRICAN + " jerricans");
             g.drawString(font, cans, ix + iw - 16 - font.width(cans), ty(cy + 4, 16), 0xFF8A8E95, false);
             int idx = i;
@@ -706,13 +706,19 @@ public class LootScreen extends Screen {
                 if (block.asItem() == Items.AIR) continue;
                 if (picker.equals("carburant") && !fuelCandidate(block)) continue;
                 ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(block);
-                if (!matches(rl, block.getName().getString(), q)) continue;
+                if (!matches(rl, blockName(block), q)) continue;
                 (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);
             }
         }
         mod.addAll(other);
         pickList = mod;
         return pickList;
+    }
+
+    /** Nom lisible du bloc : celui de son item (les blocs du mod n'ont leur nom que sur l'item). */
+    static String blockName(Block block) {
+        if (block.asItem() != Items.AIR) return new ItemStack(block.asItem()).getHoverName().getString();
+        return block.getName().getString();
     }
 
     private static boolean matches(ResourceLocation rl, String name, String q) {

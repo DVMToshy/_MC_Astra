@@ -188,7 +188,18 @@ public final class Pompage {
         Loot.Fuel rule = rule(state.getBlock());
         if (rule == null) return;
         boolean pour = canPour(event.getItemStack(), rule);
-        if (!pour && !holdsTool(event.getItemStack(), rule)) return;
+        if (!pour && !holdsTool(event.getItemStack(), rule)) {
+            // Sans l'outil : on montre quand même ce qu'il y a dedans (et ce qu'il faut pour le prendre).
+            // Pas en posant un bloc contre, pour ne pas gêner la construction.
+            if (!(event.getItemStack().getItem() instanceof net.minecraft.world.item.BlockItem)
+                    && event.getEntity() instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
+                int l = liters(sl, pos, rule);
+                String need = "pompe".equals(rule.outil()) ? "pompe à main + jerrican vide" : "jerrican vide en main";
+                sp.displayClientMessage(Component.literal("Carburant : " + l + "/" + rule.litres() + " L"
+                        + (l >= JERRICAN ? " · " + need : rule.stockage() ? " · verse-y un jerrican plein" : "")), true);
+            }
+            return;
+        }
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (event.getEntity() instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
