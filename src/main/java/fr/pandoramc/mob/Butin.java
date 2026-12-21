@@ -108,6 +108,9 @@ public final class Butin {
         return new Drop(PandoraMC.MODID + ":" + item, min, max, chance, true);
     }
 
+    /** Dépeçage d'un humain (bandits). */
+    private static final List<Drop> HUMAN = List.of(skin("viande_humaine", 1, 3, 100), skin("os", 1, 2, 60));
+
     /** Butin de départ des mobs qui ont leurs items de dépeçage (cuir, viande, os, œil, tendons) ; modifiable en jeu. */
     private static final Map<String, Entry> BASE = Map.of(
             Fossoyeur.ID, new Entry(CORPS_DEF, COUPES_DEF, List.of(skin("cuir_fossoyeur", 1, 2, 100), skin("viande_de_fossoyeur", 2, 3, 100),
@@ -115,7 +118,8 @@ public final class Butin {
             Veilleur.ID, new Entry(CORPS_DEF, 5, List.of(skin("cuir_veilleur", 1, 2, 100), skin("viande_de_veilleur", 2, 4, 100),
                     skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60))),
             Rat.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30))),
-            Mulot.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))));
+            Mulot.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))),
+            Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN));
 
     public static Map<String, Entry> all() {
         return values;
@@ -147,6 +151,13 @@ public final class Butin {
                     }
                     if (old && drops.isEmpty()) drops.addAll(base(m.getKey()).drops());
                     all.put(m.getKey(), new Entry(num(o, "corps", CORPS_DEF), num(o, "coupes", COUPES_DEF), drops));
+                }
+                // Réglages enregistrés avant la viande humaine : les bandits reçoivent leur butin de dépeçage s'ils n'en ont pas.
+                Entry bandit = all.get(Bandit.ID);
+                if (!root.has("humain") && bandit != null && !bandit.hasSkin()) {
+                    List<Drop> drops = new ArrayList<>(bandit.drops());
+                    drops.addAll(HUMAN);
+                    all.put(Bandit.ID, new Entry(bandit.corps(), bandit.coupes(), drops));
                 }
             } catch (Exception ignored) {
                 // JSON abîmé : réglages de base plutôt que de planter.
@@ -197,6 +208,7 @@ public final class Butin {
         }
         JsonObject root = new JsonObject();
         root.addProperty("v", 2);
+        root.addProperty("humain", true);
         root.add("mobs", mobs);
         return root.toString();
     }
