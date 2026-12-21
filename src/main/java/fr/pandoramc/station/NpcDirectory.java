@@ -113,14 +113,24 @@ public final class NpcDirectory {
 
     /** Le PNJ est là (appelé régulièrement par le PNJ lui-même) : on note son nom, sa place et sa faction. */
     static void seen(MerchantNpc npc, boolean dead) {
+        seen(npc, npc.config().name == null ? "" : npc.config().name, npc.syncType(), npc.config().base, dead);
+    }
+
+    /** Pareil pour un autre PNJ (ex. bandit : type « bandit », sans faction). */
+    public static void seen(net.minecraft.world.entity.LivingEntity npc, String type, String base, boolean dead) {
+        seen(npc, npc.hasCustomName() ? npc.getCustomName().getString() : "", type, base, dead);
+    }
+
+    private static void seen(net.minecraft.world.entity.LivingEntity npc, String name, String type, String base, boolean dead) {
         MinecraftServer server = npc.getServer();
         if (server == null) return;
         Entry e = new Entry();
-        e.name = npc.config().name == null ? "" : npc.config().name;
-        e.type = npc.syncType();
-        e.base = npc.config().base;
+        e.name = name;
+        e.type = type;
+        e.base = base == null ? "" : base;
         e.dim = npc.level().dimension().location().toString();
         BlockPos p = npc.blockPosition();
+        if (npc instanceof fr.pandoramc.mob.Bandit b && dead && b.home() != null) p = b.home();
         e.x = p.getX();
         e.y = p.getY();
         e.z = p.getZ();
@@ -134,7 +144,7 @@ public final class NpcDirectory {
     }
 
     /** Retiré pour de bon : il sort de la liste. */
-    static void forget(MerchantNpc npc) {
+    public static void forget(Entity npc) {
         MinecraftServer server = npc.getServer();
         if (server == null) return;
         Data data = Data.get(server);
@@ -144,6 +154,7 @@ public final class NpcDirectory {
     private static String typeLabel(String type) {
         return switch (type) {
             case "merchant" -> "Marchand";
+            case "bandit" -> "Bandit";
             default -> type.isEmpty() ? "PNJ" : Character.toUpperCase(type.charAt(0)) + type.substring(1);
         };
     }
@@ -165,7 +176,8 @@ public final class NpcDirectory {
             boolean inFaction = !e.base.isEmpty() && factions.contains(e.base);
             String faction = inFaction ? fr.pandoramc.generateur.Bases.name(server, e.base) : "";
             int color = inFaction ? fr.pandoramc.generateur.Bases.color(server, e.base) & 0xFFFFFF : 0;
-            rows.add(new Row(en.getKey().toString(), e.name.isBlank() ? "Sans nom" : e.name, typeLabel(e.type), faction, color,
+            String shown = !e.name.isBlank() ? e.name : e.type.equals("bandit") ? "Bandit" : "Sans nom";
+            rows.add(new Row(en.getKey().toString(), shown, typeLabel(e.type), faction, color,
                     dimLabel(e.dim), e.x, e.y, e.z, e.dead, missing(server, en.getKey(), e)));
         }
         // Rangés par faction (les PNJ sans faction à la fin), puis par nom.
@@ -319,6 +331,18 @@ public final class NpcDirectory {
         if (level == null || !missing(server, uuid, e)) {
             player.displayClientMessage(Component.literal(level == null ? "La dimension de ce PNJ n'existe pas."
                     : "Ce PNJ est déjà là, ou sa zone n'est pas chargée (téléporte-toi d'abord)."), true);
+            send(player);
+            return;
+        }
+        if (e.type.equals("bandit")) {
+            fr.pandoramc.mob.Bandit bandit = fr.pandoramc.mob.Mobs.BANDIT.get().create(level);
+            if (bandit == null) return;
+            bandit.setUUID(uuid);
+            bandit.moveTo(e.x + 0.5, e.y, e.z + 0.5, e.yaw, 0F);
+            bandit.equipRandom();
+            bandit.setHome(new BlockPos(e.x, e.y, e.z));
+            boolean ok = level.addFreshEntity(bandit);
+            player.displayClientMessage(Component.literal(ok ? "Bandit recréé à sa place (équipement à refaire)." : "Impossible de recréer ce bandit ici."), true);
             send(player);
             return;
         }

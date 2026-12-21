@@ -35,8 +35,8 @@ public class BanditRespawns extends SavedData {
     static void schedule(ServerLevel level, Bandit bandit) {
         CompoundTag tag = new CompoundTag();
         bandit.saveWithoutId(tag);
-        // Un nouveau bandit (nouvel identifiant : son cadavre est peut-être encore là), en pleine forme.
-        for (String key : new String[] {"UUID", "Health", "DeathTime", "HurtTime", "HurtByTimestamp", "Fire", "Motion",
+        // Le même bandit (même identifiant : il garde sa ligne dans la liste des PNJ), en pleine forme.
+        for (String key : new String[] {"Health", "DeathTime", "HurtTime", "HurtByTimestamp", "Fire", "Motion",
                 "active_effects", "FallDistance", "Brain", "Leash"}) {
             tag.remove(key);
         }
@@ -56,6 +56,8 @@ public class BanditRespawns extends SavedData {
         while (it.hasNext()) {
             Pending p = it.next();
             if (now < p.at() || !level.isLoaded(p.pos())) continue;
+            // Son cadavre est encore là (dépeçage, durée du corps) : il revient juste après.
+            if (p.entity().hasUUID("UUID") && level.getEntity(p.entity().getUUID("UUID")) != null) continue;
             it.remove();
             data.setDirty();
             Bandit bandit = Mobs.BANDIT.get().create(level);

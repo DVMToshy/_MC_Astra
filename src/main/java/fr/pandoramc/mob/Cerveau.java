@@ -46,6 +46,8 @@ public final class Cerveau {
     public Comportement type = Comportement.NEUTRE;
     /** Ceux qu'il épargne toujours (bandit : membres et PNJ des factions choisies). */
     public java.util.function.Predicate<LivingEntity> spare = e -> false;
+    /** D'où viennent ses réglages (par défaut ceux de son espèce dans le système Mob ; un bandit a les siens). */
+    public java.util.function.ToIntFunction<String> stat;
     public boolean deaf, blind;
     private int vue, ouie, peur, cachette, approche, abandon, memoire, rage, meute;
     /** Curieux : il ne revient pas tout de suite après avoir fui ou s'être lassé. */
@@ -55,22 +57,23 @@ public final class Cerveau {
         this.mob = mob;
         this.id = id;
         this.walk = walk;
+        this.stat = key -> Mobs.get(id, key);
     }
 
     /** Relit les réglages du système Mob. */
     public void reload() {
-        type = Comportement.of(Mobs.get(id, Comportement.KEY));
-        deaf = Mobs.get(id, Comportement.DEAF) != 0;
-        blind = Mobs.get(id, Comportement.BLIND) != 0;
-        vue = Mobs.get(id, "vue");
-        ouie = Mobs.get(id, "ouie");
-        peur = Mobs.get(id, "peur");
-        cachette = Mobs.get(id, "cachette");
-        approche = Mobs.get(id, "approche");
-        abandon = Mobs.get(id, "abandon");
-        memoire = Mobs.get(id, "memoire");
-        rage = Mobs.get(id, "rage");
-        meute = Mobs.get(id, "meute");
+        type = Comportement.of(stat.applyAsInt(Comportement.KEY));
+        deaf = stat.applyAsInt(Comportement.DEAF) != 0;
+        blind = stat.applyAsInt(Comportement.BLIND) != 0;
+        vue = stat.applyAsInt("vue");
+        ouie = stat.applyAsInt("ouie");
+        peur = stat.applyAsInt("peur");
+        cachette = stat.applyAsInt("cachette");
+        approche = stat.applyAsInt("approche");
+        abandon = stat.applyAsInt("abandon");
+        memoire = stat.applyAsInt("memoire");
+        rage = stat.applyAsInt("rage");
+        meute = stat.applyAsInt("meute");
     }
 
     /** Portée utile pour chercher un chemin (attribut « follow range »). */
