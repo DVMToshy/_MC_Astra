@@ -3,6 +3,7 @@ package fr.pandoramc.armes.client;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -24,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
@@ -31,8 +33,8 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Établi d'armurier. 1) Le livre des plans appris : une arme par double page (ingrédients à gauche, arme à droite,
- * transparente tant qu'il manque des ingrédients), on tourne les pages. 2) Montage pièce par pièce : les pièces
+ * Établi d'armurier, vu de dessus. 1) À gauche, le livre des plans appris (sommaire, puis la recette choisie et ses
+ * ingrédients) ; à droite, sur le tapis, l'arme (transparente tant qu'il manque des ingrédients). 2) Montage pièce par pièce : les pièces
  * (découpées dans le modèle 3D de l'arme) sont éparpillées sur l'établi ; on les glisse une à une sur la silhouette,
  * dans l'ordre, et certaines demandent un serrage au bon moment.
  */
@@ -86,8 +88,13 @@ public class ArmurerieScreen extends Screen {
 
     @Override
     protected void init() {
-        w = Math.min(width - 16, 470);
-        h = Math.min(height - 16, 280);
+        // l'établi vu de dessus (texture 320×180) : on garde ses proportions
+        w = Math.min(width - 16, 520);
+        h = Math.round(w * 180F / 320F);
+        if (h > height - 16) {
+            h = height - 16;
+            w = Math.round(h * 320F / 180F);
+        }
         x0 = (width - w) / 2;
         y0 = (height - h) / 2;
         refresh();
@@ -189,21 +196,49 @@ public class ArmurerieScreen extends Screen {
 
     // ---- géométrie ----
 
-    /** Le livre ouvert : x, y, largeur, hauteur (deux pages). */
+    private static final ResourceLocation TABLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/etabli.png");
+
+    /** Point (x, y) de la texture de l'établi (320×180) à l'écran. */
+    private int tx(float u) {
+        return x0 + Math.round(u * w / 320F);
+    }
+
+    private int ty(float v) {
+        return y0 + Math.round(v * h / 180F);
+    }
+
+    /** Le livre ouvert, posé à gauche de l'établi : x, y, largeur, hauteur (deux pages). */
     private int[] book() {
-        int bw = Math.min(w - 20, 440), bh = h - 34 - 10;
-        return new int[]{x0 + (w - bw) / 2, y0 + 30, bw, bh};
+        return new int[]{tx(8), ty(10), tx(168) - tx(8), ty(150) - ty(10)};
+    }
+
+    /** Le tapis bleu à droite (partie quadrillée) : c'est là que l'arme est posée. */
+    private int[] matArea() {
+        return new int[]{tx(193), ty(19), tx(303) - tx(193), ty(143) - ty(19)};
     }
 
     private int[] openButton() {
-        int[] b = book();
-        int rx = b[0] + b[2] / 2 + 10, rw = b[2] / 2 - 20;
-        return new int[]{rx, b[1] + b[3] - 28, rw, 18};
+        int[] m = matArea();
+        return new int[]{m[0] + 8, m[1] + m[3] - 26, m[2] - 16, 18};
     }
 
+    /** Flèches du sommaire (page de gauche). */
     private int[] arrow(int dir) {
         int[] b = book();
-        return dir < 0 ? new int[]{b[0] + 8, b[1] + b[3] - 24, 16, 14} : new int[]{b[0] + b[2] / 2 - 24, b[1] + b[3] - 24, 16, 14};
+        return dir < 0 ? new int[]{b[0] + 8, b[1] + b[3] - 22, 16, 14} : new int[]{b[0] + b[2] / 2 - 24, b[1] + b[3] - 22, 16, 14};
+    }
+
+    private int sommaireRows() {
+        return Math.max(1, (book()[3] - 30 - 28) / 15);
+    }
+
+    private int[] sommaireRow(int k) {
+        int[] b = book();
+        return new int[]{b[0] + 6, b[1] + 27 + k * 15, b[2] / 2 - 14, 14};
+    }
+
+    private int ingredientRows() {
+        return Math.max(1, (book()[3] - 54 - 8) / 15);
     }
 
     private int[] mat() {
@@ -217,8 +252,13 @@ public class ArmurerieScreen extends Screen {
     // ---- livre ----
 
     private void turn(int dir) {
-        int np = Math.max(0, Math.min(crafts.size() - 1, page + dir));
+        select(page + dir);
+    }
+
+    private void select(int np) {
+        np = Math.max(0, Math.min(crafts.size() - 1, np));
         if (np == page) return;
+        int dir = np > page ? 1 : -1;
         page = np;
         craft = crafts.get(page);
         partScroll = 0;
@@ -228,62 +268,92 @@ public class ArmurerieScreen extends Screen {
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
     }
 
+    /** Ingrédients d'un craft regroupés par item (dans l'ordre des pièces) → noms des pièces qui les demandent. */
+    private static Map<String, List<String>> groups(Craft c) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (Part p : c.parts()) out.computeIfAbsent(p.item(), k -> new ArrayList<>()).add(p.nom());
+        return out;
+    }
+
     private void renderBook(GuiGraphics g, int mx, int my, float pt) {
-        title(g, "Établi d'armurier", crafts.size() + (crafts.size() > 1 ? " plans appris" : " plan appris"));
+        // l'établi vu de dessus
+        g.blit(TABLE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         int[] b = book();
         int half = b[2] / 2;
-        // couverture + deux pages
+        // le livre posé dessus (ombre, couverture, deux pages)
+        g.fill(b[0] - 2, b[1] + 3, b[0] + b[2] + 6, b[1] + b[3] + 7, 0x40000000);
         Ui.smoothRound(g, b[0] - 4, b[1] - 3, b[2] + 8, b[3] + 6, 6, 0xFF3A2C22);
         Pages.paper(g, b[0], b[1], half, b[3], 1);
         Pages.paper(g, b[0] + half, b[1], half, b[3], -1);
         g.fill(b[0] + half - 1, b[1] + 2, b[0] + half + 1, b[1] + b[3] - 2, 0x40000000);
-        // petite animation de page tournée
+        // page de gauche : le sommaire des plans appris
+        int lx = b[0] + 10, lw = half - 18;
+        g.drawString(font, Ui.modernTitle(crafts.size() > 1 ? "Plans appris" : "Plan appris"), lx, b[1] + 9, Pages.INK, false);
+        int per = sommaireRows(), first = page / per * per;
+        for (int k = 0; k < per && first + k < crafts.size(); k++) {
+            int[] r = sommaireRow(k);
+            boolean sel = first + k == page, hov = ArmurerieClient.in(mx, my, r[0], r[1], r[2], r[3]);
+            if (sel || hov) Ui.smoothRound(g, r[0], r[1], r[2], r[3], 3, sel ? 0x1E2B2620 : 0x0F2B2620);
+            String n = ArmurerieClient.fit(font, crafts.get(first + k).nom(), lw);
+            g.drawString(font, sel ? Ui.modernBold(n) : Ui.modern(n), lx, r[1] + 3, sel ? Pages.INK : Pages.MUTED, false);
+        }
+        int pages = (crafts.size() + per - 1) / per, cur = page / per;
+        int[] pa = arrow(-1), na = arrow(1);
+        boolean hasPrev = cur > 0, hasNext = cur < pages - 1;
+        g.drawString(font, Ui.modernBold("‹"), pa[0] + 5, pa[1] + 3, hasPrev ? (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
+        g.drawString(font, Ui.modernBold("›"), na[0] + 6, na[1] + 3, hasNext ? (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
+        Component pg = Ui.modern((cur + 1) + " / " + pages);
+        g.drawString(font, pg, b[0] + half / 2 - font.width(pg) / 2, pa[1] + 3, Pages.MUTED, false);
+        // page de droite : la recette choisie
+        Craft c = craft;
+        int rx = b[0] + half + 10, rw = half - 18;
+        g.drawString(font, Ui.modernTitle(ArmurerieClient.fit(font, c.nom(), rw)), rx, b[1] + 9, Pages.INK, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun()) + " · " + Pages.source(c), rw)), rx, b[1] + 24, Pages.MUTED, false);
+        g.drawString(font, Ui.modernBold("Ingrédients"), rx, b[1] + 40, Pages.INK, false);
+        List<Map.Entry<String, List<String>>> gr = new ArrayList<>(groups(c).entrySet());
+        int rows = ingredientRows();
+        partScroll = Math.max(0, Math.min(partScroll, gr.size() - rows));
+        List<String> hover = null;
+        for (int k = 0; k < rows && k + partScroll < gr.size(); k++) {
+            Map.Entry<String, List<String>> e = gr.get(k + partScroll);
+            int need = e.getValue().size(), have = Pages.count(minecraft.player, e.getKey()), yy = b[1] + 54 + k * 15;
+            boolean ok = have >= need;
+            ItemStack ic = Pages.icon(e.getKey());
+            ArmurerieClient.item(g, ic, rx, yy, 12);
+            String cnt = Math.min(have, need) + "/" + need;
+            int cw = font.width(Ui.modernBold(cnt));
+            String line = (need > 1 ? need + " × " : "") + ic.getHoverName().getString();
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, line, rw - 18 - cw)), rx + 15, yy + 2, ok ? Pages.INK : Pages.BAD, false);
+            g.drawString(font, Ui.modernBold(cnt), rx + rw - cw, yy + 2, ok ? Pages.OK : Pages.BAD, false);
+            if (ArmurerieClient.in(mx, my, rx, yy - 1, rw, 14)) hover = e.getValue();
+        }
+        if (gr.size() > rows) g.drawString(font, Ui.modern((partScroll + rows) + " / " + gr.size()), rx + rw - 24, b[1] + 40, Pages.MUTED, false);
+        // petite animation de page tournée (page de droite)
         long since = Util.getMillis() - turnedAt;
         if (since < 220) {
             float k = since / 220F;
             int fw = Math.round(half * (1 - k));
-            int fx = turnDir > 0 ? b[0] + half : b[0] + half - fw;
+            int fx = turnDir > 0 ? b[0] + half : b[0] + b[2] - fw;
             g.fill(fx, b[1] + 2, fx + fw, b[1] + b[3] - 2, Ui.alpha(0xF4EEDF, 0.85F * (1 - k)));
         }
-        Craft c = craft;
+        // à droite, sur le tapis : l'arme, transparente tant qu'elle ne peut pas être faite
         int miss = Pages.missing(minecraft.player, c);
-        // page de gauche : la recette
-        int lx = b[0] + 12, lw = half - 22;
-        g.drawString(font, Ui.modernTitle(ArmurerieClient.fit(font, c.nom(), lw)), lx, b[1] + 9, Pages.INK, false);
-        g.drawString(font, Ui.modern(ArmurerieClient.gunName(c.gun()) + " · " + Pages.source(c)), lx, b[1] + 24, Pages.MUTED, false);
-        g.drawString(font, Ui.modernBold("Ingrédients"), lx, b[1] + 40, Pages.INK, false);
-        int rows = Math.max(1, (b[3] - 40 - 14 - 34) / 15);
-        partScroll = Math.max(0, Math.min(partScroll, c.parts().size() - rows));
-        Pages.ingredients(g, font, c, minecraft.player, lx, b[1] + 53, lw, rows, partScroll);
-        if (c.parts().size() > rows) {
-            g.drawString(font, Ui.modern((partScroll + rows) + " / " + c.parts().size()), lx + lw - 24, b[1] + 40, Pages.MUTED, false);
-        }
-        // pagination
-        int[] pa = arrow(-1), na = arrow(1);
-        boolean hasPrev = page > 0, hasNext = page < crafts.size() - 1;
-        g.drawString(font, Ui.modernBold("‹"), pa[0] + 5, pa[1] + 3, hasPrev ? (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
-        g.drawString(font, Ui.modernBold("›"), na[0] + 6, na[1] + 3, hasNext ? (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3]) ? Pages.INK : Pages.MUTED) : 0x40000000, false);
-        Component pg = Ui.modern((page + 1) + " / " + crafts.size());
-        g.drawString(font, pg, b[0] + half / 2 - font.width(pg) / 2, pa[1] + 3, Pages.MUTED, false);
-        // page de droite : l'arme, transparente tant qu'elle ne peut pas être faite
-        int rx = b[0] + half + 10, rw = half - 20;
-        int gy = b[1] + 8, gh = b[3] - 8 - 52;
+        int[] m = matArea();
         if (!touched && !rotating) yaw = (float) Math.sin(Util.getMillis() / 1800.0) * 25;
-        g.enableScissor(b[0] + half + 2, b[1] + 2, b[0] + b[2] - 2, b[1] + b[3] - 40);
-        Pages.gun(g, c, rx + rw / 2F, gy + gh / 2F, rw * 0.9F, gh * 0.85F, yaw, pitch, miss > 0 ? 0.32F : 1);
+        int gy = m[1] + Math.round(m[3] * 0.38F);
+        g.fill(m[0] + m[2] / 6, gy + m[3] / 6, m[0] + m[2] * 5 / 6, gy + m[3] / 6 + 4, 0x30000000);
+        g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
+        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.58F, yaw, pitch, miss > 0 ? 0.32F : 1);
         g.disableScissor();
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
         int t = estimate(c);
         String state = miss > 0 ? (miss == 1 ? "Il manque 1 ingrédient" : "Il manque " + miss + " ingrédients") : "Chances : " + t + " %";
         Component st = Ui.modernBold(state);
-        g.drawString(font, st, rx + (rw - font.width(st)) / 2, b[1] + b[3] - 44, miss > 0 ? Pages.BAD : Pages.OK, false);
         int[] ob = openButton();
-        boolean ok = miss == 0;
-        int bg = !ok ? 0x22000000 : ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]) ? 0xFF2B2620 : 0xFF3A332B;
-        Ui.smoothRound(g, ob[0], ob[1], ob[2], ob[3], 5, bg);
-        Component bt = Ui.modernBold("Monter l'arme");
-        g.drawString(font, bt, ob[0] + (ob[2] - font.width(bt)) / 2, ob[1] + 5, ok ? 0xFFEAE3D2 : 0x66000000, false);
+        g.drawString(font, st, m[0] + (m[2] - font.width(st)) / 2, ob[1] - 13, miss > 0 ? 0xFFF29A8B : ArmurerieClient.tauxColor(t), false);
+        ArmurerieClient.button(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], miss == 0 && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, miss == 0);
+        if (hover != null) g.renderTooltip(font, Component.literal("Pour : " + String.join(", ", hover)), mx, my);
         g.pose().popPose();
         renderMsg(g);
     }
@@ -431,7 +501,7 @@ public class ArmurerieScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         if (minecraft.player == null) return;
-        Ui.smoothRound(g, x0, y0, w, h, 8, 0xE61B1E22);
+        if (montage || crafts.isEmpty() || craft == null) Ui.smoothRound(g, x0, y0, w, h, 8, 0xE61B1E22);
         if (crafts.isEmpty() || craft == null) {
             title(g, "Établi d'armurier", "");
             Component c = Ui.modern("Tu n'as encore appris aucun plan d'arme.");
@@ -742,14 +812,22 @@ public class ArmurerieScreen extends Screen {
     }
 
     private boolean clickBook(double mx, double my, int button) {
+        int per = sommaireRows(), first = page / per * per;
         int[] pa = arrow(-1), na = arrow(1);
-        if (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3])) {
-            turn(-1);
+        if (ArmurerieClient.in(mx, my, pa[0], pa[1], pa[2], pa[3]) && first > 0) {
+            select(first - per);
             return true;
         }
-        if (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3])) {
-            turn(1);
+        if (ArmurerieClient.in(mx, my, na[0], na[1], na[2], na[3]) && first + per < crafts.size()) {
+            select(first + per);
             return true;
+        }
+        for (int k = 0; k < per && first + k < crafts.size(); k++) {
+            int[] r = sommaireRow(k);
+            if (ArmurerieClient.in(mx, my, r[0], r[1], r[2], r[3])) {
+                select(first + k);
+                return true;
+            }
         }
         int[] ob = openButton();
         if (ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3])) {
@@ -759,8 +837,8 @@ public class ArmurerieScreen extends Screen {
             }
             return true;
         }
-        int[] b = book();
-        if (ArmurerieClient.in(mx, my, b[0] + b[2] / 2, b[1], b[2] / 2, b[3] - 40)) {
+        int[] m = matArea();
+        if (ArmurerieClient.in(mx, my, m[0], m[1], m[2], ob[1] - 16 - m[1])) {
             rotating = true;
             touched = true;
             lastX = mx;
@@ -829,8 +907,8 @@ public class ArmurerieScreen extends Screen {
             hitLock();
             return true;
         }
-        if (!montage && (key == 262 || key == 263)) {
-            turn(key == 262 ? 1 : -1);
+        if (!montage && (key == 262 || key == 263 || key == 264 || key == 265)) {
+            turn(key == 262 || key == 264 ? 1 : -1);
             return true;
         }
         if (key == 256 && (lock >= 0 || waiting)) return true;
@@ -841,7 +919,8 @@ public class ArmurerieScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         if (!montage) {
             int[] b = book();
-            if (mx < b[0] + b[2] / 2) partScroll -= (int) Math.signum(sy);
+            if (mx >= b[0] + b[2] / 2 && mx < b[0] + b[2]) partScroll -= (int) Math.signum(sy);
+            else if (mx < b[0] + b[2] / 2) turn(sy > 0 ? -1 : 1);
         }
         return true;
     }
