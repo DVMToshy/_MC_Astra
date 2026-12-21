@@ -20,7 +20,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * L'appli « Gestion » des terminaux : les ressources de la base (générateur le plus proche), c'est-à-dire ses PNJ marchands et leurs ventes.
  * Monde post-apo : plus d'argent, tout se fait en troc. Onglets Aperçu (trocs du jour et de la semaine, meilleurs
- * articles), PNJ (articles de chaque PNJ : ce qu'il demande, stock, trocs), Journal (tous les échanges) et Trocs. Ouverte à qui connaît le code
+ * articles), PNJ (articles de chaque PNJ : ce qu'il demande, stock, trocs), Journal (tous les échanges), Trocs et Incidents
+ * (attaques subies par les PNJ : qui, quand, où, avec quoi). Ouverte à qui connaît le code
  * du terminal. Tout vient du serveur (voir {@link Ressources}).
  */
 public final class GestionApp {
@@ -95,7 +96,7 @@ public final class GestionApp {
             s.textC(g, "Il faut le droit « Voir la gestion ».", x + w / 2, y + h / 2 + 4, MUTED, 0, false);
             return;
         }
-        String[] tabs = {"Aperçu", "PNJ", "Journal", "Trocs"};
+        String[] tabs = {"Aperçu", "PNJ", "Journal", "Trocs", "Incidents"};
         int tx = x + 8;
         for (int k = 0; k < tabs.length; k++) {
             int tw = s.width(tabs[k], 1) + 16;
@@ -109,7 +110,7 @@ public final class GestionApp {
             });
             tx += tw + 4;
         }
-        String fname = s.fit(st.get("emblem").getAsString() + " " + st.get("faction").getAsString(), 150, 1);
+        String fname = s.fit(st.get("emblem").getAsString() + " " + st.get("faction").getAsString(), Math.min(150, x + w - 16 - tx), 1);
         s.text(g, fname, x + w - 10 - s.width(fname, 1), y + 11, 0xFF000000 | st.get("color").getAsInt(), 1, false);
         int cy = y + 30, ch = h - 34;
         s.clipBegin(g, x, cy, x + w, y + h);
@@ -117,6 +118,7 @@ public final class GestionApp {
             case 1 -> renderNpcs(g, st, x + 10, cy, w - 20, ch);
             case 2 -> renderSales(g, st, x + 10, cy, w - 20, ch);
             case 3 -> renderTrocs(g, st, x + 10, cy, w - 20, ch);
+            case 4 -> renderIncidents(g, st, x + 10, cy, w - 20, ch);
             default -> renderOverview(g, st, x + 10, cy, w - 20, ch);
         }
         s.clipEnd(g);
@@ -339,6 +341,94 @@ public final class GestionApp {
             shown++;
         }
         if (shown == 0) s.text(g, "Rien pour l'instant.", rx, ry, MUTED, 0, false);
+    }
+
+    // --- Incidents -----------------------------------------------------------------------------------
+
+    /** Attaques contre les PNJ marchands : résumé (aujourd'hui, 7 jours, agresseur le plus fréquent) puis la liste. */
+    private void renderIncidents(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
+        List<JsonObject> all = list(st, "incidents");
+        long now = System.currentTimeMillis(), dayMs = 86_400_000L;
+        java.time.LocalDate today = java.time.LocalDate.now();
+        int nToday = 0, nWeek = 0, kills = 0;
+        java.util.Map<String, Integer> byWho = new java.util.HashMap<>();
+        for (JsonObject v : all) {
+            long t = v.get("t").getAsLong();
+            java.time.LocalDate d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            if (d.equals(today)) nToday++;
+            if (now - t < 7 * dayMs) {
+                nWeek++;
+                byWho.merge(v.get("qui").getAsString(), 1, Integer::sum);
+                if (v.get("tue").getAsBoolean()) kills++;
+            }
+        }
+        String top = "—";
+        int topN = 0;
+        for (java.util.Map.Entry<String, Integer> e : byWho.entrySet()) if (e.getValue() > topN) {
+            topN = e.getValue();
+            top = e.getKey();
+        }
+        String[][] cards = {{"Attaques aujourd'hui", String.valueOf(nToday)}, {"Attaques (7 jours)", String.valueOf(nWeek)},
+                {"PNJ tués (7 jours)", String.valueOf(kills)}, {"Agresseur le plus fréquent", top}};
+        int cw = (w - 12) / 4;
+        for (int k = 0; k < cards.length; k++) {
+            int cx = x + k * (cw + 4);
+            round(g, cx, y, cw, 34, 6, WHITE);
+            s.text(g, s.fit(cards[k][0], cw - 12, 0), cx + 8, y + 6, MUTED, 0, false);
+            boolean red = (k < 3 && !cards[k][1].equals("0")) || (k == 3 && topN > 0);
+            s.text(g, s.fit(cards[k][1], cw - 14, k == 3 ? 1 : 2), cx + 8, y + (k == 3 ? 20 : 18), red ? RED : INK, k == 3 ? 1 : 2, false);
+        }
+        int ly = y + 42, lh = h - 42;
+        if (all.isEmpty()) {
+            s.textC(g, "Aucune attaque contre les PNJ de la faction.", x + w / 2, ly + lh / 2 - 4, MUTED, 0, false);
+            return;
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("dd/MM HH:mm");
+        int rowH = 24, visible = Math.max(1, (lh - 12) / rowH);
+        scroll = Mth.clamp(scroll, 0, Math.max(0, all.size() - visible));
+        int cPnj = x + 66, cWho = x + 66 + (w - 66) * 28 / 100, cRes = x + w - 4;
+        s.text(g, "Quand", x + 4, ly, MUTED, 0, false);
+        s.text(g, "PNJ attaqué", cPnj, ly, MUTED, 0, false);
+        s.text(g, "Par qui", cWho, ly, MUTED, 0, false);
+        s.text(g, "Bilan", cRes - s.width("Bilan", 0), ly, MUTED, 0, false);
+        int ry = ly + 12;
+        for (int k = scroll; k < all.size() && k < scroll + visible; k++) {
+            JsonObject v = all.get(k);
+            boolean tue = v.get("tue").getAsBoolean();
+            round(g, x, ry, w, rowH - 2, 4, tue ? 0xFFFBE9E7 : WHITE);
+            // Quand : date réelle + jour en jeu.
+            s.text(g, fmt.format(new Date(v.get("t").getAsLong())), x + 4, ry + 2, INK, 0, false);
+            s.text(g, "Jour " + v.get("jour").getAsInt() + " en jeu", x + 4, ry + 12, MUTED, 0, false);
+            // PNJ et sa position.
+            s.text(g, s.fit(v.get("pnj").getAsString(), cWho - cPnj - 6, 0), cPnj, ry + 2, INK, 0, false);
+            s.text(g, s.fit(v.get("pos").getAsString(), cWho - cPnj - 6, 0), cPnj, ry + 12, MUTED, 0, false);
+            // Bilan (à droite) : tué / blessé / indemne + coups et PV perdus.
+            String genre = v.get("genre").getAsString();
+            double pv = v.get("degats").getAsDouble();
+            int coups = v.get("coups").getAsInt();
+            String res = tue ? "Tué" : pv > 0 ? "Blessé" : "Indemne";
+            int resW = s.width(res, 0) + 8, resX = cRes - resW;
+            round(g, resX, ry + 1, resW, 10, 3, tue ? 0x33B3261E : pv > 0 ? 0x33B7791F : 0x221E8F5A);
+            s.text(g, res, resX + 4, ry + 2, tue ? RED : pv > 0 ? AMBER : GREEN, 0, false);
+            String detail = coups + (coups > 1 ? " coups" : " coup") + (pv > 0 ? " · " + fmtPv(pv) + " PV" : "");
+            s.text(g, detail, cRes - s.width(detail, 0), ry + 12, MUTED, 0, false);
+            // Agresseur : nom + genre (joueur, monstre, créature) et arme.
+            int whoEnd = Math.min(resX, cRes - s.width(detail, 0)) - 8;
+            String tag = genre.equals("joueur") ? "Joueur" : genre.equals("monstre") ? "Monstre" : "Créature";
+            int tagW = s.width(tag, 0) + 8, tagColor = genre.equals("joueur") ? 0xFF2F5D9E : genre.equals("monstre") ? RED : AMBER;
+            round(g, cWho, ry + 1, tagW, 10, 3, (tagColor & 0x00FFFFFF) | 0x2A000000);
+            s.text(g, tag, cWho + 4, ry + 2, tagColor, 0, false);
+            s.text(g, s.fit(v.get("qui").getAsString(), whoEnd - cWho - tagW - 4, 0), cWho + tagW + 4, ry + 2, INK, 0, false);
+            String arme = v.get("arme").getAsString();
+            long dur = (v.get("fin").getAsLong() - v.get("t").getAsLong()) / 1000;
+            String sub = (arme.isEmpty() ? genre.equals("joueur") ? "À mains nues" : "" : "Avec " + arme) + (dur >= 5 ? (arme.isEmpty() && !genre.equals("joueur") ? "Pendant " : " · pendant ") + (dur >= 60 ? dur / 60 + " min" : dur + " s") : "");
+            s.text(g, s.fit(sub, whoEnd - cWho, 0), cWho, ry + 12, MUTED, 0, false);
+            ry += rowH;
+        }
+    }
+
+    private static String fmtPv(double pv) {
+        return pv == Math.floor(pv) ? String.valueOf((long) pv) : String.format(java.util.Locale.FRANCE, "%.1f", pv);
     }
 
     private static void round(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {

@@ -87,6 +87,22 @@ public final class Ressources {
         /** Trocs : items reçus (base → libellé → quantité) et nombre de trocs par jour (base → jour → nombre). */
         Map<String, Map<String, Long>> recus = new HashMap<>();
         Map<String, Map<Long, Long>> trocDays = new HashMap<>();
+        /** Attaques subies par les PNJ marchands (les plus anciennes d'abord). */
+        List<Incident> incidents = new ArrayList<>();
+    }
+
+    /** Une attaque contre un PNJ marchand : les coups d'un même agresseur à moins d'une minute d'écart sont regroupés. */
+    static final class Incident {
+        long t, fin;
+        String base = "", npcId = "", npc = "";
+        int x, y, z;
+        /** Jour en jeu (1 = premier jour du monde). */
+        int jour;
+        /** Nom affiché de l'agresseur, sa clé (uuid) et son genre : joueur, monstre, creature. */
+        String who = "", whoId = "", kind = "", arme = "";
+        int coups;
+        float degats;
+        boolean tue;
     }
 
     private static final Gson GSON = new Gson();
@@ -110,6 +126,7 @@ public final class Ressources {
                     if (s.sales == null) s.sales = new ArrayList<>();
                     if (s.recus == null) s.recus = new HashMap<>();
                     if (s.trocDays == null) s.trocDays = new HashMap<>();
+                    if (s.incidents == null) s.incidents = new ArrayList<>();
                     d.state = s;
                 }
             } catch (Exception e) {
@@ -224,6 +241,69 @@ public final class Ressources {
         long old = LocalDate.now().toEpochDay() - 60;
         for (Map<Long, Long> m : d.state.days.values()) m.keySet().removeIf(day -> day < old);
         for (Map<Long, Long> m : d.state.trocDays.values()) m.keySet().removeIf(day -> day < old);
+        d.setDirty();
+    }
+
+    public static final int MAX_INCIDENTS = 200;
+    /** Coups du même agresseur regroupés en un seul incident s'ils sont à moins de 60 s d'écart. */
+    private static final long MERGE_MS = 60_000L;
+
+    /**
+     * Un PNJ de faction a été attaqué (appelé depuis {@link MerchantNpc#hurt}) : on note qui, quand et où, pour l'onglet
+     * Incidents de l'appli Gestion. Seules les attaques d'un être vivant (joueur, monstre, animal) comptent, même si le PNJ
+     * est immortel et ne perd rien.
+     */
+    public static void attacked(MerchantNpc npc, net.minecraft.world.damagesource.DamageSource source, float lost, boolean killed) {
+        if (!(source.getEntity() instanceof net.minecraft.world.entity.LivingEntity attacker) || attacker == npc) return;
+        Data d = data(npc);
+        if (d == null) return;
+        String root = npc.config().base;
+        if (root.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        String npcId = npc.getStringUUID(), whoId = attacker.getStringUUID();
+        Incident inc = null;
+        for (int i = d.state.incidents.size() - 1; i >= 0; i--) {
+            Incident x = d.state.incidents.get(i);
+            if (now - x.fin > MERGE_MS) break;
+            if (x.npcId.equals(npcId) && x.whoId.equals(whoId) && !x.tue) {
+                inc = x;
+                break;
+            }
+        }
+        if (inc == null) {
+            inc = new Incident();
+            inc.t = now;
+            inc.base = root;
+            inc.npcId = npcId;
+            inc.whoId = whoId;
+            inc.jour = (int) (npc.level().getDayTime() / 24000L) + 1;
+            if (attacker instanceof ServerPlayer p) {
+                String rp = fr.pandoramc.station.LedgerRoutine.rpName(p), mc = p.getGameProfile().getName();
+                inc.who = rp.equals(mc) ? mc : rp + " (" + mc + ")";
+                inc.kind = "joueur";
+            } else {
+                String type = attacker.getType().getDescription().getString();
+                inc.who = attacker.hasCustomName() ? attacker.getCustomName().getString() + " (" + type + ")" : type;
+                inc.kind = attacker instanceof net.minecraft.world.entity.monster.Enemy ? "monstre" : "creature";
+            }
+            d.state.incidents.add(inc);
+            while (d.state.incidents.size() > MAX_INCIDENTS) d.state.incidents.remove(0);
+        }
+        inc.fin = now;
+        inc.npc = npc.config().name;
+        inc.x = npc.getBlockX();
+        inc.y = npc.getBlockY();
+        inc.z = npc.getBlockZ();
+        ItemStack weapon = attacker.getMainHandItem();
+        if (source.getDirectEntity() != null && source.getDirectEntity() != attacker) {
+            // Flèche, boule de feu… : on note le projectile.
+            inc.arme = source.getDirectEntity().getType().getDescription().getString();
+        } else if (!weapon.isEmpty()) {
+            inc.arme = weapon.getHoverName().getString();
+        }
+        inc.coups++;
+        inc.degats += Math.max(0, lost);
+        if (killed) inc.tue = true;
         d.setDirty();
     }
 
@@ -433,6 +513,26 @@ public final class Ressources {
             recus.add(v);
         }
         o.add("recus", recus);
+        // Incidents : attaques contre les PNJ de la faction (les plus récentes d'abord).
+        JsonArray incidents = new JsonArray();
+        for (int i = s.incidents.size() - 1; i >= 0 && incidents.size() < 100; i--) {
+            Incident x = s.incidents.get(i);
+            if (!main.equals(x.base)) continue;
+            JsonObject v = new JsonObject();
+            v.addProperty("t", x.t);
+            v.addProperty("fin", x.fin);
+            v.addProperty("jour", x.jour);
+            v.addProperty("pnj", x.npc);
+            v.addProperty("pos", x.x + " " + x.y + " " + x.z);
+            v.addProperty("qui", x.who);
+            v.addProperty("genre", x.kind);
+            v.addProperty("arme", x.arme == null ? "" : x.arme);
+            v.addProperty("coups", x.coups);
+            v.addProperty("degats", Math.round(x.degats * 10) / 10.0);
+            v.addProperty("tue", x.tue);
+            incidents.add(v);
+        }
+        o.add("incidents", incidents);
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg));
     }
 }
