@@ -56,6 +56,8 @@ public final class DeuxMainsClient {
     private static final float ARM = 9F, ARM_POSE = 8.5F;
     /** Vrai pendant qu'on dessine nos bras de 1re personne : le modèle du joueur doit alors rester au repos. */
     private static boolean drawingArms;
+    /** L'arme qui vient de frapper et se recharge, voir {@link #equip}. */
+    private static Item swungItem;
 
     private DeuxMainsClient() {}
 
@@ -73,7 +75,7 @@ public final class DeuxMainsClient {
             @Override
             public boolean applyForgeHandTransform(PoseStack pose, LocalPlayer player, HumanoidArm arm, ItemStack stack,
                                                    float partialTick, float equipProcess, float swingProcess) {
-                firstPerson(arme, pose, arm == HumanoidArm.RIGHT ? 1 : -1, equipProcess, swingProcess);
+                firstPerson(arme, pose, arm == HumanoidArm.RIGHT ? 1 : -1, equip(arme, player, stack, equipProcess), swingProcess);
                 return true;
             }
         }, item)));
@@ -93,9 +95,9 @@ public final class DeuxMainsClient {
     /** Coup de hache : 0 au repos, {@code up} quand elle est levée, {@code down} à l'impact, puis retour à 0. */
     private static float chop(float swing, float up, float down) {
         if (swing <= 0F) return 0F;
-        if (swing < 0.3F) return up * smooth(swing / 0.3F);
-        if (swing < 0.6F) return Mth.lerp(smooth((swing - 0.3F) / 0.3F), up, down);
-        return down * (1F - smooth((swing - 0.6F) / 0.4F));
+        if (swing < 0.32F) return up * smooth(swing / 0.32F);
+        if (swing < 0.55F) return Mth.lerp(smooth((swing - 0.32F) / 0.23F), up, down);
+        return down * (1F - smooth((swing - 0.6F) / 0.4F));   // un court arrêt à l'impact, puis retour
     }
 
     private static float smooth(float t) {
@@ -183,6 +185,20 @@ public final class DeuxMainsClient {
 
     // ---------------------------------------------------------------- 1re personne
 
+    /**
+     * Après un coup, Minecraft baisse l'arme hors de l'écran le temps qu'elle se recharge : pour la hache, cela cacherait
+     * le mouvement. On ne garde cette descente que quand on change d'objet.
+     */
+    private static float equip(Arme arme, LocalPlayer player, ItemStack stack, float equip) {
+        if (!arme.hache()) return equip;
+        if (player.swinging) {
+            swungItem = stack.getItem();
+        } else if (swungItem != null && (swungItem != stack.getItem() || player.getAttackStrengthScale(1F) >= 1F && equip < 0.05F)) {
+            swungItem = null;
+        }
+        return swungItem != null ? 0F : equip;
+    }
+
     private static void firstPerson(Arme arme, PoseStack pose, int side, float equip, float swing) {
         if (arme.hache()) {
             pose.translate(side * (0.56F + chop(swing, -0.08F, -0.22F)), -0.52F + chop(swing, 0.14F, 0.02F) - 0.6F * equip,
@@ -207,10 +223,11 @@ public final class DeuxMainsClient {
         boolean right = player.getMainArm() == HumanoidArm.RIGHT;
         int side = right ? 1 : -1;
         float swing = event.getSwingProgress();
-        float drop = -0.6F * event.getEquipProgress();
+        float equip = equip(arme, player, event.getItemStack(), event.getEquipProgress());
+        float drop = -0.6F * equip;
 
         PoseStack held = new PoseStack();
-        firstPerson(arme, held, side, event.getEquipProgress(), swing);
+        firstPerson(arme, held, side, equip, swing);
         mc.getItemRenderer().getModel(event.getItemStack(), player.level(), player, 0).getTransforms()
                 .getTransform(right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND)
                 .apply(!right, held);
