@@ -17,7 +17,11 @@ public final class ExpiryTooltip {
     public static void onTooltip(ItemTooltipEvent event) {
         ItemStack stack = event.getItemStack();
         float frozen = Frozen.amount(stack, Minecraft.getInstance().level);
-        if (frozen > 0F) {
+        FridgeMenu inBox = coldMenu(stack);
+        if (frozen > 0F && inBox != null && inBox.size <= Fridges.FREEZER_SIZE && inBox.powered()) {
+            // Dans un congélateur allumé : il reste gelé, pas de compte à rebours (qui tressautait).
+            event.getToolTip().add(Component.literal("Congelé").withStyle(ChatFormatting.AQUA));
+        } else if (frozen > 0F) {
             Long until = stack.get(Frozen.UNTIL.get());
             long left = until == null || Minecraft.getInstance().level == null ? 0 : (until - Minecraft.getInstance().level.getGameTime()) / 20;
             event.getToolTip().add(Component.literal("Congelé · dégelé dans " + (left < 60 ? left + " s" : left / 60 + " min"))
