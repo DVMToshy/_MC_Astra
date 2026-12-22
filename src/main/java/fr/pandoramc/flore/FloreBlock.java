@@ -64,6 +64,8 @@ public class FloreBlock extends ContentBlock {
 
     /** Champignon ou plante : le temps de pousse se règle à part. */
     private final boolean mushroom;
+    /** Empoisonne les joueurs proches (voir {@link Poison}). */
+    private final boolean toxic;
     /** Le modèle pend du plafond (lianes) au lieu de pousser depuis le sol. */
     private final boolean hangs;
     @Nullable
@@ -71,10 +73,11 @@ public class FloreBlock extends ContentBlock {
     /** Formes par âge, par surface (ordre de AttachFace), puis par direction (nord, est, sud, ouest). */
     private final VoxelShape[][][] shapes = new VoxelShape[MUR + 1][3][4];
 
-    public FloreBlock(Properties properties, double[][] boxes, double[] wallBox, boolean hangs, boolean mushroom, @Nullable Particules particles) {
+    public FloreBlock(Properties properties, double[][] boxes, double[] wallBox, boolean hangs, boolean mushroom, boolean toxic, @Nullable Particules particles) {
         super(properties, boxes);
         this.hangs = hangs;
         this.mushroom = mushroom;
+        this.toxic = toxic;
         this.particles = particles;
         for (AttachFace face : AttachFace.values()) {
             double[] full = face == AttachFace.WALL ? wallBox : boxes[0];
@@ -99,6 +102,7 @@ public class FloreBlock extends ContentBlock {
         for (int i = 0; i < 6; i++) wall[i] = w.get(i).getAsDouble();
         return new FloreBlock(props.pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY), boxes, wall,
                 json.get("surfaces").getAsString().equals("plafond"), !json.get("sound").getAsString().equals("grass"),
+                json.has("toxique") && json.get("toxique").getAsBoolean(),
                 json.has("particules") ? Particules.fromJson(json.getAsJsonObject("particules")) : null);
     }
 
@@ -215,14 +219,24 @@ public class FloreBlock extends ContentBlock {
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (toxic) {
+            Poison.tick(level, pos, state);
+            level.scheduleTick(pos, this, Poison.EVERY);
+        }
         if (state.getValue(CUEILLIE)) Cueillette.tick(level, pos, state);
         else if (state.getValue(AGE) < MUR) Repousse.tick(level, pos, state);
     }
 
-    /** Filet de sécurité : relance la pousse si sa vérification régulière s'est perdue (bloc copié ou déplacé). */
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
+        super.onPlace(state, level, pos, old, moving);
+        if (toxic) level.scheduleTick(pos, this, Poison.EVERY);
+    }
+
+    /** Filet de sécurité : relance la pousse ou le poison si la vérification régulière manque (bloc copié, posé avant la mise à jour). */
     @Override
     protected boolean isRandomlyTicking(BlockState state) {
-        return state.getValue(AGE) < MUR;
+        return toxic || state.getValue(AGE) < MUR;
     }
 
     @Override
@@ -253,5 +267,6 @@ public class FloreBlock extends ContentBlock {
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         if (particles != null && state.getValue(AGE) >= MUR - 1) fr.pandoramc.flore.client.FloreParticle.spawn(this, particles, state, level, pos, random);
+        if (toxic && state.getValue(AGE) >= MUR) fr.pandoramc.flore.client.FloreParticle.cloud(state, level, pos, random);
     }
 }

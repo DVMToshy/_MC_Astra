@@ -2,6 +2,8 @@ package fr.pandoramc.flore.client;
 
 import fr.pandoramc.flore.Flore;
 import fr.pandoramc.flore.FloreBlock;
+import fr.pandoramc.flore.FloreReglages;
+import fr.pandoramc.flore.Poison;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -73,6 +75,7 @@ public class FloreParticle extends TextureSheetParticle {
             case "monte" -> speed(out.x * 0.008 + Mth.sin(w) * 0.004, out.y < 0 ? -0.008 : 0.006 + out.y * 0.004, out.z * 0.008 + Mth.cos(w) * 0.004);
             case "tombe" -> speed(Mth.sin(w) * 0.004, -0.01, Mth.cos(w * 0.7F) * 0.004);
             case "flotte" -> speed(Mth.sin(w) * 0.007, Mth.sin(w * 0.6F) * 0.004 + 0.001, Mth.cos(w) * 0.007);
+            case "nuage" -> speed(Mth.sin(w * 0.5F) * 0.006, Mth.sin(w * 0.35F) * 0.003, Mth.cos(w * 0.5F) * 0.006);
             case "goutte" -> yd = Math.max(yd - 0.012, -0.4);
             default -> {   // jet : le nuage grossit
                 quadSize = size * (1 + t * 2);
@@ -88,6 +91,7 @@ public class FloreParticle extends TextureSheetParticle {
         }
         alpha = switch (move) {
             case "goutte" -> 1;
+            case "nuage" -> Mth.sin(Mth.PI * t) * 0.28F;
             case "jet" -> (1 - t) * 0.75F;
             default -> Mth.sin(Mth.PI * t);
         };
@@ -116,6 +120,26 @@ public class FloreParticle extends TextureSheetParticle {
             return (type, level, x, y, z, dx, dy, dz) -> new FloreParticle(level, new Vec3(x, y, z),
                     new FloreBlock.Particules("flotte", 0xFFFFFF, 1, 0.4F, new double[6]), Direction.UP, level.random);
         });
+    }
+
+    private static final FloreBlock.Particules CLOUD = new FloreBlock.Particules("nuage", 0xB4C63C, 1, 3.2F, new double[6]);
+
+    /** Nuage d'une plante toxique : il remplit la zone où l'on est empoisonné. */
+    public static void cloud(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        FloreReglages.Settings s = FloreReglages.get();
+        Minecraft mc = Minecraft.getInstance();
+        ParticleStatus status = mc.options.particles().get();
+        if (!s.poison() || sprites == null || status == ParticleStatus.MINIMAL || !(level instanceof ClientLevel client)) return;
+        int n = Math.min(70, 8 + s.rayon() * s.rayon() * 2);
+        if (status == ParticleStatus.DECREASED) n /= 3;
+        Vec3 from = Poison.source(state, pos);
+        for (int i = 0; i < n; i++) {
+            Vec3 way = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize();
+            Vec3 at = from.add(way.scale(s.rayon() * Math.cbrt(random.nextDouble())));
+            if (!level.getBlockState(BlockPos.containing(at)).getCollisionShape(level, BlockPos.containing(at)).isEmpty()) continue;
+            if (!s.murs() && !Poison.open(level, from, at)) continue;
+            mc.particleEngine.add(new FloreParticle(client, at, CLOUD, Direction.UP, random));
+        }
     }
 
     /** Appelé de temps en temps par le jeu pour chaque plante proche du joueur. */

@@ -25,7 +25,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/** Réglages des champignons et plantes (Systèmes › Flore) : temps de repousse et difficulté du mini-jeu de cueillette. */
+/** Réglages des champignons et plantes (Systèmes › Flore) : temps de repousse, difficulté du mini-jeu de cueillette et poison de la vesse. */
 public final class FloreReglages {
     /** Une semaine de vrai temps, au plus. */
     public static final int MINUTES_MAX = 7 * 24 * 60;
@@ -34,10 +34,14 @@ public final class FloreReglages {
      * repousse : la plante repousse de ses racines ; champignonsMin / plantesMin : temps de pousse en minutes ;
      * racinesSiRate : les racines restent aussi quand la tige casse. miniJeu : sans lui, un clic droit suffit ;
      * zone, vitesse, resistance : en % ; craquements : à ce nombre la tige casse ; temps : secondes pour y arriver.
+     * poison : les plantes toxiques empoisonnent à {@code rayon} blocs, avec la {@code force} (1 à 3) et la durée données ;
+     * murs : le poison passe à travers les murs.
      */
     public record Settings(boolean repousse, int champignonsMin, int plantesMin, boolean racinesSiRate,
-                           boolean miniJeu, int zone, int vitesse, int resistance, int craquements, int temps) {
-        public static final Settings DEFAULT = new Settings(true, 15, 20, true, true, 100, 100, 100, 3, 30);
+                           boolean miniJeu, int zone, int vitesse, int resistance, int craquements, int temps,
+                           boolean poison, int rayon, int force, int poisonSec, boolean murs) {
+        public static final Settings DEFAULT = new Settings(true, 15, 20, true, true, 100, 100, 100, 3, 30,
+                true, 4, 1, 5, false);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -51,6 +55,11 @@ public final class FloreReglages {
             o.addProperty("resistance", resistance);
             o.addProperty("craquements", craquements);
             o.addProperty("temps", temps);
+            o.addProperty("poison", poison);
+            o.addProperty("rayon", rayon);
+            o.addProperty("force", force);
+            o.addProperty("poisonSec", poisonSec);
+            o.addProperty("murs", murs);
             return o;
         }
 
@@ -62,7 +71,9 @@ public final class FloreReglages {
                 return new Settings(flag(o, "repousse", d.repousse), num(o, "champignonsMin", d.champignonsMin, 1, MINUTES_MAX),
                         num(o, "plantesMin", d.plantesMin, 1, MINUTES_MAX), flag(o, "racinesSiRate", d.racinesSiRate),
                         flag(o, "miniJeu", d.miniJeu), num(o, "zone", d.zone, 40, 200), num(o, "vitesse", d.vitesse, 40, 200),
-                        num(o, "resistance", d.resistance, 30, 400), num(o, "craquements", d.craquements, 1, 9), num(o, "temps", d.temps, 10, 120));
+                        num(o, "resistance", d.resistance, 30, 400), num(o, "craquements", d.craquements, 1, 9), num(o, "temps", d.temps, 10, 120),
+                        flag(o, "poison", d.poison), num(o, "rayon", d.rayon, 1, 16), num(o, "force", d.force, 1, 3),
+                        num(o, "poisonSec", d.poisonSec, 2, 60), flag(o, "murs", d.murs));
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de la flore illisibles", e);
                 return DEFAULT;
