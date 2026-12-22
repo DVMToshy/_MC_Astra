@@ -37,6 +37,7 @@ public class AdminScreen extends Screen {
     private static final int HEAD_H = 16;
     private static final int STRIP = 2;
     private static final int ROW_H = 15;
+    private static final int SUB_ROW_H = 22;
     private static final int PAD = 3;
 
     // Bleu ardoise transparent ; la ligne choisie est teintée de vert.
@@ -227,7 +228,7 @@ public class AdminScreen extends Screen {
 
     /** Une ligne avec un sous-titre est un peu plus haute. */
     private static int rowH(Row row) {
-        return row.sub() != null ? 20 : ROW_H;
+        return row.sub() != null ? SUB_ROW_H : ROW_H;
     }
 
     /** Place pour les lignes sous l'en-tête, sans sortir de l'écran. */
@@ -301,7 +302,7 @@ public class AdminScreen extends Screen {
         Component count = Ui.modern((selected + 1) + "/" + rows.size());
         int countX = x0 + w - 7 - font.width(count);
         g.drawString(font, Ui.modernBig(fit(title(), countX - 4 - tx, true)), tx, Y + 4, 0xFFFFFFFF, false);
-        g.drawString(font, count, countX, Y + 4, 0x80FFFFFF, false);
+        g.drawString(font, count, countX, Y + 3, 0x80FFFFFF, false);
 
         // Lignes séparées par un trait sombre ; la ligne choisie est teintée de vert.
         int rx = x0 + PAD;
@@ -330,15 +331,15 @@ public class AdminScreen extends Screen {
             if (row.badge() != null) {
                 Component badge = Ui.modern(row.badge());
                 int bx = right - font.width(badge);
-                g.drawString(font, badge, bx, ry + 3, row.badgeColor(), false);
-                Ui.smoothRound(g, bx - 6, ry + 5, 4, 4, 2, row.badgeColor());
+                g.drawString(font, badge, bx, ry + 1, row.badgeColor(), false);
+                Ui.smoothRound(g, bx - 6, ry + 3, 4, 4, 2, row.badgeColor());
                 labelRight = bx - 10;
             }
             if (row.sub() == null) {
                 g.drawString(font, Ui.modernBold(fit(row.label(), labelRight - rx - 18, false)), rx + 18, ry + rh / 2 - 5, textColor, false);
             } else {
-                g.drawString(font, Ui.modernBold(fit(row.label(), labelRight - rx - 18, false)), rx + 18, ry + 3, textColor, false);
-                g.drawString(font, Ui.modern(fitPlain(row.sub(), right - rx - 18)), rx + 18, ry + 11, 0xFF9AA3B0, false);
+                g.drawString(font, Ui.modernBold(fit(row.label(), labelRight - rx - 18, false)), rx + 18, ry + 1, textColor, false);
+                g.drawString(font, Ui.modern(fitPlain(row.sub(), right - rx - 18)), rx + 18, ry + 9, 0xFF9AA3B0, false);
             }
             if (row.toggle() != null) {
                 drawToggle(g, rx + rw - 18, ry + (rh - 7) / 2, row.toggle());
