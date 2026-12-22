@@ -103,6 +103,13 @@ public final class TaczGuns {
         gun.setBulletInBarrel(stack, false);
     }
 
+    /** Type de l'arme (« pistol », « smg », « rifle », « sniper », « shotgun », « mg », « rpg »), vide si elle n'existe pas. */
+    public static String type(String gunId) {
+        ResourceLocation id = ResourceLocation.tryParse(gunId);
+        CommonGunIndex index = id == null ? null : TimelessAPI.getCommonGunIndex(id).orElse(null);
+        return index == null || index.getType() == null ? "" : index.getType();
+    }
+
     /** Temps de rechargement de l'arme, en ticks (selon le pack d'armes). */
     public static int reloadTicks(ItemStack stack) {
         CommonGunIndex index = index(stack);
