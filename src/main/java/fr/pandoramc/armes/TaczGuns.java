@@ -9,11 +9,14 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.resource.index.CommonGunIndex;
+import com.tacz.guns.util.HitboxHelper;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -31,6 +34,12 @@ public final class TaczGuns {
 
     public static boolean isGun(ItemStack stack) {
         return !stack.isEmpty() && IGun.getIGunOrNull(stack) != null;
+    }
+
+    /** Écart entre l'endroit où TaCZ a testé la balle (joueur vu par le tireur, avec le réseau) et le joueur maintenant. */
+    public static Vec3 hitboxShift(LivingEntity target, @Nullable Entity shooter) {
+        Vec3 tested = HitboxHelper.getFixedBoundingBox(target, shooter).getBottomCenter();
+        return tested.subtract(target.getBoundingBox().getBottomCenter());
     }
 
     private static @Nullable CommonGunIndex index(ItemStack stack) {

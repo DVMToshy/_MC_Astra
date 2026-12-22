@@ -92,6 +92,8 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.VeilleurVue.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.mob.Zones.load(""));
+        // Blessures peintes sur le skin des joueurs.
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.BlessuresClient.class);
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);
