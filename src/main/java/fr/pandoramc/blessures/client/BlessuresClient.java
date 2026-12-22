@@ -1,0 +1,114 @@
+package fr.pandoramc.blessures.client;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.blessures.Blessure;
+import fr.pandoramc.blessures.Blessures;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import org.lwjgl.opengl.GL11;
+
+/**
+ * Skins marqués : une copie du skin de chaque joueur blessé, avec ses marques peintes dessus. Elle sert partout où
+ * le jeu dessine le joueur (corps, bras à la 1re personne, inventaire), et n'est refaite que si une marque change.
+ */
+public final class BlessuresClient {
+    /** Finesse minimum de l'image marquée : un skin classique (64) est agrandi pour des marques nettes. */
+    private static final int RES = 256;
+
+    private record Entry(ResourceLocation original, List<Blessure> marques, ResourceLocation texture) {}
+
+    private static final Map<UUID, Entry> CACHE = new HashMap<>();
+    private static final List<ResourceLocation> A_LIBERER = new ArrayList<>();
+    private static int compteur = 0;
+
+    private BlessuresClient() {}
+
+    /** Le skin avec les blessures du joueur, ou null s'il n'en a pas. */
+    public static PlayerSkin apply(UUID player, PlayerSkin skin) {
+        if (skin == null || !RenderSystem.isOnRenderThread()) return null;
+        List<Blessure> marques = Blessures.CLIENT.get(player);
+        Entry entry = CACHE.get(player);
+        if (marques == null) {
+            if (entry != null) release(CACHE.remove(player));
+            return null;
+        }
+        if (entry == null || entry.marques() != marques || !entry.original().equals(skin.texture())) {
+            release(entry);
+            entry = new Entry(skin.texture(), marques, paint(skin, marques));
+            CACHE.put(player, entry);
+        }
+        if (entry.texture() == null) return null;
+        return new PlayerSkin(entry.texture(), skin.textureUrl(), skin.capeTexture(), skin.elytraTexture(), skin.model(), skin.secure());
+    }
+
+    private static void release(Entry entry) {
+        if (entry != null && entry.texture() != null) A_LIBERER.add(entry.texture());
+    }
+
+    /** Les anciennes images partent entre deux images à l'écran : celle en cours peut encore les dessiner. */
+    @SubscribeEvent
+    public static void onTick(ClientTickEvent.Post event) {
+        if (A_LIBERER.isEmpty()) return;
+        A_LIBERER.forEach(Minecraft.getInstance().getTextureManager()::release);
+        A_LIBERER.clear();
+    }
+
+    private static ResourceLocation paint(PlayerSkin skin, List<Blessure> marques) {
+        try (NativeImage source = read(skin.texture())) {
+            if (source == null) return null;
+            int size = source.getWidth();
+            int res = Math.max(RES, size), k = res / size;
+            int[] argb = new int[res * res];
+            for (int y = 0; y < res; y++) {
+                for (int x = 0; x < res; x++) argb[y * res + x] = FastColor.ABGR32.fromArgb32(source.getPixelRGBA(x / k, y / k));
+            }
+            BlessurePeinture.peindre(argb, res, skin.model() == PlayerSkin.Model.SLIM, marques);
+            NativeImage image = new NativeImage(res, res, false);
+            for (int y = 0; y < res; y++) {
+                for (int x = 0; x < res; x++) image.setPixelRGBA(x, y, FastColor.ABGR32.fromArgb32(argb[y * res + x]));
+            }
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures/" + compteur++);
+            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
+            return id;
+        } catch (RuntimeException e) {
+            PandoraMC.LOGGER.warn("PandoraMC : blessures impossibles à dessiner sur {} : {}", skin.texture(), e.toString());
+            return null;
+        }
+    }
+
+    /** Copie de l'image d'un skin, relue depuis la carte graphique (Minecraft ne garde pas les skins des comptes). */
+    private static NativeImage read(ResourceLocation id) {
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);
+        texture.bind();
+        int w = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int h = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        if (w != h || w < 64 || w % 64 != 0 || (w < RES && RES % w != 0)) return null;
+        NativeImage image = new NativeImage(w, h, false);
+        image.downloadTexture(0, false);
+        return image;
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        Blessures.CLIENT.clear();
+        CACHE.values().forEach(BlessuresClient::release);
+        CACHE.clear();
+    }
+}

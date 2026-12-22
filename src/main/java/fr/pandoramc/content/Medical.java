@@ -50,7 +50,7 @@ public final class Medical {
             event.setCancellationResult(InteractionResult.FAIL);
             return;
         }
-        if (player.getHealth() >= player.getMaxHealth()) {
+        if (player.getHealth() >= player.getMaxHealth() && !fr.pandoramc.blessures.Blessures.blesse(player)) {
             if (!level.isClientSide) player.displayClientMessage(Component.literal("Tu es déjà en pleine santé."), true);
             event.setCancellationResult(InteractionResult.FAIL);
             return;
@@ -58,6 +58,7 @@ public final class Medical {
         JsonObject m = ItemEdits.current(key.getPath());
         if (!level.isClientSide) {
             player.heal((float) (heal(m) * 2D));
+            fr.pandoramc.blessures.Blessures.soigner(player, heal(m));
             if (!player.getAbilities().instabuild) stack.shrink(1);
             level.playSound(null, player.blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1F, 1.2F);
         }

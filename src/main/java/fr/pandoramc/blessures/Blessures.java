@@ -1,0 +1,386 @@
+package fr.pandoramc.blessures;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.armes.Tacz;
+import fr.pandoramc.armes.TaczGuns;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShearsItem;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Marques des coups sur le skin des joueurs : bleu pour un choc, plaie pour une lame ou des griffes, trou pour une
+ * balle, à l'endroit touché. Le serveur décide de tout (type, gravité, endroit), garde les marques avec le joueur et
+ * les envoie à ceux qui le voient. Elles guérissent avec le temps de jeu, partent avec un soin et à la mort.
+ */
+public final class Blessures {
+    /** Au-delà, la plus ancienne marque disparaît. */
+    private static final int MAX = 24;
+    private static final int PERIODE = 100;
+    /** Durée totale d'une marque, en ticks de jeu : par type, plus un supplément par niveau de gravité. */
+    private static final int[] DUREE = {8 * 1200, 12 * 1200, 25 * 1200};
+    private static final int[] DUREE_PAR_TAILLE = {2 * 1200, 5 * 1200, 5 * 1200};
+
+    private static final TagKey<DamageType> BALLES =
+            TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("tacz", "bullets"));
+
+    /** Une marque et son âge en ticks de jeu. */
+    private record Suivi(Blessure b, int age) {
+        static final Codec<Suivi> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.INT.fieldOf("type").forGetter(s -> s.b.type()),
+                Codec.INT.fieldOf("taille").forGetter(s -> s.b.taille()),
+                Codec.INT.fieldOf("partie").forGetter(s -> s.b.partie()),
+                Codec.INT.fieldOf("face").forGetter(s -> s.b.face()),
+                Codec.FLOAT.fieldOf("u").forGetter(s -> s.b.u()),
+                Codec.FLOAT.fieldOf("v").forGetter(s -> s.b.v()),
+                Codec.INT.fieldOf("graine").forGetter(s -> s.b.graine()),
+                Codec.INT.fieldOf("age").forGetter(Suivi::age)
+        ).apply(i, (type, taille, partie, face, u, v, graine, age) ->
+                new Suivi(new Blessure(Mth.clamp(type, 0, 2), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0), age).vieilli(0)));
+
+        int duree() {
+            return DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille();
+        }
+
+        Suivi vieilli(int ticks) {
+            int a = age + ticks;
+            int stade = Math.min(Blessure.STADES - 1, a * Blessure.STADES / duree());
+            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade), a);
+        }
+    }
+
+    public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
+            DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, PandoraMC.MODID);
+
+    /** Marques du joueur, de la plus ancienne à la plus récente (pas gardées après la mort). */
+    private static final Supplier<AttachmentType<List<Suivi>>> DATA = ATTACHMENTS.register("blessures",
+            () -> AttachmentType.<List<Suivi>>builder(() -> List.of()).serialize(Suivi.CODEC.listOf()).build());
+
+    /** Côté client : marques des joueurs, reçues du serveur. */
+    public static final Map<UUID, List<Blessure>> CLIENT = new ConcurrentHashMap<>();
+
+    /** Dernière balle reçue : TaCZ compte ses dégâts en deux fois, pour un seul trou. */
+    private record Balle(int id, float degats) {}
+
+    private static final Map<Player, Balle> DERNIERE = new WeakHashMap<>();
+
+    private Blessures() {}
+
+    public static void register(IEventBus modEventBus) {
+        ATTACHMENTS.register(modEventBus);
+        modEventBus.addListener(Blessures::registerPayloads);
+    }
+
+    // --- Réseau -----------------------------------------------------------------------------------
+
+    public record Payload(UUID joueur, List<Blessure> marques) implements CustomPacketPayload {
+        public static final Type<Payload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures"));
+        private static final StreamCodec<ByteBuf, Blessure> MARQUE = StreamCodec.of((buf, b) -> {
+            buf.writeByte(b.type() | b.taille() << 2 | b.stade() << 5);
+            buf.writeByte(b.partie() | b.face() << 4);
+            buf.writeByte(Math.round(b.u() * 255));
+            buf.writeByte(Math.round(b.v() * 255));
+            buf.writeInt(b.graine());
+        }, buf -> {
+            int a = buf.readUnsignedByte(), c = buf.readUnsignedByte();
+            float u = buf.readUnsignedByte() / 255F, v = buf.readUnsignedByte() / 255F;
+            return new Blessure(a & 3, a >> 2 & 7, c & 15, c >> 4, u, v, buf.readInt(), a >> 5);
+        });
+        public static final StreamCodec<ByteBuf, Payload> STREAM_CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, Payload::joueur,
+                MARQUE.apply(ByteBufCodecs.list(MAX)), Payload::marques,
+                Payload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    private static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToClient(Payload.TYPE, Payload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (p.marques().isEmpty()) CLIENT.remove(p.joueur());
+            else CLIENT.put(p.joueur(), p.marques());
+        }));
+    }
+
+    private static Payload payload(Player player) {
+        return new Payload(player.getUUID(), player.getData(DATA).stream().map(Suivi::b).toList());
+    }
+
+    private static void changer(ServerPlayer player, List<Suivi> marques) {
+        player.setData(DATA, List.copyOf(marques));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, payload(player));
+    }
+
+    @SubscribeEvent
+    public static void onStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getTarget() instanceof ServerPlayer target && event.getEntity() instanceof ServerPlayer viewer) {
+            PacketDistributor.sendToPlayer(viewer, payload(target));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, payload(player));
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, payload(player));
+        }
+    }
+
+    // --- Guérison ---------------------------------------------------------------------------------
+
+    @SubscribeEvent
+    public static void onTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % PERIODE != 0) return;
+        List<Suivi> avant = player.getData(DATA);
+        if (avant.isEmpty()) return;
+        List<Suivi> apres = new ArrayList<>();
+        boolean visible = false;
+        for (Suivi s : avant) {
+            Suivi v = s.vieilli(PERIODE);
+            if (v.age() < v.duree()) apres.add(v);
+            visible |= v.age() >= v.duree() || v.b().stade() != s.b().stade();
+        }
+        if (visible) changer(player, apres);
+        else player.setData(DATA, List.copyOf(apres));
+    }
+
+    /** Des marques à soigner ? Marche des deux côtés (client et serveur). */
+    public static boolean blesse(Player player) {
+        return player.level().isClientSide ? CLIENT.containsKey(player.getUUID()) : !player.getData(DATA).isEmpty();
+    }
+
+    /** Un soin efface les marques les plus graves : une par cœur rendu, au moins une. */
+    public static void soigner(Player player, double coeurs) {
+        if (!(player instanceof ServerPlayer sp) || !blesse(player)) return;
+        List<Suivi> marques = new ArrayList<>(player.getData(DATA));
+        for (int n = Math.max(1, (int) Math.round(coeurs)); n > 0 && !marques.isEmpty(); n--) {
+            Suivi pire = marques.get(0);
+            for (Suivi s : marques) if (gravite(s) > gravite(pire)) pire = s;
+            marques.remove(pire);
+        }
+        changer(sp, marques);
+    }
+
+    private static int gravite(Suivi s) {
+        return s.b().type() * 4 + s.b().taille() - s.b().stade() * 4;
+    }
+
+    // --- Dégâts -----------------------------------------------------------------------------------
+
+    @SubscribeEvent
+    public static void onDamage(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || event.getNewDamage() <= 0) return;
+        DamageSource source = event.getSource();
+        Entity direct = source.getDirectEntity();
+        float degats = event.getNewDamage();
+        RandomSource hasard = player.getRandom();
+
+        if (source.is(DamageTypeTags.IS_EXPLOSION)) {
+            Vec3 centre = source.getSourcePosition();
+            int eclats = Mth.clamp(Math.round(degats / 3F), 1, 5);
+            for (int i = 0; i < eclats; i++) {
+                Vec3 vise = pointAuHasard(player, 0.1, 0.95);
+                Vec3 depart = centre != null && centre.distanceToSqr(vise) > 0.25 ? centre : autour(player, vise);
+                int type = hasard.nextFloat() < 0.6F ? Blessure.COUPURE : Blessure.BLEU;
+                marquer(player, type, taille(type, degats / eclats * 1.5F), depart, vise.subtract(depart));
+            }
+        } else if (source.is(BALLES)) {
+            if (direct == null) return;
+            Balle avant = DERNIERE.get(player);
+            boolean memeBalle = avant != null && avant.id() == direct.getId();
+            float total = memeBalle ? avant.degats() + degats : degats;
+            DERNIERE.put(player, new Balle(direct.getId(), total));
+            int taille = taille(Blessure.BALLE, total);
+            if (memeBalle) {
+                grossir(player, taille);
+                return;
+            }
+            Vec3 depart = direct.position();
+            // TaCZ compare la balle à l'endroit où le tireur voyait le joueur (décalage du réseau).
+            if (Tacz.loaded()) depart = depart.subtract(TaczGuns.hitboxShift(player, source.getEntity()));
+            marquer(player, Blessure.BALLE, taille, depart, direct.getDeltaMovement());
+        } else if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null) {
+            boolean pointe = direct instanceof net.minecraft.world.entity.projectile.AbstractArrow;
+            int type = pointe ? Blessure.BALLE : Blessure.BLEU;
+            marquer(player, type, pointe ? 1 : taille(type, degats), direct.position(), direct.getDeltaMovement());
+        } else if (source.is(DamageTypeTags.IS_FALL) && !source.is(DamageTypes.STALAGMITE)) {
+            int jambe = hasard.nextInt(2);
+            for (int i = 0; i < (degats >= 6 ? 2 : 1); i++) {
+                ajouter(player, Blessure.BLEU, taille(Blessure.BLEU, degats), new Impact.Point(
+                        Impact.JAMBE_DROITE + (jambe + i) % 2, hasard.nextInt(4), 0.2F + 0.6F * hasard.nextFloat(),
+                        0.45F + 0.5F * hasard.nextFloat()));
+            }
+        } else if (source.is(DamageTypes.FLY_INTO_WALL)) {
+            ajouter(player, Blessure.BLEU, taille(Blessure.BLEU, degats), new Impact.Point(
+                    Impact.TETE, Impact.DEVANT, 0.2F + 0.6F * hasard.nextFloat(), 0.2F + 0.6F * hasard.nextFloat()));
+        } else if (source.is(DamageTypeTags.DAMAGES_HELMET)) {
+            ajouter(player, Blessure.BLEU, taille(Blessure.BLEU, degats), new Impact.Point(
+                    Impact.TETE, hasard.nextInt(4), hasard.nextFloat(), 0.15F + 0.3F * hasard.nextFloat()));
+        } else if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH) || source.is(DamageTypes.THORNS)
+                || source.is(DamageTypes.STALAGMITE)) {
+            Vec3 vise = pointAuHasard(player, 0.05, source.is(DamageTypes.STALAGMITE) ? 0.3 : 0.6);
+            Vec3 depart = autour(player, vise);
+            marquer(player, Blessure.COUPURE, taille(Blessure.COUPURE, degats), depart, vise.subtract(depart));
+        } else if (direct instanceof LivingEntity attaquant && direct == source.getEntity()
+                && (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
+                || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypes.STING))) {
+            int type = tranchant(attaquant) ? Blessure.COUPURE : Blessure.BLEU;
+            Vec3 depart = attaquant.getEyePosition();
+            Vec3 direction;
+            if (attaquant instanceof Player) {
+                direction = attaquant.getLookAngle();   // là où il visait
+            } else {
+                // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut.
+                double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
+                direction = pointAuHasard(player, Mth.clamp(portee - 0.6, 0.05, 0.6), Mth.clamp(portee, 0.2, 0.97)).subtract(depart);
+            }
+            marquer(player, type, taille(type, degats), depart, direction);
+        }
+    }
+
+    /** Gravité de 1 à 4 selon les dégâts vraiment reçus (armure déduite). */
+    private static int taille(int type, float degats) {
+        float[] seuils = type == Blessure.BALLE ? new float[] {4, 8, 14} : new float[] {2.5F, 5, 9};
+        int t = 1;
+        for (float s : seuils) if (degats >= s) t++;
+        return t;
+    }
+
+    /** Lame, ou griffes et crocs ; le reste (poings, marteau, matraque, crosse) fait des bleus. */
+    private static boolean tranchant(LivingEntity attaquant) {
+        ItemStack arme = attaquant.getMainHandItem();
+        String id = BuiltInRegistries.ITEM.getKey(arme.getItem()).getPath();
+        if (id.contains("marteau") || id.contains("matraque")) return false;
+        if (arme.getItem() instanceof SwordItem || arme.getItem() instanceof AxeItem || arme.getItem() instanceof TridentItem
+                || arme.getItem() instanceof ShearsItem || id.equals("tournevis")) return true;
+        EntityType<?> type = attaquant.getType();
+        ResourceLocation mob = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+        if (mob.getNamespace().equals(PandoraMC.MODID)) {
+            return switch (mob.getPath()) {
+                case "fossoyeur", "veilleur", "rat", "mulot" -> true;
+                default -> false;
+            };
+        }
+        return type == EntityType.WOLF || type == EntityType.CAT || type == EntityType.OCELOT || type == EntityType.FOX
+                || type == EntityType.SPIDER || type == EntityType.CAVE_SPIDER || type == EntityType.POLAR_BEAR
+                || type == EntityType.PHANTOM || type == EntityType.HOGLIN || type == EntityType.ZOGLIN
+                || type == EntityType.SILVERFISH || type == EntityType.BEE;
+    }
+
+    private static Vec3 pointAuHasard(Player player, double bas, double haut) {
+        RandomSource r = player.getRandom();
+        return player.position().add((r.nextDouble() - 0.5) * 0.6,
+                player.getBbHeight() * (bas + (haut - bas) * r.nextDouble()), (r.nextDouble() - 0.5) * 0.6);
+    }
+
+    /** Un départ de rayon autour du joueur, à la hauteur du point visé. */
+    private static Vec3 autour(Player player, Vec3 vise) {
+        double a = player.getRandom().nextDouble() * Math.PI * 2;
+        return new Vec3(player.getX() + Math.cos(a) * 2, vise.y, player.getZ() + Math.sin(a) * 2);
+    }
+
+    private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction) {
+        if (direction.lengthSqr() < 1.0E-6) direction = player.getBoundingBox().getCenter().subtract(depart);
+        if (direction.lengthSqr() < 1.0E-6) return;
+        Impact.Pose pose = new Impact.Pose(player.yBodyRot, player.getYHeadRot(), player.getXRot(), player.getScale(),
+                player.isCrouching(), player.isPassenger(),
+                player.isVisuallySwimming() || player.isFallFlying() || player.getPose() == Pose.SLEEPING,
+                Tacz.loaded() && TaczGuns.isGun(player.getMainHandItem()));
+        Impact.Point point = Impact.chercher(pose, depart.subtract(player.position()).toVector3f(),
+                direction.normalize().toVector3f());
+        if (point != null) ajouter(player, type, taille, point);
+    }
+
+    private static void ajouter(ServerPlayer player, int type, int taille, Impact.Point p) {
+        List<Suivi> marques = new ArrayList<>(player.getData(DATA));
+        while (marques.size() >= MAX) marques.remove(0);
+        marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0), 0));
+        changer(player, marques);
+    }
+
+    /** Seconde partie des dégâts d'une même balle : le trou déjà posé prend la gravité totale. */
+    private static void grossir(ServerPlayer player, int taille) {
+        List<Suivi> marques = new ArrayList<>(player.getData(DATA));
+        if (marques.isEmpty()) return;
+        Suivi s = marques.get(marques.size() - 1);
+        Blessure b = s.b();
+        if (b.type() != Blessure.BALLE || b.taille() == taille) return;
+        marques.set(marques.size() - 1, new Suivi(new Blessure(b.type(), taille, b.partie(), b.face(), b.u(), b.v(),
+                b.graine(), b.stade()), s.age()));
+        changer(player, marques);
+    }
+
+    // --- Commande ---------------------------------------------------------------------------------
+
+    /** /blessures effacer [joueur], pour les admins. */
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("blessures").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("effacer")
+                        .executes(ctx -> effacer(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("joueur", EntityArgument.player())
+                                .executes(ctx -> effacer(ctx.getSource(), EntityArgument.getPlayer(ctx, "joueur"))))));
+    }
+
+    private static int effacer(net.minecraft.commands.CommandSourceStack source, @Nullable ServerPlayer player) {
+        if (player == null) return 0;
+        changer(player, List.of());
+        source.sendSuccess(() -> Component.literal("Blessures effacées pour " + player.getGameProfile().getName()), true);
+        return 1;
+    }
+}

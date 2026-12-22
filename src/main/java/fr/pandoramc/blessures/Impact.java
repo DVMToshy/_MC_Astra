@@ -1,0 +1,148 @@
+package fr.pandoramc.blessures;
+
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+/**
+ * Trouve l'endroit exact du corps touché par un coup ou une balle : le rayon est comparé aux six pavés du modèle
+ * de joueur (tête, corps, bras, jambes), placés comme à l'écran (direction du corps, de la tête, accroupi, assis,
+ * allongé, arme à feu en main). Le balancement des bras et des jambes pendant la marche n'est pas compté : seul
+ * l'écran de chaque joueur le connaît.
+ */
+public final class Impact {
+    public static final int TETE = 0, CORPS = 1, BRAS_DROIT = 2, BRAS_GAUCHE = 3, JAMBE_DROITE = 4, JAMBE_GAUCHE = 5;
+    /** Côtés dans l'ordre de la texture : les quatre premiers se suivent et font le tour du membre. */
+    public static final int DROITE = 0, DEVANT = 1, GAUCHE = 2, DOS = 3, HAUT = 4, BAS = 5;
+
+    /** Pavé de chaque partie autour de son articulation, en pixels de skin : x, y, z, largeur, hauteur, profondeur. */
+    private static final float[][] BOITES = {
+            {-4, -8, -4, 8, 8, 8}, {-4, 0, -2, 8, 12, 4}, {-3, -2, -2, 4, 12, 4},
+            {-1, -2, -2, 4, 12, 4}, {-2, 0, -2, 4, 12, 4}, {-2, 0, -2, 4, 12, 4}};
+
+    /** Position du joueur touché. Angles en degrés, comme dans Minecraft. */
+    public record Pose(float corps, float tete, float regard, float echelle, boolean accroupi, boolean assis,
+            boolean allonge, boolean arme) {}
+
+    /** Endroit touché ; u et v de 0 à 1 sur le côté. */
+    public record Point(int partie, int face, float u, float v) {}
+
+    private Impact() {}
+
+    /**
+     * Premier endroit du corps sur le rayon ; si le rayon passe juste à côté (la zone de touche du jeu est plus large
+     * que le corps), l'endroit le plus proche.
+     *
+     * @param depart    départ du rayon, par rapport aux pieds du joueur
+     * @param direction direction du rayon
+     */
+    public static Point chercher(Pose pose, Vector3f depart, Vector3f direction) {
+        Matrix4f[] parties = parties(pose);
+        Point meilleur = null;
+        float distance = Float.MAX_VALUE;
+        for (int i = 0; i < parties.length; i++) {
+            Matrix4f inverse = parties[i].invert();
+            Vector3f o = inverse.transformPosition(new Vector3f(depart));
+            Vector3f d = inverse.transformDirection(new Vector3f(direction));
+            float[] b = BOITES[i];
+            float entree = 0, sortie = Float.MAX_VALUE;
+            int axe = -1;
+            for (int a = 0; a < 3 && entree <= sortie; a++) {
+                if (Math.abs(d.get(a)) < 1e-6F) {
+                    if (o.get(a) < b[a] || o.get(a) > b[a] + b[a + 3]) entree = Float.MAX_VALUE;
+                    continue;
+                }
+                float t1 = (b[a] - o.get(a)) / d.get(a), t2 = (b[a] + b[a + 3] - o.get(a)) / d.get(a);
+                if (Math.min(t1, t2) > entree) {
+                    entree = Math.min(t1, t2);
+                    axe = a;
+                }
+                sortie = Math.min(sortie, Math.max(t1, t2));
+            }
+            if (axe < 0 || entree > sortie || entree >= distance) continue;
+            distance = entree;
+            Vector3f p = new Vector3f(d).mul(entree).add(o);
+            meilleur = point(i, axe, d.get(axe) < 0, p);
+        }
+        return meilleur != null ? meilleur : proche(parties, depart, direction);
+    }
+
+    /** {@code inverses} : du monde vers chaque partie. */
+    private static Point proche(Matrix4f[] inverses, Vector3f depart, Vector3f direction) {
+        Point meilleur = null;
+        float distance = Float.MAX_VALUE;
+        Vector3f pas = new Vector3f(direction).normalize(0.05F);
+        for (int i = 0; i < inverses.length; i++) {
+            float[] b = BOITES[i];
+            Vector3f p = inverses[i].transformPosition(new Vector3f(depart));
+            Vector3f d = inverses[i].transformDirection(new Vector3f(pas));
+            for (int n = 0; n < 160; n++, p.add(d)) {
+                float total = 0, plus = -1;
+                int axe = 0;
+                for (int a = 0; a < 3; a++) {
+                    float hors = Math.max(0, Math.max(b[a] - p.get(a), p.get(a) - b[a] - b[a + 3]));
+                    total += hors * hors;
+                    if (hors > plus) {
+                        plus = hors;
+                        axe = a;
+                    }
+                }
+                if (total >= distance) continue;
+                distance = total;
+                meilleur = point(i, axe, p.get(axe) > b[axe] + b[axe + 3] / 2, p);
+            }
+        }
+        return meilleur;
+    }
+
+    /** Du point touché (en pixels de la partie) à sa place sur la texture du côté. */
+    private static Point point(int partie, int axe, boolean cotePlus, Vector3f p) {
+        float[] b = BOITES[partie];
+        float x = borne((p.x - b[0]) / b[3]), y = borne((p.y - b[1]) / b[4]), z = borne((p.z - b[2]) / b[5]);
+        return switch (axe) {
+            case 0 -> cotePlus ? new Point(partie, GAUCHE, z, y) : new Point(partie, DROITE, 1 - z, y);
+            case 1 -> new Point(partie, cotePlus ? BAS : HAUT, x, 1 - z);
+            default -> cotePlus ? new Point(partie, DOS, 1 - x, y) : new Point(partie, DEVANT, x, y);
+        };
+    }
+
+    private static float borne(float f) {
+        return Math.max(0F, Math.min(1F, f));
+    }
+
+    /** Placement de chaque partie dans le monde (mêmes étapes que le dessin du joueur par Minecraft). */
+    static Matrix4f[] parties(Pose pose) {
+        Matrix4f m = new Matrix4f();
+        if (pose.accroupi) m.translate(0, -0.125F * pose.echelle, 0);
+        m.scale(pose.echelle).rotateY(rad(180 - pose.corps));
+        if (pose.allonge) m.rotateX(rad(-90)).translate(0, -1, 0.3F);
+        m.scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
+
+        float ty = rad(pose.tete - pose.corps), tx = pose.allonge ? rad(-45) : rad(pose.regard);
+        float brasX = pose.assis ? rad(-36) : 0, brasDY = 0, brasGY = 0;
+        if (pose.arme) {
+            // Même pose que TaCZ : les deux bras tiennent l'arme devant soi.
+            brasX = -1.4F + tx;
+            brasDY = -0.3F + ty;
+            brasGY = 0.8F + ty;
+        }
+        boolean bas = pose.accroupi;
+        if (bas && !pose.arme) brasX += 0.4F;
+        float jambe = pose.assis ? -1.4137F : 0, ecart = pose.assis ? rad(18) : 0;
+        float hanche = bas ? 12.2F : 12, recul = bas ? 4 : 0, epaule = bas ? 5.2F : 2;
+        return new Matrix4f[] {
+                partie(m, 0, bas ? 4.2F : 0, 0, tx, ty),
+                partie(m, 0, bas ? 3.2F : 0, 0, bas ? 0.5F : 0, 0),
+                partie(m, -5, epaule, 0, brasX, brasDY),
+                partie(m, 5, epaule, 0, brasX, brasGY),
+                partie(m, -1.9F, hanche, recul, jambe, ecart),
+                partie(m, 1.9F, hanche, recul, jambe, -ecart)};
+    }
+
+    private static Matrix4f partie(Matrix4f m, float x, float y, float z, float rx, float ry) {
+        return new Matrix4f(m).translate(x, y, z).rotateY(ry).rotateX(rx);
+    }
+
+    private static float rad(float degres) {
+        return (float) Math.toRadians(degres);
+    }
+}
