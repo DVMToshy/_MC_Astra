@@ -84,6 +84,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Fridges.class);
         // Système PNJ › Marchands : péremption ralentie dans le coffre de vente.
         NeoForge.EVENT_BUS.register(fr.pandoramc.station.MerchantSettings.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.station.NpcDirectory.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.imprimante.Printers.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.generateur.Carburant.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Frozen.class);

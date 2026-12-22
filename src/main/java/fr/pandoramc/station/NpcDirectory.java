@@ -262,7 +262,140 @@ public final class NpcDirectory {
         }
     }
 
+    /** Client → serveur : un administrateur ouvre le menu de ce PNJ depuis la liste (même s'il est loin). */
+    public record OpenPayload(String id) implements CustomPacketPayload {
+        public static final Type<OpenPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "pnj_ouvrir"));
+        public static final StreamCodec<FriendlyByteBuf, OpenPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, p) -> buf.writeUtf(p.id(), 64), buf -> new OpenPayload(buf.readUtf(64)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    // --- Menu d'un PNJ ouvert de loin ---------------------------------------------------
+
+    /** Garde chargée la zone d'un PNJ dont un admin a ouvert le menu de loin (15 s, renouvelé tant qu'il sert). */
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> TICKET =
+            net.minecraft.server.level.TicketType.create("pandoramc_pnj", java.util.Comparator.comparingLong(
+                    net.minecraft.world.level.ChunkPos::toLong), 300);
+
+    /**
+     * Menu ouvert (ou en train de s'ouvrir) de loin : joueur → PNJ, sa zone, jusqu'à quand attendre qu'il se charge
+     * ({@code waitUntil} &gt; 0 tant qu'il n'est pas ouvert) et quand l'admin s'en est servi pour la dernière fois.
+     */
+    private static final class Session {
+        final UUID npc;
+        final ServerLevel level;
+        final net.minecraft.world.level.ChunkPos chunk;
+        long waitUntil, lastUse;
+
+        Session(UUID npc, ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+            this.npc = npc;
+            this.level = level;
+            this.chunk = chunk;
+        }
+    }
+
+    private static final Map<UUID, Session> SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Un menu de bandit ouvert de loin reste chargé 5 minutes après la dernière action de l'admin. */
+    private static final long BANDIT_IDLE = 20 * 60 * 5;
+
+    /** Vrai si ce joueur a ouvert de loin le menu de ce PNJ (il peut le régler sans être à côté). */
+    public static boolean remote(ServerPlayer player, Entity npc) {
+        Session s = SESSIONS.get(player.getUUID());
+        if (s == null || !s.npc.equals(npc.getUUID())) return false;
+        s.lastUse = player.server.getTickCount();
+        return true;
+    }
+
+    private static void openMenu(ServerPlayer player, String id) {
+        if (!ItemEditsNetwork.canEdit(player)) {
+            player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent ouvrir le menu des PNJ."), true);
+            return;
+        }
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(id);
+        } catch (IllegalArgumentException ex) {
+            return;
+        }
+        MinecraftServer server = player.server;
+        Entry e = Data.get(server).npcs.get(uuid);
+        ServerLevel level = e == null ? null : level(server, e);
+        if (level == null) {
+            player.displayClientMessage(Component.literal("Ce PNJ n'existe plus."), true);
+            send(player);
+            return;
+        }
+        Entity npc = level.getEntity(uuid);
+        net.minecraft.world.level.ChunkPos chunk = npc != null ? npc.chunkPosition()
+                : new net.minecraft.world.level.ChunkPos(BlockPos.containing(e.x, e.y, e.z));
+        Session s = new Session(uuid, level, chunk);
+        s.lastUse = server.getTickCount();
+        SESSIONS.put(player.getUUID(), s);
+        level.getChunkSource().addRegionTicket(TICKET, chunk, 2, chunk);
+        if (npc != null) open(player, s, npc);
+        else {
+            // Zone pas chargée : on la charge et on ouvre le menu dès que le PNJ est là (5 s max).
+            s.waitUntil = server.getTickCount() + 100;
+            player.displayClientMessage(Component.literal("Chargement du PNJ…"), true);
+        }
+    }
+
+    private static void open(ServerPlayer player, Session s, Entity npc) {
+        s.waitUntil = 0;
+        if (npc instanceof MerchantNpc merchant) {
+            merchant.refreshStock();
+            EditMenu.open(player, merchant, true);
+        } else if (npc instanceof fr.pandoramc.mob.Bandit bandit) {
+            fr.pandoramc.mob.BanditAdmin.open(player, bandit);
+        } else {
+            SESSIONS.remove(player.getUUID());
+            player.displayClientMessage(Component.literal("Ce PNJ n'a pas de menu."), true);
+        }
+    }
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        if (SESSIONS.isEmpty()) return;
+        MinecraftServer server = event.getServer();
+        long now = server.getTickCount();
+        for (var it = SESSIONS.entrySet().iterator(); it.hasNext(); ) {
+            var en = it.next();
+            Session s = en.getValue();
+            ServerPlayer player = server.getPlayerList().getPlayer(en.getKey());
+            if (player == null) {
+                it.remove();
+                continue;
+            }
+            Entity npc = s.level.getEntity(s.npc);
+            if (s.waitUntil > 0) {
+                if (npc != null) open(player, s, npc);
+                else if (now > s.waitUntil) {
+                    it.remove();
+                    player.displayClientMessage(Component.literal("Ce PNJ n'est pas à sa place (absent de la map ?)."), true);
+                }
+                continue;
+            }
+            if (now % 100 != 0) continue;
+            boolean inUse = player.containerMenu instanceof EditMenu menu && menu.remote() && npc != null && menu.host() == npc
+                    || npc instanceof fr.pandoramc.mob.Bandit && now - s.lastUse < BANDIT_IDLE;
+            if (!inUse || npc == null || !npc.isAlive()) it.remove();
+            else s.level.getChunkSource().addRegionTicket(TICKET, s.chunk, 2, s.chunk);
+        }
+    }
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        SESSIONS.clear();
+    }
+
     static void registerPayloads(PayloadRegistrar registrar) {
+        registrar.playToServer(OpenPayload.TYPE, OpenPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer player) openMenu(player, p.id());
+        }));
         registrar.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) absent(player, p.id(), p.action());
         }));
