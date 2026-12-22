@@ -35,8 +35,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class PlanScreen extends Screen {
     private static final ResourceLocation FEUILLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/plan_bleu.png");
+    /** Taches, plis, suie et ruban adhésif, posés par-dessus l'encre. */
+    private static final ResourceLocation SALETE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/plan_sale.png");
     private static final ResourceLocation DESSIN = ResourceLocation.fromNamespaceAndPath("pandoramc", "plan_arme_dessin");
-    private static final int BLEU = 0xFF1E426C, TRAIT = 0xFFEAF2FA, PALE = 0xFFA9C2DA;
+    private static final int BLEU = 0xFF26425E, TRAIT = 0xFFDEE6E8, PALE = 0xFF9CB2C0;
 
     private final InteractionHand hand;
     private final long openedAt = Util.getMillis();
@@ -177,13 +179,6 @@ public class PlanScreen extends Screen {
         g.drawString(font, t, cx - font.width(t) / 2, cy - 5, TRAIT, false);
     }
 
-    private void frame(GuiGraphics g, int x, int y, int fw, int fh, int color) {
-        g.fill(x, y, x + fw, y + 1, color);
-        g.fill(x, y + fh - 1, x + fw, y + fh, color);
-        g.fill(x, y + 1, x + 1, y + fh - 1, color);
-        g.fill(x + fw - 1, y + 1, x + fw, y + fh - 1, color);
-    }
-
     // ---- écran ----
 
     @Override
@@ -206,7 +201,7 @@ public class PlanScreen extends Screen {
         float k = Math.min(1, (Util.getMillis() - openedAt) / 180F);
         int hh = Math.max(20, Math.round(h * (0.3F + 0.7F * k)));
         RenderSystem.enableBlend();
-        g.blit(FEUILLE, x0, y0 + (h - hh) / 2, w, hh, 0, 0, 220, 108, 220, 108);
+        g.blit(FEUILLE, x0, y0 + (h - hh) / 2, w, hh, 0, 0, 440, 216, 440, 216);
         if (k < 1) return;
         if (!c.equals(drawn)) prepare(c);
         renderSheet(g, c);
@@ -217,11 +212,6 @@ public class PlanScreen extends Screen {
     }
 
     private void renderSheet(GuiGraphics g, Craft c) {
-        // quadrillage et cadre
-        for (int x = x0 + 16; x < x0 + w - 7; x += 10) g.fill(x, y0 + 7, x + 1, y0 + h - 7, 0x0EFFFFFF);
-        for (int y = y0 + 16; y < y0 + h - 7; y += 10) g.fill(x0 + 7, y, x0 + w - 7, y + 1, 0x0EFFFFFF);
-        frame(g, x0 + 6, y0 + 6, w - 12, h - 12, 0xB0EAF2FA);
-
         // titre à gauche, modèle et rareté à droite
         String info = ArmurerieClient.gunName(c.gun()) + " · base " + c.base() + " %" + (c.difficile() ? " · difficile" : "");
         int infoW = font.width(Pages.hand(info)), right = x0 + w - 14;
@@ -264,6 +254,14 @@ public class PlanScreen extends Screen {
             if (cw - used > 24)
                 g.drawString(font, Pages.hand(Pages.fitHand(font, ic.getHoverName().getString(), cw - used - 6)), lx + used, ly + 2, PALE, false);
         }
+
+        // la saleté passe par-dessus tout, icônes comprises
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.blit(SALETE, x0, y0, w, h, 0, 0, 440, 216, 440, 216);
+        g.pose().popPose();
     }
 
     @Override

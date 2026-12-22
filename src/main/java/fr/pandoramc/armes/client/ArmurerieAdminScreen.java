@@ -655,26 +655,27 @@ public class ArmurerieAdminScreen extends Screen {
         int idx = -1;
         for (int i = 0; i < list.size(); i++) if (list.get(i).id().equals(c.gun)) idx = i;
         idx = Math.floorMod(idx + dir, list.size());
+        // le nom suit l'arme tant que l'admin n'en a pas choisi un
+        boolean auto = c.nom.isBlank() || c.nom.equals("Nouvelle arme") || c.nom.equals(ArmurerieClient.gunName(c.gun));
         c.gun = list.get(idx).id();
-        for (EPart p : c.parts) p.os.clear();
+        if (auto) c.nom = ArmurerieClient.gunName(c.gun);
+        c.parts.clear();
         dirty = true;
-        if (!c.parts.isEmpty()) say("Nouvelle arme : refais le découpage des pièces");
+        autoSplit(c);
+        sync();
     }
 
-    /** Une pièce par morceau du modèle (la première sert de base : toutes les autres viennent après elle). */
+    /** Découpe toute l'arme en grandes pièces (carcasse, canon, crosse…), avec leur nom, leur item et leur ordre. */
     private void autoSplit(ECraft c) {
-        List<String> bones = modelBones(c);
-        if (bones.isEmpty()) {
+        Object m = model(c);
+        List<Decoupe.Piece> pieces = m == null ? List.of() : TaczParts.decouper(m);
+        if (pieces.isEmpty()) {
             say("Modèle de l'arme introuvable");
             return;
         }
         c.parts.clear();
-        for (int i = 0; i < bones.size() && i < Armurerie.MAX_PARTS; i++) {
-            List<Integer> apres = i == 0 ? List.of() : List.of(0);
-            c.parts.add(new EPart(new Part(bones.get(i), "pandoramc:vis", List.of(bones.get(i)), apres, false)));
-        }
-        if (bones.size() > Armurerie.MAX_PARTS) say("Trop de morceaux : seuls les " + Armurerie.MAX_PARTS + " premiers sont gardés");
-        else say("Arme découpée : règle l'item de chaque pièce");
+        for (Decoupe.Piece p : pieces) c.parts.add(new EPart(new Part(p.nom(), p.item(), p.os(), p.apres(), p.serrage())));
+        say("Arme découpée en " + pieces.size() + " pièces");
         part = -1;
         partScroll = 0;
         dirty = true;
@@ -725,9 +726,10 @@ public class ArmurerieAdminScreen extends Screen {
             part = -1;
             listScroll = Math.max(0, crafts.size() - listRows());
             dirty = true;
+            autoSplit(cur());
             sync();
             click();
-            say("Choisis l'arme, puis « Découper l'arme »");
+            say("Choisis l'arme : elle se découpe toute seule");
             return true;
         }
         ECraft c = cur();

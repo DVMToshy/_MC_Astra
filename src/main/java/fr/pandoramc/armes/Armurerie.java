@@ -390,7 +390,7 @@ public final class Armurerie {
                 CompoundTag pt = pl.getCompound(j);
                 List<String> os = new ArrayList<>();
                 ListTag ol = pt.getList("Os", Tag.TAG_STRING);
-                for (int k = 0; k < ol.size() && os.size() < 32; k++) {
+                for (int k = 0; k < ol.size() && os.size() < 128; k++) {
                     String o = cut(ol.getString(k), 64);
                     if (!o.isEmpty() && !os.contains(o)) os.add(o);
                 }
