@@ -17,16 +17,11 @@ import fr.pandoramc.catalogue.Catalogues.Lot;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -38,18 +33,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
  *
  * Tout est dessiné en « unités de page » (une page = 160 x 224), agrandies par {@code k} selon la taille de la fenêtre.
  */
-public class CatalogueScreen extends Screen {
+public class CatalogueScreen extends LivreScreen {
     private static final int PW = 160, PH = 224, M = 12, CW = PW - 2 * M;
-    private static final int INK = 0xFF2C2621, FAINT = 0xFF7A6B55, PALE = 0xFFF0E6CD, PETROL = 0xFF2F5D5A, RED = 0xFFAC3A2C,
-            MUSTARD = 0xFFD9A441, PENCIL = 0xFF2F4A8C, LINE = 0x55604E38;
-    private static final ResourceLocation TITRE = font("catalogue_titre"), TEXTE = font("catalogue_texte"), CRAYON = font("crayon");
+    private static final int PETROL = 0xFF2F5D5A, RED = 0xFFAC3A2C;
     private static final ResourceLocation T_LEFT = tex("page_g"), T_RIGHT = tex("page_d"), T_TITLE = tex("titre"), T_PRICE = tex("prix"),
             T_PHOTO = tex("photo"), T_COVER = tex("couverture");
     private static final int PER_SPREAD = 4;
     private static final long TURN_MS = 280;
-
-    /** Zone cliquable de l'image en cours (unités de page). */
-    private record Zone(float x, float y, float w, float h, Runnable action) {}
 
     private final Catalogues.Lieu lieu;
     private CompoundTag data;
@@ -57,40 +47,25 @@ public class CatalogueScreen extends Screen {
     private final List<Article> articles = new ArrayList<>();
     private int spread;
     private int seenVersion = Integer.MIN_VALUE;
-    private final List<Zone> zones = new ArrayList<>();
-    private ItemStack hovered = ItemStack.EMPTY;
-    private String tip;
-    private float mx, my, k = 1F;
-    private int bx, by;
     private long turnAt;
     private int turnDir;
     /** Article à retirer qui attend un deuxième clic. */
     private int removing = -1;
-    private Champ focus, titleField;
+    private Champ titleField;
 
     // ---- fiche en cours ----
     private int editing = -1;
     private final ItemStack[] slots = new ItemStack[1 + Catalogues.MAX_PRIX];
     private final int[] counts = new int[1 + Catalogues.MAX_PRIX];
     private int target;
-    private Champ desc, note, search;
-    private boolean everything;
-    private int scroll;
-    private List<ItemStack> all;
-    private List<String> allNames;
-    private List<ItemStack> choices = List.of();
-    private String choicesFor;
-
-    private static ResourceLocation font(String name) {
-        return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, name);
-    }
+    private Champ desc, note;
 
     private static ResourceLocation tex(String name) {
         return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/gui/catalogue/" + name + ".png");
     }
 
     private CatalogueScreen(Catalogues.OuvrirPayload p) {
-        super(Component.literal("Catalogue de troc"));
+        super(Component.literal("Catalogue de troc"), PETROL, RED);
         this.lieu = p.lieu();
         load(p);
     }
@@ -344,11 +319,6 @@ public class CatalogueScreen extends Screen {
         text(g, fit(name.substring(lines.get(1).from()), TEXTE, scale, room), TEXTE, scale, x, py + 14.9F, INK);
     }
 
-    /** Crayon, flèches et croix, en points de 0,75 unité. */
-    private static final String[] I_EDIT = {".....##", "....###", "...###.", "..###..", ".###...", "###....", "##....."},
-            I_LEFT = {"...#", "..##", ".###", "####", ".###", "..##", "...#"}, I_RIGHT = {"#...", "##..", "###.", "####", "###.", "##..", "#..."},
-            I_REMOVE = {"##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##"};
-
     /** Outils du propriétaire sous la photo (46 de large) : modifier, avancer, reculer, retirer. */
     private void tools(GuiGraphics g, int i, int x, int y) {
         if (removing == i) {
@@ -368,17 +338,6 @@ public class CatalogueScreen extends Screen {
         if (!on) return;
         if (over) tip = label;
         zone(x, y, 10, 9, action);
-    }
-
-    private void icon(GuiGraphics g, String[] icon, float cx, float cy, int color) {
-        g.pose().pushPose();
-        g.pose().translate(cx, cy, 0);
-        g.pose().scale(0.75F, 0.75F, 1);
-        g.pose().translate(-icon[0].length() / 2F, -icon.length / 2F, 0);
-        for (int r = 0; r < icon.length; r++) {
-            for (int c = 0; c < icon[r].length(); c++) if (icon[r].charAt(c) == '#') g.fill(c, r, c + 1, r + 1, color);
-        }
-        g.pose().popPose();
     }
 
     private void folio(GuiGraphics g, int p) {
@@ -443,12 +402,9 @@ public class CatalogueScreen extends Screen {
         }
         desc = new Champ(a == null ? "" : a.description(), Catalogues.MAX_DESC);
         note = new Champ(a == null ? "" : a.note(), Catalogues.MAX_NOTE);
-        search = new Champ("", 40);
         target = 0;
-        everything = false;
-        scroll = 0;
         focus = null;
-        choicesFor = null;
+        openPicker();
         pageSound();
     }
 
@@ -536,86 +492,10 @@ public class CatalogueScreen extends Screen {
         counts[s] = Math.clamp(by > 0 && step == 10 && counts[s] == 1 ? 10 : counts[s] + by * step, 1, Catalogues.MAX_QTE);
     }
 
-    private void label(GuiGraphics g, String s, Champ c, int x, int y, int w) {
-        text(g, s, TITRE, 0.75F, x, y, FAINT);
-        if (focus != c) return;
-        String n = c.value().length() + " / " + c.max;
-        text(g, n, TEXTE, 0.75F, x + w - width(n, TEXTE, 0.75F), y, FAINT);
-    }
-
-    private void field(GuiGraphics g, Champ c, ResourceLocation f, float s, int color, int x, int y, int w, int h, int lineH, String hint) {
-        box(g, x, y, w, h, focus == c);
-        Champ.Mesure m = t -> width(t, f, s);
-        int rows = Math.max(1, (h - 3) / lineH);
-        float base = lineH == 7 ? 7.3F : 8.6F;
-        if (c.value().isEmpty() && focus != c) {
-            List<Champ.Ligne> lines = Champ.lignes(hint, w - 6, m);
-            for (int l = 0; l < lines.size(); l++) text(g, hint.substring(lines.get(l).from(), lines.get(l).to()), f, s, x + 3, y + base + l * lineH, 0x907A6B55);
-        }
-        // Une seule ligne : le texte défile avec le curseur.
-        List<Champ.Ligne> lines;
-        if (rows == 1) {
-            int from = 0;
-            while (from < c.caret() && m.largeur(c.value().substring(from, c.caret())) > w - 8) from++;
-            int to = from;
-            while (to < c.value().length() && m.largeur(c.value().substring(from, to + 1)) <= w - 6) to++;
-            lines = List.of(new Champ.Ligne(from, to));
-        } else lines = Champ.lignes(c.value(), w - 6, m);
-        int current = lines.size() - 1;
-        for (int l = 0; l < lines.size(); l++) if (c.caret() >= lines.get(l).from() && c.caret() < lines.get(l).to()) current = l;
-        int top = Math.max(0, current - rows + 1);
-        for (int l = top; l < lines.size() && l < top + rows; l++) {
-            text(g, c.value().substring(lines.get(l).from(), lines.get(l).to()), f, s, x + 3, y + base + (l - top) * lineH, color);
-        }
-        if (focus == c) {
-            caret(g, x + 3 + m.largeur(c.value().substring(lines.get(current).from(), c.caret())), y + base - 6 + (current - top) * lineH, 7);
-        }
-        zone(x, y, w, h, () -> {
-            focus = c;
-            int l = Math.clamp((int) ((my - y - 1) / lineH) + top, 0, lines.size() - 1), i = lines.get(l).from();
-            while (i < lines.get(l).to() && x + 3 + m.largeur(c.value().substring(lines.get(l).from(), i + 1)) < mx + 1) i++;
-            if (l < lines.size() - 1 && i == lines.get(l).to()) i--;
-            c.caret(i);
-        });
-    }
-
-    // ---- choix de l'objet (page de droite) ----
-
-    private static final int COLS = 7, ROWS = 8, CELL = 19;
-
     private void picker(GuiGraphics g) {
-        int x0 = PW + M;
-        tab(g, x0 + 1, 58, "SUR MOI", !everything, () -> choose(false));
-        tab(g, x0 + 62, 73, "TOUS LES OBJETS", everything, () -> choose(true));
-        field(g, search, TEXTE, 1F, INK, x0, 28, CW, 12, 7, "Chercher un objet…");
-        refreshChoices();
-        int max = maxScroll();
-        scroll = Math.clamp(scroll, 0, max);
-        for (int c = 0; c < COLS * ROWS; c++) {
-            int i = scroll * COLS + c;
-            int x = x0 + (c % COLS) * CELL, y = 44 + (c / COLS) * CELL;
-            boolean full = i < choices.size();
-            g.fill(x, y, x + CELL - 1, y + CELL - 1, full && in(x, y, CELL - 1, CELL - 1) ? 0x80D9A441 : 0x22604E38);
-            if (!full) continue;
-            ItemStack stack = choices.get(i);
-            item(g, stack, x + 1, y + 1, 16);
-            if (in(x, y, CELL - 1, CELL - 1)) hovered = stack;
-            zone(x, y, CELL - 1, CELL - 1, () -> pick(stack));
-        }
-        if (max > 0) {
-            int h = ROWS * CELL, bar = Math.max(10, h * ROWS / (max + ROWS)), top = 44 + (h - bar) * scroll / max;
-            g.fill(x0 + CW, 44, x0 + CW + 2, 44 + h, 0x33604E38);
-            g.fill(x0 + CW, top, x0 + CW + 2, top + bar, PETROL);
-        }
-        if (choices.isEmpty()) centered(g, everything || !search.value().isEmpty() ? "Rien à ce nom." : "Tu n'as rien sur toi.", TEXTE, 1.1F, PW * 1.5F, 100, CW, FAINT);
+        picker(g, PW + M, 0, CW, 8, this::pick);
         String where = target == 0 ? "Choisis l'objet que tu proposes" : "Choisis ce que tu veux en échange (" + target + " sur " + Catalogues.MAX_PRIX + ")";
         centered(g, where, CRAYON, 1.05F, PW * 1.5F, 207, CW, PENCIL);
-    }
-
-    private void choose(boolean all) {
-        everything = all;
-        scroll = 0;
-        choicesFor = null;
     }
 
     private void pick(ItemStack stack) {
@@ -631,100 +511,7 @@ public class CatalogueScreen extends Screen {
         }
     }
 
-    private int maxScroll() {
-        return Math.max(0, (choices.size() + COLS - 1) / COLS - ROWS);
-    }
-
-    private void refreshChoices() {
-        String q = plain(search.value()).strip(), key = everything + "|" + q;
-        if (key.equals(choicesFor)) return;
-        choicesFor = key;
-        scroll = 0;
-        Minecraft mc = Minecraft.getInstance();
-        List<ItemStack> out = new ArrayList<>();
-        if (everything) {
-            if (all == null) {
-                // Ce que montrent les onglets du jeu : tous les mods, avec leurs variantes (armes, potions...).
-                CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), false, mc.level.registryAccess());
-                all = new ArrayList<>();
-                List<ItemStack> others = new ArrayList<>();
-                for (ItemStack s : CreativeModeTabs.searchTab().getDisplayItems()) {
-                    (s.getItem().builtInRegistryHolder().key().location().getNamespace().equals("minecraft") ? others : all).add(s);
-                }
-                all.addAll(others);
-                allNames = all.stream().map(s -> plain(name(s))).toList();
-            }
-            for (int i = 0; i < all.size(); i++) if (allNames.get(i).contains(q)) out.add(all.get(i));
-        } else {
-            Inventory inv = mc.player.getInventory();
-            for (int i = 0; i < inv.getContainerSize(); i++) {
-                ItemStack s = inv.getItem(i);
-                if (s.isEmpty() || !plain(name(s)).contains(q)) continue;
-                ItemStack same = out.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).findFirst().orElse(null);
-                if (same == null) out.add(s.copy());
-                else same.grow(s.getCount());
-            }
-        }
-        choices = out;
-    }
-
     // ---------------------------------------------------------------- petits dessins
-
-    private static String name(ItemStack stack) {
-        return stack.getHoverName().getString();
-    }
-
-    /** Sans majuscules ni accents, pour chercher. */
-    private static String plain(String s) {
-        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
-    }
-
-    private static Component styled(String s, ResourceLocation f) {
-        return Component.literal(s).withStyle(st -> st.withFont(f));
-    }
-
-    private float width(String s, ResourceLocation f, float scale) {
-        return s.isEmpty() ? 0 : font.getSplitter().stringWidth(styled(s, f)) * scale;
-    }
-
-    /** Texte coupé « … » s'il dépasse. */
-    private String fit(String s, ResourceLocation f, float scale, float room) {
-        if (width(s, f, scale) <= room) return s;
-        int n = s.length();
-        while (n > 0 && width(s.substring(0, n) + "…", f, scale) > room) n--;
-        return s.substring(0, n).stripTrailing() + "…";
-    }
-
-    /** Texte posé sur la ligne {@code base} (les polices TTF ont leur ligne 7 plus bas que le haut, 8,4 pour le crayon). */
-    private void text(GuiGraphics g, String s, ResourceLocation f, float scale, float x, float base, int color) {
-        if (s.isEmpty()) return;
-        g.pose().pushPose();
-        g.pose().translate(x, base - (f == CRAYON ? 8.4F : 7F) * scale, 0);
-        g.pose().scale(scale, scale, 1);
-        g.drawString(font, styled(s, f), 0, 0, color, false);
-        g.pose().popPose();
-    }
-
-    /** Texte centré, réduit (jusqu'à 60 %) puis coupé pour tenir. */
-    private void centered(GuiGraphics g, String s, ResourceLocation f, float scale, float cx, float base, float room, int color) {
-        float w = width(s, f, scale);
-        if (w > room) scale *= Math.max(0.6F, room / w);
-        s = fit(s, f, scale, room + 0.5F);
-        text(g, s, f, scale, cx - width(s, f, scale) / 2, base, color);
-    }
-
-    private void item(GuiGraphics g, ItemStack stack, float x, float y, float size) {
-        if (stack.isEmpty()) return;
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(size / 16F, size / 16F, 1);
-        g.renderItem(stack, 0, 0);
-        g.pose().popPose();
-    }
-
-    private static void blit(GuiGraphics g, ResourceLocation t, int x, int y, int w, int h) {
-        g.blit(t, x, y, w, h, 0, 0, 1, 1, 1, 1);
-    }
 
     private void dot(GuiGraphics g, float x, float y) {
         g.pose().pushPose();
@@ -745,59 +532,7 @@ public class CatalogueScreen extends Screen {
         }
     }
 
-    private void box(GuiGraphics g, int x, int y, int w, int h, boolean on) {
-        g.fill(x, y, x + w, y + h, on ? 0x66FFF8E4 : 0x33FFF8E4);
-        g.renderOutline(x, y, w, h, on ? PETROL : LINE);
-    }
-
-    private void caret(GuiGraphics g, float x, float y, int h) {
-        if ((Util.getMillis() / 500) % 2 != 0) return;
-        g.pose().pushPose();
-        g.pose().translate(x, y, 1);
-        g.pose().scale(0.7F, 1, 1);
-        g.fill(0, 0, 1, h, INK);
-        g.pose().popPose();
-    }
-
-    /** Bouton imprimé ; couleur 0 = seulement un contour. */
-    private void button(GuiGraphics g, float x, float y, float w, float h, String s, int color, boolean on, Runnable action) {
-        boolean over = on && in(x, y, w, h);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        int iw = Math.round(w), ih = Math.round(h);
-        int ink = color == 0 ? (!on ? 0x507A6B55 : over ? RED : INK) : PALE;
-        if (color == 0) g.renderOutline(0, 0, iw, ih, ink);
-        else g.fill(0, 0, iw, ih, !on ? 0x807A6B55 : over ? RED == color ? 0xFFC64A3A : 0xFF3E7672 : color);
-        float s1 = Math.min(1F, h / 12F);
-        centered(g, s, TITRE, s1, w / 2, h / 2 + 3.2F * s1, w - 2, ink);
-        g.pose().popPose();
-        if (on) zone(x, y, w, h, action);
-    }
-
-    private void tab(GuiGraphics g, float x, float w, String s, boolean on, Runnable action) {
-        if (on) {
-            g.pose().pushPose();
-            g.pose().translate(x, 10, 0);
-            g.fill(0, 0, Math.round(w), 12, MUSTARD);
-            g.pose().popPose();
-        }
-        centered(g, s, TITRE, 0.9F, x + w / 2, 19, w - 4, on ? INK : in(x, 10, w, 12) ? 0xFFFFFFFF : PALE);
-        zone(x, 10, w, 12, action);
-    }
-
     // ---------------------------------------------------------------- souris et clavier
-
-    private boolean in(float x, float y, float w, float h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
-    }
-
-    private void zone(float x, float y, float w, float h, Runnable action) {
-        zones.add(new Zone(x, y, w, h, action));
-    }
-
-    private void pageSound() {
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1F));
-    }
 
     private void go(int to) {
         turn(to - spread);
@@ -853,7 +588,7 @@ public class CatalogueScreen extends Screen {
         if (dy == 0) return true;
         int way = dy > 0 ? -1 : 1;
         if (editing < 0) turn(way);
-        else if ((x - bx) / k >= PW) scroll = Math.clamp(scroll + way, 0, maxScroll());
+        else if ((x - bx) / k >= PW) scrollPicker(way);
         return true;
     }
 

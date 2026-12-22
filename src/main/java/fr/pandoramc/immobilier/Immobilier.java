@@ -1,0 +1,320 @@
+package fr.pandoramc.immobilier;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
+
+import fr.pandoramc.catalogue.Catalogues;
+import fr.pandoramc.catalogue.Catalogues.Lot;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+
+/**
+ * Catalogue immobilier : les biens (appartements, stockages, maisons, abris...) que les agents présentent, avec de vraies photos
+ * prises en jeu. C'est une vitrine : on y voit ce qui est libre, réservé ou occupé, rien ne se signe ni ne s'ouvre avec.
+ * Tous les exemplaires du livre montrent la même liste, gardée par le serveur ({@link ImmobilierData}).
+ */
+public final class Immobilier {
+    public static final int MAX_BIENS = 200, MAX_CATEGORIES = 6, MAX_PHOTOS = 8, MAX_COTE = 256;
+    public static final int NOM = 32, LIEU = 48, DESC = 220, NOTE = 60, LEGENDE = 40, INFO = 14, NOM_CAT = 14, AGENCE = 28;
+
+    public static final int LIBRE = 0, RESERVE = 1, OCCUPE = 2;
+    public static final String[] ETATS = {"Libre", "Réservé", "Occupé"};
+
+    /** Droits d'un agent (bits). */
+    public static final int PHOTOS = 1, AJOUTER = 2, DELIMITER = 4, PRIX = 8, ETAT = 16, SUPPRIMER = 32, TOUS = 63;
+    public static final String[] DROITS = {"Prendre et retirer des photos", "Ajouter un bien", "Délimiter le terrain", "Changer le loyer et la cession",
+            "Changer l'état", "Supprimer un bien"};
+
+    /** Infos affichées sur une fiche ; la surface (la première) vient du terrain délimité. */
+    public static final String[] INFOS = {"Surface", "Pièces", "Étage", "Rangements", "Courant", "Eau", "Chauffage", "Cuisine"};
+
+    /** Tailles des photos : largeur et hauteur, en pixels. */
+    public static final int[][] TAILLES = {{640, 360}, {1280, 720}, {1920, 1080}};
+
+    private Immobilier() {}
+
+    /** Terrain d'un bien : un rectangle au sol, sur toute la hauteur ; y sert à s'y téléporter. */
+    public record Terrain(String dim, int x1, int z1, int x2, int z2, int y) {
+        public int largeur() {
+            return x2 - x1 + 1;
+        }
+
+        public int longueur() {
+            return z2 - z1 + 1;
+        }
+
+        public int surface() {
+            return largeur() * longueur();
+        }
+
+        public boolean contient(Entity e, int marge) {
+            return e.level().dimension().location().toString().equals(dim) && e.getX() >= x1 - marge && e.getX() <= x2 + 1 + marge
+                    && e.getZ() >= z1 - marge && e.getZ() <= z2 + 1 + marge;
+        }
+
+        CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putString("Dim", dim);
+            t.putIntArray("Bords", new int[]{x1, z1, x2, z2, y});
+            return t;
+        }
+
+        static Terrain load(CompoundTag t) {
+            int[] b = t.getIntArray("Bords");
+            return b.length == 5 ? new Terrain(t.getString("Dim"), b[0], b[1], b[2], b[3], b[4]) : null;
+        }
+    }
+
+    public record Photo(int id, String legende) {}
+
+    public static final class Bien {
+        public int id;
+        public String nom = "", lieu = "", desc = "", note = "";
+        public int categorie, etat;
+        public UUID agent;
+        public String agentNom = "";
+        public boolean montre;
+        /** Quand il a été supprimé (ms), 0 = toujours là. Il reste restaurable quelques jours. */
+        public long supprime;
+        public final String[] infos = new String[INFOS.length];
+        public final List<Lot> loyer = new ArrayList<>(), cession = new ArrayList<>();
+        public Terrain terrain;
+        public final List<Photo> photos = new ArrayList<>();
+        /** Côté client : le joueur a le droit de modifier cette fiche. */
+        public boolean modifiable;
+
+        public Bien() {
+            java.util.Arrays.fill(infos, "");
+        }
+
+        /** Texte d'une info ; la surface vient du terrain. */
+        public String info(int i) {
+            return i == 0 ? terrain == null ? "" : terrain.surface() + " m²" : infos[i];
+        }
+
+        public CompoundTag save(HolderLookup.Provider registries) {
+            CompoundTag t = new CompoundTag();
+            t.putInt("Id", id);
+            t.putString("Nom", nom);
+            t.putString("Lieu", lieu);
+            t.putString("Desc", desc);
+            t.putString("Note", note);
+            t.putInt("Cat", categorie);
+            t.putInt("Etat", etat);
+            if (agent != null) t.putUUID("Agent", agent);
+            t.putString("AgentNom", agentNom);
+            t.putBoolean("Montre", montre);
+            if (supprime > 0) t.putLong("Supprime", supprime);
+            for (int i = 1; i < infos.length; i++) if (!infos[i].isEmpty()) t.putString("Info" + i, infos[i]);
+            t.put("Loyer", liste(loyer, l -> l.save(registries)));
+            t.put("Cession", liste(cession, l -> l.save(registries)));
+            if (terrain != null) t.put("Terrain", terrain.save());
+            t.put("Photos", liste(photos, p -> {
+                CompoundTag c = new CompoundTag();
+                c.putInt("Id", p.id());
+                c.putString("Legende", p.legende());
+                return c;
+            }));
+            if (modifiable) t.putBoolean("Modifiable", true);
+            return t;
+        }
+
+        /** Lit et nettoie : tout ce qui vient d'un joueur passe par ici. */
+        public static Bien load(CompoundTag t, HolderLookup.Provider registries) {
+            Bien b = new Bien();
+            b.id = t.getInt("Id");
+            b.nom = Catalogues.clean(t.getString("Nom"), NOM);
+            b.lieu = Catalogues.clean(t.getString("Lieu"), LIEU);
+            b.desc = Catalogues.clean(t.getString("Desc"), DESC);
+            b.note = Catalogues.clean(t.getString("Note"), NOTE);
+            b.categorie = t.getInt("Cat");
+            b.etat = Math.clamp(t.getInt("Etat"), LIBRE, OCCUPE);
+            b.agent = t.hasUUID("Agent") ? t.getUUID("Agent") : null;
+            b.agentNom = t.getString("AgentNom");
+            b.montre = t.getBoolean("Montre");
+            b.supprime = t.getLong("Supprime");
+            for (int i = 1; i < b.infos.length; i++) b.infos[i] = Catalogues.clean(t.getString("Info" + i), INFO);
+            lots(t, "Loyer", b.loyer, registries);
+            lots(t, "Cession", b.cession, registries);
+            if (t.contains("Terrain", Tag.TAG_COMPOUND)) b.terrain = Terrain.load(t.getCompound("Terrain"));
+            ListTag l = t.getList("Photos", Tag.TAG_COMPOUND);
+            for (int i = 0; i < l.size() && i < MAX_PHOTOS; i++) {
+                b.photos.add(new Photo(l.getCompound(i).getInt("Id"), Catalogues.clean(l.getCompound(i).getString("Legende"), LEGENDE)));
+            }
+            b.modifiable = t.getBoolean("Modifiable");
+            return b;
+        }
+
+        private static void lots(CompoundTag t, String key, List<Lot> out, HolderLookup.Provider registries) {
+            ListTag l = t.getList(key, Tag.TAG_COMPOUND);
+            for (int i = 0; i < l.size() && out.size() < Catalogues.MAX_PRIX; i++) {
+                Lot lot = Lot.load(l.getCompound(i), registries);
+                if (!lot.item().isEmpty()) out.add(lot);
+            }
+        }
+    }
+
+    /** Rayon du catalogue. {@code infos} : bits des {@link #INFOS} montrées ; {@code periode} : un loyer tous les n jours. */
+    public record Categorie(int id, String nom, int couleur, boolean louer, boolean ceder, int periode, int photos, int infos) {
+        public CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putInt("Id", id);
+            t.putString("Nom", nom);
+            t.putInt("Couleur", couleur);
+            t.putBoolean("Louer", louer);
+            t.putBoolean("Ceder", ceder);
+            t.putInt("Periode", periode);
+            t.putInt("Photos", photos);
+            t.putInt("Infos", infos);
+            return t;
+        }
+
+        public static Categorie load(CompoundTag t) {
+            String nom = Catalogues.clean(t.getString("Nom"), NOM_CAT);
+            return new Categorie(t.getInt("Id"), nom.isEmpty() ? "Sans nom" : nom, t.getInt("Couleur") & 0xFFFFFF, t.getBoolean("Louer"),
+                    t.getBoolean("Ceder"), Math.clamp(t.getInt("Periode"), 1, 90), Math.clamp(t.getInt("Photos"), 1, MAX_PHOTOS), t.getInt("Infos") & 0xFF);
+        }
+
+        /** « par semaine », « tous les 3 jours »... */
+        public String rythme() {
+            return periode == 1 ? "par jour" : periode == 7 ? "par semaine" : periode == 30 ? "par mois" : "tous les " + periode + " jours";
+        }
+    }
+
+    /** Agent immobilier. {@code categories} vide = toutes ; {@code max} : biens qu'il peut tenir. */
+    public record Agent(UUID id, String nom, int droits, List<Integer> categories, int max) {
+        public boolean gere(int categorie) {
+            return categories.isEmpty() || categories.contains(categorie);
+        }
+
+        public CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putUUID("Id", id);
+            t.putString("Nom", nom);
+            t.putInt("Droits", droits);
+            t.putIntArray("Categories", categories);
+            t.putInt("Max", max);
+            return t;
+        }
+
+        public static Agent load(CompoundTag t) {
+            if (!t.hasUUID("Id")) return null;
+            int[] c = t.getIntArray("Categories");
+            return new Agent(t.getUUID("Id"), t.getString("Nom"), t.getInt("Droits") & TOUS,
+                    java.util.Arrays.stream(c).limit(MAX_CATEGORIES).distinct().boxed().toList(), Math.clamp(t.getInt("Max"), 1, MAX_BIENS));
+        }
+    }
+
+    /**
+     * agence : nom écrit sur la page de titre ; appareil : item qui sert d'appareil photo ; taille : indice de {@link #TAILLES} ;
+     * surTerrain / marge : photos seulement sur le terrain du bien, à n blocs près ; cacher : ni joueurs ni monstres sur les photos ;
+     * main : sans la main ; garde : jours pendant lesquels un bien supprimé peut revenir ; sale : photos propres, un peu ou très sales.
+     */
+    public record Reglages(String agence, String appareil, int taille, boolean surTerrain, int marge, boolean cacher, boolean main, int garde, int sale) {
+        public static final Reglages DEFAULT = new Reglages("Agence immobilière", "pandoramc:camera", 1, true, 12, true, true, 7, 2);
+
+        public CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putString("Agence", agence);
+            t.putString("Appareil", appareil);
+            t.putInt("Taille", taille);
+            t.putBoolean("SurTerrain", surTerrain);
+            t.putInt("Marge", marge);
+            t.putBoolean("Cacher", cacher);
+            t.putBoolean("Main", main);
+            t.putInt("Garde", garde);
+            t.putInt("Sale", sale);
+            return t;
+        }
+
+        public static Reglages load(CompoundTag t) {
+            if (t.isEmpty()) return DEFAULT;
+            String appareil = t.getString("Appareil");
+            return new Reglages(Catalogues.clean(t.getString("Agence"), AGENCE),
+                    net.minecraft.resources.ResourceLocation.tryParse(appareil) == null || appareil.isEmpty() ? DEFAULT.appareil : appareil,
+                    Math.clamp(t.getInt("Taille"), 0, TAILLES.length - 1), t.getBoolean("SurTerrain"), Math.clamp(t.getInt("Marge"), 0, 64),
+                    t.getBoolean("Cacher"), t.getBoolean("Main"), Math.clamp(t.getInt("Garde"), 0, 60), Math.clamp(t.getInt("Sale"), 0, 2));
+        }
+    }
+
+    /** Tout le catalogue : gardé par le serveur, ou la copie reçue par un joueur (seulement ce qu'il a le droit de voir). */
+    public static final class Etat {
+        public Reglages reglages = Reglages.DEFAULT;
+        public final List<Categorie> categories = new ArrayList<>();
+        public final List<Bien> biens = new ArrayList<>();
+        public final List<Agent> agents = new ArrayList<>();
+        // Côté client : ce que peut faire le joueur.
+        public boolean admin;
+        public Agent moi;
+
+        public Categorie categorie(int id) {
+            for (Categorie c : categories) if (c.id() == id) return c;
+            return null;
+        }
+
+        public Bien bien(int id) {
+            for (Bien b : biens) if (b.id == id) return b;
+            return null;
+        }
+
+        public Agent agent(UUID id) {
+            for (Agent a : agents) if (a.id().equals(id)) return a;
+            return null;
+        }
+
+        /** Les biens dans l'ordre du livre : rayon par rayon, sans les supprimés. */
+        public List<Bien> ordre() {
+            List<Integer> rangs = categories.stream().map(Categorie::id).toList();
+            return biens.stream().filter(b -> b.supprime == 0)
+                    .sorted(Comparator.<Bien>comparingInt(b -> rangs.indexOf(b.categorie)).thenComparingInt(b -> b.id)).toList();
+        }
+
+        /** Ce joueur a-t-il ce droit (0 = modifier la fiche) sur ce bien ? */
+        public static boolean peut(boolean admin, Agent a, Bien b, int droit) {
+            if (admin) return true;
+            return a != null && b.supprime == 0 && a.gere(b.categorie) && (b.agent == null || b.agent.equals(a.id())) && (a.droits() & droit) == droit;
+        }
+
+        /** Côté client. */
+        public boolean peut(Bien b, int droit) {
+            return peut(admin, moi, b, droit);
+        }
+
+        public CompoundTag save(HolderLookup.Provider registries) {
+            CompoundTag t = new CompoundTag();
+            t.put("Reglages", reglages.save());
+            t.put("Categories", liste(categories, Categorie::save));
+            t.put("Biens", liste(biens, b -> b.save(registries)));
+            t.put("Agents", liste(agents, Agent::save));
+            if (admin) t.putBoolean("Admin", true);
+            if (moi != null) t.put("Moi", moi.save());
+            return t;
+        }
+
+        public static Etat load(CompoundTag t, HolderLookup.Provider registries) {
+            Etat e = new Etat();
+            e.reglages = Reglages.load(t.getCompound("Reglages"));
+            for (Tag c : t.getList("Categories", Tag.TAG_COMPOUND)) e.categories.add(Categorie.load((CompoundTag) c));
+            for (Tag b : t.getList("Biens", Tag.TAG_COMPOUND)) e.biens.add(Bien.load((CompoundTag) b, registries));
+            for (Tag a : t.getList("Agents", Tag.TAG_COMPOUND)) {
+                Agent agent = Agent.load((CompoundTag) a);
+                if (agent != null) e.agents.add(agent);
+            }
+            e.admin = t.getBoolean("Admin");
+            e.moi = t.contains("Moi", Tag.TAG_COMPOUND) ? Agent.load(t.getCompound("Moi")) : null;
+            return e;
+        }
+    }
+
+    static <T> ListTag liste(List<T> list, Function<T, CompoundTag> save) {
+        ListTag out = new ListTag();
+        for (T v : list) out.add(save.apply(v));
+        return out;
+    }
+}

@@ -76,6 +76,10 @@ public class PandoraMCClient {
         // Livre de comptes lu en grand (clic droit).
         fr.pandoramc.comptes.Ledgers.opener = fr.pandoramc.comptes.client.LedgerScreen::open;
         fr.pandoramc.catalogue.Catalogues.opener = fr.pandoramc.catalogue.client.CatalogueScreen::receive;
+        // Catalogue immobilier : livre, photos salies et appareil photo de l'agent.
+        fr.pandoramc.immobilier.client.ClientImmo.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.immobilier.client.ClientImmo.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.immobilier.client.Viseur.class);
         // Feuille ouverte en grand pour écrire / dessiner.
         fr.pandoramc.ecriture.Ecriture.open = fr.pandoramc.ecriture.client.FeuilleScreen::open;
         // Réparation du groupe électrogène (tournevis).
