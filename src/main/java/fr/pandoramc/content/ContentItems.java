@@ -330,7 +330,7 @@ public final class ContentItems {
                 };
             }
             default:
-                return new Item(props.stacksTo(json.get("stack").getAsInt()));
+                return new fr.pandoramc.dependance.ProduitItem(props.stacksTo(json.get("stack").getAsInt()));
         }
     }
 

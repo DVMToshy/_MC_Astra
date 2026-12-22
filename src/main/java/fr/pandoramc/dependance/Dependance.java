@@ -1,9 +1,15 @@
 package fr.pandoramc.dependance;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -11,6 +17,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -25,12 +32,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -46,99 +57,217 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * Dépendance à certains aliments (la viande humaine), réglée dans Systèmes › Nourriture › Dépendance.
- * Chaque bouchée donne la nausée et fait monter le niveau du joueur (0 à 100). Plus il monte, plus le corps
- * s'habitue (moins de nausée), mais à partir d'un seuil le joueur est dépendant : s'il n'en remange pas,
- * il est en manque (faiblesse, lenteur…) jusqu'à ce que son niveau redescende.
+ * Types de dépendance (viande humaine, alcool, cigarette…), réglés dans Systèmes › Nourriture › Dépendance.
+ * Chaque prise d'un produit fait monter le niveau du joueur (0 à 100) pour ce type. À partir d'un seuil il est dépendant :
+ * s'il n'en reprend pas, il est en manque et les effets restent <b>en permanence</b> jusqu'à la prochaine prise.
+ * Le temps ne guérit pas : seule une cure (plusieurs doses d'un médicament, espacées) remet le niveau à zéro.
  */
 public final class Dependance {
-    public static final int MAX = 100, MAX_ITEMS = 64;
+    public static final int MAX = 100, MAX_ITEMS = 40, MAX_KINDS = 12;
     /** À partir de ce niveau, les effets du manque sont plus forts. */
     public static final int STRONG = 80;
-    private static final int DAY = 24000;
+    /** Les effets du manque sont remis avant leur fin : ils ne s'arrêtent (et ne clignotent) jamais. */
+    private static final int EFFECT_TICKS = 600, EFFECT_RENEW = 300;
+    /** Un rappel toutes les 3 minutes de manque. */
+    private static final int REMINDER = 180 * 20;
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
             DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, PandoraMC.MODID);
 
-    /** Niveau de dépendance d'un joueur, et ticks passés depuis la dernière bouchée. */
-    public record State(float level, int since) {
+    /**
+     * Où en est un joueur pour un type de dépendance.
+     *
+     * @param since   ticks depuis la dernière prise
+     * @param lacking en manque (les effets sont actifs)
+     * @param doses   doses de la cure déjà prises
+     * @param pause   ticks avant de pouvoir prendre la dose suivante
+     */
+    public record State(float level, int since, boolean lacking, int doses, int pause) {
         static final Codec<State> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.FLOAT.fieldOf("niveau").forGetter(State::level),
-                Codec.INT.fieldOf("depuis").forGetter(State::since)).apply(i, State::new));
-        static final State NONE = new State(0, 0);
+                Codec.INT.fieldOf("depuis").forGetter(State::since),
+                Codec.BOOL.optionalFieldOf("manque", false).forGetter(State::lacking),
+                Codec.INT.optionalFieldOf("doses", 0).forGetter(State::doses),
+                Codec.INT.optionalFieldOf("attente", 0).forGetter(State::pause)).apply(i, State::new));
+        static final State NONE = new State(0, 0, false, 0, 0);
     }
 
+    /** Par type. L'ancien format (un seul niveau, pour la viande humaine) est encore lu. */
+    private static final Codec<Map<String, State>> STATES_CODEC = Codec.withAlternative(
+            Codec.unboundedMap(Codec.STRING, State.CODEC),
+            State.CODEC.xmap(s -> Map.of(Kind.MEAT, s), m -> m.getOrDefault(Kind.MEAT, State.NONE)));
+
     /** Gardé à la mort : mourir ne guérit pas. */
-    public static final Supplier<AttachmentType<State>> STATE = ATTACHMENTS.register("dependance",
-            () -> AttachmentType.builder(() -> State.NONE).serialize(State.CODEC).copyOnDeath().build());
+    public static final Supplier<AttachmentType<Map<String, State>>> STATES = ATTACHMENTS.register("dependance",
+            () -> AttachmentType.<Map<String, State>>builder(() -> Map.of()).serialize(STATES_CODEC).copyOnDeath().build());
 
     // ---- réglages ----
 
-    /** Items de départ : id → points de dépendance par bouchée. */
-    private static final Map<String, Integer> DEFAULT_ITEMS = defaults();
+    /** Effets possibles du manque. */
+    public enum Effect {
+        FAIBLESSE("Faiblesse", MobEffects.WEAKNESS, true), LENTEUR("Lenteur", MobEffects.MOVEMENT_SLOWDOWN, true),
+        FATIGUE("Fatigue", MobEffects.DIG_SLOWDOWN, true), FAIM("Faim", MobEffects.HUNGER, true),
+        VERTIGES("Vertiges", MobEffects.CONFUSION, false), OBSCURITE("Vue sombre", MobEffects.DARKNESS, false);
 
-    private static Map<String, Integer> defaults() {
-        Map<String, Integer> m = new LinkedHashMap<>();
-        m.put("pandoramc:viande_humaine", 12);
-        m.put("pandoramc:viande_humaine_cuite", 10);
-        m.put("pandoramc:roti_du_boucher", 10);
-        m.put("pandoramc:ragout_du_boucher", 8);
-        m.put("pandoramc:ragout_du_boucher_gamelle", 8);
-        return java.util.Collections.unmodifiableMap(m);
+        public final String label;
+        final Holder<MobEffect> effect;
+        /** Plus fort à partir de {@link #STRONG}. */
+        final boolean scales;
+
+        Effect(String label, Holder<MobEffect> effect, boolean scales) {
+            this.label = label;
+            this.effect = effect;
+            this.scales = scales;
+        }
+
+        String key() {
+            return name().toLowerCase(Locale.ROOT);
+        }
     }
 
     /**
-     * nauseaPct / nauseaSec : nausée après une bouchée (indépendante de {@code active}) ; threshold : niveau où l'on
-     * devient dépendant ; delayMin : minutes sans en manger avant le manque ; decay : points perdus par jour de jeu
-     * (20 min) une fois ce délai passé ; puis les effets du manque.
+     * Un type de dépendance.
+     *
+     * @param nauseaPct   chance de nausée après une prise (tant qu'on n'est pas dépendant), pendant {@code nauseaSec}
+     * @param habituation la nausée baisse peu à peu avant de devenir dépendant
+     * @param threshold   niveau où l'on devient dépendant
+     * @param delayMin    minutes sans produit avant le manque
+     * @param message     affiché quand le manque commence
+     * @param items       produits : id → points de dépendance par prise
+     * @param cure        médicaments de la cure
+     * @param doses       doses pour guérir ({@code doseMin} minutes entre deux)
      */
-    public record Settings(boolean active, int nauseaPct, int nauseaSec, boolean habituation, int threshold, int delayMin, int decay,
-                           boolean weakness, boolean slowness, boolean hunger, boolean dizzy, Map<String, Integer> items) {
-        public static final Settings DEFAULT = new Settings(true, 80, 12, true, 40, 15, 10, true, true, false, true, DEFAULT_ITEMS);
+    public record Kind(String id, String name, boolean active, int nauseaPct, int nauseaSec, boolean habituation, int threshold,
+                       int delayMin, Set<Effect> effects, String message, Map<String, Integer> items, List<String> cure, int doses, int doseMin) {
+        public static final String MEAT = "viande";
+        public static final String MESSAGE = "Ton corps en redemande…";
+        static final Kind MEAT_KIND = new Kind(MEAT, "Viande humaine", true, 80, 12, true, 40, 15,
+                Collections.unmodifiableSet(EnumSet.of(Effect.FAIBLESSE, Effect.LENTEUR, Effect.VERTIGES)), MESSAGE, meats(),
+                List.of("pandoramc:boite_de_medicaments"), 5, 10);
 
-        public JsonObject toJson() {
+        private static Map<String, Integer> meats() {
+            Map<String, Integer> m = new LinkedHashMap<>();
+            m.put("pandoramc:viande_humaine", 12);
+            m.put("pandoramc:viande_humaine_cuite", 10);
+            m.put("pandoramc:roti_du_boucher", 10);
+            m.put("pandoramc:ragout_du_boucher", 8);
+            m.put("pandoramc:ragout_du_boucher_gamelle", 8);
+            return Collections.unmodifiableMap(m);
+        }
+
+        /** Un nouveau type, sans nausée. */
+        public static Kind create(String id, String name, Map<String, Integer> items, Set<Effect> effects) {
+            return new Kind(id, name, true, 0, 12, true, 40, 15, effects, MESSAGE, items, MEAT_KIND.cure, 5, 10);
+        }
+
+        JsonObject toJson() {
             JsonObject o = new JsonObject();
+            o.addProperty("id", id);
+            o.addProperty("nom", name);
             o.addProperty("actif", active);
             o.addProperty("nauseePct", nauseaPct);
             o.addProperty("nauseeSec", nauseaSec);
             o.addProperty("accoutumance", habituation);
             o.addProperty("seuil", threshold);
             o.addProperty("delaiMin", delayMin);
-            o.addProperty("baisse", decay);
-            o.addProperty("faiblesse", weakness);
-            o.addProperty("lenteur", slowness);
-            o.addProperty("faim", hunger);
-            o.addProperty("vertiges", dizzy);
+            JsonArray fx = new JsonArray();
+            effects.forEach(e -> fx.add(e.key()));
+            o.add("effets", fx);
+            o.addProperty("message", message);
             JsonObject list = new JsonObject();
             items.forEach(list::addProperty);
             o.add("items", list);
+            JsonArray meds = new JsonArray();
+            cure.forEach(meds::add);
+            o.add("cure", meds);
+            o.addProperty("doses", doses);
+            o.addProperty("doseMin", doseMin);
             return o;
         }
 
-        public static Settings fromJson(String json) {
-            if (json == null || json.isBlank()) return DEFAULT;
-            try {
-                JsonObject o = JsonParser.parseString(json).getAsJsonObject();
-                Settings d = DEFAULT;
-                Map<String, Integer> items = new LinkedHashMap<>();
-                if (o.has("items")) {
-                    for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("items").entrySet()) {
-                        if (ResourceLocation.tryParse(e.getKey()) == null || items.size() >= MAX_ITEMS) continue;
-                        items.put(e.getKey(), Math.clamp(e.getValue().getAsInt(), 0, MAX));
-                    }
-                } else {
-                    items.putAll(DEFAULT_ITEMS);
+        /** {@code d} : valeurs des champs absents. */
+        static Kind fromJson(JsonObject o, Kind d) {
+            Map<String, Integer> items = new LinkedHashMap<>();
+            if (o.has("items")) {
+                for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("items").entrySet()) {
+                    if (ResourceLocation.tryParse(e.getKey()) == null || items.size() >= MAX_ITEMS) continue;
+                    items.put(e.getKey(), Math.clamp(e.getValue().getAsInt(), 0, MAX));
                 }
-                return new Settings(flag(o, "actif", d.active), num(o, "nauseePct", d.nauseaPct, 0, 100), num(o, "nauseeSec", d.nauseaSec, 1, 120),
-                        flag(o, "accoutumance", d.habituation), num(o, "seuil", d.threshold, 1, MAX), num(o, "delaiMin", d.delayMin, 1, 600),
-                        num(o, "baisse", d.decay, 0, MAX), flag(o, "faiblesse", d.weakness), flag(o, "lenteur", d.slowness),
-                        flag(o, "faim", d.hunger), flag(o, "vertiges", d.dizzy), java.util.Collections.unmodifiableMap(items));
-            } catch (Exception e) {
-                PandoraMC.LOGGER.warn("PandoraMC : réglages de dépendance illisibles", e);
-                return DEFAULT;
+            } else {
+                items.putAll(d.items);
             }
+            Set<Effect> effects = EnumSet.noneOf(Effect.class);
+            if (o.has("effets")) {
+                Set<String> keys = new HashSet<>();
+                o.getAsJsonArray("effets").forEach(e -> keys.add(e.getAsString()));
+                for (Effect e : Effect.values()) if (keys.contains(e.key())) effects.add(e);
+            } else {
+                // Réglages d'avant les types : un interrupteur par effet.
+                for (Effect e : Effect.values()) if (flag(o, e.key(), d.effects.contains(e))) effects.add(e);
+            }
+            List<String> cure = new ArrayList<>();
+            if (o.has("cure")) {
+                for (JsonElement e : o.getAsJsonArray("cure")) {
+                    String med = e.getAsString();
+                    if (ResourceLocation.tryParse(med) != null && !cure.contains(med) && cure.size() < MAX_ITEMS) cure.add(med);
+                }
+            } else {
+                cure.addAll(d.cure);
+            }
+            return new Kind(text(o, "id", d.id, 40), text(o, "nom", d.name, 30), flag(o, "actif", d.active),
+                    num(o, "nauseePct", d.nauseaPct, 0, 100), num(o, "nauseeSec", d.nauseaSec, 1, 120), flag(o, "accoutumance", d.habituation),
+                    num(o, "seuil", d.threshold, 1, MAX), num(o, "delaiMin", d.delayMin, 1, 600), Collections.unmodifiableSet(effects),
+                    text(o, "message", d.message, 60), Collections.unmodifiableMap(items), List.copyOf(cure),
+                    num(o, "doses", d.doses, 1, 30), num(o, "doseMin", d.doseMin, 0, 600));
+        }
+
+        /** Le même type avec un champ changé (son nom dans le JSON), ramené dans ses limites. */
+        public Kind with(String key, JsonElement value) {
+            JsonObject o = toJson();
+            o.add(key, value);
+            return fromJson(o, this);
+        }
+
+        public Kind with(String key, int value) {
+            return with(key, new JsonPrimitive(value));
+        }
+
+        public Kind with(String key, boolean value) {
+            return with(key, new JsonPrimitive(value));
+        }
+
+        public Kind with(String key, String value) {
+            return with(key, new JsonPrimitive(value));
+        }
+
+        public Kind flip(Effect e) {
+            JsonArray fx = new JsonArray();
+            for (Effect x : Effect.values()) if (effects.contains(x) != (x == e)) fx.add(x.key());
+            return with("effets", fx);
+        }
+
+        /** Points d'un produit ; {@code null} le retire. */
+        public Kind item(String item, @Nullable Integer points) {
+            JsonObject list = toJson().getAsJsonObject("items");
+            if (points == null) list.remove(item);
+            else list.addProperty(item, points);
+            return with("items", list);
+        }
+
+        public Kind medicine(String item, boolean add) {
+            JsonArray meds = new JsonArray();
+            cure.stream().filter(m -> !m.equals(item)).forEach(meds::add);
+            if (add) meds.add(item);
+            return with("cure", meds);
+        }
+
+        /** Chance de nausée (%) pour ce niveau : nulle une fois dépendant, elle baisse peu à peu avant avec l'accoutumance. */
+        public int nauseaFor(float level) {
+            if (level >= threshold) return 0;
+            return habituation ? Math.round(nauseaPct * (1 - level / threshold)) : nauseaPct;
         }
 
         private static boolean flag(JsonObject o, String key, boolean def) {
@@ -149,11 +278,46 @@ public final class Dependance {
             return o.has(key) ? Math.clamp(o.get(key).getAsInt(), lo, hi) : def;
         }
 
-        /** Chance de nausée (%) pour ce niveau : nulle une fois dépendant, elle baisse peu à peu avant avec l'accoutumance. */
-        public int nauseaFor(float level) {
-            if (active && level >= threshold) return 0;
-            float end = active ? threshold : MAX;
-            return habituation ? Math.round(nauseaPct * (1 - Math.min(end, level) / end)) : nauseaPct;
+        private static String text(JsonObject o, String key, String def, int max) {
+            String s = o.has(key) ? o.get(key).getAsString() : def;
+            return s.length() > max ? s.substring(0, max) : s;
+        }
+    }
+
+    public record Settings(List<Kind> kinds) {
+        public static final Settings DEFAULT = new Settings(List.of(Kind.MEAT_KIND));
+
+        @Nullable
+        public Kind kind(String id) {
+            for (Kind k : kinds) if (k.id().equals(id)) return k;
+            return null;
+        }
+
+        public JsonObject toJson() {
+            JsonArray list = new JsonArray();
+            kinds.forEach(k -> list.add(k.toJson()));
+            JsonObject o = new JsonObject();
+            o.add("types", list);
+            return o;
+        }
+
+        public static Settings fromJson(String json) {
+            if (json == null || json.isBlank()) return DEFAULT;
+            try {
+                JsonObject o = JsonParser.parseString(json).getAsJsonObject();
+                // Réglages d'avant les types : ceux de la viande humaine.
+                if (!o.has("types")) return new Settings(List.of(Kind.fromJson(o, Kind.MEAT_KIND)));
+                Map<String, Kind> kinds = new LinkedHashMap<>();
+                Kind blank = Kind.create("", "Dépendance", Map.of(), Set.of());
+                for (JsonElement e : o.getAsJsonArray("types")) {
+                    Kind k = Kind.fromJson(e.getAsJsonObject(), blank);
+                    if (!k.id().isEmpty() && kinds.size() < MAX_KINDS) kinds.putIfAbsent(k.id(), k);
+                }
+                return new Settings(List.copyOf(kinds.values()));
+            } catch (RuntimeException e) {
+                PandoraMC.LOGGER.warn("PandoraMC : réglages de dépendance illisibles", e);
+                return DEFAULT;
+            }
         }
     }
 
@@ -174,58 +338,128 @@ public final class Dependance {
 
     // ---- en jeu ----
 
+    private static String idOf(Item item) {
+        return BuiltInRegistries.ITEM.getKey(item).toString();
+    }
+
+    /** Cet item est-il un produit ou un médicament d'un type actif ? (des deux côtés) */
+    public static boolean listed(Item item) {
+        String id = idOf(item);
+        for (Kind k : current.kinds()) if (k.active() && (k.items().containsKey(id) || k.cure().contains(id))) return true;
+        return false;
+    }
+
+    /** Pourquoi prendre cet item ne servirait à rien maintenant ; null s'il agit. */
+    @Nullable
+    public static String refusal(ServerPlayer player, Item item) {
+        String id = idOf(item), why = "Tu n'as pas besoin de ce traitement.";
+        for (Kind k : current.kinds()) {
+            if (!k.active()) continue;
+            if (k.items().containsKey(id)) return null;
+            State s = player.getData(STATES).getOrDefault(k.id(), State.NONE);
+            if (!k.cure().contains(id) || s.level() < k.threshold()) continue;
+            if (s.pause() <= 0) return null;
+            why = tooEarly(s);
+        }
+        return why;
+    }
+
+    private static String tooEarly(State s) {
+        return "Trop tôt : prochaine dose dans " + Math.max(1, Math.ceilDiv(s.pause(), 1200)) + " min.";
+    }
+
     @SubscribeEvent
     public static void onEaten(LivingEntityUseItemEvent.Finish event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        Settings s = current;
-        Integer points = s.items().get(BuiltInRegistries.ITEM.getKey(event.getItem().getItem()).toString());
-        if (points == null) return;
-        State old = player.getData(STATE);
-        if (player.getRandom().nextInt(100) < s.nauseaFor(old.level())) {
-            player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, s.nauseaSec() * 20, 0, false, false, true));
-            say(player, "Ton estomac se retourne…");
+        String text = take(player, event.getItem().getItem());
+        if (text != null) say(player, text);
+    }
+
+    /** Le joueur vient de prendre cet item (mangé, bu, fumé, injecté…) : dépendance et cure. Renvoie ce qu'il ressent, ou null. */
+    @Nullable
+    public static String take(ServerPlayer player, Item item) {
+        String id = idOf(item), text = null;
+        Map<String, State> states = new LinkedHashMap<>(player.getData(STATES));
+        boolean changed = false;
+        for (Kind k : current.kinds()) {
+            if (!k.active()) continue;
+            State old = states.getOrDefault(k.id(), State.NONE);
+            Integer points = k.items().get(id);
+            if (points != null) {
+                if (player.getRandom().nextInt(100) < k.nauseaFor(old.level())) {
+                    player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, k.nauseaSec() * 20, 0, false, false, true));
+                    text = "Ton estomac se retourne…";
+                }
+                float level = Math.min(MAX, old.level() + points);
+                // « lacking » reste vrai jusqu'au prochain passage de onTick, qui retire les effets.
+                states.put(k.id(), new State(level, 0, old.lacking(), 0, 0));
+                changed = true;
+                if (old.doses() > 0) text = "Rechute : la cure est à recommencer.";
+                else if (old.lacking()) text = "Le manque s'apaise.";
+                else if (old.level() < k.threshold() && level >= k.threshold()) text = "Tu ne pourras plus t'en passer.";
+            } else if (k.cure().contains(id) && old.level() >= k.threshold()) {
+                if (old.pause() > 0) {
+                    if (text == null) text = tooEarly(old);
+                    continue;
+                }
+                int doses = old.doses() + 1;
+                changed = true;
+                if (doses >= k.doses()) {
+                    states.put(k.id(), new State(0, 0, old.lacking(), 0, 0));
+                    text = "La cure est finie : le corps ne réclame plus rien.";
+                } else {
+                    states.put(k.id(), new State(old.level(), old.since(), old.lacking(), doses, k.doseMin() * 1200));
+                    text = "Cure : dose " + doses + " sur " + k.doses() + (k.doseMin() > 0 ? ". La suivante dans " + k.doseMin() + " min." : ".");
+                }
+            }
         }
-        if (!s.active()) return;
-        boolean lacking = lacking(old, s);
-        float level = Math.min(MAX, old.level() + points);
-        player.setData(STATE, new State(level, 0));
-        if (lacking) say(player, "Le manque s'apaise.");
-        else if (old.level() < s.threshold() && level >= s.threshold()) say(player, "Ce goût ne te quitte plus. Il t'en faudra encore.");
+        if (changed) player.setData(STATES, Collections.unmodifiableMap(states));
+        return text;
     }
 
-    private static boolean lacking(State state, Settings s) {
-        return state.level() >= s.threshold() && state.since() >= s.delayMin() * 1200;
-    }
-
-    /** Une fois par seconde : le temps passe, le niveau redescend, et les effets du manque s'appliquent. */
+    /** Une fois par seconde : le temps passe, et les effets du manque restent actifs tant que le joueur n'a rien repris. */
     @SubscribeEvent
     public static void onTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 20 != 13) return;
-        Settings s = current;
-        State old = player.getData(STATE);
-        if (!s.active() || old.level() <= 0 || player.isDeadOrDying() || player.isSpectator()) return;
-        int delay = s.delayMin() * 1200;
-        int since = Math.min(old.since() + 20, Integer.MAX_VALUE - 20);
-        float level = since > delay ? Math.max(0, old.level() - s.decay() * 20F / DAY) : old.level();
-        State now = level <= 0 ? State.NONE : new State(level, since);
-        player.setData(STATE, now);
-        if (old.level() >= s.threshold() && level < s.threshold()) {
-            say(player, "Tu respires mieux. L'envie t'a enfin lâché.");
-            return;
+        Map<String, State> states = player.getData(STATES);
+        if (states.isEmpty() || player.isDeadOrDying()) return;
+        boolean immune = player.isCreative() || player.isSpectator();
+        Map<String, State> next = new LinkedHashMap<>();
+        Map<Effect, Integer> wanted = new EnumMap<>(Effect.class);
+        Set<Effect> ended = EnumSet.noneOf(Effect.class);
+        // Un type supprimé n'est pas recopié : le joueur l'oublie.
+        for (Kind k : current.kinds()) {
+            State old = states.get(k.id());
+            if (old == null) continue;
+            int delay = k.delayMin() * 1200;
+            int since = Math.min(old.since() + 20, Integer.MAX_VALUE - 20);
+            boolean lacking = k.active() && !immune && old.level() >= k.threshold() && since >= delay;
+            if (old.level() > 0) next.put(k.id(), new State(old.level(), since, lacking, old.doses(), Math.max(0, old.pause() - 20)));
+            if (!lacking) {
+                if (old.lacking()) ended.addAll(k.effects());
+                continue;
+            }
+            boolean strong = old.level() >= STRONG;
+            for (Effect e : k.effects()) wanted.merge(e, strong && e.scales ? 1 : 0, Math::max);
+            if (!old.lacking()) announce(player, k);
+            else if ((since - delay) % REMINDER < 20) say(player, strong ? "Tu ne penses plus qu'à ça. " + k.message() : k.message());
         }
-        if (!lacking(now, s) || player.isCreative()) return;
-        int second = (since - delay) / 20;
-        if (second % 180 == 0) say(player, level >= STRONG ? "Tu ne penses plus qu'à ça. Il t'en faut, maintenant." : "Tes mains tremblent. Il t'en faut encore.");
-        if (second % 5 != 0) return;
-        int power = level >= STRONG ? 1 : 0;
-        if (s.weakness()) effect(player, MobEffects.WEAKNESS, 140, power);
-        if (s.slowness()) effect(player, MobEffects.MOVEMENT_SLOWDOWN, 140, power);
-        if (s.hunger()) effect(player, MobEffects.HUNGER, 140, power);
-        if (s.dizzy() && second % 90 == 0) effect(player, MobEffects.CONFUSION, 160, 0);
+        player.setData(STATES, Collections.unmodifiableMap(next));
+        for (Effect e : ended) if (!wanted.containsKey(e)) player.removeEffect(e.effect);
+        wanted.forEach((e, power) -> {
+            MobEffectInstance now = player.getEffect(e.effect);
+            if (now == null || now.getAmplifier() < power || !now.isInfiniteDuration() && now.getDuration() <= EFFECT_RENEW) {
+                player.addEffect(new MobEffectInstance(e.effect, EFFECT_TICKS, power, false, false, true));
+            }
+        });
     }
 
-    private static void effect(ServerPlayer player, Holder<MobEffect> effect, int ticks, int amplifier) {
-        player.addEffect(new MobEffectInstance(effect, ticks, amplifier, false, false, true));
+    /** Le manque commence : le message au milieu de l'écran, et de quoi il s'agit au-dessus de la barre d'objets. */
+    private static void announce(ServerPlayer player, Kind k) {
+        player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 80, 20));
+        player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(k.message())));
+        player.connection.send(new ClientboundSetTitleTextPacket(Component.empty()));
+        say(player, "En manque : " + k.name());
     }
 
     private static void say(ServerPlayer player, String text) {
@@ -265,7 +499,7 @@ public final class Dependance {
     public record AllPayload(String json) implements CustomPacketPayload {
         public static final Type<AllPayload> TYPE = Dependance.type("dependance_reglages");
         public static final StreamCodec<ByteBuf, AllPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(1 << 15), AllPayload::json, AllPayload::new);
+                ByteBufCodecs.stringUtf8(1 << 17), AllPayload::json, AllPayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -277,7 +511,7 @@ public final class Dependance {
     public record SavePayload(String json) implements CustomPacketPayload {
         public static final Type<SavePayload> TYPE = Dependance.type("dependance_actualiser");
         public static final StreamCodec<ByteBuf, SavePayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(1 << 15), SavePayload::json, SavePayload::new);
+                ByteBufCodecs.stringUtf8(1 << 17), SavePayload::json, SavePayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -285,11 +519,11 @@ public final class Dependance {
         }
     }
 
-    /** Client → serveur : un administrateur demande la liste des joueurs ({@code player} vide) ou change le niveau de l'un d'eux. */
-    public record PlayerPayload(String player, int level) implements CustomPacketPayload {
+    /** Client → serveur : un administrateur demande le niveau des joueurs pour un type ({@code player} vide), ou change celui de l'un d'eux. */
+    public record PlayerPayload(String kind, String player, int level) implements CustomPacketPayload {
         public static final Type<PlayerPayload> TYPE = Dependance.type("dependance_joueur");
         public static final StreamCodec<ByteBuf, PlayerPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(64), PlayerPayload::player, ByteBufCodecs.VAR_INT, PlayerPayload::level, PlayerPayload::new);
+                ByteBufCodecs.stringUtf8(64), PlayerPayload::kind, ByteBufCodecs.stringUtf8(64), PlayerPayload::player, ByteBufCodecs.VAR_INT, PlayerPayload::level, PlayerPayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -297,11 +531,11 @@ public final class Dependance {
         }
     }
 
-    /** Serveur → client : niveau des joueurs connectés, pour le menu. */
-    public record PlayersPayload(String json) implements CustomPacketPayload {
+    /** Serveur → client : niveau des joueurs connectés pour un type, pour le menu. */
+    public record PlayersPayload(String kind, String json) implements CustomPacketPayload {
         public static final Type<PlayersPayload> TYPE = Dependance.type("dependance_joueurs");
         public static final StreamCodec<ByteBuf, PlayersPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(1 << 17), PlayersPayload::json, PlayersPayload::new);
+                ByteBufCodecs.stringUtf8(64), PlayersPayload::kind, ByteBufCodecs.stringUtf8(1 << 17), PlayersPayload::json, PlayersPayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -310,9 +544,10 @@ public final class Dependance {
     }
 
     /** Un joueur connecté, vu du menu. */
-    public record Row(String id, String name, int level, boolean lacking) {}
+    public record Row(String id, String name, int level, boolean lacking, int doses) {}
 
-    /** Côté client : derniers joueurs reçus. */
+    /** Côté client : derniers joueurs reçus, et le type demandé. */
+    public static volatile String clientKind = "";
     public static volatile List<Row> clientPlayers = List.of();
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -325,8 +560,10 @@ public final class Dependance {
             List<Row> rows = new ArrayList<>();
             for (JsonElement e : JsonParser.parseString(p.json()).getAsJsonArray()) {
                 JsonObject o = e.getAsJsonObject();
-                rows.add(new Row(o.get("id").getAsString(), o.get("nom").getAsString(), o.get("niveau").getAsInt(), o.get("manque").getAsBoolean()));
+                rows.add(new Row(o.get("id").getAsString(), o.get("nom").getAsString(), o.get("niveau").getAsInt(), o.get("manque").getAsBoolean(),
+                        o.get("doses").getAsInt()));
             }
+            clientKind = p.kind();
             clientPlayers = List.copyOf(rows);
         }));
         registrar.playToServer(SavePayload.TYPE, SavePayload.STREAM_CODEC, Dependance::handleSave);
@@ -356,9 +593,11 @@ public final class Dependance {
             if (!payload.player().isEmpty()) {
                 try {
                     ServerPlayer target = admin.server.getPlayerList().getPlayer(UUID.fromString(payload.player()));
-                    if (target != null) {
-                        int level = Math.clamp(payload.level(), 0, MAX);
-                        target.setData(STATE, level == 0 ? State.NONE : new State(level, target.getData(STATE).since()));
+                    if (target != null && current.kind(payload.kind()) != null) {
+                        Map<String, State> states = new LinkedHashMap<>(target.getData(STATES));
+                        State old = states.getOrDefault(payload.kind(), State.NONE);
+                        states.put(payload.kind(), new State(Math.clamp(payload.level(), 0, MAX), old.since(), old.lacking(), 0, 0));
+                        target.setData(STATES, Collections.unmodifiableMap(states));
                     }
                 } catch (IllegalArgumentException e) {
                     return;
@@ -366,15 +605,16 @@ public final class Dependance {
             }
             JsonArray list = new JsonArray();
             for (ServerPlayer p : admin.server.getPlayerList().getPlayers()) {
-                State state = p.getData(STATE);
+                State state = p.getData(STATES).getOrDefault(payload.kind(), State.NONE);
                 JsonObject o = new JsonObject();
                 o.addProperty("id", p.getStringUUID());
                 o.addProperty("nom", p.getGameProfile().getName());
                 o.addProperty("niveau", (int) Math.ceil(state.level()));
-                o.addProperty("manque", current.active() && lacking(state, current));
+                o.addProperty("manque", state.lacking());
+                o.addProperty("doses", state.doses());
                 list.add(o);
             }
-            PacketDistributor.sendToPlayer(admin, new PlayersPayload(list.toString()));
+            PacketDistributor.sendToPlayer(admin, new PlayersPayload(payload.kind(), list.toString()));
         });
     }
 

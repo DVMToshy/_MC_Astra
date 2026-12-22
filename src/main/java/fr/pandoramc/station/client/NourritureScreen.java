@@ -95,9 +95,13 @@ public class NourritureScreen extends Screen {
     private FoodSettings.QteTuning tune = FoodSettings.QteTuning.NORMAL;
     /** Secondes pour qu'un aliment sorti du congélateur dégèle. */
     private int thawSec;
-    /** Dépendance (viande humaine) en cours de modification. */
-    private Dependance.Settings dep = Dependance.Settings.DEFAULT;
-    private final Map<String, Integer> depItems = new java.util.LinkedHashMap<>();
+    /** Types de dépendance en cours de modification, et celui qui est affiché. */
+    private final List<Dependance.Kind> deps = new ArrayList<>();
+    private int depSel = 0;
+    /** « Supprimer » demande un second clic. */
+    private boolean depDelete = false;
+    private final ModernField depName = new ModernField(30, "Nom de la dépendance", c -> true);
+    private final ModernField depMessage = new ModernField(60, "Aucun message", c -> true);
     private boolean depTouched = false;
     /** Choix d'un item pour une cuisson : ligne et case (0 = cru, 1 = cuit) ; -1 = on choisit des blocs. */
     private int pickRow = -1, pickField = 0;
@@ -136,6 +140,8 @@ public class NourritureScreen extends Screen {
             if (minecraft != null && minecraft.screen == this && !dirty) reloadSettings();
         };
         reloadDependance();
+        depName.onChange = v -> editDep(k -> k.with("nom", v));
+        depMessage.onChange = v -> editDep(k -> k.with("message", v));
         Dependance.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !depTouched) reloadDependance();
         };
@@ -197,9 +203,14 @@ public class NourritureScreen extends Screen {
     }
 
     private void reloadDependance() {
-        dep = Dependance.get();
-        depItems.clear();
-        depItems.putAll(dep.items());
+        String open = depSel < deps.size() ? deps.get(depSel).id() : "";
+        deps.clear();
+        deps.addAll(Dependance.get().kinds());
+        int i = 0;
+        while (i < deps.size() && !deps.get(i).id().equals(open)) i++;
+        // Une ligne en cours de frappe n'est pas remplacée si le type affiché n'a pas changé.
+        if (i == deps.size() || !depName.focused && !depMessage.focused) openDependance(i == deps.size() ? 0 : i);
+        else depSel = i;
         depTouched = false;
     }
 
@@ -312,7 +323,7 @@ public class NourritureScreen extends Screen {
                 fridgeLoad, freezerLoad, List.copyOf(doubleFridges));
         PacketDistributor.sendToServer(new FoodSettings.SavePayload(s.toJson().toString()));
         if (depTouched) {
-            PacketDistributor.sendToServer(new Dependance.SavePayload(dep.toJson().toString()));
+            PacketDistributor.sendToServer(new Dependance.SavePayload(new Dependance.Settings(List.copyOf(deps)).toJson().toString()));
             depTouched = false;
         }
         for (Map.Entry<String, JsonObject> e : pending.entrySet()) {
@@ -463,7 +474,9 @@ public class NourritureScreen extends Screen {
             hits.add(new Hit(x, y, w, 18, () -> {
                 tab = t;
                 scroll = 0;
-                if (t == Tab.DEPENDANCE) PacketDistributor.sendToServer(new Dependance.PlayerPayload("", 0));
+                if (t == Tab.DEPENDANCE) openDependance(depSel);
+                depName.focused = false;
+                depMessage.focused = false;
                 recName.focused = false;
                 rarName.focused = false;
             }));
@@ -915,125 +928,207 @@ public class NourritureScreen extends Screen {
     // ---- Dépendance (viande humaine) ----
 
     /** Remplace les réglages de dépendance en cours, avec la liste d'items du menu. */
-    private void setDep(boolean active, int nauseaPct, int nauseaSec, boolean habituation, int threshold, int delayMin, int decay,
-                        boolean weakness, boolean slowness, boolean hunger, boolean dizzy) {
-        dep = new Dependance.Settings(active, clamp(nauseaPct, 0, 100), clamp(nauseaSec, 1, 120), habituation,
-                clamp(threshold, 5, Dependance.MAX), clamp(delayMin, 1, 600), clamp(decay, 0, Dependance.MAX),
-                weakness, slowness, hunger, dizzy, new java.util.LinkedHashMap<>(depItems));
+    /** Nouveaux types proposés : nom, puis ses produits de départ. */
+    private static final String[][] DEP_MODELS = {{"Alcool", "biere", "bourbon"}, {"Cigarette", "cigarette"}, {"Drogue", "morphine"}, {"Nouvelle dépendance"}};
+
+    private void editDep(java.util.function.UnaryOperator<Dependance.Kind> change) {
+        if (depSel >= deps.size()) return;
+        deps.set(depSel, change.apply(deps.get(depSel)));
         depTouched = true;
         dirty = true;
     }
 
-    private void touchDepItems() {
-        setDep(dep.active(), dep.nauseaPct(), dep.nauseaSec(), dep.habituation(), dep.threshold(), dep.delayMin(), dep.decay(),
-                dep.weakness(), dep.slowness(), dep.hunger(), dep.dizzy());
+    private void openDependance(int index) {
+        depSel = index;
+        depDelete = false;
+        depName.focused = false;
+        depMessage.focused = false;
+        if (index >= deps.size()) return;
+        Dependance.Kind k = deps.get(index);
+        depName.setValue(k.name());
+        depMessage.setValue(k.message());
+        // Vide au premier affichage de l'écran : rien à demander tant que l'onglet n'est pas ouvert.
+        if (tab == Tab.DEPENDANCE) PacketDistributor.sendToServer(new Dependance.PlayerPayload(k.id(), "", 0));
+    }
+
+    private void newDependance(String[] model) {
+        Map<String, Integer> items = new java.util.LinkedHashMap<>();
+        for (int i = 1; i < model.length; i++) if (ItemEdits.item(model[i]) != null) items.put("pandoramc:" + model[i], 10);
+        deps.add(Dependance.Kind.create("t" + Long.toString(System.currentTimeMillis(), 36), model[0], items,
+                java.util.EnumSet.of(Dependance.Effect.FAIBLESSE, Dependance.Effect.LENTEUR)));
+        depTouched = true;
+        dirty = true;
+        scroll = 0;
+        openDependance(deps.size() - 1);
+        depName.focused = model.length == 1;
+    }
+
+    /** Peut-on prendre cet item (le manger, le boire, le fumer, se l'injecter) ? */
+    private static boolean takeable(Item item) {
+        ItemStack stack = new ItemStack(item);
+        return item instanceof fr.pandoramc.dependance.ProduitItem || stack.has(net.minecraft.core.component.DataComponents.FOOD)
+                || item instanceof net.minecraft.world.item.PotionItem || item == Items.MILK_BUCKET;
+    }
+
+    private void pickTakeable(String title, Consumer<String> set) {
+        openPicker(false);
+        pickTakeable = true;
+        pickTitle = title;
+        pickCurrent = "";
+        pickItem = set;
+        depName.focused = false;
+        depMessage.focused = false;
+    }
+
+    /** Titre et sous-titre d'une carte de {@code h} pixels, avec son icône. */
+    private void depCard(GuiGraphics g, ItemStack icon, String title, String sub, int x, int y, int w, int h, int room) {
+        Ui.smoothRound(g, x, y, w, h, 8, 0x14FFFFFF);
+        Ui.smoothRound(g, x + 8, y + 8, 18, 18, 6, Ui.alpha(RED, 0.2F));
+        g.renderItem(icon, x + 9, y + 9);
+        g.drawString(font, Ui.modernBold(title), x + 32, y + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, sub, w - 40 - room)), x + 32, y + 19, 0xFF8A8E95, false);
+    }
+
+    private void textField(GuiGraphics g, ModernField field, int x, int y, int w) {
+        Ui.smoothRound(g, x, y, w, 16, 5, field.focused ? 0x2EFFFFFF : 0x16FFFFFF);
+        field.render(g, font, x + 6, ty(y, 16), w - 12, Ui.TEXT, false);
+        hits.add(new Hit(x, y, w, 16, () -> {
+            depName.focused = field == depName;
+            depMessage.focused = field == depMessage;
+        }));
+    }
+
+    private void cross(GuiGraphics g, int x, int y, int h, int mx, int my, Runnable action) {
+        boolean over = SystemsScreen.in(mx, my, x, y, 13, h);
+        g.drawString(font, Ui.modernBold("×"), x + 3, ty(y, h), over ? 0xFFFF8A80 : 0xFF8E9298, false);
+        hits.add(new Hit(x, y, 13, h, action));
     }
 
     private int renderDependance(GuiGraphics g, int y, int mx, int my) {
         int ex = x0() + LEFT + 8, ew = W() - LEFT - 16, hw = (ew - 24) / 2;
-        Dependance.Settings s = dep;
-        // Nausée et accoutumance
-        Ui.smoothRound(g, ex, y, ew, 86, 8, 0x14FFFFFF);
-        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(RED, 0.2F));
-        g.renderItem(stack("viande_humaine"), ex + 9, y + 9);
-        g.drawString(font, Ui.modernBold("Nausée"), ex + 32, y + 8, Ui.TEXT, false);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.active() ? "En mangeant un aliment de la liste, plus du tout une fois dépendant" : "En mangeant un des aliments de la liste plus bas", ew - 40)), ex + 32, y + 19, 0xFF8A8E95, false);
-        stepper(g, "Chance de nausée", s.nauseaPct() + " %", ex + 8, y + 34, hw, mx, my, d -> setDep(s.active(), s.nauseaPct() + d * 5, s.nauseaSec(),
-                s.habituation(), s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-        stepper(g, "Durée", s.nauseaSec() + " s", ex + 16 + hw, y + 34, hw, mx, my, d -> setDep(s.active(), s.nauseaPct(), s.nauseaSec() + d,
-                s.habituation(), s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.habituation() ? "Accoutumance : la nausée baisse peu à peu"
-                : "Accoutumance : non, la nausée ne baisse pas peu à peu", ew - 46)), ex + 8, y + 69, 0xFF9DA1A8, false);
-        toggle(g, ex + ew - 30, y + 67, s.habituation(), () -> setDep(s.active(), s.nauseaPct(), s.nauseaSec(), !s.habituation(),
-                s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-        y += 92;
-
-        // Dépendance et manque
-        Ui.smoothRound(g, ex, y, ew, s.active() ? 148 : 34, 8, 0x14FFFFFF);
-        Ui.smoothRound(g, ex + 8, y + 8, 18, 18, 6, Ui.alpha(RED, 0.2F));
-        g.renderItem(stack("viande_humaine_cuite"), ex + 9, y + 9);
-        g.drawString(font, Ui.modernBold("Dépendance"), ex + 32, y + 8, Ui.TEXT, false);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.active() ? "Plus on en mange, plus il en faut, sinon c'est le manque"
-                : "Désactivée : personne ne devient dépendant", ew - 72)), ex + 32, y + 19, 0xFF8A8E95, false);
-        toggle(g, ex + ew - 30, y + 11, s.active(), () -> setDep(!s.active(), s.nauseaPct(), s.nauseaSec(), s.habituation(),
-                s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-        y += 34;
-        if (s.active()) {
-            stepper(g, "Dépendant à partir de", s.threshold() + " / 100", ex + 8, y, hw, mx, my, d -> setDep(true, s.nauseaPct(), s.nauseaSec(),
-                    s.habituation(), s.threshold() + d * 5, s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-            stepper(g, "En manque après", fmtMinutes(s.delayMin()), ex + 16 + hw, y, hw, mx, my, d -> setDep(true, s.nauseaPct(), s.nauseaSec(),
-                    s.habituation(), s.threshold(), s.delayMin() + d, s.decay(), s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-            y += 32;
-            stepper(g, "Sevrage, par jour de jeu (20 min)", s.decay() == 0 ? "jamais" : "−" + s.decay() + " points", ex + 8, y, hw, mx, my,
-                    d -> setDep(true, s.nauseaPct(), s.nauseaSec(), s.habituation(), s.threshold(), s.delayMin(), s.decay() + d,
-                            s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Commence une fois le délai", hw)), ex + 16 + hw, y + 8, 0xFF9DA1A8, false);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, "du manque passé.", hw)), ex + 16 + hw, y + 18, 0xFF9DA1A8, false);
-            y += 32;
-            label(g, "Effets du manque (plus forts à partir de " + Dependance.STRONG + ")", ex + 8, y);
-            y += 11;
-            int cw = (ew - 16 - 9) / 4;
-            choice(g, "Faiblesse", ex + 8, y, cw, s.weakness(), RED, mx, my, () -> setDep(true, s.nauseaPct(), s.nauseaSec(), s.habituation(),
-                    s.threshold(), s.delayMin(), s.decay(), !s.weakness(), s.slowness(), s.hunger(), s.dizzy()));
-            choice(g, "Lenteur", ex + 8 + (cw + 3), y, cw, s.slowness(), RED, mx, my, () -> setDep(true, s.nauseaPct(), s.nauseaSec(), s.habituation(),
-                    s.threshold(), s.delayMin(), s.decay(), s.weakness(), !s.slowness(), s.hunger(), s.dizzy()));
-            choice(g, "Faim", ex + 8 + 2 * (cw + 3), y, cw, s.hunger(), RED, mx, my, () -> setDep(true, s.nauseaPct(), s.nauseaSec(), s.habituation(),
-                    s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), !s.hunger(), s.dizzy()));
-            choice(g, "Vertiges", ex + 8 + 3 * (cw + 3), y, cw, s.dizzy(), RED, mx, my, () -> setDep(true, s.nauseaPct(), s.nauseaSec(), s.habituation(),
-                    s.threshold(), s.delayMin(), s.decay(), s.weakness(), s.slowness(), s.hunger(), !s.dizzy()));
-            y += 39;
+        // Type affiché, et création d'un nouveau
+        int nw = 74;
+        if (!deps.isEmpty()) {
+            List<String> names = new ArrayList<>();
+            for (Dependance.Kind k : deps) names.add(k.name().isBlank() ? "Sans nom" : k.name());
+            dropdown(g, "Type", names, Math.min(depSel, deps.size() - 1), ex, y, ew - nw - 6, mx, my, this::openDependance);
         }
-        y += 6;
+        if (deps.size() < Dependance.MAX_KINDS) {
+            int nx = ex + ew - nw, ny = y;
+            pill(g, Ui.modernBold("+ Nouveau"), nx, y, nw, 16, SystemsScreen.in(mx, my, nx, y, nw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+            hits.add(new Hit(nx, y, nw, 16, () -> drop = new Drop(nx, ny + 17, nw, List.of("Alcool", "Cigarette", "Drogue", "Autre…"), -1,
+                    i -> newDependance(DEP_MODELS[i]))));
+        }
+        y += 22;
+        if (depSel >= deps.size()) return note(g, "Aucun type de dépendance : crée-en un avec « + Nouveau ».", ex, y + 4, ew) + 6;
+        Dependance.Kind s = deps.get(depSel);
 
-        // Aliments concernés et points gagnés à chaque bouchée
-        g.drawString(font, Ui.modernBold("Aliments concernés"), ex, y + 2, Ui.TEXT, false);
-        Component hint = Ui.modern("points de dépendance par bouchée");
+        // Nom, activé, supprimer
+        Component del = Ui.modern(depDelete ? "Confirmer ?" : "Supprimer");
+        int dw = font.width(del) + 14;
+        Ui.smoothRound(g, ex, y, ew, 28, 8, 0x14FFFFFF);
+        textField(g, depName, ex + 8, y + 6, ew - dw - 54);
+        pill(g, del, ex + ew - dw - 38, y + 6, dw, 16, depDelete ? Ui.alpha(RED, 0.4F) : 0x1CFFFFFF, 0xFFFFB3AD);
+        hits.add(new Hit(ex + ew - dw - 38, y + 6, dw, 16, () -> {
+            if (!depDelete) {
+                depDelete = true;
+                return;
+            }
+            deps.remove(depSel);
+            depTouched = true;
+            dirty = true;
+            openDependance(Math.max(0, depSel - 1));
+        }));
+        toggle(g, ex + ew - 30, y + 8, s.active(), () -> editDep(k -> k.with("actif", !k.active())));
+        y += 34;
+
+        // Produits et points gagnés à chaque prise
+        g.drawString(font, Ui.modernBold("Produits"), ex, y + 2, Ui.TEXT, false);
+        Component hint = Ui.modern("points de dépendance par prise");
         g.drawString(font, hint, ex + ew - font.width(hint), y + 2, 0xFF8A8E95, false);
         y += 15;
-        for (String id : List.copyOf(depItems.keySet())) {
+        for (Map.Entry<String, Integer> e : s.items().entrySet()) {
+            String id = e.getKey();
+            int points = e.getValue();
             Ui.smoothRound(g, ex, y, ew, 22, 6, 0x12FFFFFF);
             g.renderItem(itemStack(id), ex + 3, y + 3);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, itemName(id), ew - 124)), ex + 24, ty(y, 22), Ui.TEXT, false);
-            inline(g, "+" + depItems.get(id), ex + ew - 86, y + 3, 68, mx, my, d -> {
-                depItems.put(id, clamp(depItems.get(id) + d, 0, Dependance.MAX));
-                touchDepItems();
-            });
-            boolean xh = SystemsScreen.in(mx, my, ex + ew - 13, y, 13, 22);
-            g.drawString(font, Ui.modernBold("×"), ex + ew - 10, ty(y, 22), xh ? 0xFFFF8A80 : 0xFF8E9298, false);
-            hits.add(new Hit(ex + ew - 13, y, 13, 22, () -> {
-                depItems.remove(id);
-                touchDepItems();
-            }));
+            inline(g, "+" + points, ex + ew - 86, y + 3, 68, mx, my, d -> editDep(k -> k.item(id, clamp(points + d, 0, Dependance.MAX))));
+            cross(g, ex + ew - 13, y, 22, mx, my, () -> editDep(k -> k.item(id, null)));
             y += 24;
         }
-        if (depItems.size() < Dependance.MAX_ITEMS) {
-            y = button(g, "+ Ajouter un aliment", ex, y + 2, ew, mx, my, () -> {
-                openPicker(false);
-                pickTitle = "Aliment qui rend dépendant";
-                pickCurrent = "";
-                pickItem = id -> {
-                    depItems.putIfAbsent(id, 10);
-                    touchDepItems();
-                };
-            });
+        if (s.items().size() < Dependance.MAX_ITEMS) {
+            y = button(g, "+ Ajouter un produit", ex, y + 2, ew, mx, my, () -> pickTakeable("Produit qui rend dépendant",
+                    id -> editDep(k -> k.items().containsKey(id) ? k : k.item(id, 10))));
         }
         y += 10;
 
+        // Manque
+        ItemStack icon = s.items().isEmpty() ? stack("viande_humaine") : itemStack(s.items().keySet().iterator().next());
+        depCard(g, icon, "Manque", "Les effets restent actifs tant qu'on n'en a pas repris", ex, y, ew, 144, 0);
+        y += 34;
+        stepper(g, "Dépendant à partir de", s.threshold() + " / 100", ex + 8, y, hw, mx, my, d -> editDep(k -> k.with("seuil", clamp(k.threshold() + d * 5, 5, Dependance.MAX))));
+        stepper(g, "En manque après", fmtMinutes(s.delayMin()), ex + 16 + hw, y, hw, mx, my, d -> editDep(k -> k.with("delaiMin", k.delayMin() + d)));
+        y += 32;
+        label(g, "Effets (plus forts à partir de " + Dependance.STRONG + ")", ex + 8, y);
+        y += 11;
+        int cw = (ew - 16 - 6) / 3, n = 0;
+        for (Dependance.Effect e : Dependance.Effect.values()) {
+            choice(g, e.label, ex + 8 + n % 3 * (cw + 3), y + n / 3 * 19, cw, s.effects().contains(e), RED, mx, my, () -> editDep(k -> k.flip(e)));
+            n++;
+        }
+        y += 40;
+        label(g, "Message", ex + 8, y + 4);
+        textField(g, depMessage, ex + 58, y, ew - 66);
+        y += 33;
+
+        // Cure
+        depCard(g, s.cure().isEmpty() ? stack("boite_de_medicaments") : itemStack(s.cure().get(0)), "Cure",
+                s.cure().isEmpty() ? "Aucun médicament : impossible de guérir" : "Seul moyen de guérir, le temps ne suffit pas", ex, y, ew, 66, 0);
+        y += 34;
+        stepper(g, "Doses pour guérir", String.valueOf(s.doses()), ex + 8, y, hw, mx, my, d -> editDep(k -> k.with("doses", k.doses() + d)));
+        stepper(g, "Entre deux doses", s.doseMin() == 0 ? "aucune attente" : fmtMinutes(s.doseMin()), ex + 16 + hw, y, hw, mx, my,
+                d -> editDep(k -> k.with("doseMin", k.doseMin() + d)));
+        y += 36;
+        for (String id : s.cure()) {
+            Ui.smoothRound(g, ex, y, ew, 22, 6, 0x12FFFFFF);
+            g.renderItem(itemStack(id), ex + 3, y + 3);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, itemName(id), ew - 44)), ex + 24, ty(y, 22), Ui.TEXT, false);
+            cross(g, ex + ew - 13, y, 22, mx, my, () -> editDep(k -> k.medicine(id, false)));
+            y += 24;
+        }
+        if (s.cure().size() < Dependance.MAX_ITEMS) {
+            y = button(g, "+ Ajouter un médicament", ex, y + 2, ew, mx, my, () -> pickTakeable("Médicament de la cure",
+                    id -> editDep(k -> k.medicine(id, true))));
+        }
+        y += 10;
+
+        // Nausée
+        depCard(g, icon, "Nausée", "Après une prise, tant qu'on n'est pas dépendant", ex, y, ew, 86, 0);
+        stepper(g, "Chance de nausée", s.nauseaPct() == 0 ? "jamais" : s.nauseaPct() + " %", ex + 8, y + 34, hw, mx, my, d -> editDep(k -> k.with("nauseePct", k.nauseaPct() + d * 5)));
+        stepper(g, "Durée", s.nauseaSec() + " s", ex + 16 + hw, y + 34, hw, mx, my, d -> editDep(k -> k.with("nauseeSec", k.nauseaSec() + d)));
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.habituation() ? "Accoutumance : la nausée baisse peu à peu"
+                : "Accoutumance : non, la nausée ne baisse pas peu à peu", ew - 46)), ex + 8, y + 69, 0xFF9DA1A8, false);
+        toggle(g, ex + ew - 30, y + 67, s.habituation(), () -> editDep(k -> k.with("accoutumance", !k.habituation())));
+        y += 96;
+
         // Joueurs connectés : changé tout de suite, sans « Actualiser ».
+        if (Dependance.get().kind(s.id()) == null) return note(g, "Clique sur « Actualiser » pour créer ce type et voir les joueurs.", ex, y, ew) + 6;
         g.drawString(font, Ui.modernBold("Joueurs connectés"), ex, y + 2, Ui.TEXT, false);
         Component now = Ui.modern("changé tout de suite");
         g.drawString(font, now, ex + ew - font.width(now), y + 2, 0xFF8A8E95, false);
         y += 15;
+        if (!Dependance.clientKind.equals(s.id())) return y + 6;
         for (Dependance.Row row : Dependance.clientPlayers) {
             Ui.smoothRound(g, ex, y, ew, 22, 6, 0x12FFFFFF);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, row.name(), ew - 170)), ex + 8, ty(y, 22), Ui.TEXT, false);
-            String state = row.lacking() ? "en manque" : row.level() >= s.threshold() ? "dépendant" : "";
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, row.name(), ew - 200)), ex + 8, ty(y, 22), Ui.TEXT, false);
+            String state = row.doses() > 0 ? "cure " + row.doses() + " / " + s.doses() : row.lacking() ? "en manque" : row.level() >= s.threshold() ? "dépendant" : "";
             if (!state.isEmpty()) {
                 Component c = Ui.modern(state);
-                g.drawString(font, c, ex + ew - 90 - font.width(c), ty(y, 22), 0xFF000000 | RED, false);
+                g.drawString(font, c, ex + ew - 90 - font.width(c), ty(y, 22), 0xFF000000 | (row.doses() > 0 ? BLUE : RED), false);
             }
             inline(g, row.level() + " / 100", ex + ew - 82, y + 3, 78, mx, my, false, d -> PacketDistributor.sendToServer(
-                    new Dependance.PlayerPayload(row.id(), clamp(row.level() + (Math.abs(d) >= 10 ? d * 10 : d * 5), 0, Dependance.MAX))));
+                    new Dependance.PlayerPayload(s.id(), row.id(), clamp(row.level() + (Math.abs(d) >= 10 ? d * 10 : d * 5), 0, Dependance.MAX))));
             y += 24;
         }
         return y + 6;
@@ -1930,8 +2025,11 @@ public class NourritureScreen extends Screen {
 
     /** Onglet créatif dont le choix d'item propose les items (null = tous). */
     private String pickTab;
+    /** Ne propose que ce qui se prend (dépendance). */
+    private boolean pickTakeable = false;
 
     private void openPicker(boolean forFreezer) {
+        pickTakeable = false;
         pickTab = null;
         pickRow = -1;
         pickItem = null;
@@ -1958,7 +2056,7 @@ public class NourritureScreen extends Screen {
         }
         if (pickRow >= 0 || pickItem != null) {
             for (Item item : BuiltInRegistries.ITEM) {
-                if (item == Items.AIR) continue;
+                if (item == Items.AIR || pickTakeable && !takeable(item)) continue;
                 ResourceLocation rl = BuiltInRegistries.ITEM.getKey(item);
                 if (!q.isEmpty() && !rl.getPath().contains(q) && !new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
                 (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);
@@ -2099,6 +2197,8 @@ public class NourritureScreen extends Screen {
         if (!picker) {
             recName.focused = false;
             rarName.focused = false;
+            depName.focused = false;
+            depMessage.focused = false;
         }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
@@ -2180,6 +2280,12 @@ public class NourritureScreen extends Screen {
             }
             return recName.keyPressed(key) || true;
         }
+        for (ModernField f : new ModernField[] {depName, depMessage}) {
+            if (!f.focused) continue;
+            if (key == 256 || key == 257 || key == 335) f.focused = false;
+            else f.keyPressed(key);
+            return true;
+        }
         if (rarName.focused) {
             if (key == 256 || key == 257 || key == 335) {
                 rarName.focused = false;
@@ -2203,7 +2309,7 @@ public class NourritureScreen extends Screen {
             if (pickSearch.charTyped(c)) pickScroll = 0;
             return true;
         }
-        if (recName.charTyped(c) || rarName.charTyped(c)) return true;
+        if (recName.charTyped(c) || rarName.charTyped(c) || depName.charTyped(c) || depMessage.charTyped(c)) return true;
         return search.charTyped(c) || super.charTyped(c, modifiers);
     }
 
