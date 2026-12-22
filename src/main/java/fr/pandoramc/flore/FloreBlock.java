@@ -1,5 +1,7 @@
 package fr.pandoramc.flore;
 
+import java.util.List;
+
 import org.jetbrains.annotations.Nullable;
 
 import com.google.gson.JsonArray;
@@ -22,7 +24,6 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -30,6 +31,8 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -42,7 +45,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class FloreBlock extends ContentBlock {
     public static final EnumProperty<AttachFace> FACE = BlockStateProperties.ATTACH_FACE;
 
-    /** En train d'être cueillie : le bloc est invisible, le client dessine la plante qui bouge (voir {@link Cueillette}). */
+    /** Pousse : 0 = seulement les racines, {@link #MUR} = plante entière (voir {@link Repousse}). */
+    public static final int MUR = 8;
+    public static final IntegerProperty AGE = IntegerProperty.create("age", 0, MUR);
+    /** En train d'être cueillie : le bloc ne montre que les racines, le client dessine la plante qui bouge (voir {@link Cueillette}). */
     public static final BooleanProperty CUEILLIE = BooleanProperty.create("cueillie");
 
     /** Particules : mouvement (monte, tombe, flotte, jet, goutte), couleur, nombre, taille et zone de départ (pixels du modèle). */
@@ -56,26 +62,35 @@ public class FloreBlock extends ContentBlock {
         }
     }
 
+    /** Champignon ou plante : le temps de pousse se règle à part. */
+    private final boolean mushroom;
     /** Le modèle pend du plafond (lianes) au lieu de pousser depuis le sol. */
     private final boolean hangs;
     @Nullable
     private final Particules particles;
-    /** Formes par surface (ordre de AttachFace), puis par direction (nord, est, sud, ouest). */
-    private final VoxelShape[][] shapes = new VoxelShape[3][4];
+    /** Formes par âge, par surface (ordre de AttachFace), puis par direction (nord, est, sud, ouest). */
+    private final VoxelShape[][][] shapes = new VoxelShape[MUR + 1][3][4];
 
-    public FloreBlock(Properties properties, double[][] boxes, double[] wallBox, boolean hangs, @Nullable Particules particles) {
+    public FloreBlock(Properties properties, double[][] boxes, double[] wallBox, boolean hangs, boolean mushroom, @Nullable Particules particles) {
         super(properties, boxes);
         this.hangs = hangs;
+        this.mushroom = mushroom;
         this.particles = particles;
         for (AttachFace face : AttachFace.values()) {
-            double[] b = face == AttachFace.WALL ? wallBox : boxes[0];
-            for (Direction facing : Direction.Plane.HORIZONTAL) {
-                Vec3 p = place(face, facing, b[0], b[1], b[2]), q = place(face, facing, b[3], b[4], b[5]);
-                shapes[face.ordinal()][index(facing)] = Block.box(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.min(p.z, q.z),
-                        Math.max(p.x, q.x), Math.max(p.y, q.y), Math.max(p.z, q.z));
+            double[] full = face == AttachFace.WALL ? wallBox : boxes[0];
+            double[] roots = !hangs ? new double[]{2, 0, 2, 14, 2, 14} : face == AttachFace.WALL ? new double[]{1, 12, 12, 15, 16, 16} : new double[]{2, 13, 2, 14, 16, 14};
+            for (int age = 0; age <= MUR; age++) {
+                double[] b = new double[6];
+                // Une souche reste entière : seuls ses champignons repoussent.
+                for (int i = 0; i < 6; i++) b[i] = stump() ? full[i] : roots[i] + (full[i] - roots[i]) * age / MUR;
+                for (Direction facing : Direction.Plane.HORIZONTAL) {
+                    Vec3 p = place(face, facing, b[0], b[1], b[2]), q = place(face, facing, b[3], b[4], b[5]);
+                    shapes[age][face.ordinal()][index(facing)] = Block.box(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.min(p.z, q.z),
+                            Math.max(p.x, q.x), Math.max(p.y, q.y), Math.max(p.z, q.z));
+                }
             }
         }
-        registerDefaultState(defaultBlockState().setValue(FACE, AttachFace.FLOOR).setValue(CUEILLIE, false));
+        registerDefaultState(defaultBlockState().setValue(FACE, AttachFace.FLOOR).setValue(CUEILLIE, false).setValue(AGE, MUR));
     }
 
     public static FloreBlock fromJson(Properties props, double[][] boxes, JsonObject json) {
@@ -83,8 +98,26 @@ public class FloreBlock extends ContentBlock {
         double[] wall = new double[6];
         for (int i = 0; i < 6; i++) wall[i] = w.get(i).getAsDouble();
         return new FloreBlock(props.pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY), boxes, wall,
-                json.get("surfaces").getAsString().equals("plafond"),
+                json.get("surfaces").getAsString().equals("plafond"), !json.get("sound").getAsString().equals("grass"),
                 json.has("particules") ? Particules.fromJson(json.getAsJsonObject("particules")) : null);
+    }
+
+    public boolean hangs() {
+        return hangs;
+    }
+
+    public boolean mushroom() {
+        return mushroom;
+    }
+
+    /** Champignons sur une souche (le seul modèle solide) : la souche ne se cueille pas. */
+    public boolean stump() {
+        return hasCollision;
+    }
+
+    /** Lumière du bloc : elle revient avec la pousse. */
+    public static int light(BlockState state, int light) {
+        return state.hasProperty(AGE) ? light * state.getValue(AGE) / MUR : light;
     }
 
     private static int index(Direction facing) {
@@ -134,7 +167,7 @@ public class FloreBlock extends ContentBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(FACE, CUEILLIE);
+        builder.add(FACE, CUEILLIE, AGE);
     }
 
     @Override
@@ -170,12 +203,7 @@ public class FloreBlock extends ContentBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return shapes[state.getValue(FACE).ordinal()][index(state.getValue(FACING))];
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
-        return state.getValue(CUEILLIE) ? RenderShape.INVISIBLE : super.getRenderShape(state);
+        return shapes[state.getValue(AGE)][state.getValue(FACE).ordinal()][index(state.getValue(FACING))];
     }
 
     /** Clic droit : on cueille (mini-jeu). Accroupi avec un bloc en main, on pose normalement. */
@@ -187,19 +215,43 @@ public class FloreBlock extends ContentBlock {
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        Cueillette.tick(level, pos, state);
+        if (state.getValue(CUEILLIE)) Cueillette.tick(level, pos, state);
+        else if (state.getValue(AGE) < MUR) Repousse.tick(level, pos, state);
     }
 
-    /** Cassée à la main, la plante est écrasée : elle ne se récupère qu'en la cueillant. */
+    /** Filet de sécurité : relance la pousse si sa vérification régulière s'est perdue (bloc copié ou déplacé). */
+    @Override
+    protected boolean isRandomlyTicking(BlockState state) {
+        return state.getValue(AGE) < MUR;
+    }
+
+    @Override
+    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (!level.getBlockTicks().hasScheduledTick(pos, this)) tick(state, level, pos, random);
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
+        if (level instanceof ServerLevel sl && !now.is(this)) Repousse.forget(sl, pos);
+        super.onRemove(state, level, pos, now, moving);
+    }
+
+    /** Les racines seules, ou une plante pas encore mûre, ne donnent rien. */
+    @Override
+    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+        return state.getValue(AGE) < MUR ? List.of() : super.getDrops(state, params);
+    }
+
+    /** Cassée à la main, la plante est écrasée : elle ne se récupère qu'en la cueillant. Ses racines restent ; les casser l'enlève pour de bon. */
     @Override
     public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity entity, ItemStack tool) {
         player.awardStat(Stats.BLOCK_MINED.get(this));
         player.causeFoodExhaustion(0.005F);
-        Cueillette.crushed(player);
+        if (level instanceof ServerLevel sl) Cueillette.crushed(player, sl, pos, state);
     }
 
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        if (particles != null) fr.pandoramc.flore.client.FloreParticle.spawn(this, particles, state, level, pos, random);
+        if (particles != null && state.getValue(AGE) >= MUR - 1) fr.pandoramc.flore.client.FloreParticle.spawn(this, particles, state, level, pos, random);
     }
 }

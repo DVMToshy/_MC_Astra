@@ -50,6 +50,7 @@ public class PandoraMCClient {
         modEventBus.addListener(DoorRenderer::registerModels);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
         modEventBus.addListener(fr.pandoramc.content.client.GiantModel::wrap);
+        modEventBus.addListener(fr.pandoramc.flore.client.PousseModel::wrap);
         modEventBus.addListener(fr.pandoramc.cuisine.client.PotRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.laptop.client.LaptopRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);

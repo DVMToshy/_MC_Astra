@@ -18,6 +18,8 @@ class BbModel {
 
     /** Le modèle Minecraft (sans les noms de textures, voir {@link #model}). */
     List<Map> elements = []
+    /** Nom Blockbench de chaque cube de {@link #elements}. */
+    List<String> names = []
     /** Les textures PNG, dans l'ordre des indices #0, #1... */
     List<byte[]> textures = []
     /** Pour chaque texture : null, ou l'animation (images empilées en hauteur) à écrire dans le .png.mcmeta. */
@@ -306,6 +308,7 @@ class BbModel {
                 doorIndices << elements.size()
             }
             elements << out
+            names << (el.name ?: '').toString()
         }
         if (doorAngles.size() > 1) throw new IllegalArgumentException('les cubes du groupe « porte » doivent tous avoir la même rotation (autour de Y, depuis l\'origine du groupe).')
         if (doorAngles) doorAngle = doorAngles.first()
@@ -397,6 +400,11 @@ class BbModel {
     /** Le modèle JSON Minecraft, avec les textures nommées "<prefixe>_<n>". */
     Map model(String texturePrefix, String parent) {
         return modelOf(elements, texturePrefix, parent, true)
+    }
+
+    /** Le modèle sans certains cubes (ceux dont le nom Blockbench commence comme {@code sans}). */
+    Map modelWithout(java.util.regex.Pattern sans, String texturePrefix, String parent) {
+        return modelOf((0..<elements.size()).findAll { !sans.matcher(names[it]).lookingAt() }.collect { elements[it] }, texturePrefix, parent, false)
     }
 
     /** Le modèle sans la porte (la porte est dessinée à part pour pouvoir pivoter). */
