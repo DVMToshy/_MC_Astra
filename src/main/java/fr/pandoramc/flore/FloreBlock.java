@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -64,12 +65,13 @@ public class FloreBlock extends ContentBlock {
 
     /** Champignon ou plante : le temps de pousse se règle à part. */
     private final boolean mushroom;
-    /** Empoisonne les joueurs proches (voir {@link Poison}). */
+    /** Empoisonne les joueurs proches de base (voir {@link Poison}) ; se change dans les réglages. */
     private final boolean toxic;
     /** Le modèle pend du plafond (lianes) au lieu de pousser depuis le sol. */
     private final boolean hangs;
     @Nullable
     private final Particules particles;
+    private String plante = null;
     /** Formes par âge, par surface (ordre de AttachFace), puis par direction (nord, est, sud, ouest). */
     private final VoxelShape[][][] shapes = new VoxelShape[MUR + 1][3][4];
 
@@ -112,6 +114,20 @@ public class FloreBlock extends ContentBlock {
 
     public boolean mushroom() {
         return mushroom;
+    }
+
+    public boolean toxic() {
+        return toxic;
+    }
+
+    /** Nom de la plante, commun à ses variantes : « morilles » pour morilles, morilles_seul et morilles_duo. */
+    public String plante() {
+        if (plante == null) plante = BuiltInRegistries.BLOCK.getKey(this).getPath().replaceFirst("_(seul|duo)$", "");
+        return plante;
+    }
+
+    private static boolean poison(BlockState state) {
+        return FloreReglages.get().plante(state).poison();
     }
 
     /** Champignons sur une souche (le seul modèle solide) : la souche ne se cueille pas. */
@@ -219,7 +235,7 @@ public class FloreBlock extends ContentBlock {
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (toxic) {
+        if (poison(state)) {
             Poison.tick(level, pos, state);
             level.scheduleTick(pos, this, Poison.EVERY);
         }
@@ -230,13 +246,13 @@ public class FloreBlock extends ContentBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
         super.onPlace(state, level, pos, old, moving);
-        if (toxic) level.scheduleTick(pos, this, Poison.EVERY);
+        if (!level.isClientSide() && poison(state)) level.scheduleTick(pos, this, Poison.EVERY);
     }
 
     /** Filet de sécurité : relance la pousse ou le poison si la vérification régulière manque (bloc copié, posé avant la mise à jour). */
     @Override
     protected boolean isRandomlyTicking(BlockState state) {
-        return toxic || state.getValue(AGE) < MUR;
+        return true;   // le poison peut être réglé sur n'importe quelle plante
     }
 
     @Override
@@ -267,6 +283,6 @@ public class FloreBlock extends ContentBlock {
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         if (particles != null && state.getValue(AGE) >= MUR - 1) fr.pandoramc.flore.client.FloreParticle.spawn(this, particles, state, level, pos, random);
-        if (toxic && state.getValue(AGE) >= MUR) fr.pandoramc.flore.client.FloreParticle.cloud(state, level, pos, random);
+        if (poison(state) && state.getValue(AGE) >= MUR) fr.pandoramc.flore.client.FloreParticle.cloud(state, level, pos, random);
     }
 }

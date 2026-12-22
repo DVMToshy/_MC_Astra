@@ -126,7 +126,7 @@ public class FloreParticle extends TextureSheetParticle {
 
     /** Nuage d'une plante toxique : il remplit la zone où l'on est empoisonné. */
     public static void cloud(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        FloreReglages.Settings s = FloreReglages.get();
+        FloreReglages.Plante s = FloreReglages.get().plante(state);
         Minecraft mc = Minecraft.getInstance();
         ParticleStatus status = mc.options.particles().get();
         if (!s.poison() || sprites == null || status == ParticleStatus.MINIMAL || !(level instanceof ClientLevel client)) return;
