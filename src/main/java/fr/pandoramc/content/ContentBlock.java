@@ -18,7 +18,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -56,6 +58,46 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     /** Bloc agrandi ("echelle") : les morceaux de hitbox posés autour, ou null. */
     private GiantBlocks.Parts parts;
+
+    /** Points d'où tombent des gouttes (pixels du modèle tourné vers le nord), ou null. */
+    private double[][] drips;
+    /** Barricade à pieux : dégâts en touchant le modèle dans une de ces zones (par direction, depuis le bloc posé) ; 0 = aucun. */
+    private float spikeDamage;
+    private AABB[][] spikeZones;
+    /** Chaise ou lit : clic droit = s'asseoir / s'allonger à ce point du modèle, ou null. */
+    private Seat seat;
+
+    /** x, y, z en pixels du modèle : dessus de l'assise, ou haut de la tête sur le matelas (lying). */
+    public record Seat(double x, double y, double z, boolean lying) {}
+
+    void setDrips(double[][] points) {
+        this.drips = points;
+    }
+
+    void setSeat(Seat seat) {
+        this.seat = seat;
+    }
+
+    void setSpikes(float damage, double[][] zones) {
+        this.spikeDamage = damage;
+        this.spikeZones = new AABB[4][zones.length];
+        for (int d = 0; d < 4; d++) {
+            for (int i = 0; i < zones.length; i++) {
+                double[] z = zones[i];
+                spikeZones[d][i] = new AABB(turned(d, z[0], z[1], z[2]), turned(d, z[3], z[4], z[5]));
+            }
+        }
+    }
+
+    /** Un point du modèle (pixels, tourné vers le nord) → en blocs depuis le coin du bloc posé, pour la direction index. */
+    private static Vec3 turned(int index, double x, double y, double z) {
+        return switch (index) {
+            case 1 -> new Vec3(16 - z, y, x).scale(1 / 16.0);
+            case 2 -> new Vec3(16 - x, y, 16 - z).scale(1 / 16.0);
+            case 3 -> new Vec3(z, y, 16 - x).scale(1 / 16.0);
+            default -> new Vec3(x, y, z).scale(1 / 16.0);
+        };
+    }
 
     void setFlameHeight(double pixels) {
         this.flameHeight = pixels;
@@ -198,6 +240,13 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (seat != null && !player.isShiftKeyDown()) {
+            if (!level.isClientSide) {
+                Vec3 at = turned(shapeIndex(state), seat.x(), seat.y(), seat.z()).add(Vec3.atLowerCornerOf(pos));
+                fr.pandoramc.assise.Assises.installer(level, pos, player, at, state.getValue(FACING).toYRot(), seat.lying());
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
         // Shift + clic droit, main vide : on reprend la marmite / la poêle.
         if (take == null || !player.getMainHandItem().isEmpty() || !player.isShiftKeyDown()) return InteractionResult.PASS;
         BlockState next = swapped(state, take.block());
@@ -218,11 +267,40 @@ public class ContentBlock extends HorizontalDirectionalBlock {
                 && !entity.fireImmune() && entity.getY() >= pos.getY() + Math.max(0, flameHeight - 4) / 16) {
             entity.hurt(level.damageSources().hotFloor(), 1.0F);
         }
+        prick(state, level, pos, pos, shapes[shapeIndex(state)], entity);
         super.entityInside(state, level, pos, entity);
+    }
+
+    /**
+     * Pieux et barbelés : toucher le modèle blesse et ralentit, on ne peut donc pas l'escalader.
+     * cell / shape = la case touchée et sa hitbox (le bloc posé ou un de ses morceaux).
+     */
+    void prick(BlockState state, Level level, BlockPos pos, BlockPos cell, VoxelShape shape, Entity entity) {
+        if (spikeDamage <= 0 || shape.isEmpty() || !(entity instanceof LivingEntity)) return;
+        AABB body = entity.getBoundingBox().inflate(0.06);
+        boolean zone = false;
+        for (AABB z : spikeZones[shapeIndex(state)]) zone |= z.move(pos).intersects(body);
+        if (!zone || !Shapes.joinIsNotEmpty(shape, Shapes.create(body.move(-cell.getX(), -cell.getY(), -cell.getZ())),
+                net.minecraft.world.phys.shapes.BooleanOp.AND)) return;
+        float fall = entity.fallDistance;
+        entity.makeStuckInBlock(state, new Vec3(0.5, 0.6, 0.5));
+        entity.fallDistance = fall;   // tomber sur des pieux n'amortit pas la chute
+        if (!level.isClientSide) entity.hurt(level.damageSources().cactus(), spikeDamage);
     }
 
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        if (drips != null) {
+            for (int i = 0; i < drips.length; i++) {
+                if (random.nextInt(2) == 0) continue;
+                Vec3 p = turned(shapeIndex(state), drips[i][0], drips[i][1], drips[i][2]).add(Vec3.atLowerCornerOf(pos));
+                level.addParticle(ParticleTypes.FALLING_WATER, p.x, p.y, p.z, 0, 0, 0);
+                if (i == drips.length - 1) {
+                    level.playLocalSound(p.x, p.y, p.z, SoundEvents.POINTED_DRIPSTONE_DRIP_WATER_INTO_CAULDRON, SoundSource.BLOCKS,
+                            0.25F + random.nextFloat() * 0.2F, 0.9F + random.nextFloat() * 0.3F, false);
+                }
+            }
+        }
         if (!flames) return;
         double x = pos.getX() + 0.5, y = pos.getY() + 0.1 + flameHeight / 16, z = pos.getZ() + 0.5;
         // Crépitement du feu, entendu autour du bloc.

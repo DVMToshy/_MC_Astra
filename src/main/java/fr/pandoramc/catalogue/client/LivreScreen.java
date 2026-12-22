@@ -237,12 +237,21 @@ public abstract class LivreScreen extends Screen {
         choose(false);
     }
 
-    /** Onglets « sur moi / tous les objets », recherche et grille, en (x0, y0) sur {@code w} de large. */
+    /** Faux : on ne choisit que parmi les objets que le joueur a sur lui, sans onglets. */
+    protected boolean offersEverything() {
+        return true;
+    }
+
+    /** Onglets « sur moi / tous les objets » (voir {@link #offersEverything}), recherche et grille, en (x0, y0) sur {@code w} de large. */
     protected void picker(GuiGraphics g, int x0, int y0, int w, int rows, Consumer<ItemStack> onPick) {
         this.rows = rows;
         cols = w / CELL;
-        tab(g, x0 + 1, y0 + 10, 58, "SUR MOI", !everything, () -> choose(false));
-        tab(g, x0 + 62, y0 + 10, 73, "TOUS LES OBJETS", everything, () -> choose(true));
+        if (offersEverything()) {
+            tab(g, x0 + 1, y0 + 10, 58, "SUR MOI", !everything, () -> choose(false));
+            tab(g, x0 + 62, y0 + 10, 73, "TOUS LES OBJETS", everything, () -> choose(true));
+        } else {
+            text(g, "SUR MOI", TITRE, 1F, x0 + 3, y0 + 19.5F, PALE);
+        }
         field(g, search, TEXTE, 1F, INK, x0, y0 + 28, w, 12, 7, "Chercher un objet…");
         refreshChoices();
         int max = maxScroll(), y1 = y0 + 44;

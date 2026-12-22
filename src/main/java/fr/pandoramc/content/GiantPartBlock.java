@@ -100,6 +100,17 @@ public class GiantPartBlock extends Block {
         return main.useWithoutItem(level, player, hit.withPosition(m));
     }
 
+    /** Barricade à pieux : ses morceaux piquent aussi. */
+    @Override
+    protected void entityInside(BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.Entity entity) {
+        BlockPos m = main(state, pos);
+        BlockState main = level.getBlockState(m);
+        if (main.getBlock() instanceof ContentBlock block && block.parts() != null) {
+            block.prick(main, level, m, pos, getShape(state, level, pos, CollisionContext.empty()), entity);
+        }
+        super.entityInside(state, level, pos, entity);
+    }
+
     /** Casser un morceau casse le bloc posé (qui enlève ensuite tous ses morceaux). */
     @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
