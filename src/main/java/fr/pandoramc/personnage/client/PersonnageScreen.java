@@ -20,6 +20,7 @@ import fr.pandoramc.personnage.Personnage;
 import fr.pandoramc.station.CharacterLook;
 import fr.pandoramc.station.SkinLibrary;
 import fr.pandoramc.station.SkinPng;
+import fr.pandoramc.station.Tattoos;
 import fr.pandoramc.station.client.SkinCache;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -102,6 +103,9 @@ public class PersonnageScreen extends Screen {
     private final CharacterLook look = new CharacterLook();
     private final Random random = new Random();
     private final ResourceLocation textureId = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "personnage_preview");
+    private final ResourceLocation tattooSheet = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "personnage_tatouages");
+    private int sheetW;
+    private int sheetH;
     private NativeImage image;
     private DynamicTexture texture;
     private int[] pixels;
@@ -184,8 +188,29 @@ public class PersonnageScreen extends Screen {
             minecraft.getTextureManager().register(textureId, texture);
             wide = new PlayerModel<>(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER), false);
             slimModel = new PlayerModel<>(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER_SLIM), true);
+            loadTattooSheet();
             refresh();
         }
+    }
+
+    /** Range toutes les images de tatouages dans une seule texture, pour la case Tatouages. */
+    private void loadTattooSheet() {
+        int count = Tattoos.ALL.length;
+        sheetW = SHEET_COLUMNS * SHEET_CELL;
+        sheetH = (count + SHEET_COLUMNS - 1) / SHEET_COLUMNS * SHEET_CELL;
+        NativeImage sheet = new NativeImage(sheetW, sheetH, true);
+        for (int i = 0; i < count; i++) {
+            Tattoos.Picture art = Tattoos.picture(i);
+            int x0 = i % SHEET_COLUMNS * SHEET_CELL;
+            int y0 = i / SHEET_COLUMNS * SHEET_CELL;
+            for (int y = 0; y < Math.min(SHEET_CELL, art.h()); y++) {
+                for (int x = 0; x < Math.min(SHEET_CELL, art.w()); x++) {
+                    int c = art.argb()[y * art.w() + x];
+                    sheet.setPixelRGBA(x0 + x, y0 + y, (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF));
+                }
+            }
+        }
+        minecraft.getTextureManager().register(tattooSheet, new DynamicTexture(sheet));
     }
 
     /** Refait l'image du skin après un changement. */
@@ -579,8 +604,11 @@ public class PersonnageScreen extends Screen {
     private static final float ROW = 34;
     private static final float CORPS_H = 50 + 4 * ROW + 12;
     private static final float TATTOO_H = 50 + 3 * 36 + 40;
-    /** Motifs de tatouage par page (3 lignes de 3). */
-    private static final int TATTOO_PAGE = 9;
+    /** Motifs de tatouage par page (2 lignes de 5 images). */
+    private static final int TATTOO_PAGE = 10;
+    /** Planche des images de tatouages : cases de 48 pixels, 13 par ligne. */
+    private static final int SHEET_CELL = 48;
+    private static final int SHEET_COLUMNS = 13;
     /** Coupes de cheveux par page (4 lignes de 3). */
     private static final int HAIR_PAGE = 12;
     private static final float GAP = 20;
@@ -724,22 +752,51 @@ public class PersonnageScreen extends Screen {
         int count = CharacterLook.count(f);
         int pages = (count + TATTOO_PAGE - 1) / TATTOO_PAGE;
         tattooPage = Math.floorMod(tattooPage, pages);
-        float cw = (INNER - 12) / 3;
+        float cw = (INNER - 4 * 6) / 5;
+        float ch = 51;
+        String hint = look.value[f] > 0 ? "Glisse-le sur le personnage" : "Choisis un motif";
         for (int k = 0; k < TATTOO_PAGE; k++) {
             int i = tattooPage * TATTOO_PAGE + k;
             if (i >= count) break;
-            float chx = x + PAD + (k % 3) * (cw + 6);
-            float chy = y + 50 + (k / 3) * 36;
-            gridChip(g, chx, chy, cw, 30, CharacterLook.option(f, i), look.value[f] == i, () -> set(f, i));
+            float chx = x + PAD + (k % 5) * (cw + 6);
+            float chy = y + 48 + (k / 5) * (ch + 6);
+            boolean over = hover(chx, chy, cw, ch);
+            if (over) hint = CharacterLook.option(f, i);
+            if (i == 0) gridChip(g, chx, chy, cw, ch, "Aucun", look.value[f] == 0, () -> set(f, 0));
+            else tattooTile(g, chx, chy, cw, ch, i, look.value[f] == i, over, () -> set(f, i));
         }
 
         float by = y + 50 + 3 * 36 + 4;
-        String hint = look.value[f] > 0 ? "Glisse-le sur le personnage" : "Choisis un motif";
-        text(g, hint, MEDIUM, 12, x + PAD, by + 13, DIM);
         float pr = x + COL - PAD;
+        float room = pr - 112 - x - PAD;
+        text(g, hint, MEDIUM, Math.min(12, 12 * room / Math.max(1, width(hint, MEDIUM, 12))), x + PAD, by + 13, DIM);
         circleSmall(g, pr - 26, by, "›", () -> tattooPage++);
         textCentered(g, (tattooPage + 1) + " / " + pages, MEDIUM, 12, pr - 52, by + 13, MUTED);
         circleSmall(g, pr - 104, by, "‹", () -> tattooPage--);
+    }
+
+    /** Case d'un motif : son image sur la couleur de peau du personnage ; un cadre blanc montre celui qui est choisi. */
+    private void tattooTile(GuiGraphics g, float x, float y, float w, float h, int design, boolean on, boolean over,
+            Runnable action) {
+        int skin = look.swatch(CharacterLook.SKIN) | 0xFF000000;
+        if (on || over) rect(g, x - 2, y - 2, w + 4, h + 4, 12, on ? WHITE : CHIP_HOVER);
+        rect(g, x, y, w, h, 10, skin);
+        Tattoos.Picture art = Tattoos.picture(design - 1);
+        int aw = Math.min(SHEET_CELL, art.w());
+        int ah = Math.min(SHEET_CELL, art.h());
+        float size = Math.min(1.6F, Math.min((w - 10) / aw, (h - 6) / ah));
+        int u = (design - 1) % SHEET_COLUMNS * SHEET_CELL;
+        int v = (design - 1) / SHEET_COLUMNS * SHEET_CELL;
+        minecraft.getTextureManager().getTexture(tattooSheet).setFilter(true, false);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.pose().pushPose();
+        g.pose().translate(x + (w - aw * size) / 2, y + (h - ah * size) / 2, 0);
+        g.pose().scale(size, size, 1);
+        g.blit(tattooSheet, 0, 0, u, v, aw, ah, sheetW, sheetH);
+        g.pose().popPose();
+        RenderSystem.disableBlend();
+        hit(x, y, w, h, action);
     }
 
     private void selectTattoo(int slot) {
@@ -802,19 +859,19 @@ public class PersonnageScreen extends Screen {
             int slot = (tattooSlot + n) % CharacterLook.TATTOO_SLOTS;
             int f = CharacterLook.TATTOO + 4 * slot;
             int design = look.value[f];
-            if (design <= 0 || look.value[f + 1] != at[0]) continue;
-            int[] size = look.tattooSize(design);
-            if (Math.abs(at[1] - look.value[f + 2]) <= size[0] / 2 + 1
-                    && Math.abs(at[2] - look.value[f + 3]) <= size[1] / 2 + 1) {
+            if (design <= 0) continue;
+            int[] offset = look.tattooOffset(slot, at[0], at[1], at[2]);
+            if (offset == null) continue;
+            int[] size = CharacterLook.tattooSize(design);
+            if (Math.abs(offset[0]) <= size[0] / 2 + 1 && Math.abs(offset[1]) <= size[1] / 2 + 1) {
                 found = slot;
+                grabX = -offset[0];
+                grabY = -offset[1];
                 break;
             }
         }
         if (found < 0) return false;
         if (found != tattooSlot) selectTattoo(found);
-        int f = CharacterLook.TATTOO + 4 * found;
-        grabX = look.value[f + 2] - at[1];
-        grabY = look.value[f + 3] - at[2];
         tattooDrag = true;
         return true;
     }
@@ -1077,6 +1134,7 @@ public class PersonnageScreen extends Screen {
     public void removed() {
         if (texture != null) {
             minecraft.getTextureManager().release(textureId);
+            minecraft.getTextureManager().release(tattooSheet);
             texture = null;
         }
         super.removed();

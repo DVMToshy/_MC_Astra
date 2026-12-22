@@ -3,7 +3,7 @@ package fr.pandoramc.station;
 import java.util.Random;
 
 /**
- * Créateur de personnage : un skin en haute définition (128×128, soit un visage de 16×16 pixels)
+ * Créateur de personnage : un skin en haute définition (256×256, voir {@link SkinFinish})
  * fabriqué à partir de choix simples. Le personnage est en caleçon ; le détail est dans le visage
  * (forme, yeux, sourcils, nez, bouche, lèvres, marques), les cheveux, la barbe et le corps, avec
  * des ombres douces et un léger grain de peau, dans un style réaliste et sobre.
@@ -11,19 +11,24 @@ import java.util.Random;
  * la création de personnage des joueurs à leur première connexion.
  */
 public class CharacterLook {
-    /** Facteur de résolution : 2 = skin 128×128 (deux fois plus fin qu'un skin classique). */
+    /** Facteur de résolution des couches de travail. */
     public static final int K = 2;
-    public static final int RES = 64 * K;
+    /** Couches de travail : 128 × 128, reprises plus finement par {@link SkinFinish}. */
+    static final int PAINT_RES = 64 * K;
+    /** À augmenter quand le dessin change : les personnages des joueurs sont repeints à leur connexion. */
+    public static final int VERSION = 2;
+    /** Taille du skin terminé. */
+    public static final int RES = SkinFinish.RES;
 
     // --- Catalogue -------------------------------------------------------------------------
 
     public static final String[] SKIN_NAMES = {"Porcelaine", "Ivoire", "Pêche", "Rosée", "Beige", "Sable", "Dorée",
             "Olive", "Mate", "Halée", "Caramel", "Cannelle", "Brune", "Ébène", "Noisette", "Lait", "Rosée claire", "Abricot", "Miel", "Ambrée",
             "Cuivrée", "Bronze", "Moka", "Café", "Acajou", "Cacao", "Expresso", "Olive claire", "Olive foncée"};
-    private static final int[] SKIN_TONES = {0xFFE9D6C6, 0xFFE0C8B2, 0xFFD9B79C, 0xFFD3AA92, 0xFFC4AE94,
-            0xFFC9A27F, 0xFFBF9670, 0xFFA88B6A, 0xFF9C7A5C, 0xFF8C6A4E, 0xFF7A5A40, 0xFF674A34, 0xFF52392A,
-            0xFF3E2B20, 0xFFAE8060, 0xFFF2E4D8, 0xFFEED0C4, 0xFFE0B494, 0xFFCC9E74, 0xFFB98A5C, 0xFFA8704A,
-            0xFF94643E, 0xFF805438, 0xFF6E4630, 0xFF5E3A28, 0xFF4C3022, 0xFF3A261C, 0xFFC8B08A, 0xFF8A7454};
+    private static final int[] SKIN_TONES = {0xFFF3DDD0, 0xFFEFD1BB, 0xFFEABF9F, 0xFFE4AE98, 0xFFDDB392,
+            0xFFD6A379, 0xFFCB9560, 0xFFB48A5C, 0xFFA97C54, 0xFF9A6C48, 0xFF875B3A, 0xFF724730, 0xFF5A3726,
+            0xFF43291D, 0xFFBC8558, 0xFFFAE8DC, 0xFFF6D2C6, 0xFFEDB48E, 0xFFDBA26C, 0xFFC68A50, 0xFFB56E42,
+            0xFFA06238, 0xFF8A5234, 0xFF77432B, 0xFF673822, 0xFF532E1E, 0xFF3E2418, 0xFFD2B480, 0xFF94764A};
 
     public static final String[] FACES = {"Doux", "Ovale", "Carré", "Anguleux", "Rond", "Long", "Triangle", "Cœur",
             "Large", "Fin", "Mâchoire forte", "Menton fendu", "Joufflu", "Creusé", "Marqué", "Ovale long",
@@ -79,10 +84,10 @@ public class CharacterLook {
             "Châtain clair", "Blond foncé", "Blond", "Blond platine", "Roux", "Cuivré", "Auburn", "Gris", "Blanc",
             "Bleu nuit", "Rose", "Noir bleuté", "Brun chaud", "Châtain doré", "Blond vénitien", "Blond cendré",
             "Blond miel", "Roux vif", "Acajou", "Poivre et sel", "Argent", "Bleu", "Vert", "Violet", "Rouge", "Turquoise"};
-    private static final int[] HAIR_COLORS = {0xFF221E1D, 0xFF2E2019, 0xFF3E2B1D, 0xFF573A25, 0xFF74533A,
-            0xFF957049, 0xFFAD8A55, 0xFFCDAE6E, 0xFFE2D6B4, 0xFFA8502C, 0xFFBE6A34, 0xFF74301F, 0xFF8A8886,
-            0xFFDEDCD8, 0xFF2C3A62, 0xFFD27CA8, 0xFF1A1E28, 0xFF6A4228, 0xFF8A6438, 0xFFC08A50, 0xFFB8AE90,
-            0xFFC8A060, 0xFFC04820, 0xFF6A2A22, 0xFF6E6C6A, 0xFFB8B8BC, 0xFF3A6AB0, 0xFF3A8A5A, 0xFF6A3A9A, 0xFFB02A30,
+    private static final int[] HAIR_COLORS = {0xFF221E1D, 0xFF2F1F17, 0xFF43291A, 0xFF5E3A20, 0xFF7E5230,
+            0xFFA06C3C, 0xFFBC8C48, 0xFFDBB262, 0xFFF0DCA0, 0xFFB04E24, 0xFFCC6C2C, 0xFF7A2E1C, 0xFF8A8886,
+            0xFFDEDCD8, 0xFF2C3A62, 0xFFD27CA8, 0xFF1A1E28, 0xFF6A4228, 0xFF8A6438, 0xFFC08A50, 0xFFC2B28A,
+            0xFFD6A652, 0xFFC04820, 0xFF6A2A22, 0xFF6E6C6A, 0xFFB8B8BC, 0xFF3A6AB0, 0xFF3A8A5A, 0xFF6A3A9A, 0xFFB02A30,
             0xFF3AA0A8};
 
     public static final String[] MAKEUPS = {"Aucun", "Naturel", "Eye-liner", "Smoky noir", "Smoky brun", "Fard rose",
@@ -232,8 +237,8 @@ public class CharacterLook {
         if (part == 0) value[slot + 1] = Tattoos.defaultPlace(t);
         int[] r = rect(placeBox(value[slot + 1]), placeFace(value[slot + 1]));
         boolean usual = value[slot + 1] == Tattoos.defaultPlace(t) && t.zone() != Tattoos.BAND;
-        int cx = usual && t.x() >= 0 ? t.x() + t.width() / 2 : r[2] / 2;
-        int cy = usual || t.zone() == Tattoos.BAND ? t.y() + t.art().length / 2 : r[3] / 2;
+        int cx = usual && t.x() >= 0 ? t.x() : r[2] / 2;
+        int cy = usual || t.zone() == Tattoos.BAND ? t.y() : r[3] / 2;
         value[slot + 2] = Math.min(cx, r[2] - 1);
         value[slot + 3] = Math.min(cy, r[3] - 1);
     }
@@ -255,8 +260,29 @@ public class CharacterLook {
     /** Largeur et hauteur (pixels HD) d'un motif de tatouage ; un bracelet fait tout le tour. */
     public static int[] tattooSize(int design) {
         if (design <= 0 || design > Tattoos.ALL.length) return new int[] {0, 0};
-        Tattoos.Design t = Tattoos.ALL[design - 1];
-        return new int[] {t.zone() == Tattoos.BAND ? 64 : t.width(), t.art().length};
+        Tattoos.Picture p = Tattoos.picture(design - 1);
+        return new int[] {Tattoos.ALL[design - 1].zone() == Tattoos.BAND ? 128 : p.w() / 2, p.h() / 2};
+    }
+
+    /**
+     * Écart entre un point du corps et le centre d'un tatouage, en suivant le tour du membre : {dx, dy}, ou null si le
+     * point est sur une autre partie du corps.
+     */
+    public int[] tattooOffset(int slot, int place, int x, int y) {
+        int f = TATTOO + 4 * slot;
+        int at = value[f + 1];
+        if (PLACE_PART[place] != PLACE_PART[at]) return null;
+        Box box = placeBox(place);
+        int around = 0;
+        int from = 0;
+        int to = 0;
+        for (Face side : AROUND) {
+            if (side == placeFace(at)) from = around + value[f + 2];
+            if (side == placeFace(place)) to = around + x;
+            around += rect(box, side)[2];
+        }
+        int dx = Math.floorMod(to - from + around / 2, around) - around / 2;
+        return new int[] {dx, y - value[f + 3]};
     }
 
     /** Largeur et hauteur (pixels HD) d'un endroit du corps. */
@@ -274,6 +300,20 @@ public class CharacterLook {
             case 4 -> RIGHT_LEG;
             case 5 -> LEFT_LEG;
             default -> HEAD;
+        };
+    }
+
+    static int placePart(int place) {
+        return PLACE_PART[Math.floorMod(place, PLACE_PART.length)];
+    }
+
+    /** Rang de la face d'un endroit autour du membre (droite, devant, gauche, dos). */
+    static int placeSide(int place) {
+        return switch (placeFace(place)) {
+            case RIGHT -> 0;
+            case FRONT -> 1;
+            case LEFT -> 2;
+            default -> 3;
         };
     }
 
@@ -299,6 +339,9 @@ public class CharacterLook {
 
     private int[] px;
     private boolean[] hairMask;
+    private boolean[] clothMask;
+    /** Peau avant les vêtements. */
+    private int[] bare;
     private Box rightArm;
     private Box leftArm;
 
@@ -311,8 +354,8 @@ public class CharacterLook {
 
     /** Les RES × RES pixels du skin (ARGB, 0 = transparent), ligne par ligne. */
     public int[] paint() {
-        px = new int[RES * RES];
-        hairMask = new boolean[RES * RES];
+        px = new int[PAINT_RES * PAINT_RES];
+        hairMask = new boolean[PAINT_RES * PAINT_RES];
         int a = slim ? 3 : 4;
         rightArm = new Box(40, 16, a, 12, 4);
         leftArm = new Box(32, 48, a, 12, 4);
@@ -320,11 +363,12 @@ public class CharacterLook {
         int base = SKIN_TONES[value[SKIN]];
         float dark = 1F - luminance(base);
         sBase = base;
-        sHi = mix(base, 0xFFFFF4E8, 0.22F + 0.18F * dark);
-        sDeep = mix(shade(base, 0.52F - 0.12F * dark), 0xFF3A2620, 0.15F);
+        sHi = mix(base, 0xFFFFEFD4, 0.4F);
+        sDeep = mix(shade(base, 0.56F), dark > 0.55F ? 0xFF1C0C10 : 0xFF7A2C26, dark > 0.55F ? 0.4F : 0.34F); // ombres chaudes
         int hc = HAIR_COLORS[value[HAIR_COLOR]];
-        h[0] = mix(shade(hc, 0.55F), 0xFF0C0A0A, 0.25F);
-        h[1] = shade(hc, 0.78F);
+        float blond = Math.clamp((luminance(hc) - 0.4F) * 2F, 0F, 1F) * saturation(hc);
+        h[0] = mix(mix(shade(hc, 0.55F), 0xFF0C0A0A, 0.25F), 0xFF7A4E20, 0.7F * blond);
+        h[1] = mix(shade(hc, 0.78F), 0xFFA87434, 0.5F * blond); // ombres dorées des blonds
         h[2] = hc;
         h[3] = mix(hc, 0xFFFFF0DC, 0.16F);
         h[4] = mix(hc, 0xFFFFFFFF, 0.32F);
@@ -335,19 +379,30 @@ public class CharacterLook {
         paintArm(leftArm, false);
         paintLeg(RIGHT_LEG, true);
         paintLeg(LEFT_LEG, false);
+        int[] skin = px.clone();
         paintMarks(false);
-        paintEyes();
-        paintMakeup();
-        paintBrows();
-        paintNose();
-        paintMouth();
         paintMarks(true);
-        paintTattoos();
+        bare = px.clone();
+        clothMask = new boolean[px.length];
         paintUnderwear();
+        boolean[] cloth = clothMask;
+        clothMask = null;
+        int[] dressed = px.clone();
         paintBeard();
         paintHair();
-        castHairShadow();
-        return px;
+        for (Box b : new Box[] {HAT, JACKET}) {
+            for (Face f : Face.values()) {
+                int[] r = rect(b, f);
+                for (int y = 0; y < r[3]; y++) for (int x = 0; x < r[2]; x++) {
+                    int i = (r[1] + y) * PAINT_RES + r[0] + x;
+                    hairMask[i] = px[i] != 0;
+                }
+            }
+        }
+        int style = value[HAIR_STYLE];
+        boolean curly = style == 10 || style == 11 || style == 31 || style == 33 || style == 35 || style == 44;
+        return new SkinFinish(this, new SkinFinish.Layers(skin, bare, dressed, cloth, px, hairMask, sBase, sHi, sDeep,
+                h.clone(), curly), hasTop(value[UNDERWEAR_STYLE])).paint();
     }
 
     /** Rectangle d'une face (x, y, largeur, hauteur) en pixels HD. */
@@ -366,12 +421,22 @@ public class CharacterLook {
     private int index(Box b, Face f, int x, int y) {
         int[] r = rect(b, f);
         if (x < 0 || x >= r[2] || y < 0 || y >= r[3]) return -1;
-        return (r[1] + y) * RES + r[0] + x;
+        return (r[1] + y) * PAINT_RES + r[0] + x;
     }
 
     private void set(Box b, Face f, int x, int y, int color) {
         int i = index(b, f, x, y);
-        if (i >= 0) px[i] = color;
+        if (i < 0) return;
+        px[i] = color;
+        if (clothMask != null) clothMask[i] = true;
+    }
+
+    /** Rend la peau à cet endroit (décolleté d'un haut). */
+    private void uncover(Box b, Face f, int x, int y) {
+        int i = index(b, f, x, y);
+        if (i < 0) return;
+        px[i] = bare[i];
+        clothMask[i] = false;
     }
 
     private int get(Box b, Face f, int x, int y) {
@@ -820,775 +885,30 @@ public class CharacterLook {
         }
     }
 
-    private void paintEyes() {
-        int w1 = 0xFFE8E6E2;
-        int w2 = 0xFFCFCBC6;
-        int pupil = 0xFF141110;
-        int shine = 0xFFF6F6F4;
-        int lash = 0xFF2C2826;
-        int lid = mix(sDeep, 0xFF2A1E18, 0.55F);
-        int iris = EYE_COLORS[value[EYE_COLOR]];
-        int other = value[EYE] == 10 ? EYE_COLORS[(value[EYE_COLOR] + 4) % EYE_COLORS.length] : iris;
-        int style = value[EYE];
-        // Œil gauche : colonnes 2 à 5 ; œil droit : 10 à 13. Le reflet est à droite de la pupille pour les deux.
-        for (int e = 0; e < 2; e++) {
-            int x0 = e == 0 ? 2 : 10;
-            int c = e == 0 ? iris : other;
-            int cDark = shade(c, 0.62F);
-            int cLight = mix(c, 0xFFFFFFFF, 0.22F);
-            int outer = e == 0 ? x0 : x0 + 3;
-            int inner = e == 0 ? x0 + 3 : x0;
-            int sx = e == 0 ? -1 : 1; // vers l'extérieur
-            int st = style == 17 ? (e == 1 ? 8 : 0) : style; // clin d'œil : l'œil droit est fermé
-            switch (st) {
-                case 1 -> { // expressifs : plus hauts
-                    row(x0, 5, lash, lid, lid, lash);
-                    row(x0, 6, w1, cDark, cDark, w1);
-                    row(x0, 7, w1, pupil, shine, w2);
-                    row(x0, 8, w2, c, cLight, w2);
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 9, -0.08F);
-                }
-                case 2 -> { // grands
-                    row(x0, 5, lash, lash, lash, lash);
-                    set(H, FR, outer + sx, 5, lash);
-                    row(x0, 6, cDark, pupil, shine, cDark);
-                    row(x0, 7, c, pupil, c, c);
-                    row(x0, 8, w2, c, cLight, w2);
-                }
-                case 3 -> { // en amande, avec cils
-                    row(x0, 5, lash, lash, lash, lash);
-                    set(H, FR, outer + sx, 5, lash);
-                    set(H, FR, outer + sx, 4, mix(lash, sBase, 0.5F));
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                    set(H, FR, inner, 7, mix(w2, sDeep, 0.3F));
-                    set(H, FR, outer, 7, mix(sBase, sDeep, 0.35F));
-                }
-                case 4 -> { // plissés
-                    row(x0, 5, lid, lid, lid, lid);
-                    row(x0, 6, lash, lash, lash, lash);
-                    row(x0, 7, mix(w2, sDeep, 0.4F), cDark, cDark, mix(w2, sDeep, 0.4F));
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 8, -0.1F);
-                }
-                case 5 -> { // fatigués : paupière lourde et cernes
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 4, -0.15F);
-                    row(x0, 5, lid, lid, lid, lid);
-                    row(x0, 6, lash, cDark, cDark, lash);
-                    row(x0, 7, w2, c, cLight, w2);
-                    for (int x = x0; x < x0 + 4; x++) {
-                        blend(H, FR, x, 8, 0xFF5A4060, 0.22F);
-                        blend(H, FR, x, 9, 0xFF5A4060, 0.1F);
-                    }
-                }
-                case 6 -> { // rieurs : yeux plissés par le sourire
-                    set(H, FR, x0, 7, lash);
-                    set(H, FR, x0 + 1, 6, lash);
-                    set(H, FR, x0 + 2, 6, lash);
-                    set(H, FR, x0 + 3, 7, lash);
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 8, 0.1F);
-                }
-                case 7 -> { // perçants
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 4, -0.25F);
-                    row(x0, 5, lash, lash, lash, lash);
-                    row(x0, 6, w1, pupil, cDark, w1);
-                    row(x0, 7, mix(w2, sDeep, 0.3F), c, c, mix(w2, sDeep, 0.3F));
-                }
-                case 8 -> { // fermés
-                    for (int x = x0; x < x0 + 4; x++) {
-                        tone(H, FR, x, 6, -0.12F);
-                        set(H, FR, x, 7, lash);
-                    }
-                    set(H, FR, outer + sx, 7, mix(lash, sBase, 0.5F));
-                }
-                case 9 -> { // tombants
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                    set(H, FR, inner, 5, lash);
-                    set(H, FR, x0 + 1, 5, lid);
-                    set(H, FR, x0 + 2, 5, lid);
-                    set(H, FR, outer, 5, lid);
-                    set(H, FR, outer, 6, lash);
-                    set(H, FR, outer + sx, 6, mix(lash, sBase, 0.4F));
-                }
-                case 11 -> { // ronds
-                    set(H, FR, x0 + 1, 5, lash);
-                    set(H, FR, x0 + 2, 5, lash);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w1, cDark, c, w1);
-                    set(H, FR, x0 + 1, 8, w2);
-                    set(H, FR, x0 + 2, 8, w2);
-                }
-                case 12 -> { // bridés : fente fine qui remonte vers l'extérieur
-                    row(x0, 6, lash, cDark, cDark, lash);
-                    set(H, FR, outer, 5, lash);
-                    row(x0, 7, mix(sBase, sDeep, 0.25F), c, c, mix(sBase, sDeep, 0.25F));
-                    set(H, FR, outer, 7, sBase);
-                    tone(H, FR, inner, 5, -0.12F);
-                }
-                case 13 -> { // maquillés : trait d'eye-liner en virgule
-                    row(x0, 5, lash, lash, lash, lash);
-                    set(H, FR, outer + sx, 5, lash);
-                    set(H, FR, outer + sx, 4, lash);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                    for (int x = x0; x < x0 + 4; x++) blend(H, FR, x, 8, lash, 0.35F);
-                }
-                case 14 -> { // doux : paupière claire, regard rond
-                    for (int x = x0; x < x0 + 4; x++) blend(H, FR, x, 5, lid, 0.5F);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w1, c, cLight, w1);
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 8, 0.08F);
-                }
-                case 15 -> { // étroits
-                    row(x0, 6, lash, lash, lash, lash);
-                    row(x0, 7, w2, pupil, c, w2);
-                }
-                case 16 -> { // écarquillés
-                    row(x0, 5, lash, lash, lash, lash);
-                    row(x0, 6, w1, w1, w1, w1);
-                    row(x0, 7, w1, pupil, shine, w1);
-                    row(x0, 8, w1, c, cLight, w1);
-                }
-                case 18 -> { // cils longs
-                    row(x0, 5, lash, lid, lid, lash);
-                    set(H, FR, outer, 4, lash);
-                    set(H, FR, outer + sx, 4, mix(lash, sBase, 0.4F));
-                    set(H, FR, x0 + 1, 4, mix(lash, sBase, 0.5F));
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                }
-                case 19 -> { // regard de côté
-                    row(x0, 5, lash, lid, lid, lash);
-                    row(x0, 6, w1, w1, pupil, shine);
-                    row(x0, 7, w2, w2, cDark, c);
-                }
-                case 20 -> { // inquiets : paupière relevée vers le nez
-                    set(H, FR, inner, 4, lash);
-                    row(x0, 5, lash, lash, lash, lash);
-                    set(H, FR, inner, 5, lid);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                }
-                case 21 -> { // mi-clos
-                    row(x0, 5, lid, lid, lid, lid);
-                    row(x0, 6, lash, lash, lash, lash);
-                    row(x0, 7, w2, c, cLight, w2);
-                }
-                case 22 -> { // fardés : ombre à paupières
-                    for (int x = x0 - 1; x < x0 + 5; x++) {
-                        blend(H, FR, x, 4, 0xFF7A4A8A, 0.22F);
-                        blend(H, FR, x, 5, 0xFF7A4A8A, 0.4F);
-                    }
-                    row(x0, 5, lash, mix(lid, 0xFF7A4A8A, 0.4F), mix(lid, 0xFF7A4A8A, 0.4F), lash);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                }
-                case 23 -> { // pétillants : deux reflets
-                    row(x0, 5, lash, lid, lid, lash);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, shine, w2);
-                }
-                case 24 -> { // cernés
-                    row(x0, 5, lash, lid, lid, lash);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                    for (int x = x0 - 1; x < x0 + 5; x++) {
-                        blend(H, FR, x, 8, 0xFF4A3050, 0.32F);
-                        blend(H, FR, x, 9, 0xFF4A3050, 0.16F);
-                    }
-                }
-                case 25 -> { // yeux de chat : grand iris et pupille fendue
-                    row(x0, 5, lash, lash, lash, lash);
-                    set(H, FR, outer + sx, 4, lash);
-                    row(x0, 6, c, pupil, cLight, cDark);
-                    row(x0, 7, cDark, pupil, c, c);
-                }
-                default -> { // classiques (comme le personnage de référence)
-                    row(x0, 5, lash, lid, lid, lash);
-                    row(x0, 6, w1, pupil, shine, w1);
-                    row(x0, 7, w2, cDark, c, w2);
-                    for (int x = x0; x < x0 + 4; x++) tone(H, FR, x, 8, -0.06F);
-                }
-            }
-        }
-    }
-
     // --- Maquillage ------------------------------------------------------------------------
 
-    /** Fard à paupières au-dessus des deux yeux (et un peu au coin extérieur). */
-    private void shadow(int color, float a) {
-        a = Math.min(1F, a * 1.5F);
-        for (int e = 0; e < 2; e++) {
-            int x0 = e == 0 ? 2 : 10;
-            int outer = e == 0 ? x0 - 1 : x0 + 4;
-            for (int x = x0 - 1; x < x0 + 5; x++) {
-                blend(H, FR, x, 4, color, a);
-                blend(H, FR, x, 3, color, a * 0.4F);
-            }
-            blend(H, FR, outer, 5, color, a * 0.7F);
-            blend(H, FR, x0 + 1, 5, color, a * 0.45F);
-            blend(H, FR, x0 + 2, 5, color, a * 0.45F);
-        }
+    /** 0 pour un gris, 1 pour une couleur franche. */
+    private static float saturation(int c) {
+        int r = (c >> 16) & 0xFF;
+        int g = (c >> 8) & 0xFF;
+        int b = c & 0xFF;
+        int max = Math.max(r, Math.max(g, b));
+        return max == 0 ? 0 : Math.min(1F, 2F * (max - Math.min(r, Math.min(g, b))) / max);
     }
 
-    /** Trait d'eye-liner avec une petite virgule vers l'extérieur. */
-    private void liner(float a) {
-        for (int e = 0; e < 2; e++) {
-            int x0 = e == 0 ? 2 : 10;
-            int outer = e == 0 ? x0 - 1 : x0 + 4;
-            for (int x = x0; x < x0 + 4; x++) blend(H, FR, x, 5, 0xFF141012, a);
-            blend(H, FR, outer, 5, 0xFF141012, a);
-            blend(H, FR, e == 0 ? outer - 1 : outer + 1, 4, 0xFF141012, a * 0.8F);
-        }
+    static int eyeColor(int i) {
+        return EYE_COLORS[i % EYE_COLORS.length];
     }
 
-    /** Fard sous les yeux. */
-    private void under(int color, float a) {
-        for (int x = 1; x < 15; x++) if (x < 7 || x > 8) blend(H, FR, x, 8, color, a);
-    }
-
-    private void blush(int color, float a) {
-        for (int x = 0; x < 16; x++) for (int y = 8; y < 13; y++) {
-            float d = Math.min(sq((x + 0.5F - 3.5F) / 2.4F), sq((x + 0.5F - 12.5F) / 2.4F)) + sq((y + 0.5F - 10F) / 1.4F);
-            if (d < 1) blend(H, FR, x, y, color, a * (1 - d));
-        }
-    }
-
-    // --- Tatouages ---------------------------------------------------------------------------
-
-    private void paintTattoos() {
-        for (int slot = 0; slot < TATTOO_SLOTS; slot++) {
-            int f = TATTOO + 4 * slot;
-            int design = value[f];
-            if (design <= 0 || design > Tattoos.ALL.length) continue;
-            drawTattoo(Tattoos.ALL[design - 1], value[f + 1], value[f + 2], value[f + 3]);
-        }
-    }
-
-    /** Dessine un motif centré en (cx, cy) sur un endroit du corps ; ce qui dépasse de la face est coupé. */
-    private void drawTattoo(Tattoos.Design t, int place, int cx, int cy) {
-        Box box = placeBox(place);
-        Face face = placeFace(place);
-        int[] r = rect(box, face);
-        cx = Math.min(cx, r[2] - 1);
-        cy = Math.min(cy, r[3] - 1);
-        int y0 = cy - t.art().length / 2;
-        if (t.zone() == Tattoos.BAND) {
-            // Motif répété tout autour du membre.
-            int x = 0;
-            for (Face f : AROUND) {
-                int w = rect(box, f)[2];
-                for (int i = 0; i < w; i++, x++) {
-                    for (int y = 0; y < t.art().length; y++) {
-                        String row = t.art()[y];
-                        inkAt(box, f, i, y0 + y, row.charAt(x % row.length()));
-                    }
-                }
-            }
-            return;
-        }
-        int x0 = cx - t.width() / 2;
-        for (int y = 0; y < t.art().length; y++) {
-            String row = t.art()[y];
-            for (int x = 0; x < row.length(); x++) inkAt(box, face, x0 + x, y0 + y, row.charAt(x));
-        }
-    }
-
-    private void inkAt(Box b, Face f, int x, int y, char c) {
-        float a = Tattoos.alpha(c);
-        if (a > 0) blend(b, f, x, y, Tattoos.color(c), a);
-    }
-
-    private void paintMakeup() {
-        switch (value[MAKEUP]) {
-            case 1 -> { // naturel
-                shadow(0xFF9A6A50, 0.22F);
-                blush(0xFFD8808A, 0.12F);
-            }
-            case 2 -> liner(0.85F);
-            case 3, 14 -> { // smoky noir, gothique
-                boolean goth = value[MAKEUP] == 14;
-                shadow(0xFF201A20, goth ? 0.75F : 0.5F);
-                liner(0.9F);
-                under(0xFF201A20, goth ? 0.5F : 0.25F);
-            }
-            case 4 -> { // smoky brun
-                shadow(0xFF5A3A2A, 0.5F);
-                liner(0.7F);
-                under(0xFF5A3A2A, 0.22F);
-            }
-            case 5 -> shadow(0xFFE07A9A, 0.45F);
-            case 6 -> shadow(0xFFD8B050, 0.5F);
-            case 7 -> shadow(0xFF4A7AD0, 0.45F);
-            case 8 -> shadow(0xFF4AA070, 0.45F);
-            case 9 -> shadow(0xFF8A5AB8, 0.45F);
-            case 10 -> blush(0xFFE06A80, 0.3F);
-            case 11 -> { // pommettes dorées
-                for (int x = 0; x < 16; x++) for (int y = 7; y < 10; y++) {
-                    float d = Math.min(sq((x + 0.5F - 3.5F) / 2.2F), sq((x + 0.5F - 12.5F) / 2.2F)) + sq((y + 0.5F - 8.5F) / 1F);
-                    if (d < 1) blend(H, FR, x, y, 0xFFF0D088, 0.35F * (1 - d));
-                }
-            }
-            case 12 -> { // glamour : liner, fard brun doré, joues
-                shadow(0xFFB08050, 0.4F);
-                liner(0.9F);
-                blush(0xFFD8707A, 0.18F);
-            }
-            case 13 -> { // paillettes
-                shadow(0xFFC8A8D8, 0.4F);
-                for (int x = 1; x < 15; x++) for (int y = 3; y < 5; y++) {
-                    if (noise(x, y, 99) > 0.4F) blend(H, FR, x, y, 0xFFFFFFFF, 0.6F);
-                }
-            }
-            case 15 -> { // arc-en-ciel
-                int[] colors = {0xFFE04A4A, 0xFFE0A040, 0xFFE0D040, 0xFF50B060, 0xFF4A80D8, 0xFF8A5AB8};
-                for (int e = 0; e < 2; e++) {
-                    int x0 = e == 0 ? 1 : 9;
-                    for (int i = 0; i < 6; i++) {
-                        int x = e == 0 ? x0 + 5 - i : x0 + i;
-                        blend(H, FR, x, 4, colors[i], 0.5F);
-                        blend(H, FR, x, 3, colors[i], 0.2F);
-                    }
-                }
-            }
-            default -> { }
-        }
-    }
-
-    private void row(int x0, int y, int a, int b, int c, int d) {
-        set(H, FR, x0, y, a);
-        set(H, FR, x0 + 1, y, b);
-        set(H, FR, x0 + 2, y, c);
-        set(H, FR, x0 + 3, y, d);
-    }
-
-    /** Sourcil gauche défini par des points (x, y, force) ; le droit est symétrique. */
-    private void brow(int color, float[][] points) {
-        for (float[] p : points) {
-            blend(H, FR, (int) p[0], (int) p[1], color, p[2]);
-            blend(H, FR, 15 - (int) p[0], (int) p[1], color, p[2]);
-        }
-    }
-
-    private void paintBrows() {
-        int c = luminance(h[2]) > 0.55F ? h[1] : mix(h[2], h[0], 0.3F);
-        switch (value[BROW]) {
-            case 1 -> brow(c, new float[][] {{2, 4, 0.45F}, {3, 4, 0.55F}, {4, 4, 0.55F}, {5, 4, 0.45F}});
-            case 2 -> brow(c, new float[][] {{1, 4, 0.7F}, {2, 4, 0.9F}, {3, 4, 0.95F}, {4, 4, 0.95F}, {5, 4, 0.9F},
-                    {2, 3, 0.5F}, {3, 3, 0.7F}, {4, 3, 0.7F}, {5, 3, 0.6F}});
-            case 3 -> brow(c, new float[][] {{1, 4, 0.6F}, {2, 3, 0.8F}, {3, 3, 0.85F}, {4, 3, 0.8F}, {5, 4, 0.7F}});
-            case 4 -> brow(c, new float[][] {{1, 3, 0.7F}, {2, 3, 0.8F}, {3, 4, 0.85F}, {4, 4, 0.9F}, {5, 5, 0.85F}});
-            case 5 -> brow(c, new float[][] {{1, 5, 0.6F}, {2, 4, 0.75F}, {3, 4, 0.8F}, {4, 3, 0.8F}, {5, 3, 0.7F}});
-            case 6 -> brow(c, new float[][] {{2, 4, 0.85F}, {3, 4, 0.9F}, {4, 4, 0.9F}, {5, 4, 0.9F}, {6, 4, 0.75F},
-                    {7, 4, 0.6F}});
-            case 7 -> brow(c, new float[][] {{2, 4, 0.25F}, {3, 4, 0.35F}, {4, 4, 0.35F}, {5, 4, 0.3F}});
-            case 8 -> {
-                brow(c, new float[][] {{2, 4, 0.7F}, {3, 4, 0.85F}, {4, 4, 0.85F}, {5, 4, 0.8F}});
-                set(H, FR, 12, 4, mix(sBase, sHi, 0.6F));
-            }
-            case 9 -> brow(c, new float[][] {{1, 4, 0.75F}, {2, 4, 0.85F}, {3, 4, 0.85F}, {4, 4, 0.85F}, {5, 4, 0.85F},
-                    {6, 4, 0.6F}});
-            case 10 -> brow(c, new float[][] {{1, 4, 0.8F}, {2, 3, 0.95F}, {3, 3, 0.95F}, {4, 3, 0.95F}, {5, 4, 0.85F},
-                    {2, 4, 0.6F}, {3, 4, 0.7F}, {4, 4, 0.7F}});
-            case 11 -> brow(c, new float[][] {{1, 5, 0.6F}, {2, 4, 0.75F}, {3, 3, 0.8F}, {4, 3, 0.8F}, {5, 4, 0.75F},
-                    {6, 5, 0.5F}});
-            case 12 -> brow(c, new float[][] {{2, 4, 0.35F}, {3, 4, 0.6F}, {4, 4, 0.3F}, {5, 4, 0.55F}, {3, 3, 0.2F}});
-            case 13 -> brow(c, new float[][] {{3, 4, 0.8F}, {4, 4, 0.85F}, {5, 4, 0.8F}});
-            case 14 -> brow(c, new float[][] {{1, 4, 0.85F}, {2, 4, 0.95F}, {3, 4, 0.95F}, {4, 4, 0.95F}, {5, 4, 0.95F},
-                    {6, 4, 0.7F}, {1, 3, 0.5F}, {2, 3, 0.8F}, {3, 3, 0.85F}, {4, 3, 0.85F}, {5, 3, 0.75F}, {2, 5, 0.4F},
-                    {4, 5, 0.35F}});
-            case 15 -> brow(c, new float[][] {{1, 4, 0.45F}, {2, 3, 0.55F}, {3, 3, 0.6F}, {4, 3, 0.55F}, {5, 4, 0.45F}});
-            case 16 -> brow(c, new float[][] {{1, 4, 0.9F}, {2, 4, 0.95F}, {3, 4, 0.95F}, {4, 4, 0.95F}, {5, 4, 0.95F},
-                    {6, 4, 0.8F}, {1, 3, 0.6F}, {2, 3, 0.7F}, {3, 3, 0.75F}, {4, 3, 0.75F}, {5, 3, 0.7F}});
-            case 17 -> brow(c, new float[][] {{1, 5, 0.7F}, {2, 5, 0.75F}, {3, 4, 0.8F}, {4, 4, 0.8F}, {5, 4, 0.75F}});
-            case 18 -> brow(c, new float[][] {{2, 3, 0.7F}, {3, 3, 0.8F}, {4, 3, 0.8F}, {5, 3, 0.7F}});
-            case 19 -> { // asymétriques : le droit est relevé
-                for (int x = 2; x <= 5; x++) blend(H, FR, x, 4, c, 0.75F);
-                for (int x = 10; x <= 13; x++) blend(H, FR, x, x == 13 ? 3 : 3, c, 0.75F);
-                blend(H, FR, 13, 4, c, 0.4F);
-            }
-            case 20 -> { // rasés : deux encoches
-                brow(c, new float[][] {{2, 4, 0.75F}, {3, 4, 0.85F}, {4, 4, 0.85F}, {5, 4, 0.8F}});
-                set(H, FR, 3, 4, mix(sBase, sHi, 0.5F));
-                set(H, FR, 12, 4, mix(sBase, sHi, 0.5F));
-            }
-            case 21 -> brow(c, new float[][] {{1, 5, 0.4F}, {2, 4, 0.6F}, {3, 4, 0.7F}, {4, 3, 0.6F}, {5, 3, 0.5F},
-                    {6, 3, 0.3F}, {3, 3, 0.3F}});
-            case 22 -> brow(c, new float[][] {{2, 4, 0.8F}, {3, 4, 0.85F}, {4, 4, 0.9F}, {5, 4, 0.95F}, {5, 3, 0.9F},
-                    {4, 3, 0.6F}});
-            case 23 -> brow(mix(c, sBase, 0.5F), new float[][] {{2, 4, 0.6F}, {3, 4, 0.7F}, {4, 4, 0.7F}, {5, 4, 0.6F}});
-            default -> brow(c, new float[][] {{2, 4, 0.6F}, {3, 4, 0.75F}, {4, 4, 0.8F}, {5, 4, 0.75F},
-                    {3, 3, 0.25F}, {4, 3, 0.3F}});
-        }
-    }
-
-    private void paintNose() {
-        switch (value[NOSE]) {
-            case 1 -> { // petit
-                for (int y = 7; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.07F);
-                    tone(H, FR, 8, y, 0.07F);
-                }
-                tone(H, FR, 7, 10, -0.22F);
-                tone(H, FR, 8, 10, -0.22F);
-            }
-            case 2 -> { // large
-                for (int y = 5; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.1F);
-                    tone(H, FR, 8, y, 0.1F);
-                }
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 9, 0.12F);
-                tone(H, FR, 5, 9, -0.15F);
-                tone(H, FR, 10, 9, -0.15F);
-                for (int x = 5; x < 11; x++) tone(H, FR, x, 10, x == 5 || x == 10 ? -0.32F : -0.2F);
-                tone(H, FR, 7, 11, -0.08F);
-                tone(H, FR, 8, 11, -0.08F);
-            }
-            case 3 -> { // retroussé
-                for (int y = 6; y < 9; y++) {
-                    tone(H, FR, 7, y, 0.08F);
-                    tone(H, FR, 8, y, 0.08F);
-                }
-                tone(H, FR, 7, 9, 0.2F);
-                tone(H, FR, 8, 9, 0.2F);
-                tone(H, FR, 6, 10, -0.35F);
-                tone(H, FR, 9, 10, -0.35F);
-                tone(H, FR, 7, 10, -0.12F);
-                tone(H, FR, 8, 10, -0.12F);
-            }
-            case 4 -> { // aquilin
-                for (int y = 5; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.14F);
-                    tone(H, FR, 8, y, -0.14F);
-                }
-                tone(H, FR, 7, 6, 0.22F);
-                tone(H, FR, 9, 8, -0.1F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, -0.24F);
-                tone(H, FR, 8, 10, -0.34F);
-            }
-            case 5 -> { // rond
-                soft(H, FR, 8, 9.4F, 2.2F, 1.4F, 0.2F);
-                tone(H, FR, 5, 10, -0.28F);
-                tone(H, FR, 10, 10, -0.28F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, -0.16F);
-            }
-            case 6 -> { // fin
-                for (int y = 5; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.1F);
-                    tone(H, FR, 8, y, -0.12F);
-                }
-                tone(H, FR, 7, 10, -0.18F);
-                tone(H, FR, 8, 10, -0.24F);
-            }
-            case 7 -> { // court
-                for (int y = 7; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.1F);
-                    tone(H, FR, 8, y, 0.1F);
-                }
-                tone(H, FR, 6, 9, -0.25F);
-                tone(H, FR, 9, 9, -0.25F);
-                tone(H, FR, 7, 10, -0.1F);
-                tone(H, FR, 8, 10, -0.1F);
-            }
-            case 8 -> { // long
-                for (int y = 4; y < 11; y++) {
-                    tone(H, FR, 7, y, 0.1F);
-                    tone(H, FR, 8, y, 0.1F);
-                    if (y > 5) tone(H, FR, 6, y, -0.07F);
-                }
-                tone(H, FR, 7, 10, 0.16F);
-                tone(H, FR, 8, 10, 0.16F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 11, -0.22F);
-            }
-            case 9 -> { // pointu
-                for (int y = 5; y < 10; y++) tone(H, FR, 7, y, 0.14F);
-                tone(H, FR, 7, 10, 0.2F);
-                tone(H, FR, 8, 10, 0.12F);
-                tone(H, FR, 7, 11, -0.25F);
-                tone(H, FR, 8, 11, -0.2F);
-                tone(H, FR, 6, 10, -0.12F);
-            }
-            case 10 -> { // épaté
-                for (int y = 6; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.1F);
-                    tone(H, FR, 8, y, 0.1F);
-                }
-                for (int x = 5; x < 11; x++) tone(H, FR, x, 9, 0.08F);
-                for (int x = 4; x < 12; x++) tone(H, FR, x, 10, x == 4 || x == 11 ? -0.35F : -0.2F);
-            }
-            case 11 -> { // cassé : arête qui dévie
-                tone(H, FR, 7, 5, 0.14F);
-                tone(H, FR, 7, 6, 0.14F);
-                tone(H, FR, 8, 7, 0.16F);
-                tone(H, FR, 8, 8, 0.14F);
-                tone(H, FR, 7, 9, 0.14F);
-                tone(H, FR, 6, 7, -0.12F);
-                tone(H, FR, 9, 6, -0.08F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, x == 6 || x == 9 ? -0.3F : -0.2F);
-            }
-            case 12 -> { // grec : arête droite depuis le front
-                for (int y = 3; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.1F);
-                    tone(H, FR, 8, y, 0.1F);
-                    tone(H, FR, 6, y, -0.06F);
-                }
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, -0.22F);
-            }
-            case 13 -> { // bossu
-                for (int y = 5; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.08F);
-                    tone(H, FR, 8, y, 0.08F);
-                }
-                soft(H, FR, 8, 7.5F, 1.2F, 1, 0.25F);
-                tone(H, FR, 6, 8, -0.12F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, -0.25F);
-            }
-            case 14 -> { // mutin : petit bout relevé
-                tone(H, FR, 7, 7, 0.08F);
-                tone(H, FR, 8, 7, 0.08F);
-                tone(H, FR, 7, 8, 0.08F);
-                tone(H, FR, 8, 8, 0.08F);
-                tone(H, FR, 7, 9, 0.18F);
-                tone(H, FR, 8, 9, 0.18F);
-                tone(H, FR, 7, 10, -0.3F);
-                tone(H, FR, 8, 10, -0.3F);
-            }
-            case 15 -> { // large et plat
-                for (int x = 6; x < 10; x++) for (int y = 7; y < 10; y++) tone(H, FR, x, y, 0.06F);
-                for (int x = 5; x < 11; x++) tone(H, FR, x, 10, x == 5 || x == 10 ? -0.3F : -0.2F);
-            }
-            case 16 -> { // fin et long
-                for (int y = 4; y < 11; y++) {
-                    tone(H, FR, 7, y, 0.12F);
-                    tone(H, FR, 8, y, -0.1F);
-                }
-                tone(H, FR, 7, 11, -0.22F);
-                tone(H, FR, 8, 11, -0.22F);
-            }
-            case 17 -> { // arrondi
-                soft(H, FR, 8, 9, 1.6F, 1.2F, 0.16F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, -0.18F);
-            }
-            case 18 -> { // crochu : le bout descend
-                for (int y = 5; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.14F);
-                    tone(H, FR, 8, y, -0.12F);
-                }
-                tone(H, FR, 7, 10, 0.12F);
-                tone(H, FR, 8, 10, 0.12F);
-                tone(H, FR, 7, 11, -0.3F);
-                tone(H, FR, 8, 11, -0.3F);
-            }
-            case 19 -> { // petit retroussé
-                tone(H, FR, 7, 8, 0.1F);
-                tone(H, FR, 8, 8, 0.1F);
-                tone(H, FR, 7, 9, 0.18F);
-                tone(H, FR, 8, 9, 0.18F);
-                tone(H, FR, 6, 10, -0.3F);
-                tone(H, FR, 9, 10, -0.3F);
-            }
-            case 20 -> { // boxeur : écrasé et dévié
-                soft(H, FR, 8, 8.5F, 2.5F, 1.6F, 0.1F);
-                tone(H, FR, 6, 7, -0.15F);
-                tone(H, FR, 9, 7, -0.1F);
-                for (int x = 5; x < 11; x++) tone(H, FR, x, 10, -0.22F);
-            }
-            case 21 -> { // romain
-                for (int y = 4; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.13F);
-                    tone(H, FR, 8, y, 0.13F);
-                }
-                soft(H, FR, 7.5F, 6, 1, 1, 0.15F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, -0.25F);
-                tone(H, FR, 5, 10, -0.12F);
-                tone(H, FR, 10, 10, -0.12F);
-            }
-            default -> { // droit (comme le personnage de référence)
-                for (int y = 5; y < 10; y++) {
-                    tone(H, FR, 7, y, 0.12F);
-                    tone(H, FR, 8, y, 0.12F);
-                    if (y > 5) tone(H, FR, 6, y, -0.08F);
-                }
-                tone(H, FR, 7, 9, 0.16F);
-                tone(H, FR, 8, 9, 0.16F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 10, x == 6 || x == 9 ? -0.3F : -0.2F);
-                tone(H, FR, 7, 11, -0.08F);
-                tone(H, FR, 8, 11, -0.08F);
-            }
-        }
+    /** Teinte des lèvres ; les naturelles reprennent la peau en plus rosé. */
+    int lipTint() {
+        int l = value[LIP];
+        return mix(SKIN_TONES[value[SKIN]], LIP_TINTS[l], Math.min(1F, LIP_AMOUNTS[l] * 1.25F));
     }
 
     private int lipColor() {
         int l = value[LIP];
         return mix(SKIN_TONES[value[SKIN]], LIP_TINTS[l], LIP_AMOUNTS[l]);
-    }
-
-    private void lips(int y, int x0, int x1, int color, float a) {
-        for (int x = x0; x <= x1; x++) blend(H, FR, x, y, color, a);
-    }
-
-    private void paintMouth() {
-        int lip = lipColor();
-        int line = mix(mix(sDeep, lip, 0.35F), 0xFF2A1C18, 0.25F);
-        int lipLight = mix(lip, sHi, 0.3F);
-        int teeth = 0xFFEDE8E0;
-        switch (value[MOUTH]) {
-            case 1 -> { // sourire
-                lips(12, 6, 9, line, 0.8F);
-                blend(H, FR, 5, 11, line, 0.7F);
-                blend(H, FR, 10, 11, line, 0.7F);
-                blend(H, FR, 4, 10, line, 0.35F);
-                blend(H, FR, 11, 10, line, 0.35F);
-                lips(13, 6, 9, lip, 0.4F);
-                soft(H, FR, 4, 11.5F, 1.6F, 1.4F, 0.08F);
-                soft(H, FR, 12, 11.5F, 1.6F, 1.4F, 0.08F);
-            }
-            case 2 -> { // grand sourire
-                lips(11, 5, 10, line, 0.8F);
-                lips(12, 6, 9, teeth, 1F);
-                blend(H, FR, 5, 12, line, 0.8F);
-                blend(H, FR, 10, 12, line, 0.8F);
-                lips(13, 6, 9, lip, 0.6F);
-                blend(H, FR, 4, 11, line, 0.5F);
-                blend(H, FR, 11, 11, line, 0.5F);
-            }
-            case 3 -> { // pulpeuse
-                lips(11, 5, 10, lip, 0.55F);
-                blend(H, FR, 7, 11, lip, 0.35F);
-                blend(H, FR, 8, 11, lip, 0.35F);
-                lips(12, 5, 10, line, 0.75F);
-                lips(13, 5, 10, lip, 0.7F);
-                lips(13, 7, 8, lipLight, 0.5F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 14, -0.1F);
-            }
-            case 4 -> { // moue
-                lips(12, 6, 9, line, 0.8F);
-                blend(H, FR, 5, 13, line, 0.6F);
-                blend(H, FR, 10, 13, line, 0.6F);
-                lips(13, 6, 9, lip, 0.3F);
-            }
-            case 5 -> { // sérieuse
-                lips(12, 4, 11, line, 0.7F);
-                blend(H, FR, 4, 12, line, 0.35F);
-                blend(H, FR, 11, 12, line, 0.35F);
-            }
-            case 6 -> { // en coin
-                lips(12, 5, 9, line, 0.8F);
-                blend(H, FR, 10, 11, line, 0.7F);
-                blend(H, FR, 11, 10, line, 0.4F);
-                lips(13, 6, 8, lip, 0.4F);
-            }
-            case 7 -> { // étonnée
-                lips(11, 7, 8, lip, 0.7F);
-                for (int y = 12; y < 14; y++) {
-                    blend(H, FR, 6, y, lip, 0.7F);
-                    blend(H, FR, 9, y, lip, 0.7F);
-                    set(H, FR, 7, y, 0xFF3A2020);
-                    set(H, FR, 8, y, 0xFF3A2020);
-                }
-                lips(14, 7, 8, lip, 0.6F);
-            }
-            case 8 -> lips(12, 6, 9, line, 0.5F); // fine
-            case 9 -> { // boudeuse
-                lips(11, 7, 8, lip, 0.4F);
-                lips(12, 6, 9, line, 0.8F);
-                lips(13, 6, 9, lip, 0.6F);
-                blend(H, FR, 5, 12, line, 0.4F);
-                blend(H, FR, 10, 12, line, 0.4F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 14, -0.1F);
-            }
-            case 10 -> { // triste
-                lips(12, 6, 9, line, 0.75F);
-                blend(H, FR, 5, 13, line, 0.7F);
-                blend(H, FR, 10, 13, line, 0.7F);
-                blend(H, FR, 4, 14, line, 0.35F);
-                blend(H, FR, 11, 14, line, 0.35F);
-                lips(13, 7, 8, lip, 0.35F);
-            }
-            case 11 -> { // dents serrées
-                lips(11, 5, 10, line, 0.7F);
-                lips(12, 5, 10, teeth, 1F);
-                blend(H, FR, 7, 12, line, 0.25F);
-                blend(H, FR, 9, 12, line, 0.2F);
-                lips(13, 5, 10, line, 0.7F);
-            }
-            case 12 -> { // rictus
-                lips(12, 5, 8, line, 0.8F);
-                blend(H, FR, 9, 11, line, 0.7F);
-                blend(H, FR, 10, 11, line, 0.5F);
-                blend(H, FR, 4, 13, line, 0.5F);
-                lips(13, 6, 7, lip, 0.35F);
-            }
-            case 13 -> { // pincée
-                lips(12, 6, 9, line, 0.9F);
-                for (int x = 6; x < 10; x++) {
-                    tone(H, FR, x, 11, -0.05F);
-                    tone(H, FR, x, 13, 0.05F);
-                }
-            }
-            case 15 -> { // sourire timide
-                lips(12, 6, 9, line, 0.7F);
-                blend(H, FR, 5, 11, line, 0.45F);
-                blend(H, FR, 10, 11, line, 0.45F);
-                lips(13, 7, 8, lip, 0.4F);
-            }
-            case 16 -> { // ouverte
-                lips(11, 6, 9, lip, 0.6F);
-                lips(12, 6, 9, 0xFF3A2020, 1F);
-                lips(13, 6, 9, lip, 0.6F);
-            }
-            case 17 -> { // langue tirée
-                lips(12, 5, 10, line, 0.8F);
-                set(H, FR, 7, 13, 0xFFD06070);
-                set(H, FR, 8, 13, 0xFFD06070);
-                set(H, FR, 7, 14, 0xFFC05060);
-                set(H, FR, 8, 14, 0xFFB04858);
-            }
-            case 18 -> { // grimace en zigzag
-                for (int x = 5; x <= 10; x++) blend(H, FR, x, x % 2 == 1 ? 12 : 13, line, 0.75F);
-            }
-            case 19 -> { // lèvre mordue
-                lips(12, 6, 9, line, 0.8F);
-                set(H, FR, 7, 13, teeth);
-                set(H, FR, 8, 13, teeth);
-                lips(14, 6, 9, lip, 0.3F);
-            }
-            case 20 -> { // sourire à gauche
-                lips(12, 6, 10, line, 0.8F);
-                blend(H, FR, 5, 11, line, 0.7F);
-                blend(H, FR, 4, 10, line, 0.4F);
-                lips(13, 7, 9, lip, 0.4F);
-            }
-            case 21 -> { // sifflote : petite bouche ronde
-                set(H, FR, 7, 12, 0xFF3A2020);
-                set(H, FR, 8, 12, 0xFF3A2020);
-                for (int[] p : new int[][] {{6, 12}, {9, 12}, {7, 11}, {8, 11}, {7, 13}, {8, 13}}) blend(H, FR, p[0], p[1], lip, 0.7F);
-            }
-            case 22 -> { // mince sourire
-                lips(12, 5, 10, line, 0.45F);
-                blend(H, FR, 4, 11, line, 0.3F);
-                blend(H, FR, 11, 11, line, 0.3F);
-            }
-            case 23 -> { // large
-                lips(11, 6, 9, lip, 0.25F);
-                lips(12, 4, 11, line, 0.75F);
-                lips(13, 5, 10, lip, 0.4F);
-            }
-            case 14 -> { // charnue
-                lips(11, 5, 10, lip, 0.6F);
-                lips(12, 4, 11, line, 0.7F);
-                lips(13, 4, 11, lip, 0.75F);
-                lips(14, 6, 9, lip, 0.45F);
-                lips(13, 7, 8, lipLight, 0.5F);
-            }
-            default -> { // neutre (comme le personnage de référence)
-                lips(11, 6, 9, lip, 0.3F);
-                lips(12, 5, 10, line, 0.6F);
-                lips(12, 6, 9, line, 0.8F);
-                lips(13, 6, 9, lip, 0.45F);
-                for (int x = 6; x < 10; x++) tone(H, FR, x, 14, -0.07F);
-            }
-        }
     }
 
     // --- Corps (torse : 16 × 24 pixels) ------------------------------------------------------
@@ -1856,11 +1176,6 @@ public class CharacterLook {
         set(b, f, x, y, amount > 0 ? mix(c, 0xFFFFFFFF, amount) : shade(c, 1F + amount));
     }
 
-    /** Couleur de peau « neuve » (pour dégager le décolleté de la brassière). */
-    private int skinAt(Face f, int x, int y) {
-        return shade(sBase, 1F + noise(x, y, 33 + f.ordinal()) * 0.018F);
-    }
-
     private void paintUnderwear() {
         int c = COLORS[value[UNDERWEAR_COLOR]];
         int style = value[UNDERWEAR_STYLE];
@@ -1941,7 +1256,7 @@ public class CharacterLook {
             }
             for (int y = 3; y < 6; y++) {
                 for (int x = 0; x < 16; x++) {
-                    if (Math.abs(x - 7.5F) <= 3.5F - (y - 3)) set(BODY, Face.FRONT, x, y, skinAt(Face.FRONT, x, y));
+                    if (Math.abs(x - 7.5F) <= 3.5F - (y - 3)) uncover(BODY, Face.FRONT, x, y);
                 }
             }
             for (int x = 0; x < 16; x++) clothTone(BODY, Face.FRONT, x, 18, -0.1F);
@@ -1954,7 +1269,7 @@ public class CharacterLook {
                 for (int x = 0; x < r[2]; x++) set(BODY, f, x, bottom - 1, band);
             }
             for (int y = 6; y < 8; y++) {
-                for (int x = 7 - (7 - y); x <= 8 + (7 - y); x++) set(BODY, Face.FRONT, x, y, skinAt(Face.FRONT, x, y));
+                for (int x = 7 - (7 - y); x <= 8 + (7 - y); x++) uncover(BODY, Face.FRONT, x, y);
             }
             for (int x : new int[] {4, 11}) {
                 clothTone(BODY, Face.FRONT, x, 10, -0.15F);
@@ -2442,20 +1757,6 @@ public class CharacterLook {
                 for (int x = 0; x < 5; x++) hat(Face.FRONT, x, 1, hairColor(x, 1, 2, 45));
             }
             default -> { } // chauve
-        }
-    }
-
-    /** Ombre portée des cheveux : la peau juste sous chaque mèche est assombrie. */
-    private void castHairShadow() {
-        for (Face f : AROUND) {
-            for (int x = 0; x < 16; x++) {
-                int y = 0;
-                while (y < 16 && hairMask[index(HEAD, f, x, y)]) y++;
-                if (y > 0 && y < 16) {
-                    tone(HEAD, f, x, y, -0.22F);
-                    if (y + 1 < 16) tone(HEAD, f, x, y + 1, -0.08F);
-                }
-            }
         }
     }
 
