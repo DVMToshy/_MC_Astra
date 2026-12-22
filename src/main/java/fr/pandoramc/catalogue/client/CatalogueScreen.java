@@ -29,7 +29,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Le catalogue de troc ouvert : page de titre et sommaire, puis quatre articles par double page (photo, nom, description,
  * ce qui est demandé en échange, annotation au crayon). On le feuillette ; rien ne s'échange ici.
  * Son propriétaire voit en plus « Ajouter un article » et de petits outils sous chaque photo ; un article se remplit sur la page
- * de gauche, pendant que celle de droite propose les objets (les siens ou tous ceux du jeu).
+ * de gauche, pendant que celle de droite propose les objets qu'il a sur lui.
  *
  * Tout est dessiné en « unités de page » (une page = 160 x 224), agrandies par {@code k} selon la taille de la fenêtre.
  */
@@ -492,6 +492,11 @@ public class CatalogueScreen extends LivreScreen {
         counts[s] = Math.clamp(by > 0 && step == 10 && counts[s] == 1 ? 10 : counts[s] + by * step, 1, Catalogues.MAX_QTE);
     }
 
+    @Override
+    protected boolean offersEverything() {
+        return false;
+    }
+
     private void picker(GuiGraphics g) {
         picker(g, PW + M, 0, CW, 8, this::pick);
         String where = target == 0 ? "Choisis l'objet que tu proposes" : "Choisis ce que tu veux en échange (" + target + " sur " + Catalogues.MAX_PRIX + ")";
@@ -501,7 +506,7 @@ public class CatalogueScreen extends LivreScreen {
     private void pick(ItemStack stack) {
         slots[target] = stack.copyWithCount(1);
         // Un tas pris sur soi : sa quantité est une bonne première valeur pour ce qu'on propose.
-        if (target == 0) counts[0] = everything ? 1 : Math.max(1, stack.getCount());
+        if (target == 0) counts[0] = Math.max(1, stack.getCount());
         // On passe à la prochaine case vide.
         for (int s = target + 1; s < slots.length; s++) {
             if (slots[s].isEmpty()) {
