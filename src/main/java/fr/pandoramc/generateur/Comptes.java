@@ -790,6 +790,17 @@ public final class Comptes {
         return true;
     }
 
+    /** Faction supprimée par un admin : ses membres sont prévenus, ses PC déconnectés, puis tout est effacé. */
+    static void dissolve(MinecraftServer server, Bases.Base b, String nom) {
+        for (String uuid : new ArrayList<>(b.membres.keySet())) {
+            tell(server, uuid, "La faction « " + nom + " » a été dissoute : tu peux rejoindre ou créer une autre faction.");
+            closeSessions(server, uuid, null);
+        }
+        for (String uuid : new ArrayList<>(b.members.keySet())) closeSessions(server, uuid, null);
+        for (Compte c : new ArrayList<>(b.comptes.values())) closeSessions(server, null, c.pseudo);
+        reset(b);
+    }
+
     /** Remet la faction à zéro : comptes et grades effacés, le PC administration redemande sa création. */
     static void reset(Bases.Base b) {
         b.creee = false;

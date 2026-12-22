@@ -1,6 +1,8 @@
 package fr.pandoramc.generateur;
 
 
+import java.util.List;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -132,6 +134,14 @@ public final class BaseAdmin {
                         msg = "Comptes et grades effacés : le PC administration redemandera la création.";
                     }
                 }
+                case "supprimer" -> {
+                    String nom = Bases.name(server, key);
+                    if (Bases.delete(server, key)) msg = "Faction « " + nom + " » supprimée : ses membres sont libres.";
+                }
+                case "protection" -> {
+                    boolean on = integer(o, "on", 1) != 0;
+                    if (Bases.setProtege(server, key, on)) msg = on ? "Générateur de nouveau incassable." : "Protection retirée : le générateur peut être cassé.";
+                }
                 case "teleporter" -> {
                     if (!known) break;
                     ServerLevel level = level(server, key);
@@ -160,16 +170,17 @@ public final class BaseAdmin {
         JsonObject o = new JsonObject();
         JsonArray list = new JsonArray();
         String first = "";
-        for (String k : Bases.generators(server)) {
+        List<String> all = Bases.listed(server);
+        for (String k : all) {
             if (first.isEmpty()) first = k;
             JsonObject v = new JsonObject();
             v.addProperty("cle", k);
-            v.addProperty("nom", Bases.name(server, k));
+            v.addProperty("nom", Bases.name(server, k) + (Bases.orphan(server, k) ? " (sans générateur)" : ""));
             v.addProperty("couleur", Bases.color(server, k));
             list.add(v);
         }
         o.add("liste", list);
-        final String key = wanted == null || wanted.isEmpty() || !Bases.generators(server).contains(wanted) ? first : wanted;
+        final String key = wanted == null || wanted.isEmpty() || !all.contains(wanted) ? first : wanted;
         if (!key.isEmpty()) {
             Bases.Base b = Bases.get(server, key);
             JsonObject f = new JsonObject();
@@ -194,6 +205,8 @@ public final class BaseAdmin {
             f.addProperty("pnj", npcs);
             f.add("membres", Comptes.adminList(b));
             f.addProperty("creee", b != null && b.creee);
+            f.addProperty("protege", Bases.protege(server, key));
+            f.addProperty("orphelin", Bases.orphan(server, key));
             o.add("faction", f);
         }
         PacketDistributor.sendToPlayer(player, new StatePayload(o.toString(), msg, open));
