@@ -623,6 +623,22 @@ public final class Comptes {
         return b != null && b.creee && b.membres.containsKey(uuid);
     }
 
+    /** La faction d'un joueur : nom, couleur (RVB) et son grade dedans. */
+    public record Appartenance(String nom, int couleur, String grade) {}
+
+    /** Faction dont ce joueur est membre, ou null (pour le profil du joueur). */
+    public static Appartenance appartenance(MinecraftServer server, String uuid) {
+        for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) {
+            Bases.Base b = e.getValue();
+            Membre m = b.creee ? b.membres.get(uuid) : null;
+            if (m == null) continue;
+            String grade = "";
+            for (Grade g : b.grades) if (g.id == m.grade) grade = g.nom;
+            return new Appartenance(Bases.name(server, e.getKey()), b.color, grade);
+        }
+        return null;
+    }
+
     /** Nom de l'autre faction dont ce joueur est déjà membre, ou null. */
     static String factionOf(MinecraftServer server, String uuid, String exceptKey) {
         for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) {

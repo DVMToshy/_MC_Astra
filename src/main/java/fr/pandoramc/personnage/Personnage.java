@@ -167,6 +167,7 @@ public final class Personnage {
             data.putInt("rendu", CharacterLook.VERSION);
             player.setData(DATA, data);
             PacketDistributor.sendToAllPlayers(skinOf(player));
+            fr.pandoramc.profil.Joueurs.noter(player);
             PandoraMC.LOGGER.info("PandoraMC : {} a créé son personnage {} {}", player.getGameProfile().getName(), prenom, nom);
         });
     }
