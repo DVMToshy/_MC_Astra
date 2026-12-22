@@ -1,0 +1,250 @@
+package fr.pandoramc.flore;
+
+import java.util.Iterator;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.loot.LootNetwork;
+import fr.pandoramc.loot.SearchAnim;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LevelEvent;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+/**
+ * Cueillette des champignons et plantes : clic droit, puis mini-jeu joué sur la plante (tirer sans casser la tige).
+ * Réussi, la plante sort de terre et va dans l'inventaire ; tige cassée, elle est perdue ; abandon, elle reste en place.
+ * Une seule personne à la fois par plante. Les joueurs proches voient la plante bouger et les bras tirer.
+ */
+public final class Cueillette {
+    /** Résultats envoyés par le client, et étapes montrées aux joueurs proches. */
+    public static final int FAIL = 0, OK = 1, ABANDON = 2, TIRE = 3;
+    /** Plus long que le mini-jeu (30 s) : au-delà, la plante est libérée. */
+    private static final long LOCK_TICKS = 40 * 20;
+    private static final double REACH = 8;
+
+    /** Côté client : ouvre le mini-jeu, et montre la cueillette d'un joueur (branchés par le client). */
+    public static Consumer<Open> opener = p -> {};
+    public static Consumer<Vue> receiver = p -> {};
+
+    private record Lock(UUID player, long since, int ticks) {}
+
+    /** Plantes en train d'être cueillies. */
+    private static final Map<GlobalPos, Lock> LOCKS = new ConcurrentHashMap<>();
+
+    private Cueillette() {}
+
+    // ---- début, abandon, fin ----
+
+    /** Clic droit sur la plante. */
+    static void start(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state) {
+        if (player.isSpectator() || !level.mayInteract(player, pos)) return;
+        GlobalPos key = GlobalPos.of(level.dimension(), pos.immutable());
+        Lock old = LOCKS.get(key);
+        if (old != null && !old.player().equals(player.getUUID()) && valid(level, pos, old)) {
+            player.displayClientMessage(Component.literal("Quelqu'un cueille déjà cette plante."), true);
+            return;
+        }
+        releaseAll(player, key);
+        int ticks = effort(level, pos, state);
+        LOCKS.put(key, new Lock(player.getUUID(), level.getGameTime(), ticks));
+        if (!state.getValue(FloreBlock.CUEILLIE)) level.setBlock(pos, state.setValue(FloreBlock.CUEILLIE, true), QUIET);
+        level.scheduleTick(pos, state.getBlock(), 10);
+        PacketDistributor.sendToPlayer(player, new Open(pos, ticks));
+        show(player, pos, TIRE, 0, 0);
+    }
+
+    private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
+    /** Durée de traction dans le vert : une petite pousse vient vite, une souche ou un parasol géant résistent. */
+    private static int effort(ServerLevel level, BlockPos pos, BlockState state) {
+        var box = state.getShape(level, pos).bounds();
+        double size = Math.max(box.getXsize(), Math.max(box.getYsize(), box.getZsize()));
+        return (int) Math.round(Math.min(90, 28 + 28 * size + (state.getDestroySpeed(level, pos) >= 1 ? 16 : 0)));
+    }
+
+    /** Le joueur est-il toujours là, à portée, et le mini-jeu pas trop vieux ? */
+    private static boolean valid(ServerLevel level, BlockPos pos, Lock l) {
+        return level.getPlayerByUUID(l.player()) instanceof ServerPlayer p && p.isAlive()
+                && p.distanceToSqr(Vec3.atCenterOf(pos)) <= REACH * REACH
+                && Math.abs(level.getGameTime() - l.since()) <= LOCK_TICKS;
+    }
+
+    /** Un joueur ne cueille qu'une plante à la fois. */
+    private static void releaseAll(ServerPlayer player, GlobalPos except) {
+        for (Iterator<Map.Entry<GlobalPos, Lock>> it = LOCKS.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            if (!e.getValue().player().equals(player.getUUID()) || e.getKey().equals(except)) continue;
+            it.remove();
+            ServerLevel level = player.server.getLevel(e.getKey().dimension());
+            if (level != null && level.isLoaded(e.getKey().pos())) replant(level, e.getKey().pos());
+        }
+    }
+
+    /** La plante redevient un bloc normal. */
+    private static void replant(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof FloreBlock && state.getValue(FloreBlock.CUEILLIE)) {
+            level.setBlock(pos, state.setValue(FloreBlock.CUEILLIE, false), QUIET);
+        }
+    }
+
+    /** Vérification régulière pendant la cueillette (aussi après un redémarrage) : personne ne tire, on remet la plante. */
+    static void tick(ServerLevel level, BlockPos pos, BlockState state) {
+        if (!state.getValue(FloreBlock.CUEILLIE)) return;
+        GlobalPos key = GlobalPos.of(level.dimension(), pos.immutable());
+        Lock l = LOCKS.get(key);
+        if (l != null && valid(level, pos, l)) {
+            level.scheduleTick(pos, state.getBlock(), 10);
+            return;
+        }
+        LOCKS.remove(key);
+        if (l != null && level.getServer().getPlayerList().getPlayer(l.player()) instanceof ServerPlayer p) show(p, pos, ABANDON, 0, 0);
+        replant(level, pos);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        LOCKS.clear();
+    }
+
+    private static void show(ServerPlayer player, BlockPos pos, int etape, float progres, float tension) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), pos, etape, progres, tension));
+    }
+
+    private static void handle(Effort p, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            GlobalPos key = GlobalPos.of(level.dimension(), p.pos());
+            Lock l = LOCKS.get(key);
+            if (l == null || !l.player().equals(player.getUUID())) return;
+            float progres = p.progres() >= 0 && p.progres() <= 1 ? p.progres() : 0;
+            float tension = p.tension() >= 0 && p.tension() <= 1 ? p.tension() : 0;
+            if (p.etape() == TIRE) {
+                PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), p.pos(), TIRE, progres, tension));
+                return;
+            }
+            LOCKS.remove(key);
+            BlockState state = level.getBlockState(p.pos());
+            boolean there = state.getBlock() instanceof FloreBlock && state.getValue(FloreBlock.CUEILLIE);
+            // Trop loin, trop rapide pour être vrai, ou bloc protégé : la plante reste en place.
+            if (!there || p.etape() == ABANDON || !valid(level, p.pos(), l)
+                    || p.etape() == OK && level.getGameTime() - l.since() < l.ticks() * 3L / 4
+                    || NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, p.pos(), state, player)).isCanceled()) {
+                show(player, p.pos(), ABANDON, 0, 0);
+                if (there) replant(level, p.pos());
+                return;
+            }
+            end(player, level, p.pos(), state, p.etape() == OK);
+        });
+    }
+
+    private static void end(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, boolean ok) {
+        show(player, pos, ok ? OK : FAIL, 1, 0);
+        level.removeBlock(pos, false);
+        Vec3 c = Vec3.atCenterOf(pos);
+        if (!ok) {
+            level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state));
+            level.playSound(null, pos, SoundEvents.BAMBOO_BREAK, SoundSource.PLAYERS, 0.9F, 0.7F);
+            player.displayClientMessage(Component.literal("La tige a cassé : la plante est perdue.").withColor(0xF0A0A4), true);
+            return;
+        }
+        ItemStack stack = new ItemStack(state.getBlock());
+        ItemStack shown = stack.copy();
+        // Un peu de terre (ou du mur) part avec les racines.
+        Direction out = FloreBlock.outward(state);
+        BlockState ground = level.getBlockState(pos.relative(out.getOpposite()));
+        Vec3 base = c.relative(out, -0.42);
+        if (!ground.isAir()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground), base.x, base.y, base.z, 14, 0.14, 0.08, 0.14, 0.05);
+        level.playSound(null, pos, SoundEvents.CROP_BREAK, SoundSource.PLAYERS, 1F, 0.8F);
+        level.playSound(null, pos, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.PLAYERS, 0.8F, 0.9F);
+        player.displayClientMessage(Component.literal("Cueilli : " + stack.getHoverName().getString()).withColor(0x9FE3BF), true);
+        if (!player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false);
+        LootNetwork.anim(player, SearchAnim.INSPECT, shown);
+    }
+
+    /** Cassée à la main : écrasée, rien à ramasser. */
+    static void crushed(Player player) {
+        player.displayClientMessage(Component.literal("Plante écrasée. Fais un clic droit pour la cueillir."), true);
+    }
+
+    // ---- réseau ----
+
+    private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> id(String name) {
+        return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, name));
+    }
+
+    /** Serveur → client : lance le mini-jeu ; {@code ticks} = durée de traction nécessaire. */
+    public record Open(BlockPos pos, int ticks) implements CustomPacketPayload {
+        public static final Type<Open> TYPE = id("cueillette");
+        public static final StreamCodec<ByteBuf, Open> STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, Open::pos, ByteBufCodecs.VAR_INT, Open::ticks, Open::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → serveur : avancée du mini-jeu ({@link #TIRE}) ou sa fin. */
+    public record Effort(BlockPos pos, int etape, float progres, float tension) implements CustomPacketPayload {
+        public static final Type<Effort> TYPE = id("cueillette_effort");
+        public static final StreamCodec<ByteBuf, Effort> STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, Effort::pos, ByteBufCodecs.VAR_INT, Effort::etape,
+                ByteBufCodecs.FLOAT, Effort::progres, ByteBufCodecs.FLOAT, Effort::tension, Effort::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Serveur → joueurs proches : où en est la cueillette de ce joueur. */
+    public record Vue(int entity, BlockPos pos, int etape, float progres, float tension) implements CustomPacketPayload {
+        public static final Type<Vue> TYPE = id("cueillette_vue");
+        public static final StreamCodec<ByteBuf, Vue> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Vue::entity, BlockPos.STREAM_CODEC, Vue::pos, ByteBufCodecs.VAR_INT, Vue::etape,
+                ByteBufCodecs.FLOAT, Vue::progres, ByteBufCodecs.FLOAT, Vue::tension, Vue::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void register(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar r = event.registrar("1");
+        r.playToClient(Open.TYPE, Open.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> opener.accept(p)));
+        r.playToClient(Vue.TYPE, Vue.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> receiver.accept(p)));
+        r.playToServer(Effort.TYPE, Effort.STREAM_CODEC, Cueillette::handle);
+    }
+}

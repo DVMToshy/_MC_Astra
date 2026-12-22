@@ -67,6 +67,8 @@ public class PandoraMCClient {
         // Mini-jeux de cuisine (touiller, faire sauter, découper).
         fr.pandoramc.cuisine.Qte.opener = fr.pandoramc.cuisine.client.QteScreen::open;
         // Dépeçage d'un cadavre au couteau de cuisine : mini-jeu joué sur le corps, sans écran.
+        fr.pandoramc.flore.client.CueilletteClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.flore.client.CueilletteClient.class);
         fr.pandoramc.mob.Corps.opener = fr.pandoramc.mob.client.DepecageClient::open;
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepecageClient.class);
         fr.pandoramc.tableau.Tableaux.opener = fr.pandoramc.tableau.client.FeuilleTableauScreen::open;
