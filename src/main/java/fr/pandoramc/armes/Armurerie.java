@@ -949,16 +949,15 @@ public final class Armurerie {
             player.level().playSound(null, player.blockPosition(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.5F, 1.4F);
             PacketDistributor.sendToPlayer(player, new ResultPayload(2, c.nom() + " assemblé avec " + taux + " % de chances. Tu l'as avec toi."));
         } else {
-            int lost = player.getRandom().nextInt(taken.size());
-            for (int i = 0; i < taken.size(); i++) if (i != lost) inv.placeItemBackInInventory(taken.get(i));
+            // montage raté : toutes les pièces sont perdues, il ne reste que l'épave et la ferraille
             List<String> restes = new ArrayList<>();
             for (ItemStack s : Epaves.restes(c)) {
                 restes.add(s.getCount() + " × " + s.getHoverName().getString());
                 while (!s.isEmpty()) inv.placeItemBackInInventory(s.split(s.getMaxStackSize()));
             }
             player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK, SoundSource.PLAYERS, 0.8F, 0.8F);
-            PacketDistributor.sendToPlayer(player, new ResultPayload(3, "La pièce « " + c.parts().get(lost).nom()
-                    + " » s'est brisée. Les autres te reviennent" + (restes.isEmpty() ? "." : ", avec " + String.join(" et ", restes) + ".")));
+            PacketDistributor.sendToPlayer(player, new ResultPayload(3, "L'arme a cédé pendant le montage. Toutes les pièces sont perdues"
+                    + (restes.isEmpty() ? "." : ", il te reste " + String.join(" et ", restes) + ".")));
         }
     }
 }
