@@ -2,16 +2,26 @@ package fr.pandoramc.inventory.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ContainerScreenEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import fr.pandoramc.inventory.EquipSlot;
+import fr.pandoramc.inventory.Equipment;
 
 /**
- * Remplace l'inventaire de Minecraft (touche E, aussi en créatif) par l'inventaire RP.
+ * Remplace l'inventaire de Minecraft (touche E, aussi en créatif) par l'inventaire RP,
+ * et ses coffres et autres rangements par {@link StorageScreen}.
  * En créatif, un bouton de l'inventaire RP ouvre les onglets d'items de Minecraft.
  */
 public final class InventoryClient {
@@ -25,8 +35,39 @@ public final class InventoryClient {
     public static void onOpen(ScreenEvent.Opening event) {
         Screen next = event.getNewScreen();
         Minecraft mc = Minecraft.getInstance();
-        if (next != null && next.getClass() == InventoryScreen.class && mc.player != null) {
+        if (next == null || mc.player == null) return;
+        if (next.getClass() == InventoryScreen.class) {
             event.setNewScreen(new PandoraInventoryScreen(mc.player));
+            return;
+        }
+        int columns = storageColumns(next.getClass());
+        if (columns > 0) {
+            event.setNewScreen(new StorageScreen(((AbstractContainerScreen<?>) next).getMenu(), mc.player.getInventory(),
+                    next.getTitle(), columns));
+        }
+    }
+
+    /** Cases par rangée des rangements de Minecraft qu'on redessine, 0 pour les autres écrans. */
+    private static int storageColumns(Class<?> screen) {
+        if (screen == ContainerScreen.class || screen == ShulkerBoxScreen.class) return 9;
+        if (screen == HopperScreen.class) return 5;
+        if (screen == DispenserScreen.class) return 3;
+        return 0;
+    }
+
+    /**
+     * Autres écrans de Minecraft (four, établi, enclume...) : leur image de fond montre les 27 cases du joueur.
+     * On repeint en gris celles qui sont fermées.
+     */
+    @SubscribeEvent
+    public static void onBackground(ContainerScreenEvent.Render.Background event) {
+        AbstractContainerScreen<?> screen = event.getContainerScreen();
+        if (!screen.getClass().getName().startsWith("net.minecraft.")) return;
+        for (Slot slot : screen.getMenu().slots) {
+            if (!(slot.container instanceof Inventory inv) || !Equipment.locked(inv.player, slot.getContainerSlot())) continue;
+            int x = screen.getGuiLeft() + slot.x - 1;
+            int y = screen.getGuiTop() + slot.y - 1;
+            event.getGuiGraphics().fill(x, y, x + 18, y + 18, 0xFFC6C6C6);
         }
     }
 
@@ -37,6 +78,7 @@ public final class InventoryClient {
     @SubscribeEvent
     public static void onGuiLayer(RenderGuiLayerEvent.Pre event) {
         Screen screen = Minecraft.getInstance().screen;
-        if (screen instanceof PandoraInventoryScreen || screen instanceof fr.pandoramc.content.client.SafeScreen) event.setCanceled(true);
+        if (screen instanceof PandoraInventoryScreen || screen instanceof StorageScreen
+                || screen instanceof fr.pandoramc.content.client.SafeScreen) event.setCanceled(true);
     }
 }
