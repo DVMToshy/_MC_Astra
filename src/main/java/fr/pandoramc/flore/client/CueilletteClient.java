@@ -37,7 +37,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -53,6 +55,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Cueillette côté client. Le mini-jeu, sans écran, à côté de la plante : maintenir le clic gauche tire (la jauge monte),
  * relâcher détend (elle descend). Dans la zone verte la plante sort peu à peu ; tout en haut la tige craque,
  * et après quelques craquements (3 au départ, réglable) elle casse. S'éloigner ou attendre trop longtemps = abandon, la plante reste.
+ * Au couteau, une main tient la plante et l'autre scie la tige.
  * La plante qui bouge et les bras qui tirent sont vus par tous les joueurs proches.
  */
 public final class CueilletteClient {
@@ -142,6 +145,7 @@ public final class CueilletteClient {
 
         final float zoneHalf, speed;
         final int maxCracks;
+        final boolean couteau;
         final long limitMs;
 
         Game(Cueillette.Open p) {
@@ -151,6 +155,8 @@ public final class CueilletteClient {
             this.speed = p.vitesse() / 100F;
             this.maxCracks = Math.max(1, p.craquements());
             this.limitMs = p.temps() * 1000L;
+            LocalPlayer me = Minecraft.getInstance().player;
+            this.couteau = me != null && Cueillette.knife(me) != null;
             this.phase = RandomSource.create().nextFloat() * 6.28F;
         }
 
@@ -211,7 +217,7 @@ public final class CueilletteClient {
         Game g = game;
         LocalPlayer player = Minecraft.getInstance().player;
         if (g == null || player == null || g.result >= 0) return;
-        player.displayClientMessage(Component.literal("Maintiens le clic gauche pour tirer, reste dans le vert").withColor(0xEDEDED), true);
+        player.displayClientMessage(Component.literal("Maintiens le clic gauche pour " + (g.couteau ? "couper" : "tirer") + ", reste dans le vert").withColor(0xEDEDED), true);
     }
 
     @SubscribeEvent
@@ -230,7 +236,7 @@ public final class CueilletteClient {
             boolean gone = v.etape == Cueillette.TIRE
                     && (mc.level.getEntity(e.getKey()) == null || !mc.level.getBlockState(v.pos).is(v.state.getBlock()));
             if (v.over(now) || gone) it.remove();
-            else if (v.etape == Cueillette.TIRE) effects(mc.level, v);
+            else if (v.etape == Cueillette.TIRE) effects(mc.level, v, mc.level.getEntity(e.getKey()) instanceof LivingEntity who && Cueillette.knife(who) != null);
         }
         Game g = game;
         if (g == null) return;
@@ -243,6 +249,12 @@ public final class CueilletteClient {
             return;
         }
         boolean far = player.distanceToSqr(Vec3.atCenterOf(g.pos)) > 6 * 6 || !player.isAlive();
+        if (g.couteau && Cueillette.knife(player) == null) {
+            send(g, Cueillette.ABANDON);
+            player.displayClientMessage(Component.literal("Couteau rangé : cueillette abandonnée"), true);
+            game = null;
+            return;
+        }
         if (far || now - g.startAt > g.limitMs) {
             send(g, Cueillette.ABANDON);
             player.displayClientMessage(Component.literal(far ? "Cueillette abandonnée" : "Trop long : la plante tient encore"), true);
@@ -253,17 +265,19 @@ public final class CueilletteClient {
         if (player.tickCount % 20 == 0) hud();
     }
 
-    /** Pendant qu'on tire, la terre (ou le mur) s'effrite au pied de la plante. */
-    private static void effects(ClientLevel level, Vue v) {
+    /** Pendant qu'on tire, la terre (ou le mur) s'effrite au pied de la plante ; au couteau, des brins de la tige tombent. */
+    private static void effects(ClientLevel level, Vue v, boolean knife) {
         RandomSource r = level.random;
         if (v.tension < 0.25F || r.nextFloat() > v.tension * 0.7F) return;
         Direction out = FloreBlock.outward(v.state);
-        BlockState ground = level.getBlockState(v.pos.relative(out.getOpposite()));
+        BlockState ground = knife ? v.state : level.getBlockState(v.pos.relative(out.getOpposite()));
         if (ground.isAir()) return;
         Vec3 p = Vec3.atCenterOf(v.pos).relative(out, -0.46)
                 .add((r.nextFloat() - 0.5) * 0.4, (r.nextFloat() - 0.5) * (out.getAxis().isVertical() ? 0.02 : 0.4), (r.nextFloat() - 0.5) * 0.4);
         level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, ground), p.x, p.y, p.z, out.getStepX() * 0.1, 0.05 + out.getStepY() * 0.05, out.getStepZ() * 0.1);
-        if (r.nextInt(7) == 0) {
+        if (knife) {
+            if (r.nextInt(4) == 0) level.playLocalSound(v.pos, SoundEvents.GROWING_PLANT_CROP, net.minecraft.sounds.SoundSource.PLAYERS, 0.35F, 1.2F + v.tension * 0.4F, false);
+        } else if (r.nextInt(7) == 0) {
             level.playLocalSound(v.pos, SoundEvents.ROOTED_DIRT_HIT, net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 0.7F + v.tension * 0.4F, false);
         }
     }
@@ -319,7 +333,8 @@ public final class CueilletteClient {
         Vec3 foot = Vec3.atCenterOf(v.pos).relative(out, -0.5);
         float t = now / 1000F;
         float crack = Math.max(0, 1 - (now - v.crackAt) / 300F);
-        float lift = 0.14F * v.progres + 0.03F * v.tension;
+        boolean knife = who instanceof LivingEntity l && Cueillette.knife(l) != null;
+        float lift = (knife ? 0.03F : 0.14F) * v.progres + (knife ? 0 : 0.03F * v.tension);   // coupée, elle ne sort pas de terre
         float swing = (2F + 5F * v.tension + 5F * v.progres + 14F * crack) * (v.etape == Cueillette.TIRE ? 1 : 0.3F);
         float scale = 1;
         Vec3 move = Vec3.ZERO;
@@ -396,7 +411,8 @@ public final class CueilletteClient {
         gr.fill(x, y, x + W, y + H, 0xD02A302C);
         gr.fill(x, y, x + W, y + 7, 0xFFB23A3A);
         float z = g.zone(now);
-        smooth(gr, x, y + H * (1 - z - g.zoneHalf), W, H * g.zoneHalf * 2, in ? 0xFF4FD58A : 0xFF2F8F5B);
+        float haut = Math.min(1, z + g.zoneHalf), bas = Math.max(0, z - g.zoneHalf);
+        smooth(gr, x, y + H * (1 - haut), W, H * (haut - bas), in ? 0xFF4FD58A : 0xFF2F8F5B);
         float ty = y + H * (1 - g.tension);
         smooth(gr, x - 3, ty - 1.5F, W + 6, 3, 0xFFFFFFFF);
         // avancée : la plante sort de terre
@@ -430,12 +446,18 @@ public final class CueilletteClient {
         if (v == null) return;
         float shake = Mth.sin(Util.getMillis() / 45F) * 2.5F * v.tension;
         float bend = 16F * v.tension;
+        InteractionHand knife = Cueillette.knife(entity);
+        boolean knifeRight = rightSide(entity, knife);
         for (boolean right : new boolean[]{true, false}) {
             var arm = right ? model.rightArm : model.leftArm;
             float s = right ? 1 : -1;
             arm.xRot = model.head.xRot - (84F - bend + shake) * DEG;
             arm.yRot = model.head.yRot - s * (16F - 6F * v.tension) * DEG;
             arm.zRot = 0;
+            if (knife != null) {   // une main tient la plante, l'autre fait aller et venir la lame
+                arm.xRot = model.head.xRot - (right == knifeRight ? 62F - 9F * saw(v) : 84F) * DEG;
+                arm.yRot = model.head.yRot - s * (right == knifeRight ? 20F + 7F * saw(v) : 16F) * DEG;
+            }
         }
         if (model instanceof PlayerModel<?> pm) {
             pm.leftSleeve.copyFrom(model.leftArm);
@@ -443,7 +465,16 @@ public final class CueilletteClient {
         }
     }
 
-    /** 1re personne : les deux mains nues avancent vers la plante, puis reculent et tremblent en tirant. */
+    private static boolean rightSide(LivingEntity entity, InteractionHand hand) {
+        return hand != null && (entity.getMainArm() == HumanoidArm.RIGHT) == (hand == InteractionHand.MAIN_HAND);
+    }
+
+    /** Va-et-vient de la lame (-1 à 1), seulement quand on coupe. */
+    private static float saw(Vue v) {
+        return Mth.sin(Util.getMillis() / 75F) * Math.min(1, v.tension * 2.5F);
+    }
+
+    /** 1re personne : les deux mains nues avancent vers la plante, puis reculent et tremblent en tirant ; au couteau, la lame scie la tige. */
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
         AbstractClientPlayer player = Minecraft.getInstance().player;
@@ -454,8 +485,23 @@ public final class CueilletteClient {
         long now = Util.getMillis();
         float crack = Math.max(0, 1 - (now - v.crackAt) / 300F);
         PoseStack ps = event.getPoseStack();
+        InteractionHand knife = Cueillette.knife(player);
+        boolean knifeRight = rightSide(player, knife);
         for (boolean right : new boolean[]{true, false}) {
             float s = right ? 1 : -1;
+            if (knife != null && right == knifeRight) {
+                float saw = saw(v);
+                ps.pushPose();
+                ps.translate(s * (0.36F + 0.05F * saw), -0.46F + 0.04F * crack, -0.74F - 0.10F * saw);
+                ps.mulPose(Axis.YP.rotationDegrees(s * 28F));
+                ps.mulPose(Axis.ZP.rotationDegrees(s * 38F));
+                ps.mulPose(Axis.XP.rotationDegrees(-38F));
+                Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().renderItem(player, player.getItemInHand(knife),
+                        right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND, !right,
+                        ps, event.getMultiBufferSource(), event.getPackedLight());
+                ps.popPose();
+                continue;
+            }
             float shake = Mth.sin(now / 38F + s) * 0.008F * v.tension;
             ps.pushPose();
             // les mains se rapprochent l'une de l'autre et montent vers la plante ; en tirant, elles reviennent

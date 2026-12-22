@@ -9,12 +9,14 @@ import java.util.function.Consumer;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.loot.LootNetwork;
 import fr.pandoramc.loot.SearchAnim;
+import fr.pandoramc.mob.Corps;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -24,6 +26,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -43,24 +47,38 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * Cueillette des champignons et plantes : clic droit, puis mini-jeu joué sur la plante (tirer sans casser la tige).
  * Réussi, la plante sort de terre et va dans l'inventaire ; tige cassée, elle est perdue ; abandon, elle reste en place.
  * Les racines restent dans le sol et la plante repousse (voir {@link Repousse}). Réglages : {@link FloreReglages}.
+ * Avec un couteau de cueillette en main, on coupe au lieu de tirer : plus rapide et plus facile.
  * Une seule personne à la fois par plante. Les joueurs proches voient la plante bouger et les bras tirer.
  */
 public final class Cueillette {
     /** Résultats envoyés par le client, et étapes montrées aux joueurs proches. */
     public static final int FAIL = 0, OK = 1, ABANDON = 2, TIRE = 3;
     private static final double REACH = 8;
+    private static final ResourceLocation COUTEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cueillette");
 
     /** Côté client : ouvre le mini-jeu, et montre la cueillette d'un joueur (branchés par le client). */
     public static Consumer<Open> opener = p -> {};
     public static Consumer<Vue> receiver = p -> {};
 
-    /** {@code limit} : plus long que le mini-jeu, au-delà la plante est libérée. */
-    private record Lock(UUID player, long since, int ticks, int limit) {}
+    /** {@code limit} : plus long que le mini-jeu, au-delà la plante est libérée. {@code couteau} : commencé au couteau, il faut le garder en main. */
+    private record Lock(UUID player, long since, int ticks, int limit, boolean couteau) {}
 
     /** Plantes en train d'être cueillies. */
     private static final Map<GlobalPos, Lock> LOCKS = new ConcurrentHashMap<>();
 
     private Cueillette() {}
+
+    /** Main qui tient un couteau utile à la cueillette, ou null (aussi quand les réglages le rendent inutile). Serveur et client. */
+    public static InteractionHand knife(LivingEntity entity) {
+        FloreReglages.Couteau c = FloreReglages.get().couteau();
+        if (!c.actif()) return null;
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack stack = entity.getItemInHand(hand);
+            if (stack.isEmpty()) continue;
+            if (BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(COUTEAU) || c.autres() && Corps.isKnife(stack)) return hand;
+        }
+        return null;
+    }
 
     // ---- début, abandon, fin ----
 
@@ -71,6 +89,13 @@ public final class Cueillette {
             player.displayClientMessage(Component.literal(Repousse.describe(level, pos, state)), true);
             return;
         }
+        FloreReglages.Settings s = FloreReglages.get();
+        FloreReglages.Couteau c = s.couteau();
+        boolean knife = knife(player) != null;
+        if (!knife && c.actif() && c.obligatoire()) {
+            player.displayClientMessage(Component.literal("Il te faut un couteau de cueillette en main."), true);
+            return;
+        }
         GlobalPos key = GlobalPos.of(level.dimension(), pos.immutable());
         Lock old = LOCKS.get(key);
         if (old != null && !old.player().equals(player.getUUID()) && valid(level, pos, old)) {
@@ -78,7 +103,6 @@ public final class Cueillette {
             return;
         }
         releaseAll(player, key);
-        FloreReglages.Settings s = FloreReglages.get();
         if (!s.miniJeu()) {
             LOCKS.remove(key);
             show(player, pos, TIRE, 0, 0);
@@ -86,11 +110,20 @@ public final class Cueillette {
             else end(player, level, pos, state, true);
             return;
         }
-        int ticks = Math.max(10, effort(level, pos, state) * s.resistance() / 100);
-        LOCKS.put(key, new Lock(player.getUUID(), level.getGameTime(), ticks, (s.temps() + 10) * 20));
+        int ticks = effort(level, pos, state) * s.resistance() / 100;
+        int zone = s.zone(), vitesse = s.vitesse(), craquements = s.craquements(), temps = s.temps();
+        if (knife) {
+            ticks = ticks * c.duree() / 100;
+            zone = Math.min(300, zone * c.zone() / 100);
+            vitesse = Math.max(20, vitesse * c.vitesse() / 100);
+            craquements += c.craquements();
+            temps += c.temps();
+        }
+        ticks = Math.max(10, ticks);
+        LOCKS.put(key, new Lock(player.getUUID(), level.getGameTime(), ticks, (temps + 10) * 20, knife));
         if (!state.getValue(FloreBlock.CUEILLIE)) level.setBlock(pos, state.setValue(FloreBlock.CUEILLIE, true), QUIET);
         level.scheduleTick(pos, state.getBlock(), 10);
-        PacketDistributor.sendToPlayer(player, new Open(pos, ticks, s.zone(), s.vitesse(), s.craquements(), s.temps()));
+        PacketDistributor.sendToPlayer(player, new Open(pos, ticks, zone, vitesse, craquements, temps));
         show(player, pos, TIRE, 0, 0);
     }
 
@@ -107,7 +140,8 @@ public final class Cueillette {
     private static boolean valid(ServerLevel level, BlockPos pos, Lock l) {
         return level.getPlayerByUUID(l.player()) instanceof ServerPlayer p && p.isAlive()
                 && p.distanceToSqr(Vec3.atCenterOf(pos)) <= REACH * REACH
-                && Math.abs(level.getGameTime() - l.since()) <= l.limit();
+                && Math.abs(level.getGameTime() - l.since()) <= l.limit()
+                && (!l.couteau() || knife(p) != null);
     }
 
     /** Un joueur ne cueille qu'une plante à la fois. */
@@ -186,6 +220,11 @@ public final class Cueillette {
         boolean roots = s.repousse() && (ok || s.racinesSiRate());
         if (roots) Repousse.start(level, pos, state);
         else level.removeBlock(pos, false);
+        InteractionHand hand = knife(player);
+        FloreReglages.Couteau couteau = s.couteau();
+        if (hand != null && couteau.usure() > 0) {
+            player.getItemInHand(hand).hurtAndBreak(couteau.usure(), player, LivingEntity.getSlotForHand(hand));
+        }
         Vec3 c = Vec3.atCenterOf(pos);
         if (!ok) {
             level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state));
@@ -195,14 +234,16 @@ public final class Cueillette {
         }
         ItemStack stack = new ItemStack(state.getBlock());
         ItemStack shown = stack.copy();
+        if (hand != null && player.getRandom().nextInt(100) < couteau.chance()) stack.setCount(2);
         // Un peu de terre (ou du mur) part avec les racines.
         Direction out = FloreBlock.outward(state);
         BlockState ground = level.getBlockState(pos.relative(out.getOpposite()));
         Vec3 base = c.relative(out, -0.42);
         if (!ground.isAir()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground), base.x, base.y, base.z, 14, 0.14, 0.08, 0.14, 0.05);
         level.playSound(null, pos, SoundEvents.CROP_BREAK, SoundSource.PLAYERS, 1F, 0.8F);
-        level.playSound(null, pos, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.PLAYERS, 0.8F, 0.9F);
-        player.displayClientMessage(Component.literal("Cueilli : " + stack.getHoverName().getString()).withColor(0x9FE3BF), true);
+        if (hand != null) level.playSound(null, pos, SoundEvents.GROWING_PLANT_CROP, SoundSource.PLAYERS, 1F, 1F);
+        else level.playSound(null, pos, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.PLAYERS, 0.8F, 0.9F);
+        player.displayClientMessage(Component.literal("Cueilli : " + shown.getHoverName().getString() + (stack.getCount() > 1 ? " ×" + stack.getCount() : "")).withColor(0x9FE3BF), true);
         if (!player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false);
         LootNetwork.anim(player, SearchAnim.INSPECT, shown);
     }

@@ -25,10 +25,44 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/** Réglages des champignons et plantes (Systèmes › Flore) : temps de repousse, difficulté du mini-jeu de cueillette et poison de la vesse. */
+/** Réglages des champignons et plantes (Systèmes › Flore) : temps de repousse, difficulté du mini-jeu de cueillette, couteau et poison de la vesse. */
 public final class FloreReglages {
     /** Une semaine de vrai temps, au plus. */
     public static final int MINUTES_MAX = 7 * 24 * 60;
+
+    /**
+     * Couteau de cueillette tenu en main. actif : il aide ; obligatoire : sans lui on ne cueille rien ; autres : les couteaux de cuisine
+     * et de chasse comptent aussi. duree, zone, vitesse : en % des valeurs à mains nues ; craquements, temps : ajoutés (temps en secondes) ;
+     * usure : points perdus par plante (0 = ne s'use pas) ; chance : probabilité, en %, de cueillir deux plantes au lieu d'une.
+     */
+    public record Couteau(boolean actif, boolean obligatoire, boolean autres, int duree, int zone, int vitesse, int craquements, int temps,
+                          int usure, int chance) {
+        public static final Couteau DEFAULT = new Couteau(true, false, false, 50, 150, 80, 2, 10, 1, 0);
+
+        JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("actif", actif);
+            o.addProperty("obligatoire", obligatoire);
+            o.addProperty("autres", autres);
+            o.addProperty("duree", duree);
+            o.addProperty("zone", zone);
+            o.addProperty("vitesse", vitesse);
+            o.addProperty("craquements", craquements);
+            o.addProperty("temps", temps);
+            o.addProperty("usure", usure);
+            o.addProperty("chance", chance);
+            return o;
+        }
+
+        static Couteau fromJson(JsonObject o) {
+            Couteau d = DEFAULT;
+            if (o == null) return d;
+            return new Couteau(Settings.flag(o, "actif", d.actif), Settings.flag(o, "obligatoire", d.obligatoire), Settings.flag(o, "autres", d.autres),
+                    Settings.num(o, "duree", d.duree, 10, 100), Settings.num(o, "zone", d.zone, 100, 250), Settings.num(o, "vitesse", d.vitesse, 40, 100),
+                    Settings.num(o, "craquements", d.craquements, 0, 9), Settings.num(o, "temps", d.temps, 0, 60),
+                    Settings.num(o, "usure", d.usure, 0, 50), Settings.num(o, "chance", d.chance, 0, 100));
+        }
+    }
 
     /**
      * repousse : la plante repousse de ses racines ; champignonsMin / plantesMin : temps de pousse en minutes ;
@@ -39,9 +73,9 @@ public final class FloreReglages {
      */
     public record Settings(boolean repousse, int champignonsMin, int plantesMin, boolean racinesSiRate,
                            boolean miniJeu, int zone, int vitesse, int resistance, int craquements, int temps,
-                           boolean poison, int rayon, int force, int poisonSec, boolean murs) {
+                           boolean poison, int rayon, int force, int poisonSec, boolean murs, Couteau couteau) {
         public static final Settings DEFAULT = new Settings(true, 15, 20, true, true, 100, 100, 100, 3, 30,
-                true, 4, 1, 5, false);
+                true, 4, 1, 5, false, Couteau.DEFAULT);
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -60,6 +94,7 @@ public final class FloreReglages {
             o.addProperty("force", force);
             o.addProperty("poisonSec", poisonSec);
             o.addProperty("murs", murs);
+            o.add("couteau", couteau.toJson());
             return o;
         }
 
@@ -73,7 +108,8 @@ public final class FloreReglages {
                         flag(o, "miniJeu", d.miniJeu), num(o, "zone", d.zone, 40, 200), num(o, "vitesse", d.vitesse, 40, 200),
                         num(o, "resistance", d.resistance, 30, 400), num(o, "craquements", d.craquements, 1, 9), num(o, "temps", d.temps, 10, 120),
                         flag(o, "poison", d.poison), num(o, "rayon", d.rayon, 1, 16), num(o, "force", d.force, 1, 3),
-                        num(o, "poisonSec", d.poisonSec, 2, 60), flag(o, "murs", d.murs));
+                        num(o, "poisonSec", d.poisonSec, 2, 60), flag(o, "murs", d.murs),
+                        Couteau.fromJson(o.getAsJsonObject("couteau")));
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de la flore illisibles", e);
                 return DEFAULT;
