@@ -23,7 +23,15 @@ public final class Champ {
     private String value;
     private int caret;
 
+    /** Vrai : le texte garde ses retours à la ligne. */
+    private final boolean paragraphes;
+
     public Champ(String value, int max) {
+        this(value, max, false);
+    }
+
+    public Champ(String value, int max, boolean paragraphes) {
+        this.paragraphes = paragraphes;
         this.value = value;
         this.max = max;
         this.caret = value.length();
@@ -42,7 +50,7 @@ public final class Champ {
     }
 
     void insert(String s) {
-        String ok = StringUtil.filterText(s.replace('\n', ' ').replace('\r', ' '));
+        String ok = StringUtil.filterText(paragraphes ? s.replace("\r", "") : s.replace('\n', ' ').replace('\r', ' '), paragraphes);
         ok = ok.substring(0, Math.min(ok.length(), max - value.length()));
         value = value.substring(0, caret) + ok + value.substring(caret);
         caret += ok.length();
@@ -88,26 +96,31 @@ public final class Champ {
         return i;
     }
 
+    /** Le texte d'une ligne, sans son retour à la ligne. */
+    public static String texte(String s, Ligne l) {
+        return s.substring(l.from(), l.to()).stripTrailing();
+    }
+
     /** Coupe un texte en lignes, entre les mots quand c'est possible. */
     public static List<Ligne> lignes(String s, float width, Mesure m) {
         List<Ligne> out = new ArrayList<>();
         int start = 0;
         while (start < s.length()) {
             int end = start, space = -1;
-            while (end < s.length() && m.largeur(s.substring(start, end + 1)) <= width) {
+            while (end < s.length() && s.charAt(end) != '\n' && m.largeur(s.substring(start, end + 1)) <= width) {
                 // Jamais de « ! » ou de « : » seul au début d'une ligne.
                 if (s.charAt(end) == ' ' && (end + 1 >= s.length() || ":;!?»".indexOf(s.charAt(end + 1)) < 0)) space = end;
                 end++;
             }
             if (end < s.length()) {
-                if (s.charAt(end) == ' ' && (end + 1 >= s.length() || ":;!?»".indexOf(s.charAt(end + 1)) < 0)) end++;
+                if (s.charAt(end) == '\n' || s.charAt(end) == ' ' && (end + 1 >= s.length() || ":;!?»".indexOf(s.charAt(end + 1)) < 0)) end++;
                 else if (space >= start) end = space + 1;
                 else if (end == start) end++;
             }
             out.add(new Ligne(start, end));
             start = end;
         }
-        if (out.isEmpty()) out.add(new Ligne(0, 0));
+        if (out.isEmpty() || s.endsWith("\n")) out.add(new Ligne(start, start));
         return out;
     }
 }

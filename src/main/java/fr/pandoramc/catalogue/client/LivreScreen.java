@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.math.Axis;
+
 import fr.pandoramc.PandoraMC;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -23,8 +26,12 @@ import net.minecraft.world.item.ItemStack;
  * objet. Tout est dessiné en « unités de page », agrandies par {@code k} ; une zone cliquable se déclare en dessinant.
  */
 public abstract class LivreScreen extends Screen {
-    protected static final int INK = 0xFF2C2621, FAINT = 0xFF7A6B55, PALE = 0xFFF0E6CD, MUSTARD = 0xFFD9A441, PENCIL = 0xFF2F4A8C, LINE = 0x55604E38;
-    protected static final ResourceLocation TITRE = font("catalogue_titre"), TEXTE = font("catalogue_texte"), CRAYON = font("crayon");
+    protected static final int INK = 0xFF2C2621, FAINT = 0xFF6E5A40, PALE = 0xFFF0E6CD, MUSTARD = 0xFFD9A441, PENCIL = 0xFF2F4A8C, LINE = 0x55604E38;
+    /** Pochoir pour les titres, écriture à la main pour les textes, petites étiquettes imprimées : les polices du profil (F7). */
+    protected static final ResourceLocation TITRE = font("profil_pochoir"), TEXTE = font("profil_main_grand"), PETIT = font("profil_texte"),
+            CRAYON = font("crayon");
+    private static final ResourceLocation BOUTON = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/gui/profil/bouton.png"),
+            BOUTON_GRIS = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/gui/profil/bouton_gris.png");
     /** Crayon, flèches et croix, en points de 0,75 unité. */
     protected static final String[] I_EDIT = {".....##", "....###", "...###.", "..###..", ".###...", "###....", "##....."},
             I_LEFT = {"...#", "..##", ".###", "####", ".###", "..##", "...#"}, I_RIGHT = {"#...", "##..", "###.", "####", "###.", "##..", "#..."},
@@ -124,6 +131,29 @@ public abstract class LivreScreen extends Screen {
         g.blit(t, x, y, w, h, 0, 0, 1, 1, 1, 1);
     }
 
+    /** Image aux bords transparents (feuille déchirée, ruban...), tournée de {@code angle} degrés autour de son centre. */
+    protected static void image(GuiGraphics g, ResourceLocation t, float x, float y, int w, int h, float angle) {
+        RenderSystem.enableBlend();
+        g.pose().pushPose();
+        g.pose().translate(x + w / 2F, y + h / 2F, 0);
+        if (angle != 0) g.pose().mulPose(Axis.ZP.rotationDegrees(angle));
+        g.pose().translate(-w / 2F, -h / 2F, 0);
+        blit(g, t, 0, 0, w, h);
+        g.pose().popPose();
+        RenderSystem.disableBlend();
+    }
+
+    /** Plaque de tôle peinte (68 x 14) : ses quatre coins gardent leur taille, le milieu est coupé ou étiré. */
+    private static void plaque(GuiGraphics g, ResourceLocation t, int w, int h) {
+        RenderSystem.enableBlend();
+        int l = w / 2, u = h / 2, tl = Math.min(34, l), tr = Math.min(34, w - l), tu = Math.min(7, u), tb = Math.min(7, h - u);
+        g.blit(t, 0, 0, l, u, 0, 0, tl, tu, 68, 14);
+        g.blit(t, l, 0, w - l, u, 68 - tr, 0, tr, tu, 68, 14);
+        g.blit(t, 0, u, l, h - u, 0, 14 - tb, tl, tb, 68, 14);
+        g.blit(t, l, u, w - l, h - u, 68 - tr, 14 - tb, tr, tb, 68, 14);
+        RenderSystem.disableBlend();
+    }
+
     protected void box(GuiGraphics g, int x, int y, int w, int h, boolean on) {
         g.fill(x, y, x + w, y + h, on ? 0x66FFF8E4 : 0x33FFF8E4);
         g.renderOutline(x, y, w, h, on ? accent : LINE);
@@ -138,17 +168,18 @@ public abstract class LivreScreen extends Screen {
         g.pose().popPose();
     }
 
-    /** Bouton imprimé ; couleur 0 = seulement un contour. */
+    /** Bouton de tôle rouillée ; couleur 0 = tôle grise. */
     protected void button(GuiGraphics g, float x, float y, float w, float h, String s, int color, boolean on, Runnable action) {
         boolean over = on && in(x, y, w, h);
         g.pose().pushPose();
         g.pose().translate(x, y, 0);
         int iw = Math.round(w), ih = Math.round(h);
-        int ink = color == 0 ? (!on ? 0x507A6B55 : over ? rouge : INK) : PALE;
-        if (color == 0) g.renderOutline(0, 0, iw, ih, ink);
-        else g.fill(0, 0, iw, ih, !on ? 0x807A6B55 : over ? clair(color) : color);
-        float s1 = Math.min(1F, h / 12F);
-        centered(g, s, TITRE, s1, w / 2, h / 2 + 3.2F * s1, w - 2, ink);
+        float light = !on ? 0.6F : over ? 1.3F : 1F;
+        g.setColor(light, light, light, 1F);
+        plaque(g, color == 0 || !on ? BOUTON_GRIS : BOUTON, iw, ih);
+        g.setColor(1F, 1F, 1F, 1F);
+        float s1 = Math.min(0.85F, h / 14F);
+        centered(g, s, PETIT, s1, w / 2, h / 2 + 3.2F * s1, w - 4, on ? PALE : 0x90F0E6CD);
         g.pose().popPose();
         if (on) zone(x, y, w, h, action);
     }
@@ -165,10 +196,10 @@ public abstract class LivreScreen extends Screen {
     }
 
     protected void label(GuiGraphics g, String s, Champ c, int x, int y, int w) {
-        text(g, s, TITRE, 0.75F, x, y, FAINT);
+        text(g, s, PETIT, 0.62F, x, y, FAINT);
         if (focus != c) return;
         String n = c.value().length() + " / " + c.max;
-        text(g, n, TEXTE, 0.75F, x + w - width(n, TEXTE, 0.75F), y, FAINT);
+        text(g, n, PETIT, 0.6F, x + w - width(n, PETIT, 0.6F), y, FAINT);
     }
 
     protected void field(GuiGraphics g, Champ c, ResourceLocation f, float s, int color, int x, int y, int w, int h, int lineH, String hint) {
@@ -178,7 +209,7 @@ public abstract class LivreScreen extends Screen {
         float base = lineH == 7 ? 7.3F : 8.6F;
         if (c.value().isEmpty() && focus != c) {
             List<Champ.Ligne> lines = Champ.lignes(hint, w - 6, m);
-            for (int l = 0; l < lines.size(); l++) text(g, hint.substring(lines.get(l).from(), lines.get(l).to()), f, s, x + 3, y + base + l * lineH, 0x907A6B55);
+            for (int l = 0; l < lines.size(); l++) text(g, Champ.texte(hint, lines.get(l)), f, s, x + 3, y + base + l * lineH, 0x907A6B55);
         }
         // Une seule ligne : le texte défile avec le curseur.
         List<Champ.Ligne> lines;
@@ -193,7 +224,7 @@ public abstract class LivreScreen extends Screen {
         for (int l = 0; l < lines.size(); l++) if (c.caret() >= lines.get(l).from() && c.caret() < lines.get(l).to()) current = l;
         int top = Math.max(0, current - rows + 1);
         for (int l = top; l < lines.size() && l < top + rows; l++) {
-            text(g, c.value().substring(lines.get(l).from(), lines.get(l).to()), f, s, x + 3, y + base + (l - top) * lineH, color);
+            text(g, Champ.texte(c.value(), lines.get(l)), f, s, x + 3, y + base + (l - top) * lineH, color);
         }
         if (focus == c) {
             caret(g, x + 3 + m.largeur(c.value().substring(lines.get(current).from(), c.caret())), y + base - 6 + (current - top) * lineH, 7);
@@ -250,7 +281,7 @@ public abstract class LivreScreen extends Screen {
             tab(g, x0 + 1, y0 + 10, 58, "SUR MOI", !everything, () -> choose(false));
             tab(g, x0 + 62, y0 + 10, 73, "TOUS LES OBJETS", everything, () -> choose(true));
         } else {
-            text(g, "SUR MOI", TITRE, 1F, x0 + 3, y0 + 19.5F, PALE);
+            text(g, "SUR MOI", TITRE, 0.95F, x0 + 3, y0 + 17.8F, PALE);
         }
         field(g, search, TEXTE, 1F, INK, x0, y0 + 28, w, 12, 7, "Chercher un objet…");
         refreshChoices();

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.carnet.Carnet;
@@ -44,12 +45,12 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * une annotation au crayon et ce qu'il veut en échange). Tenu en main ou posé, son propriétaire le modifie ; une fois posé,
  * tout le monde peut le parcourir. C'est une vitrine : rien ne s'échange dedans, les items affichés ne sont que des images.
  *
- * Le contenu est un {@link CompoundTag} (composant de l'item, NBT du bloc) : Proprio (uuid), Nom, Titre, Articles. Le serveur
+ * Le contenu est un {@link CompoundTag} (composant de l'item, NBT du bloc) : Proprio (uuid), Nom, Titre, Accueil (mot libre), Articles. Le serveur
  * vérifie et nettoie tout ce qu'il reçoit. Un article illisible (mod retiré) reste dans le livre sans casser les autres.
  */
 public final class Catalogues {
     public static final int MAX_ARTICLES = 48, MAX_PRIX = 3, MAX_QTE = 999;
-    public static final int MAX_TITRE = 28, MAX_DESC = 160, MAX_NOTE = 60;
+    public static final int MAX_TITRE = 28, MAX_DESC = 160, MAX_NOTE = 60, MAX_ACCUEIL = 200, LIGNES_ACCUEIL = 7;
     /** Taille max (octets) d'un item enregistré : au-delà, on ne garde que l'item de base. */
     private static final int MAX_ITEM_NBT = 6000;
 
@@ -162,6 +163,12 @@ public final class Catalogues {
         return out.length() > max ? out.substring(0, max) : out;
     }
 
+    /** Comme {@link #clean(String, int)}, en gardant les retours à la ligne ({@code lines} lignes au plus). */
+    static String clean(String s, int max, int lines) {
+        String out = s.lines().limit(lines).map(l -> clean(l, max)).collect(Collectors.joining("\n")).strip();
+        return out.length() > max ? out.substring(0, max) : out;
+    }
+
     /** L'image d'un item : sans son contenu (coffre rempli, livre écrit...), ni sa date de péremption. */
     private static ItemStack picture(ItemStack stack, HolderLookup.Provider registries) {
         if (stack.isEmpty()) return ItemStack.EMPTY;
@@ -206,8 +213,8 @@ public final class Catalogues {
         }
     }
 
-    /** Relire (le livre a changé), titre, écrire l'article n (n = nombre d'articles : l'ajouter), le retirer, le monter ou le descendre. */
-    public static final int LIRE = 0, TITRE = 1, ECRIRE = 2, RETIRER = 3, MONTER = 4, DESCENDRE = 5;
+    /** Relire (le livre a changé), titre, écrire l'article n (n = nombre d'articles : l'ajouter), le retirer, le monter ou le descendre, mot d'accueil. */
+    public static final int LIRE = 0, TITRE = 1, ECRIRE = 2, RETIRER = 3, MONTER = 4, DESCENDRE = 5, ACCUEIL = 6;
 
     /** Client → serveur : une modification du catalogue. */
     public record ActionPayload(Lieu lieu, int action, int index, CompoundTag data) implements CustomPacketPayload {
@@ -273,6 +280,7 @@ public final class Catalogues {
         int i = p.index();
         switch (p.action()) {
             case TITRE -> data.putString("Titre", clean(p.data().getString("Titre"), MAX_TITRE));
+            case ACCUEIL -> data.putString("Accueil", clean(p.data().getString("Accueil"), MAX_ACCUEIL, LIGNES_ACCUEIL));
             case ECRIRE -> {
                 if (i < 0 || i > list.size() || i >= MAX_ARTICLES) return false;
                 Article a = Article.load(p.data(), registries);
