@@ -276,13 +276,15 @@ abstract class GenerateContentTask extends DefaultTask {
             if ((0..2).any { block.shape[it + 3] - block.shape[it] < 0.5 }) block.shape = [0d, 0d, 0d, 16d, 16d, 16d]
             // Hitbox précise : suit les cubes du modèle (forme en L, pieds de table...) au lieu d'une seule boîte.
             // Elle suit aussi ce qui dépasse sur les côtés (plan de travail sur 1,5 bloc...) et jusqu'à un bloc au-dessus.
-            block.boxes = model.hitboxes(0d, opening && model.max[1] > 16.01 ? 16 : 32)
+            // (Bloc agrandi ou large : calculée plus bas, case par case.)
+            boolean geant = block.echelle || data.morceaux == true
+            block.boxes = geant ? null : model.hitboxes(0d, opening && model.max[1] > 16.01 ? 16 : 32)
             if (!block.boxes) block.boxes = [block.shape]
             if (opening && model.max[1] > 16.01) {
                 // Coffre qui s'ouvre et fait deux blocs de haut (modèle de 0 à 32 px) : un bloc invisible au-dessus porte la hitbox du haut.
                 block.boxesHaut = model.hitboxes(-16d) ?: [[0d, 0d, 0d, 16d, 16d, 16d]]
             }
-            if (block.echelle || data.morceaux == true) {
+            if (geant) {
                 // Bloc agrandi, ou large ("morceaux": true, taille normale) : la hitbox suit le modèle agrandi (autour du milieu du bloc, posé au sol), dans la limite de -16..32 px.
                 if (opening || model.tall) errors << "content/blocks/${id}.json : \"echelle\" (ou \"morceaux\") : pas pour un bloc qui s'ouvre (porte) ni un modèle de plus de 32 px de haut."
                 double k = (block.echelle ?: 1) as double
