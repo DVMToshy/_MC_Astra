@@ -14,6 +14,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ItemEdits;
 import fr.pandoramc.content.ItemEditsNetwork;
 import fr.pandoramc.content.Medical;
+import fr.pandoramc.dependance.Dependance;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -446,8 +447,12 @@ public final class Soins {
         // Rendre des cœurs suffit pour un médicament, ou pour un pansement si aucune blessure n'est visible.
         boolean coeurs = soin.pv() > 0 && cible.getHealth() < cible.getMaxHealth()
                 && (soin.medicament() || soin.acte() == COMPLET || marques.isEmpty());
+        // Médicament d'une cure, ou produit d'une dépendance : utile même en pleine santé.
+        boolean cure = visee == null && !coeurs && Dependance.listed(stack.getItem());
+        String pasCure = cure && cible instanceof ServerPlayer c ? Dependance.refusal(c, stack.getItem()) : null;
         if (moi && soin.tiers() && current.tiers()) refus = "Un autre joueur doit s'en servir sur toi.";
         else if (visee == null && trop) refus = "C'est trop grave pour te soigner seul : demande à un autre joueur.";
+        else if (cure) refus = pasCure;
         else if (visee == null && !coeurs) refus = conseil(soin, marques, moi);
         if (refus != null) {
             dire(soignant, refus);

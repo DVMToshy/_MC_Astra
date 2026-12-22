@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import org.joml.Vector3f;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.dependance.Dependance;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -210,12 +211,14 @@ public final class Actes {
         Blessure avant = Blessures.marques(cible).stream().filter(b -> b.graine() == c.graine).findFirst().orElse(null);
         Blessure b = Blessures.soigner(cible, c.soin, c.graine, moi, Soins.bonus(soignant));
         if (c.soin.pv() > 0) cible.heal(c.soin.pv());
+        String effet = Dependance.take(cible, c.item);
         if (c.soin.consomme() && !soignant.getAbilities().instabuild) soignant.getItemInHand(c.main).shrink(1);
         if (c.soin.secondes() > 0) soignant.getCooldowns().addCooldown(c.item, c.soin.secondes() * 20);
         son(c, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1F, 1.2F);
 
         String texte;
-        if (avant == null) texte = "Ça va mieux.";
+        if (effet != null) texte = effet;
+        else if (avant == null) texte = "Ça va mieux.";
         else if (c.soin.acte() == Soins.RETIRER) texte = "Pansement retiré : la blessure est guérie.";
         else {
             String suite = b == null ? null : Soins.suite(b);
