@@ -13,16 +13,21 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Blessures;
+import fr.pandoramc.blessures.Soins;
+import fr.pandoramc.content.Medical;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import org.lwjgl.opengl.GL11;
 
 /**
@@ -99,7 +104,7 @@ public final class BlessuresClient {
         entry.instant = instant;
         int res = pixels.getWidth();
         int[] argb = entry.fixe.clone();
-        BlessurePeinture.saigner(argb, res, fin, entry.marques, instant % 36_000 * IMAGE_MS / 1000F);
+        BlessurePeinture.saigner(argb, res, fin, entry.marques, instant % 36_000 * IMAGE_MS / 1000F, Soins.get().intensite());
         boolean change = false;
         for (int i = 0; i < argb.length; i++) {
             if (argb[i] == entry.affiche[i]) continue;
@@ -148,6 +153,28 @@ public final class BlessuresClient {
         NativeImage image = new NativeImage(w, h, false);
         image.downloadTexture(0, false);
         return image;
+    }
+
+    /** Sous le nom d'un objet de soin : ce qu'il soigne. */
+    @SubscribeEvent
+    public static void onTooltip(ItemTooltipEvent event) {
+        Soins.Soin soin = Soins.de(event.getItemStack());
+        if (soin != null) resume(soin).forEach(l -> event.getToolTip().add(Component.literal(l).withStyle(ChatFormatting.GREEN)));
+    }
+
+    /** Effet d'un soin en quelques lignes, pour l'infobulle et le menu Médical. */
+    public static List<String> resume(Soins.Soin soin) {
+        List<String> lignes = new ArrayList<>();
+        if (soin.types() != 0 && soin.marques() > 0) {
+            List<String> noms = new ArrayList<>();
+            String[] tous = {"bleus", "coupures", "balles", "morsures"};
+            for (int t = 0; t < tous.length; t++) if (soin.type(t)) noms.add(tous[t]);
+            String limite = soin.taille() == 1 ? " (légères)" : soin.taille() == 2 ? " (moyennes au plus)" : soin.taille() == 3 ? " (graves au plus)" : "";
+            lignes.add("Soigne : " + String.join(", ", noms) + limite);
+        }
+        if (soin.sang()) lignes.add("Arrête le saignement");
+        if (soin.pv() > 0) lignes.add("Rend " + Medical.format(soin.pv() / 2D) + (soin.pv() > 2 ? " cœurs" : " cœur"));
+        return lignes;
     }
 
     @SubscribeEvent

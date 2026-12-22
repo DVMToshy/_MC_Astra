@@ -26,6 +26,7 @@ public final class BlessurePeinture {
     private final boolean fin;
     /** Passe d'animation : seul le sang qui coule est dessiné, à cet instant (en secondes) ; -1 = marques fixes. */
     private float temps = -1;
+    private int intensite = 0;
     private Blessure b;
 
     private BlessurePeinture(int[] px, int res, boolean fin) {
@@ -40,17 +41,18 @@ public final class BlessurePeinture {
         new BlessurePeinture(argb, res, fin).tout(marques);
     }
 
-    /** Une plaie fraîche dans la liste ? Alors {@link #saigner} a quelque chose à animer. */
+    /** Une plaie qui saigne dans la liste ? Alors {@link #saigner} a quelque chose à animer. */
     public static boolean saigne(List<Blessure> marques) {
-        for (Blessure b : marques) if (b.stade() == 0 && b.type() != Blessure.BLEU) return true;
+        for (Blessure b : marques) if (b.saigne()) return true;
         return false;
     }
 
-    /** Ajoute, sur une image déjà peinte, le sang qui coule des plaies fraîches à cet instant (en secondes). */
-    public static void saigner(int[] argb, int res, boolean fin, List<Blessure> marques, float temps) {
+    /** Ajoute, sur une image déjà peinte, le sang qui coule à cet instant (en secondes) ; intensité de 1 (léger) à 3 (fort). */
+    public static void saigner(int[] argb, int res, boolean fin, List<Blessure> marques, float temps, int intensite) {
         BlessurePeinture p = new BlessurePeinture(argb, res, fin);
         p.temps = temps;
-        p.tout(marques.stream().filter(b -> b.stade() == 0).toList());
+        p.intensite = Math.max(1, Math.min(3, intensite)) - 1;
+        p.tout(marques.stream().filter(Blessure::saigne).toList());
     }
 
     private void tout(List<Blessure> marques) {
@@ -209,14 +211,15 @@ public final class BlessurePeinture {
         if (temps >= 0) {
             // Le sang descend, laisse une traînée brillante, puis elle s'éteint avant la goutte suivante.
             float h = hache(b.graine() * 31 + Math.round(cx * 97) + Math.round(longueur * 53));
-            float p = (temps / (2.8F + 2.2F * h) + h * 7) % 1;
+            float p = (temps * (1 + 0.3F * intensite) / (2.8F + 2.2F * h) + h * 7) % 1;
+            float lon = longueur * (1 + 0.5F * intensite), large = 0.2F + 0.07F * intensite;
             float tete = Math.min(1.05F, p * 1.9F), eclat = p < 0.55F ? 1 : 1 - (p - 0.55F) / 0.45F;
-            appliquer(Math.abs(cx) + 1, longueur * 1.1F + Math.abs(cy) + 1, 0xFFC4201C, (x, y) -> {
-                float t = (y - cy) / longueur;
+            appliquer(Math.abs(cx) + 1, lon * 1.1F + Math.abs(cy) + 1, 0xFFC4201C, (x, y) -> {
+                float t = (y - cy) / lon;
                 if (y - cy < 0.3F || t > tete) return 0;
-                float bout = doux(1 - (tete - t) * longueur / 0.7F, 0.6F);
+                float bout = doux(1 - (tete - t) * lon / 0.7F, 0.6F);
                 float dx = x - cx - (bruit(0, y * 0.8F, 7) - 0.5F) * 0.35F;
-                return eclat * (0.5F + 0.5F * bout) * doux(1 - Math.abs(dx) / (0.2F + 0.14F * bout), 0.5F);
+                return eclat * (0.5F + 0.5F * bout) * doux(1 - Math.abs(dx) / (large + 0.14F * bout), 0.5F);
             });
             return;
         }

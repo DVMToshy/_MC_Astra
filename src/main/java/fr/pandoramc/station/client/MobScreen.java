@@ -8,14 +8,12 @@ import java.util.Map;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.mob.Butin;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.client.TaczGunList;
 import fr.pandoramc.mob.Bandit;
 import fr.pandoramc.mob.Bandits;
 import fr.pandoramc.mob.Comportement;
-import fr.pandoramc.mob.Marques;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
 import fr.pandoramc.mob.Zones;
@@ -101,8 +99,6 @@ public class MobScreen extends Screen {
 
     private final List<Cat> cats = new ArrayList<>();
     private int cat = -1;
-    /** Valeur de {@link #cat} pour la page « Blessures ». */
-    private static final int BLESSURES = -3;
 
     /** Butin et cadavre en cours de modification, par monstre (voir {@link Butin}). */
     private static final class DropEdit {
@@ -364,17 +360,14 @@ public class MobScreen extends Screen {
             y += 17;
         }
 
-        // Marque laissée par chaque mob sur le skin des joueurs.
+        // Marque laissée par chaque mob sur le skin des joueurs : réglée dans Systèmes › Médical.
         {
-            boolean on = cat == BLESSURES, hover = SystemsScreen.in(mx, my, x, y, w, 16);
-            if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+            if (SystemsScreen.in(mx, my, x, y, w, 16)) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
             Ui.smoothRound(g, x + 5, y + 5, 6, 6, 3, 0xFFB3261E);
             g.drawString(font, Ui.modern("Blessures"), x + 14, ty(y, 16), Ui.TEXT, false);
             hits.add(new Hit(x, y, w, 16, () -> {
                 if (namePending) pushCats();
-                cat = BLESSURES;
-                scroll = 0;
-                nameField.focused = false;
+                minecraft.setScreen(new MedicalScreen(this, MedicalScreen.MOBS));
             }));
             y += 17;
         }
@@ -433,10 +426,6 @@ public class MobScreen extends Screen {
         }
         if (cat == -2) {
             renderEverywhere(g, mx, my);
-            return;
-        }
-        if (cat == BLESSURES) {
-            renderBlessures(g, mx, my);
             return;
         }
         Mobs.Def d = def();
@@ -1239,57 +1228,6 @@ public class MobScreen extends Screen {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF8A8E95, false);
             y += 11;
         }
-    }
-
-    /** « Blessures » : la marque que chaque mob laisse sur le skin du joueur. Un clic passe à la suivante. */
-    private void renderBlessures(GuiGraphics g, int mx, int my) {
-        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16;
-        int top = bodyTop() + 1, bottom = y0() + H() - 4;
-        boolean inView = my >= top && my < bottom;
-        int hx = inView ? mx : -1, hy = inView ? my : -1;
-        pvH = 0;
-        g.enableScissor(x0() + LEFT, top, x0() + W(), bottom);
-        int y = top + 6 - scroll;
-        g.drawString(font, Ui.modernBig("Blessures"), ex, y, Ui.TEXT, false);
-        y += 13;
-        for (String line : List.of("Marque laissée sur le skin du joueur frappé par chaque mob.",
-                "Clic : marque suivante, enregistrée tout de suite.",
-                "Un mob qui tient une lame laisse toujours une coupure.")) {
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF9DA1A8, false);
-            y += 11;
-        }
-        y += 6;
-        int half = (ew - 4) / 2, i = 0;
-        for (Marques.Ligne ligne : Marques.LIGNES) {
-            int sx = ex + (i % 2) * (half + 4), sy = y + (i / 2) * 18;
-            i++;
-            int marque = Marques.de(ligne);
-            boolean h = SystemsScreen.in(hx, hy, sx, sy, half, 16);
-            Ui.smoothRound(g, sx, sy, half, 16, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
-            int pw = 46;
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, ligne.titre().getString(), half - pw - 14)), sx + 6, ty(sy, 16), Ui.TEXT, false);
-            String nom = switch (marque) {
-                case Blessure.BLEU -> "Bleu";
-                case Blessure.COUPURE -> "Coupure";
-                case Blessure.MORSURE -> "Morsure";
-                default -> "Aucune";
-            };
-            int couleur = switch (marque) {
-                case Blessure.BLEU -> 0xFF5A4A9A;
-                case Blessure.COUPURE -> 0xFFB3261E;
-                case Blessure.MORSURE -> 0xFFB8652A;
-                default -> 0x30FFFFFF;
-            };
-            pill(g, Ui.modernBold(nom), sx + half - pw - 3, sy + 2, pw, 12, couleur, 0xFFFFFFFF);
-            vis(top, bottom, new Hit(sx, sy, half, 16, () -> {
-                int n = 0;
-                while (n < Marques.CHOIX.length && Marques.CHOIX[n] != marque) n++;
-                PacketDistributor.sendToServer(new Marques.ChoixPayload(ligne.cle(), Marques.CHOIX[(n + 1) % Marques.CHOIX.length]));
-            }));
-        }
-        y += (i + 1) / 2 * 18 + 8;
-        contentH = y + scroll - top;
-        g.disableScissor();
     }
 
     private int toggleRow(GuiGraphics g, int mx, int my, int x, int y, int w, String title, String sub, boolean blocked, Runnable flip) {

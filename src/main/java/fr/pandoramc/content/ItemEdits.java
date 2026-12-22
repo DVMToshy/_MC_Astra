@@ -406,11 +406,6 @@ public final class ItemEdits {
             description.lines().forEach(line -> lines.add(Component.literal(line)
                     .withStyle(style -> style.withColor(ChatFormatting.GRAY).withItalic(false))));
         }
-        if (type.equals("medical")) {
-            double heal = Medical.heal(m);
-            lines.add(Component.literal("Soigne " + Medical.format(heal) + (heal > 1 ? " cœurs" : " cœur"))
-                    .withStyle(style -> style.withColor(ChatFormatting.GREEN).withItalic(false)));
-        }
         o.put(DataComponents.LORE, lines.isEmpty() ? Optional.empty() : Optional.of(new ItemLore(lines)));
         if (TOOL_TYPES.contains(type)) {
             JsonObject t = m.getAsJsonObject("tool");
