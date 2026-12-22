@@ -8,7 +8,13 @@ import com.google.gson.JsonObject;
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -16,21 +22,28 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Champignon ou plante (champ "surfaces" de content/blocks) : se pose au sol, au mur et au plafond.
- * Il tombe en item si son support est cassé. Ses particules sont dessinées par le client.
+ * Il se récupère en le cueillant (voir {@link Cueillette}) et tombe en item si son support est cassé. Ses particules sont dessinées par le client.
  */
 public class FloreBlock extends ContentBlock {
     public static final EnumProperty<AttachFace> FACE = BlockStateProperties.ATTACH_FACE;
+
+    /** En train d'être cueillie : le bloc est invisible, le client dessine la plante qui bouge (voir {@link Cueillette}). */
+    public static final BooleanProperty CUEILLIE = BooleanProperty.create("cueillie");
 
     /** Particules : mouvement (monte, tombe, flotte, jet, goutte), couleur, nombre, taille et zone de départ (pixels du modèle). */
     public record Particules(String mouvement, int couleur, int nombre, float taille, double[] zone) {
@@ -62,7 +75,7 @@ public class FloreBlock extends ContentBlock {
                         Math.max(p.x, q.x), Math.max(p.y, q.y), Math.max(p.z, q.z));
             }
         }
-        registerDefaultState(defaultBlockState().setValue(FACE, AttachFace.FLOOR));
+        registerDefaultState(defaultBlockState().setValue(FACE, AttachFace.FLOOR).setValue(CUEILLIE, false));
     }
 
     public static FloreBlock fromJson(Properties props, double[][] boxes, JsonObject json) {
@@ -121,7 +134,7 @@ public class FloreBlock extends ContentBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(FACE);
+        builder.add(FACE, CUEILLIE);
     }
 
     @Override
@@ -158,6 +171,31 @@ public class FloreBlock extends ContentBlock {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return shapes[state.getValue(FACE).ordinal()][index(state.getValue(FACING))];
+    }
+
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return state.getValue(CUEILLIE) ? RenderShape.INVISIBLE : super.getRenderShape(state);
+    }
+
+    /** Clic droit : on cueille (mini-jeu). Accroupi avec un bloc en main, on pose normalement. */
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (player instanceof ServerPlayer sp && level instanceof ServerLevel sl) Cueillette.start(sp, sl, pos, state);
+        return InteractionResult.sidedSuccess(level.isClientSide());
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        Cueillette.tick(level, pos, state);
+    }
+
+    /** Cassée à la main, la plante est écrasée : elle ne se récupère qu'en la cueillant. */
+    @Override
+    public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity entity, ItemStack tool) {
+        player.awardStat(Stats.BLOCK_MINED.get(this));
+        player.causeFoodExhaustion(0.005F);
+        Cueillette.crushed(player);
     }
 
     @Override

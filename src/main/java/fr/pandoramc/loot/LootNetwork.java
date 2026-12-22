@@ -204,7 +204,8 @@ public final class LootNetwork {
         player.level().playSound(null, player.blockPosition(), sound, SoundSource.PLAYERS, 0.6F, 0.8F + player.getRandom().nextFloat() * 0.4F);
     }
 
-    static void anim(ServerPlayer player, int mode, ItemStack shown) {
+    /** Montre l'animation des mains de ce joueur à lui-même et aux joueurs proches. */
+    public static void anim(ServerPlayer player, int mode, ItemStack shown) {
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new AnimPayload(player.getId(), mode, shown));
     }
 

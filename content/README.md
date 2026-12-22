@@ -73,7 +73,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `sound` | `wood`, `stone`, `metal`, `wool`, `glass`, `grass` ou `fungus` |
 | `light` | Lumière émise, 0 à 15 |
 | `collision` | `false` : on peut le traverser |
-| `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe) |
+| `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe). Se récupère au clic droit avec le mini-jeu de cueillette ; cassé à la main, il ne donne rien |
 | `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
 | `ouvert` | Bloc qui s'ouvre (coffre-fort…) : l'identifiant de sa version ouverte, ex. `"coffre_fort_ouvert"` |
 | `armurier` | Établi d'armes : `{ "x": 8, "y": 15.5, "z": 6 }` = où l'arme en cours de montage est posée sur le modèle, en pixels |

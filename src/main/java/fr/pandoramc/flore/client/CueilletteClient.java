@@ -1,0 +1,461 @@
+package fr.pandoramc.flore.client;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+
+import fr.pandoramc.flore.Cueillette;
+import fr.pandoramc.flore.FloreBlock;
+import fr.pandoramc.loot.client.SearchAnimations;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Cueillette côté client. Le mini-jeu, sans écran, à côté de la plante : maintenir le clic gauche tire (la jauge monte),
+ * relâcher détend (elle descend). Dans la zone verte la plante sort peu à peu ; tout en haut la tige craque,
+ * et au 3e craquement elle casse. S'éloigner ou attendre trop longtemps = abandon, la plante reste.
+ * La plante qui bouge et les bras qui tirent sont vus par tous les joueurs proches.
+ */
+public final class CueilletteClient {
+    private static final int MAX_CRACKS = 3;
+    private static final long LIMIT_MS = 30_000;
+    private static final float RISE = 0.85F, FALL = 0.7F, ZONE_HALF = 0.15F;
+    private static final long SORTIE_MS = 380;
+    private static final float DEG = Mth.DEG_TO_RAD;
+
+    private static Game game = null;
+
+    private CueilletteClient() {}
+
+    public static void init() {
+        Cueillette.opener = CueilletteClient::open;
+        Cueillette.receiver = CueilletteClient::see;
+    }
+
+    // ---- ce que voient les joueurs proches ----
+
+    /** La cueillette d'un joueur : les valeurs affichées rejoignent en douceur celles reçues. */
+    private static final class Vue {
+        final BlockPos pos;
+        final BlockState state;
+        float progres, tension, butProgres, butTension;
+        int etape = Cueillette.TIRE;
+        long endAt = 0, crackAt = -10_000;
+
+        Vue(BlockPos pos, BlockState state) {
+            this.pos = pos;
+            this.state = state;
+        }
+
+        /** Temps pendant lequel la plante reste dessinée après la fin. */
+        boolean over(long now) {
+            return etape != Cueillette.TIRE && now - endAt > (etape == Cueillette.OK ? SORTIE_MS : etape == Cueillette.ABANDON ? 200 : 0);
+        }
+    }
+
+    private static final Map<Integer, Vue> VUES = new HashMap<>();
+    private static long lastFrame = 0;
+
+    private static void see(Cueillette.Vue p) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return;
+        Vue v = VUES.get(p.entity());
+        if (p.etape() != Cueillette.TIRE) {
+            if (v == null || !v.pos.equals(p.pos())) return;
+            v.etape = p.etape();
+            v.endAt = Util.getMillis();
+            v.butTension = 0;
+            if (p.etape() == Cueillette.ABANDON) {
+                v.butProgres = 0;
+                if (isLocal(p.entity()) && game != null && game.result < 0 && game.pos.equals(p.pos())) game = null;
+            }
+            return;
+        }
+        if (v == null || !v.pos.equals(p.pos()) || v.etape != Cueillette.TIRE) {
+            BlockState state = level.getBlockState(p.pos());
+            if (!(state.getBlock() instanceof FloreBlock)) return;
+            VUES.put(p.entity(), v = new Vue(p.pos(), state));
+        }
+        v.butProgres = p.progres();
+        v.butTension = p.tension();
+    }
+
+    private static boolean isLocal(int entity) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        return player != null && player.getId() == entity;
+    }
+
+    private static Vue pulling(LivingEntity entity) {
+        if (VUES.isEmpty()) return null;
+        Vue v = VUES.get(entity.getId());
+        return v != null && v.etape == Cueillette.TIRE ? v : null;
+    }
+
+    // ---- mini-jeu ----
+
+    private static final class Game {
+        final BlockPos pos;
+        final float seconds, phase;
+        final long startAt = Util.getMillis();
+        float tension = 0, progres = 0;
+        int cracks = 0;
+        /** -1 en cours, 1 réussi, 0 raté. */
+        int result = -1;
+        long endAt = 0, slackUntil = 0, last = startAt;
+
+        Game(BlockPos pos, int ticks) {
+            this.pos = pos;
+            this.seconds = Math.max(10, ticks) / 20F;
+            this.phase = RandomSource.create().nextFloat() * 6.28F;
+        }
+
+        /** Milieu de la zone verte, qui se déplace lentement. */
+        float zone(long now) {
+            float t = (now - startAt) / 1000F;
+            return 0.58F + 0.12F * Mth.sin(t * 0.9F + phase) + 0.05F * Mth.sin(t * 2.1F + phase * 2);
+        }
+
+        boolean inZone(long now) {
+            return Math.abs(tension - zone(now)) <= ZONE_HALF;
+        }
+    }
+
+    private static void open(Cueillette.Open p) {
+        game = new Game(p.pos(), p.ticks());
+        hud();
+    }
+
+    private static void send(Game g, int etape) {
+        PacketDistributor.sendToServer(new Cueillette.Effort(g.pos, etape, Mth.clamp(g.progres, 0, 1), Mth.clamp(g.tension, 0, 1)));
+    }
+
+    private static void end(Game g, boolean ok) {
+        g.result = ok ? 1 : 0;
+        g.endAt = Util.getMillis();
+        send(g, ok ? Cueillette.OK : Cueillette.FAIL);
+    }
+
+    private static void play(SoundEvent sound, float volume, float pitch) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume));
+    }
+
+    /** Avance le mini-jeu, à chaque image (la jauge reste fluide). */
+    private static void step(Game g, long now) {
+        float dt = Math.min(0.1F, (now - g.last) / 1000F);
+        g.last = now;
+        if (g.result >= 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        boolean pull = mc.screen == null && now > g.slackUntil && mc.options.keyAttack.isDown();
+        g.tension = Mth.clamp(g.tension + (pull ? RISE : -FALL) * dt, 0, 1);
+        if (g.inZone(now)) g.progres = Math.min(1, g.progres + dt / g.seconds);
+        else g.progres = Math.max(0, g.progres - dt * 0.06F);
+        if (g.tension >= 1) {
+            g.cracks++;
+            g.slackUntil = now + 450;
+            g.tension = 0.35F;
+            g.progres = Math.max(0, g.progres - 0.12F);
+            Vue v = mc.player == null ? null : VUES.get(mc.player.getId());
+            if (v != null) v.crackAt = now;
+            play(SoundEvents.BAMBOO_WOOD_BREAK, 0.7F, 1.5F);
+            if (g.cracks >= MAX_CRACKS) end(g, false);
+        }
+        if (g.result < 0 && g.progres >= 1) end(g, true);
+    }
+
+    private static void hud() {
+        Game g = game;
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (g == null || player == null || g.result >= 0) return;
+        player.displayClientMessage(Component.literal("Maintiens le clic gauche pour tirer, reste dans le vert").withColor(0xEDEDED), true);
+    }
+
+    @SubscribeEvent
+    public static void onTick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null) {
+            game = null;
+            VUES.clear();
+            return;
+        }
+        long now = Util.getMillis();
+        for (Iterator<Map.Entry<Integer, Vue>> it = VUES.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            Vue v = e.getValue();
+            boolean gone = v.etape == Cueillette.TIRE
+                    && (mc.level.getEntity(e.getKey()) == null || !mc.level.getBlockState(v.pos).is(v.state.getBlock()));
+            if (v.over(now) || gone) it.remove();
+            else if (v.etape == Cueillette.TIRE) effects(mc.level, v);
+        }
+        Game g = game;
+        if (g == null) return;
+        if (g.result >= 0) {
+            if (now - g.endAt > 500) game = null;
+            return;
+        }
+        if (!mc.level.getBlockState(g.pos).hasProperty(FloreBlock.CUEILLIE)) {   // cassée par quelqu'un d'autre
+            game = null;
+            return;
+        }
+        boolean far = player.distanceToSqr(Vec3.atCenterOf(g.pos)) > 6 * 6 || !player.isAlive();
+        if (far || now - g.startAt > LIMIT_MS) {
+            send(g, Cueillette.ABANDON);
+            player.displayClientMessage(Component.literal(far ? "Cueillette abandonnée" : "Trop long : la plante tient encore"), true);
+            game = null;
+            return;
+        }
+        if (player.tickCount % 4 == 0) send(g, Cueillette.TIRE);
+        if (player.tickCount % 20 == 0) hud();
+    }
+
+    /** Pendant qu'on tire, la terre (ou le mur) s'effrite au pied de la plante. */
+    private static void effects(ClientLevel level, Vue v) {
+        RandomSource r = level.random;
+        if (v.tension < 0.25F || r.nextFloat() > v.tension * 0.7F) return;
+        Direction out = FloreBlock.outward(v.state);
+        BlockState ground = level.getBlockState(v.pos.relative(out.getOpposite()));
+        if (ground.isAir()) return;
+        Vec3 p = Vec3.atCenterOf(v.pos).relative(out, -0.46)
+                .add((r.nextFloat() - 0.5) * 0.4, (r.nextFloat() - 0.5) * (out.getAxis().isVertical() ? 0.02 : 0.4), (r.nextFloat() - 0.5) * 0.4);
+        level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, ground), p.x, p.y, p.z, out.getStepX() * 0.1, 0.05 + out.getStepY() * 0.05, out.getStepZ() * 0.1);
+        if (r.nextInt(7) == 0) {
+            level.playLocalSound(v.pos, SoundEvents.ROOTED_DIRT_HIT, net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 0.7F + v.tension * 0.4F, false);
+        }
+    }
+
+    /** Pendant le mini-jeu, les clics ne frappent pas et n'utilisent rien. */
+    @SubscribeEvent
+    public static void onClick(InputEvent.InteractionKeyMappingTriggered event) {
+        if (game == null || event.isPickBlock()) return;
+        event.setCanceled(true);
+        event.setSwingHand(false);
+    }
+
+    // ---- la plante qui bouge ----
+
+    private static boolean onScreen = false;
+    private static float scrX, scrY, scrR;
+
+    @SubscribeEvent
+    public static void onRender(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) plants(event);
+        else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) locate(event);
+    }
+
+    private static void plants(RenderLevelStageEvent event) {
+        long now = Util.getMillis();
+        float dt = Math.min(0.1F, (now - lastFrame) / 1000F);
+        lastFrame = now;
+        Minecraft mc = Minecraft.getInstance();
+        if (game != null) step(game, now);
+        if (VUES.isEmpty() || mc.level == null) return;
+        Vec3 cam = event.getCamera().getPosition();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        for (Map.Entry<Integer, Vue> e : VUES.entrySet()) {
+            Vue v = e.getValue();
+            if (v.over(now) || v.etape == Cueillette.FAIL) continue;
+            if (isLocal(e.getKey()) && game != null && game.result < 0) {   // sans attendre le serveur
+                v.progres = game.progres;
+                v.tension = game.tension;
+            } else {
+                float k = 1 - (float) Math.exp(-dt * 9);
+                v.progres += (v.butProgres - v.progres) * k;
+                v.tension += (v.butTension - v.tension) * k;
+            }
+            plant(event.getPoseStack(), buffers, mc, v, mc.level.getEntity(e.getKey()), cam, partial, now);
+        }
+        buffers.endBatch();
+    }
+
+    /** La plante tourne autour de son pied, s'étire quand on tire, se soulève peu à peu, puis sort vers le joueur. */
+    private static void plant(PoseStack ps, MultiBufferSource buffers, Minecraft mc, Vue v, Entity who, Vec3 cam, float partial, long now) {
+        Direction out = FloreBlock.outward(v.state);
+        Vec3 foot = Vec3.atCenterOf(v.pos).relative(out, -0.5);
+        float t = now / 1000F;
+        float crack = Math.max(0, 1 - (now - v.crackAt) / 300F);
+        float lift = 0.14F * v.progres + 0.03F * v.tension;
+        float swing = (2F + 5F * v.tension + 5F * v.progres + 14F * crack) * (v.etape == Cueillette.TIRE ? 1 : 0.3F);
+        float scale = 1;
+        Vec3 move = Vec3.ZERO;
+        if (v.etape == Cueillette.OK && who != null) {
+            float k = Mth.clamp((now - v.endAt) / (float) SORTIE_MS, 0, 1);
+            float ease = k * k * (3 - 2 * k);
+            Vec3 hand = who.getEyePosition(partial).add(0, -0.45, 0).add(who.getViewVector(partial).scale(0.35));
+            move = hand.subtract(foot).scale(ease).add(0, 0.35 * Mth.sin(k * Mth.PI), 0);
+            scale = 1 - 0.75F * ease;
+        }
+        ps.pushPose();
+        ps.translate(foot.x - cam.x + move.x, foot.y - cam.y + move.y, foot.z - cam.z + move.z);
+        ps.translate(out.getStepX() * lift, out.getStepY() * lift, out.getStepZ() * lift);
+        float a = swing * Mth.sin(t * 11F), b = swing * 0.7F * Mth.sin(t * 7.3F + 1);
+        if (out.getAxis() != Direction.Axis.X) ps.mulPose(Axis.XP.rotationDegrees(out.getAxis() == Direction.Axis.Z ? 0 : a));
+        if (out.getAxis() != Direction.Axis.Z) ps.mulPose(Axis.ZP.rotationDegrees(b));
+        if (out.getAxis().isHorizontal()) {
+            ps.mulPose(Axis.YP.rotationDegrees(a));
+            if (out.getAxis() == Direction.Axis.Z) ps.mulPose(Axis.XP.rotationDegrees(b));
+        }
+        float stretch = scale * (1 + 0.10F * v.tension), thin = scale * (1 - 0.05F * v.tension);
+        ps.scale(out.getAxis() == Direction.Axis.X ? stretch : thin, out.getAxis() == Direction.Axis.Y ? stretch : thin,
+                out.getAxis() == Direction.Axis.Z ? stretch : thin);
+        ps.translate(v.pos.getX() - foot.x, v.pos.getY() - foot.y, v.pos.getZ() - foot.z);
+        BakedModel model = mc.getBlockRenderer().getBlockModel(v.state);
+        RandomSource random = RandomSource.create();
+        long seed = v.state.getSeed(v.pos);
+        random.setSeed(seed);
+        for (RenderType type : model.getRenderTypes(v.state, random, ModelData.EMPTY)) {
+            mc.getBlockRenderer().getModelRenderer().tesselateBlock(mc.level, model, v.state, v.pos, ps, buffers.getBuffer(type),
+                    false, random, seed, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, type);
+        }
+        ps.popPose();
+    }
+
+    // ---- la jauge ----
+
+    /** Où est la plante à l'écran (en pixels d'interface). */
+    private static void locate(RenderLevelStageEvent event) {
+        onScreen = false;
+        Game g = game;
+        Minecraft mc = Minecraft.getInstance();
+        if (g == null || mc.level == null) return;
+        Vec3 c = Vec3.atCenterOf(g.pos).subtract(event.getCamera().getPosition());
+        Vec3 left = new Vec3(event.getCamera().getLeftVector());
+        Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix()).mul(event.getPoseStack().last().pose());
+        float[] p = project(m, c), q = project(m, c.subtract(left.scale(0.5)));
+        if (p == null || q == null) return;
+        float w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
+        scrX = (p[0] + 1) / 2 * w;
+        scrY = (1 - p[1]) / 2 * h;
+        scrR = Mth.clamp(Math.abs(q[0] - p[0]) / 2 * w, 18, 90);
+        onScreen = true;
+    }
+
+    private static float[] project(Matrix4f m, Vec3 p) {
+        Vector4f v = m.transform(new Vector4f((float) p.x, (float) p.y, (float) p.z, 1F));
+        return v.w <= 0.05F ? null : new float[]{v.x / v.w, v.y / v.w};
+    }
+
+    private static final int H = 84, W = 10;
+
+    @SubscribeEvent
+    public static void onGui(RenderGuiEvent.Post event) {
+        Game g = game;
+        if (g == null || !onScreen) return;
+        GuiGraphics gr = event.getGuiGraphics();
+        long now = Util.getMillis();
+        int x = Mth.clamp(Math.round(scrX + scrR + 8), 8, gr.guiWidth() - W - 20);
+        int y = Mth.clamp(Math.round(scrY) - H / 2, 8, gr.guiHeight() - H - 70);
+        boolean in = g.result < 0 && g.inZone(now);
+        // jauge de tension : zone verte mobile, haut rouge
+        gr.fill(x - 1, y - 1, x + W + 1, y + H + 1, 0xFF0E1210);
+        gr.fill(x, y, x + W, y + H, 0xD02A302C);
+        gr.fill(x, y, x + W, y + 7, 0xFFB23A3A);
+        float z = g.zone(now);
+        smooth(gr, x, y + H * (1 - z - ZONE_HALF), W, H * ZONE_HALF * 2, in ? 0xFF4FD58A : 0xFF2F8F5B);
+        float ty = y + H * (1 - g.tension);
+        smooth(gr, x - 3, ty - 1.5F, W + 6, 3, 0xFFFFFFFF);
+        // avancée : la plante sort de terre
+        int px = x + W + 5;
+        gr.fill(px - 1, y - 1, px + 5, y + H + 1, 0xFF0E1210);
+        gr.fill(px, y, px + 4, y + H, 0xD02A302C);
+        smooth(gr, px, y + H * (1 - g.progres), 4, H * g.progres, 0xFFF1D27A);
+        // craquements de la tige
+        for (int i = 0; i < MAX_CRACKS; i++) {
+            int cx = x + 1 + i * 6;
+            gr.fill(cx - 1, y + H + 4, cx + 5, y + H + 10, 0xFF0E1210);
+            gr.fill(cx, y + H + 5, cx + 4, y + H + 9, i < g.cracks ? 0xFFE0565B : 0xFF4A524D);
+        }
+    }
+
+    /** Rectangle placé au pixel d'écran près (pas au pixel d'interface), pour un mouvement fluide. */
+    private static void smooth(GuiGraphics gr, float x, float y, float w, float h, int color) {
+        if (h <= 0) return;
+        gr.pose().pushPose();
+        gr.pose().translate(x, y, 0);
+        gr.pose().scale(w, h, 1);
+        gr.fill(0, 0, 1, 1, color);
+        gr.pose().popPose();
+    }
+
+    // ---- les bras ----
+
+    /** Appelé à la fin de HumanoidModel.setupAnim : les deux bras tendus vers la plante, le corps qui tire en arrière. */
+    public static void pose(HumanoidModel<?> model, LivingEntity entity) {
+        Vue v = pulling(entity);
+        if (v == null) return;
+        float shake = Mth.sin(Util.getMillis() / 45F) * 2.5F * v.tension;
+        float bend = 16F * v.tension;
+        for (boolean right : new boolean[]{true, false}) {
+            var arm = right ? model.rightArm : model.leftArm;
+            float s = right ? 1 : -1;
+            arm.xRot = model.head.xRot - (84F - bend + shake) * DEG;
+            arm.yRot = model.head.yRot - s * (16F - 6F * v.tension) * DEG;
+            arm.zRot = 0;
+        }
+        if (model instanceof PlayerModel<?> pm) {
+            pm.leftSleeve.copyFrom(model.leftArm);
+            pm.rightSleeve.copyFrom(model.rightArm);
+        }
+    }
+
+    /** 1re personne : les deux mains nues avancent vers la plante, puis reculent et tremblent en tirant. */
+    @SubscribeEvent
+    public static void onRenderHand(RenderHandEvent event) {
+        AbstractClientPlayer player = Minecraft.getInstance().player;
+        Vue v = player == null ? null : pulling(player);
+        if (v == null) return;
+        event.setCanceled(true);
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        long now = Util.getMillis();
+        float crack = Math.max(0, 1 - (now - v.crackAt) / 300F);
+        PoseStack ps = event.getPoseStack();
+        for (boolean right : new boolean[]{true, false}) {
+            float s = right ? 1 : -1;
+            float shake = Mth.sin(now / 38F + s) * 0.008F * v.tension;
+            ps.pushPose();
+            // les mains se rapprochent l'une de l'autre et montent vers la plante ; en tirant, elles reviennent
+            ps.translate(-s * 0.36F + shake, 0.24F - 0.08F * v.tension + shake, -0.34F + 0.20F * v.tension + 0.12F * crack);
+            SearchAnimations.arm(ps, event.getMultiBufferSource(), event.getPackedLight(), player, right, 0.25F);
+            ps.popPose();
+        }
+    }
+}
