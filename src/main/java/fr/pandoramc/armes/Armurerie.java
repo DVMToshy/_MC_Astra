@@ -262,14 +262,14 @@ public final class Armurerie {
         return new Craft("pistolet_m9", "Pistolet M9", "tacz:m9a4", 68, 45, "base", List.of(
                 p("Carcasse", "carcasse_d_arme", "lower_base", NONE, false),
                 p("Détente", "mecanisme_de_detente", "trigger", new int[]{0}, false),
-                p("Chien", "ressort", "hammer", new int[]{0}, false),
-                p("Arrêtoir de culasse", "vis", "slide_release,mag_release", new int[]{0}, false),
+                p("Chien", "chien_d_arme", "hammer", new int[]{0}, false),
+                p("Arrêtoir de culasse", "arretoir_et_surete", "slide_release,mag_release", new int[]{0}, false),
                 p("Plaquettes de crosse", "poignee_d_arme", "grip", new int[]{0}, false),
-                p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
+                p("Canon", "canon_de_pistolet", "barrel", new int[]{0}, true),
                 p("Glissière", "glissiere", "slide_base,strips", new int[]{1, 2, 5}, true),
-                p("Sûreté", "vis", "safety", new int[]{6}, false),
+                p("Sûreté", "arretoir_et_surete", "safety", new int[]{6}, false),
                 p("Organes de visée", "organes_de_visee", "iron_sight", new int[]{6}, false),
-                p("Chargeur", "chargeur_vide", "mag_standard", new int[]{6}, false)));
+                p("Chargeur", "chargeur_de_pistolet", "mag_standard", new int[]{6}, false)));
     }
 
     private static State defaults() {
@@ -277,35 +277,35 @@ public final class Armurerie {
         list.add(new Craft("pistolet", "Pistolet 9 mm", "tacz:glock_17", 70, 40, "base", List.of(
                 p("Carcasse", "carcasse_d_arme", "grip_lower,deco", NONE, false),
                 p("Mécanisme de détente", "mecanisme_de_detente", "trigger", new int[]{0}, false),
-                p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
+                p("Canon", "canon_de_pistolet", "barrel", new int[]{0}, true),
                 p("Glissière", "glissiere", "slide_base,latter", new int[]{1, 2}, true),
                 p("Organes de visée", "organes_de_visee", "iron_sight", new int[]{3}, false),
-                p("Chargeur", "chargeur_vide", "mag_standard", new int[]{3}, false))));
+                p("Chargeur", "chargeur_de_pistolet", "mag_standard", new int[]{3}, false))));
         list.add(m9());
         list.add(new Craft("revolver", "Revolver .357", "tacz:rhino357", 66, 50, "loot", List.of(
                 p("Carcasse", "carcasse_d_arme", "gun_body", NONE, false),
                 p("Crosse", "poignee_d_arme", "grip", new int[]{0}, false),
                 p("Mécanisme de détente", "mecanisme_de_detente", "trigger", new int[]{0}, false),
-                p("Chien", "ressort", "hammer", new int[]{0}, false),
+                p("Chien", "chien_d_arme", "hammer", new int[]{0}, false),
                 p("Barillet", "barillet", "cylinder_crane", new int[]{0}, true),
-                p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
+                p("Canon", "canon_de_pistolet", "barrel", new int[]{0}, true),
                 p("Hausse et verrou", "organes_de_visee", "rear_sight,cylinder_release", new int[]{4, 5}, false))));
         list.add(new Craft("pompe", "Fusil à pompe", "tacz:m870", 58, 70, "loot", List.of(
                 p("Boîte de culasse", "carcasse_d_arme", "body,panel,screw", NONE, false),
-                p("Crosse", "crosse_d_arme", "stock", new int[]{0}, false),
+                p("Crosse", "crosse_en_bois", "stock", new int[]{0}, false),
                 p("Mécanisme de détente", "mecanisme_de_detente", "trigger,safety,safety2", new int[]{0}, false),
                 p("Canon long", "canon_d_arme", "barrel,sight", new int[]{0}, true),
-                p("Tube magasin", "tuyau_en_metal", "magazine", new int[]{3}, false),
-                p("Pompe", "garde_main", "slide2", new int[]{4}, true))));
+                p("Tube magasin", "tube_magasin", "magazine", new int[]{3}, false),
+                p("Pompe", "pompe_de_fusil", "slide2", new int[]{4}, true))));
         list.add(new Craft("assaut", "Fusil d'assaut", "tacz:ak47", 40, 120, "pnj", List.of(
                 p("Carcasse", "carcasse_d_arme", "lower2", NONE, false),
-                p("Crosse et poignée", "crosse_d_arme", "oem_stock_heavy,grip2", new int[]{0}, false),
+                p("Crosse et poignée", "crosse_ak", "oem_stock_heavy,grip2", new int[]{0}, false),
                 p("Mécanisme de détente", "mecanisme_de_detente", "trigger2,safety3", new int[]{0}, false),
                 p("Canon", "canon_d_arme", "barrel4,muzzle_default,iron_sight4", new int[]{0}, true),
-                p("Tube à gaz", "tuyau_en_metal", "gastube", new int[]{3}, false),
-                p("Garde-main et hausse", "garde_main", "iron_sight3", new int[]{4}, false),
-                p("Couvercle et culasse", "glissiere", "upper2,bolt", new int[]{2, 3}, true),
-                p("Chargeur", "chargeur_vide", "mag_standard", new int[]{6}, false))));
+                p("Tube à gaz", "tube_a_gaz", "gastube", new int[]{3}, false),
+                p("Garde-main et hausse", "garde_main_ak", "iron_sight3", new int[]{4}, false),
+                p("Couvercle et culasse", "couvre_culasse_ak", "upper2,bolt", new int[]{2, 3}, true),
+                p("Chargeur", "chargeur_ak", "mag_standard", new int[]{6}, false))));
         return new State(List.copyOf(list), MODS_DEFAUT.clone());
     }
 
@@ -341,6 +341,20 @@ public final class Armurerie {
                 CompoundTag pt = parts.getCompound(j);
                 String piece = vraiePiece(pt.getString("Nom").toLowerCase(Locale.ROOT), pt.getString("Item"), pt.getList("Os", Tag.TAG_STRING));
                 if (piece != null) pt.putString("Item", "pandoramc:" + piece);
+            }
+        }
+    }
+
+    /** Sauvegarde d'avant les pièces par famille d'armes : les pièces générales deviennent celles de l'arme (AK, pompe…). */
+    private static void piecesPrecises(CompoundTag tag) {
+        ListTag crafts = tag.getList("Crafts", Tag.TAG_COMPOUND);
+        for (int i = 0; i < crafts.size(); i++) {
+            CompoundTag ct = crafts.getCompound(i);
+            String gun = ct.getString("Arme"), type = Tacz.loaded() ? TaczGuns.type(gun) : "";
+            ListTag parts = ct.getList("Pieces", Tag.TAG_COMPOUND);
+            for (int j = 0; j < parts.size(); j++) {
+                CompoundTag pt = parts.getCompound(j);
+                pt.putString("Item", PiecesArmes.precise(gun, type, pt.getString("Nom"), pt.getString("Item")));
             }
         }
     }
@@ -527,6 +541,7 @@ public final class Armurerie {
         tag.putBoolean("Init", true);
         tag.putBoolean("Pieces3D", true);
         tag.putBoolean("VraiesPieces", true);
+        tag.putBoolean("PiecesPrecises", true);
         CompoundTag known = new CompoundTag();
         KNOWN.forEach((uuid, set) -> {
             ListTag l = new ListTag();
@@ -555,8 +570,9 @@ public final class Armurerie {
                     // clé abîmée : on l'oublie
                 }
             }
-            boolean anciennes = !tag.getBoolean("VraiesPieces");
-            if (anciennes) vraiesPieces(tag);
+            boolean anciennes = !tag.getBoolean("PiecesPrecises");
+            if (!tag.getBoolean("VraiesPieces")) vraiesPieces(tag);
+            if (anciennes) piecesPrecises(tag);
             state = read(tag);
             if (!tag.getBoolean("Pieces3D")) state = migrate(state);
             if (anciennes) save(event.getServer());
