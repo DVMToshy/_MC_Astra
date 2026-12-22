@@ -330,17 +330,28 @@ public final class NpcDirectory {
             return;
         }
         Entity npc = level.getEntity(uuid);
-        net.minecraft.world.level.ChunkPos chunk = npc != null ? npc.chunkPosition()
-                : new net.minecraft.world.level.ChunkPos(BlockPos.containing(e.x, e.y, e.z));
+        if (npc != null && !npc.isAlive()) npc = null;
+        BlockPos at = BlockPos.containing(e.x, e.y, e.z);
+        boolean reviving = false;
+        if (npc == null && e.dead) {
+            // Mort, en attente de réapparition : il revient tout de suite pour qu'on ouvre son menu.
+            BlockPos home = MerchantRespawns.reviveNow(level, uuid);
+            if (home == null) home = fr.pandoramc.mob.BanditRespawns.reviveNow(level, uuid);
+            if (home != null) {
+                at = home;
+                reviving = true;
+            }
+        }
+        net.minecraft.world.level.ChunkPos chunk = npc != null ? npc.chunkPosition() : new net.minecraft.world.level.ChunkPos(at);
         Session s = new Session(uuid, level, chunk);
         s.lastUse = server.getTickCount();
         SESSIONS.put(player.getUUID(), s);
         level.getChunkSource().addRegionTicket(TICKET, chunk, 2, chunk);
         if (npc != null) open(player, s, npc);
         else {
-            // Zone pas chargée : on la charge et on ouvre le menu dès que le PNJ est là (5 s max).
-            s.waitUntil = server.getTickCount() + 100;
-            player.displayClientMessage(Component.literal("Chargement du PNJ…"), true);
+            // Zone pas chargée (ou PNJ mort qui revient) : on la charge et on ouvre le menu dès qu'il est là (10 s max).
+            s.waitUntil = server.getTickCount() + 200;
+            player.displayClientMessage(Component.literal(reviving ? "Le PNJ réapparaît…" : "Chargement du PNJ…"), true);
         }
     }
 
@@ -371,11 +382,12 @@ public final class NpcDirectory {
                 continue;
             }
             Entity npc = s.level.getEntity(s.npc);
+            if (npc != null && !npc.isAlive()) npc = null;
             if (s.waitUntil > 0) {
                 if (npc != null) open(player, s, npc);
                 else if (now > s.waitUntil) {
                     it.remove();
-                    player.displayClientMessage(Component.literal("Ce PNJ n'est pas à sa place (absent de la map ?)."), true);
+                    player.displayClientMessage(Component.literal("Le PNJ n'est pas là pour l'instant, réessaie dans un moment."), true);
                 }
                 continue;
             }
