@@ -16,7 +16,10 @@ package fr.pandoramc.blessures;
  *                est posé dessus ({@link #pansement()})
  */
 public record Blessure(int type, int taille, int partie, int face, float u, float v, int graine, int stade, boolean saigne, int soins) {
-    public static final int BLEU = 0, COUPURE = 1, BALLE = 2, MORSURE = 3;
+    public static final int BLEU = 0, COUPURE = 1, BALLE = 2, MORSURE = 3, FRACTURE = 4;
+    public static final int TYPES = 5;
+    /** À partir de cette gravité, une fracture est ouverte : l'os a percé la peau. */
+    public static final int OUVERTE = 3;
     public static final int STADES = 4;
 
     public static final int DESINFECTEE = 1, EXTRAITE = 2, RECOUSUE = 4, GARROT = 64;
@@ -29,6 +32,17 @@ public record Blessure(int type, int taille, int partie, int face, float u, floa
 
     public int pansement() {
         return soins >> 3 & 7;
+    }
+
+    /** Fracture dont l'os a percé la peau. */
+    public boolean ouverte() {
+        return type == FRACTURE && taille >= OUVERTE;
+    }
+
+    /** Pansement, bandage ou attelle, qui se coupe aux ciseaux (une crème ou de la glace part toute seule). */
+    public boolean aCouper() {
+        int p = pansement();
+        return p != 0 && p != POMMADE && p != GLACE;
     }
 
     /** Les mêmes soins, avec ce pansement à la place de l'ancien. */

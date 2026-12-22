@@ -1,14 +1,17 @@
 package fr.pandoramc.profil;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.generateur.Comptes;
 import fr.pandoramc.personnage.Personnage;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -22,6 +25,8 @@ public final class Profil {
 
     public static void register(IEventBus modEventBus) {
         modEventBus.addListener(Profil::registerPayloads);
+        modEventBus.addListener(Joueurs::registerPayloads);
+        NeoForge.EVENT_BUS.register(Joueurs.class);
     }
 
     /** Client → serveur : « donne-moi ma fiche ». */
@@ -36,7 +41,7 @@ public final class Profil {
         }
     }
 
-    /** Serveur → client : prénom, nom, âge, ville et histoire du joueur (vide = personnage pas encore créé). */
+    /** Serveur → client : identité et faction du joueur (vide = personnage pas encore créé). */
     public record FichePayload(CompoundTag data) implements CustomPacketPayload {
         public static final Type<FichePayload> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "profil_fiche"));
@@ -62,10 +67,25 @@ public final class Profil {
     }
 
     private static CompoundTag fiche(ServerPlayer player) {
-        CompoundTag data = player.getData(Personnage.DATA);
+        CompoundTag out = identite(player.getData(Personnage.DATA));
+        faction(player.server, player.getStringUUID(), out);
+        return out;
+    }
+
+    /** Ce qui s'affiche sur la fiche : prénom, nom, âge, sexe, ville et histoire. */
+    static CompoundTag identite(CompoundTag data) {
         CompoundTag out = new CompoundTag();
-        for (String cle : new String[]{"prenom", "nom", "ville", "histoire"}) out.putString(cle, data.getString(cle));
+        for (String cle : new String[]{"prenom", "nom", "sexe", "ville", "histoire"}) out.putString(cle, data.getString(cle));
         out.putInt("age", data.getInt("age"));
         return out;
+    }
+
+    /** Ajoute la faction du joueur (nom, couleur, grade) ; rien s'il n'en a pas. */
+    static void faction(MinecraftServer server, String uuid, CompoundTag out) {
+        Comptes.Appartenance a = Comptes.appartenance(server, uuid);
+        if (a == null) return;
+        out.putString("faction", a.nom());
+        out.putInt("couleur", a.couleur());
+        out.putString("grade", a.grade());
     }
 }

@@ -16,6 +16,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -229,7 +230,11 @@ abstract class FeuilleScreen extends Screen {
 
     /** Bandeau d'un sous-écran : retour au profil et titre. */
     void bandeau(GuiGraphics g, String titre) {
-        bouton(g, "Profil", "ui_gauche", 24, 14, 112, 44, 15, true, this::onClose);
+        bandeau(g, "Profil", titre);
+    }
+
+    void bandeau(GuiGraphics g, String retour, String titre) {
+        bouton(g, retour, "ui_gauche", 24, 14, 112, 44, 15, true, this::onClose);
         texte(g, titre, POCHOIR, 34, 160, 36, CREME, true);
     }
 
@@ -284,11 +289,79 @@ abstract class FeuilleScreen extends Screen {
         return y;
     }
 
+    // --- Fiche d'identité ----------------------------------------------------------------------
+
+    /** Feuille d'identité d'un personnage (344 × 600). {@code vide} : phrase écrite si le personnage n'est pas créé. */
+    void fiche(GuiGraphics g, CompoundTag f, String pseudo, float x0, float y0, String vide) {
+        tourner(g, x0 + 172, y0 + 300, -1.2F, () -> {
+            pose(g, "fiche", x0, y0, 344, 600);
+            image(g, "ruban", x0 + 124, y0 - 8, 96, 24, false);
+            ecrireFiche(g, f, pseudo, x0 + 34, y0, vide);
+        });
+    }
+
+    private void ecrireFiche(GuiGraphics g, CompoundTag f, String pseudo, float x, float y0, String vide) {
+        float w = 276, y = y0 + 40;
+        boolean cree = !f.getString("prenom").isEmpty();
+        String prenom = cree ? f.getString("prenom") : pseudo, nom = f.getString("nom");
+        // le nom sur une ligne s'il tient, sinon prénom puis nom
+        String entier = (prenom + " " + nom).strip();
+        float taille = Math.min(54, 54 * w / Math.max(1, largeur(entier, MAIN_GRAND, 54)));
+        if (taille >= 40 || nom.isEmpty()) {
+            texte(g, entier, MAIN_GRAND, taille, x, y + 24, ENCRE, false);
+            y += 62;
+        } else {
+            for (String s : new String[]{prenom, nom}) {
+                texte(g, s, MAIN_GRAND, Math.min(48, 48 * w / Math.max(1, largeur(s, MAIN_GRAND, 48))), x, y + 20, ENCRE, false);
+                y += 42;
+            }
+            y += 8;
+        }
+        if (cree) {
+            y = ligne(g, "Âge", f.getInt("age") + " ans", x, y, w);
+            y = ligne(g, "Sexe", "femme".equals(f.getString("sexe")) ? "Femme" : "Homme", x, y, w);
+            y = ligne(g, "Origine", f.getString("ville").isEmpty() ? "Inconnue" : f.getString("ville"), x, y, w);
+        }
+        y = ligne(g, "Faction", f.getString("faction").isEmpty() ? "Aucune" : f.getString("faction"), x, y, w);
+        trait(g, x, y, w);
+        if (!cree) {
+            paragraphe(g, vide, MAIN, 28, 33, x, y + 14, w, ENCRE);
+            return;
+        }
+        texte(g, "Son histoire", TEXTE, 15, x, y + 28, ENCRE2, false);
+        y += 42;
+        String histoire = f.getString("histoire").isBlank() ? ("femme".equals(f.getString("sexe")) ? "Elle" : "Il") + " ne parle pas de son passé." : f.getString("histoire");
+        // une longue histoire s'écrit plus petit pour tenir sur la feuille
+        float bas = y0 + 568, t = 28;
+        List<String> lignes = couper(histoire, MAIN, t, w);
+        while (t > 14 && lignes.size() * t * 1.18F > bas - y) lignes = couper(histoire, MAIN, --t, w);
+        for (String l : lignes) {
+            if (y + t > bas + 8) break;
+            texte(g, l, MAIN, t, x, y + t * 0.59F, ENCRE, false);
+            y += t * 1.18F;
+        }
+    }
+
+    static void trait(GuiGraphics g, float x, float y, float w) {
+        rect(g, x, y, w, 2, 0x4D3C2C14);
+    }
+
+    private float ligne(GuiGraphics g, String nom, String valeur, float x, float y, float w) {
+        trait(g, x, y, w);
+        texte(g, nom, TEXTE, 15, x, y + 20, ENCRE2, false);
+        float max = w - largeur(nom, TEXTE, 15) - 20;
+        texteDroite(g, valeur, MAIN, Math.min(27, 27 * max / Math.max(1, largeur(valeur, MAIN, 27))), x + w, y + 19, ENCRE, false);
+        return y + 38;
+    }
+
     // --- Personnage ----------------------------------------------------------------------------
 
     /** Le vrai joueur en 3D, avec son skin et sa tenue. {@code pieds} : hauteur du sol ; {@code bloc} : taille d'un bloc. */
     static void joueur(GuiGraphics g, float cx, float pieds, float bloc, float angle, float profondeur) {
-        LivingEntity e = Minecraft.getInstance().player;
+        personnage(g, Minecraft.getInstance().player, cx, pieds, bloc, angle, profondeur);
+    }
+
+    static void personnage(GuiGraphics g, LivingEntity e, float cx, float pieds, float bloc, float angle, float profondeur) {
         if (e == null) return;
         float corps = e.yBodyRot, corpsO = e.yBodyRotO, y = e.getYRot(), x = e.getXRot(), teteO = e.yHeadRotO, tete = e.yHeadRot, xo = e.xRotO;
         e.yBodyRot = e.yBodyRotO = 180 - angle;

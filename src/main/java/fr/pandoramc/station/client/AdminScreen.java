@@ -136,6 +136,8 @@ public class AdminScreen extends Screen {
                 rows.add(new Row(ICON_SYSTEMS, "Systèmes", "Items, nourriture, PNJ…", () -> minecraft.setScreen(new SystemsScreen(this))));
                 rows.add(new Row(ICON_PERSON, "Actions personnelles", () -> open(Page.PERSONAL, 0)));
                 rows.add(new Row(ICON_PEOPLE, "Gestion des joueurs", () -> {}));
+                rows.add(new Row(ICON_PERSON, "Profils des joueurs", "Tous ceux qui sont déjà venus",
+                        () -> minecraft.setScreen(new fr.pandoramc.profil.client.JoueursScreen(this))));
                 rows.add(new Row(ICON_SERVER, "Gestion du serveur", () -> open(Page.SERVER, 0)));
                 rows.add(new Row(ICON_FLAG, "Suivi des reports", () -> {}));
                 rows.add(new Row(ICON_SETTINGS, "Paramètres", () -> {}));
@@ -442,7 +444,7 @@ public class AdminScreen extends Screen {
         switch (page) {
             case SAFE -> open(Page.SAFES, safeRow);
             case SAFES -> open(Page.SERVER, 0);
-            case SERVER -> open(Page.ADMIN, 4);
+            case SERVER -> open(Page.ADMIN, 5);
             default -> open(Page.ADMIN, 0);
         }
     }
