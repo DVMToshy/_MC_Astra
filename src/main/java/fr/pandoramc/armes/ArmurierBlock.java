@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -49,7 +50,8 @@ public class ArmurierBlock extends ContentBlock {
     /** Nom affiché d'une table. */
     public static String nom(String id) {
         ResourceLocation rl = ResourceLocation.tryParse(id);
-        return rl == null ? id : BuiltInRegistries.BLOCK.get(rl).getName().getString();
+        // le nom choisi dans content/blocks est porté par l'item, pas par le bloc
+        return rl == null ? id : new ItemStack(BuiltInRegistries.BLOCK.get(rl)).getHoverName().getString();
     }
 
     public double[] place() {

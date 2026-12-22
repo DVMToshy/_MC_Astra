@@ -28,6 +28,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -109,6 +110,7 @@ public class ArmurerieScreen extends Screen {
         }
         x0 = (width - w) / 2;
         y0 = (height - h) / 2;
+        fonds();
         refresh();
         if (montage) layout();
     }
@@ -268,8 +270,22 @@ public class ArmurerieScreen extends Screen {
 
     // ---- géométrie ----
 
-    private static final ResourceLocation TABLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/etabli.png"),
-            TABLE_MONTAGE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/etabli_montage.png");
+    /** Fond de l'interface : le dessus de l'établi ouvert (livre, puis montage). */
+    private ResourceLocation fond, fondMontage;
+
+    /** Texture assortie au bloc : etabli_d_armes_bois → etabli_bois.png ; un établi sans fond à lui prend celui d'origine. */
+    private void fonds() {
+        String nom = minecraft.level == null ? "etabli"
+                : BuiltInRegistries.BLOCK.getKey(minecraft.level.getBlockState(pos).getBlock()).getPath().replace("etabli_d_armes", "etabli");
+        fond = texture(nom);
+        fondMontage = texture(nom + "_montage");
+        if (minecraft.getResourceManager().getResource(fond).isEmpty()) fond = texture("etabli");
+        if (minecraft.getResourceManager().getResource(fondMontage).isEmpty()) fondMontage = texture("etabli_montage");
+    }
+
+    private static ResourceLocation texture(String nom) {
+        return ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/" + nom + ".png");
+    }
 
     /** Point (x, y) de la texture de l'établi (320×180) à l'écran. */
     private int tx(float u) {
@@ -356,7 +372,7 @@ public class ArmurerieScreen extends Screen {
 
     private void renderBook(GuiGraphics g, int mx, int my, float pt) {
         // l'établi vu de dessus
-        g.blit(TABLE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
+        g.blit(fond, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         int[] b = book();
         int half = b[2] / 2;
         // le livre posé dessus (ombre, couverture, deux pages)
@@ -433,7 +449,7 @@ public class ArmurerieScreen extends Screen {
         int gy = m[1] + Math.round(m[3] * 0.38F);
         g.fill(m[0] + m[2] / 6, gy + m[3] / 6, m[0] + m[2] * 5 / 6, gy + m[3] / 6 + 4, 0x30000000);
         g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
-        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.58F, yaw, pitch, miss > 0 || !ici(c) ? 0.32F : 1);
+        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.58F, yaw, pitch, miss > 0 || !ici(c) ? 0.45F : 1);
         g.disableScissor();
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
@@ -442,12 +458,29 @@ public class ArmurerieScreen extends Screen {
         Component st = Ui.modernBold(state);
         int[] ob = openButton();
         boolean ici = ici(c), pret = ici && miss == 0;
+        // pas la bonne table : la recette et l'arme passent sous un voile gris
+        if (!ici) {
+            g.fill(b[0] + half + 1, b[1], b[0] + b[2], b[1] + b[3], 0x9A8F8C84);
+            g.fill(m[0] - 6, m[1] - 6, m[0] + m[2] + 6, m[1] + m[3] + 6, 0x8C7E7E7C);
+        }
         if (ici) g.drawString(font, st, m[0] + (m[2] - font.width(st)) / 2, ob[1] - 13, miss > 0 ? Pages.CHALK_BAD : Pages.CHALK_OK, true);
         else {
-            List<FormattedCharSequence> lines = font.split(Ui.modern("Se monte sur : " + c.nomsTables()), m[2] - 8);
-            int n = Math.min(3, lines.size());
-            for (int i = 0; i < n; i++)
-                g.drawString(font, lines.get(i), m[0] + (m[2] - font.width(lines.get(i))) / 2, ob[1] - 3 - (n - i) * 10, Pages.CHALK_BAD, true);
+            // un petit mot scotché : les tables qui conviennent, une par ligne
+            List<String> lignes = new ArrayList<>(List.of("Se monte sur :"));
+            for (String t2 : c.tables()) lignes.add(ArmurierBlock.nom(t2));
+            if (lignes.size() > 4) {
+                int reste = lignes.size() - 3;
+                lignes = new ArrayList<>(lignes.subList(0, 3));
+                lignes.add("et " + reste + " autres");
+            }
+            int nh = 28 + lignes.size() * 10, ny = ob[1] - 6 - nh;
+            Pages.note(g, m[0] + 6, ny, m[2] - 12, nh);
+            Component non = Pages.handBig("Pas sur cette table");
+            g.drawString(font, non, m[0] + (m[2] - font.width(non)) / 2, ny + 3, Pages.BAD, false);
+            for (int k = 0; k < lignes.size(); k++) {
+                Component l = Pages.hand(Pages.fitHand(font, lignes.get(k), m[2] - 24));
+                g.drawString(font, l, m[0] + (m[2] - font.width(l)) / 2, ny + 22 + k * 10, k == 0 ? Pages.MUTED : Pages.INK, false);
+            }
         }
         Pages.plate(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], pret && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, pret);
         if (hover != null) {
@@ -611,7 +644,7 @@ public class ArmurerieScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         if (minecraft.player == null || sceneAt != 0) return;
-        if (crafts.isEmpty() || craft == null) g.blit(TABLE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
+        if (crafts.isEmpty() || craft == null) g.blit(fond, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         if (crafts.isEmpty() || craft == null) {
             title(g, "Établi d'armurier", "");
             Component c = Ui.modern("Tu n'as encore appris aucun plan d'arme.");
@@ -656,7 +689,7 @@ public class ArmurerieScreen extends Screen {
     }
 
     private void renderMontage(GuiGraphics g, int mx, int my) {
-        g.blit(TABLE_MONTAGE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
+        g.blit(fondMontage, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         int done = 0;
         for (boolean b : placed) if (b) done++;
         title(g, craft.nom(), done + " / " + placed.length + " pièces");

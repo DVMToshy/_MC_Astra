@@ -154,8 +154,14 @@ final class Pages {
         g.flush();
         Lighting.setupFor3DItems();
         RenderSystem.enableDepthTest();
-        if (alpha < 1) TaczParts.draw(ps, g.bufferSource(), model, all, Set.of(), 0.55F, 0.6F, 0.68F, alpha);
-        else TaczParts.draw(ps, g.bufferSource(), model, all, Set.of(), 1, 1, 1, 1);
+        if (alpha < 1) {
+            // d'abord la profondeur seule : sinon les faces cachées s'additionnent et l'arme paraît opaque
+            RenderSystem.colorMask(false, false, false, false);
+            TaczParts.draw(ps, g.bufferSource(), model, all, Set.of(), 1, 1, 1, alpha);
+            g.flush();
+            RenderSystem.colorMask(true, true, true, true);
+            TaczParts.draw(ps, g.bufferSource(), model, all, Set.of(), 0.85F, 0.88F, 0.92F, alpha);
+        } else TaczParts.draw(ps, g.bufferSource(), model, all, Set.of(), 1, 1, 1, 1);
         g.flush();
         ps.popPose();
     }
