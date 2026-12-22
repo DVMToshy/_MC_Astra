@@ -40,7 +40,10 @@ abstract class GenerateContentTask extends DefaultTask {
     static final List<String> EQUIPMENTS = ['cagoule', 'collier', 'gilet', 'sac', 'montre']
     static final List<String> MINING_LEVELS = ['wood', 'stone', 'iron', 'diamond', 'netherite']
     static final String ID = /[a-z0-9_]{1,40}/
-    static final List<String> SOUNDS = ['wood', 'stone', 'metal', 'wool', 'glass']
+    static final List<String> SOUNDS = ['wood', 'stone', 'metal', 'wool', 'glass', 'grass', 'fungus']
+
+    /** Mouvements possibles des particules d'une plante. */
+    static final List<String> PARTICLES = ['monte', 'tombe', 'flotte', 'jet', 'goutte']
 
     @InputDirectory
     @PathSensitive(PathSensitivity.RELATIVE)
@@ -241,6 +244,12 @@ abstract class GenerateContentTask extends DefaultTask {
             } else {
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
+            }
+            if (block.surfaces) {
+                // Champignon, plante : posable au sol, au mur et au plafond.
+                writeSurfaces(model, block, bbmodel, out, modId, id)
+                blocks << block
+                return
             }
             Map variants = [:]
             ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
@@ -507,6 +516,61 @@ abstract class GenerateContentTask extends DefaultTask {
         return outfits
     }
 
+    /**
+     * Bloc posable sur toutes les surfaces ("surfaces") : états facing + face (floor, wall, ceiling), le modèle est tourné
+     * pour que sa base touche la surface. "plafond" = modèle qui pend (lianes) : au mur il garde le haut en haut,
+     * avec le modèle <id>_mur.bbmodel (appuyé contre z = 16) s'il existe.
+     */
+    protected void writeSurfaces(BbModel model, Map block, File bbmodel, File out, String modId, String id) {
+        boolean hangs = block.surfaces == 'plafond'
+        String wallModel = "${modId}:block/${id}"
+        BbModel wall = null
+        File wallFile = new File(bbmodel.parentFile, "${id}_mur.bbmodel")
+        if (hangs && wallFile.isFile()) {
+            wall = readModel(wallFile, "content/blocks/${wallFile.name}", true)
+            if (wall == null) return
+            writeTextures(wall, out, modId, 'block', "${id}_mur")
+            wallModel = "${modId}:block/${id}_mur"
+            write(new File(out, "assets/${modId}/models/block/${id}_mur.json"), wall.model(wallModel, 'minecraft:block/block'))
+        }
+        Map variants = [:]
+        ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
+            ['floor', 'wall', 'ceiling'].each { String face ->
+                int x = face == 'wall' ? (hangs ? 0 : 270) : ((face == 'ceiling') != hangs ? 180 : 0)
+                int ry = x ? (y + 180) % 360 : y
+                Map v = [model: face == 'wall' ? wallModel : "${modId}:block/${id}".toString()]
+                if (x) v.x = x
+                if (ry) v.y = ry
+                variants["face=${face},facing=${facing}".toString()] = v
+            }
+        }
+        write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
+        write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
+                type : 'minecraft:block',
+                pools: [[rolls: 1, entries: [[type: 'minecraft:item', name: "${modId}:${id}".toString()]],
+                         conditions: [[condition: 'minecraft:survives_explosion']]]],
+                random_sequence: "${modId}:blocks/${id}".toString()])
+        // Une seule boîte, limitée au bloc : c'est plus simple à viser qu'un contour de feuilles.
+        def box = { BbModel m -> (0..2).collect { Math.max(0d, Math.min(15d, m.min[it])) } + (0..2).collect { Math.max(1d, Math.min(16d, m.max[it])) } }
+        block.shape = box(model)
+        block.boxes = [block.shape]
+        block.shapeMur = box(wall ?: model)
+        // Inventaire : modèle entier, centré dans la case.
+        double[] dims = (0..2).collect { model.max[it] - model.min[it] } as double[]
+        double s = Math.min(15d / BbModel.guiExtent(dims), 1.2d)
+        double up = Math.max(-80d, Math.min(80d, (8 - (model.min[1] + model.max[1]) / 2) * s * Math.cos(Math.toRadians(30))))
+        double fit = Math.min(1d, 16d / dims.max())
+        def scaled = { double k -> [Math.round(k * fit * 10000d) / 10000d] * 3 }
+        write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString(), display: [
+                gui                  : [rotation: [30, 225, 0], translation: [0, Math.round(up * 100d) / 100d, 0], scale: [Math.round(s * 10000d) / 10000d] * 3],
+                ground               : [rotation: [0, 0, 0], translation: [0, 3, 0], scale: scaled(0.35)],
+                fixed                : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: scaled(0.6)],
+                thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: scaled(0.45)],
+                thirdperson_lefthand : [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: scaled(0.45)],
+                firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 0, 0], scale: scaled(0.5)],
+                firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 0, 0], scale: scaled(0.5)]]])
+    }
+
     protected Set<String> lootIds = [] as Set
 
     protected String readLoot(def value, String where) {
@@ -537,6 +601,23 @@ abstract class GenerateContentTask extends DefaultTask {
                      flammes    : data.flammes == true,
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
+        // Champignons, plantes : se posent au sol, au mur et au plafond. "sol" = le modèle pousse depuis le bas, "plafond" = il pend du haut.
+        if (data.surfaces != null) {
+            if (data.surfaces in ['sol', 'plafond']) block.surfaces = data.surfaces
+            else errors << "${where} : \"surfaces\" doit être sol ou plafond (l'endroit où le modèle est accroché)."
+        }
+        // Particules colorées (spores, pollen, braises...) des blocs avec "surfaces". Zone de départ en pixels du modèle.
+        if (data.particules != null) {
+            Map q = data.particules instanceof Map ? data.particules as Map : [:]
+            List zone = q.zone instanceof List && (q.zone as List).size() == 6 ? q.zone as List : [4, 4, 4, 12, 12, 12]
+            if (!data.surfaces) errors << "${where} : \"particules\" demande aussi \"surfaces\"."
+            if (!(q.mouvement in PARTICLES)) errors << "${where} : \"particules.mouvement\" doit être ${PARTICLES.join(', ')}."
+            if (!(q.couleur ==~ /#[0-9A-Fa-f]{6}/)) errors << "${where} : \"particules.couleur\" doit être une couleur comme #3FD8FF."
+            block.particules = [mouvement: q.mouvement, couleur: q.couleur,
+                                nombre   : number(q.nombre, 10, 1, 60, true, "${where} : \"particules.nombre\""),
+                                taille   : number(q.taille, 0.4, 0.1, 4, false, "${where} : \"particules.taille\" (pixels)"),
+                                zone     : zone.collect { number(it, 8, -16, 32, false, "${where} : \"particules.zone\" (x1, y1, z1, x2, y2, z2 en pixels)") }]
+        }
         // Échelle (draisine, cuve...) : le modèle est agrandi en jeu au-delà de la taille max d'un modèle (3 blocs).
         if (data.echelle != null) {
             double e = number(data.echelle, 1, 1, 4, false, "${where} : \"echelle\" (1 = taille du modèle, 2 = deux fois plus grand)")

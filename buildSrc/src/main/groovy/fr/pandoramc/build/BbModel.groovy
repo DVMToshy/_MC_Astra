@@ -260,6 +260,9 @@ class BbModel {
             List<Double> to = (0..2).collect { place(it, Math.max(num(el.from[it], 0), num(el.to[it], 0))) }
             Map out = [from: from, to: to]
             if (el.shade == false) out.shade = false   // pas d'ombrage (flammes, lumières)
+            // Cube lumineux (« Light Emission » dans Blockbench) : il reste éclairé même dans le noir.
+            int glow = Math.max(0, Math.min(15, num(el.light_emission, 0) as int))
+            if (glow > 0) out.neoforge_data = [block_light: glow, sky_light: glow, ambient_occlusion: false]
 
             List rot = el.rotation instanceof List ? el.rotation as List : [0, 0, 0]
             int axis = (0..2).max { Math.abs(num(rot[it], 0)) }

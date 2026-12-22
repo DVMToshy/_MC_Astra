@@ -120,6 +120,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Actes.class);
         BLOCKS.register(modEventBus);
+        fr.pandoramc.flore.Flore.PARTICLES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);

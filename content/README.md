@@ -70,9 +70,11 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 |---|---|
 | `name`, `description`, `tab`, `loot` | Comme pour les items |
 | `hardness` | Solidité, 0 à 50 (1,5 par défaut, comme la pierre) |
-| `sound` | `wood`, `stone`, `metal`, `wool` ou `glass` |
+| `sound` | `wood`, `stone`, `metal`, `wool`, `glass`, `grass` ou `fungus` |
 | `light` | Lumière émise, 0 à 15 |
 | `collision` | `false` : on peut le traverser |
+| `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe) |
+| `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
 | `ouvert` | Bloc qui s'ouvre (coffre-fort…) : l'identifiant de sa version ouverte, ex. `"coffre_fort_ouvert"` |
 | `armurier` | Établi d'armes : `{ "x": 8, "y": 15.5, "z": 6 }` = où l'arme en cours de montage est posée sur le modèle, en pixels |
 | `code` | Avec `ouvert` : `true` = un pavé numérique demande un code à 4 chiffres pour l'ouvrir (choisi par celui qui le pose) |
@@ -80,6 +82,8 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 **Bloc qui s'ouvre** : les deux modèles (fermé et ouvert) rangent les cubes de la porte dans un groupe (dossier Blockbench) nommé `porte`, dont l'origine est sur la charnière. Dans le modèle ouvert, ces cubes sont tournés autour de Y depuis cette origine (22,5° ou 45°). En jeu, un clic droit fait pivoter la porte et change de version ; cassé, le bloc ouvert redonne le bloc fermé.
 
 Les collisions et le contour suivent les cubes du modèle, y compris ce qui dépasse sur les côtés (jusqu'à un bloc) et jusqu'à un bloc au-dessus.
+
+Un cube avec « Light Emission » (Blockbench) reste éclairé dans le noir.
 
 À la compilation, `./gradlew build` vérifie ces fichiers (message d'erreur en français si quelque chose cloche) et les range dans le mod.
 
