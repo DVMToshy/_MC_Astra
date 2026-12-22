@@ -13,6 +13,7 @@ import org.joml.Vector3f;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Soins;
 import fr.pandoramc.blessures.client.BlessuresClient;
+import fr.pandoramc.blessures.client.QteSoinClient;
 import fr.pandoramc.content.ItemEdits;
 import fr.pandoramc.content.Medical;
 import fr.pandoramc.mob.Marques;
@@ -34,9 +35,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class MedicalScreen extends Screen {
     /** Pages au-dessus de la liste des objets. */
-    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3;
-    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin"};
-    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E};
+    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3, JEUX = 4;
+    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin", "Mini-jeux de soin"};
+    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E, 0xFF2F7DB8};
 
     private static final String[] TYPES = {"Bleus", "Coupures", "Balles", "Morsures"};
     private static final int[] TYPES_COULEUR = {0xFF5A4A9A, 0xFFB3261E, 0xFF7A2438, 0xFFB8652A};
@@ -66,6 +67,7 @@ public class MedicalScreen extends Screen {
     private boolean marques, saignement, autrui, gants, tiers, desinfecter, extraire, bouger;
     private int guerison, intensite, duree, perte, gestes, soignee;
     private final int[] seul = new int[4], recoudre = new int[4];
+    private Soins.Qte qte = Soins.Qte.NORMAL;
     private final Map<String, Soins.Soin> soins = new LinkedHashMap<>();
     private boolean dirty = false;
 
@@ -102,6 +104,7 @@ public class MedicalScreen extends Screen {
         bouger = s.bouger();
         gestes = s.gestes();
         soignee = s.soignee();
+        qte = s.qte();
         for (int t = 0; t < 4; t++) {
             seul[t] = s.seul().get(t);
             recoudre[t] = s.recoudre().get(t);
@@ -117,7 +120,7 @@ public class MedicalScreen extends Screen {
         soins.entrySet().removeIf(e -> e.getValue().equals(Soins.base(e.getKey())));
         PacketDistributor.sendToServer(new Soins.SavePayload(new Soins.Settings(marques, guerison, saignement, intensite, duree,
                 perte, autrui, gants, tiers, List.of(seul[0], seul[1], seul[2], seul[3]), desinfecter, extraire,
-                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, Map.copyOf(soins)).toJson()));
+                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, qte, Map.copyOf(soins)).toJson()));
         dirty = false;
         toast("Système médical actualisé pour tout le serveur");
     }
@@ -201,6 +204,7 @@ public class MedicalScreen extends Screen {
         else if (page == SAIGNEMENT) y = renderSaignement(g, ex, y, ew, hx, hy);
         else if (page == MOBS) y = renderMobs(g, ex, y, ew, hx, hy);
         else if (page == ETAPES) y = renderEtapes(g, ex, y, ew, hx, hy);
+        else if (page == JEUX) y = renderJeux(g, ex, y, ew, hx, hy);
         else y = renderMarques(g, ex, y, ew, hx, hy);
         g.disableScissor();
         contentH = y + 8 + scroll - top();
@@ -364,6 +368,68 @@ public class MedicalScreen extends Screen {
         return y;
     }
 
+    /** « Mini-jeux de soin » : difficulté, gestes concernés et essai de chaque mini-jeu. */
+    private int renderJeux(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Mini-jeux de soin", ex, y, ew, "Pour soigner un autre joueur, il faut réussir le geste à la souris.",
+                "Une erreur fait mal au blessé.");
+        int half = (ew - 6) / 2, rx = ex + half + 6, tiersW = (ew - 6) / 3;
+        Soins.Qte q = qte, n = Soins.Qte.NORMAL;
+        ouiNon(g, mx, my, ex, y, half, "Mini-jeux", q.actif(), () -> qte = qte(!q.actif(), q.seul(), q.actes(), q.perdu()));
+        y = ouiNon(g, mx, my, rx, y, half, "Aussi sur soi-même", q.seul(), () -> qte = qte(q.actif(), !q.seul(), q.actes(), q.perdu()));
+        y = ouiNon(g, mx, my, ex, y, half, "Objet perdu si raté", q.perdu(), () -> qte = qte(q.actif(), q.seul(), q.actes(), !q.perdu())) + 6;
+
+        g.drawString(font, Ui.modernBold("Difficulté"), ex, y, Ui.TEXT, false);
+        y += 12;
+        String[] noms = {"Facile", "Normale", "Difficile"};
+        int[][] valeurs = {{140, 75, 5, 60, 0}, {n.zone(), n.vitesse(), n.erreurs(), n.temps(), n.douleur()}, {70, 130, 2, 30, 2}};
+        for (int i = 0; i < 3; i++) {
+            int[] v = valeurs[i];
+            boolean on = q.zone() == v[0] && q.vitesse() == v[1] && q.erreurs() == v[2] && q.temps() == v[3] && q.douleur() == v[4];
+            choix(g, mx, my, ex + i * (tiersW + 3), y, tiersW, noms[i], on, 0xFF2F7DB8, () -> regler(v[0], v[1], v[2], v[3], v[4]));
+        }
+        y += 22;
+        regle(g, "Taille des zones", q.zone() + " %", ex, y, half, mx, my, d -> regler(q.zone() + d * 5, q.vitesse(), q.erreurs(), q.temps(), q.douleur()));
+        y = regle(g, "Vitesse", q.vitesse() + " %", rx, y, half, mx, my, d -> regler(q.zone(), q.vitesse() + d * 5, q.erreurs(), q.temps(), q.douleur()));
+        regle(g, "Erreurs avant de rater", q.erreurs() == 0 ? "Illimité" : String.valueOf(q.erreurs()), ex, y, half, mx, my,
+                d -> regler(q.zone(), q.vitesse(), q.erreurs() + d, q.temps(), q.douleur()));
+        y = regle(g, "Temps", q.temps() + " s", rx, y, half, mx, my, d -> regler(q.zone(), q.vitesse(), q.erreurs(), q.temps() + d * 5, q.douleur()));
+        y = regle(g, "Douleur par erreur", q.douleur() == 0 ? "Aucune" : Medical.format(q.douleur() / 2D) + (q.douleur() > 2 ? " cœurs" : " cœur"),
+                ex, y, half, mx, my, d -> regler(q.zone(), q.vitesse(), q.erreurs(), q.temps(), q.douleur() + d)) + 5;
+
+        g.drawString(font, Ui.modernBold("Gestes"), ex, y, Ui.TEXT, false);
+        y += 12;
+        for (int a = 0; a < Soins.ACTES; a++) {
+            int acte = a, bit = 1 << a, bw = 46;
+            boolean h = SystemsScreen.in(mx, my, ex + ew - bw, y, bw, 16);
+            ouiNon(g, mx, my, ex, y, ew - bw - 3, BlessuresClient.GESTES[a], (q.actes() & bit) != 0,
+                    () -> qte = qte(q.actif(), q.seul(), q.actes() ^ bit, q.perdu()));
+            pill(g, Ui.modernBold("Essayer"), ex + ew - bw, y, bw, 16, h ? 0xFF3A8ECB : 0xFF2F7DB8, 0xFFFFFFFF);
+            vis(ex + ew - bw, y, bw, 16, () -> essayer(acte));
+            y += 18;
+        }
+        y += 4;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Non : le geste se fait tout seul, comme avant. Essayer ne soigne rien.", ew)), ex, y, 0xFF8A8E95, false);
+        return y + 11;
+    }
+
+    private Soins.Qte qte(boolean actif, boolean seul, int actes, boolean perdu) {
+        return new Soins.Qte(actif, seul, actes, qte.zone(), qte.vitesse(), qte.erreurs(), qte.temps(), qte.douleur(), perdu);
+    }
+
+    private void regler(int zone, int vitesse, int erreurs, int temps, int douleur) {
+        qte = new Soins.Qte(qte.actif(), qte.seul(), qte.actes(), Math.clamp(zone, 50, 200), Math.clamp(vitesse, 50, 200),
+                Math.clamp(erreurs, 0, 10), Math.clamp(temps, 15, 120), Math.clamp(douleur, 0, 6), qte.perdu());
+    }
+
+    /** Joue le mini-jeu d'un geste avec le premier objet qui le fait, puis revient ici. */
+    private void essayer(int acte) {
+        essayer(acte, objets.stream().filter(o -> soin(o).acte() == acte && !soin(o).vide()).findFirst().orElse(null));
+    }
+
+    private void essayer(int acte, String id) {
+        QteSoinClient.essayer(acte, qte, id == null ? ItemStack.EMPTY : stack(id), id == null ? 0 : soin(id).aspect(), this);
+    }
+
     /** Boutons pour se poser une blessure et voir le résultat. */
     private int essais(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
         g.drawString(font, Ui.modernBold("Essayer sur moi"), ex, y, Ui.TEXT, false);
@@ -487,14 +553,17 @@ public class MedicalScreen extends Screen {
             y += 11;
         }
         y += 4;
+        Component essai = Ui.modernBold("Essayer son mini-jeu");
+        int bw = font.width(essai) + 20;
+        pill(g, essai, ex, y, bw, 16, SystemsScreen.in(mx, my, ex, y, bw, 16) ? 0xFF3A8ECB : 0xFF2F7DB8, 0xFFFFFFFF);
+        vis(ex, y, bw, 16, () -> essayer(s.acte(), id));
         if (!Objects.equals(s, Soins.base(id))) {
             Component reset = Ui.modernBold("Valeurs de base");
-            int rw = font.width(reset) + 20;
-            pill(g, reset, ex, y, rw, 16, SystemsScreen.in(mx, my, ex, y, rw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
-            vis(ex, y, rw, 16, () -> change(() -> soins.remove(id)));
-            y += 18;
+            int rw = font.width(reset) + 20, bx = ex + bw + 6;
+            pill(g, reset, bx, y, rw, 16, SystemsScreen.in(mx, my, bx, y, rw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+            vis(bx, y, rw, 16, () -> change(() -> soins.remove(id)));
         }
-        return y;
+        return y + 18;
     }
 
     /** Le joueur lui-même, avec ses blessures ; on le tourne en le faisant glisser. */

@@ -106,6 +106,7 @@ public class PandoraMCClient {
         // Gestes de soin : bras du soignant et du blessé, barre d'avancée.
         fr.pandoramc.blessures.client.SoinsAnimations.init(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.SoinsAnimations.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.QteSoinClient.class);
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);

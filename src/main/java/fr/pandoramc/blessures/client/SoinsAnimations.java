@@ -11,6 +11,7 @@ import com.mojang.math.Axis;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.blessures.Actes;
+import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Blessures;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.Soins;
@@ -54,8 +55,17 @@ public final class SoinsAnimations {
     private static final String[] NOMS = {"Désinfection de la plaie", "Extraction de la balle", "Points de suture", "Pose du pansement",
             "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets"};
 
+    /** Durée du sursaut du blessé et du recul de la main après une erreur. */
+    private static final long SURSAUT_MS = 480;
+
     private static final class Vue {
         final Actes.Payload p;
+        /** Mini-jeu : main du soignant et avancée, qui rejoignent en douceur les valeurs reçues. */
+        float x, y = 0.6F, avance, butX, butY = 0.6F, butAvance;
+        boolean appuie;
+        long image = Util.getMillis(), erreurA = -10_000;
+        /** Objet montré pendant un essai du menu F6, à la place de celui tenu. */
+        ItemStack objet;
         final long debut = Util.getMillis();
         long fin = Long.MAX_VALUE;
 
@@ -69,6 +79,34 @@ public final class SoinsAnimations {
 
         boolean moi() {
             return p.soignant() == p.cible();
+        }
+
+        /** Avancée de 0 à 1. */
+        float avancee() {
+            return Mth.clamp(p.jeu() ? avance : ticks() / p.ticks(), 0F, 1F);
+        }
+
+        void lisser() {
+            long now = Util.getMillis();
+            float k = 1 - (float) Math.exp(-(now - image) / 70F);
+            image = now;
+            x += (butX - x) * k;
+            y += (butY - y) * k;
+            avance += (butAvance - avance) * k;
+        }
+
+        /** 1 juste après une erreur, puis 0. */
+        float sursaut() {
+            float s = 1 - Mth.clamp((Util.getMillis() - erreurA) / (float) SURSAUT_MS, 0F, 1F);
+            return s * s;
+        }
+
+        /** Main guidée par le mini-jeu, ou null. */
+        GesteSoin.Main main() {
+            if (!p.jeu()) return null;
+            lisser();
+            boolean bande = p.acte() == Soins.PANSER && p.aspect() != Blessure.PANSEMENT && p.aspect() != Blessure.COMPRESSE || p.acte() == Soins.GARROT;
+            return new GesteSoin.Main(x, y, appuie, bande, sursaut());
         }
 
         /** Le geste arrive et repart en douceur, 0 à 1. */
@@ -90,9 +128,42 @@ public final class SoinsAnimations {
             Vue v = VUES.get(p.soignant());
             if (p.ticks() > 0) VUES.put(p.soignant(), new Vue(p));
             else if (v != null) v.fin = Util.getMillis();
+            QteSoinClient.recevoir(p);
         };
+        Actes.suiveur = SoinsAnimations::suivre;
         modEventBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(VanillaGuiLayers.HOTBAR,
                 ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "soin_en_cours"), SoinsAnimations::barre));
+    }
+
+    /** L'avancée d'un mini-jeu : le nôtre tout de suite, ceux des autres par le serveur. */
+    static void suivre(Actes.Suivi s) {
+        Vue v = VUES.get(s.soignant());
+        if (v == null || !v.p.jeu()) return;
+        Actes.Jeu j = s.jeu();
+        v.butX = j.x();
+        v.butY = j.y();
+        v.appuie = j.appuie();
+        v.butAvance = j.etat() == Actes.REUSSI ? 1 : j.avance();
+        if (j.etat() != Actes.ERREUR) return;
+        v.erreurA = Util.getMillis();
+        Minecraft mc = Minecraft.getInstance();
+        // Le blessé a mal : il rougit, et sa vue tremble si c'est nous.
+        if (!v.moi() && mc.level != null && mc.level.getEntity(v.p.cible()) instanceof Player cible) cible.animateHurt(mc.level.random.nextInt(360));
+    }
+
+    static void essai(Actes.Payload p, ItemStack objet) {
+        Vue v = new Vue(p);
+        v.objet = objet;
+        VUES.put(p.soignant(), v);
+    }
+
+    static void finEssai(int soignant) {
+        Vue v = VUES.get(soignant);
+        if (v != null) v.fin = Util.getMillis();
+    }
+
+    static String nom(int acte) {
+        return NOMS[Mth.clamp(acte, 0, NOMS.length - 1)];
     }
 
     @SubscribeEvent
@@ -106,7 +177,7 @@ public final class SoinsAnimations {
         if (VUES.isEmpty() || mc.level == null) return;
         long now = Util.getMillis();
         // Un geste dont la fin s'est perdue s'arrête de lui-même.
-        VUES.values().removeIf(v -> now > v.fin + FONDU_MS || v.ticks() > v.p.ticks() + 60);
+        VUES.values().removeIf(v -> now - FONDU_MS > v.fin || v.ticks() > v.p.ticks() + (v.p.jeu() ? 120 : 60));
         for (Vue v : VUES.values()) {
             if (v.moi() || !(mc.level.getEntity(v.p.soignant()) instanceof Player s) || !(mc.level.getEntity(v.p.cible()) instanceof Player c)) continue;
             // Le corps du soignant reste tourné vers le blessé.
@@ -162,12 +233,19 @@ public final class SoinsAnimations {
     }
 
     private static boolean blesse(HumanoidModel<?> model, Vue v) {
-        float k = v.force();
+        float k = v.force(), mal = v.p.jeu() ? v.sursaut() * k : 0, secousse = mal * Mth.sin((Util.getMillis() - v.erreurA) * 0.035F);
         int partie = v.p.point().partie();
-        if (partie == Impact.BRAS_DROIT) tourner(model.rightArm, Impact.TENDU_X, Impact.TENDU_Y, k);
-        else if (partie == Impact.BRAS_GAUCHE) tourner(model.leftArm, Impact.TENDU_X, -Impact.TENDU_Y, k);
+        // Une erreur du soignant : le bras se retire et la tête se détourne.
+        if (partie == Impact.BRAS_DROIT) tourner(model.rightArm, Impact.TENDU_X + 0.4F * mal, Impact.TENDU_Y + 0.15F * secousse, k);
+        else if (partie == Impact.BRAS_GAUCHE) tourner(model.leftArm, Impact.TENDU_X + 0.4F * mal, -Impact.TENDU_Y + 0.15F * secousse, k);
         float[] tete = GesteSoin.regardBlesse(v.p.point());
         if (tete != null) tourner(model.head, tete[0], tete[1], k);
+        if (mal > 0) {
+            model.head.xRot -= 0.5F * mal;
+            model.head.zRot += 0.16F * secousse;
+            if (partie != Impact.BRAS_DROIT) model.rightArm.zRot += 0.35F * mal;
+            if (partie != Impact.BRAS_GAUCHE) model.leftArm.zRot -= 0.35F * mal;
+        }
         return true;
     }
 
@@ -180,14 +258,14 @@ public final class SoinsAnimations {
     private static GesteSoin.Pose geste(Player soignant, Vue v) {
         Minecraft mc = Minecraft.getInstance();
         boolean droitier = soignant.getMainArm() == HumanoidArm.RIGHT != v.p.autreMain();
-        if (v.moi()) return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, null, null);
+        if (v.moi()) return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, null, null, v.main());
         if (mc.level == null || !(mc.level.getEntity(v.p.cible()) instanceof Player cible)) return null;
         float partiel = mc.getTimer().getGameTimeDeltaPartialTick(true);
         Vec3 ecart = cible.getPosition(partiel).subtract(soignant.getPosition(partiel));
         Matrix4f vers = Impact.base(Blessures.pose(soignant, Mth.rotLerp(partiel, soignant.yBodyRotO, soignant.yBodyRot))).invert()
                 .translate((float) ecart.x, (float) ecart.y, (float) ecart.z);
         Matrix4f partie = Impact.placer(Blessures.pose(cible, Mth.rotLerp(partiel, cible.yBodyRotO, cible.yBodyRot)), v.p.point().partie());
-        return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, vers, partie);
+        return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, vers, partie, v.main());
     }
 
     /** Son bras qui tient l'objet est blessé : l'objet est dessiné dans l'autre main (voir {@link AutreMainLayer}). */
@@ -240,7 +318,8 @@ public final class SoinsAnimations {
         if (g == null) return;
         boolean droite = player.getMainArm() == HumanoidArm.RIGHT != v.p.autreMain() != g.changeMain();
         float k = v.force(), t = v.ticks(), cote = droite ? 1 : -1;
-        float[] m = GesteSoin.mouvement(v.p.acte(), t, v.p.ticks());
+        GesteSoin.Main jeu = v.main();
+        float[] m = jeu == null ? GesteSoin.mouvement(v.p.acte(), t, v.p.ticks()) : GesteSoin.suivre(jeu, cote);
         PoseStack pose = event.getPoseStack();
         MultiBufferSource buffers = event.getMultiBufferSource();
         boolean seul = v.moi() && (v.p.acte() == Soins.AVALER || v.p.point().partie() == Impact.TETE);
@@ -250,7 +329,7 @@ public final class SoinsAnimations {
             SearchAnimations.arm(pose, buffers, event.getPackedLight(), player, !droite, 0.35F * k);
             pose.popPose();
         }
-        ItemStack stack = player.getItemInHand(v.p.autreMain() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        ItemStack stack = v.objet != null ? v.objet : player.getItemInHand(v.p.autreMain() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
         if (stack.isEmpty()) return;
         pose.pushPose();
         // Un médicament monte à la bouche ; les autres objets vont vers le milieu de l'écran, sur la blessure.
@@ -273,8 +352,11 @@ public final class SoinsAnimations {
         for (Vue v : VUES.values()) {
             int moi = mc.player.getId();
             if (v.p.soignant() != moi && v.p.cible() != moi || v.fin != Long.MAX_VALUE) continue;
-            float avance = Mth.clamp(v.ticks() / v.p.ticks(), 0F, 1F);
-            String nom = NOMS[Mth.clamp(v.p.acte(), 0, NOMS.length - 1)];
+            // Le mini-jeu a son propre affichage pour le soignant.
+            if (v.p.jeu() && v.p.soignant() == moi) return;
+            if (v.p.jeu()) v.lisser();
+            float avance = v.avancee();
+            String nom = nom(v.p.acte());
             Component texte = Ui.modernBold(v.p.soignant() == moi ? nom : "On te soigne : " + nom.toLowerCase(java.util.Locale.ROOT));
             int w = Math.max(120, mc.font.width(texte) + 20), h = 24, x = (g.guiWidth() - w) / 2, y = g.guiHeight() / 2 + 26;
             Ui.smoothRound(g, x, y, w, h, 7, 0xC0141619);

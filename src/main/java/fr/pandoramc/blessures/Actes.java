@@ -6,7 +6,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import org.joml.Vector3f;
+
 import fr.pandoramc.PandoraMC;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -28,12 +32,17 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Gestes de soin en cours sur le serveur. Un geste prend quelques secondes ; il s'arrête si le soignant ou le blessé
- * s'éloigne, prend un coup ou change d'objet. L'effet n'arrive qu'à la fin.
+ * s'éloigne, prend un coup ou change d'objet. L'effet n'arrive qu'à la fin. Sur un autre joueur, le soignant réussit le
+ * geste dans un mini-jeu ({@link Soins.Qte}) : il se joue sur son écran, et le serveur compte les erreurs et le temps.
  */
 public final class Actes {
     private static final double PORTEE = 3.5;
     /** Distance dont chacun peut bouger sans interrompre le soin. */
     private static final double MARGE = 0.7;
+    /** Ticks laissés en plus à un mini-jeu, pour le trajet des messages. */
+    private static final int MARGE_JEU = 60;
+    /** Un mini-jeu réussi plus vite que ça n'est pas crédible. */
+    private static final int JEU_MIN = 12;
 
     private static final class Cours {
         final ServerPlayer soignant, cible;
@@ -42,9 +51,13 @@ public final class Actes {
         final Soins.Soin soin;
         final int graine;
         final Vec3 departSoignant, departCible;
-        int reste;
+        final Impact.Point point;
+        /** Mini-jeu : le geste finit quand le soignant l'a réussi. */
+        final boolean jeu;
+        int reste, passe, erreurs, derniereErreur = -100;
 
-        Cours(ServerPlayer soignant, ServerPlayer cible, InteractionHand main, Item item, Soins.Soin soin, int graine, int reste) {
+        Cours(ServerPlayer soignant, ServerPlayer cible, InteractionHand main, Item item, Soins.Soin soin, int graine, int reste,
+              Impact.Point point, boolean jeu) {
             this.soignant = soignant;
             this.cible = cible;
             this.main = main;
@@ -52,6 +65,8 @@ public final class Actes {
             this.soin = soin;
             this.graine = graine;
             this.reste = reste;
+            this.point = point;
+            this.jeu = jeu;
             departSoignant = soignant.position();
             departCible = cible.position();
         }
@@ -73,6 +88,8 @@ public final class Actes {
 
     /** Côté client : reçoit les gestes à montrer. */
     public static Consumer<Payload> receveur = p -> {};
+    /** Côté client : reçoit l'avancée des mini-jeux des autres. */
+    public static Consumer<Suivi> suiveur = p -> {};
 
     private Actes() {}
 
@@ -87,7 +104,8 @@ public final class Actes {
                 return;
             }
         }
-        int ticks = Math.max(10, soin.geste() * 20 * Soins.get().gestes() / 100);
+        boolean jeu = Soins.get().qte().pour(soin.acte(), soignant == cible);
+        int ticks = jeu ? Soins.get().qte().temps() * 20 : Math.max(10, soin.geste() * 20 * Soins.get().gestes() / 100);
         Impact.Point p;
         if (visee != null) p = new Impact.Point(visee.partie(), visee.face(), visee.u(), visee.v());
         else if (soin.acte() == Soins.AVALER) p = new Impact.Point(Impact.TETE, Impact.DEVANT, 0.5F, 0.8F);
@@ -96,8 +114,10 @@ public final class Actes {
             boolean gauche = soignant.getMainArm() == HumanoidArm.RIGHT == (main == InteractionHand.MAIN_HAND);
             p = new Impact.Point(gauche ? Impact.BRAS_GAUCHE : Impact.BRAS_DROIT, Impact.DEVANT, 0.5F, 0.45F);
         } else p = new Impact.Point(Impact.CORPS, Impact.DEVANT, 0.5F, 0.35F);
-        EN_COURS.put(soignant.getUUID(), new Cours(soignant, cible, main, item, soin, visee == null ? 0 : visee.graine(), ticks));
-        envoyer(soignant, new Payload(soignant.getId(), cible.getId(), soin.acte(), ticks, main == InteractionHand.OFF_HAND, p));
+        EN_COURS.put(soignant.getUUID(), new Cours(soignant, cible, main, item, soin, visee == null ? 0 : visee.graine(),
+                jeu ? ticks + MARGE_JEU : ticks, p, jeu));
+        envoyer(soignant, new Payload(soignant.getId(), cible.getId(), soin.acte(), ticks, main == InteractionHand.OFF_HAND, p,
+                jeu, visee == null ? 2 : visee.taille(), soin.aspect(), soignant.getRandom().nextInt()));
     }
 
     private static void envoyer(ServerPlayer soignant, Payload p) {
@@ -109,22 +129,79 @@ public final class Actes {
         if (EN_COURS.isEmpty()) return;
         for (Iterator<Cours> it = EN_COURS.values().iterator(); it.hasNext();) {
             Cours c = it.next();
+            c.passe++;
             if (!c.valide()) {
                 it.remove();
                 arreter(c, "Soin interrompu.");
             } else if (--c.reste <= 0) {
                 it.remove();
-                finir(c);
-            } else if (c.reste % 20 == 10) {
+                if (c.jeu) echouer(c, "Trop long : le soin est à refaire.");
+                else finir(c);
+            } else if (!c.jeu && c.reste % 20 == 10) {
                 son(c, bruit(c.soin.acte()), 0.5F, 0.9F + 0.2F * c.soignant.getRandom().nextFloat());
             }
         }
     }
 
     private static void arreter(Cours c, String texte) {
-        envoyer(c.soignant, new Payload(c.soignant.getId(), c.cible.getId(), c.soin.acte(), 0, false, new Impact.Point(0, 0, 0, 0)));
+        envoyer(c.soignant, new Payload(c.soignant.getId(), c.cible.getId(), c.soin.acte(), 0, false, new Impact.Point(0, 0, 0, 0), false, 1, 0, 0));
         Soins.dire(c.soignant, texte);
         if (c.cible != c.soignant) Soins.dire(c.cible, texte);
+    }
+
+    // --- Mini-jeu ---------------------------------------------------------------------------------
+
+    /** Ce que raconte l'écran du soignant. */
+    public static final int MOUVEMENT = 0, ETAPE = 1, ERREUR = 2, REUSSI = 3, ECHEC = 4, ABANDON = 5;
+
+    static void jouer(ServerPlayer soignant, Jeu j) {
+        Cours c = EN_COURS.get(soignant.getUUID());
+        if (c == null || !c.jeu || j.etat < MOUVEMENT || j.etat > ABANDON) return;
+        Soins.Qte r = Soins.get().qte();
+        boolean fini = j.etat == REUSSI && c.passe >= JEU_MIN;
+        if (j.etat == ERREUR && c.passe - c.derniereErreur < 5) return;
+        PacketDistributor.sendToPlayersTrackingEntity(soignant, new Suivi(soignant.getId(), j));
+        switch (j.etat) {
+            case ETAPE -> son(c, bruit(c.soin.acte()), 0.5F, 0.9F + 0.2F * soignant.getRandom().nextFloat());
+            case ERREUR -> {
+                c.derniereErreur = c.passe;
+                c.erreurs++;
+                souffrir(c, r.douleur());
+                if (r.erreurs() > 0 && c.erreurs >= r.erreurs()) echec(c);
+            }
+            case ECHEC -> echec(c);
+            case ABANDON -> {
+                EN_COURS.remove(soignant.getUUID());
+                arreter(c, "Soin arrêté.");
+            }
+            default -> {
+                if (!fini) return;
+                EN_COURS.remove(soignant.getUUID());
+                c.cible.serverLevel().sendParticles(ParticleTypes.HAPPY_VILLAGER, c.cible.getX(), c.cible.getY(0.6), c.cible.getZ(), 8, 0.35, 0.4, 0.35, 0);
+                finir(c);
+            }
+        }
+    }
+
+    private static void echec(Cours c) {
+        EN_COURS.remove(c.soignant.getUUID());
+        echouer(c, "Soin raté : il faut recommencer.");
+    }
+
+    private static void echouer(Cours c, String texte) {
+        if (Soins.get().qte().perdu() && c.soin.consomme() && !c.soignant.getAbilities().instabuild) c.soignant.getItemInHand(c.main).shrink(1);
+        c.soignant.getCooldowns().addCooldown(c.item, 40);
+        arreter(c, texte);
+    }
+
+    /** Une erreur du soignant fait mal, sans jamais tuer ni interrompre le soin. */
+    private static void souffrir(Cours c, int douleur) {
+        ServerPlayer cible = c.cible;
+        if (douleur > 0 && !cible.getAbilities().invulnerable) cible.setHealth(Math.max(Math.min(1, cible.getHealth()), cible.getHealth() - douleur));
+        son(c, SoundEvents.PLAYER_HURT, 0.45F, 1.05F + 0.1F * cible.getRandom().nextFloat());
+        Vector3f p = Impact.placer(Blessures.pose(cible, cible.yBodyRot), c.point.partie()).transformPosition(Impact.local(c.point));
+        cible.serverLevel().sendParticles(new DustParticleOptions(new Vector3f(0.5F, 0.03F, 0.03F), 0.6F),
+                cible.getX() + p.x, cible.getY() + p.y, cible.getZ() + p.z, 7, 0.05, 0.05, 0.05, 0);
     }
 
     private static void finir(Cours c) {
@@ -179,8 +256,16 @@ public final class Actes {
         };
     }
 
-    /** Serveur → joueurs proches : un geste commence ({@code ticks} = sa durée) ou s'arrête (0). */
-    public record Payload(int soignant, int cible, int acte, int ticks, boolean autreMain, Impact.Point point) implements CustomPacketPayload {
+    /**
+     * Serveur → joueurs proches : un geste commence ({@code ticks} = sa durée) ou s'arrête (0).
+     *
+     * @param jeu    mini-jeu : {@code ticks} est alors le temps donné au soignant
+     * @param taille gravité de la blessure
+     * @param aspect pansement posé par l'objet
+     * @param graine tirage du mini-jeu
+     */
+    public record Payload(int soignant, int cible, int acte, int ticks, boolean autreMain, Impact.Point point,
+                          boolean jeu, int taille, int aspect, int graine) implements CustomPacketPayload {
         public static final Type<Payload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "medical_acte"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Payload> STREAM_CODEC = StreamCodec.of((buf, p) -> {
             buf.writeVarInt(p.soignant);
@@ -192,8 +277,56 @@ public final class Actes {
             buf.writeByte(p.point.face());
             buf.writeFloat(p.point.u());
             buf.writeFloat(p.point.v());
+            buf.writeBoolean(p.jeu);
+            buf.writeByte(p.taille);
+            buf.writeByte(p.aspect);
+            buf.writeInt(p.graine);
         }, buf -> new Payload(buf.readVarInt(), buf.readVarInt(), buf.readByte(), buf.readVarInt(), buf.readBoolean(),
-                new Impact.Point(buf.readByte(), buf.readByte(), buf.readFloat(), buf.readFloat())));
+                new Impact.Point(buf.readByte(), buf.readByte(), buf.readFloat(), buf.readFloat()),
+                buf.readBoolean(), buf.readByte(), buf.readByte(), buf.readInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Soignant → serveur : où en est son mini-jeu.
+     *
+     * @param etat   {@link #MOUVEMENT}…
+     * @param avance de 0 à 1
+     * @param x      main du soignant autour de la blessure (1 = bord du jeu, y vers le bas)
+     */
+    public record Jeu(int etat, float avance, float x, float y, boolean appuie) implements CustomPacketPayload {
+        public static final Type<Jeu> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "medical_jeu"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Jeu> STREAM_CODEC = StreamCodec.of((buf, p) -> p.ecrire(buf), Jeu::lire);
+
+        private void ecrire(RegistryFriendlyByteBuf buf) {
+            buf.writeByte(etat);
+            buf.writeByte(Math.round(avance * 100));
+            buf.writeByte(Math.round(x * 50));
+            buf.writeByte(Math.round(y * 50));
+            buf.writeBoolean(appuie);
+        }
+
+        private static Jeu lire(RegistryFriendlyByteBuf buf) {
+            return new Jeu(buf.readByte(), Math.clamp(buf.readByte() / 100F, 0F, 1F), buf.readByte() / 50F, buf.readByte() / 50F, buf.readBoolean());
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Serveur → joueurs proches : le mini-jeu d'un soignant. */
+    public record Suivi(int soignant, Jeu jeu) implements CustomPacketPayload {
+        public static final Type<Suivi> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "medical_suivi"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Suivi> STREAM_CODEC = StreamCodec.of((buf, p) -> {
+            buf.writeVarInt(p.soignant);
+            p.jeu.ecrire(buf);
+        }, buf -> new Suivi(buf.readVarInt(), Jeu.lire(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
