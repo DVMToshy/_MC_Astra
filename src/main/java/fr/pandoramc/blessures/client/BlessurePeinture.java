@@ -6,7 +6,7 @@ import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Impact;
 
 /**
- * Peint les marques (bleus, coupures, balles) sur l'image d'un skin. Les distances sont en pixels de skin classique,
+ * Peint les marques (bleus, coupures, balles, morsures) sur l'image d'un skin. Les distances sont en pixels de skin classique,
  * quelle que soit la finesse de l'image. Une marque près d'une arête continue sur le côté voisin.
  */
 public final class BlessurePeinture {
@@ -24,6 +24,8 @@ public final class BlessurePeinture {
     private final int res;
     private final int k;
     private final boolean fin;
+    /** Passe d'animation : seul le sang qui coule est dessiné, à cet instant (en secondes) ; -1 = marques fixes. */
+    private float temps = -1;
     private Blessure b;
 
     private BlessurePeinture(int[] px, int res, boolean fin) {
@@ -35,22 +37,39 @@ public final class BlessurePeinture {
 
     /** @param argb image carrée de {@code res} pixels (multiple de 64), modifiée ; {@code fin} = bras de 3 pixels */
     public static void peindre(int[] argb, int res, boolean fin, List<Blessure> marques) {
+        new BlessurePeinture(argb, res, fin).tout(marques);
+    }
+
+    /** Une plaie fraîche dans la liste ? Alors {@link #saigner} a quelque chose à animer. */
+    public static boolean saigne(List<Blessure> marques) {
+        for (Blessure b : marques) if (b.stade() == 0 && b.type() != Blessure.BLEU) return true;
+        return false;
+    }
+
+    /** Ajoute, sur une image déjà peinte, le sang qui coule des plaies fraîches à cet instant (en secondes). */
+    public static void saigner(int[] argb, int res, boolean fin, List<Blessure> marques, float temps) {
         BlessurePeinture p = new BlessurePeinture(argb, res, fin);
-        // Les bleus dessous, puis les coupures, puis les balles.
-        for (int type = Blessure.BLEU; type <= Blessure.BALLE; type++) {
+        p.temps = temps;
+        p.tout(marques.stream().filter(b -> b.stade() == 0).toList());
+    }
+
+    private void tout(List<Blessure> marques) {
+        // Les bleus dessous, puis les coupures, les balles et les morsures.
+        for (int type = Blessure.BLEU; type <= Blessure.MORSURE; type++) {
             for (Blessure b : marques) {
                 if (b.type() != type || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
-                p.b = b;
+                this.b = b;
                 switch (type) {
-                    case Blessure.BLEU -> p.bleu();
-                    case Blessure.COUPURE -> p.coupure();
-                    default -> p.balle();
+                    case Blessure.BLEU -> bleu();
+                    case Blessure.COUPURE -> coupure();
+                    case Blessure.MORSURE -> morsure();
+                    default -> balle();
                 }
             }
         }
     }
 
-    // --- Les trois marques ------------------------------------------------------------------------
+    // --- Les marques ------------------------------------------------------------------------
 
     /** Ecchymose : violette, puis bleue, puis verte et jaune quand elle s'en va. */
     private void bleu() {
@@ -138,6 +157,43 @@ public final class BlessurePeinture {
         trait(3, 3, new int[] {0xFF1C0304, 0xFF240806, 0xFF3C1410}[s], rond(trou * 1.1F, 1F));
     }
 
+    /** Morsure : deux arcs de trous de dents face à face, les crocs plus gros, la peau meurtrie autour. */
+    private void morsure() {
+        float rx = 0.75F + 0.38F * b.taille(), ry = rx * 0.95F, dent = 0.17F + 0.035F * b.taille();
+        int s = Math.min(b.stade(), 3), dents = 4 + b.taille() / 2;
+        double angle = (hasard(1) - 0.5) * 1.1;
+        float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+        float r = rx + 1.2F;
+        // Peau meurtrie, en anneau sous les dents.
+        trait(r, r, new int[] {0xFF8A2A40, 0xFF6A3A5C, 0xFF9A6A50, 0xFFC08C7C}[s], (x, y) -> {
+            float d = dist((x * cos + y * sin) / rx, (y * cos - x * sin) / ry);
+            return new float[] {0.55F, 0.45F, 0.3F, 0.18F}[s] * (0.35F + 0.65F * Math.min(1, d)) * doux(1.5F - d + (bruit(x * 1.3F, y * 1.3F, 1) - 0.5F) * 0.5F, 0.7F);
+        });
+        // Les plus graves arrachent la peau entre les dents.
+        if (b.taille() >= 3 && s < 3) {
+            trait(r, r, new int[] {0xFFA81C1C, 0xFF63201A, 0xFFB0605A}[s], (x, y) ->
+                    0.8F * doux((b.taille() == 4 ? 0.62F : 0.4F) - dist(x / rx, y / ry) + (bruit(x * 2F, y * 2F, 2) - 0.5F) * 0.6F, 0.3F));
+        }
+        for (int arc = -1; arc <= 1; arc += 2) {
+            for (int i = 0; i < dents; i++) {
+                double a = Math.PI * (0.2 + 0.6 * i / (dents - 1)) + (hasard(60 + i * 2 + arc) - 0.5) * 0.12;
+                float ex = (float) Math.cos(a) * rx, ey = arc * (float) Math.sin(a) * ry;
+                float cx = ex * cos - ey * sin, cy = ex * sin + ey * cos;
+                boolean croc = i == 1 || i == dents - 2;
+                float t = croc ? dent * 1.5F : dent;
+                if (croc && s < 2 && (arc > 0 || b.taille() >= 3)) {
+                    goutte(cx, cy, 0.8F + hasard(80 + i + arc) * (0.5F + 0.6F * b.taille()), s);
+                }
+                trait(r, r, new int[] {0xFFB02420, 0xFF6B1D17, 0xFFB0605A, 0xFFCB8A80}[s],
+                        (x, y) -> (s == 3 ? 0.5F : 0.85F) * doux(1 - dist(x - cx, y - cy) / (t * 1.9F), 0.6F));
+                if (s < 3) {
+                    trait(r, r, new int[] {0xFF2A0405, 0xFF240806, 0xFF6E2C22}[s],
+                            (x, y) -> doux(1 - dist(x - cx, y - cy) / (t * 1.15F), 0.5F));
+                }
+            }
+        }
+    }
+
     // --- Outils -----------------------------------------------------------------------------------
 
     private static Forme mul(Forme f, float m) {
@@ -150,6 +206,20 @@ public final class BlessurePeinture {
 
     /** Filet de sang qui descend depuis (cx, cy), fini par une goutte. */
     private void goutte(float cx, float cy, float longueur, int stade) {
+        if (temps >= 0) {
+            // Le sang descend, laisse une traînée brillante, puis elle s'éteint avant la goutte suivante.
+            float h = hache(b.graine() * 31 + Math.round(cx * 97) + Math.round(longueur * 53));
+            float p = (temps / (2.8F + 2.2F * h) + h * 7) % 1;
+            float tete = Math.min(1.05F, p * 1.9F), eclat = p < 0.55F ? 1 : 1 - (p - 0.55F) / 0.45F;
+            appliquer(Math.abs(cx) + 1, longueur * 1.1F + Math.abs(cy) + 1, 0xFFC4201C, (x, y) -> {
+                float t = (y - cy) / longueur;
+                if (y - cy < 0.3F || t > tete) return 0;
+                float bout = doux(1 - (tete - t) * longueur / 0.7F, 0.6F);
+                float dx = x - cx - (bruit(0, y * 0.8F, 7) - 0.5F) * 0.35F;
+                return eclat * (0.5F + 0.5F * bout) * doux(1 - Math.abs(dx) / (0.2F + 0.14F * bout), 0.5F);
+            });
+            return;
+        }
         trait(Math.abs(cx) + 1, longueur + Math.abs(cy) + 1, stade == 0 ? 0xFF8E1010 : 0xFF551510, (x, y) -> {
             float t = (y - cy) / longueur;
             if (t < 0 || t > 1.1F) return 0;
@@ -159,8 +229,13 @@ public final class BlessurePeinture {
         });
     }
 
-    /** Un coup de pinceau dans le rectangle ±rx, ±ry autour de la marque, sur les deux couches du skin. */
+    /** Coup de pinceau des marques fixes ; rien pendant l'animation du sang. */
     private void trait(float rx, float ry, int couleur, Forme forme) {
+        if (temps < 0) appliquer(rx, ry, couleur, forme);
+    }
+
+    /** Un coup de pinceau dans le rectangle ±rx, ±ry autour de la marque, sur les deux couches du skin. */
+    private void appliquer(float rx, float ry, int couleur, Forme forme) {
         int[] t = TEXTURE[b.partie()];
         boolean bras = b.partie() == Impact.BRAS_DROIT || b.partie() == Impact.BRAS_GAUCHE;
         int w = (bras && fin ? 3 : t[4]) * k, h = t[5] * k, d = t[6] * k;

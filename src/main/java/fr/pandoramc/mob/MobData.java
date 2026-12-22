@@ -10,6 +10,7 @@ public class MobData extends SavedData {
     private static final String NAME = "pandoramc_mobs";
     private String json = "";
     private String zones = "";
+    private String marques = "";
 
     static MobData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(
@@ -34,10 +35,20 @@ public class MobData extends SavedData {
         setDirty();
     }
 
+    String marques() {
+        return marques;
+    }
+
+    void storeMarques(String state) {
+        marques = state;
+        setDirty();
+    }
+
     private static MobData load(CompoundTag tag, HolderLookup.Provider registries) {
         MobData data = new MobData();
         data.json = tag.getString("Reglages");
         data.zones = tag.getString("Zones");
+        data.marques = tag.getString("Marques");
         return data;
     }
 
@@ -45,6 +56,7 @@ public class MobData extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putString("Reglages", json);
         tag.putString("Zones", zones);
+        tag.putString("Marques", marques);
         return tag;
     }
 }

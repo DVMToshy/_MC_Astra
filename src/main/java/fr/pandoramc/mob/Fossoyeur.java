@@ -203,6 +203,11 @@ public class Fossoyeur extends Monster implements Mobs.Custom {
         else playSound(Mobs.FOSSOYEUR_CLAW.get(), 1.0F, 0.95F + random.nextFloat() * 0.1F);
     }
 
+    /** Mord-il en ce moment ? (sinon : coup de griffe) */
+    public boolean mord() {
+        return attackType != CLAW;
+    }
+
     /** Moment du coup : la cible doit encore être devant lui, à portée. */
     private void strike() {
         LivingEntity target = getTarget();
