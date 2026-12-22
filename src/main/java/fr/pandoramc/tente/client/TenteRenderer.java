@@ -32,12 +32,11 @@ public class TenteRenderer implements BlockEntityRenderer<TenteBlockEntity> {
             ItemStack stack = tente.objet(i);
             if (!(stack.getItem() instanceof BlockItem item)) continue;
             Tentes.Emplacement e = tente.emplacements().get(i);
-            TenteBlockEntity.Cadre c = TenteBlockEntity.cadre(e, stack);
+            double[] place = e.pose(stack);
             pose.pushPose();
-            pose.translate((e.x() - 8) / 16, e.y() / 16, (e.z() - 8) / 16);
-            pose.mulPose(Axis.YP.rotationDegrees(-e.tour()));
-            pose.scale(c.taille(), c.taille(), c.taille());
-            pose.translate(-c.x() / 16, 0, -c.z() / 16);
+            pose.translate((place[0] - 8) / 16, e.y() / 16, (place[1] - 8) / 16);
+            pose.mulPose(Axis.YP.rotationDegrees((float) -place[2]));
+            pose.translate(-0.5, 0, -TenteBlockEntity.milieu(e) / 16);
             blocs.renderSingleBlock(item.getBlock().defaultBlockState(), pose, buffers, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
             pose.popPose();
         }
