@@ -354,7 +354,7 @@ public final class QteSoinClient {
         int w = Math.max(170, font.width(texte) + 24), h = 31, x = Math.round(cx - w / 2F), y = Math.round(cy + rayon * 1.4F) + 4;
         x = Mth.clamp(x, 4, g.guiWidth() - w - 4);
         // À la fin, le bilan prend la place du nom : le message du serveur s'affiche sous le jeu.
-        Component nom = p.resultat >= 0 ? texte : Ui.modern(SoinsAnimations.nom(p.p.acte()) + (p.essai ? " (essai)" : ""));
+        Component nom = p.resultat >= 0 ? texte : Ui.modern(SoinsAnimations.nom(p.p.acte(), p.p.aspect()) + (p.essai ? " (essai)" : ""));
         Component stop = Ui.modern("clic droit : arrêter");
         int nw = font.width(nom) + 16 + (p.resultat < 0 ? font.width(stop) + 8 : 0), ny = Math.round(cy - rayon * 1.4F) - 18;
         Ui.smoothRound(g, Math.round(cx - nw / 2F), ny, nw, 14, 7, 0xC0141619);

@@ -90,6 +90,7 @@ public final class BlessuresClient {
     /** Les anciennes images partent entre deux images à l'écran : celle en cours peut encore les dessiner. */
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
+        Goutte.tomber();
         if (A_LIBERER.isEmpty()) return;
         A_LIBERER.forEach(Minecraft.getInstance().getTextureManager()::release);
         A_LIBERER.clear();
@@ -163,7 +164,7 @@ public final class BlessuresClient {
     }
 
     /** Nom de chaque geste ({@link Soins#DESINFECTER}…), pour l'infobulle et le menu Médical. */
-    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout"};
+    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout", "Pose l'attelle"};
 
     /** Effet d'un soin en quelques lignes, pour l'infobulle et le menu Médical. */
     public static List<String> resume(Soins.Soin soin) {
@@ -173,7 +174,7 @@ public final class BlessuresClient {
             lignes.add("Serre un bras ou une jambe : le sang s'arrête");
         } else if (blessures) {
             List<String> noms = new ArrayList<>();
-            String[] tous = {"bleus", "coupures", "balles", "morsures"};
+            String[] tous = {"bleus", "coupures", "balles", "morsures", "fractures"};
             for (int t = 0; t < tous.length; t++) if (soin.type(t)) noms.add(tous[t]);
             String limite = soin.taille() == 1 ? " (légères)" : soin.taille() == 2 ? " (moyennes au plus)" : soin.taille() == 3 ? " (graves au plus)" : "";
             lignes.add(GESTES[soin.acte()] + " : " + String.join(", ", noms) + limite);

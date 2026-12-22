@@ -19,6 +19,8 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -41,6 +43,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShearsItem;
 import net.minecraft.world.item.SwordItem;
@@ -70,8 +77,8 @@ public final class Blessures {
     private static final int MAX = 24;
     private static final int PERIODE = 100;
     /** Durée totale d'une marque, en ticks de jeu : par type, plus un supplément par niveau de gravité. */
-    private static final int[] DUREE = {8 * 1200, 12 * 1200, 25 * 1200, 15 * 1200};
-    private static final int[] DUREE_PAR_TAILLE = {2 * 1200, 5 * 1200, 5 * 1200, 5 * 1200};
+    private static final int[] DUREE = {8 * 1200, 12 * 1200, 25 * 1200, 15 * 1200, 30 * 1200};
+    private static final int[] DUREE_PAR_TAILLE = {2 * 1200, 5 * 1200, 5 * 1200, 5 * 1200, 5 * 1200};
 
     private static final TagKey<DamageType> BALLES =
             TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("tacz", "bullets"));
@@ -90,7 +97,7 @@ public final class Blessures {
                 Codec.BOOL.optionalFieldOf("arrete", false).forGetter(Suivi::arrete),
                 Codec.INT.optionalFieldOf("soins", 0).forGetter(s -> s.b.soins())
         ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete, soins) ->
-                new Suivi(new Blessure(Mth.clamp(type, 0, 3), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 127), age, arrete).vieilli(0)));
+                new Suivi(new Blessure(Mth.clamp(type, 0, Blessure.TYPES - 1), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 127), age, arrete).vieilli(0)));
 
         int duree() {
             return (DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille()) / 100 * Soins.get().guerison();
@@ -102,7 +109,8 @@ public final class Blessures {
             Soins.Settings r = Soins.get();
             // Un bleu ou une égratignure ne saigne pas ; une plaie qui cicatrise non plus.
             boolean saigne = r.saignement() && !arrete && !b.a(Blessure.RECOUSUE) && b.pansement() == 0 && stade < 2 && a < r.duree() * 1200
-                    && b.type() != Blessure.BLEU && (b.type() != Blessure.COUPURE || b.taille() > 1);
+                    && b.type() != Blessure.BLEU && (b.type() != Blessure.COUPURE || b.taille() > 1)
+                    && (b.type() != Blessure.FRACTURE || b.ouverte());
             return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade, saigne, b.soins()), a, arrete);
         }
 
@@ -121,6 +129,10 @@ public final class Blessures {
             return new Suivi(b, age, true).vieilli(0);
         }
     }
+
+    private static final DeferredRegister<ParticleType<?>> PARTICULES = DeferredRegister.create(Registries.PARTICLE_TYPE, PandoraMC.MODID);
+    /** Goutte de sang des blessures graves. */
+    public static final Supplier<SimpleParticleType> SANG = PARTICULES.register("sang", () -> new SimpleParticleType(false));
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
             DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, PandoraMC.MODID);
@@ -198,6 +210,7 @@ public final class Blessures {
 
     public static void register(IEventBus modEventBus) {
         ATTACHMENTS.register(modEventBus);
+        PARTICULES.register(modEventBus);
         modEventBus.addListener(Blessures::registerPayloads);
     }
 
@@ -206,7 +219,7 @@ public final class Blessures {
     public record Payload(UUID joueur, List<Blessure> marques) implements CustomPacketPayload {
         public static final Type<Payload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures"));
         private static final StreamCodec<ByteBuf, Blessure> MARQUE = StreamCodec.of((buf, b) -> {
-            buf.writeByte(b.type() | b.taille() << 2 | b.stade() << 5);
+            buf.writeByte(b.type() | b.taille() << 3 | b.stade() << 6);
             buf.writeByte(b.partie() | b.face() << 4 | (b.saigne() ? 128 : 0));
             buf.writeByte(Math.round(b.u() * 255));
             buf.writeByte(Math.round(b.v() * 255));
@@ -215,7 +228,7 @@ public final class Blessures {
         }, buf -> {
             int a = buf.readUnsignedByte(), c = buf.readUnsignedByte();
             float u = buf.readUnsignedByte() / 255F, v = buf.readUnsignedByte() / 255F;
-            return new Blessure(a & 3, a >> 2 & 7, c & 15, c >> 4 & 7, u, v, buf.readInt(), a >> 5, c > 127, buf.readUnsignedByte());
+            return new Blessure(a & 7, a >> 3 & 7, c & 15, c >> 4 & 7, u, v, buf.readInt(), a >> 6, c > 127, buf.readUnsignedByte());
         });
         public static final StreamCodec<ByteBuf, Payload> STREAM_CODEC = StreamCodec.composite(
                 UUIDUtil.STREAM_CODEC, Payload::joueur,
@@ -274,6 +287,23 @@ public final class Blessures {
     private static void changer(ServerPlayer player, List<Suivi> marques) {
         player.setData(DATA, List.copyOf(marques));
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, payload(player));
+        boiter(player);
+    }
+
+    private static final ResourceLocation BOITE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "fracture");
+
+    /** Une jambe cassée ralentit ; avec une attelle, il n'en reste qu'un tiers. */
+    private static void boiter(ServerPlayer player) {
+        AttributeInstance vitesse = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (vitesse == null) return;
+        double frein = 0;
+        for (Blessure b : marques(player)) {
+            if (b.type() == Blessure.FRACTURE && b.partie() >= Impact.JAMBE_DROITE) {
+                frein = Math.max(frein, Soins.get().etats().boite() / 100D / (b.pansement() == Blessure.ATTELLE ? 3 : 1));
+            }
+        }
+        if (frein == 0) vitesse.removeModifier(BOITE);
+        else vitesse.addOrUpdateTransientModifier(new AttributeModifier(BOITE, -frein, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     @SubscribeEvent
@@ -285,13 +315,16 @@ public final class Blessures {
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, payload(player));
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        PacketDistributor.sendToPlayer(player, payload(player));
+        boiter(player);
     }
 
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, payload(player));
+            boiter(player);
         }
     }
 
@@ -308,8 +341,14 @@ public final class Blessures {
         boolean visible = false;
         for (Suivi s : avant) {
             Suivi v = s.vieilli(PERIODE * s.vitesse());
-            if (v.age() < v.duree()) apres.add(v);
-            visible |= v.age() >= v.duree() || v.b().stade() != s.b().stade() || v.b().saigne() != s.b().saigne();
+            boolean finie = v.age() >= v.duree();
+            if (finie && v.b().aCouper() && Soins.get().etats().ciseaux()) {
+                // Guérie, mais le pansement tient jusqu'à ce qu'on le coupe.
+                v = new Suivi(v.b(), v.duree() - 1, v.arrete()).vieilli(0);
+                finie = false;
+            }
+            if (!finie) apres.add(v);
+            visible |= finie || v.b().stade() != s.b().stade() || v.b().saigne() != s.b().saigne();
         }
         saigner(player, apres);
         if (visible) changer(player, apres);
@@ -338,7 +377,8 @@ public final class Blessures {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
         Blessure visee = null;
         List<Integer> faites = new ArrayList<>();
-        for (int n = Math.max(1, soin.marques()) + bonus; n > 0; n--) {
+        // Un garrot ne serre qu'un seul membre, même avec des gants.
+        for (int n = soin.acte() == Soins.GARROT ? 1 : Math.max(1, soin.marques()) + bonus; n > 0; n--) {
             int pire = -1;
             for (int i = 0; i < marques.size(); i++) {
                 Blessure b = marques.get(i).b();
@@ -378,9 +418,11 @@ public final class Blessures {
     static void essayer(ServerPlayer player, int type) {
         if (type < 0) {
             changer(player, List.of());
-        } else if (type <= Blessure.MORSURE) {
+        } else if ((type & 7) < Blessure.TYPES && type >> 3 <= 4) {
             RandomSource r = player.getRandom();
-            ajouter(player, type, 2 + r.nextInt(3), new Impact.Point(r.nextInt(6), Impact.DEVANT,
+            int taille = type >> 3 == 0 ? 2 + r.nextInt(3) : type >> 3;
+            boolean os = (type & 7) == Blessure.FRACTURE;
+            ajouter(player, type & 7, taille, new Impact.Point(os ? Impact.JAMBE_DROITE + r.nextInt(2) : r.nextInt(6), Impact.DEVANT,
                     0.2F + 0.6F * r.nextFloat(), 0.15F + 0.5F * r.nextFloat()));
         }
     }
@@ -427,6 +469,15 @@ public final class Blessures {
             marquer(player, type, pointe ? 1 : taille(type, degats), direct.position(), direct.getDeltaMovement());
         } else if (source.is(DamageTypeTags.IS_FALL) && !source.is(DamageTypes.STALAGMITE)) {
             int jambe = hasard.nextInt(2);
+            // Hauteur ressentie : du foin ou des bottes qui amortissent protègent aussi les os (3 blocs de chute ne blessent pas).
+            int casse = Soins.get().etats().casse(degats + 3);
+            if (casse > 0) {
+                ajouter(player, Blessure.BLEU, taille(Blessure.BLEU, degats / 2), new Impact.Point(Impact.JAMBE_DROITE + 1 - jambe, Impact.DEVANT,
+                        0.2F + 0.6F * hasard.nextFloat(), 0.3F + 0.5F * hasard.nextFloat()));
+                ajouter(player, Blessure.FRACTURE, casse, new Impact.Point(Impact.JAMBE_DROITE + jambe, Impact.DEVANT, 0.5F, 0.5F + 0.12F * hasard.nextFloat()));
+                player.level().playSound(null, player.blockPosition(), SoundEvents.BONE_BLOCK_BREAK, SoundSource.PLAYERS, 1F, 0.8F);
+                return;
+            }
             for (int i = 0; i < (degats >= 6 ? 2 : 1); i++) {
                 ajouter(player, Blessure.BLEU, taille(Blessure.BLEU, degats), new Impact.Point(
                         Impact.JAMBE_DROITE + (jambe + i) % 2, hasard.nextInt(4), 0.2F + 0.6F * hasard.nextFloat(),
@@ -466,10 +517,7 @@ public final class Blessures {
 
     /** Gravité de 1 à 4 selon les dégâts vraiment reçus (armure déduite). */
     private static int taille(int type, float degats) {
-        float[] seuils = type == Blessure.BALLE ? new float[] {4, 8, 14} : new float[] {2.5F, 5, 9};
-        int t = 1;
-        for (float s : seuils) if (degats >= s) t++;
-        return t;
+        return Soins.get().etats().taille(type == Blessure.BALLE, degats);
     }
 
     /** Tient une lame ; le reste (poings, marteau, matraque, crosse) fait des bleus. */
