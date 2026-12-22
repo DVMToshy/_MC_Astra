@@ -175,8 +175,8 @@ public class CharacterLook {
         CharacterLook look = new CharacterLook();
         look.base(base, SkinBase.ALL);
         look.slim = base.slim();
-        look.value[SKIN] = nearest(SKIN_TONES, base.tone());
-        look.value[HAIR_COLOR] = nearest(HAIR_COLORS, base.hair());
+        look.value[SKIN] = SkinBase.nearest(SKIN_TONES, base.tone());
+        look.value[HAIR_COLOR] = SkinBase.nearest(HAIR_COLORS, base.hair());
         return look;
     }
 
@@ -217,14 +217,6 @@ public class CharacterLook {
     /** Ce choix est-il encore celui du skin de départ ? */
     public boolean keptField(int field) {
         return keeps(zone(field));
-    }
-
-    private static int nearest(int[] colors, int color) {
-        int best = 0;
-        for (int i = 1; i < colors.length; i++) {
-            if (SkinBase.distance(colors[i], color) < SkinBase.distance(colors[best], color)) best = i;
-        }
-        return best;
     }
 
     /** Couleur de peau : celle du skin de départ tant qu'elle est gardée. */

@@ -199,11 +199,7 @@ public final class SkinBase {
     private boolean isSkin(int c, float tolerance) {
         float light = luminance(c) / Math.max(0.02F, luminance(tone));
         if (light < 0.6F || light > 1.45F) return false; // cheveux, yeux
-        float sum = Math.max(1, ((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF));
-        float toneSum = Math.max(1, ((tone >> 16) & 0xFF) + ((tone >> 8) & 0xFF) + (tone & 0xFF));
-        float hue = 0;
-        for (int s = 0; s <= 16; s += 8) hue += Math.abs(((c >> s) & 0xFF) / sum - ((tone >> s) & 0xFF) / toneSum);
-        return hue < tolerance && distance(c, tone) <= distance(c, hair) + 12;
+        return hue(c, tone) < tolerance && distance(c, tone) <= distance(c, hair) + 12;
     }
 
     // --- Mélange avec les choix du créateur ----------------------------------------------------------
@@ -249,7 +245,7 @@ public final class SkinBase {
                     out[over] = hairKept || features ? hat : 0;
                     detail(out, at, over, full, plain, cover);
                 } else {
-                    out[at] = hairKept && isHair ? source[from] : full[at];
+                    out[at] = hairKept && isHair && !features ? source[from] : full[at];
                     out[over] = hairKept && !features && hat != 0 ? hat : full[over];
                 }
             }
@@ -287,7 +283,7 @@ public final class SkinBase {
     private static final int LOCKS = 7;
 
     private boolean isHair(int c) {
-        return c != 0 && distance(c, hair) < 70;
+        return c != 0 && (distance(c, hair) < 70 || distance(c, hair) < 130 && hue(c, hair) < 0.09F);
     }
 
     /** Des mèches tombent-elles sur les épaules ? Une veste de la couleur des cheveux descend, elle, jusqu'en bas. */
@@ -318,7 +314,7 @@ public final class SkinBase {
         boolean[] hairs = new boolean[64];
         for (int y = 0; y < 8; y++) {
             for (int x = 0; x < 8; x++) {
-                boolean possible = y < 3 || x == 0 || x == 7;
+                boolean possible = y < 3 || x == 0 || x == 7 || y == 3 && isHair(head(FRONT, x, y));
                 hairs[y * 8 + x] = possible && !isSkin(head(FRONT, x, y)) && (y == 0 || hairs[(y - 1) * 8 + x]
                         || y < 3 && x > 0 && hairs[y * 8 + x - 1]);
             }
@@ -377,6 +373,29 @@ public final class SkinBase {
 
     private static float luminance(int c) {
         return (0.3F * ((c >> 16) & 0xFF) + 0.59F * ((c >> 8) & 0xFF) + 0.11F * (c & 0xFF)) / 255F;
+    }
+
+    /** Écart de teinte, sans tenir compte de la luminosité (0 = même teinte). */
+    private static float hue(int a, int b) {
+        float sumA = Math.max(1, ((a >> 16) & 0xFF) + ((a >> 8) & 0xFF) + (a & 0xFF));
+        float sumB = Math.max(1, ((b >> 16) & 0xFF) + ((b >> 8) & 0xFF) + (b & 0xFF));
+        float d = 0;
+        for (int s = 0; s <= 16; s += 8) d += Math.abs(((a >> s) & 0xFF) / sumA - ((b >> s) & 0xFF) / sumB);
+        return d;
+    }
+
+    /** Couleur de la liste qui ressemble le plus à celle-ci : la teinte compte autant que la luminosité. */
+    static int nearest(int[] colors, int color) {
+        int best = 0;
+        float least = Float.MAX_VALUE;
+        for (int i = 0; i < colors.length; i++) {
+            float d = distance(colors[i], color) + 1200 * hue(colors[i], color) * luminance(color);
+            if (d < least) {
+                least = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     static int distance(int a, int b) {
