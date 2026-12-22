@@ -14,7 +14,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Flore : temps de repousse des champignons et des plantes, et difficulté du mini-jeu de cueillette.
+ * Menu Systèmes › Flore : temps de repousse des champignons et des plantes, difficulté du mini-jeu de cueillette et poison de la vesse.
  * « Actualiser » applique les réglages à tout le serveur, aussi aux plantes qui poussent déjà.
  */
 public class FloreScreen extends Screen {
@@ -28,8 +28,8 @@ public class FloreScreen extends Screen {
 
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
-    private boolean repousse, racines, jeu;
-    private int champignons, plantes, zone, vitesse, resistance, craquements, temps;
+    private boolean repousse, racines, jeu, poison, murs;
+    private int champignons, plantes, zone, vitesse, resistance, craquements, temps, rayon, force, poisonSec;
     private boolean dirty = false;
     private int scroll = 0, contentH = 0;
     private long toastAt = -TOAST_MS;
@@ -56,11 +56,16 @@ public class FloreScreen extends Screen {
         resistance = s.resistance();
         craquements = s.craquements();
         temps = s.temps();
+        poison = s.poison();
+        rayon = s.rayon();
+        force = s.force();
+        poisonSec = s.poisonSec();
+        murs = s.murs();
     }
 
     private void actualiser() {
         PacketDistributor.sendToServer(new FloreReglages.SavePayload(new FloreReglages.Settings(repousse, champignons, plantes, racines,
-                jeu, zone, vitesse, resistance, craquements, temps).toJson().toString()));
+                jeu, zone, vitesse, resistance, craquements, temps, poison, rayon, force, poisonSec, murs).toJson().toString()));
         dirty = false;
         toast("Flore actualisée pour tout le serveur");
     }
@@ -132,7 +137,7 @@ public class FloreScreen extends Screen {
         boolean inView = my >= top() && my < bottom();
         int hx = inView ? mx : -1, hy = inView ? my : -1;
         g.enableScissor(x0, top(), x0 + W, bottom());
-        int end = Math.max(renderPousse(g, lx, y, half, hx, hy), renderJeu(g, rx, y, half, hx, hy));
+        int end = Math.max(renderPoison(g, lx, renderPousse(g, lx, y, half, hx, hy) + 10, half, hx, hy), renderJeu(g, rx, y, half, hx, hy));
         g.disableScissor();
         contentH = end + scroll - top();
         int view = bottom() - top();
@@ -167,7 +172,20 @@ public class FloreScreen extends Screen {
         y = regle(g, "Pousse des champignons", FloreReglages.duree(champignons), x, y, w, mx, my, d -> champignons = minutes(champignons, d));
         y = regle(g, "Pousse des plantes", FloreReglages.duree(plantes), x, y, w, mx, my, d -> plantes = minutes(plantes, d)) + 2;
         y = ouiNon(g, mx, my, x, y, w, "Aussi si la tige casse", racines, () -> racines = !racines) + 4;
-        return aide(g, x, y, w, "Temps réel, serveur allumé.", "Vaut aussi pour les plantes", "qui poussent déjà.", "Casser les racines enlève", "la plante pour de bon.");
+        return aide(g, x, y, w, "Casser les racines enlève", "la plante pour de bon.");
+    }
+
+    /** Sous la repousse : le poison de la vesse toxique. */
+    private int renderPoison(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        g.drawString(font, Ui.modernBig("Vesse toxique"), x, y, Ui.TEXT, false);
+        y += 15;
+        y = ouiNon(g, mx, my, x, y, w, "Empoisonne autour d'elle", poison, () -> poison = !poison) + 3;
+        if (!poison) return y;
+        y = regle(g, "Rayon du poison", rayon + (rayon > 1 ? " blocs" : " bloc"), x, y, w, mx, my, d -> rayon = Math.clamp(rayon + d, 1, 16));
+        y = regle(g, "Force du poison", new String[]{"Faible", "Moyenne", "Forte"}[force - 1], x, y, w, mx, my, d -> force = Math.clamp(force + d, 1, 3));
+        y = regle(g, "Durée une fois sorti", poisonSec + " s", x, y, w, mx, my, d -> poisonSec = Math.clamp(poisonSec + d, 2, 60)) + 2;
+        y = ouiNon(g, mx, my, x, y, w, "Traverse les murs", murs, () -> murs = !murs) + 4;
+        return aide(g, x, y, w, "Le poison s'arrête à un", "demi-cœur : il ne tue pas.");
     }
 
     /** Colonne de droite : le mini-jeu. */

@@ -407,6 +407,20 @@ class BbModel {
         return modelOf((0..<elements.size()).findAll { !sans.matcher(names[it]).lookingAt() }.collect { elements[it] }, texturePrefix, parent, false)
     }
 
+    /** Comme {@link #modelWithout}, reposé au sol (y = 0). */
+    Map modelWithoutOnGround(java.util.regex.Pattern sans, String texturePrefix, String parent) {
+        List<Map> els = (0..<elements.size()).findAll { !sans.matcher(names[it]).lookingAt() }.collect { elements[it] }
+        double low = els.collect { Map e -> Math.min(e.from[1] as double, e.to[1] as double) }.min()
+        def down = { List p -> [p[0], r((p[1] as double) - low), p[2]] }
+        return modelOf(els.collect { Map e ->
+            Map c = new LinkedHashMap(e)
+            c.from = down(e.from as List)
+            c.to = down(e.to as List)
+            if (e.rotation) c.rotation = new LinkedHashMap(e.rotation as Map) + [origin: down((e.rotation as Map).origin as List)]
+            return c
+        }, texturePrefix, parent, true)
+    }
+
     /** Le modèle sans la porte (la porte est dessinée à part pour pouvoir pivoter). */
     Map bodyModel(String texturePrefix, String parent) {
         return modelOf((0..<elements.size()).findAll { !(it in doorIndices) }.collect { elements[it] }, texturePrefix, parent, true)

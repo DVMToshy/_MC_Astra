@@ -550,6 +550,10 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         split(model, id)
         if (wall) split(wall, "${id}_mur")
+        // Plante entière : ni terre ni racines visibles (demande d'Ethan). La souche et la touffe des lianes font partie de la plante.
+        if (!hangs && !block.collision) {
+            write(new File(out, "assets/${modId}/models/block/${id}.json"), model.modelWithoutOnGround(FLORE_BASE, "${modId}:block/${id}", 'minecraft:block/block'))
+        }
         Map variants = [:]
         ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
             ['floor', 'wall', 'ceiling'].each { String face ->
@@ -628,6 +632,10 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.surfaces != null) {
             if (data.surfaces in ['sol', 'plafond']) block.surfaces = data.surfaces
             else errors << "${where} : \"surfaces\" doit être sol ou plafond (l'endroit où le modèle est accroché)."
+        }
+        if (data.toxique == true) {
+            if (!data.surfaces) errors << "${where} : \"toxique\" demande aussi \"surfaces\"."
+            block.toxique = true
         }
         // Particules colorées (spores, pollen, braises...) des blocs avec "surfaces". Zone de départ en pixels du modèle.
         if (data.particules != null) {
