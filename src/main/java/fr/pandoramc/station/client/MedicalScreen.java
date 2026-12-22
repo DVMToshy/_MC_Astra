@@ -64,7 +64,7 @@ public class MedicalScreen extends Screen {
     private List<String> objets = List.of();
 
     // Réglages en cours de modification.
-    private boolean marques, saignement, autrui, gants, tiers, desinfecter, extraire, bouger;
+    private boolean marques, saignement, autrui, gants, tiers, desinfecter, extraire, bouger, balle;
     private int guerison, intensite, duree, perte, gestes, soignee;
     private final int[] seul = new int[4], recoudre = new int[4];
     private Soins.Qte qte = Soins.Qte.NORMAL;
@@ -102,6 +102,7 @@ public class MedicalScreen extends Screen {
         desinfecter = s.desinfecter();
         extraire = s.extraire();
         bouger = s.bouger();
+        balle = s.balle();
         gestes = s.gestes();
         soignee = s.soignee();
         qte = s.qte();
@@ -120,7 +121,7 @@ public class MedicalScreen extends Screen {
         soins.entrySet().removeIf(e -> e.getValue().equals(Soins.base(e.getKey())));
         PacketDistributor.sendToServer(new Soins.SavePayload(new Soins.Settings(marques, guerison, saignement, intensite, duree,
                 perte, autrui, gants, tiers, List.of(seul[0], seul[1], seul[2], seul[3]), desinfecter, extraire,
-                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, qte, Map.copyOf(soins)).toJson()));
+                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, balle, qte, Map.copyOf(soins)).toJson()));
         dirty = false;
         toast("Système médical actualisé pour tout le serveur");
     }
@@ -345,7 +346,8 @@ public class MedicalScreen extends Screen {
         ouiNon(g, mx, my, ex, y, half, "Désinfecter d'abord", desinfecter, () -> desinfecter = !desinfecter);
         y = ouiNon(g, mx, my, rx, y, half, "Extraire la balle", extraire, () -> extraire = !extraire);
         ouiNon(g, mx, my, ex, y, half, "Bouger interrompt", bouger, () -> bouger = !bouger);
-        y = ouiNon(g, mx, my, rx, y, half, "Aide obligatoire", tiers, () -> tiers = !tiers) + 6;
+        y = ouiNon(g, mx, my, rx, y, half, "Aide obligatoire", tiers, () -> tiers = !tiers);
+        y = ouiNon(g, mx, my, ex, y, half, "Garder la balle", balle, () -> balle = !balle) + 6;
         g.drawString(font, Ui.modernBold("Se soigner seul jusqu'à"), ex, y, tiers ? Ui.TEXT : 0xFF7E828A, false);
         g.drawString(font, Ui.modernBold("Recoudre à partir de"), rx, y, Ui.TEXT, false);
         y += 13;
@@ -361,7 +363,8 @@ public class MedicalScreen extends Screen {
                 d -> soignee = Math.clamp(soignee + d, 0, 60)) + 4;
         y = essais(g, ex, y, ew, mx, my);
         for (String l : List.of("Au-delà de la gravité choisie, il faut un autre joueur pour soigner.",
-                "Sans « Aide obligatoire », chacun peut tout soigner seul.")) {
+                "Sans « Aide obligatoire », chacun peut tout soigner seul.",
+                "Garder la balle : celui qui la retire la reçoit dans son inventaire.")) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
             y += 11;
         }
