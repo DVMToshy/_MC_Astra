@@ -1,6 +1,7 @@
 package fr.pandoramc.armes.client;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,6 +18,7 @@ import com.mojang.math.Axis;
 import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
 import fr.pandoramc.armes.Armurerie.Part;
+import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Montage;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
@@ -121,6 +123,8 @@ public class ArmurerieScreen extends Screen {
         List<Craft> list = new ArrayList<>();
         if (minecraft != null && minecraft.player != null)
             for (Craft c : Armurerie.state().crafts()) if (Armurerie.knows(minecraft.player, c)) list.add(c);
+        // d'abord ce qui se monte sur cette table
+        list.sort(Comparator.comparing(c -> !ici(c)));
         crafts = list;
         if (craft != null) {
             Craft now = Armurerie.craft(craft.id());
@@ -135,6 +139,11 @@ public class ArmurerieScreen extends Screen {
         if (craft != null) page = Math.max(0, list.indexOf(craft));
         page = Math.max(0, Math.min(page, list.size() - 1));
         if (!montage) craft = list.isEmpty() ? null : list.get(page);
+    }
+
+    /** Cette arme se monte-t-elle sur la table ouverte ? */
+    private boolean ici(Craft c) {
+        return minecraft.level == null || c.surTable(ArmurierBlock.id(minecraft.level.getBlockState(pos).getBlock()));
     }
 
     /** Réponse du serveur. */
@@ -370,7 +379,7 @@ public class ArmurerieScreen extends Screen {
             boolean sel = first + k == page, hov = ArmurerieClient.in(mx, my, r[0], r[1], r[2], r[3]);
             if (hov && !sel) g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], 0x0F33281D);
             String n = Pages.fitHand(font, crafts.get(first + k).nom(), lw - 8);
-            g.drawString(font, Pages.hand(n), lx, r[1] + 3, sel ? Pages.INK : Pages.MUTED, false);
+            g.drawString(font, Pages.hand(n), lx, r[1] + 3, !ici(crafts.get(first + k)) ? 0xFF9A8B70 : sel ? Pages.INK : Pages.MUTED, false);
             // le plan choisi est entouré au crayon
             if (sel) {
                 int nw = font.width(Pages.hand(n));
@@ -432,8 +441,15 @@ public class ArmurerieScreen extends Screen {
         String state = miss > 0 ? (miss == 1 ? "Il manque 1 ingrédient" : "Il manque " + miss + " ingrédients") : "Chances : " + t + " %";
         Component st = Ui.modernBold(state);
         int[] ob = openButton();
-        g.drawString(font, st, m[0] + (m[2] - font.width(st)) / 2, ob[1] - 13, miss > 0 ? Pages.CHALK_BAD : Pages.CHALK_OK, true);
-        Pages.plate(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], miss == 0 && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, miss == 0);
+        boolean ici = ici(c), pret = ici && miss == 0;
+        if (ici) g.drawString(font, st, m[0] + (m[2] - font.width(st)) / 2, ob[1] - 13, miss > 0 ? Pages.CHALK_BAD : Pages.CHALK_OK, true);
+        else {
+            List<FormattedCharSequence> lines = font.split(Ui.modern("Se monte sur : " + c.nomsTables()), m[2] - 8);
+            int n = Math.min(3, lines.size());
+            for (int i = 0; i < n; i++)
+                g.drawString(font, lines.get(i), m[0] + (m[2] - font.width(lines.get(i))) / 2, ob[1] - 3 - (n - i) * 10, Pages.CHALK_BAD, true);
+        }
+        Pages.plate(g, font, ici ? "Monter l'arme" : "Pas sur cette table", ob[0], ob[1], ob[2], ob[3], pret && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, pret);
         if (hover != null) {
             Component tip = Pages.hand(Pages.fitHand(font, "Pour : " + String.join(", ", hover), w - 40));
             int tw = font.width(tip) + 10, tx = Math.min(mx + 8, x0 + w - tw - 4);
@@ -941,7 +957,7 @@ public class ArmurerieScreen extends Screen {
         }
         int[] ob = openButton();
         if (ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3])) {
-            if (Pages.missing(minecraft.player, craft) == 0) {
+            if (ici(craft) && Pages.missing(minecraft.player, craft) == 0) {
                 click();
                 startMontage();
             }

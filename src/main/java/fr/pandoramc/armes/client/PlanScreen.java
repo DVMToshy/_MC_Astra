@@ -217,6 +217,9 @@ public class PlanScreen extends Screen {
         int infoW = font.width(Pages.hand(info)), right = x0 + w - 14;
         g.drawString(font, Pages.handBig(Pages.fitHand(font, c.nom(), (w - 40 - infoW) * 2 / 3)), x0 + 14, y0 + 10, TRAIT, false);
         g.drawString(font, Pages.hand(info), right - infoW, y0 + 11, PALE, false);
+        if (!c.tables().isEmpty()) {
+            g.drawString(font, Pages.hand(Pages.fitHand(font, "Se monte sur : " + c.nomsTables(), w * 2 / 5)), x0 + 14, y0 + 26, PALE, false);
+        }
         if (c.source().equals("loot")) {
             Component r = Pages.hand(Armurerie.rarete(c).nom());
             g.drawString(font, r, right - font.width(r), y0 + 21, Armurerie.rareteCouleur(c), false);

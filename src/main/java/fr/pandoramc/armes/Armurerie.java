@@ -99,15 +99,27 @@ public final class Armurerie {
     public record Part(String nom, String item, List<String> os, List<Integer> apres, boolean serrage) {
     }
 
-    /** Un craft d'arme. {@code gun} = identifiant TaCZ (« tacz:ak47 »). */
     /**
+     * Un craft d'arme. {@code gun} = identifiant TaCZ (« tacz:ak47 »).
+     * {@code tables} : les tables où cette arme peut être montée (vide = toutes).
      * {@code rarete} : rareté du plan s'il est trouvé (loot). {@code difficile} : pas de silhouette de l'arme pendant le
      * montage, il faut savoir où va chaque pièce.
      */
     public record Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts, String rarete,
-                        boolean difficile) {
+                        boolean difficile, List<String> tables) {
         public Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts) {
-            this(id, nom, gun, base, temps, source, parts, "commune", false);
+            this(id, nom, gun, base, temps, source, parts, "commune", false, List.of());
+        }
+
+        /** Cette arme se monte-t-elle sur cette table ? */
+        public boolean surTable(String table) {
+            return tables.isEmpty() || tables.contains(table);
+        }
+
+        /** Noms des tables où elle se monte (« n'importe quel établi » si toutes). */
+        public String nomsTables() {
+            return tables.isEmpty() ? "n'importe quel établi d'armes"
+                    : String.join(", ", tables.stream().map(ArmurierBlock::nom).toList());
         }
     }
 
@@ -305,7 +317,7 @@ public final class Armurerie {
             boolean noBones = c.parts().stream().allMatch(p -> p.os().isEmpty());
             Craft d = null;
             for (Craft x : def.crafts()) if (x.gun().equals(c.gun())) d = x;
-            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts(), c.rarete(), c.difficile()) : c);
+            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts(), c.rarete(), c.difficile(), c.tables()) : c);
         }
         if (!hasM9 && out.size() < MAX_CRAFTS && craftIn(out, "pistolet_m9") == null) out.add(m9());
         return new State(List.copyOf(out), old.mods(), old.raretes());
@@ -331,6 +343,9 @@ public final class Armurerie {
             ct.putString("Source", c.source());
             ct.putString("Rarete", c.rarete());
             ct.putBoolean("Difficile", c.difficile());
+            ListTag tables = new ListTag();
+            for (String t : c.tables()) tables.add(StringTag.valueOf(t));
+            ct.put("Tables", tables);
             ListTag parts = new ListTag();
             for (Part p : c.parts()) {
                 CompoundTag pt = new CompoundTag();
@@ -379,6 +394,7 @@ public final class Armurerie {
     public static State read(CompoundTag tag) {
         List<Craft> crafts = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        List<String> toutes = ArmurierBlock.tables();
         ListTag list = tag.getList("Crafts", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size() && crafts.size() < MAX_CRAFTS; i++) {
             CompoundTag ct = list.getCompound(i);
@@ -409,9 +425,17 @@ public final class Armurerie {
             String source = ct.getString("Source");
             if (!List.of(SOURCES).contains(source)) source = "base";
             String rar = cut(ct.getString("Rarete"), 16);
+            // seulement des tables qui existent ; toutes cochées (ou plus aucune) = toutes
+            List<String> tables = new ArrayList<>();
+            ListTag tl = ct.getList("Tables", Tag.TAG_STRING);
+            for (String t : toutes) for (int k = 0; k < tl.size(); k++) if (tl.getString(k).equals(t)) {
+                tables.add(t);
+                break;
+            }
+            if (tables.size() == toutes.size()) tables.clear();
             crafts.add(new Craft(id, cut(ct.getString("Nom"), 40), cut(ct.getString("Arme"), 120),
                     clamp(ct.getInt("Base"), 0, 100), clamp(ct.getInt("Temps"), 0, 3600), source, List.copyOf(parts),
-                    rar.isEmpty() ? "commune" : rar, ct.getBoolean("Difficile")));
+                    rar.isEmpty() ? "commune" : rar, ct.getBoolean("Difficile"), List.copyOf(tables)));
         }
         int[] m = tag.getIntArray("Etats");
         int[] mods = new int[MODS_DEFAUT.length];
@@ -754,11 +778,11 @@ public final class Armurerie {
         }
         if (!player.getAbilities().instabuild) stack.shrink(1);
         player.level().playSound(null, player.blockPosition(), SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.8F, 1.0F);
-        player.displayClientMessage(Component.literal("Plan appris : " + c.nom() + ". Il t'attend à l'établi d'armes."), true);
+        player.displayClientMessage(Component.literal("Plan appris : " + c.nom() + ". Se monte sur " + c.nomsTables() + "."), true);
     }
 
     private static void refuse(ServerPlayer player, String text) {
-        PacketDistributor.sendToPlayer(player, new ResultPayload(0, text));
+        PacketDistributor.sendToPlayer(player, new ResultPayload(0, cut(text, 250)));
     }
 
     /** Vérifie l'établi, le plan et les pièces ; renvoie les états des pièces, ou null (message déjà envoyé). */
@@ -769,6 +793,10 @@ public final class Armurerie {
         }
         if (!(player.level().getBlockState(pos).getBlock() instanceof ArmurierBlock) || player.distanceToSqr(pos.getCenter()) > 64) {
             refuse(player, "Reste près de l'établi.");
+            return null;
+        }
+        if (!c.surTable(ArmurierBlock.id(player.level().getBlockState(pos).getBlock()))) {
+            refuse(player, "Cette arme se monte sur : " + c.nomsTables() + ".");
             return null;
         }
         if (!knows(player, c)) {
