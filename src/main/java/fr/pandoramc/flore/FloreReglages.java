@@ -1,5 +1,8 @@
 package fr.pandoramc.flore;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -7,6 +10,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ItemEditsNetwork;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -15,6 +19,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -25,7 +31,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/** Réglages des champignons et plantes (Systèmes › Flore) : temps de repousse, difficulté du mini-jeu de cueillette, couteau et poison de la vesse. */
+/** Réglages des champignons et plantes (Systèmes › Flore) : pour chaque plante la repousse, le mini-jeu de cueillette et le poison ; pour toutes, le couteau. */
 public final class FloreReglages {
     /** Une semaine de vrai temps, au plus. */
     public static final int MINUTES_MAX = 7 * 24 * 60;
@@ -65,23 +71,23 @@ public final class FloreReglages {
     }
 
     /**
-     * repousse : la plante repousse de ses racines ; champignonsMin / plantesMin : temps de pousse en minutes ;
-     * racinesSiRate : les racines restent aussi quand la tige casse. miniJeu : sans lui, un clic droit suffit ;
-     * zone, vitesse, resistance : en % ; craquements : à ce nombre la tige casse ; temps : secondes pour y arriver.
-     * poison : les plantes toxiques empoisonnent à {@code rayon} blocs, avec la {@code force} (1 à 3) et la durée données ;
+     * Réglages d'une plante (ses variantes seule, à deux et en groupe les partagent).
+     * repousse : elle repousse de ses racines, en {@code minutes} ; racinesSiRate : les racines restent aussi quand la tige casse.
+     * miniJeu : sans lui, un clic droit suffit ; zone, vitesse, resistance : en % ; craquements : à ce nombre la tige casse ;
+     * temps : secondes pour y arriver. poison : elle empoisonne à {@code rayon} blocs, avec la {@code force} (1 à 3) et la durée données ;
      * murs : le poison passe à travers les murs.
      */
-    public record Settings(boolean repousse, int champignonsMin, int plantesMin, boolean racinesSiRate,
-                           boolean miniJeu, int zone, int vitesse, int resistance, int craquements, int temps,
-                           boolean poison, int rayon, int force, int poisonSec, boolean murs, Couteau couteau) {
-        public static final Settings DEFAULT = new Settings(true, 15, 20, true, true, 100, 100, 100, 3, 30,
-                true, 4, 1, 5, false, Couteau.DEFAULT);
+    public record Plante(boolean repousse, int minutes, boolean racinesSiRate,
+                         boolean miniJeu, int zone, int vitesse, int resistance, int craquements, int temps,
+                         boolean poison, int rayon, int force, int poisonSec, boolean murs) {
+        static Plante base(FloreBlock block) {
+            return new Plante(true, block.mushroom() ? 15 : 20, true, true, 100, 100, 100, 3, 30, block.toxic(), 4, 1, 5, false);
+        }
 
-        public JsonObject toJson() {
+        JsonObject toJson() {
             JsonObject o = new JsonObject();
             o.addProperty("repousse", repousse);
-            o.addProperty("champignonsMin", champignonsMin);
-            o.addProperty("plantesMin", plantesMin);
+            o.addProperty("minutes", minutes);
             o.addProperty("racinesSiRate", racinesSiRate);
             o.addProperty("miniJeu", miniJeu);
             o.addProperty("zone", zone);
@@ -94,26 +100,61 @@ public final class FloreReglages {
             o.addProperty("force", force);
             o.addProperty("poisonSec", poisonSec);
             o.addProperty("murs", murs);
+            return o;
+        }
+
+        static Plante fromJson(JsonObject o, Plante d) {
+            if (o == null) return d;
+            return new Plante(Settings.flag(o, "repousse", d.repousse), Settings.num(o, "minutes", d.minutes, 1, MINUTES_MAX),
+                    Settings.flag(o, "racinesSiRate", d.racinesSiRate), Settings.flag(o, "miniJeu", d.miniJeu),
+                    Settings.num(o, "zone", d.zone, 40, 200), Settings.num(o, "vitesse", d.vitesse, 40, 200),
+                    Settings.num(o, "resistance", d.resistance, 30, 400), Settings.num(o, "craquements", d.craquements, 1, 9),
+                    Settings.num(o, "temps", d.temps, 10, 120), Settings.flag(o, "poison", d.poison), Settings.num(o, "rayon", d.rayon, 1, 16),
+                    Settings.num(o, "force", d.force, 1, 3), Settings.num(o, "poisonSec", d.poisonSec, 2, 60), Settings.flag(o, "murs", d.murs));
+        }
+
+        /** Anciens réglages, communs à toutes les plantes : chacune part de là. */
+        static Plante fromOld(JsonObject o, FloreBlock block) {
+            JsonObject c = o.deepCopy();
+            String key = block.mushroom() ? "champignonsMin" : "plantesMin";
+            if (o.has(key)) c.add("minutes", o.get(key));
+            if (!block.toxic()) c.remove("poison");
+            return fromJson(c, base(block));
+        }
+    }
+
+    /** Réglages de chaque plante (par nom de plante, voir {@link FloreBlock#plante()}) et du couteau. */
+    public record Settings(Map<String, Plante> plantes, Couteau couteau) {
+        public Plante plante(BlockState state) {
+            FloreBlock block = (FloreBlock) state.getBlock();
+            Plante p = plantes.get(block.plante());
+            return p != null ? p : Plante.base(block);
+        }
+
+        public JsonObject toJson() {
+            JsonObject o = new JsonObject(), all = new JsonObject();
+            plantes.forEach((id, p) -> all.add(id, p.toJson()));
+            o.add("plantes", all);
             o.add("couteau", couteau.toJson());
             return o;
         }
 
         public static Settings fromJson(String json) {
-            if (json == null || json.isBlank()) return DEFAULT;
+            JsonObject o = new JsonObject();
             try {
-                JsonObject o = JsonParser.parseString(json).getAsJsonObject();
-                Settings d = DEFAULT;
-                return new Settings(flag(o, "repousse", d.repousse), num(o, "champignonsMin", d.champignonsMin, 1, MINUTES_MAX),
-                        num(o, "plantesMin", d.plantesMin, 1, MINUTES_MAX), flag(o, "racinesSiRate", d.racinesSiRate),
-                        flag(o, "miniJeu", d.miniJeu), num(o, "zone", d.zone, 40, 200), num(o, "vitesse", d.vitesse, 40, 200),
-                        num(o, "resistance", d.resistance, 30, 400), num(o, "craquements", d.craquements, 1, 9), num(o, "temps", d.temps, 10, 120),
-                        flag(o, "poison", d.poison), num(o, "rayon", d.rayon, 1, 16), num(o, "force", d.force, 1, 3),
-                        num(o, "poisonSec", d.poisonSec, 2, 60), flag(o, "murs", d.murs),
-                        Couteau.fromJson(o.getAsJsonObject("couteau")));
+                if (json != null && !json.isBlank()) o = JsonParser.parseString(json).getAsJsonObject();
+                return read(o);
             } catch (Exception e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de la flore illisibles", e);
-                return DEFAULT;
+                return read(new JsonObject());
             }
+        }
+
+        private static Settings read(JsonObject o) {
+            JsonObject all = o.getAsJsonObject("plantes");
+            Map<String, Plante> plantes = new LinkedHashMap<>();
+            especes().forEach((id, block) -> plantes.put(id, all == null ? Plante.fromOld(o, block) : Plante.fromJson(all.getAsJsonObject(id), Plante.base(block))));
+            return new Settings(plantes, Couteau.fromJson(o.getAsJsonObject("couteau")));
         }
 
         private static boolean flag(JsonObject o, String key, boolean def) {
@@ -125,14 +166,26 @@ public final class FloreReglages {
         }
     }
 
-    private static volatile Settings current = Settings.DEFAULT;
+    /** null = réglages de base (pas encore calculés : les blocs doivent être enregistrés). */
+    private static volatile Settings current = null;
     /** Côté client : appelé quand de nouveaux réglages arrivent (menu ouvert). */
     public static Runnable listener = () -> {};
 
     private FloreReglages() {}
 
     public static Settings get() {
-        return current;
+        Settings s = current;
+        if (s == null) current = s = Settings.fromJson("");
+        return s;
+    }
+
+    /** Toutes les plantes, chacune avec son bloc principal (celui sans « seul » ni « duo »). */
+    public static Map<String, FloreBlock> especes() {
+        Map<String, FloreBlock> all = new LinkedHashMap<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block instanceof FloreBlock f && BuiltInRegistries.BLOCK.getKey(f).getPath().equals(f.plante())) all.put(f.plante(), f);
+        }
+        return all;
     }
 
     /** 90 → « 1 h 30 ». */
@@ -174,7 +227,7 @@ public final class FloreReglages {
     public record AllPayload(String json) implements CustomPacketPayload {
         public static final Type<AllPayload> TYPE = id("flore_reglages");
         public static final StreamCodec<ByteBuf, AllPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(4096), AllPayload::json, AllPayload::new);
+                ByteBufCodecs.stringUtf8(32767), AllPayload::json, AllPayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -186,7 +239,7 @@ public final class FloreReglages {
     public record SavePayload(String json) implements CustomPacketPayload {
         public static final Type<SavePayload> TYPE = id("flore_actualiser");
         public static final StreamCodec<ByteBuf, SavePayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(4096), SavePayload::json, SavePayload::new);
+                ByteBufCodecs.stringUtf8(32767), SavePayload::json, SavePayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -212,8 +265,9 @@ public final class FloreReglages {
             }
             current = Settings.fromJson(payload.json());
             Data data = Data.get(player.server);
-            data.json = current.toJson().toString();
+            data.json = get().toJson().toString();
             data.setDirty();
+            Poison.wake(player.server);
             PandoraMC.LOGGER.info("PandoraMC : {} a actualisé les réglages de la flore", player.getGameProfile().getName());
             PacketDistributor.sendToAllPlayers(new AllPayload(data.json));
         });
@@ -226,11 +280,11 @@ public final class FloreReglages {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        current = Settings.DEFAULT;
+        current = null;
     }
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, new AllPayload(current.toJson().toString()));
+        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, new AllPayload(get().toJson().toString()));
     }
 }
