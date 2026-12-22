@@ -170,6 +170,8 @@ public class GeneratorBlock extends ContentBlock {
             String other = Comptes.factionOf(sl.getServer(), sp.getStringUUID(), "");
             if (other != null) {
                 sp.displayClientMessage(Component.literal("Tu es déjà membre de « " + other + " » : une seule faction par joueur."), true);
+                // Le client a déjà retiré l'objet de sa main en croyant le poser : on lui renvoie le vrai inventaire.
+                sp.containerMenu.sendAllDataToRemote();
                 return null;
             }
         }

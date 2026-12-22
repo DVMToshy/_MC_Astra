@@ -56,6 +56,9 @@ public class FactionAdminScreen extends Screen {
     private final ModernField name = new ModernField(32, "Nom de la faction", c -> c != '§');
     private final List<Object[]> hits = new ArrayList<>();
     private String shownKey = "";
+    /** Suppression en deux clics (le second dans les 4 s). */
+    private String confirmDelete = "";
+    private long confirmUntil;
     private int listScroll, paneScroll, paneMax;
     /** Zone visible du panneau de droite pendant son rendu : les boutons cachés hors de la zone ne sont pas cliquables. */
     private int[] clip;
@@ -385,7 +388,40 @@ public class FactionAdminScreen extends Screen {
                 send("retirer_membre", shownKey, o);
             });
         }
-        return y + Math.max(1, members.size()) * rowH;
+        y += Math.max(1, members.size()) * rowH + 6;
+
+        // Protection du générateur et suppression définitive de la faction.
+        g.fill(x, y - 3, x + w, y - 2, 0x14FFFFFF);
+        boolean orphelin = f.has("orphelin") && f.get("orphelin").getAsBoolean();
+        boolean protege = f.has("protege") && f.get("protege").getAsBoolean();
+        label(g, "Protection", x, y + 4);
+        String pt = orphelin ? "générateur déjà détruit" : !creee ? "aucune (pas de faction)" : protege ? "incassable, même en créatif" : "retirée : il peut être cassé";
+        g.drawString(font, Ui.modern(pt), cx, y + 4, protege ? 0xFF7BD88F : Ui.MUTED, false);
+        if (creee && !orphelin) {
+            pill(g, protege ? "Retirer" : "Remettre", x + w - 66, y, 66, 15, false, mx, my, () -> {
+                JsonObject o = new JsonObject();
+                o.addProperty("on", protege ? 0 : 1);
+                send("protection", shownKey, o);
+            });
+        }
+        y += 20;
+        boolean armed = shownKey.equals(confirmDelete) && System.currentTimeMillis() < confirmUntil;
+        String del = armed ? "Confirmer : tout effacer ?" : "Supprimer la faction";
+        int dw = font.width(Ui.modern(del)) + 20;
+        boolean hov = in(mx, my, x, y, dw, 16);
+        Ui.smoothRound(g, x, y, dw, 16, 5, armed ? 0xFFD9534F : hov ? 0x66D9534F : 0x33D9534F);
+        g.drawString(font, Ui.modern(del), x + 10, y + 3, armed ? 0xFFFFFFFF : 0xFFF0A0A0, false);
+        hit(x, y, dw, 16, () -> {
+            if (shownKey.equals(confirmDelete) && System.currentTimeMillis() < confirmUntil) {
+                confirmDelete = "";
+                send("supprimer", shownKey, null);
+            } else {
+                confirmDelete = shownKey;
+                confirmUntil = System.currentTimeMillis() + 4000;
+            }
+        });
+        g.drawString(font, Ui.modern("Membres, comptes et grades effacés : ils pourront rejoindre une autre faction."), x, y + 20, Ui.MUTED, false);
+        return y + 32;
     }
 
     @Override

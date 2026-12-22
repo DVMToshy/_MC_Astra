@@ -47,6 +47,8 @@ public final class Bases {
         Map<String, Comptes.Compte> comptes = new LinkedHashMap<>();
         /** Membres de la faction (joueurs ajoutés par pseudo) : UUID → membre, avec son grade (voir Comptes). */
         Map<String, Comptes.Membre> membres = new LinkedHashMap<>();
+        /** Protection retirée par un admin (/generateur deproteger) : le générateur redevient cassable. */
+        boolean deprotege;
     }
 
     static final class State {
@@ -276,5 +278,58 @@ public final class Bases {
     public static GeneratorBlock.Etat etat(MinecraftServer server, String key) {
         ServerLevel level = level(server, key);
         return level == null ? null : etat(level, pos(key));
+    }
+
+    // --- Protection et suppression ----------------------------------------------------------------
+
+    /** Incassable (même en créatif ou OP) tant que sa faction existe, sauf protection retirée par un admin. */
+    static boolean protege(MinecraftServer server, String key) {
+        Base b = Data.get(server).state.bases.get(key);
+        return b != null && b.creee && !b.deprotege;
+    }
+
+    /** Remet ou retire la protection ; false s'il n'y a pas de faction créée sur ce générateur. */
+    static boolean setProtege(MinecraftServer server, String key, boolean on) {
+        Data d = Data.get(server);
+        Base b = d.state.bases.get(key);
+        if (b == null || !b.creee) return false;
+        b.deprotege = !on;
+        d.setDirty();
+        return true;
+    }
+
+    /** Générateurs posés, puis factions dont le générateur a disparu (cassé avant la protection) : pour le menu F6. */
+    static List<String> listed(MinecraftServer server) {
+        State s = Data.get(server).state;
+        List<String> all = new ArrayList<>(s.generators);
+        for (Map.Entry<String, Base> e : s.bases.entrySet()) {
+            if (e.getValue().creee && !s.generators.contains(e.getKey())) all.add(e.getKey());
+        }
+        return all;
+    }
+
+    static boolean orphan(MinecraftServer server, String key) {
+        return !Data.get(server).state.generators.contains(key);
+    }
+
+    /**
+     * Supprime vraiment la faction : membres, comptes, grades et réglages effacés, sessions PC fermées, stats oubliées.
+     * Ses membres peuvent ensuite rejoindre ou créer une autre faction. Si le générateur est encore là, il redevient un
+     * générateur neutre (une nouvelle faction pourra y être créée) ; sinon il disparaît de la liste.
+     */
+    static boolean delete(MinecraftServer server, String key) {
+        Data d = Data.get(server);
+        Base b = d.state.bases.get(key);
+        boolean known = b != null || d.state.generators.contains(key);
+        if (!known) return false;
+        if (b != null) Comptes.dissolve(server, b, name(server, key));
+        d.state.bases.remove(key);
+        ServerLevel level = level(server, key);
+        BlockPos p = pos(key);
+        boolean still = level != null && (!level.isLoaded(p) || level.getBlockState(p).getBlock() instanceof GeneratorBlock);
+        if (!still) d.state.generators.remove(key);
+        d.setDirty();
+        Ressources.forget(server, key);
+        return true;
     }
 }
