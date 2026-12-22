@@ -10,34 +10,34 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.util.StringUtil;
 
 /** Petit champ de texte écrit à même la page : retour à la ligne automatique, curseur, coller. */
-final class Champ {
+public final class Champ {
     /** Morceau du texte affiché sur une ligne : de {@code from} à {@code to} (exclu). */
-    record Ligne(int from, int to) {}
+    public record Ligne(int from, int to) {}
 
     /** Largeur d'un texte, dans l'unité de la page. */
-    interface Mesure {
+    public interface Mesure {
         float largeur(String s);
     }
 
-    final int max;
+    public final int max;
     private String value;
     private int caret;
 
-    Champ(String value, int max) {
+    public Champ(String value, int max) {
         this.value = value;
         this.max = max;
         this.caret = value.length();
     }
 
-    String value() {
+    public String value() {
         return value;
     }
 
-    int caret() {
+    public int caret() {
         return caret;
     }
 
-    void caret(int c) {
+    public void caret(int c) {
         caret = Math.clamp(c, 0, value.length());
     }
 
@@ -48,14 +48,14 @@ final class Champ {
         caret += ok.length();
     }
 
-    boolean typed(char c) {
+    public boolean typed(char c) {
         if (!StringUtil.isAllowedChatCharacter(c)) return false;
         insert(String.valueOf(c));
         return true;
     }
 
     /** Vrai si la touche a servi au champ. */
-    boolean key(int key) {
+    public boolean key(int key) {
         if (Screen.isPaste(key)) {
             insert(Minecraft.getInstance().keyboardHandler.getClipboard());
             return true;
@@ -89,7 +89,7 @@ final class Champ {
     }
 
     /** Coupe un texte en lignes, entre les mots quand c'est possible. */
-    static List<Ligne> lignes(String s, float width, Mesure m) {
+    public static List<Ligne> lignes(String s, float width, Mesure m) {
         List<Ligne> out = new ArrayList<>();
         int start = 0;
         while (start < s.length()) {
