@@ -39,6 +39,9 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class Actes {
     private static final double PORTEE = 3.5;
+    /** Aspect d'une extraction : des éclats d'os au lieu d'une balle. */
+    public static final int ECLATS = 8;
+    private static final String[] MEMBRES = {"du bras droit", "du bras gauche", "de la jambe droite", "de la jambe gauche"};
     /** Objet reçu en retirant une balle. */
     private static final String BALLE_USAGEE = "balle_usagee";
     /** Distance dont chacun peut bouger sans interrompre le soin. */
@@ -121,7 +124,8 @@ public final class Actes {
         EN_COURS.put(soignant.getUUID(), new Cours(soignant, cible, main, item, soin, visee == null ? 0 : visee.graine(),
                 jeu ? ticks + MARGE_JEU : ticks, p, jeu));
         envoyer(soignant, new Payload(soignant.getId(), cible.getId(), soin.acte(), ticks, main == InteractionHand.OFF_HAND, p,
-                jeu, visee == null ? 2 : visee.taille(), soin.aspect(), soignant.getRandom().nextInt()));
+                jeu, visee == null ? 2 : visee.taille(),
+                soin.acte() == Soins.EXTRAIRE && visee != null && visee.type() == Blessure.FRACTURE ? ECLATS : soin.aspect(), soignant.getRandom().nextInt()));
     }
 
     private static void envoyer(ServerPlayer soignant, Payload p) {
@@ -230,10 +234,10 @@ public final class Actes {
 
         String texte;
         if (avant == null) texte = "Ça va mieux.";
-        else if (c.soin.acte() == Soins.RETIRER) texte = "Pansement retiré : la blessure est guérie.";
+        else if (c.soin.acte() == Soins.RETIRER) texte = "C'est retiré : la blessure est guérie.";
         else {
             String suite = b == null ? null : Soins.suite(b);
-            texte = suite == null ? "Blessure soignée." : (c.soin.acte() == Soins.GARROT ? "Le sang ne coule plus. " : balles > 0 ? "La balle est retirée. " : "C'est fait. ")
+            texte = suite == null ? "Blessure soignée." : (c.soin.acte() == Soins.GARROT ? "Le sang ne coule plus " + MEMBRES[Math.clamp(avant.partie() - Impact.BRAS_DROIT, 0, 3)] + ". " : balles > 0 ? "La balle est retirée. " : "C'est fait. ")
                     + "Il faut maintenant " + suite + ".";
         }
         arreter(c, texte);

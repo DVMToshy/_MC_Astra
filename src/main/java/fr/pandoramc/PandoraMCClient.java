@@ -37,6 +37,7 @@ public class PandoraMCClient {
         modEventBus.addListener(PandoraMCClient::registerRenderers);
         // Spores, pollen, braises... des champignons et plantes.
         modEventBus.addListener(fr.pandoramc.flore.client.FloreParticle::register);
+        modEventBus.addListener(fr.pandoramc.blessures.client.Goutte::register);
         // Touche F6 : menu admin (créateur de personnage).
         modEventBus.addListener(AdminKeys::register);
         NeoForge.EVENT_BUS.register(AdminKeys.class);

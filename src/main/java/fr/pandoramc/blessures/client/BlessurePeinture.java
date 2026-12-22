@@ -27,6 +27,9 @@ public final class BlessurePeinture {
     /** Passe d'animation : seul le sang qui coule est dessiné, à cet instant (en secondes) ; -1 = marques fixes. */
     private float temps = -1;
     private int intensite = 0;
+    /** Demi-longueur d'une coupure, rayon d'un bleu, d'une balle et d'une morsure, de légère à très grave. */
+    private static final float[] COUPURE = {0.8F, 1.7F, 2.9F, 4.3F}, BLEU = {1.1F, 1.9F, 2.9F, 4.1F}, BALLE = {0.32F, 0.46F, 0.66F, 0.92F},
+            MORSURE = {0.95F, 1.5F, 2.15F, 2.9F};
     private Blessure b;
     /** Décalage du pansement en pixels de skin, pour qu'il tienne entier sur la partie du corps. */
     private float dx, dy;
@@ -64,14 +67,16 @@ public final class BlessurePeinture {
             antiseptique();
         }
         // Les bleus dessous, puis les coupures, les balles et les morsures.
-        for (int type = Blessure.BLEU; type <= Blessure.MORSURE; type++) {
+        for (int type = Blessure.BLEU; type < Blessure.TYPES; type++) {
             for (Blessure b : marques) {
                 if (b.type() != type || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
                 this.b = b;
+                imbibe();
                 switch (type) {
                     case Blessure.BLEU -> bleu();
                     case Blessure.COUPURE -> coupure();
                     case Blessure.MORSURE -> morsure();
+                    case Blessure.FRACTURE -> fracture();
                     default -> balle();
                 }
                 if (b.a(Blessure.RECOUSUE)) points();
@@ -90,13 +95,27 @@ public final class BlessurePeinture {
 
     // --- Les marques ------------------------------------------------------------------------
 
+    /** Une blessure grave trempe la peau et les vêtements autour d'elle, une très grave les inonde ; nettoyée, plus rien. */
+    private void imbibe() {
+        if (b.taille() < 3 || b.stade() > 1 || b.type() == Blessure.BLEU || b.a(Blessure.DESINFECTEE) || b.pansement() != 0) return;
+        boolean pire = b.taille() == 4;
+        float r = pire ? 4.4F : 2.6F, bas = pire ? 1.9F : 1.4F;
+        Forme tache = (x, y) -> {
+            float d = dist(x, y > 0 ? y / bas : y * 1.6F) / r + (bruit(x * 0.8F, y * 0.45F, 21) - 0.5F) * 0.75F;
+            return doux(1F - d, 0.3F);
+        };
+        float force = b.stade() == 0 ? 0.86F : 0.6F;
+        trait(r * 1.3F, r * bas * 1.3F, b.stade() == 0 ? 0xFF6E0C0E : 0xFF4A1512, (x, y) -> force * tache.a(x, y));
+        trait(r, r * bas, b.stade() == 0 ? 0xFF8E1214 : 0xFF571A15, (x, y) -> 0.7F * force * tache.a(x * 1.35F, y * 1.35F) * bruit(x * 1.5F, y * 0.9F, 22));
+    }
+
     /** Ecchymose : violette, puis bleue, puis verte et jaune quand elle s'en va. */
     private void bleu() {
-        float r = 0.9F + 0.55F * b.taille();
+        float r = BLEU[b.taille() - 1];
         int s = Math.min(b.stade(), 3);
         int bord = new int[] {0xFF8E3A58, 0xFF5A4A86, 0xFF7C8A4A, 0xFFB09A4C}[s];
         int milieu = new int[] {0xFF5B2A66, 0xFF33396F, 0xFF56663F, 0xFF99884A}[s];
-        float force = new float[] {0.72F, 0.74F, 0.5F, 0.26F}[s];
+        float force = new float[] {0.72F, 0.74F, 0.5F, 0.26F}[s] * new float[] {0.6F, 0.85F, 1.08F, 1.22F}[b.taille() - 1];
         Forme tache = (x, y) -> {
             float d = (float) Math.sqrt(x * x + y * y * 1.15F) / r + (bruit(x * 0.9F, y * 0.9F, 1) - 0.5F) * 0.55F;
             return doux(1.05F - d, 0.55F);
@@ -111,9 +130,9 @@ public final class BlessurePeinture {
 
     /** Coupure : une fente effilée, plus longue et plus ouverte selon la gravité, avec du sang qui coule. */
     private void coupure() {
-        float demi = new float[] {0.9F, 1.7F, 2.6F, 3.7F}[b.taille() - 1];
+        float demi = COUPURE[b.taille() - 1];
         boolean recousue = b.a(Blessure.RECOUSUE);
-        float large = recousue ? 0.2F : new float[] {0.2F, 0.3F, 0.46F, 0.72F}[b.taille() - 1];
+        float large = recousue ? 0.2F : new float[] {0.13F, 0.3F, 0.58F, 0.95F}[b.taille() - 1];
         double angle = (hasard(1) - 0.5) * 2.4;
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
         float courbe = (hasard(2) - 0.5F) * 0.22F;
@@ -153,7 +172,7 @@ public final class BlessurePeinture {
 
     /** Balle : un trou rond et sombre, la chair autour, une auréole meurtrie et du sang qui coule. */
     private void balle() {
-        float trou = 0.36F + 0.07F * b.taille();
+        float trou = BALLE[b.taille() - 1];
         int s = Math.min(b.stade(), 3);
         if (s == 3) {
             trait(2, 2, 0xFFCB8A80, rond(0.75F, 0.55F));
@@ -187,7 +206,7 @@ public final class BlessurePeinture {
 
     /** Morsure : deux arcs de trous de dents face à face, les crocs plus gros, la peau meurtrie autour. */
     private void morsure() {
-        float rx = 0.75F + 0.38F * b.taille(), ry = rx * 0.95F, dent = 0.17F + 0.035F * b.taille();
+        float rx = MORSURE[b.taille() - 1], ry = rx * 0.95F, dent = 0.17F + 0.035F * b.taille();
         int s = Math.min(b.stade(), 3), dents = 4 + b.taille() / 2;
         double angle = (hasard(1) - 0.5) * 1.1;
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
@@ -222,12 +241,64 @@ public final class BlessurePeinture {
         }
     }
 
+    /** Fracture : la jambe enflée et violette ; ouverte, l'os brisé sort de la chair, avec ses éclats. */
+    private void fracture() {
+        int s = Math.min(b.stade(), 3);
+        boolean ouverte = b.ouverte(), pire = b.taille() == 2 || b.taille() == 4;
+        float r = pire ? 2.9F : 2.3F, force = new float[] {0.85F, 0.75F, 0.45F, 0.22F}[s];
+        Forme enflure = (x, y) -> doux(1.05F - dist(x, y * 0.72F) / r + (bruit(x * 0.8F, y * 0.8F, 1) - 0.5F) * 0.45F, 0.5F);
+        trait(r * 1.3F, r * 1.8F, new int[] {0xFF8A3450, 0xFF5C4478, 0xFF7C7A4A, 0xFFB09A5C}[s], (x, y) -> force * enflure.a(x, y));
+        trait(r, r * 1.5F, new int[] {0xFF4C2258, 0xFF332F62, 0xFF565E40, 0xFF99844E}[s], (x, y) -> force * enflure.a(x * 1.5F, y * 1.4F) * (0.5F + 0.6F * bruit(x * 1.5F, y * 1.5F, 2)));
+        float pente = hasard(1) > 0.5F ? 0.5F : -0.5F;
+        if (!ouverte) {
+            if (s > 1) return;
+            // L'os déplacé pousse sous la peau : une bosse claire, son ombre dessous.
+            trait(3, 3, 0xFF2A1430, (x, y) -> 0.75F * doux(1 - dist(x / 1.7F, (y - x * pente - 0.75F) / 0.5F), 0.6F));
+            trait(3, 3, 0xFFE0A79C, (x, y) -> 0.7F * doux(1 - dist(x / 1.45F, (y - x * pente) / 0.55F), 0.7F));
+            return;
+        }
+        if (s == 3) {
+            trait(2, 2, 0xFFCB8A80, (x, y) -> 0.6F * doux(1 - dist(x / 1.6F, (y - x * pente) / 0.35F), 0.5F));
+            return;
+        }
+        if (b.a(Blessure.RECOUSUE)) {
+            trait(3, 3, 0xFFA83A34, (x, y) -> 0.7F * doux(1 - dist(x / 1.9F, y / 0.6F), 0.6F));
+            trait(3, 3, 0xFF3A0A0A, (x, y) -> doux(1 - dist(x / 1.6F, y / 0.2F), 0.5F));
+            return;
+        }
+        float plaie = pire ? 1.9F : 1.45F;
+        if (s < 2) for (int i = 0; i < 3; i++) goutte((i - 1) * plaie * 0.6F, 0.4F, 2.4F + 2.6F * hasard(20 + i), s);
+        Forme trou = (x, y) -> doux(1 - dist(x / plaie, y / (plaie * 0.8F)) + (bruit(x * 1.8F, y * 1.8F, 5) - 0.5F) * 0.6F, 0.35F);
+        trait(4, 4, new int[] {0xFFA81C1C, 0xFF6B1D17, 0xFF7A3A30}[s], trou);
+        trait(4, 4, new int[] {0xFF3A0506, 0xFF2E0B08, 0xFF4A1A14}[s], (x, y) -> 0.95F * trou.a(x * 1.45F, y * 1.45F));
+        if (b.a(Blessure.EXTRAITE)) return;
+        // Le bout de l'os, cassé en dents de scie, puis les éclats autour.
+        os(0.1F, -0.15F, pire ? 1.75F : 1.3F, pire ? 0.52F : 0.42F, pente * 1.6F);
+        for (int i = 0; i < (pire ? 4 : 2); i++) {
+            double a = hasard(30 + i) * Math.PI * 2;
+            os((float) Math.cos(a) * plaie * 0.85F, (float) Math.sin(a) * plaie * 0.7F, 0.42F + 0.2F * hasard(40 + i), 0.17F, hasard(50 + i) * 3);
+        }
+    }
+
+    /** Morceau d'os de demi-longueur {@code l}, effilé et ébréché au bout. */
+    private void os(float cx, float cy, float l, float w, float angle) {
+        float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle), r = l + 0.5F;
+        for (int c = 0; c < 3; c++) {
+            float marge = c == 0 ? 0.16F : c == 1 ? 0 : -w * 0.45F;
+            trait(Math.abs(cx) + r, Math.abs(cy) + r, c == 0 ? 0xFF4A1210 : c == 1 ? 0xFFD8C9A4 : 0xFFF6EEDA, (x, y) -> {
+                float a = (x - cx) * cos + (y - cy) * sin, t = (y - cy) * cos - (x - cx) * sin;
+                float bout = l + marge - Math.abs(a) - (a > 0 ? 0.5F * w * (1 + (float) Math.sin(t * 9 / w * 0.6F)) : 0);
+                return Math.min(doux(bout / 0.14F, 1), doux((w + marge - Math.abs(t)) / 0.12F, 1));
+            });
+        }
+    }
+
     // --- Les soins ------------------------------------------------------------------------------
 
     /** Fil noir de part et d'autre de la plaie refermée. */
     private void points() {
         boolean coupure = b.type() == Blessure.COUPURE;
-        float demi = coupure ? new float[] {0.9F, 1.7F, 2.6F, 3.7F}[b.taille() - 1] : b.type() == Blessure.BALLE ? 1.05F + 0.12F * b.taille() : 1.5F;
+        float demi = coupure ? COUPURE[b.taille() - 1] : b.type() == Blessure.BALLE ? 0.7F + 1.3F * BALLE[b.taille() - 1] : 1.5F;
         double angle = coupure ? (hasard(1) - 0.5) * 2.4 : 0;
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
         float courbe = coupure ? (hasard(2) - 0.5F) * 0.22F : 0;
@@ -268,8 +339,16 @@ public final class BlessurePeinture {
             }
             default -> {}
         }
-        if (b.a(Blessure.GARROT) && b.partie() >= Impact.BRAS_DROIT && b.face() <= Impact.DOS) {
+        if (b.stade() >= 2 && b.aCouper()) {
+            // Vieux pansement, jauni et taché de sang séché : il est temps de le couper.
+            float r = rayon() + 0.9F;
+            trait(r, r, 0xFF7C6640, (x, y) -> 0.55F * doux(1.1F - dist(x, y) / r, 0.3F) * (0.45F + 0.75F * bruit(x * 1.3F, y * 1.3F, 23)));
+            if (b.pansement() != Blessure.ATTELLE) trait(r, r, 0xFF5A2A1C, (x, y) -> 0.75F * doux(0.75F - dist(x, y) / r + (bruit(x * 1.6F, y * 1.6F, 24) - 0.5F) * 0.7F, 0.35F));
+        }
+        if (b.a(Blessure.GARROT) && b.partie() >= Impact.BRAS_DROIT) {
             dx = dy = 0;
+            // Même pour une plaie sur l'épaule ou sous le pied, la sangle fait le tour du membre.
+            if (b.face() > Impact.DOS) b = new Blessure(b.type(), b.taille(), b.partie(), Impact.DEVANT, 0.5F, 0.5F, b.graine(), b.stade(), b.saigne(), b.soins());
             // Sangle noire serrée en haut du membre, avec sa barre.
             float haut = 1.5F - b.v() * TEXTURE[b.partie()][5];
             trait(TOUR, Math.abs(haut) + 1.5F, 0xFF17181B, (x, y) -> doux(1 - Math.abs(y - haut) / 0.62F, 0.2F));
@@ -282,10 +361,11 @@ public final class BlessurePeinture {
     private float rayon() {
         int t = b.taille();
         return switch (b.type()) {
-            case Blessure.COUPURE -> new float[] {0.9F, 1.7F, 2.6F, 3.7F}[t - 1];
-            case Blessure.MORSURE -> 1.05F + 0.4F * t;
-            case Blessure.BALLE -> 0.9F + 0.15F * t;
-            default -> 0.9F + 0.55F * t;
+            case Blessure.COUPURE -> COUPURE[t - 1];
+            case Blessure.MORSURE -> MORSURE[t - 1] + 0.3F;
+            case Blessure.BALLE -> 0.6F + 1.4F * BALLE[t - 1];
+            case Blessure.FRACTURE -> 1.9F;
+            default -> BLEU[t - 1];
         };
     }
 
@@ -434,7 +514,7 @@ public final class BlessurePeinture {
             // Le sang descend, laisse une traînée brillante, puis elle s'éteint avant la goutte suivante.
             float h = hache(b.graine() * 31 + Math.round(cx * 97) + Math.round(longueur * 53));
             float p = (temps * (1 + 0.3F * intensite) / (2.8F + 2.2F * h) + h * 7) % 1;
-            float lon = longueur * (1 + 0.5F * intensite), large = 0.2F + 0.07F * intensite;
+            float lon = longueur * (1 + 0.5F * intensite) * (0.55F + 0.22F * b.taille()), large = 0.12F + 0.05F * b.taille() + 0.07F * intensite;
             float tete = Math.min(1.05F, p * 1.9F), eclat = p < 0.55F ? 1 : 1 - (p - 0.55F) / 0.45F;
             appliquer(Math.abs(cx) + 1, lon * 1.1F + Math.abs(cy) + 1, 0xFFC4201C, (x, y) -> {
                 float t = (y - cy) / lon;
