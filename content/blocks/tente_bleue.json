@@ -3,5 +3,160 @@
   "tab": "camp",
   "sound": "wool",
   "hardness": 1,
-  "echelle": 1.6
+  "echelle": 1.6,
+  "amenager": [
+    {
+      "nom": "Couchage de gauche",
+      "type": "lit",
+      "x": 28,
+      "y": 0.6,
+      "z": 8,
+      "tour": 180,
+      "boite": [
+        16,
+        11,
+        31
+      ],
+      "accepte": [
+        "lit_de_camp",
+        "lit_palettes",
+        "sac_couchage_rouge",
+        "sac_couchage_vert"
+      ]
+    },
+    {
+      "nom": "Couchage de droite",
+      "type": "lit",
+      "x": -12,
+      "y": 0.6,
+      "z": 8,
+      "tour": 180,
+      "boite": [
+        16,
+        11,
+        31
+      ],
+      "accepte": [
+        "lit_de_camp",
+        "lit_palettes",
+        "sac_couchage_rouge",
+        "sac_couchage_vert"
+      ]
+    },
+    {
+      "nom": "Au fond, au milieu",
+      "type": "sol",
+      "x": 8,
+      "y": 0.6,
+      "z": 30,
+      "tour": 0,
+      "boite": [
+        18,
+        22,
+        14
+      ],
+      "accepte": [
+        "lanterne",
+        "lanterne_eteinte",
+        "table_touret",
+        "table_touret_garnie",
+        "chaise_pliante_verte",
+        "chaise_pliante_rouge",
+        "sac_couchage_roule",
+        "jerrican_rouge",
+        "jerrican_militaire",
+        "boite_a_outils",
+        "boite_a_outils_bleue",
+        "boite_a_outils_jaune",
+        "boite_a_outils_coffre",
+        "boite_militaire",
+        "boite_militaire_desert",
+        "boite_militaire_kaki",
+        "boite_militaire_medicale",
+        "caisse_de_munitions",
+        "caisse_de_munitions_danger",
+        "caisse_de_munitions_desert",
+        "caisse_de_munitions_ouverte",
+        "caisse_militaire",
+        "caisse_militaire_bois",
+        "caisse_militaire_kaki",
+        "caisse_de_nourriture",
+        "caisse_de_nourriture_carotte",
+        "caisse_de_nourriture_pain",
+        "caisse_de_nourriture_poisson",
+        "caisse_de_nourriture_viande",
+        "caisse_de_nourriture_2",
+        "caisse_de_nourriture_2_carottes",
+        "caisse_de_nourriture_2_pain",
+        "caisse_de_nourriture_2_patates",
+        "caisse_de_nourriture_2_pommes"
+      ]
+    },
+    {
+      "nom": "Au fond, à gauche",
+      "type": "sol",
+      "x": 26,
+      "y": 0.6,
+      "z": 31,
+      "tour": 0,
+      "boite": [
+        15,
+        13,
+        13
+      ],
+      "accepte": [
+        "lanterne",
+        "lanterne_eteinte",
+        "table_touret",
+        "table_touret_garnie",
+        "chaise_pliante_verte",
+        "chaise_pliante_rouge",
+        "sac_couchage_roule",
+        "jerrican_rouge",
+        "jerrican_militaire",
+        "boite_a_outils",
+        "boite_a_outils_bleue",
+        "boite_a_outils_jaune",
+        "boite_a_outils_coffre",
+        "boite_militaire",
+        "boite_militaire_desert",
+        "boite_militaire_kaki",
+        "boite_militaire_medicale",
+        "caisse_de_munitions",
+        "caisse_de_munitions_danger",
+        "caisse_de_munitions_desert",
+        "caisse_de_munitions_ouverte",
+        "caisse_militaire",
+        "caisse_militaire_bois",
+        "caisse_militaire_kaki",
+        "caisse_de_nourriture",
+        "caisse_de_nourriture_carotte",
+        "caisse_de_nourriture_pain",
+        "caisse_de_nourriture_poisson",
+        "caisse_de_nourriture_viande",
+        "caisse_de_nourriture_2",
+        "caisse_de_nourriture_2_carottes",
+        "caisse_de_nourriture_2_pain",
+        "caisse_de_nourriture_2_patates",
+        "caisse_de_nourriture_2_pommes"
+      ]
+    },
+    {
+      "nom": "Lampe suspendue",
+      "type": "lampe",
+      "x": 8,
+      "y": 30.6,
+      "z": 8,
+      "tour": 0,
+      "boite": [
+        8,
+        10,
+        8
+      ],
+      "accepte": [
+        "lanterne",
+        "lanterne_eteinte"
+      ]
+    }
+  ]
 }

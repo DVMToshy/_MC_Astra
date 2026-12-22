@@ -322,6 +322,11 @@ abstract class GenerateContentTask extends DefaultTask {
 
         // Relie chaque bloc fermé à son bloc ouvert (angles et charnière de la porte pour l'animation).
         Set<String> blockIds = blockFiles.collect { it.name[0..<-'.json'.length()] } as Set
+        blocks.findAll { it.amenager }.each { Map tente ->
+            (tente.amenager as List).collectMany { ((it as Map).accepte ?: []) as List }.unique().each {
+                if (!(it in blockIds)) errors << "content/blocks/${tente.id}.json : \"amenager\" : le bloc « ${it} » n'existe pas dans content/blocks.".toString()
+            }
+        }
         openOf.each { String closed, String open ->
             String where = "content/blocks/${closed}.json"
             if (open == closed || !(open in blockIds)) {
@@ -687,6 +692,16 @@ abstract class GenerateContentTask extends DefaultTask {
             Map q = data.siege instanceof Map ? data.siege as Map : [:]
             List p = points([[q.x, q.y, q.z]], 3, 'siege')
             if (p) block.siege = [x: p[0][0], y: p[0][1], z: p[0][2], allonge: q.allonge == true]
+        }
+        // Tente : emplacements où le joueur installe ses meubles (pixels de la tente déjà agrandie, tournée vers le nord).
+        if (data.amenager != null) {
+            block.amenager = (data.amenager instanceof List ? data.amenager as List : []).collect { def e ->
+                Map q = e instanceof Map ? e as Map : [:]
+                if (!q.nom || !(q.type in ['lit', 'sol', 'lampe']) || !(q.boite instanceof List) || (q.boite as List).size() != 3 || !(q.accepte instanceof List))
+                    errors << "${where} : \"amenager\" : chaque emplacement a un nom, un type (lit, sol, lampe), une boite [l, h, L] et une liste accepte."
+                [nom: q.nom, type: q.type, x: q.x ?: 0, y: q.y ?: 0, z: q.z ?: 0, tour: q.tour ?: 0, boite: q.boite, accepte: q.accepte]
+            }
+            if (!block.amenager) errors << "${where} : \"amenager\" doit être une liste d'emplacements."
         }
         // Échange : clic droit avec un item (marmite) = le bloc devient un autre bloc ("poser"),
         // clic droit main vide = on reprend l'item et le bloc redevient l'autre ("retirer").

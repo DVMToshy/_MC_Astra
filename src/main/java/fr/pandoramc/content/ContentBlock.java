@@ -74,6 +74,11 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         this.drips = points;
     }
 
+    @org.jetbrains.annotations.Nullable
+    public Seat seat() {
+        return seat;
+    }
+
     void setSeat(Seat seat) {
         this.seat = seat;
     }
