@@ -54,7 +54,7 @@ public final class Cueillette {
     /** Résultats envoyés par le client, et étapes montrées aux joueurs proches. */
     public static final int FAIL = 0, OK = 1, ABANDON = 2, TIRE = 3;
     private static final double REACH = 8;
-    private static final ResourceLocation COUTEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cueillette");
+    public static final ResourceLocation COUTEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cueillette");
 
     /** Côté client : ouvre le mini-jeu, et montre la cueillette d'un joueur (branchés par le client). */
     public static Consumer<Open> opener = p -> {};
@@ -89,8 +89,8 @@ public final class Cueillette {
             player.displayClientMessage(Component.literal(Repousse.describe(level, pos, state)), true);
             return;
         }
-        FloreReglages.Settings s = FloreReglages.get();
-        FloreReglages.Couteau c = s.couteau();
+        FloreReglages.Plante s = FloreReglages.get().plante(state);
+        FloreReglages.Couteau c = FloreReglages.get().couteau();
         boolean knife = knife(player) != null;
         if (!knife && c.actif() && c.obligatoire()) {
             player.displayClientMessage(Component.literal("Il te faut un couteau de cueillette en main."), true);
@@ -216,12 +216,12 @@ public final class Cueillette {
 
     private static void end(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, boolean ok) {
         show(player, pos, ok ? OK : FAIL, 1, 0);
-        FloreReglages.Settings s = FloreReglages.get();
+        FloreReglages.Plante s = FloreReglages.get().plante(state);
         boolean roots = s.repousse() && (ok || s.racinesSiRate());
         if (roots) Repousse.start(level, pos, state);
         else level.removeBlock(pos, false);
         InteractionHand hand = knife(player);
-        FloreReglages.Couteau couteau = s.couteau();
+        FloreReglages.Couteau couteau = FloreReglages.get().couteau();
         if (hand != null && couteau.usure() > 0) {
             player.getItemInHand(hand).hurtAndBreak(couteau.usure(), player, LivingEntity.getSlotForHand(hand));
         }
@@ -254,7 +254,7 @@ public final class Cueillette {
             player.displayClientMessage(Component.literal("Racines arrachées : la plante ne repoussera plus."), true);
             return;
         }
-        if (FloreReglages.get().repousse() && state.canSurvive(level, pos)) Repousse.start(level, pos, state);
+        if (FloreReglages.get().plante(state).repousse() && state.canSurvive(level, pos)) Repousse.start(level, pos, state);
         player.displayClientMessage(Component.literal("Plante écrasée. Fais un clic droit pour la cueillir."), true);
     }
 

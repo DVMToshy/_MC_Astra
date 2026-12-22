@@ -65,8 +65,7 @@ public final class Repousse extends SavedData {
     }
 
     private static long duration(BlockState state) {
-        FloreReglages.Settings s = FloreReglages.get();
-        return (((FloreBlock) state.getBlock()).mushroom() ? s.champignonsMin() : s.plantesMin()) * 1200L;
+        return FloreReglages.get().plante(state).minutes() * 1200L;
     }
 
     private static int delay(long duration) {
@@ -88,7 +87,7 @@ public final class Repousse extends SavedData {
     static void tick(ServerLevel level, BlockPos pos, BlockState state) {
         long duration = duration(state);
         int age = state.getValue(FloreBlock.AGE);
-        if (FloreReglages.get().repousse()) {
+        if (FloreReglages.get().plante(state).repousse()) {
             long done = level.getGameTime() - since(level, pos, state);
             int now = (int) Math.clamp(done * FloreBlock.MUR / duration, age, FloreBlock.MUR);
             if (now > age) level.setBlock(pos, state.setValue(FloreBlock.AGE, now), Block.UPDATE_CLIENTS);
@@ -102,7 +101,7 @@ public final class Repousse extends SavedData {
 
     /** « Ça repousse… » pour un clic droit sur une plante pas encore mûre. */
     static String describe(ServerLevel level, BlockPos pos, BlockState state) {
-        if (!FloreReglages.get().repousse()) return "Il ne reste que les racines.";
+        if (!FloreReglages.get().plante(state).repousse()) return "Il ne reste que les racines.";
         long duration = duration(state), done = Math.clamp(level.getGameTime() - since(level, pos, state), 0, duration);
         long minutes = (duration - done + 1199) / 1200;
         return "Ça repousse : " + done * 100 / duration + " %, prêt dans " + (minutes <= 1 ? "moins d'une minute" : FloreReglages.duree((int) minutes));
