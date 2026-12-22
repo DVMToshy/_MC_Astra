@@ -420,7 +420,7 @@ public class FactionAdminScreen extends Screen {
                 confirmUntil = System.currentTimeMillis() + 4000;
             }
         });
-        g.drawString(font, Ui.modern("Membres, comptes et grades effacés : ils pourront rejoindre une autre faction."), x, y + 20, Ui.MUTED, false);
+        g.drawString(font, Ui.modern("Membres, comptes et grades effacés, générateur retiré (il tombe au sol)."), x, y + 20, Ui.MUTED, false);
         return y + 32;
     }
 
