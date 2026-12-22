@@ -13,6 +13,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Blessures;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -26,13 +27,30 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Skins marqués : une copie du skin de chaque joueur blessé, avec ses marques peintes dessus. Elle sert partout où
- * le jeu dessine le joueur (corps, bras à la 1re personne, inventaire), et n'est refaite que si une marque change.
+ * le jeu dessine le joueur (corps, bras à la 1re personne, inventaire), et n'est refaite que si une marque change ;
+ * le sang des plaies fraîches y coule.
  */
 public final class BlessuresClient {
     /** Finesse minimum de l'image marquée : un skin classique (64) est agrandi pour des marques nettes. */
     private static final int RES = 256;
 
-    private record Entry(ResourceLocation original, List<Blessure> marques, ResourceLocation texture) {}
+    /** Durée d'une image de l'animation du sang. */
+    private static final long IMAGE_MS = 100;
+
+    private static final class Entry {
+        final ResourceLocation original;
+        final List<Blessure> marques;
+        ResourceLocation texture;
+        /** Pour animer le sang (null si rien ne saigne) : l'image à l'écran, les marques fixes et l'état affiché. */
+        DynamicTexture image;
+        int[] fixe, affiche;
+        long instant;
+
+        Entry(ResourceLocation original, List<Blessure> marques) {
+            this.original = original;
+            this.marques = marques;
+        }
+    }
 
     private static final Map<UUID, Entry> CACHE = new HashMap<>();
     private static final List<ResourceLocation> A_LIBERER = new ArrayList<>();
@@ -49,17 +67,19 @@ public final class BlessuresClient {
             if (entry != null) release(CACHE.remove(player));
             return null;
         }
-        if (entry == null || entry.marques() != marques || !entry.original().equals(skin.texture())) {
+        if (entry == null || entry.marques != marques || !entry.original.equals(skin.texture())) {
             release(entry);
-            entry = new Entry(skin.texture(), marques, paint(skin, marques));
+            entry = new Entry(skin.texture(), marques);
+            paint(entry, skin);
             CACHE.put(player, entry);
         }
-        if (entry.texture() == null) return null;
-        return new PlayerSkin(entry.texture(), skin.textureUrl(), skin.capeTexture(), skin.elytraTexture(), skin.model(), skin.secure());
+        if (entry.texture == null) return null;
+        saigner(entry, skin.model() == PlayerSkin.Model.SLIM);
+        return new PlayerSkin(entry.texture, skin.textureUrl(), skin.capeTexture(), skin.elytraTexture(), skin.model(), skin.secure());
     }
 
     private static void release(Entry entry) {
-        if (entry != null && entry.texture() != null) A_LIBERER.add(entry.texture());
+        if (entry != null && entry.texture != null) A_LIBERER.add(entry.texture);
     }
 
     /** Les anciennes images partent entre deux images à l'écran : celle en cours peut encore les dessiner. */
@@ -70,26 +90,51 @@ public final class BlessuresClient {
         A_LIBERER.clear();
     }
 
-    private static ResourceLocation paint(PlayerSkin skin, List<Blessure> marques) {
+    /** Fait couler le sang : seuls les pixels qui changent sont réécrits, 10 fois par seconde au plus. */
+    private static void saigner(Entry entry, boolean fin) {
+        long instant = Util.getMillis() / IMAGE_MS;
+        if (entry.image == null || entry.instant == instant) return;
+        NativeImage pixels = entry.image.getPixels();
+        if (pixels == null) return;
+        entry.instant = instant;
+        int res = pixels.getWidth();
+        int[] argb = entry.fixe.clone();
+        BlessurePeinture.saigner(argb, res, fin, entry.marques, instant % 36_000 * IMAGE_MS / 1000F);
+        boolean change = false;
+        for (int i = 0; i < argb.length; i++) {
+            if (argb[i] == entry.affiche[i]) continue;
+            pixels.setPixelRGBA(i % res, i / res, FastColor.ABGR32.fromArgb32(argb[i]));
+            change = true;
+        }
+        entry.affiche = argb;
+        if (change) entry.image.upload();
+    }
+
+    private static void paint(Entry entry, PlayerSkin skin) {
         try (NativeImage source = read(skin.texture())) {
-            if (source == null) return null;
+            if (source == null) return;
             int size = source.getWidth();
             int res = Math.max(RES, size), k = res / size;
             int[] argb = new int[res * res];
             for (int y = 0; y < res; y++) {
                 for (int x = 0; x < res; x++) argb[y * res + x] = FastColor.ABGR32.fromArgb32(source.getPixelRGBA(x / k, y / k));
             }
-            BlessurePeinture.peindre(argb, res, skin.model() == PlayerSkin.Model.SLIM, marques);
+            BlessurePeinture.peindre(argb, res, skin.model() == PlayerSkin.Model.SLIM, entry.marques);
             NativeImage image = new NativeImage(res, res, false);
             for (int y = 0; y < res; y++) {
                 for (int x = 0; x < res; x++) image.setPixelRGBA(x, y, FastColor.ABGR32.fromArgb32(argb[y * res + x]));
             }
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures/" + compteur++);
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
-            return id;
+            DynamicTexture texture = new DynamicTexture(image);
+            Minecraft.getInstance().getTextureManager().register(id, texture);
+            entry.texture = id;
+            if (BlessurePeinture.saigne(entry.marques)) {
+                entry.image = texture;
+                entry.fixe = argb;
+                entry.affiche = argb;
+            }
         } catch (RuntimeException e) {
             PandoraMC.LOGGER.warn("PandoraMC : blessures impossibles à dessiner sur {} : {}", skin.texture(), e.toString());
-            return null;
         }
     }
 

@@ -294,6 +294,9 @@ public final class Mobs {
         modEventBus.addListener(Mobs::attributes);
         modEventBus.addListener(Mobs::creativeTab);
         modEventBus.addListener(MobNetwork::register);
+        // Marque laissée par chaque mob sur le skin des joueurs.
+        modEventBus.addListener(Marques::register);
+        NeoForge.EVENT_BUS.register(Marques.class);
         // Veilleur : le joueur qu'il tient ne peut ni se dégager ni se sauver en se déconnectant.
         NeoForge.EVENT_BUS.addListener(Veilleur::onMount);
         NeoForge.EVENT_BUS.addListener(Veilleur::onLogout);

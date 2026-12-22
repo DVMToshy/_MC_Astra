@@ -14,6 +14,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.TaczGuns;
+import fr.pandoramc.mob.Marques;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -34,7 +35,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -58,8 +58,8 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Marques des coups sur le skin des joueurs : bleu pour un choc, plaie pour une lame ou des griffes, trou pour une
- * balle, à l'endroit touché. Le serveur décide de tout (type, gravité, endroit), garde les marques avec le joueur et
+ * Marques des coups sur le skin des joueurs : bleu pour un choc, plaie pour une lame ou des griffes, morsure, trou pour
+ * une balle, à l'endroit touché. Le serveur décide de tout (type, gravité, endroit), garde les marques avec le joueur et
  * les envoie à ceux qui le voient. Elles guérissent avec le temps de jeu, partent avec un soin et à la mort.
  */
 public final class Blessures {
@@ -67,8 +67,8 @@ public final class Blessures {
     private static final int MAX = 24;
     private static final int PERIODE = 100;
     /** Durée totale d'une marque, en ticks de jeu : par type, plus un supplément par niveau de gravité. */
-    private static final int[] DUREE = {8 * 1200, 12 * 1200, 25 * 1200};
-    private static final int[] DUREE_PAR_TAILLE = {2 * 1200, 5 * 1200, 5 * 1200};
+    private static final int[] DUREE = {8 * 1200, 12 * 1200, 25 * 1200, 15 * 1200};
+    private static final int[] DUREE_PAR_TAILLE = {2 * 1200, 5 * 1200, 5 * 1200, 5 * 1200};
 
     private static final TagKey<DamageType> BALLES =
             TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("tacz", "bullets"));
@@ -85,7 +85,7 @@ public final class Blessures {
                 Codec.INT.fieldOf("graine").forGetter(s -> s.b.graine()),
                 Codec.INT.fieldOf("age").forGetter(Suivi::age)
         ).apply(i, (type, taille, partie, face, u, v, graine, age) ->
-                new Suivi(new Blessure(Mth.clamp(type, 0, 2), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0), age).vieilli(0)));
+                new Suivi(new Blessure(Mth.clamp(type, 0, 3), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0), age).vieilli(0)));
 
         int duree() {
             return DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille();
@@ -279,7 +279,8 @@ public final class Blessures {
         } else if (direct instanceof LivingEntity attaquant && direct == source.getEntity()
                 && (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
                 || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypes.STING))) {
-            int type = tranchant(attaquant) ? Blessure.COUPURE : Blessure.BLEU;
+            int type = tranchant(attaquant) ? Blessure.COUPURE : attaquant instanceof Player ? Blessure.BLEU : Marques.de(attaquant);
+            if (type == Marques.AUCUNE) return;
             Vec3 depart = attaquant.getEyePosition();
             Vec3 direction;
             if (attaquant instanceof Player) {
@@ -301,25 +302,14 @@ public final class Blessures {
         return t;
     }
 
-    /** Lame, ou griffes et crocs ; le reste (poings, marteau, matraque, crosse) fait des bleus. */
+    /** Tient une lame ; le reste (poings, marteau, matraque, crosse) fait des bleus. */
     private static boolean tranchant(LivingEntity attaquant) {
         ItemStack arme = attaquant.getMainHandItem();
         String id = BuiltInRegistries.ITEM.getKey(arme.getItem()).getPath();
         if (id.contains("marteau") || id.contains("matraque")) return false;
         if (arme.getItem() instanceof SwordItem || arme.getItem() instanceof AxeItem || arme.getItem() instanceof TridentItem
-                || arme.getItem() instanceof ShearsItem || id.equals("tournevis")) return true;
-        EntityType<?> type = attaquant.getType();
-        ResourceLocation mob = BuiltInRegistries.ENTITY_TYPE.getKey(type);
-        if (mob.getNamespace().equals(PandoraMC.MODID)) {
-            return switch (mob.getPath()) {
-                case "fossoyeur", "veilleur", "rat", "mulot" -> true;
-                default -> false;
-            };
-        }
-        return type == EntityType.WOLF || type == EntityType.CAT || type == EntityType.OCELOT || type == EntityType.FOX
-                || type == EntityType.SPIDER || type == EntityType.CAVE_SPIDER || type == EntityType.POLAR_BEAR
-                || type == EntityType.PHANTOM || type == EntityType.HOGLIN || type == EntityType.ZOGLIN
-                || type == EntityType.SILVERFISH || type == EntityType.BEE;
+                || arme.getItem() instanceof ShearsItem) return true;
+        return id.equals("tournevis");
     }
 
     private static Vec3 pointAuHasard(Player player, double bas, double haut) {
