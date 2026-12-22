@@ -292,7 +292,7 @@ public class MerchantSystemScreen extends Screen {
                 if (rowOver) Ui.smoothRound(g, lx + 4, ry, lw - 8, ROW - 2, 5, 0x14FFFFFF);
                 // Petite barre à gauche dans la couleur de la faction.
                 if (!r.faction().isEmpty()) g.fill(lx + 6, ry + 4, lx + 8, ry + ROW - 6, argb(r.color()));
-                String name = fit(r.name(), lw - (r.missing() ? 250 : r.dead() ? 140 : 188), true);
+                String name = fit(r.name(), lw - (r.missing() ? 250 : 188), true);
                 g.drawString(font, Ui.modernBold(name), lx + 13, ry + 4, r.dead() ? 0xFF8E8E8E : Ui.TEXT, false);
                 int tx = lx + 17 + font.width(Ui.modernBold(name));
                 String tag = r.type() + (r.dead() ? " · mort" : r.missing() ? " · absent" : "");
@@ -308,8 +308,8 @@ public class MerchantSystemScreen extends Screen {
                 boolean over = rowOver && in(mouseX, mouseY, bx, by, 40, 16);
                 Ui.smoothRound(g, bx, by, 40, 16, 5, over ? 0x557BD88F : 0x2A7BD88F);
                 g.drawCenteredString(font, Ui.modern("TP"), bx + 20, by + 4, 0xFFBFF0C9);
-                if (!r.missing() && !r.dead()) {
-                    // Ouvre son menu de configuration, même s'il est loin.
+                if (!r.missing()) {
+                    // Ouvre son menu de configuration, même s'il est loin (mort : il réapparaît d'abord).
                     int mxb = bx - 4 - MENU_W;
                     boolean overM = rowOver && in(mouseX, mouseY, mxb, by, MENU_W, 16);
                     Ui.smoothRound(g, mxb, by, MENU_W, 16, 5, overM ? 0x555AC8FA : 0x2A5AC8FA);
@@ -500,7 +500,7 @@ public class MerchantSystemScreen extends Screen {
                     return true;
                 }
             }
-            if (!it.row().missing() && !it.row().dead() && in(mouseX, mouseY, bx - 4 - MENU_W, by, MENU_W, 16)) {
+            if (!it.row().missing() && in(mouseX, mouseY, bx - 4 - MENU_W, by, MENU_W, 16)) {
                 click();
                 PacketDistributor.sendToServer(new NpcDirectory.OpenPayload(it.row().id()));
                 return true;

@@ -50,6 +50,23 @@ public class MerchantRespawns extends SavedData {
         data.setDirty();
     }
 
+    /**
+     * Fait réapparaître tout de suite ce PNJ mort (au prochain passage, dès que sa place est chargée).
+     * Rend sa place, ou null s'il n'attend pas de réapparaître ici.
+     */
+    public static BlockPos reviveNow(ServerLevel level, java.util.UUID uuid) {
+        MerchantRespawns data = get(level);
+        for (int i = 0; i < data.pending.size(); i++) {
+            Pending p = data.pending.get(i);
+            if (p.entity().hasUUID("UUID") && p.entity().getUUID("UUID").equals(uuid)) {
+                data.pending.set(i, new Pending(p.entity(), p.pos(), 0L));
+                data.setDirty();
+                return p.pos();
+            }
+        }
+        return null;
+    }
+
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level) || level.getGameTime() % 20 != 0) return;
