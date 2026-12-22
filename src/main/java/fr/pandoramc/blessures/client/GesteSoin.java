@@ -129,7 +129,7 @@ public final class GesteSoin {
                 float c = t % 26 / 26F, leve = sin(c * (float) Math.PI);
                 return new float[] {-22 * leve * leve, 13 * sin(c * 2 * (float) Math.PI), 1.5F * sin(t * 0.24F), 0};
             }
-            case Soins.PANSER -> {
+            case Soins.PANSER, Soins.IMMOBILISER -> {
                 // Les mains se relaient pour enrouler la bande.
                 return new float[] {11 * sin(t * 0.4F), 15 * cos(t * 0.4F), -8 * sin(t * 0.4F), -9 * cos(t * 0.4F)};
             }

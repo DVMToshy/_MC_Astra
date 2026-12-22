@@ -53,7 +53,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 public final class SoinsAnimations {
     private static final long FONDU_MS = 250;
     private static final String[] NOMS = {"Désinfection de la plaie", "Extraction de la balle", "Points de suture", "Pose du pansement",
-            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets"};
+            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle"};
 
     /** Durée du sursaut du blessé et du recul de la main après une erreur. */
     private static final long SURSAUT_MS = 480;
@@ -105,7 +105,7 @@ public final class SoinsAnimations {
         GesteSoin.Main main() {
             if (!p.jeu()) return null;
             lisser();
-            boolean bande = p.acte() == Soins.PANSER && p.aspect() != Blessure.PANSEMENT && p.aspect() != Blessure.COMPRESSE || p.acte() == Soins.GARROT;
+            boolean bande = p.acte() == Soins.PANSER && p.aspect() != Blessure.PANSEMENT && p.aspect() != Blessure.COMPRESSE || p.acte() == Soins.GARROT || p.acte() == Soins.IMMOBILISER;
             return new GesteSoin.Main(x, y, appuie, bande, sursaut());
         }
 
@@ -162,7 +162,8 @@ public final class SoinsAnimations {
         if (v != null) v.fin = Util.getMillis();
     }
 
-    static String nom(int acte) {
+    static String nom(int acte, int aspect) {
+        if (acte == Soins.EXTRAIRE && aspect == Actes.ECLATS) return "Retrait des éclats d'os";
         return NOMS[Mth.clamp(acte, 0, NOMS.length - 1)];
     }
 
@@ -190,6 +191,7 @@ public final class SoinsAnimations {
 
     /** Appelé à la fin de HumanoidModel.setupAnim. */
     public static void pose(HumanoidModel<?> model, LivingEntity entity) {
+        boiter(model, entity);
         if (VUES.isEmpty() || !(entity instanceof Player player)) return;
         Minecraft mc = Minecraft.getInstance();
         // Nos propres bras à la 1re personne sont dessinés à part.
@@ -247,6 +249,22 @@ public final class SoinsAnimations {
             if (partie != Impact.BRAS_GAUCHE) model.leftArm.zRot -= 0.35F * mal;
         }
         return true;
+    }
+
+    /** Jambe cassée et sans attelle : raide et tordue vers l'extérieur. */
+    private static void boiter(HumanoidModel<?> model, LivingEntity entity) {
+        if (!(entity instanceof Player player) || model.riding || Soins.get().etats().boite() == 0) return;
+        for (Blessure b : Blessures.marques(player)) {
+            if (b.type() != Blessure.FRACTURE || b.partie() < Impact.JAMBE_DROITE) continue;
+            boolean droite = b.partie() == Impact.JAMBE_DROITE, attelle = b.pansement() == Blessure.ATTELLE;
+            ModelPart jambe = droite ? model.rightLeg : model.leftLeg;
+            jambe.xRot *= attelle ? 0.45F : 0.2F;
+            if (!attelle) {
+                jambe.zRot += droite ? 0.16F : -0.16F;
+                jambe.yRot += droite ? 0.35F : -0.35F;
+            }
+            if (model instanceof PlayerModel<?> p) (droite ? p.rightPants : p.leftPants).copyFrom(jambe);
+        }
     }
 
     private static void tourner(ModelPart part, float x, float y, float k) {
@@ -356,7 +374,7 @@ public final class SoinsAnimations {
             if (v.p.jeu() && v.p.soignant() == moi) return;
             if (v.p.jeu()) v.lisser();
             float avance = v.avancee();
-            String nom = nom(v.p.acte());
+            String nom = nom(v.p.acte(), v.p.aspect());
             Component texte = Ui.modernBold(v.p.soignant() == moi ? nom : "On te soigne : " + nom.toLowerCase(java.util.Locale.ROOT));
             int w = Math.max(120, mc.font.width(texte) + 20), h = 24, x = (g.guiWidth() - w) / 2, y = g.guiHeight() / 2 + 26;
             Ui.smoothRound(g, x, y, w, h, 7, 0xC0141619);

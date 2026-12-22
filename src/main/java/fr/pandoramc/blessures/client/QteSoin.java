@@ -2,8 +2,10 @@ package fr.pandoramc.blessures.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.Random;
 
+import fr.pandoramc.blessures.Actes;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Soins;
 
@@ -53,10 +55,13 @@ public abstract class QteSoin {
     public static QteSoin creer(int acte, int taille, int aspect, long graine, Reglage r) {
         return switch (acte) {
             case Soins.DESINFECTER -> new Tamponner(graine, r, 4 + taille);
-            case Soins.EXTRAIRE -> new Extraire(graine, r, taille);
+            case Soins.EXTRAIRE -> aspect == Actes.ECLATS
+                    ? new Suite(graine, r, IntStream.range(0, Math.max(2, taille - 1)).<QteSoin>mapToObj(i -> new Extraire(graine + i, r, 2, true)).toList())
+                    : new Extraire(graine, r, taille, false);
             case Soins.RECOUDRE -> new Recoudre(graine, r, 1 + Math.max(2, taille));
             case Soins.PANSER -> aspect == Blessure.PANSEMENT || aspect == Blessure.COMPRESSE || aspect == 0
                     ? new Coller(graine, r, aspect == Blessure.COMPRESSE ? 4 : 2) : new Enrouler(graine, r, 3 + taille / 2F);
+            case Soins.IMMOBILISER -> new Enrouler(graine, r, 4);
             case Soins.APAISER -> aspect == Blessure.ATTELLE ? new Enrouler(graine, r, 4) : new Masser(graine, r);
             case Soins.GARROT -> new Serrer(graine, r);
             case Soins.INJECTER -> new Piquer(graine, r, true);
@@ -206,10 +211,13 @@ public abstract class QteSoin {
         private static final float FOND = 0.72F, SORTIE = -0.92F;
         private final float amplitude, phase, large;
         private float bx, by = FOND;
+        /** Un éclat d'os au lieu d'une balle. */
+        private final boolean os;
         private boolean prise;
 
-        Extraire(long graine, Reglage r, int taille) {
+        Extraire(long graine, Reglage r, int taille, boolean os) {
             super(graine, r);
+            this.os = os;
             amplitude = 0.16F + 0.05F * taille;
             phase = hasard.nextFloat() * 6;
             large = 0.1F + 0.1F * zone;
@@ -245,7 +253,7 @@ public abstract class QteSoin {
                 bx += (float) Math.sin(temps * 13) * 0.05F * dt * vitesse;
                 by = Math.min(FOND, by);
                 if (by > SORTIE + 0.15F && Math.abs(bx - axe(by)) > large - 0.05F) {
-                    faute("La balle a touché le bord");
+                    faute(os ? "L'éclat a touché le bord" : "La balle a touché le bord");
                     prise = false;
                     by = Math.min(FOND, by + 0.3F);
                     bx = axe(by);
@@ -267,9 +275,15 @@ public abstract class QteSoin {
                 }
             }
             t.anneau(axe(SORTIE + 0.1F), SORTIE + 0.02F, large + 0.05F, 0.035F, 0, 1, VERT);
-            t.disque(bx, by, 0.1F, 0xFF7A5A24);
-            t.disque(bx, by, 0.08F, 0xFFD0A050);
-            t.disque(bx - 0.025F, by - 0.03F, 0.03F, 0xFFFFE6A8);
+            if (os) {
+                t.ligne(bx - 0.06F, by + 0.1F, bx + 0.05F, by - 0.1F, 0.1F, 0xFF5A4A34);
+                t.ligne(bx - 0.055F, by + 0.09F, bx + 0.045F, by - 0.09F, 0.065F, 0xFFE4D8BA);
+                t.ligne(bx - 0.03F, by + 0.05F, bx + 0.03F, by - 0.08F, 0.025F, 0xFFFFFBEE);
+            } else {
+                t.disque(bx, by, 0.1F, 0xFF7A5A24);
+                t.disque(bx, by, 0.08F, 0xFFD0A050);
+                t.disque(bx - 0.025F, by - 0.03F, 0.03F, 0xFFFFE6A8);
+            }
             if (!prise) t.anneau(bx, by, 0.17F + 0.02F * (float) Math.sin(temps * 6), 0.025F, 0, 1, BLANC);
             // La pince : deux branches qui se referment.
             float px = prise ? bx : x, py = prise ? by : y, e = prise ? 0.09F : 0.15F;
@@ -281,6 +295,7 @@ public abstract class QteSoin {
 
         @Override
         public String consigne() {
+            if (os) return prise ? "Garde le clic et remonte l'éclat sans toucher les bords" : "Pince l'éclat d'os : clic dessus, puis maintiens";
             return prise ? "Garde le clic et remonte la balle sans toucher les bords" : "Pince la balle : clic dessus, puis maintiens";
         }
     }

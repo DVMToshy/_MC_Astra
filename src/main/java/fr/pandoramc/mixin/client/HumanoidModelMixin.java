@@ -16,6 +16,15 @@ import net.minecraft.world.entity.LivingEntity;
 /** Armes longues tenues à deux mains, bras qui fouillent, qui cueillent ou qui soignent, vus par les autres (et en vue 3e personne). */
 @Mixin(value = HumanoidModel.class, priority = 1500)   // après TaCZ, qui bouge aussi les bras
 public abstract class HumanoidModelMixin {
+    /** Le jeu ne remet jamais la tête droite : sans cela, une tête penchée par un geste le resterait, chez tous les joueurs. */
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("HEAD"))
+    private void pandoramc$teteDroite(LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
+                                      float netHeadYaw, float headPitch, CallbackInfo ci) {
+        HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
+        model.head.zRot = model.head.getInitialPose().zRot;
+        model.hat.zRot = model.hat.getInitialPose().zRot;
+    }
+
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void pandoramc$search(LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                                   float netHeadYaw, float headPitch, CallbackInfo ci) {
