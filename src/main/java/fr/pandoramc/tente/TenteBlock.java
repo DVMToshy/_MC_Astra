@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/** Tente ou abri dont l'intérieur s'aménage (voir {@link Tentes}). Le casser rend les meubles et ce qu'ils contiennent. */
+/** Tente dont l'intérieur s'aménage (voir {@link Tentes}). La casser rend les meubles. */
 public class TenteBlock extends ContentBlock implements EntityBlock {
     private final MapCodec<TenteBlock> codec;
     private final List<Tentes.Emplacement> emplacements;
@@ -50,7 +50,6 @@ public class TenteBlock extends ContentBlock implements EntityBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
         if (!state.is(now.getBlock()) && level.getBlockEntity(pos) instanceof TenteBlockEntity tente) {
             Containers.dropContents(level, pos, tente.objets());
-            tente.viderRangements();
             var lumieres = level.getAuxLightManager(pos);
             if (lumieres != null) lumieres.removeLightAt(pos);
         }

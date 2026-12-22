@@ -54,7 +54,7 @@ public final class TenteClient {
                 if (chunk == null) continue;
                 for (BlockEntity be : chunk.getBlockEntities().values()) {
                     if (!(be instanceof TenteBlockEntity tente) || mc.player.distanceToSqr(Vec3.atCenterOf(be.getBlockPos())) > 60) continue;
-                    if (maj && (be.getBlockPos().equals(toile) || mc.player.getMainHandItem().isEmpty() && tente.interieur().contains(oeil))) {
+                    if (maj && (be.getBlockPos().equals(toile) || mc.player.getMainHandItem().isEmpty() && dedans(tente, oeil))) {
                         ouvrir(event, tente, -1);
                         return;
                     }
@@ -85,5 +85,10 @@ public final class TenteClient {
         event.setCanceled(true);
         event.setSwingHand(false);
         Minecraft.getInstance().setScreen(new TenteScreen(tente.getBlockPos(), Math.max(0, emplacement)));
+    }
+
+    /** Le joueur est sous la toile (l'intérieur fait environ 4 blocs sur 3). */
+    private static boolean dedans(TenteBlockEntity tente, Vec3 oeil) {
+        return new AABB(tente.monde(-22, 0, -14), tente.monde(38, 40, 38)).contains(oeil);
     }
 }
