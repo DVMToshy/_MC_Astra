@@ -498,7 +498,7 @@ public final class ImmobilierNetwork {
         }
         if (etat.reglages.surTerrain()) {
             if (b.terrain == null) return "Délimite d'abord le terrain de ce bien.";
-            if (!b.terrain.contient(p, etat.reglages.marge())) return "Va d'abord sur le terrain de ce bien.";
+            if (!b.terrain.contient(p, etat.reglages.marge())) return "Tu es trop loin de ce bien.";
         }
         return null;
     }
@@ -631,14 +631,14 @@ public final class ImmobilierNetwork {
         if (message != null) dire(p, message);
     }
 
-    /** Appareil photo en main, clic droit : on vise le bien sur lequel on se trouve (le plus petit terrain s'il y en a plusieurs). */
+    /** Appareil photo en main, clic droit : on vise le bien le plus proche (le plus petit terrain à égalité). */
     @SubscribeEvent
     public static void surAppareil(PlayerInteractEvent.RightClickItem event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !metier(p) || !estAppareil(p, event.getItemStack())) return;
         Etat etat = ImmobilierData.get(p.server).etat;
         int marge = etat.reglages.surTerrain() ? etat.reglages.marge() : 0;
         Bien b = etat.biens.stream().filter(x -> x.supprime == 0 && x.terrain != null && x.terrain.contient(p, marge) && peut(p, x, Immobilier.PHOTOS))
-                .min(java.util.Comparator.comparingInt(x -> x.terrain.surface())).orElse(null);
+                .min(java.util.Comparator.comparingDouble((Bien x) -> x.terrain.distance(p)).thenComparingInt(x -> x.terrain.surface())).orElse(null);
         if (b == null) dire(p, "Aucun de tes biens n'est délimité ici.");
         else viser(p, b);
     }

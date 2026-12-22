@@ -226,7 +226,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         boolean over = vers >= 0 && in(x, y, w, 18);
         g.fill(x, y, x + w, y + 18, 0x60000000);
         g.fill(x, y, x + w - 1, y + 17, over ? clair(fond) : fond);
-        float s1 = Math.clamp((w - 8) / Math.max(1, width(s, TITRE, 0.95F)) * 0.95F, 0.6F, 0.95F);
+        float s1 = Math.clamp((w - 8) / Math.max(1, width(s, TITRE, 0.95F)) * 0.95F, 0.5F, 0.95F);
         text(g, fit(s, TITRE, s1, w - 7), TITRE, s1, x + 6, y + 8.3F, encre);
         text(g, n == 0 ? "Aucun bien" : n == 1 ? "1 bien" : n + " biens", TEXTE, 0.7F, x + 6, y + 14.3F, encre);
         if (vers >= 0) zone(x, y, w, 18, () -> aller(vers));
@@ -266,7 +266,8 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
             text(g, e1, TITRE, 0.75F, ex + 3, y + 17.4F, PALE);
             text(g, page, TITRE, 1F, x + CW - pw, y + 18.5F, BRIQUE);
             float room = ex - x - 55;
-            text(g, fit(nom(b), TITRE, 1.05F, room), TITRE, 1.05F, x + 51, y + 13, INK);
+            float s1 = Math.clamp(room / width(nom(b), TITRE, 1F), 0.7F, 1.05F);
+            text(g, fit(nom(b), TITRE, s1, room), TITRE, s1, x + 51, y + 13, INK);
             Categorie c = etat.categorie(b.categorie);
             String sous = (c == null ? "" : c.nom()) + (b.terrain == null ? "" : ", " + b.terrain.surface() + " m²");
             text(g, fit(sous, TEXTE, 0.9F, room), TEXTE, 0.9F, x + 51, y + 22, FAINT);
@@ -389,8 +390,8 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         for (int i = 0; i < Immobilier.INFOS.length; i++) {
             if (c == null || (c.infos() >> i & 1) == 0 || b.info(i).isEmpty()) continue;
             int cx = x + n % 3 * (CW / 3);
-            text(g, Immobilier.INFOS[i], TEXTE, 0.8F, cx, y + 6.5F, FAINT);
-            text(g, fit(b.info(i), TITRE, 1.05F, CW / 3F - 4), TITRE, 1.05F, cx, y + 15, INK);
+            text(g, Immobilier.INFOS[i], TEXTE, 0.75F, cx, y + 5.8F, FAINT);
+            text(g, fit(b.info(i), TITRE, 1F, CW / 3F - 4), TITRE, 1F, cx, y + 15.2F, INK);
             if (++n % 3 == 0) {
                 g.fill(x, y + 17, x + CW, y + 18, LINE);
                 y += 18;

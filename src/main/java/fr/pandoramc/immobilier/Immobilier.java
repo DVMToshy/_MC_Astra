@@ -58,6 +58,12 @@ public final class Immobilier {
                     && e.getZ() >= z1 - marge && e.getZ() <= z2 + 1 + marge;
         }
 
+        /** Distance au terrain, plus l'écart d'étage : pour choisir entre des biens voisins ou superposés. */
+        double distance(Entity e) {
+            double dx = Math.max(0, Math.max(x1 - e.getX(), e.getX() - x2 - 1)), dz = Math.max(0, Math.max(z1 - e.getZ(), e.getZ() - z2 - 1));
+            return Math.sqrt(dx * dx + dz * dz) + Math.max(0, Math.abs(e.getY() - y) - 2);
+        }
+
         CompoundTag save() {
             CompoundTag t = new CompoundTag();
             t.putString("Dim", dim);
@@ -217,7 +223,7 @@ public final class Immobilier {
      * main : sans la main ; garde : jours pendant lesquels un bien supprimé peut revenir ; sale : photos propres, un peu ou très sales.
      */
     public record Reglages(String agence, String appareil, int taille, boolean surTerrain, int marge, boolean cacher, boolean main, int garde, int sale) {
-        public static final Reglages DEFAULT = new Reglages("Agence immobilière", "pandoramc:camera", 1, true, 12, true, true, 7, 2);
+        public static final Reglages DEFAULT = new Reglages("Agence immobilière", "pandoramc:camera", 1, true, 24, true, true, 7, 2);
 
         public CompoundTag save() {
             CompoundTag t = new CompoundTag();

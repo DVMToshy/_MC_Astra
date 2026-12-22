@@ -87,7 +87,7 @@ public abstract class LivreScreen extends Screen {
 
     /** Texte coupé « … » s'il dépasse. */
     protected String fit(String s, ResourceLocation f, float scale, float room) {
-        if (width(s, f, scale) <= room) return s;
+        if (width(s, f, scale) <= room + 0.1F) return s;
         int n = s.length();
         while (n > 0 && width(s.substring(0, n) + "…", f, scale) > room) n--;
         return s.substring(0, n).stripTrailing() + "…";

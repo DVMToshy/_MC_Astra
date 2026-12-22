@@ -272,10 +272,16 @@ public final class Viseur {
         g.drawString(f, z, x + cw - f.width(z), y - 13, 0xFFD6D9DE, false);
         if (b != null && b.terrain != null && ClientImmo.etat.reglages.surTerrain()) {
             boolean dedans = b.terrain.contient(mc.player, ClientImmo.etat.reglages.marge());
-            bulle(g, f, Ui.modernBold(dedans ? "Dans le terrain du bien" : "Hors du terrain du bien"), w / 2, y + 5, dedans ? 0xD030A55E : 0xD0B23A2E, 0xFFFFFFFF);
+            bulle(g, f, Ui.modernBold(dedans ? "Photo possible ici" : "Trop loin du bien"), w / 2, y + 5, dedans ? 0xD030A55E : 0xD0B23A2E, 0xFFFFFFFF);
         }
         // Pellicule : les photos déjà collées dans la fiche.
         int py = y + ch + 7, n = p.max(), vh = Math.min(26, h - py - 6), vw = vh * 16 / 9;
+        // La pellicule laisse la place de l'aide, à droite.
+        int libre = cw - Math.max(f.width(Ui.modernBold("Clic gauche : photographier")), f.width(Ui.modern("Molette : zoom  ·  Clic droit : terminer"))) - 8;
+        if (n > 0 && n * (vw + 4) > libre) {
+            vw = Math.max(8, libre / n - 4);
+            vh = vw * 9 / 16;
+        }
         for (int i = 0; i < n; i++) {
             int px = x + i * (vw + 4);
             Ui.smoothRound(g, px, py, vw, vh, 3, i < prises ? 0x66FFFFFF : 0x24FFFFFF);

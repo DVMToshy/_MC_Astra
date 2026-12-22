@@ -458,7 +458,7 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
             g.blit(t, x, y, d, d * 9 / 16, 0, 0, 1, 1, 1, 1);
             y += d * 9 / 16 + 4;
         }
-        y2 = ouiNon(g, mx, my, x2, y2, d, "Seulement sur le terrain", r.surTerrain(),
+        y2 = ouiNon(g, mx, my, x2, y2, d, "Seulement près du bien", r.surTerrain(),
                 () -> ecrire(new Reglages(r.agence(), r.appareil(), r.taille(), !r.surTerrain(), r.marge(), r.cacher(), r.main(), r.garde(), r.sale())));
         y2 = ouiNon(g, mx, my, x2, y2, d, "Cacher joueurs et monstres", r.cacher(),
                 () -> ecrire(new Reglages(r.agence(), r.appareil(), r.taille(), r.surTerrain(), r.marge(), !r.cacher(), r.main(), r.garde(), r.sale())));
