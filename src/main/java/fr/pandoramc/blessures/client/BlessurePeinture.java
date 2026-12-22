@@ -28,6 +28,8 @@ public final class BlessurePeinture {
     private float temps = -1;
     private int intensite = 0;
     private Blessure b;
+    /** Décalage du pansement en pixels de skin, pour qu'il tienne entier sur la partie du corps. */
+    private float dx, dy;
 
     private BlessurePeinture(int[] px, int res, boolean fin) {
         this.px = px;
@@ -81,6 +83,7 @@ public final class BlessurePeinture {
                 if (b.soins() == 0 || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
                 this.b = b;
                 soins();
+                dx = dy = 0;
             }
         }
     }
@@ -250,6 +253,7 @@ public final class BlessurePeinture {
 
     private void soins() {
         float t = b.taille();
+        dx = dy = 0;
         switch (b.pansement()) {
             case Blessure.PANSEMENT -> pansement();
             case Blessure.BANDAGE -> bande(0xFFE6DDC8, 0xFFB9AC90, false);
@@ -265,6 +269,7 @@ public final class BlessurePeinture {
             default -> {}
         }
         if (b.a(Blessure.GARROT) && b.partie() >= Impact.BRAS_DROIT && b.face() <= Impact.DOS) {
+            dx = dy = 0;
             // Sangle noire serrée en haut du membre, avec sa barre.
             float haut = 1.5F - b.v() * TEXTURE[b.partie()][5];
             trait(TOUR, Math.abs(haut) + 1.5F, 0xFF17181B, (x, y) -> doux(1 - Math.abs(y - haut) / 0.62F, 0.2F));
@@ -273,14 +278,29 @@ public final class BlessurePeinture {
         }
     }
 
+    /** Rayon de la marque, que le pansement doit couvrir. */
+    private float rayon() {
+        int t = b.taille();
+        return switch (b.type()) {
+            case Blessure.COUPURE -> new float[] {0.9F, 1.7F, 2.6F, 3.7F}[t - 1];
+            case Blessure.MORSURE -> 1.05F + 0.4F * t;
+            case Blessure.BALLE -> 0.9F + 0.15F * t;
+            default -> 0.9F + 0.55F * t;
+        };
+    }
+
     /** Assez large pour faire le tour de n'importe quelle partie du corps. */
     private static final float TOUR = 32;
 
     /** Pansement adhésif : bande beige arrondie, coussinet au milieu, petits trous. */
     private void pansement() {
-        float l = 1.75F + 0.35F * b.taille(), h = 0.68F + 0.1F * b.taille();
-        double angle = (hasard(70) - 0.5) * 0.9;
+        boolean coupure = b.type() == Blessure.COUPURE;
+        float l = Math.max(1.75F + 0.35F * b.taille(), rayon() + 0.35F);
+        float h = coupure ? 0.68F + 0.1F * b.taille() : Math.max(0.68F + 0.1F * b.taille(), rayon() * 0.75F);
+        // Collé dans le sens de la coupure.
+        double angle = coupure ? (hasard(1) - 0.5) * 2.4 : (hasard(70) - 0.5) * 0.9;
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle), r = l + 0.6F;
+        if (!coupure) caler(l, h + l * Math.abs(sin) * 0.8F);
         Forme bande = (x, y) -> doux((h - rect(x * cos + y * sin, y * cos - x * sin, l - h, 0)) / 0.18F, 1);
         trait(r, r, 0xFF6E4A34, (x, y) -> 0.35F * bande.a(x * 0.94F, (y - 0.12F) * 0.94F));
         trait(r, r, 0xFFDDB083, bande);
@@ -294,7 +314,9 @@ public final class BlessurePeinture {
     }
 
     /** Carré de gaze blanche tenu par du ruban. */
-    private void compresse(float c) {
+    private void compresse(float base) {
+        float c = Math.max(base, Math.min(b.partie() == Impact.TETE ? 2F : 2.9F, rayon() * (b.type() == Blessure.COUPURE ? 0.85F : 1) + 0.1F));
+        caler(c + 0.6F, c + 0.3F);
         float r = c + 1;
         trait(r, r, 0xFF5A4A44, (x, y) -> 0.3F * doux((c + 0.12F - Math.max(Math.abs(x), Math.abs(y - 0.12F))) / 0.2F, 1));
         trait(r, r, 0xFFF1EFE9, (x, y) -> doux((c - Math.max(Math.abs(x), Math.abs(y))) / 0.15F, 1));
@@ -314,11 +336,14 @@ public final class BlessurePeinture {
             compresse(1.4F + 0.3F * b.taille());
             return;
         }
-        float h = 1.35F + 0.35F * b.taille(), bas = 0;
+        float h = Math.max(1.35F + 0.35F * b.taille(), rayon() * 0.9F), bas = 0;
         if (b.partie() == Impact.TETE) {
             h = Math.min(h, 1.2F);
             bas = 1.9F - b.v() * 8;
             if (Math.abs(bas) > 1.4F) compresse(1.1F + 0.15F * b.taille());
+            dx = dy = 0;
+        } else {
+            caler(0, h);
         }
         float demi = h, y0 = bas, ry = Math.abs(bas) + h + 0.6F;
         trait(TOUR, ry, 0xFF4A3A34, (x, y) -> 0.35F * doux((demi + 0.3F - Math.abs(y - y0)) / 0.3F, 1));
@@ -372,6 +397,20 @@ public final class BlessurePeinture {
             trait(TOUR, 12, 0xFFDCD3BE, (x, y) -> doux((0.6F - Math.abs(y - cy)) / 0.15F, 1));
             trait(TOUR, 12, 0xFFA89C82, (x, y) -> 0.7F * doux(1 - Math.abs(y - cy - 0.4F) / 0.18F, 0.7F));
         }
+    }
+
+    /** Décale le pansement (demi-côtés rx, ry) s'il dépassait en haut ou en bas ; la blessure reste dessous. */
+    private void caler(float rx, float ry) {
+        int[] t = TEXTURE[b.partie()];
+        boolean tour = b.face() <= Impact.DOS, bras = b.partie() == Impact.BRAS_DROIT || b.partie() == Impact.BRAS_GAUCHE;
+        dy = cale(b.v(), tour ? t[5] : t[6], ry);
+        // Sur les côtés, il passe l'angle tout seul ; pas sur le dessus ni le dessous.
+        dx = tour ? 0 : cale(b.u(), bras && fin ? 3 : t[4], rx);
+    }
+
+    private static float cale(float place, float longueur, float demi) {
+        float c = place * longueur;
+        return demi * 2 >= longueur ? longueur / 2 - c : Math.max(demi, Math.min(longueur - demi, c)) - c;
     }
 
     /** Distance au rectangle de demi-côtés a, b. */
@@ -435,7 +474,8 @@ public final class BlessurePeinture {
             case Impact.DOS -> d + w + d + b.u() * w;
             default -> b.u() * w;
         };
-        float cy = b.v() * hauteur;
+        cx += dx * k;
+        float cy = b.v() * hauteur + dy * k;
         int x0 = tour ? 0 : b.face() == Impact.HAUT ? d : d + w, y0 = tour ? d : 0;
         int demi = Math.min((int) Math.ceil(rx * k), largeur / 2);
         for (int y = Math.max(0, (int) (cy - ry * k)); y < Math.min(hauteur, cy + ry * k); y++) {

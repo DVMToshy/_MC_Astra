@@ -94,6 +94,7 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.Zones.load(""));
         // Blessures peintes sur le skin des joueurs.
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.BlessuresClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.ImpactClient.class);
         // Gestes de soin : bras du soignant et du blessé, barre d'avancée.
         fr.pandoramc.blessures.client.SoinsAnimations.init(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.SoinsAnimations.class);
