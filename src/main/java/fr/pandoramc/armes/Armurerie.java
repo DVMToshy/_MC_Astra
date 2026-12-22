@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -259,52 +260,52 @@ public final class Armurerie {
 
     private static Craft m9() {
         return new Craft("pistolet_m9", "Pistolet M9", "tacz:m9a4", 68, 45, "base", List.of(
-                p("Carcasse", "plaque_de_fer", "lower_base", NONE, false),
-                p("Détente", "engrenage", "trigger", new int[]{0}, false),
+                p("Carcasse", "carcasse_d_arme", "lower_base", NONE, false),
+                p("Détente", "mecanisme_de_detente", "trigger", new int[]{0}, false),
                 p("Chien", "ressort", "hammer", new int[]{0}, false),
                 p("Arrêtoir de culasse", "vis", "slide_release,mag_release", new int[]{0}, false),
-                p("Plaquettes de crosse", "crosse_d_arme", "grip", new int[]{0}, false),
+                p("Plaquettes de crosse", "poignee_d_arme", "grip", new int[]{0}, false),
                 p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
-                p("Glissière", "tole_d_acier", "slide_base,strips", new int[]{1, 2, 5}, true),
+                p("Glissière", "glissiere", "slide_base,strips", new int[]{1, 2, 5}, true),
                 p("Sûreté", "vis", "safety", new int[]{6}, false),
-                p("Organes de visée", "vis", "iron_sight", new int[]{6}, false),
-                p("Chargeur", "chute_de_tole", "mag_standard", new int[]{6}, false)));
+                p("Organes de visée", "organes_de_visee", "iron_sight", new int[]{6}, false),
+                p("Chargeur", "chargeur_vide", "mag_standard", new int[]{6}, false)));
     }
 
     private static State defaults() {
         List<Craft> list = new ArrayList<>();
         list.add(new Craft("pistolet", "Pistolet 9 mm", "tacz:glock_17", 70, 40, "base", List.of(
-                p("Carcasse", "plaque_de_fer", "grip_lower,deco", NONE, false),
-                p("Mécanisme de détente", "engrenage", "trigger", new int[]{0}, false),
+                p("Carcasse", "carcasse_d_arme", "grip_lower,deco", NONE, false),
+                p("Mécanisme de détente", "mecanisme_de_detente", "trigger", new int[]{0}, false),
                 p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
-                p("Glissière", "tole_d_acier", "slide_base,latter", new int[]{1, 2}, true),
-                p("Organes de visée", "vis", "iron_sight", new int[]{3}, false),
-                p("Chargeur", "chute_de_tole", "mag_standard", new int[]{3}, false))));
+                p("Glissière", "glissiere", "slide_base,latter", new int[]{1, 2}, true),
+                p("Organes de visée", "organes_de_visee", "iron_sight", new int[]{3}, false),
+                p("Chargeur", "chargeur_vide", "mag_standard", new int[]{3}, false))));
         list.add(m9());
         list.add(new Craft("revolver", "Revolver .357", "tacz:rhino357", 66, 50, "loot", List.of(
-                p("Carcasse", "plaque_de_fer", "gun_body", NONE, false),
-                p("Crosse", "crosse_d_arme", "grip", new int[]{0}, false),
-                p("Mécanisme de détente", "engrenage", "trigger", new int[]{0}, false),
+                p("Carcasse", "carcasse_d_arme", "gun_body", NONE, false),
+                p("Crosse", "poignee_d_arme", "grip", new int[]{0}, false),
+                p("Mécanisme de détente", "mecanisme_de_detente", "trigger", new int[]{0}, false),
                 p("Chien", "ressort", "hammer", new int[]{0}, false),
-                p("Barillet", "roulement_a_billes", "cylinder_crane", new int[]{0}, true),
+                p("Barillet", "barillet", "cylinder_crane", new int[]{0}, true),
                 p("Canon", "canon_d_arme", "barrel", new int[]{0}, true),
-                p("Hausse et verrou", "vis", "rear_sight,cylinder_release", new int[]{4, 5}, false))));
+                p("Hausse et verrou", "organes_de_visee", "rear_sight,cylinder_release", new int[]{4, 5}, false))));
         list.add(new Craft("pompe", "Fusil à pompe", "tacz:m870", 58, 70, "loot", List.of(
-                p("Boîte de culasse", "tole_d_acier", "body,panel,screw", NONE, false),
+                p("Boîte de culasse", "carcasse_d_arme", "body,panel,screw", NONE, false),
                 p("Crosse", "crosse_d_arme", "stock", new int[]{0}, false),
-                p("Mécanisme de détente", "engrenage", "trigger,safety,safety2", new int[]{0}, false),
+                p("Mécanisme de détente", "mecanisme_de_detente", "trigger,safety,safety2", new int[]{0}, false),
                 p("Canon long", "canon_d_arme", "barrel,sight", new int[]{0}, true),
                 p("Tube magasin", "tuyau_en_metal", "magazine", new int[]{3}, false),
-                p("Pompe", "plaque_de_fer", "slide2", new int[]{4}, true))));
+                p("Pompe", "garde_main", "slide2", new int[]{4}, true))));
         list.add(new Craft("assaut", "Fusil d'assaut", "tacz:ak47", 40, 120, "pnj", List.of(
-                p("Carcasse", "plaque_de_fer", "lower2", NONE, false),
+                p("Carcasse", "carcasse_d_arme", "lower2", NONE, false),
                 p("Crosse et poignée", "crosse_d_arme", "oem_stock_heavy,grip2", new int[]{0}, false),
-                p("Mécanisme de détente", "engrenage", "trigger2,safety3", new int[]{0}, false),
+                p("Mécanisme de détente", "mecanisme_de_detente", "trigger2,safety3", new int[]{0}, false),
                 p("Canon", "canon_d_arme", "barrel4,muzzle_default,iron_sight4", new int[]{0}, true),
                 p("Tube à gaz", "tuyau_en_metal", "gastube", new int[]{3}, false),
-                p("Garde-main et hausse", "crosse_d_arme", "iron_sight3", new int[]{4}, false),
-                p("Couvercle et culasse", "tole_d_acier", "upper2,bolt", new int[]{2, 3}, true),
-                p("Chargeur", "chute_de_tole", "mag_standard", new int[]{6}, false))));
+                p("Garde-main et hausse", "garde_main", "iron_sight3", new int[]{4}, false),
+                p("Couvercle et culasse", "glissiere", "upper2,bolt", new int[]{2, 3}, true),
+                p("Chargeur", "chargeur_vide", "mag_standard", new int[]{6}, false))));
         return new State(List.copyOf(list), MODS_DEFAUT.clone());
     }
 
@@ -326,6 +327,38 @@ public final class Armurerie {
         }
         if (!hasM9 && out.size() < MAX_CRAFTS && craftIn(out, "pistolet_m9") == null) out.add(m9());
         return new State(List.copyOf(out), old.mods(), old.raretes());
+    }
+
+    /**
+     * Sauvegarde d'avant les vraies pièces d'armes : les matériaux mis par défaut (plaque de fer, engrenage…) deviennent la
+     * pièce correspondante. Un item choisi par un administrateur n'est pas touché.
+     */
+    private static void vraiesPieces(CompoundTag tag) {
+        ListTag crafts = tag.getList("Crafts", Tag.TAG_COMPOUND);
+        for (int i = 0; i < crafts.size(); i++) {
+            ListTag parts = crafts.getCompound(i).getList("Pieces", Tag.TAG_COMPOUND);
+            for (int j = 0; j < parts.size(); j++) {
+                CompoundTag pt = parts.getCompound(j);
+                String piece = vraiePiece(pt.getString("Nom").toLowerCase(Locale.ROOT), pt.getString("Item"), pt.getList("Os", Tag.TAG_STRING));
+                if (piece != null) pt.putString("Item", "pandoramc:" + piece);
+            }
+        }
+    }
+
+    private static String vraiePiece(String nom, String item, ListTag os) {
+        return switch (item) {
+            case "pandoramc:plaque_de_fer" -> nom.contains("carcasse") ? "carcasse_d_arme" : nom.contains("pompe") ? "garde_main" : null;
+            case "pandoramc:engrenage" -> nom.contains("détente") ? "mecanisme_de_detente" : null;
+            case "pandoramc:tole_d_acier" -> nom.contains("boîte de culasse") ? "carcasse_d_arme"
+                    : nom.contains("glissière") || nom.contains("culasse") ? "glissiere" : null;
+            case "pandoramc:crosse_d_arme" -> nom.contains("garde-main") || nom.contains("pompe") ? "garde_main"
+                    : nom.startsWith("poignée") || nom.startsWith("plaquettes") || nom.equals("crosse") && os.size() == 1 && os.getString(0).equals("grip")
+                    ? "poignee_d_arme" : null;
+            case "pandoramc:roulement_a_billes" -> nom.contains("barillet") ? "barillet" : null;
+            case "pandoramc:chute_de_tole" -> nom.contains("chargeur") ? "chargeur_vide" : null;
+            case "pandoramc:vis" -> nom.contains("visée") || nom.contains("hausse") ? "organes_de_visee" : null;
+            default -> null;
+        };
     }
 
     private static Craft craftIn(List<Craft> list, String id) {
@@ -493,6 +526,7 @@ public final class Armurerie {
         CompoundTag tag = write(state);
         tag.putBoolean("Init", true);
         tag.putBoolean("Pieces3D", true);
+        tag.putBoolean("VraiesPieces", true);
         CompoundTag known = new CompoundTag();
         KNOWN.forEach((uuid, set) -> {
             ListTag l = new ListTag();
@@ -521,11 +555,11 @@ public final class Armurerie {
                     // clé abîmée : on l'oublie
                 }
             }
+            boolean anciennes = !tag.getBoolean("VraiesPieces");
+            if (anciennes) vraiesPieces(tag);
             state = read(tag);
-            if (!tag.getBoolean("Pieces3D")) {
-                state = migrate(state);
-                save(event.getServer());
-            }
+            if (!tag.getBoolean("Pieces3D")) state = migrate(state);
+            if (anciennes) save(event.getServer());
         } else {
             state = defaults();
             save(event.getServer());
