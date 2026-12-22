@@ -239,15 +239,16 @@ public final class Soins {
      * @param bouger     bouger interrompt le soin
      * @param gestes     durée des gestes, en % de celle de chaque objet
      * @param soignee    minutes pour qu'une blessure soignée disparaisse (0 = guérison normale)
+     * @param balle      le soignant récupère la balle qu'il retire
      * @param qte        mini-jeux joués par le soignant
      * @param soins      objets dont l'effet a été changé en jeu
      */
     public record Settings(boolean marques, int guerison, boolean saignement, int intensite, int duree, int perte,
                            boolean autrui, boolean gants, boolean tiers, List<Integer> seul, boolean desinfecter, boolean extraire,
-                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, Qte qte, Map<String, Soin> soins) {
+                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, boolean balle, Qte qte, Map<String, Soin> soins) {
         public static final int JAMAIS = 5;
         public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, true, List.of(4, 2, 0, 2), true, true,
-                List.of(JAMAIS, 3, 1, 4), true, 100, 5, Qte.NORMAL, Map.of());
+                List.of(JAMAIS, 3, 1, 4), true, 100, 5, true, Qte.NORMAL, Map.of());
 
         public String toJson() {
             JsonObject o = new JsonObject();
@@ -265,6 +266,7 @@ public final class Soins {
             o.addProperty("bouger", bouger);
             o.addProperty("gestes", gestes);
             o.addProperty("soignee", soignee);
+            o.addProperty("balle", balle);
             for (int t = 0; t < 4; t++) {
                 o.addProperty("seul" + t, seul.get(t));
                 o.addProperty("recoudre" + t, recoudre.get(t));
@@ -298,7 +300,7 @@ public final class Soins {
                         flag(o, "saignement", d.saignement), num(o, "intensite", d.intensite, 1, 3), num(o, "duree", d.duree, 1, 60),
                         num(o, "perte", d.perte, 0, 20), flag(o, "autrui", d.autrui), flag(o, "gants", d.gants),
                         flag(o, "tiers", d.tiers), List.copyOf(seul), flag(o, "desinfecter", d.desinfecter), flag(o, "extraire", d.extraire),
-                        List.copyOf(recoudre), flag(o, "bouger", d.bouger), num(o, "gestes", d.gestes, 20, 300), num(o, "soignee", d.soignee, 0, 60),
+                        List.copyOf(recoudre), flag(o, "bouger", d.bouger), num(o, "gestes", d.gestes, 20, 300), num(o, "soignee", d.soignee, 0, 60), flag(o, "balle", d.balle),
                         o.has("qte") ? Qte.fromJson(o.getAsJsonObject("qte")) : d.qte,
                         Collections.unmodifiableMap(soins));
             } catch (RuntimeException e) {

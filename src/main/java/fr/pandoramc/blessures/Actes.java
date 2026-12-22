@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import org.joml.Vector3f;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.content.ItemEdits;
 import fr.pandoramc.dependance.Dependance;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -23,6 +24,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -38,6 +40,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class Actes {
     private static final double PORTEE = 3.5;
+    /** Objet reçu en retirant une balle. */
+    private static final String BALLE_USAGEE = "balle_usagee";
     /** Distance dont chacun peut bouger sans interrompre le soin. */
     private static final double MARGE = 0.7;
     /** Ticks laissés en plus à un mini-jeu, pour le trajet des messages. */
@@ -205,10 +209,15 @@ public final class Actes {
                 cible.getX() + p.x, cible.getY() + p.y, cible.getZ() + p.z, 7, 0.05, 0.05, 0.05, 0);
     }
 
+    private static int ballesLogees(ServerPlayer cible) {
+        return (int) Blessures.marques(cible).stream().filter(b -> b.type() == Blessure.BALLE && !b.a(Blessure.EXTRAITE)).count();
+    }
+
     private static void finir(Cours c) {
         ServerPlayer soignant = c.soignant, cible = c.cible;
         boolean moi = soignant == cible;
         Blessure avant = Blessures.marques(cible).stream().filter(b -> b.graine() == c.graine).findFirst().orElse(null);
+        int logees = ballesLogees(cible);
         Blessure b = Blessures.soigner(cible, c.soin, c.graine, moi, Soins.bonus(soignant));
         if (c.soin.pv() > 0) cible.heal(c.soin.pv());
         String effet = Dependance.take(cible, c.item);
@@ -216,13 +225,18 @@ public final class Actes {
         if (c.soin.secondes() > 0) soignant.getCooldowns().addCooldown(c.item, c.soin.secondes() * 20);
         son(c, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1F, 1.2F);
 
+        // Les balles retirées vont au soignant (par terre s'il n'a plus de place).
+        int balles = logees - ballesLogees(cible);
+        Item usagee = ItemEdits.item(BALLE_USAGEE);
+        if (balles > 0 && usagee != null && Soins.get().balle()) soignant.getInventory().placeItemBackInInventory(new ItemStack(usagee, balles));
+
         String texte;
         if (effet != null) texte = effet;
         else if (avant == null) texte = "Ça va mieux.";
         else if (c.soin.acte() == Soins.RETIRER) texte = "Pansement retiré : la blessure est guérie.";
         else {
             String suite = b == null ? null : Soins.suite(b);
-            texte = suite == null ? "Blessure soignée." : (c.soin.acte() == Soins.GARROT ? "Le sang ne coule plus. " : "C'est fait. ")
+            texte = suite == null ? "Blessure soignée." : (c.soin.acte() == Soins.GARROT ? "Le sang ne coule plus. " : balles > 0 ? "La balle est retirée. " : "C'est fait. ")
                     + "Il faut maintenant " + suite + ".";
         }
         arreter(c, texte);
