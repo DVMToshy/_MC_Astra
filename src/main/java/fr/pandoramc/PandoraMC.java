@@ -116,6 +116,7 @@ public class PandoraMC {
         // Système Médical : objets de soin, saignement et leurs réglages.
         modEventBus.addListener(fr.pandoramc.blessures.Soins::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Actes.class);
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);

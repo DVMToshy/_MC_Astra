@@ -56,6 +56,11 @@ public final class BlessurePeinture {
     }
 
     private void tout(List<Blessure> marques) {
+        for (Blessure b : marques) {
+            if (temps >= 0 || !b.a(Blessure.DESINFECTEE) || b.stade() > 2 || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
+            this.b = b;
+            antiseptique();
+        }
         // Les bleus dessous, puis les coupures, les balles et les morsures.
         for (int type = Blessure.BLEU; type <= Blessure.MORSURE; type++) {
             for (Blessure b : marques) {
@@ -67,6 +72,15 @@ public final class BlessurePeinture {
                     case Blessure.MORSURE -> morsure();
                     default -> balle();
                 }
+                if (b.a(Blessure.RECOUSUE)) points();
+            }
+        }
+        // Les soins posés, par-dessus toutes les marques.
+        if (temps < 0) {
+            for (Blessure b : marques) {
+                if (b.soins() == 0 || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
+                this.b = b;
+                soins();
             }
         }
     }
@@ -95,7 +109,8 @@ public final class BlessurePeinture {
     /** Coupure : une fente effilée, plus longue et plus ouverte selon la gravité, avec du sang qui coule. */
     private void coupure() {
         float demi = new float[] {0.9F, 1.7F, 2.6F, 3.7F}[b.taille() - 1];
-        float large = new float[] {0.2F, 0.3F, 0.46F, 0.72F}[b.taille() - 1];
+        boolean recousue = b.a(Blessure.RECOUSUE);
+        float large = recousue ? 0.2F : new float[] {0.2F, 0.3F, 0.46F, 0.72F}[b.taille() - 1];
         double angle = (hasard(1) - 0.5) * 2.4;
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
         float courbe = (hasard(2) - 0.5F) * 0.22F;
@@ -129,7 +144,7 @@ public final class BlessurePeinture {
         }
         trait(r, r, s == 0 ? 0xFF9C1414 : 0xFF5E1712, mul(fente.apply(0.16F), 0.95F));
         // Les plus graves sont ouvertes : on voit la chair, puis le fond sombre.
-        if (b.taille() >= 3 && s == 0) trait(r, r, 0xFFC8443C, mul(fente.apply(-0.08F), 0.8F));
+        if (b.taille() >= 3 && s == 0 && !recousue) trait(r, r, 0xFFC8443C, mul(fente.apply(-0.08F), 0.8F));
         trait(r, r, s == 0 ? 0xFF3A0506 : 0xFF2E0B08, mul(fente.apply(-large * 0.45F), 0.95F));
     }
 
@@ -148,15 +163,23 @@ public final class BlessurePeinture {
                 goutte((hasard(10 + i) - 0.5F) * trou * 1.6F, 0, 1.6F + hasard(20 + i) * 1.6F * b.taille(), s);
             }
             // Éclaboussures.
-            for (int i = 0; i < 3 + b.taille(); i++) {
+            for (int i = 0; i < 3 + b.taille() && !b.a(Blessure.DESINFECTEE); i++) {
                 double a = hasard(30 + i) * Math.PI * 2;
                 float d = trou * (2.2F + 2.6F * hasard(40 + i)), rr = 0.14F + 0.2F * hasard(50 + i);
                 float cx = (float) Math.cos(a) * d, cy = (float) Math.sin(a) * d;
                 trait(4, 4, s == 0 ? 0xFF8E1010 : 0xFF551510, (x, y) -> 0.85F * doux(1 - dist(x - cx, y - cy) / rr, 0.6F));
             }
         }
+        if (b.a(Blessure.RECOUSUE)) {
+            // Refermé : il ne reste qu'une fente sombre sous les points.
+            trait(3, 3, 0xFFA83A34, rond(trou * 1.9F, 0.6F));
+            trait(3, 3, 0xFF3A0A0A, (x, y) -> doux(1 - dist(x / (trou * 2F), y / 0.2F), 0.5F));
+            return;
+        }
         trait(3, 3, new int[] {0xFFB02420, 0xFF6B1D17, 0xFF6E2C22}[s], rond(trou * 1.9F, 0.95F));
-        trait(3, 3, new int[] {0xFF1C0304, 0xFF240806, 0xFF3C1410}[s], rond(trou * 1.1F, 1F));
+        // Balle retirée : le trou est propre, on voit la chair au fond.
+        if (b.a(Blessure.EXTRAITE)) trait(3, 3, new int[] {0xFF6E1414, 0xFF4A1210, 0xFF55201A}[s], rond(trou * 1.1F, 1F));
+        else trait(3, 3, new int[] {0xFF1C0304, 0xFF240806, 0xFF3C1410}[s], rond(trou * 1.1F, 1F));
     }
 
     /** Morsure : deux arcs de trous de dents face à face, les crocs plus gros, la peau meurtrie autour. */
@@ -196,6 +219,166 @@ public final class BlessurePeinture {
         }
     }
 
+    // --- Les soins ------------------------------------------------------------------------------
+
+    /** Fil noir de part et d'autre de la plaie refermée. */
+    private void points() {
+        boolean coupure = b.type() == Blessure.COUPURE;
+        float demi = coupure ? new float[] {0.9F, 1.7F, 2.6F, 3.7F}[b.taille() - 1] : b.type() == Blessure.BALLE ? 1.05F + 0.12F * b.taille() : 1.5F;
+        double angle = coupure ? (hasard(1) - 0.5) * 2.4 : 0;
+        float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+        float courbe = coupure ? (hasard(2) - 0.5F) * 0.22F : 0;
+        int n = Math.max(3, Math.round(demi * 2 / 0.95F));
+        float r = demi + 1.5F;
+        int fil = b.stade() < 3 ? 0xFF14141C : 0xFF5A4A4A;
+        for (int i = 0; i < n; i++) {
+            float l = -demi * 0.86F + demi * 1.72F * i / (n - 1), t = courbe * (l * l / demi - demi * 0.4F), biais = (hasard(90 + i) - 0.5F) * 0.25F;
+            trait(r, r, fil, (x, y) -> {
+                float a = x * cos + y * sin - l, c = y * cos - x * sin - t;
+                if (Math.abs(c) > 0.75F) return 0;
+                float noeud = doux(1 - dist(a - biais * 0.6F, c - 0.6F) / 0.24F, 0.5F);
+                return Math.max(noeud, 0.95F * doux(1 - Math.abs(a - biais * c) / 0.17F, 0.6F) * doux((0.75F - Math.abs(c)) / 0.2F, 1));
+            });
+        }
+    }
+
+    /** Teinte orangée de l'antiseptique, sous la plaie ; elle déborde un peu du pansement. */
+    private void antiseptique() {
+        float r = 1.5F + 0.55F * b.taille();
+        trait(r * 1.4F, r * 1.4F, 0xFFB86A22, (x, y) -> 0.4F * doux(1.1F - dist(x, y * 1.15F) / r + (bruit(x * 0.8F, y * 0.8F, 11) - 0.5F) * 0.5F, 0.35F));
+    }
+
+    private void soins() {
+        float t = b.taille();
+        switch (b.pansement()) {
+            case Blessure.PANSEMENT -> pansement();
+            case Blessure.BANDAGE -> bande(0xFFE6DDC8, 0xFFB9AC90, false);
+            case Blessure.COMPRESSE -> compresse(1.15F + 0.32F * t);
+            case Blessure.COMPRESSIF -> bande(0xFF8E8C62, 0xFF66653F, true);
+            case Blessure.POMMADE -> pommade();
+            case Blessure.ATTELLE -> attelle();
+            case Blessure.GLACE -> {
+                float r = 1.6F + 0.5F * t;
+                trait(r, r, 0xFFCFE6F4, (x, y) -> 0.5F * doux(1 - dist(x, y) / r + (bruit(x, y, 12) - 0.5F) * 0.3F, 0.5F));
+                trait(r, r, 0xFFFFFFFF, (x, y) -> bruit(x * 3.4F, y * 3.4F, 13) > 0.78F && dist(x, y) < r * 0.75F ? 0.7F : 0);
+            }
+            default -> {}
+        }
+        if (b.a(Blessure.GARROT) && b.partie() >= Impact.BRAS_DROIT && b.face() <= Impact.DOS) {
+            // Sangle noire serrée en haut du membre, avec sa barre.
+            float haut = 1.5F - b.v() * TEXTURE[b.partie()][5];
+            trait(TOUR, Math.abs(haut) + 1.5F, 0xFF17181B, (x, y) -> doux(1 - Math.abs(y - haut) / 0.62F, 0.2F));
+            trait(TOUR, Math.abs(haut) + 1.5F, 0xFF3A3D44, (x, y) -> 0.8F * doux(1 - Math.abs(y - haut + 0.3F) / 0.12F, 0.6F));
+            trait(2, Math.abs(haut) + 1.5F, 0xFFC4622A, (x, y) -> Math.abs(x) < 1.5F ? doux(1 - Math.abs(y - haut - x * 0.25F) / 0.27F, 0.4F) : 0);
+        }
+    }
+
+    /** Assez large pour faire le tour de n'importe quelle partie du corps. */
+    private static final float TOUR = 32;
+
+    /** Pansement adhésif : bande beige arrondie, coussinet au milieu, petits trous. */
+    private void pansement() {
+        float l = 1.75F + 0.35F * b.taille(), h = 0.68F + 0.1F * b.taille();
+        double angle = (hasard(70) - 0.5) * 0.9;
+        float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle), r = l + 0.6F;
+        Forme bande = (x, y) -> doux((h - rect(x * cos + y * sin, y * cos - x * sin, l - h, 0)) / 0.18F, 1);
+        trait(r, r, 0xFF6E4A34, (x, y) -> 0.35F * bande.a(x * 0.94F, (y - 0.12F) * 0.94F));
+        trait(r, r, 0xFFDDB083, bande);
+        trait(r, r, 0xFFEBC79F, (x, y) -> doux((h * 0.72F - rect(x * cos + y * sin, y * cos - x * sin, h * 0.35F, 0)) / 0.15F, 1));
+        trait(r, r, 0xFFB98A5E, (x, y) -> {
+            float a = x * cos + y * sin, c = y * cos - x * sin;
+            if (Math.abs(a) < h * 1.25F || Math.abs(a) > l - 0.35F || Math.abs(c) > h * 0.7F) return 0;
+            float ma = a - Math.round(a / 0.5F) * 0.5F, mc = c - Math.round(c / 0.5F) * 0.5F;
+            return 0.8F * doux(1 - dist(ma, mc) / 0.15F, 0.7F);
+        });
+    }
+
+    /** Carré de gaze blanche tenu par du ruban. */
+    private void compresse(float c) {
+        float r = c + 1;
+        trait(r, r, 0xFF5A4A44, (x, y) -> 0.3F * doux((c + 0.12F - Math.max(Math.abs(x), Math.abs(y - 0.12F))) / 0.2F, 1));
+        trait(r, r, 0xFFF1EFE9, (x, y) -> doux((c - Math.max(Math.abs(x), Math.abs(y))) / 0.15F, 1));
+        // Trame du tissu.
+        trait(r, r, 0xFFCFCBC0, (x, y) -> Math.max(Math.abs(x), Math.abs(y)) > c - 0.1F ? 0
+                : 0.45F * Math.max(doux(1 - Math.abs(x - Math.round(x * 2) / 2F) / 0.12F, 0.8F), doux(1 - Math.abs(y - Math.round(y * 2) / 2F) / 0.12F, 0.8F)));
+        tache(c * 0.55F);
+        for (int i = -1; i <= 1; i += 2) {
+            float cy = i * (c - 0.12F);
+            trait(r, r + 0.5F, 0xFFE2D7B8, (x, y) -> 0.95F * doux((c + 0.65F - Math.abs(x)) / 0.12F, 1) * doux((0.33F - Math.abs(y - cy)) / 0.1F, 1));
+        }
+    }
+
+    /** Bande enroulée autour du membre ; à la tête, elle passe au-dessus des yeux. */
+    private void bande(int couleur, int ombre, boolean compressif) {
+        if (b.face() > Impact.DOS) {
+            compresse(1.4F + 0.3F * b.taille());
+            return;
+        }
+        float h = 1.35F + 0.35F * b.taille(), bas = 0;
+        if (b.partie() == Impact.TETE) {
+            h = Math.min(h, 1.2F);
+            bas = 1.9F - b.v() * 8;
+            if (Math.abs(bas) > 1.4F) compresse(1.1F + 0.15F * b.taille());
+        }
+        float demi = h, y0 = bas, ry = Math.abs(bas) + h + 0.6F;
+        trait(TOUR, ry, 0xFF4A3A34, (x, y) -> 0.35F * doux((demi + 0.3F - Math.abs(y - y0)) / 0.3F, 1));
+        Forme bord = (x, y) -> doux((demi + (bruit(x * 0.9F, 0, 14) - 0.5F) * 0.25F - Math.abs(y - y0)) / 0.15F, 1);
+        trait(TOUR, ry, couleur, bord);
+        // Tours successifs, un peu de biais (la pente se referme en faisant le tour).
+        trait(TOUR, ry, ombre, (x, y) -> {
+            float p = (y - y0 + 0.35F * (float) Math.sin(x * Math.PI * 2 / 8)) / 0.95F;
+            float f = p - (float) Math.floor(p);
+            return bord.a(x, y) * (0.75F * doux(1 - f / 0.24F, 0.8F) + 0.14F * bruit(x * 5F, y * 5F, 15));
+        });
+        if (compressif) {
+            // Tampon épais et boucle.
+            float c = Math.min(1.25F, demi - 0.35F);
+            trait(3, ry, 0xFFB5B38A, (x, y) -> doux((c - rect(x, y - y0, 0.5F, 0)) / 0.2F, 1));
+            trait(4, ry, 0xFF2B2C28, (x, y) -> 0.9F * doux((0.22F - Math.abs(x - 2.1F)) / 0.1F, 1) * doux((demi * 0.7F - Math.abs(y - y0)) / 0.12F, 1));
+        }
+        if (Math.abs(bas) <= 1.4F) tache(compressif ? 0.75F : 0.6F + 0.14F * b.taille());
+    }
+
+    /** Un peu de sang a traversé le tissu, sauf sur un bleu ou une vieille plaie. */
+    private void tache(float r) {
+        if (b.type() == Blessure.BLEU || b.stade() > 1) return;
+        trait(r * 1.5F, r * 1.5F, b.stade() == 0 ? 0xFFB03A34 : 0xFF8A4A3A, (x, y) -> (b.stade() == 0 ? 0.62F : 0.42F)
+                * doux(1 - dist(x, y) / r + (bruit(x * 1.8F, y * 1.8F, 16) - 0.5F) * 0.7F, 0.6F));
+    }
+
+    /** Couche de crème brillante étalée au doigt. */
+    private void pommade() {
+        float r = 1.5F + 0.5F * b.taille();
+        trait(r * 1.3F, r * 1.3F, 0xFFF4F1E6, (x, y) -> doux(1 - dist(x, y * 1.2F) / r + (bruit(x * 0.9F, y * 0.9F, 17) - 0.5F) * 0.7F, 0.45F)
+                * (0.38F + 0.3F * bruit(x * 0.8F + y * 0.5F, y * 3.2F, 18)));
+        trait(r, r, 0xFFFFFFFF, (x, y) -> 0.8F * doux(1 - dist(x + r * 0.3F, (y + r * 0.32F) * 2.2F) / (r * 0.38F), 0.8F));
+    }
+
+    /** Deux planchettes le long du membre, tenues par trois sangles. */
+    private void attelle() {
+        if (b.partie() < Impact.BRAS_DROIT || b.face() > Impact.DOS) {
+            bande(0xFFE6DDC8, 0xFFB9AC90, false);
+            return;
+        }
+        float milieu = 6 - b.v() * 12;
+        for (int i = -1; i <= 1; i += 2) {
+            float cx = i * 1.15F;
+            trait(3, 12, 0xFF7A5630, (x, y) -> doux((0.62F - Math.abs(x - cx)) / 0.12F, 1) * doux((4.6F - Math.abs(y - milieu)) / 0.15F, 1));
+            trait(3, 12, 0xFFC09058, (x, y) -> doux((0.46F - Math.abs(x - cx)) / 0.12F, 1) * doux((4.45F - Math.abs(y - milieu)) / 0.15F, 1)
+                    * (0.75F + 0.25F * bruit(x * 6, y * 0.7F, 19)));
+        }
+        for (int i = -1; i <= 1; i++) {
+            float cy = milieu + i * 3.1F;
+            trait(TOUR, 12, 0xFFDCD3BE, (x, y) -> doux((0.6F - Math.abs(y - cy)) / 0.15F, 1));
+            trait(TOUR, 12, 0xFFA89C82, (x, y) -> 0.7F * doux(1 - Math.abs(y - cy - 0.4F) / 0.18F, 0.7F));
+        }
+    }
+
+    /** Distance au rectangle de demi-côtés a, b. */
+    private static float rect(float x, float y, float a, float b) {
+        return dist(Math.max(0, Math.abs(x) - a), Math.max(0, Math.abs(y) - b));
+    }
+
     // --- Outils -----------------------------------------------------------------------------------
 
     private static Forme mul(Forme f, float m) {
@@ -223,6 +406,7 @@ public final class BlessurePeinture {
             });
             return;
         }
+        if (b.a(Blessure.DESINFECTEE)) return;   // plaie nettoyée : plus de coulures
         trait(Math.abs(cx) + 1, longueur + Math.abs(cy) + 1, stade == 0 ? 0xFF8E1010 : 0xFF551510, (x, y) -> {
             float t = (y - cy) / longueur;
             if (t < 0 || t > 1.1F) return 0;

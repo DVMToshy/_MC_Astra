@@ -25,8 +25,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -45,41 +44,71 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Système Médical (F6 › Systèmes › Médical) : réglages des blessures et du saignement, et effet de chaque objet de
- * soin. Clic droit dans le vide pour se soigner, clic droit sur un joueur pour le soigner. Le serveur décide de tout.
+ * soin. Clic droit dans le vide pour se soigner, clic droit sur un joueur pour le soigner. Une blessure se soigne par
+ * étapes ({@link #etape}), chacune avec le bon objet ; les plus graves demandent un autre joueur. Le serveur décide de tout.
  */
 public final class Soins {
     public static final int MARQUES_MAX = 24;
     private static final int OBJETS_MAX = 200;
     private static final String GANTS = "gants_medicaux";
 
+    // --- Gestes -----------------------------------------------------------------------------------
+
+    /** Gestes de soin. Les cinq premiers sont les étapes d'une blessure (voir {@link #etape}). */
+    public static final int DESINFECTER = 0, EXTRAIRE = 1, RECOUDRE = 2, PANSER = 3, APAISER = 4, GARROT = 5, AVALER = 6,
+            INJECTER = 7, RETIRER = 8, COMPLET = 9;
+    public static final int ACTES = 10;
+    private static final String[] A_FAIRE = {"désinfecter la plaie", "extraire la balle", "recoudre la plaie", "poser un pansement",
+            "apaiser le bleu (glace ou pommade)"};
+
     /**
      * Effet d'un objet de soin.
      *
-     * @param types    types de blessures soignées (un bit par type de {@link Blessure})
-     * @param marques  nombre de blessures soignées à chaque usage, les plus graves d'abord
-     * @param taille   gravité la plus haute qu'il sait soigner (1 à 4)
-     * @param sang     arrête le saignement de toutes les plaies
+     * @param acte     geste fait avec cet objet ({@link #DESINFECTER}…)
+     * @param types    types de blessures concernés (un bit par type de {@link Blessure})
+     * @param marques  nombre de blessures traitées à chaque usage, les plus graves d'abord
+     * @param taille   gravité la plus haute qu'il sait traiter (1 à 4)
+     * @param sang     arrête le saignement des plaies traitées
      * @param pv       points de vie rendus (2 = un cœur)
      * @param secondes délai avant de s'en resservir
      * @param consomme disparaît après usage
+     * @param geste    durée du geste, en secondes
+     * @param tiers    un autre joueur doit s'en servir : impossible sur soi
+     * @param aspect   ce qu'on voit sur la blessure ensuite ({@link Blessure#PANSEMENT}…), 0 = rien
      */
-    public record Soin(int types, int marques, int taille, boolean sang, int pv, int secondes, boolean consomme) {
-        public static final Soin AUCUN = new Soin(0, 0, 4, false, 0, 3, true);
+    public record Soin(int acte, int types, int marques, int taille, boolean sang, int pv, int secondes, boolean consomme,
+                       int geste, boolean tiers, int aspect) {
+        public static final Soin AUCUN = new Soin(AVALER, 0, 0, 4, false, 0, 3, true, 2, false, 0);
 
         public boolean type(int type) {
             return (types >> type & 1) != 0;
         }
 
-        public boolean soigne(Blessure b) {
-            return marques > 0 && type(b.type()) && b.taille() <= taille;
+        /** Un médicament ne touche pas aux blessures : il rend seulement des cœurs. */
+        public boolean medicament() {
+            return acte == AVALER || acte == INJECTER;
         }
 
         public boolean vide() {
-            return (types == 0 || marques == 0) && !sang && pv == 0;
+            return pv == 0 && acte != GARROT && (medicament() || types == 0 || marques == 0);
+        }
+
+        /** Le même soin avec une valeur changée (nom du champ), ramenée dans ses limites. */
+        public Soin avec(String champ, int valeur) {
+            JsonObject o = toJson();
+            o.addProperty(champ, valeur);
+            return fromJson(o, this);
+        }
+
+        public Soin avec(String champ, boolean valeur) {
+            JsonObject o = toJson();
+            o.addProperty(champ, valeur);
+            return fromJson(o, this);
         }
 
         private JsonObject toJson() {
             JsonObject o = new JsonObject();
+            o.addProperty("acte", acte);
             o.addProperty("types", types);
             o.addProperty("marques", marques);
             o.addProperty("taille", taille);
@@ -87,46 +116,106 @@ public final class Soins {
             o.addProperty("pv", pv);
             o.addProperty("secondes", secondes);
             o.addProperty("consomme", consomme);
+            o.addProperty("geste", geste);
+            o.addProperty("tiers", tiers);
+            o.addProperty("aspect", aspect);
             return o;
         }
 
-        private static Soin fromJson(JsonObject o) {
-            return new Soin(num(o, "types", 0, 0, 15), num(o, "marques", 0, 0, MARQUES_MAX), num(o, "taille", 4, 1, 4),
-                    flag(o, "sang", false), num(o, "pv", 0, 0, 100), num(o, "secondes", 3, 0, 600), flag(o, "consomme", true));
+        /** {@code b} : valeurs des champs absents (réglages enregistrés par une ancienne version). */
+        private static Soin fromJson(JsonObject o, Soin b) {
+            return new Soin(num(o, "acte", b.acte, 0, ACTES - 1), num(o, "types", b.types, 0, 15), num(o, "marques", b.marques, 0, MARQUES_MAX),
+                    num(o, "taille", b.taille, 1, 4), flag(o, "sang", b.sang), num(o, "pv", b.pv, 0, 100), num(o, "secondes", b.secondes, 0, 600),
+                    flag(o, "consomme", b.consomme), num(o, "geste", b.geste, 1, 60), flag(o, "tiers", b.tiers), num(o, "aspect", b.aspect, 0, 7));
         }
+    }
+
+    /** Prochaine étape d'une blessure, ou -1 si elle est soignée. L'ordre : extraire, désinfecter, recoudre, panser. */
+    public static int etape(Blessure b) {
+        Settings r = current;
+        if (b.type() == Blessure.BLEU) return b.pansement() == 0 ? APAISER : -1;
+        if (b.type() == Blessure.BALLE && r.extraire() && !b.a(Blessure.EXTRAITE)) return EXTRAIRE;
+        if (r.desinfecter() && !b.a(Blessure.DESINFECTEE)) return DESINFECTER;
+        if (b.taille() >= r.recoudre().get(b.type()) && !b.a(Blessure.RECOUSUE)) return RECOUDRE;
+        return b.pansement() == 0 ? PANSER : -1;
+    }
+
+    /** Ce soin est-il celui qu'attend cette blessure ? */
+    static boolean peut(Soin soin, Blessure b) {
+        if (soin.medicament()) return false;
+        if (soin.acte() == GARROT) return b.saigne() && b.partie() >= Impact.BRAS_DROIT && !b.a(Blessure.GARROT);
+        if (soin.marques() == 0 || !soin.type(b.type()) || b.taille() > soin.taille()) return false;
+        int etape = etape(b);
+        return switch (soin.acte()) {
+            case RETIRER -> etape < 0 && b.stade() >= 2;
+            case COMPLET -> etape >= 0;
+            default -> etape == soin.acte();
+        };
+    }
+
+    /** Trop grave pour se soigner seul ? Un garrot, un médicament ou des ciseaux s'utilisent toujours sur soi. */
+    static boolean tropGrave(Soin soin, Blessure b) {
+        return current.tiers() && (soin.acte() <= APAISER || soin.acte() == COMPLET) && b.taille() > current.seul().get(b.type());
+    }
+
+    /** Soins de la blessure une fois le geste fait. */
+    static int apres(Soin soin, Blessure b) {
+        int s = b.soins();
+        return switch (soin.acte()) {
+            case DESINFECTER -> s | Blessure.DESINFECTEE;
+            case EXTRAIRE -> s | Blessure.EXTRAITE;
+            case RECOUDRE -> s | Blessure.RECOUSUE;
+            case PANSER -> Blessure.poser(s, soin.aspect() == 0 ? Blessure.PANSEMENT : soin.aspect());
+            case APAISER -> Blessure.poser(s, soin.aspect() == 0 ? Blessure.POMMADE : soin.aspect());
+            case COMPLET -> {
+                if (b.type() == Blessure.BLEU) yield Blessure.poser(s, Blessure.POMMADE);
+                s |= Blessure.DESINFECTEE;
+                if (b.type() == Blessure.BALLE) s |= Blessure.EXTRAITE;
+                if (b.taille() >= current.recoudre().get(b.type())) s |= Blessure.RECOUSUE;
+                yield Blessure.poser(s, soin.aspect() == 0 ? Blessure.BANDAGE : soin.aspect());
+            }
+            default -> s;
+        };
+    }
+
+    /** « Il faut recoudre la plaie. », ou null si la blessure est soignée. */
+    @Nullable
+    static String suite(Blessure b) {
+        int etape = etape(b);
+        return etape < 0 ? null : A_FAIRE[etape];
     }
 
     // --- Effets de base ---------------------------------------------------------------------------
 
     private static final int BLEU = 1 << Blessure.BLEU, COUPURE = 1 << Blessure.COUPURE, BALLE = 1 << Blessure.BALLE,
-            MORSURE = 1 << Blessure.MORSURE, TOUT = BLEU | COUPURE | BALLE | MORSURE;
+            MORSURE = 1 << Blessure.MORSURE, PLAIE = COUPURE | BALLE | MORSURE, TOUT = BLEU | PLAIE;
 
     private static final Map<String, Soin> BASE = base();
 
     private static Map<String, Soin> base() {
         Map<String, Soin> m = new LinkedHashMap<>();
-        m.put("pansement", new Soin(COUPURE | MORSURE, 1, 1, false, 1, 3, true));
-        m.put("compresses", new Soin(COUPURE, 1, 2, true, 0, 3, true));
-        m.put("bandage", new Soin(COUPURE | MORSURE, 1, 3, true, 2, 5, true));
-        m.put("desinfectant", new Soin(COUPURE | MORSURE, 2, 2, false, 0, 5, true));
-        m.put("pansement_compressif", new Soin(BALLE | COUPURE, 1, 2, true, 2, 5, true));
-        m.put("garrot", new Soin(0, 0, 4, true, 0, 5, true));
-        m.put("kit_de_suture", new Soin(COUPURE | BALLE, 2, 4, true, 4, 10, true));
-        m.put("pince_medicale", new Soin(BALLE, 1, 3, false, 0, 15, false));
-        m.put("scalpel", new Soin(BALLE, 1, 4, false, 0, 20, false));
-        m.put("ciseaux_medicaux", new Soin(COUPURE | MORSURE, 1, 2, false, 0, 15, false));
-        m.put("poche_de_glace", new Soin(BLEU, 3, 4, false, 1, 5, true));
-        m.put("pommade", new Soin(BLEU, 2, 3, false, 0, 5, true));
-        m.put("attelle", new Soin(BLEU, 2, 4, false, 2, 5, true));
-        m.put("antibiotiques", new Soin(MORSURE, 3, 4, false, 2, 10, true));
-        m.put("vaccin", new Soin(MORSURE, MARQUES_MAX, 4, false, 0, 10, true));
-        m.put("doliprane", new Soin(BLEU, 1, 2, false, 4, 15, true));
-        m.put("vitamines", new Soin(0, 0, 4, false, 2, 15, true));
-        m.put("boite_de_medicaments", new Soin(MORSURE, 1, 2, false, 6, 15, true));
-        m.put("seringue_rouge", new Soin(0, 0, 4, false, 8, 20, true));
-        m.put("morphine", new Soin(0, 0, 4, false, 10, 30, true));
-        m.put("poche_de_sang", new Soin(0, 0, 4, false, 16, 30, true));
-        m.put("trousse_de_soins", new Soin(TOUT, MARQUES_MAX, 4, true, 20, 30, true));
+        m.put("desinfectant", new Soin(DESINFECTER, PLAIE, 2, 4, false, 0, 2, true, 3, false, 0));
+        m.put("antibiotiques", new Soin(DESINFECTER, MORSURE, 3, 4, false, 2, 5, true, 3, false, 0));
+        m.put("vaccin", new Soin(DESINFECTER, MORSURE, MARQUES_MAX, 4, false, 0, 10, true, 3, false, 0));
+        m.put("pince_medicale", new Soin(EXTRAIRE, BALLE, 1, 3, false, 0, 3, false, 6, false, 0));
+        m.put("scalpel", new Soin(EXTRAIRE, BALLE, 1, 4, false, 0, 3, false, 8, true, 0));
+        m.put("kit_de_suture", new Soin(RECOUDRE, PLAIE, 1, 4, true, 2, 3, true, 8, true, 0));
+        m.put("pansement", new Soin(PANSER, PLAIE, 1, 2, true, 1, 2, true, 2, false, Blessure.PANSEMENT));
+        m.put("compresses", new Soin(PANSER, PLAIE, 1, 3, true, 0, 2, true, 3, false, Blessure.COMPRESSE));
+        m.put("bandage", new Soin(PANSER, PLAIE, 1, 4, true, 2, 2, true, 5, false, Blessure.BANDAGE));
+        m.put("pansement_compressif", new Soin(PANSER, PLAIE, 1, 4, true, 2, 2, true, 4, false, Blessure.COMPRESSIF));
+        m.put("poche_de_glace", new Soin(APAISER, BLEU, 2, 4, false, 1, 3, true, 4, false, Blessure.GLACE));
+        m.put("pommade", new Soin(APAISER, BLEU, 2, 3, false, 0, 3, true, 3, false, Blessure.POMMADE));
+        m.put("attelle", new Soin(APAISER, BLEU, 1, 4, false, 2, 3, true, 6, false, Blessure.ATTELLE));
+        m.put("garrot", new Soin(GARROT, PLAIE, 1, 4, true, 0, 5, true, 3, false, 0));
+        m.put("doliprane", new Soin(AVALER, 0, 0, 4, false, 4, 15, true, 2, false, 0));
+        m.put("vitamines", new Soin(AVALER, 0, 0, 4, false, 2, 15, true, 2, false, 0));
+        m.put("boite_de_medicaments", new Soin(AVALER, 0, 0, 4, false, 6, 15, true, 2, false, 0));
+        m.put("seringue_rouge", new Soin(INJECTER, 0, 0, 4, false, 8, 20, true, 3, false, 0));
+        m.put("morphine", new Soin(INJECTER, 0, 0, 4, false, 10, 30, true, 3, false, 0));
+        m.put("poche_de_sang", new Soin(INJECTER, 0, 0, 4, false, 16, 30, true, 10, true, 0));
+        m.put("ciseaux_medicaux", new Soin(RETIRER, TOUT, 2, 4, false, 0, 2, false, 3, false, 0));
+        m.put("trousse_de_soins", new Soin(COMPLET, TOUT, MARQUES_MAX, 4, true, 20, 30, true, 12, false, Blessure.BANDAGE));
         return Collections.unmodifiableMap(m);
     }
 
@@ -141,11 +230,22 @@ public final class Soins {
      * @param perte      points de vie perdus par minute tant qu'on saigne (jamais mortel)
      * @param autrui     on peut soigner un autre joueur
      * @param gants      des gants médicaux dans l'autre main soignent une blessure de plus
+     * @param tiers      les blessures trop graves doivent être soignées par un autre joueur
+     * @param seul       gravité la plus haute qu'on soigne seul, par type de blessure (0 = jamais)
+     * @param desinfecter une plaie doit être désinfectée avant la suite
+     * @param extraire   une balle doit être retirée d'abord
+     * @param recoudre   gravité à partir de laquelle il faut recoudre, par type (5 = jamais)
+     * @param bouger     bouger interrompt le soin
+     * @param gestes     durée des gestes, en % de celle de chaque objet
+     * @param soignee    minutes pour qu'une blessure soignée disparaisse (0 = guérison normale)
      * @param soins      objets dont l'effet a été changé en jeu
      */
     public record Settings(boolean marques, int guerison, boolean saignement, int intensite, int duree, int perte,
-                           boolean autrui, boolean gants, Map<String, Soin> soins) {
-        public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, Map.of());
+                           boolean autrui, boolean gants, boolean tiers, List<Integer> seul, boolean desinfecter, boolean extraire,
+                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, Map<String, Soin> soins) {
+        public static final int JAMAIS = 5;
+        public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, true, List.of(4, 2, 0, 2), true, true,
+                List.of(JAMAIS, 3, 1, 4), true, 100, 5, Map.of());
 
         public String toJson() {
             JsonObject o = new JsonObject();
@@ -157,6 +257,16 @@ public final class Soins {
             o.addProperty("perte", perte);
             o.addProperty("autrui", autrui);
             o.addProperty("gants", gants);
+            o.addProperty("tiers", tiers);
+            o.addProperty("desinfecter", desinfecter);
+            o.addProperty("extraire", extraire);
+            o.addProperty("bouger", bouger);
+            o.addProperty("gestes", gestes);
+            o.addProperty("soignee", soignee);
+            for (int t = 0; t < 4; t++) {
+                o.addProperty("seul" + t, seul.get(t));
+                o.addProperty("recoudre" + t, recoudre.get(t));
+            }
             JsonObject liste = new JsonObject();
             soins.forEach((id, s) -> liste.add(id, s.toJson()));
             o.add("soins", liste);
@@ -172,13 +282,20 @@ public final class Soins {
                 if (o.has("soins")) {
                     for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("soins").entrySet()) {
                         if (soins.size() < OBJETS_MAX && ItemEdits.isContent(e.getKey())) {
-                            soins.put(e.getKey(), Soin.fromJson(e.getValue().getAsJsonObject()));
+                            soins.put(e.getKey(), Soin.fromJson(e.getValue().getAsJsonObject(), base(e.getKey())));
                         }
                     }
+                }
+                List<Integer> seul = new ArrayList<>(), recoudre = new ArrayList<>();
+                for (int t = 0; t < 4; t++) {
+                    seul.add(num(o, "seul" + t, d.seul.get(t), 0, 4));
+                    recoudre.add(num(o, "recoudre" + t, d.recoudre.get(t), 1, JAMAIS));
                 }
                 return new Settings(flag(o, "marques", d.marques), num(o, "guerison", d.guerison, 10, 500),
                         flag(o, "saignement", d.saignement), num(o, "intensite", d.intensite, 1, 3), num(o, "duree", d.duree, 1, 60),
                         num(o, "perte", d.perte, 0, 20), flag(o, "autrui", d.autrui), flag(o, "gants", d.gants),
+                        flag(o, "tiers", d.tiers), List.copyOf(seul), flag(o, "desinfecter", d.desinfecter), flag(o, "extraire", d.extraire),
+                        List.copyOf(recoudre), flag(o, "bouger", d.bouger), num(o, "gestes", d.gestes, 20, 300), num(o, "soignee", d.soignee, 0, 60),
                         Collections.unmodifiableMap(soins));
             } catch (RuntimeException e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages médicaux illisibles", e);
@@ -209,11 +326,11 @@ public final class Soins {
     public static Soin base(String id) {
         String type = ItemEdits.typeOf(id);
         if (type.equals("medical")) {
-            // Réglé dans Systèmes › Items : il soigne tout, une blessure par cœur rendu.
+            // Réglé dans Systèmes › Items : ses cœurs et son délai viennent de là ; un objet inconnu soigne tout.
             JsonObject m = ItemEdits.current(id);
             double coeurs = Medical.heal(m);
-            return new Soin(TOUT, Math.clamp(Math.round(coeurs), 1, MARQUES_MAX), 4, true,
-                    (int) Math.round(coeurs * 2), (int) Math.round(Medical.seconds(m)), true);
+            return BASE.getOrDefault(id, new Soin(COMPLET, TOUT, Math.clamp(Math.round(coeurs), 1, MARQUES_MAX), 4, true, 0, 3, true, 4, false, Blessure.BANDAGE))
+                    .avec("pv", (int) Math.round(coeurs * 2)).avec("secondes", (int) Math.round(Medical.seconds(m)));
         }
         return type.equals("simple") ? BASE.getOrDefault(id, Soin.AUCUN) : Soin.AUCUN;
     }
@@ -247,7 +364,7 @@ public final class Soins {
 
     @SubscribeEvent
     public static void onRightClick(PlayerInteractEvent.RightClickItem event) {
-        InteractionResult r = appliquer(event.getEntity(), event.getEntity(), event.getItemStack());
+        InteractionResult r = commencer(event.getEntity(), event.getEntity(), event.getItemStack(), event.getHand());
         if (r == null) return;
         event.setCanceled(true);
         event.setCancellationResult(r);
@@ -256,46 +373,66 @@ public final class Soins {
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (!(event.getTarget() instanceof Player cible) || !current.autrui()) return;
-        InteractionResult r = appliquer(event.getEntity(), cible, event.getItemStack());
+        InteractionResult r = commencer(event.getEntity(), cible, event.getItemStack(), event.getHand());
         if (r == null) return;
         event.setCanceled(true);
         // Un refus est « consommé » aussi : sinon le clic continuerait, et on se soignerait soi-même.
-        event.setCancellationResult(r == InteractionResult.FAIL ? InteractionResult.CONSUME : r);
+        event.setCancellationResult(InteractionResult.CONSUME);
     }
 
-    /** Des deux côtés ; null si l'item n'est pas un soin. Seul le serveur change quelque chose. */
+    /** Des deux côtés ; null si l'item n'est pas un soin. Seul le serveur lance le geste (voir {@link Actes}). */
     @Nullable
-    private static InteractionResult appliquer(Player soignant, Player cible, ItemStack stack) {
+    private static InteractionResult commencer(Player soignant, Player cible, ItemStack stack, InteractionHand main) {
         Soin soin = de(stack);
         if (soin == null || soignant.isSpectator()) return null;
-        Item item = stack.getItem();
-        if (soignant.getCooldowns().isOnCooldown(item) || !cible.isAlive() || cible.isSpectator()) return InteractionResult.FAIL;
+        if (soignant.getCooldowns().isOnCooldown(stack.getItem()) || !cible.isAlive() || cible.isSpectator()) return InteractionResult.FAIL;
+        if (soignant instanceof ServerPlayer s && Actes.occupe(s)) return InteractionResult.CONSUME;
         boolean moi = soignant == cible;
         List<Blessure> marques = Blessures.marques(cible);
-        boolean utile = soin.pv() > 0 && cible.getHealth() < cible.getMaxHealth();
-        for (Blessure b : marques) utile |= soin.soigne(b) || soin.sang() && b.saigne();
-        if (!utile) {
-            dire(soignant, !marques.isEmpty() ? "Cet objet ne soigne pas ces blessures."
-                    : moi ? "Tu es déjà en pleine santé." : "Ce joueur est déjà en pleine santé.");
+        Blessure visee = null;
+        boolean trop = false;
+        for (Blessure b : marques) {
+            if (!peut(soin, b)) continue;
+            if (moi && tropGrave(soin, b)) trop = true;
+            else if (visee == null || Blessures.gravite(b) > Blessures.gravite(visee)) visee = b;
+        }
+        String refus = null;
+        // Rendre des cœurs suffit pour un médicament, ou pour un pansement si aucune blessure n'est visible.
+        boolean coeurs = soin.pv() > 0 && cible.getHealth() < cible.getMaxHealth()
+                && (soin.medicament() || soin.acte() == COMPLET || marques.isEmpty());
+        if (moi && soin.tiers() && current.tiers()) refus = "Un autre joueur doit s'en servir sur toi.";
+        else if (visee == null && trop) refus = "C'est trop grave pour te soigner seul : demande à un autre joueur.";
+        else if (visee == null && !coeurs) refus = conseil(soin, marques, moi);
+        if (refus != null) {
+            dire(soignant, refus);
             return InteractionResult.FAIL;
         }
-        if (cible instanceof ServerPlayer blesse) {
-            if (soin.pv() > 0) blesse.heal(soin.pv());
-            Item gants = ItemEdits.item(GANTS);
-            int bonus = current.gants() && gants != null && soignant.isHolding(gants) ? 1 : 0;
-            Blessures.soigner(blesse, soin, bonus);
-            if (soin.consomme() && !soignant.getAbilities().instabuild) stack.shrink(1);
-            soignant.level().playSound(null, cible.blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1F, 1.2F);
-            if (!moi) {
-                dire(soignant, "Tu soignes ce joueur.");
-                dire(cible, "On te soigne.");
-            }
-        }
-        if (soin.secondes() > 0) soignant.getCooldowns().addCooldown(item, soin.secondes() * 20);
-        return InteractionResult.sidedSuccess(soignant.level().isClientSide);
+        if (soignant instanceof ServerPlayer s && cible instanceof ServerPlayer c) Actes.commencer(s, c, main, stack.getItem(), soin, visee);
+        return InteractionResult.CONSUME;
     }
 
-    private static void dire(Player player, String texte) {
+    /** Pourquoi cet objet ne sert à rien maintenant, et quoi faire. */
+    private static String conseil(Soin soin, List<Blessure> marques, boolean moi) {
+        if (soin.medicament() || marques.isEmpty()) return moi ? "Tu es déjà en pleine santé." : "Ce joueur est déjà en pleine santé.";
+        if (soin.acte() == GARROT) return "Un garrot sert sur un bras ou une jambe qui saigne.";
+        Blessure pire = null;
+        for (Blessure b : marques) {
+            if (etape(b) < 0) continue;
+            if (pire == null || (soin.type(b.type()) ? 100 : 0) + Blessures.gravite(b) > (soin.type(pire.type()) ? 100 : 0) + Blessures.gravite(pire)) pire = b;
+        }
+        if (soin.acte() == RETIRER) return pire == null ? "Attends que la blessure cicatrise." : "Aucun pansement n'est prêt à être retiré.";
+        if (pire == null) return "Les blessures sont déjà soignées.";
+        if (etape(pire) == soin.acte() && soin.type(pire.type())) return "Cette blessure est trop grave pour cet objet.";
+        return "Il faut d'abord " + suite(pire) + ".";
+    }
+
+    /** Blessures traitées en plus grâce aux gants. */
+    static int bonus(Player soignant) {
+        Item gants = ItemEdits.item(GANTS);
+        return current.gants() && gants != null && soignant.isHolding(gants) ? 1 : 0;
+    }
+
+    static void dire(Player player, String texte) {
         if (player instanceof ServerPlayer) player.displayClientMessage(Component.literal(texte), true);
     }
 
@@ -366,6 +503,7 @@ public final class Soins {
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToClient(Actes.Payload.TYPE, Actes.Payload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> Actes.receveur.accept(p)));
         registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             current = Settings.fromJson(p.json());
             listener.run();
