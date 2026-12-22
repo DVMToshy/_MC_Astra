@@ -61,7 +61,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Marques des coups sur le skin des joueurs : bleu pour un choc, plaie pour une lame ou des griffes, morsure, trou pour
  * une balle, à l'endroit touché. Le serveur décide de tout (type, gravité, endroit), garde les marques avec le joueur et
- * les envoie à ceux qui le voient. Elles guérissent avec le temps de jeu, partent avec un soin et à la mort.
+ * les envoie à ceux qui le voient. Elles guérissent avec le temps de jeu, plus vite une fois soignées, et partent à la mort.
  */
 public final class Blessures {
     /** Au-delà, la plus ancienne marque disparaît. */
@@ -85,9 +85,10 @@ public final class Blessures {
                 Codec.FLOAT.fieldOf("v").forGetter(s -> s.b.v()),
                 Codec.INT.fieldOf("graine").forGetter(s -> s.b.graine()),
                 Codec.INT.fieldOf("age").forGetter(Suivi::age),
-                Codec.BOOL.optionalFieldOf("arrete", false).forGetter(Suivi::arrete)
-        ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete) ->
-                new Suivi(new Blessure(Mth.clamp(type, 0, 3), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false), age, arrete).vieilli(0)));
+                Codec.BOOL.optionalFieldOf("arrete", false).forGetter(Suivi::arrete),
+                Codec.INT.optionalFieldOf("soins", 0).forGetter(s -> s.b.soins())
+        ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete, soins) ->
+                new Suivi(new Blessure(Mth.clamp(type, 0, 3), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 127), age, arrete).vieilli(0)));
 
         int duree() {
             return (DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille()) / 100 * Soins.get().guerison();
@@ -98,9 +99,20 @@ public final class Blessures {
             int stade = (int) Math.min(Blessure.STADES - 1, (long) a * Blessure.STADES / duree());
             Soins.Settings r = Soins.get();
             // Un bleu ou une égratignure ne saigne pas ; une plaie qui cicatrise non plus.
-            boolean saigne = r.saignement() && !arrete && stade < 2 && a < r.duree() * 1200
+            boolean saigne = r.saignement() && !arrete && !b.a(Blessure.RECOUSUE) && b.pansement() == 0 && stade < 2 && a < r.duree() * 1200
                     && b.type() != Blessure.BLEU && (b.type() != Blessure.COUPURE || b.taille() > 1);
-            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade, saigne), a, arrete);
+            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade, saigne, b.soins()), a, arrete);
+        }
+
+        /** Une blessure entièrement soignée guérit plus vite. */
+        int vitesse() {
+            int minutes = Soins.get().soignee();
+            return minutes == 0 || Soins.etape(b) >= 0 ? 1 : Math.max(1, duree() / (minutes * 1200));
+        }
+
+        Suivi avec(int soins) {
+            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), b.stade(), b.saigne(),
+                    soins), age, arrete).vieilli(0);
         }
 
         Suivi arreter() {
@@ -140,10 +152,11 @@ public final class Blessures {
             buf.writeByte(Math.round(b.u() * 255));
             buf.writeByte(Math.round(b.v() * 255));
             buf.writeInt(b.graine());
+            buf.writeByte(b.soins());
         }, buf -> {
             int a = buf.readUnsignedByte(), c = buf.readUnsignedByte();
             float u = buf.readUnsignedByte() / 255F, v = buf.readUnsignedByte() / 255F;
-            return new Blessure(a & 3, a >> 2 & 7, c & 15, c >> 4 & 7, u, v, buf.readInt(), a >> 5, c > 127);
+            return new Blessure(a & 3, a >> 2 & 7, c & 15, c >> 4 & 7, u, v, buf.readInt(), a >> 5, c > 127, buf.readUnsignedByte());
         });
         public static final StreamCodec<ByteBuf, Payload> STREAM_CODEC = StreamCodec.composite(
                 UUIDUtil.STREAM_CODEC, Payload::joueur,
@@ -214,7 +227,7 @@ public final class Blessures {
         List<Suivi> apres = new ArrayList<>();
         boolean visible = false;
         for (Suivi s : avant) {
-            Suivi v = s.vieilli(PERIODE);
+            Suivi v = s.vieilli(PERIODE * s.vitesse());
             if (v.age() < v.duree()) apres.add(v);
             visible |= v.age() >= v.duree() || v.b().stade() != s.b().stade() || v.b().saigne() != s.b().saigne();
         }
@@ -232,18 +245,53 @@ public final class Blessures {
         if (pv > 0 && player.getHealth() > 1) player.setHealth(Math.max(1, player.getHealth() - pv));
     }
 
-    /** Un soin efface les blessures qu'il sait soigner, les plus graves d'abord ({@code bonus} de plus), et arrête le sang. */
-    static void soigner(ServerPlayer player, Soins.Soin soin, int bonus) {
+    /**
+     * Fin d'un geste de soin : l'étape est faite sur la blessure visée, puis sur les plus graves qui l'attendent aussi.
+     *
+     * @param graine blessure visée ({@link Blessure#graine})
+     * @param moi    le blessé se soigne lui-même
+     * @param bonus  blessures de plus
+     * @return la blessure visée après le soin, ou null si elle n'a rien reçu ou est partie
+     */
+    @Nullable
+    static Blessure soigner(ServerPlayer player, Soins.Soin soin, int graine, boolean moi, int bonus) {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
-        if (marques.isEmpty()) return;
-        for (int n = soin.marques() + bonus; n > 0; n--) {
-            Suivi pire = null;
-            for (Suivi s : marques) if (soin.soigne(s.b()) && (pire == null || gravite(s) > gravite(pire))) pire = s;
-            if (pire == null) break;
-            marques.remove(pire);
+        Blessure visee = null;
+        List<Integer> faites = new ArrayList<>();
+        for (int n = Math.max(1, soin.marques()) + bonus; n > 0; n--) {
+            int pire = -1;
+            for (int i = 0; i < marques.size(); i++) {
+                Blessure b = marques.get(i).b();
+                if (faites.contains(b.graine()) || !Soins.peut(soin, b) || moi && Soins.tropGrave(soin, b)) continue;
+                if (b.graine() == graine) {
+                    pire = i;
+                    break;
+                }
+                if (pire < 0 || gravite(b) > gravite(marques.get(pire).b())) pire = i;
+            }
+            if (pire < 0) break;
+            Suivi s = marques.get(pire);
+            faites.add(s.b().graine());
+            if (soin.acte() == Soins.RETIRER) {
+                marques.remove(pire);
+                continue;
+            }
+            if (soin.acte() == Soins.GARROT) {
+                // Le garrot serre tout le membre : plus rien n'y saigne.
+                int membre = s.b().partie();
+                Suivi serre = s.avec(s.b().soins() | Blessure.GARROT);
+                marques.set(pire, serre);
+                marques.replaceAll(m -> m.b().partie() == membre ? m.arreter() : m);
+            } else {
+                int apres = Soins.apres(soin, s.b());
+                Suivi fait = s.avec(apres);
+                if (Soins.etape(fait.b()) < 0) fait = fait.avec(apres & ~Blessure.GARROT);
+                marques.set(pire, soin.sang() ? fait.arreter() : fait);
+            }
+            if (s.b().graine() == graine) visee = marques.get(pire).b();
         }
-        if (soin.sang()) marques.replaceAll(Suivi::arreter);
-        changer(player, marques);
+        if (!faites.isEmpty()) changer(player, marques);
+        return visee;
     }
 
     /** Menu Médical : pose une blessure d'essai sur le devant du corps, ou les enlève toutes (type -1). */
@@ -257,8 +305,8 @@ public final class Blessures {
         }
     }
 
-    private static int gravite(Suivi s) {
-        return s.b().type() * 4 + s.b().taille() - s.b().stade() * 4;
+    static int gravite(Blessure b) {
+        return (b.saigne() ? 8 : 0) + b.type() * 4 + b.taille() - b.stade() * 4;
     }
 
     // --- Dégâts -----------------------------------------------------------------------------------
@@ -368,19 +416,23 @@ public final class Blessures {
     private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction) {
         if (direction.lengthSqr() < 1.0E-6) direction = player.getBoundingBox().getCenter().subtract(depart);
         if (direction.lengthSqr() < 1.0E-6) return;
-        Impact.Pose pose = new Impact.Pose(player.yBodyRot, player.getYHeadRot(), player.getXRot(), player.getScale(),
+        Impact.Point point = Impact.chercher(pose(player, player.yBodyRot), depart.subtract(player.position()).toVector3f(),
+                direction.normalize().toVector3f());
+        if (point != null) ajouter(player, type, taille, point);
+    }
+
+    /** Position actuelle d'un joueur, le corps tourné à {@code corps} degrés. */
+    public static Impact.Pose pose(Player player, float corps) {
+        return new Impact.Pose(corps, player.getYHeadRot(), player.getXRot(), player.getScale(),
                 player.isCrouching(), player.isPassenger(),
                 player.isVisuallySwimming() || player.isFallFlying() || player.getPose() == Pose.SLEEPING,
                 Tacz.loaded() && TaczGuns.isGun(player.getMainHandItem()));
-        Impact.Point point = Impact.chercher(pose, depart.subtract(player.position()).toVector3f(),
-                direction.normalize().toVector3f());
-        if (point != null) ajouter(player, type, taille, point);
     }
 
     private static void ajouter(ServerPlayer player, int type, int taille, Impact.Point p) {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
         while (marques.size() >= MAX) marques.remove(0);
-        marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0, false),
+        marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0, false, 0),
                 0, false).vieilli(0));
         changer(player, marques);
     }
@@ -393,7 +445,7 @@ public final class Blessures {
         Blessure b = s.b();
         if (b.type() != Blessure.BALLE || b.taille() == taille) return;
         marques.set(marques.size() - 1, new Suivi(new Blessure(b.type(), taille, b.partie(), b.face(), b.u(), b.v(),
-                b.graine(), b.stade(), b.saigne()), s.age(), s.arrete()).vieilli(0));
+                b.graine(), b.stade(), b.saigne(), b.soins()), s.age(), s.arrete()).vieilli(0));
         changer(player, marques);
     }
 

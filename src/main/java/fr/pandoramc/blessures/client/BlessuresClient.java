@@ -162,18 +162,25 @@ public final class BlessuresClient {
         if (soin != null) resume(soin).forEach(l -> event.getToolTip().add(Component.literal(l).withStyle(ChatFormatting.GREEN)));
     }
 
+    /** Nom de chaque geste ({@link Soins#DESINFECTER}…), pour l'infobulle et le menu Médical. */
+    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout"};
+
     /** Effet d'un soin en quelques lignes, pour l'infobulle et le menu Médical. */
     public static List<String> resume(Soins.Soin soin) {
         List<String> lignes = new ArrayList<>();
-        if (soin.types() != 0 && soin.marques() > 0) {
+        boolean blessures = !soin.medicament() && soin.types() != 0 && soin.marques() > 0;
+        if (soin.acte() == Soins.GARROT) {
+            lignes.add("Serre un bras ou une jambe : le sang s'arrête");
+        } else if (blessures) {
             List<String> noms = new ArrayList<>();
             String[] tous = {"bleus", "coupures", "balles", "morsures"};
             for (int t = 0; t < tous.length; t++) if (soin.type(t)) noms.add(tous[t]);
             String limite = soin.taille() == 1 ? " (légères)" : soin.taille() == 2 ? " (moyennes au plus)" : soin.taille() == 3 ? " (graves au plus)" : "";
-            lignes.add("Soigne : " + String.join(", ", noms) + limite);
+            lignes.add(GESTES[soin.acte()] + " : " + String.join(", ", noms) + limite);
         }
-        if (soin.sang()) lignes.add("Arrête le saignement");
+        if (soin.sang() && blessures && soin.acte() != Soins.GARROT) lignes.add("Arrête le saignement");
         if (soin.pv() > 0) lignes.add("Rend " + Medical.format(soin.pv() / 2D) + (soin.pv() > 2 ? " cœurs" : " cœur"));
+        if (soin.tiers() && Soins.get().tiers() && !lignes.isEmpty()) lignes.add("Un autre joueur doit s'en servir");
         return lignes;
     }
 

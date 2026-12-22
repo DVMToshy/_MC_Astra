@@ -29,18 +29,24 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Médical : blessures visibles, saignement, marque laissée par chaque mob, et effet de chaque objet de
+ * Menu Systèmes › Médical : blessures visibles, saignement, étapes de soin, marque laissée par chaque mob, et effet de chaque objet de
  * soin. « Actualiser » applique les réglages à tout le serveur ; la marque des mobs est enregistrée à chaque clic.
  */
 public class MedicalScreen extends Screen {
     /** Pages au-dessus de la liste des objets. */
-    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2;
-    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob"};
-    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A};
+    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3;
+    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin"};
+    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E};
 
     private static final String[] TYPES = {"Bleus", "Coupures", "Balles", "Morsures"};
     private static final int[] TYPES_COULEUR = {0xFF5A4A9A, 0xFFB3261E, 0xFF7A2438, 0xFFB8652A};
     private static final String[] GRAVITES = {"Légère", "Moyenne", "Grave", "Très grave"};
+
+    /** Seuils de gravité de la page « Étapes de soin ». */
+    private static final String[] SEUL = {"Jamais", "Légère", "Moyenne", "Grave", "Toujours"};
+    private static final String[] RECOUDRE = {"Toujours", "Moyenne", "Grave", "Très grave", "Jamais"};
+    /** Ce qu'on voit sur la blessure après le soin, dans l'ordre de {@link Blessure#PANSEMENT}. */
+    private static final String[] ASPECTS = {"Pansement", "Bandage", "Compresse", "Compressif", "Pommade", "Attelle", "Glace"};
 
     private static final int HEAD = 34;
     private static final int LEFT = 126;
@@ -57,8 +63,9 @@ public class MedicalScreen extends Screen {
     private List<String> objets = List.of();
 
     // Réglages en cours de modification.
-    private boolean marques, saignement, autrui, gants;
-    private int guerison, intensite, duree, perte;
+    private boolean marques, saignement, autrui, gants, tiers, desinfecter, extraire, bouger;
+    private int guerison, intensite, duree, perte, gestes, soignee;
+    private final int[] seul = new int[4], recoudre = new int[4];
     private final Map<String, Soins.Soin> soins = new LinkedHashMap<>();
     private boolean dirty = false;
 
@@ -89,6 +96,16 @@ public class MedicalScreen extends Screen {
         perte = s.perte();
         autrui = s.autrui();
         gants = s.gants();
+        tiers = s.tiers();
+        desinfecter = s.desinfecter();
+        extraire = s.extraire();
+        bouger = s.bouger();
+        gestes = s.gestes();
+        soignee = s.soignee();
+        for (int t = 0; t < 4; t++) {
+            seul[t] = s.seul().get(t);
+            recoudre[t] = s.recoudre().get(t);
+        }
         soins.clear();
         soins.putAll(s.soins());
         objets = Soins.objets();
@@ -99,7 +116,8 @@ public class MedicalScreen extends Screen {
         // Un objet remis à son effet de base n'est pas gardé : il suivra les prochaines versions du mod.
         soins.entrySet().removeIf(e -> e.getValue().equals(Soins.base(e.getKey())));
         PacketDistributor.sendToServer(new Soins.SavePayload(new Soins.Settings(marques, guerison, saignement, intensite, duree,
-                perte, autrui, gants, Map.copyOf(soins)).toJson()));
+                perte, autrui, gants, tiers, List.of(seul[0], seul[1], seul[2], seul[3]), desinfecter, extraire,
+                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, Map.copyOf(soins)).toJson()));
         dirty = false;
         toast("Système médical actualisé pour tout le serveur");
     }
@@ -182,6 +200,7 @@ public class MedicalScreen extends Screen {
         if (objet != null) y = renderObjet(g, ex, y, ew, hx, hy);
         else if (page == SAIGNEMENT) y = renderSaignement(g, ex, y, ew, hx, hy);
         else if (page == MOBS) y = renderMobs(g, ex, y, ew, hx, hy);
+        else if (page == ETAPES) y = renderEtapes(g, ex, y, ew, hx, hy);
         else y = renderMarques(g, ex, y, ew, hx, hy);
         g.disableScissor();
         contentH = y + 8 + scroll - top();
@@ -314,6 +333,37 @@ public class MedicalScreen extends Screen {
         return y;
     }
 
+    /** « Étapes de soin » : ordre des soins, ce qu'on peut faire seul, durée des gestes. */
+    private int renderEtapes(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Étapes de soin", ex, y, ew, "Balle à extraire, plaie à désinfecter, à recoudre, puis à panser.",
+                "Chaque étape demande le bon objet.");
+        int half = (ew - 6) / 2, rx = ex + half + 6;
+        ouiNon(g, mx, my, ex, y, half, "Désinfecter d'abord", desinfecter, () -> desinfecter = !desinfecter);
+        y = ouiNon(g, mx, my, rx, y, half, "Extraire la balle", extraire, () -> extraire = !extraire);
+        ouiNon(g, mx, my, ex, y, half, "Bouger interrompt", bouger, () -> bouger = !bouger);
+        y = ouiNon(g, mx, my, rx, y, half, "Aide obligatoire", tiers, () -> tiers = !tiers) + 6;
+        g.drawString(font, Ui.modernBold("Se soigner seul jusqu'à"), ex, y, tiers ? Ui.TEXT : 0xFF7E828A, false);
+        g.drawString(font, Ui.modernBold("Recoudre à partir de"), rx, y, Ui.TEXT, false);
+        y += 13;
+        for (int t = 0; t < 4; t++) {
+            int n = t;
+            y = Math.max(regle(g, TYPES[t], tiers ? SEUL[seul[t]] : "Toujours", ex, y, half, mx, my, d -> seul[n] = Math.clamp(seul[n] + d, 0, 4)),
+                    t == Blessure.BLEU ? 0 : regle(g, TYPES[t], RECOUDRE[recoudre[t] - 1], rx, y, half, mx, my,
+                            d -> recoudre[n] = Math.clamp(recoudre[n] + d, 1, Soins.Settings.JAMAIS)));
+        }
+        y += 3;
+        regle(g, "Durée des gestes", gestes + " %", ex, y, half, mx, my, d -> gestes = Math.clamp(gestes + d * 10, 20, 300));
+        y = regle(g, "Guérison une fois soignée", soignee == 0 ? "Normale" : soignee + " min", rx, y, half, mx, my,
+                d -> soignee = Math.clamp(soignee + d, 0, 60)) + 4;
+        y = essais(g, ex, y, ew, mx, my);
+        for (String l : List.of("Au-delà de la gravité choisie, il faut un autre joueur pour soigner.",
+                "Sans « Aide obligatoire », chacun peut tout soigner seul.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+        return y;
+    }
+
     /** Boutons pour se poser une blessure et voir le résultat. */
     private int essais(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
         g.drawString(font, Ui.modernBold("Essayer sur moi"), ex, y, Ui.TEXT, false);
@@ -379,32 +429,58 @@ public class MedicalScreen extends Screen {
         }
         y += 50;
 
-        g.drawString(font, Ui.modernBold("Soigne"), ex, y, Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold("Geste"), ex, y, Ui.TEXT, false);
         y += 12;
-        int quart = (ew - 9) / 4;
-        for (int t = 0; t < TYPES.length; t++) {
-            int bit = 1 << t;
-            choix(g, mx, my, ex + t * (quart + 3), y, quart, TYPES[t], s.type(t), TYPES_COULEUR[t], () -> {
-                int types = s.types() ^ bit;
-                // Premier type choisi : au moins une blessure soignée, sinon le choix n'aurait pas d'effet.
-                soins.put(id, new Soins.Soin(types, Math.max(1, s.marques()), s.taille(), s.sang(), s.pv(), s.secondes(), s.consomme()));
+        int tiersW = (ew - 6) / 3;
+        for (int a = 0; a < Soins.ACTES; a++) {
+            int acte = a;
+            choix(g, mx, my, ex + a % 3 * (tiersW + 3), y + a / 3 * 19, tiersW, BlessuresClient.GESTES[a], s.acte() == a, 0xFF2F7DB8, () -> {
+                Soins.Soin n = s.avec("acte", acte);
+                // Un geste sur une blessure a besoin d'au moins un type et d'une blessure par usage.
+                if (!n.medicament() && n.types() == 0) n = n.avec("types", acte == Soins.APAISER ? 1 : acte == Soins.EXTRAIRE ? 4 : 14);
+                if (!n.medicament() && n.marques() == 0) n = n.avec("marques", 1);
+                soins.put(id, n);
             });
         }
-        y += 23;
+        y += (Soins.ACTES + 2) / 3 * 19 + 5;
+
+        boolean blessures = !s.medicament() && s.acte() != Soins.GARROT;
+        if (blessures) {
+            g.drawString(font, Ui.modernBold("Sur les blessures"), ex, y, Ui.TEXT, false);
+            y += 12;
+            int quart = (ew - 9) / 4;
+            for (int t = 0; t < TYPES.length; t++) {
+                int bit = 1 << t;
+                choix(g, mx, my, ex + t * (quart + 3), y, quart, TYPES[t], s.type(t), TYPES_COULEUR[t],
+                        () -> soins.put(id, s.avec("types", s.types() ^ bit).avec("marques", Math.max(1, s.marques()))));
+            }
+            y += 23;
+        }
+        if (s.acte() == Soins.PANSER || s.acte() == Soins.APAISER || s.acte() == Soins.COMPLET) {
+            g.drawString(font, Ui.modernBold("Visible ensuite sur la peau"), ex, y, Ui.TEXT, false);
+            y += 12;
+            int quart = (ew - 9) / 4;
+            for (int a = 0; a < ASPECTS.length; a++) {
+                int aspect = a + 1;
+                choix(g, mx, my, ex + a % 4 * (quart + 3), y + a / 4 * 19, quart, ASPECTS[a], s.aspect() == aspect, 0xFF9A7B45,
+                        () -> soins.put(id, s.avec("aspect", aspect)));
+            }
+            y += 42;
+        }
 
         int half = (ew - 6) / 2, rx = ex + half + 6;
-        regle(g, "Blessures soignées par usage", s.marques() >= Soins.MARQUES_MAX ? "Toutes" : String.valueOf(s.marques()), ex, y, half, mx, my,
-                d -> poser(id, new Soins.Soin(s.types(), Math.clamp(s.marques() + d, 0, Soins.MARQUES_MAX), s.taille(), s.sang(), s.pv(), s.secondes(), s.consomme())));
-        y = regle(g, "Gravité la plus haute", GRAVITES[s.taille() - 1], rx, y, half, mx, my,
-                d -> poser(id, new Soins.Soin(s.types(), s.marques(), Math.clamp(s.taille() + d, 1, 4), s.sang(), s.pv(), s.secondes(), s.consomme())));
-        regle(g, "Cœurs rendus", Medical.format(s.pv() / 2D), ex, y, half, mx, my,
-                d -> poser(id, new Soins.Soin(s.types(), s.marques(), s.taille(), s.sang(), Math.clamp(s.pv() + d, 0, 100), s.secondes(), s.consomme())));
-        y = regle(g, "Délai avant de s'en resservir", s.secondes() + " s", rx, y, half, mx, my,
-                d -> poser(id, new Soins.Soin(s.types(), s.marques(), s.taille(), s.sang(), s.pv(), Math.clamp(s.secondes() + d, 0, 600), s.consomme()))) + 3;
-        ouiNon(g, mx, my, ex, y, half, "Arrête le saignement", s.sang(),
-                () -> soins.put(id, new Soins.Soin(s.types(), s.marques(), s.taille(), !s.sang(), s.pv(), s.secondes(), s.consomme())));
-        y = ouiNon(g, mx, my, rx, y, half, "Disparaît après usage", s.consomme(),
-                () -> soins.put(id, new Soins.Soin(s.types(), s.marques(), s.taille(), s.sang(), s.pv(), s.secondes(), !s.consomme()))) + 6;
+        if (blessures) {
+            regle(g, "Blessures soignées par usage", s.marques() >= Soins.MARQUES_MAX ? "Toutes" : String.valueOf(s.marques()), ex, y, half, mx, my,
+                    d -> poser(id, s.avec("marques", s.marques() + d)));
+            y = regle(g, "Gravité la plus haute", GRAVITES[s.taille() - 1], rx, y, half, mx, my, d -> poser(id, s.avec("taille", s.taille() + d)));
+        }
+        regle(g, "Durée du geste", s.geste() + " s", ex, y, half, mx, my, d -> poser(id, s.avec("geste", s.geste() + d)));
+        y = regle(g, "Délai avant de s'en resservir", s.secondes() + " s", rx, y, half, mx, my, d -> poser(id, s.avec("secondes", s.secondes() + d)));
+        y = regle(g, "Cœurs rendus", Medical.format(s.pv() / 2D), ex, y, half, mx, my, d -> poser(id, s.avec("pv", s.pv() + d))) + 3;
+        ouiNon(g, mx, my, ex, y, half, "Par un autre joueur", s.tiers(), () -> soins.put(id, s.avec("tiers", !s.tiers())));
+        y = ouiNon(g, mx, my, rx, y, half, "Disparaît après usage", s.consomme(), () -> soins.put(id, s.avec("consomme", !s.consomme())));
+        if (blessures) y = ouiNon(g, mx, my, ex, y, half, "Arrête le saignement", s.sang(), () -> soins.put(id, s.avec("sang", !s.sang())));
+        y += 6;
 
         for (String l : List.of("Clic droit dans le vide : se soigner. Sur un joueur : le soigner.", "Maj + clic sur − ou + : par 10.")) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);

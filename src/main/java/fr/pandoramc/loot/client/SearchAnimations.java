@@ -125,7 +125,7 @@ public final class SearchAnimations {
     }
 
     /** Bras nu comme en vanilla (main vide), enfoncé vers le bloc selon {@code dip}. */
-    private static void arm(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, boolean right, float dip) {
+    public static void arm(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, boolean right, float dip) {
         float f = right ? 1F : -1F;
         pose.pushPose();
         pose.translate(f * -0.06F * dip, -0.22F * dip, -0.28F * dip);

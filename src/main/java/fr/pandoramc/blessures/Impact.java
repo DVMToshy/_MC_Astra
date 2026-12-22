@@ -111,11 +111,7 @@ public final class Impact {
 
     /** Placement de chaque partie dans le monde (mêmes étapes que le dessin du joueur par Minecraft). */
     static Matrix4f[] parties(Pose pose) {
-        Matrix4f m = new Matrix4f();
-        if (pose.accroupi) m.translate(0, -0.125F * pose.echelle, 0);
-        m.scale(pose.echelle).rotateY(rad(180 - pose.corps));
-        if (pose.allonge) m.rotateX(rad(-90)).translate(0, -1, 0.3F);
-        m.scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
+        Matrix4f m = base(pose);
 
         float ty = rad(pose.tete - pose.corps), tx = pose.allonge ? rad(-45) : rad(pose.regard);
         float brasX = pose.assis ? rad(-36) : 0, brasDY = 0, brasGY = 0;
@@ -136,6 +132,45 @@ public final class Impact {
                 partie(m, 5, epaule, 0, brasX, brasGY),
                 partie(m, -1.9F, hanche, recul, jambe, ecart),
                 partie(m, 1.9F, hanche, recul, jambe, -ecart)};
+    }
+
+    /** Des pixels du modèle (origine à la base du cou, y vers le bas, face vers -z) au monde, par rapport aux pieds. */
+    public static Matrix4f base(Pose pose) {
+        Matrix4f m = new Matrix4f();
+        if (pose.accroupi) m.translate(0, -0.125F * pose.echelle, 0);
+        m.scale(pose.echelle).rotateY(rad(180 - pose.corps));
+        if (pose.allonge) m.rotateX(rad(-90)).translate(0, -1, 0.3F);
+        return m.scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
+    }
+
+    /** Bras tendu par un blessé pendant qu'on le soigne : angles x et y (le y s'inverse pour le bras gauche). */
+    public static final float TENDU_X = -1.05F, TENDU_Y = 0.3F;
+
+    /** Placement d'une partie dans le monde ; un bras blessé est tendu vers le soignant. */
+    public static Matrix4f placer(Pose pose, int partie) {
+        if (partie != BRAS_DROIT && partie != BRAS_GAUCHE) return parties(pose)[partie];
+        float cote = partie == BRAS_DROIT ? 1 : -1;
+        return partie(base(pose), -5 * cote, pose.accroupi ? 5.2F : 2, 0, TENDU_X, TENDU_Y * cote);
+    }
+
+    /** Un endroit du corps, en pixels autour de l'articulation de sa partie (l'inverse de {@link #point}). */
+    public static Vector3f local(Point p) {
+        float[] b = BOITES[p.partie];
+        float x = switch (p.face) {
+            case DROITE -> 0;
+            case GAUCHE -> 1;
+            case DOS -> 1 - p.u;
+            default -> p.u;
+        };
+        float y = p.face == HAUT ? 0 : p.face == BAS ? 1 : p.v;
+        float z = switch (p.face) {
+            case DROITE -> 1 - p.u;
+            case GAUCHE -> p.u;
+            case DOS -> 1;
+            case DEVANT -> 0;
+            default -> 1 - p.v;
+        };
+        return new Vector3f(b[0] + x * b[3], b[1] + y * b[4], b[2] + z * b[5]);
     }
 
     private static Matrix4f partie(Matrix4f m, float x, float y, float z, float rx, float ry) {
