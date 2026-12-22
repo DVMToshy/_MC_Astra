@@ -186,6 +186,8 @@ public final class ContentItems {
                     case "metal" -> SoundType.METAL;
                     case "wool" -> SoundType.WOOL;
                     case "glass" -> SoundType.GLASS;
+                    case "grass" -> SoundType.GRASS;
+                    case "fungus" -> SoundType.FUNGUS;
                     default -> SoundType.WOOD;
                 })
                 .noOcclusion();
@@ -200,6 +202,7 @@ public final class ContentItems {
             JsonArray shape = list.get(b).getAsJsonArray();
             for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
         }
+        if (json.has("surfaces")) return fr.pandoramc.flore.FloreBlock.fromJson(props, box, json);
         if (json.has("generateur")) {
             return fr.pandoramc.generateur.GeneratorBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("generateur"));
         }
