@@ -282,10 +282,10 @@ abstract class GenerateContentTask extends DefaultTask {
                 // Coffre qui s'ouvre et fait deux blocs de haut (modèle de 0 à 32 px) : un bloc invisible au-dessus porte la hitbox du haut.
                 block.boxesHaut = model.hitboxes(-16d) ?: [[0d, 0d, 0d, 16d, 16d, 16d]]
             }
-            if (block.echelle) {
-                // Bloc agrandi : la hitbox suit le modèle agrandi (autour du milieu du bloc, posé au sol), dans la limite de -16..32 px.
-                if (opening || model.tall) errors << "content/blocks/${id}.json : \"echelle\" : pas pour un bloc qui s'ouvre (porte) ni un modèle de plus de 32 px de haut."
-                double k = block.echelle as double
+            if (block.echelle || data.morceaux == true) {
+                // Bloc agrandi, ou large ("morceaux": true, taille normale) : la hitbox suit le modèle agrandi (autour du milieu du bloc, posé au sol), dans la limite de -16..32 px.
+                if (opening || model.tall) errors << "content/blocks/${id}.json : \"echelle\" (ou \"morceaux\") : pas pour un bloc qui s'ouvre (porte) ni un modèle de plus de 32 px de haut."
+                double k = (block.echelle ?: 1) as double
                 def sx = { int i, def v -> i == 1 ? (v as double) * k : 8 + ((v as double) - 8) * k }
                 model.elements.each { Map el ->
                     el.from = (0..2).collect { sx(it, el.from[it]) }
@@ -294,7 +294,7 @@ abstract class GenerateContentTask extends DefaultTask {
                 }
                 // Hitbox sur mesure, case par case : le bloc posé garde sa case, les autres cases deviennent des morceaux
                 // invisibles (GiantPartBlock, 3 blocs de chaque côté, 3 au-dessus au plus).
-                GiantHitbox giant = new GiantHitbox(model.elements)
+                GiantHitbox giant = new GiantHitbox(model.solidElements())
                 block.boxes = giant.main ?: [[0d, 0d, 0d, 16d, 2d, 16d]]
                 block.parties = giant.parties
             }
@@ -626,6 +626,8 @@ abstract class GenerateContentTask extends DefaultTask {
                      collision  : data.collision != false,
                      // Feu (feu de camp...) : petites flammes et fumée qui s'échappent du bloc.
                      flammes    : data.flammes == true,
+                     // Hauteur (en pixels) d'où sortent les flammes et la fumée (brasero) ; 0 = au sol.
+                     flammesHauteur: data.flammesHauteur == null ? 0 : number(data.flammesHauteur, 0, 0, 32, false, "${where} : \"flammesHauteur\""),
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
         // Champignons, plantes : se posent au sol, au mur et au plafond. "sol" = le modèle pousse depuis le bas, "plafond" = il pend du haut.
