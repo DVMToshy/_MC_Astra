@@ -84,14 +84,14 @@ public final class Catalogues {
 
     /** Un item demandé (ou proposé) et sa quantité. */
     public record Lot(ItemStack item, int qte) {
-        CompoundTag save(HolderLookup.Provider registries) {
+        public CompoundTag save(HolderLookup.Provider registries) {
             CompoundTag t = new CompoundTag();
             if (!item.isEmpty()) t.put("Item", item.save(registries));
             t.putInt("Qte", qte);
             return t;
         }
 
-        static Lot load(CompoundTag t, HolderLookup.Provider registries) {
+        public static Lot load(CompoundTag t, HolderLookup.Provider registries) {
             ItemStack stack = t.contains("Item", Tag.TAG_COMPOUND)
                     ? ItemStack.parse(registries, t.getCompound("Item")).orElse(ItemStack.EMPTY) : ItemStack.EMPTY;
             return new Lot(stack, Math.clamp(t.getInt("Qte"), 1, MAX_QTE));
@@ -155,7 +155,7 @@ public final class Catalogues {
         return owner(data).map(player.getUUID()::equals).orElse(true) || Staff.shown(player) == Grade.ADMINISTRATEUR;
     }
 
-    private static String clean(String s, int max) {
+    public static String clean(String s, int max) {
         StringBuilder b = new StringBuilder();
         s.codePoints().filter(c -> c >= ' ' && c != 127 && c != '§').forEach(b::appendCodePoint);
         String out = b.toString().strip();
@@ -175,7 +175,7 @@ public final class Catalogues {
         return s.save(registries).sizeInBytes() > MAX_ITEM_NBT ? new ItemStack(s.getItem()) : s;
     }
 
-    private static Lot clean(Lot lot, HolderLookup.Provider registries) {
+    public static Lot clean(Lot lot, HolderLookup.Provider registries) {
         return new Lot(picture(lot.item(), registries), Math.clamp(lot.qte(), 1, MAX_QTE));
     }
 
