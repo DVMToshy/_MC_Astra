@@ -19,6 +19,7 @@ import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 
+import fr.pandoramc.armes.TaczGuns;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -195,13 +196,13 @@ final class TaczParts {
     }
 
     /** Découpe automatique : toutes les pièces proposées pour cette arme (aucun morceau oublié). */
-    static List<Decoupe.Piece> decouper(Object m) {
+    static List<Decoupe.Piece> decouper(Object m, String gun) {
         Model md = (Model) m;
         List<Decoupe.Os> out = new ArrayList<>();
         PoseStack ps = new PoseStack();
         ps.last().pose().set(md.view());
         os(md.root(), ps, List.of(), out);
-        return Decoupe.decouper(out);
+        return Decoupe.decouper(out, gun, TaczGuns.type(gun));
     }
 
     private static void os(BedrockPart p, PoseStack ps, List<String> parents, List<Decoupe.Os> out) {

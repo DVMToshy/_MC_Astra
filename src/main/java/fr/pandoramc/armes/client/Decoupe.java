@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import fr.pandoramc.armes.PiecesArmes;
+
 /**
  * Découpe automatique d'une arme en grandes pièces (carcasse, canon, crosse, chargeur…). Les modèles TaCZ sont faits de
  * dizaines de petits os aux noms variés (« octagon4 », « group7 », « mag_standard »…) : chaque os rejoint la pièce que son
@@ -26,6 +28,7 @@ final class Decoupe {
         POIGNEE("Poignée", "poignee_d_arme", false),
         CROSSE("Crosse", "crosse_d_arme", false),
         CANON("Canon", "canon_d_arme", true),
+        TUBE_GAZ("Tube à gaz", "tuyau_en_metal", false),
         GARDE("Garde-main", "garde_main", false),
         BIPIED("Bipied", "tuyau_en_metal", false),
         CULASSE("Culasse", "glissiere", true),
@@ -66,6 +69,7 @@ final class Decoupe {
             r("bolt|slide|upper|cover|charge|^pull|carrier|chamber|breach|ejector|trapdoor|door", Genre.CULASSE),
             r("receiver|reciever|^lower|body|frame|^gun|^base|^main|motor", Genre.CARCASSE));
 
+    private static final Pattern GAZ = Pattern.compile("gas", Pattern.CASE_INSENSITIVE);
     private static final Pattern SLIDE = Pattern.compile("slide", Pattern.CASE_INSENSITIVE);
 
     private Decoupe() {
@@ -76,7 +80,8 @@ final class Decoupe {
         return null;
     }
 
-    static List<Piece> decouper(List<Os> os) {
+    /** {@code gun} et {@code type} (type TaCZ) choisissent les pièces propres à la famille de l'arme. */
+    static List<Piece> decouper(List<Os> os, String gun, String type) {
         if (os.isEmpty()) return List.of();
         Map<Genre, List<Os>> groupes = new EnumMap<>(Genre.class);
         List<Os> perdus = new ArrayList<>();
@@ -102,6 +107,16 @@ final class Decoupe {
             }
         }
 
+        // AK : le tube à gaz se monte à part du canon
+        List<Os> canon = groupes.get(Genre.CANON);
+        if (canon != null && PiecesArmes.estAk(gun)) {
+            List<Os> gaz = canon.stream().filter(o -> GAZ.matcher(o.nom()).find()).toList();
+            if (!gaz.isEmpty() && gaz.size() < canon.size()) {
+                canon.removeAll(gaz);
+                groupes.put(Genre.TUBE_GAZ, new ArrayList<>(gaz));
+            }
+        }
+
         // il faut une base sur laquelle monter le reste : à défaut de carcasse, la plus grosse pièce
         Genre base = Genre.CARCASSE;
         if (!groupes.containsKey(base)) for (Genre g : groupes.keySet())
@@ -118,15 +133,16 @@ final class Decoupe {
             if (g != base) {
                 apres.add(0);
                 Genre avant = switch (g) {
-                    case GARDE, BIPIED, CULASSE -> Genre.CANON;
+                    case GARDE, BIPIED, CULASSE, TUBE_GAZ -> Genre.CANON;
                     case CHARGEUR, VISEE -> Genre.CULASSE;
                     default -> null;
                 };
                 int i = avant == null ? -1 : ordre.indexOf(avant);
                 if (i > 0) apres.add(i);
             }
-            String nom = g == Genre.CULASSE && pistolet ? "Glissière" : g == Genre.GARDE && pompe ? "Pompe" : g.nom;
-            out.add(new Piece(nom, "pandoramc:" + g.item, groupes.get(g).stream().map(Os::nom).distinct().toList(), apres, g.serrage && g != base));
+            String nom = g == Genre.CULASSE && pistolet ? "Glissière" : g == Genre.GARDE && pompe ? "Pompe"
+                    : g == Genre.CHARGEUR && pompe ? "Tube magasin" : g.nom;
+            out.add(new Piece(nom, PiecesArmes.precise(gun, type, nom, "pandoramc:" + g.item), groupes.get(g).stream().map(Os::nom).distinct().toList(), apres, g.serrage && g != base));
         }
         return out;
     }
