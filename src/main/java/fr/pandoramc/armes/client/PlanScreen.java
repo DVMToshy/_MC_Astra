@@ -31,7 +31,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * Plan d'arme ouvert devant soi : une feuille bleue de dessin technique. L'arme est dessinée au trait, de profil, chaque
  * pièce porte un numéro, et la liste numérotée en bas de la feuille dit avec quoi la fabriquer. Tout tient sur la feuille.
- * Le bouton, sous la feuille, apprend le plan (il disparaît).
+ * Le bouton, sous la feuille, apprend le plan (il disparaît). Ouvert depuis un établi, il ramène à l'établi.
  */
 public class PlanScreen extends Screen {
     private static final ResourceLocation FEUILLE = ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/armes/plan_bleu.png");
@@ -41,6 +41,9 @@ public class PlanScreen extends Screen {
     private static final int BLEU = 0xFF26425E, TRAIT = 0xFFDEE6E8, PALE = 0xFF9CB2C0;
 
     private final InteractionHand hand;
+    /** Plan déjà appris consulté depuis un établi : son craft et l'écran où revenir (null = plan tenu en main). */
+    private final String consulte;
+    private final Screen parent;
     private final long openedAt = Util.getMillis();
     private int x0, y0, w, h;
 
@@ -54,6 +57,20 @@ public class PlanScreen extends Screen {
     public PlanScreen(InteractionHand hand) {
         super(Component.literal("Plan d'arme"));
         this.hand = hand;
+        this.consulte = null;
+        this.parent = null;
+    }
+
+    public PlanScreen(String craft, Screen parent) {
+        super(Component.literal("Plan d'arme"));
+        this.hand = InteractionHand.MAIN_HAND;
+        this.consulte = craft;
+        this.parent = parent;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
     }
 
     @Override
@@ -79,6 +96,7 @@ public class PlanScreen extends Screen {
 
     private Craft craft() {
         if (minecraft == null || minecraft.player == null) return null;
+        if (consulte != null) return Armurerie.craft(consulte);
         ItemStack s = minecraft.player.getItemInHand(hand);
         if (!(s.getItem() instanceof PlanItem)) return null;
         return Armurerie.craft(s.get(Armurerie.PLAN.get()));
@@ -206,6 +224,10 @@ public class PlanScreen extends Screen {
         if (!c.equals(drawn)) prepare(c);
         renderSheet(g, c);
         int[] b = learnButton();
+        if (consulte != null) {
+            Pages.plate(g, font, "Retour à l'établi", b[0], b[1], b[2], b[3], ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3]), true, true);
+            return;
+        }
         boolean known = Armurerie.knows(minecraft.player, c);
         Pages.plate(g, font, known ? "Tu connais déjà ce plan" : "Apprendre ce plan", b[0], b[1], b[2], b[3],
                 ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3]), true, !known);
@@ -273,7 +295,10 @@ public class PlanScreen extends Screen {
         if (c == null) return super.mouseClicked(mx, my, button);
         int[] b = learnButton();
         if (ArmurerieClient.in(mx, my, b[0], b[1], b[2], b[3])) {
-            if (!Armurerie.knows(minecraft.player, c)) {
+            if (consulte != null) {
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
+                onClose();
+            } else if (!Armurerie.knows(minecraft.player, c)) {
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
                 PacketDistributor.sendToServer(new Armurerie.ActionPayload("apprendre", hand == InteractionHand.OFF_HAND ? "autre" : "main"));
             }
