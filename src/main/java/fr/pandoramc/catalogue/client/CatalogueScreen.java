@@ -26,7 +26,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -34,14 +33,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Le catalogue de troc ouvert : page de titre et sommaire, puis quatre articles par double page (photo, nom, description,
  * ce qui est demandé en échange, annotation au crayon). On le feuillette ; rien ne s'échange ici.
  * Son propriétaire voit en plus « Ajouter un article » et de petits outils sous chaque photo ; un article se remplit sur la page
- * de gauche, pendant que celle de droite propose les objets (les siens ou tous ceux du jeu).
+ * de gauche, pendant que celle de droite propose les objets qu'il a sur lui.
  *
  * Tout est dessiné en « unités de page » (une page = 160 x 224), agrandies par {@code k} selon la taille de la fenêtre.
  */
 public class CatalogueScreen extends Screen {
     private static final int PW = 160, PH = 224, M = 12, CW = PW - 2 * M;
     private static final int INK = 0xFF2C2621, FAINT = 0xFF7A6B55, PALE = 0xFFF0E6CD, PETROL = 0xFF2F5D5A, RED = 0xFFAC3A2C,
-            MUSTARD = 0xFFD9A441, PENCIL = 0xFF2F4A8C, LINE = 0x55604E38;
+            PENCIL = 0xFF2F4A8C, LINE = 0x55604E38;
     private static final ResourceLocation TITRE = font("catalogue_titre"), TEXTE = font("catalogue_texte"), CRAYON = font("crayon");
     private static final ResourceLocation T_LEFT = tex("page_g"), T_RIGHT = tex("page_d"), T_TITLE = tex("titre"), T_PRICE = tex("prix"),
             T_PHOTO = tex("photo"), T_COVER = tex("couverture");
@@ -74,10 +73,7 @@ public class CatalogueScreen extends Screen {
     private final int[] counts = new int[1 + Catalogues.MAX_PRIX];
     private int target;
     private Champ desc, note, search;
-    private boolean everything;
     private int scroll;
-    private List<ItemStack> all;
-    private List<String> allNames;
     private List<ItemStack> choices = List.of();
     private String choicesFor;
 
@@ -445,7 +441,6 @@ public class CatalogueScreen extends Screen {
         note = new Champ(a == null ? "" : a.note(), Catalogues.MAX_NOTE);
         search = new Champ("", 40);
         target = 0;
-        everything = false;
         scroll = 0;
         focus = null;
         choicesFor = null;
@@ -585,8 +580,7 @@ public class CatalogueScreen extends Screen {
 
     private void picker(GuiGraphics g) {
         int x0 = PW + M;
-        tab(g, x0 + 1, 58, "SUR MOI", !everything, () -> choose(false));
-        tab(g, x0 + 62, 73, "TOUS LES OBJETS", everything, () -> choose(true));
+        text(g, "SUR MOI", TITRE, 1F, x0 + 3, 19.5F, PALE);
         field(g, search, TEXTE, 1F, INK, x0, 28, CW, 12, 7, "Chercher un objet…");
         refreshChoices();
         int max = maxScroll();
@@ -607,21 +601,15 @@ public class CatalogueScreen extends Screen {
             g.fill(x0 + CW, 44, x0 + CW + 2, 44 + h, 0x33604E38);
             g.fill(x0 + CW, top, x0 + CW + 2, top + bar, PETROL);
         }
-        if (choices.isEmpty()) centered(g, everything || !search.value().isEmpty() ? "Rien à ce nom." : "Tu n'as rien sur toi.", TEXTE, 1.1F, PW * 1.5F, 100, CW, FAINT);
+        if (choices.isEmpty()) centered(g, !search.value().isEmpty() ? "Rien à ce nom." : "Tu n'as rien sur toi.", TEXTE, 1.1F, PW * 1.5F, 100, CW, FAINT);
         String where = target == 0 ? "Choisis l'objet que tu proposes" : "Choisis ce que tu veux en échange (" + target + " sur " + Catalogues.MAX_PRIX + ")";
         centered(g, where, CRAYON, 1.05F, PW * 1.5F, 207, CW, PENCIL);
-    }
-
-    private void choose(boolean all) {
-        everything = all;
-        scroll = 0;
-        choicesFor = null;
     }
 
     private void pick(ItemStack stack) {
         slots[target] = stack.copyWithCount(1);
         // Un tas pris sur soi : sa quantité est une bonne première valeur pour ce qu'on propose.
-        if (target == 0) counts[0] = everything ? 1 : Math.max(1, stack.getCount());
+        if (target == 0) counts[0] = Math.max(1, stack.getCount());
         // On passe à la prochaine case vide.
         for (int s = target + 1; s < slots.length; s++) {
             if (slots[s].isEmpty()) {
@@ -636,34 +624,19 @@ public class CatalogueScreen extends Screen {
     }
 
     private void refreshChoices() {
-        String q = plain(search.value()).strip(), key = everything + "|" + q;
-        if (key.equals(choicesFor)) return;
-        choicesFor = key;
+        String q = plain(search.value()).strip();
+        if (q.equals(choicesFor)) return;
+        choicesFor = q;
         scroll = 0;
         Minecraft mc = Minecraft.getInstance();
         List<ItemStack> out = new ArrayList<>();
-        if (everything) {
-            if (all == null) {
-                // Ce que montrent les onglets du jeu : tous les mods, avec leurs variantes (armes, potions...).
-                CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), false, mc.level.registryAccess());
-                all = new ArrayList<>();
-                List<ItemStack> others = new ArrayList<>();
-                for (ItemStack s : CreativeModeTabs.searchTab().getDisplayItems()) {
-                    (s.getItem().builtInRegistryHolder().key().location().getNamespace().equals("minecraft") ? others : all).add(s);
-                }
-                all.addAll(others);
-                allNames = all.stream().map(s -> plain(name(s))).toList();
-            }
-            for (int i = 0; i < all.size(); i++) if (allNames.get(i).contains(q)) out.add(all.get(i));
-        } else {
-            Inventory inv = mc.player.getInventory();
-            for (int i = 0; i < inv.getContainerSize(); i++) {
-                ItemStack s = inv.getItem(i);
-                if (s.isEmpty() || !plain(name(s)).contains(q)) continue;
-                ItemStack same = out.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).findFirst().orElse(null);
-                if (same == null) out.add(s.copy());
-                else same.grow(s.getCount());
-            }
+        Inventory inv = mc.player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty() || !plain(name(s)).contains(q)) continue;
+            ItemStack same = out.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).findFirst().orElse(null);
+            if (same == null) out.add(s.copy());
+            else same.grow(s.getCount());
         }
         choices = out;
     }
@@ -772,17 +745,6 @@ public class CatalogueScreen extends Screen {
         centered(g, s, TITRE, s1, w / 2, h / 2 + 3.2F * s1, w - 2, ink);
         g.pose().popPose();
         if (on) zone(x, y, w, h, action);
-    }
-
-    private void tab(GuiGraphics g, float x, float w, String s, boolean on, Runnable action) {
-        if (on) {
-            g.pose().pushPose();
-            g.pose().translate(x, 10, 0);
-            g.fill(0, 0, Math.round(w), 12, MUSTARD);
-            g.pose().popPose();
-        }
-        centered(g, s, TITRE, 0.9F, x + w / 2, 19, w - 4, on ? INK : in(x, 10, w, 12) ? 0xFFFFFFFF : PALE);
-        zone(x, 10, w, 12, action);
     }
 
     // ---------------------------------------------------------------- souris et clavier
