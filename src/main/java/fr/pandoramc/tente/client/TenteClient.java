@@ -40,6 +40,8 @@ public final class TenteClient {
             portee = Math.min(portee, vise.getLocation().distanceTo(oeil) + 0.05);
             BlockState etat = mc.level.getBlockState(bloc.getBlockPos());
             toile = etat.getBlock() instanceof GiantPartBlock ? GiantPartBlock.main(etat, bloc.getBlockPos()) : bloc.getBlockPos();
+            // Tente posée avant l'aménagement : elle n'a pas encore de contenu, le demander le crée.
+            mc.level.getBlockEntity(toile);
         }
         Vec3 bout = oeil.add(mc.player.getViewVector(1F).scale(portee));
 
