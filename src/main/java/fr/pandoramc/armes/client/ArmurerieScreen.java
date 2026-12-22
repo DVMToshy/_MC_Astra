@@ -306,6 +306,13 @@ public class ArmurerieScreen extends Screen {
         return new int[]{tx(193), ty(19), tx(303) - tx(193), ty(143) - ty(19)};
     }
 
+    /** « Voir le plan », en haut du tapis. */
+    private int[] planButton() {
+        int[] m = matArea();
+        int bw = Math.min(90, m[2] - 16);
+        return new int[]{m[0] + (m[2] - bw) / 2, m[1] + 3, bw, 15};
+    }
+
     private int[] openButton() {
         int[] m = matArea();
         return new int[]{m[0] + 8, m[1] + m[3] - 26, m[2] - 16, 18};
@@ -446,10 +453,10 @@ public class ArmurerieScreen extends Screen {
         int miss = Pages.missing(minecraft.player, c);
         int[] m = matArea();
         if (!touched && !rotating) yaw = (float) Math.sin(Util.getMillis() / 1800.0) * 25;
-        int gy = m[1] + Math.round(m[3] * 0.38F);
+        int gy = m[1] + Math.round(m[3] * 0.42F);
         g.fill(m[0] + m[2] / 6, gy + m[3] / 6, m[0] + m[2] * 5 / 6, gy + m[3] / 6 + 4, 0x30000000);
         g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
-        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.58F, yaw, pitch, miss > 0 || !ici(c) ? 0.45F : 1);
+        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.5F, yaw, pitch, miss > 0 || !ici(c) ? 0.45F : 1);
         g.disableScissor();
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
@@ -482,6 +489,8 @@ public class ArmurerieScreen extends Screen {
                 g.drawString(font, l, m[0] + (m[2] - font.width(l)) / 2, ny + 22 + k * 10, k == 0 ? Pages.MUTED : Pages.INK, false);
             }
         }
+        int[] vp = planButton();
+        Pages.plate(g, font, "Voir le plan", vp[0], vp[1], vp[2], vp[3], ArmurerieClient.in(mx, my, vp[0], vp[1], vp[2], vp[3]), false, true);
         Pages.plate(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], pret && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, pret);
         if (hover != null) {
             Component tip = Pages.hand(Pages.fitHand(font, "Pour : " + String.join(", ", hover), w - 40));
@@ -987,6 +996,12 @@ public class ArmurerieScreen extends Screen {
                 select(first + k);
                 return true;
             }
+        }
+        int[] vp = planButton();
+        if (ArmurerieClient.in(mx, my, vp[0], vp[1], vp[2], vp[3])) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
+            minecraft.setScreen(new PlanScreen(craft.id(), this));
+            return true;
         }
         int[] ob = openButton();
         if (ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3])) {
