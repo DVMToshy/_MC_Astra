@@ -87,6 +87,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.station.NpcDirectory.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.imprimante.Printers.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.generateur.Carburant.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.generateur.Protection.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.food.Frozen.class);
         // Carnet de recettes : recettes réglées en jeu, pages tirées au hasard, page lâchée sur le carnet.
         fr.pandoramc.carnet.Carnet.register(modEventBus);
@@ -115,6 +116,7 @@ public class PandoraMC {
         // Système Médical : objets de soin, saignement et leurs réglages.
         modEventBus.addListener(fr.pandoramc.blessures.Soins::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Actes.class);
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);

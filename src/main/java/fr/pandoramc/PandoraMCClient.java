@@ -94,6 +94,10 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.Zones.load(""));
         // Blessures peintes sur le skin des joueurs.
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.BlessuresClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.ImpactClient.class);
+        // Gestes de soin : bras du soignant et du blessé, barre d'avancée.
+        fr.pandoramc.blessures.client.SoinsAnimations.init(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.SoinsAnimations.class);
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);
@@ -112,6 +116,7 @@ public class PandoraMCClient {
                 if (event.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer player) {
                     player.addLayer(new fr.pandoramc.loot.client.SearchAnimations.HeldLayer(player));
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
+                    player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));
                 }
             }
         });

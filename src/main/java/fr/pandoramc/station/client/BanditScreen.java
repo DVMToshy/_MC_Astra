@@ -6,6 +6,7 @@ import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import fr.pandoramc.personnage.client.PersonnageScreen;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.client.TaczGunList;
 import fr.pandoramc.mob.Bandit;
@@ -85,7 +86,7 @@ public class BanditScreen extends Screen {
     public static void receive(BanditAdmin.StatePayload p) {
         Minecraft mc = Minecraft.getInstance();
         if (current != null && current.entityId == p.entityId()
-                && (mc.screen == current || mc.screen instanceof CharacterCreatorScreen)) {
+                && (mc.screen == current || mc.screen instanceof PersonnageScreen)) {
             current.state = p.state();
             current.weapon = p.weapon();
             if (!current.nameField.focused) current.nameField.setValue(p.state().getString("Nom"));
@@ -311,7 +312,7 @@ public class BanditScreen extends Screen {
             vis(new Hit(px, y, pw, 14, () -> send("apparence", idx, "")));
             px += pw + 3;
         }
-        Component create = Ui.modernBold("+ Créer un skin");
+        Component create = Ui.modernBold("Créer ou modifier le skin");
         int cw = font.width(create) + 14;
         if (px + cw > ex + ew) {
             px = ex;
@@ -751,24 +752,8 @@ public class BanditScreen extends Screen {
 
     private void openCreator() {
         if (minecraft == null) return;
-        int id = entityId;
-        minecraft.setScreen(new CharacterCreatorScreen(this, new CharacterCreatorScreen.Target() {
-            @Override
-            public String label() {
-                return "Pour ce bandit";
-            }
-
-            @Override
-            public boolean available() {
-                return true;
-            }
-
-            @Override
-            public void apply(byte[] png, com.mojang.blaze3d.platform.NativeImage copy, boolean slim) {
-                SkinCache.put(fr.pandoramc.station.SkinLibrary.idOf(png), copy);
-                PacketDistributor.sendToServer(new BanditAdmin.EditPayload(id, "skin", 0, "", png, slim));
-            }
-        }));
+        minecraft.setScreen(new PersonnageScreen(this,
+                SkinTarget.bandit(entityId, state.getString("Nom"), state.getString("Skin"), state.getBoolean("SkinFins"))));
     }
 
     // ---- petits éléments ----

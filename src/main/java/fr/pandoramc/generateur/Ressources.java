@@ -107,6 +107,16 @@ public final class Ressources {
 
     private static final Gson GSON = new Gson();
 
+    /** Faction supprimée : on oublie ses statistiques. */
+    static void forget(MinecraftServer server, String key) {
+        Data d = Data.get(server);
+        d.state.caisse.remove(key);
+        d.state.days.remove(key);
+        d.state.recus.remove(key);
+        d.state.trocDays.remove(key);
+        d.setDirty();
+    }
+
     static final class Data extends SavedData {
         State state = new State();
 

@@ -95,6 +95,7 @@ public final class BanditAdmin {
         s.putInt("Delai", bandit.respawnDelay());
         s.putBoolean("Mobs", bandit.attackedByMobs());
         s.putString("Skin", bandit.skinSource());
+        s.putBoolean("SkinFins", bandit.slimArms());
         ListTag spared = new ListTag();
         for (String key : bandit.spared()) spared.add(StringTag.valueOf(key));
         s.put("Epargne", spared);
