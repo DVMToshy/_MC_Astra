@@ -586,7 +586,13 @@ abstract class GenerateContentTask extends DefaultTask {
         // Livre de comptes : le marchand y écrit une ligne après les ventes (encre dessinée par le jeu).
         if (data.comptes == true) block.comptes = true
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
-        if (data.armurier == true) block.armurier = true
+        // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.
+        if (data.armurier) {
+            Map a = data.armurier instanceof Map ? data.armurier as Map : [:]
+            block.armurier = [x: number(a.x, 8, -16, 32, false, "${where} : \"armurier.x\""),
+                              y: number(a.y, 16, 0, 32, false, "${where} : \"armurier.y\""),
+                              z: number(a.z, 6, 0, 16, false, "${where} : \"armurier.z\"")]
+        }
         if (data.generateur != null) {
             // Groupe électrogène : trois blocs (éteint, allumé, en panne) ; clic droit allume / éteint, panne au hasard.
             Map g = data.generateur instanceof Map ? data.generateur as Map : [:]

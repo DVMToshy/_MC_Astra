@@ -217,8 +217,10 @@ public final class ContentItems {
                 json.has("boxesHaut") ? boxes(json.getAsJsonArray("boxesHaut")) : null);
         boolean flames = json.has("flammes") && json.get("flammes").getAsBoolean();
         double steam = json.has("vapeur") ? json.get("vapeur").getAsDouble() : 0;
-        if (json.has("armurier") && json.get("armurier").getAsBoolean()) {
-            return new fr.pandoramc.armes.ArmurierBlock(props, box, flames, steam);
+        if (json.has("armurier")) {
+            JsonObject a = json.getAsJsonObject("armurier");
+            return new fr.pandoramc.armes.ArmurierBlock(props, box, flames, steam,
+                    new double[]{a.get("x").getAsDouble(), a.get("y").getAsDouble(), a.get("z").getAsDouble()});
         }
         if (json.has("comptes") && json.get("comptes").getAsBoolean()) {
             return new fr.pandoramc.comptes.LedgerBlock(props, box, flames, steam);

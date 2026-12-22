@@ -17,9 +17,11 @@ import com.mojang.math.Axis;
 import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
 import fr.pandoramc.armes.Armurerie.Part;
+import fr.pandoramc.armes.Montage;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -82,6 +84,11 @@ public class ArmurerieScreen extends Screen {
     private float scale;
     private float gcx, gcy;
 
+    /** Début de la scène finale (0 = pas en cours), et la vue à remettre après. */
+    private long sceneAt;
+    private CameraType camera;
+    private float sceneYaw, scenePitch;
+
     private int x0, y0, w, h;
 
     public ArmurerieScreen(BlockPos pos) {
@@ -119,10 +126,10 @@ public class ArmurerieScreen extends Screen {
             Craft now = Armurerie.craft(craft.id());
             if (now == null || !list.contains(now)) {
                 craft = null;
-                montage = false;
+                quitter();
             } else if (!now.equals(craft)) {
                 craft = now;
-                if (montage && result == null) montage = false;
+                if (montage && result == null) quitter();
             }
         }
         if (craft != null) page = Math.max(0, list.indexOf(craft));
@@ -136,13 +143,66 @@ public class ArmurerieScreen extends Screen {
         if (p.kind() == 1) return;
         if (p.kind() == 0) {
             say(p.text(), true);
-            if (sentFinish) {
-                sentFinish = false;
-                montage = false;
-            }
+            sentFinish = false;
+            quitter();
             return;
         }
         result = p;
+    }
+
+    // ---- ce que voient les autres (et nous à la fin) ----
+
+    private void geste(int geste, int piece) {
+        PacketDistributor.sendToServer(new Montage.GestePayload(geste, piece));
+    }
+
+    /** Montage abandonné ou fini : l'arme n'est plus sur l'établi. */
+    private void quitter() {
+        finScene();
+        waiting = false;
+        if (!montage) return;
+        montage = false;
+        geste(Montage.FIN, -1);
+    }
+
+    /** Toutes les pièces sont posées : on se voit de l'extérieur vérifier l'arme, puis le résultat tombe. */
+    private void scene() {
+        sceneAt = Util.getMillis();
+        camera = minecraft.options.getCameraType();
+        sceneYaw = minecraft.player.getYRot();
+        scenePitch = minecraft.player.getXRot();
+        minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        tourner(sceneYaw + 48, 24);
+        geste(Montage.FINAL, -1);
+    }
+
+    private void tourner(float yaw, float pitch) {
+        minecraft.player.setYRot(yaw);
+        minecraft.player.setXRot(pitch);
+        minecraft.player.yRotO = yaw;
+        minecraft.player.xRotO = pitch;
+    }
+
+    private void finScene() {
+        if (sceneAt == 0) return;
+        sceneAt = 0;
+        minecraft.options.setCameraType(camera);
+        if (minecraft.player != null) tourner(sceneYaw, scenePitch);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (sceneAt == 0 || Util.getMillis() - sceneAt < MontageClient.FINAL_MS) return;
+        finScene();
+        sentFinish = true;
+        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 1, slotList(), serrageList(), erreurs));
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        quitter();
     }
 
     private void say(String text, boolean bad) {
@@ -528,13 +588,13 @@ public class ArmurerieScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
-        g.fill(0, 0, width, height, 0x88000000);
+        if (sceneAt == 0) g.fill(0, 0, width, height, 0x88000000);
     }
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
-        if (minecraft.player == null) return;
+        if (minecraft.player == null || sceneAt != 0) return;
         if (crafts.isEmpty() || craft == null) g.blit(TABLE, x0, y0, w, h, 0, 0, 320, 180, 320, 180);
         if (crafts.isEmpty() || craft == null) {
             title(g, "Établi d'armurier", "");
@@ -711,6 +771,7 @@ public class ArmurerieScreen extends Screen {
     private void openLock(int i) {
         Random r = new Random();
         lock = i;
+        geste(Montage.SERRAGE, i);
         lockStart = Util.getMillis();
         lockW = 0.16F + r.nextFloat() * 0.06F;
         lockC = 0.25F + r.nextFloat() * 0.5F;
@@ -756,6 +817,7 @@ public class ArmurerieScreen extends Screen {
         serrages[lock] = v;
         String nom = craft.parts().get(lock).nom().toLowerCase();
         lock = -1;
+        geste(Montage.TRAVAIL, -1);
         if (v == 2) {
             say("Serrage parfait : " + nom + " bien en place.", false);
             minecraft.player.playSound(SoundEvents.ANVIL_PLACE, 0.25F, 1.8F);
@@ -771,10 +833,8 @@ public class ArmurerieScreen extends Screen {
 
     private void afterPlace() {
         if (!allPlaced()) return;
-        sentFinish = true;
         waiting = true;
-        say("Essai à vide…", false);
-        PacketDistributor.sendToServer(new Armurerie.AssemblePayload(craft.id(), pos, 1, slotList(), serrageList(), erreurs));
+        scene();
     }
 
     // ---- résultat ----
@@ -846,7 +906,7 @@ public class ArmurerieScreen extends Screen {
         if (waiting) return true;
         int[] bb = backButton();
         if (ArmurerieClient.in(mx, my, bb[0], bb[1], bb[2], bb[3])) {
-            montage = false;
+            quitter();
             click();
             return true;
         }
@@ -941,6 +1001,7 @@ public class ArmurerieScreen extends Screen {
             }
             placed[i] = true;
             lastPlaced = i;
+            geste(Montage.POSE, i);
             placedAt = Util.getMillis();
             minecraft.player.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.7F, 1.3F);
             if (craft.parts().get(i).serrage()) openLock(i);
