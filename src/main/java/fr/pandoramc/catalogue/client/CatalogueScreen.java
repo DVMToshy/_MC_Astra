@@ -35,9 +35,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class CatalogueScreen extends LivreScreen {
     private static final int PW = 160, PH = 224, M = 12, CW = PW - 2 * M;
-    private static final int PETROL = 0xFF2F5D5A, RED = 0xFFAC3A2C;
+    private static final int KAKI = 0xFF4C4C32, RED = 0xFF8A3420;
     private static final ResourceLocation T_LEFT = tex("page_g"), T_RIGHT = tex("page_d"), T_TITLE = tex("titre"), T_PRICE = tex("prix"),
-            T_PHOTO = tex("photo"), T_COVER = tex("couverture");
+            T_COVER = tex("couverture"), T_HEAD = tex("bandeau"), T_CASE = tex("case"), T_QTY = tex("etiquette");
+    /** Trois bouts de récup (carton, feuille, feuille quadrillée), trois photos et trois rubans : les articles se suivent sans se ressembler. */
+    private static final ResourceLocation[] T_CARD = three("article_"), T_PHOTO = three("photo_"), T_DIRT = three("crasse_"), T_TAPE = three("ruban_");
+    /** Mot d'accueil : sa place sur la première page. */
+    private static final int NX = 19, NY = 132, NW = 122, NH = 63, NLINE = 8;
     private static final int PER_SPREAD = 4;
     private static final long TURN_MS = 280;
 
@@ -52,6 +56,8 @@ public class CatalogueScreen extends LivreScreen {
     /** Article à retirer qui attend un deuxième clic. */
     private int removing = -1;
     private Champ titleField;
+    /** Le mot du propriétaire sur la première page (où le trouver, comment le joindre...). */
+    private Champ accueil = new Champ("", Catalogues.MAX_ACCUEIL, true);
 
     // ---- fiche en cours ----
     private int editing = -1;
@@ -64,8 +70,12 @@ public class CatalogueScreen extends LivreScreen {
         return ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/gui/catalogue/" + name + ".png");
     }
 
+    private static ResourceLocation[] three(String name) {
+        return new ResourceLocation[] {tex(name + 0), tex(name + 1), tex(name + 2)};
+    }
+
     private CatalogueScreen(Catalogues.OuvrirPayload p) {
-        super(Component.literal("Catalogue de troc"), PETROL, RED);
+        super(Component.literal("Catalogue de troc"), KAKI, RED);
         this.lieu = p.lieu();
         load(p);
     }
@@ -83,6 +93,8 @@ public class CatalogueScreen extends LivreScreen {
         articles.clear();
         ListTag list = Catalogues.articles(data);
         for (int i = 0; i < list.size(); i++) articles.add(Article.load(list.getCompound(i), Minecraft.getInstance().level.registryAccess()));
+        // On n'écrase pas ce qu'il est en train d'écrire.
+        if (focus != accueil) accueil = new Champ(data.getString("Accueil"), Catalogues.MAX_ACCUEIL, true);
         spread = Math.min(spread, lastSpread());
         removing = -1;
     }
@@ -99,7 +111,7 @@ public class CatalogueScreen extends LivreScreen {
 
     @Override
     protected void init() {
-        k = Math.min(2.5F, Math.min((height - 10) / (PH + 12F), (width - 12) / (2F * PW + 16)));
+        k = Math.min(2.5F, Math.min((height - 6) / (PH + 20F), (width - 8) / (2F * PW + 20)));
         bx = Math.round(width / 2F - PW * k);
         by = Math.round(height / 2F - PH * k / 2);
     }
@@ -149,9 +161,12 @@ public class CatalogueScreen extends LivreScreen {
         g.pose().pushPose();
         g.pose().translate(bx, by, 0);
         g.pose().scale(k, k, 1);
-        blit(g, T_COVER, -7, -6, 2 * PW + 14, PH + 12);
-        blit(g, spread == 0 && editing < 0 ? T_TITLE : T_LEFT, 0, 0, PW, PH);
-        blit(g, T_RIGHT, PW, 0, PW, PH);
+        image(g, T_COVER, -10, -10, 2 * PW + 20, PH + 20, 0);
+        boolean home = spread == 0 && editing < 0;
+        image(g, home ? T_TITLE : T_LEFT, 0, 0, PW, PH, 0);
+        image(g, T_RIGHT, PW, 0, PW, PH, 0);
+        if (!home) image(g, T_HEAD, 10, 7, 140, 15, 0);
+        image(g, T_HEAD, PW + 10, 7, 140, 15, 0);
         if (editing >= 0) {
             form(g);
             picker(g);
@@ -173,27 +188,55 @@ public class CatalogueScreen extends LivreScreen {
     private void titlePage(GuiGraphics g) {
         String title = data.getString("Titre");
         if (titleField != null) {
-            box(g, M, 71, CW, 17, true);
-            Champ.Mesure m = s -> width(s, TITRE, 1.2F);
-            text(g, titleField.value(), TITRE, 1.2F, PW / 2F - m.largeur(titleField.value()) / 2, 84, INK);
-            caret(g, PW / 2F - m.largeur(titleField.value()) / 2 + m.largeur(titleField.value().substring(0, titleField.caret())), 74, 11);
+            box(g, M, 49, CW, 16, true);
+            Champ.Mesure m = s -> width(s, TEXTE, 1.5F);
+            float x = PW / 2F - m.largeur(titleField.value()) / 2;
+            text(g, titleField.value(), TEXTE, 1.5F, x, 61, INK);
+            caret(g, x + m.largeur(titleField.value().substring(0, titleField.caret())), 51, 12);
         } else {
-            boolean over = editable && in(M, 71, CW, 17);
-            if (over) g.fill(M, 71, M + CW, 88, 0x30D9A441);
-            if (!title.isEmpty()) centered(g, title, TITRE, 1.4F, PW / 2F, 85, CW - 4, INK);
-            else if (editable) centered(g, "Donne un nom à ton catalogue", CRAYON, 1.1F, PW / 2F, 83, CW - 4, PENCIL);
-            if (editable) zone(M, 71, CW, 17, () -> focus = titleField = new Champ(data.getString("Titre"), Catalogues.MAX_TITRE));
+            if (editable && in(M, 49, CW, 16)) g.fill(M, 49, M + CW, 65, 0x30D9A441);
+            if (!title.isEmpty()) centered(g, title, TEXTE, 1.8F, PW / 2F, 62, CW - 4, INK);
+            else if (editable) centered(g, "Donne un nom à ton catalogue", TEXTE, 1.3F, PW / 2F, 61, CW - 4, FAINT);
+            if (editable) zone(M, 49, CW, 16, () -> focus = titleField = new Champ(data.getString("Titre"), Catalogues.MAX_TITRE));
         }
         String who = data.getString("Nom");
-        if (!who.isEmpty()) centered(g, "Tenu par " + who, TEXTE, 1.1F, PW / 2F, 99, CW, FAINT);
+        if (!who.isEmpty()) centered(g, "Tenu par " + who, PETIT, 0.75F, PW / 2F, 73, CW, FAINT);
+        welcome(g, who);
         int n = articles.size();
-        centered(g, n == 0 ? "Aucun article pour l'instant" : n == 1 ? "1 article à échanger" : n + " articles à échanger", TITRE, 1F, PW / 2F, 188, CW, RED);
-        centered(g, "Rien ne s'achète dans ces pages.", TEXTE, 1F, PW / 2F, 200, CW, INK);
-        if (!who.isEmpty()) centered(g, "Pour un échange, va trouver " + who + ".", TEXTE, 1F, PW / 2F, 209, CW, INK);
+        centered(g, n == 0 ? "AUCUN ARTICLE POUR L'INSTANT" : n == 1 ? "1 ARTICLE À ÉCHANGER" : n + " ARTICLES À ÉCHANGER", TITRE, 0.85F, PW / 2F, 209.5F, CW, RED);
+        centered(g, "Rien ne s'achète ici, tout se troque.", TEXTE, 1.05F, PW / 2F, 217.5F, CW, INK);
+    }
+
+    /** La feuille scotchée sous l'affiche : le propriétaire y écrit ce qu'il veut (où le trouver, comment le joindre...). */
+    private void welcome(GuiGraphics g, String who) {
+        if (editable) zone(NX, NY, NW, NH, () -> focus = accueil);
+        if (editable && (focus == accueil || in(NX, NY, NW, NH))) {
+            field(g, accueil, TEXTE, 1F, INK, NX, NY, NW, NH, NLINE, "");
+            if (focus == accueil) {
+                String n = accueil.value().length() + " / " + accueil.max;
+                text(g, n, PETIT, 0.6F, NX + NW - width(n, PETIT, 0.6F) - 2, NY + NH - 2, FAINT);
+            }
+        }
+        if (focus == accueil) return;
+        String mot = accueil.value();
+        if (mot.isBlank()) {
+            if (editable) {
+                centered(g, "Écris un mot ici :", TEXTE, 1.25F, PW / 2F, NY + 25, NW, FAINT);
+                centered(g, "où te trouver, comment te joindre…", TEXTE, 1.1F, PW / 2F, NY + 36, NW, FAINT);
+            } else if (!who.isEmpty()) {
+                centered(g, "Pour un échange, va trouver", TEXTE, 1.2F, PW / 2F, NY + 27, NW, INK);
+                centered(g, who, TEXTE, 1.6F, PW / 2F, NY + 42, NW, INK);
+            }
+            return;
+        }
+        List<Champ.Ligne> lines = Champ.lignes(mot, NW - 6, t -> width(t, TEXTE, 1F));
+        for (int l = 0; l < lines.size() && l < Catalogues.LIGNES_ACCUEIL; l++) {
+            text(g, Champ.texte(mot, lines.get(l)), TEXTE, 1F, NX + 3, NY + 8.6F + l * NLINE, INK);
+        }
     }
 
     private void summary(GuiGraphics g) {
-        text(g, "SOMMAIRE", TITRE, 1F, PW + M + 3, 19.5F, PALE);
+        text(g, "SOMMAIRE", TITRE, 0.95F, PW + M + 3, 17.8F, PALE);
         int rows = 22, n = articles.size();
         boolean two = n > rows;
         rows = two ? 24 : rows;
@@ -212,7 +255,7 @@ public class CatalogueScreen extends LivreScreen {
         }
         if (n == 0) {
             centered(g, "Ces pages sont encore vierges.", TEXTE, 1F, PW * 1.5F, 60, CW, FAINT);
-            if (editable) button(g, PW + 35, 72, 90, 14, "Ajouter un article", PETROL, true, () -> edit(0));
+            if (editable) button(g, PW + 35, 72, 90, 14, "Ajouter un article", RED, true, () -> edit(0));
         }
         folio(g, 1);
     }
@@ -220,15 +263,14 @@ public class CatalogueScreen extends LivreScreen {
     private void page(GuiGraphics g, int p) {
         int x0 = p * PW;
         String title = data.getString("Titre"), who = data.getString("Nom");
-        if (p == 0) text(g, fit(title.isEmpty() ? "CATALOGUE" : title.toUpperCase(Locale.ROOT), TITRE, 1F, CW), TITRE, 1F, M + 3, 19.5F, PALE);
+        if (p == 0) text(g, fit(title.isEmpty() ? "CATALOGUE" : title.toUpperCase(Locale.ROOT), TITRE, 0.95F, CW - 6), TITRE, 0.95F, M + 3, 17.8F, PALE);
         else {
-            String s = fit(who.isEmpty() ? "TROC UNIQUEMENT" : "Tenu par " + who, TITRE, 0.8F, CW);
-            text(g, s, TITRE, 0.8F, x0 + PW - M - 3 - width(s, TITRE, 0.8F), 19, PALE);
+            String s = fit(who.isEmpty() ? "Troc uniquement" : "Tenu par " + who, TEXTE, 1.1F, CW - 6);
+            text(g, s, TEXTE, 1.1F, x0 + PW - M - 4 - width(s, TEXTE, 1.1F), 17.4F, PALE);
         }
         for (int c = 0; c < 2; c++) {
             int i = (spread - 1) * PER_SPREAD + p * 2 + c, y = 30 + c * 92;
             if (i < articles.size()) {
-                if (c == 1) g.fill(x0 + M, y - 4, x0 + M + CW, y - 3, LINE);
                 card(g, i, x0 + M, y);
             } else if (editable && i == articles.size() && i < Catalogues.MAX_ARTICLES) {
                 boolean over = in(x0 + M, y, CW, 84);
@@ -241,61 +283,71 @@ public class CatalogueScreen extends LivreScreen {
         folio(g, p);
     }
 
-    /** Un article : 136 x 88. */
+    /** Un article : 136 x 88, sur un bout de carton ou de papier récupéré. */
     private void card(GuiGraphics g, int i, int x, int y) {
         Article a = articles.get(i);
         ItemStack stack = a.objet().item();
-        blit(g, T_PHOTO, x, y, 46, 46);
-        item(g, stack, x + 5, y + 5, 36);
-        if (in(x, y, 46, 46)) hovered = stack;
+        image(g, T_CARD[i % 3], x - 2, y - 3, 140, 88, 0);
+        // La photo, un peu de travers, tenue par un bout de ruban ; la crasse passe par-dessus l'objet.
+        float tilt = (i * 37 % 7 - 3) * 0.7F;
+        image(g, T_PHOTO[i % 3], x, y, 46, 46, tilt);
+        g.setColor(0.93F, 0.87F, 0.76F, 1F);
+        item(g, stack, x + 6, y + 6, 34);
+        g.setColor(1F, 1F, 1F, 1F);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);
+        image(g, T_DIRT[i % 3], x, y, 46, 46, tilt);
+        image(g, T_TAPE[i % 3], x + 11, y - 4, 24, 8, tilt * 2);
         if (a.objet().qte() > 1) {
             String q = "×" + a.objet().qte();
-            float w = width(q, TITRE, 0.9F) + 5;
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 200);
-            g.fill(Math.round(x + 46 - w), y + 36, x + 46, y + 46, PETROL);
-            text(g, q, TITRE, 0.9F, x + 46 - w + 2.5F, y + 44, PALE);
-            g.pose().popPose();
+            int w = Math.round(width(q, TEXTE, 1.4F)) + 8;
+            image(g, T_QTY, x + 48 - w, y + 35, w, 11, -3);
+            text(g, q, TEXTE, 1.4F, x + 52 - w, y + 43.7F, INK);
         }
+        g.pose().popPose();
+        if (in(x, y, 46, 46)) hovered = stack;
         if (editable) tools(g, i, x, y + 47);
-        else text(g, String.format("N° %03d", i + 1), TITRE, 0.65F, x, y + 53.5F, FAINT);
+        else text(g, String.format("N° %03d", i + 1), PETIT, 0.6F, x + 3, y + 53F, FAINT);
 
-        int tx = x + 51, tw = CW - 51;
+        int tx = x + 51, tw = CW - 54;
         String name = stack.isEmpty() ? "Article illisible" : name(stack);
-        float s = Math.clamp(tw / width(name, TITRE, 1F), 0.7F, 1F);
-        text(g, fit(name, TITRE, s, tw), TITRE, s, tx, y + 8, INK);
-        g.fill(tx, y + 11, tx + tw, y + 12, RED);
+        float s = Math.clamp(tw / width(name, TEXTE, 1F), 0.8F, 1.45F);
+        text(g, fit(name, TEXTE, s, tw), TEXTE, s, tx, y + 9, INK);
+        g.fill(tx, y + 12, tx + tw - 4, y + 13, 0xB08A3420);
         List<Champ.Ligne> lines = Champ.lignes(a.description(), tw, t -> width(t, TEXTE, 0.95F));
         for (int l = 0; l < lines.size() && l < 6; l++) {
-            String t = a.description().substring(lines.get(l).from(), lines.get(l).to()).stripTrailing();
+            String t = Champ.texte(a.description(), lines.get(l));
             if (l == 5 && lines.size() > 6) t = fit(t + " …", TEXTE, 0.95F, tw);
-            text(g, t, TEXTE, 0.95F, tx, y + 19.5F + l * 7, INK);
+            text(g, t, TEXTE, 0.95F, tx, y + 19.8F + l * 6.7F, INK);
         }
 
-        // Ce qui est demandé en échange.
+        // Ce qui est demandé en échange : chaque objet dans sa petite case de tôle.
         int py = y + 57;
-        blit(g, T_PRICE, x, py, CW, 19);
-        centered(g, "CONTRE", TITRE, 0.75F, x + 14, py + 12.2F, 26, PALE);
+        image(g, T_PRICE, x - 1, py - 2, 138, 22, 0);
+        centered(g, "CONTRE", TITRE, 0.75F, x + 16, py + 11.8F, 27, RED);
         List<Lot> prix = a.prix();
-        if (prix.isEmpty()) text(g, "À discuter", CRAYON, 1.3F, x + 34, py + 13, INK);
-        float room = (CW - 32F) / Math.max(1, prix.size());
+        if (prix.isEmpty()) text(g, "À discuter", TEXTE, 1.5F, x + 38, py + 12.8F, INK);
+        float room = (CW - 34F) / Math.max(1, prix.size());
         for (int j = 0; j < prix.size(); j++) {
             Lot l = prix.get(j);
-            float ix = x + 31 + j * room;
-            if (j > 0) text(g, "+", TITRE, 0.8F, ix - 4F, py + 12, INK);
-            item(g, l.item(), ix + 1.5F, py + 2.5F, 14);
-            text(g, String.valueOf(l.qte()), TITRE, 0.95F, ix + 17.5F, py + 12.7F, INK);
-            float after = ix + 20 + width(String.valueOf(l.qte()), TITRE, 0.95F), left = ix + room - 6 - after;
+            float ix = x + 32 + j * room;
+            if (j > 0) text(g, "+", TITRE, 0.6F, ix - 5F, py + 11.5F, INK);
+            image(g, T_CASE, ix, py, 18, 18, 0);
+            item(g, l.item(), ix + 2F, py + 2F, 14);
+            String q = String.valueOf(l.qte());
+            float qs = Math.min(1.3F, (room - 26) / width(q, TEXTE, 1F));
+            text(g, q, TEXTE, qs, ix + 19.5F, py + 12.5F, INK);
+            float after = ix + 22 + width(q, TEXTE, qs), left = ix + room - 6 - after;
             if (prix.size() < 3) lotName(g, name(l.item()), after, py, left);
             if (in(ix, py, room - 3, 19)) hovered = l.item();
         }
-        // Annotation au crayon, un peu de travers.
+        // Annotation au crayon gras, un peu de travers.
         if (!a.note().isEmpty()) {
-            float ns = Math.clamp(CW / width(a.note(), CRAYON, 1F), 0.68F, 1.05F);
+            float room2 = CW - 8, ns = Math.clamp(room2 / width(a.note(), CRAYON, 1F), 0.68F, 1.05F);
             g.pose().pushPose();
-            g.pose().translate(x + 1, y + 84.5F, 0);
+            g.pose().translate(x + 4, y + 83F, 0);
             g.pose().mulPose(Axis.ZP.rotationDegrees(i % 2 == 0 ? -0.8F : 0.5F));
-            text(g, fit(a.note(), CRAYON, ns, CW + 2), CRAYON, ns, 0, 0, PENCIL);
+            text(g, fit(a.note(), CRAYON, ns, room2), CRAYON, ns, 0, 0, 0xFF7A2216);
             g.pose().popPose();
         }
     }
@@ -342,7 +394,7 @@ public class CatalogueScreen extends LivreScreen {
 
     private void folio(GuiGraphics g, int p) {
         String s = String.valueOf(spread * 2 + p + 1);
-        text(g, s, TITRE, 0.8F, p == 0 ? M + 14 : 2 * PW - M - 14 - width(s, TITRE, 0.8F), 217.5F, FAINT);
+        text(g, s, TITRE, 0.75F, p == 0 ? M + 14 : 2 * PW - M - 14 - width(s, TITRE, 0.75F), 217F, FAINT);
     }
 
     /** Au bas des pages : page d'avant, sommaire, page d'après. */
@@ -350,7 +402,7 @@ public class CatalogueScreen extends LivreScreen {
         if (spread > 0) {
             arrow(g, M, I_LEFT, () -> turn(-1));
             boolean over = in(PW - M - 40, 208, 40, 13);
-            text(g, "Sommaire", TITRE, 0.8F, PW - M - width("Sommaire", TITRE, 0.8F), 217.5F, over ? RED : FAINT);
+            text(g, "Sommaire", PETIT, 0.7F, PW - M - width("Sommaire", PETIT, 0.7F), 217F, over ? RED : FAINT);
             zone(PW - M - 40, 208, 40, 13, () -> go(0));
             // Le bord des pages se tourne aussi, comme dans un vrai livre.
             zone(-7, 24, 17, PH - 24, () -> turn(-1));
@@ -363,9 +415,8 @@ public class CatalogueScreen extends LivreScreen {
 
     private void arrow(GuiGraphics g, int x, String[] icon, Runnable action) {
         boolean over = in(x, 209, 11, 11);
-        g.fill(x, 209, x + 11, 220, over ? RED : PETROL);
-        icon(g, icon, x + 5.5F, 214.5F, PALE);
-        zone(x, 209, 11, 11, action);
+        button(g, x, 209, 11, 11, "", RED, true, action);
+        icon(g, icon, x + 5.5F, 214.5F, over ? 0xFFFFFFFF : PALE);
     }
 
     /** La feuille qui tourne : elle se replie vers le pli puis se déplie de l'autre côté. */
@@ -377,8 +428,8 @@ public class CatalogueScreen extends LivreScreen {
         if (w < 1) return;
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
-        blit(g, right ? T_RIGHT : T_LEFT, x, -1, w, PH + 2);
-        g.fill(x, -1, x + w, PH + 1, (int) (0x50 * (1 - Math.abs(1 - 2 * t))) << 24);
+        image(g, right ? T_RIGHT : T_LEFT, x, 0, w, PH, 0);
+        g.fill(x, 3, x + w, PH - 3, (int) (0x50 * (1 - Math.abs(1 - 2 * t))) << 24);
         g.pose().popPose();
     }
 
@@ -428,35 +479,35 @@ public class CatalogueScreen extends LivreScreen {
     }
 
     private void form(GuiGraphics g) {
-        text(g, editing < articles.size() ? "MODIFIER L'ARTICLE N° " + (editing + 1) : "NOUVEL ARTICLE", TITRE, 1F, M + 3, 19.5F, PALE);
+        text(g, editing < articles.size() ? "MODIFIER L'ARTICLE N° " + (editing + 1) : "NOUVEL ARTICLE", TITRE, 0.95F, M + 3, 17.8F, PALE);
         slot(g, 0, M, 30, 46);
         stepper(g, 0, M, 78, 46);
 
         int tx = M + 52, tw = CW - 52;
-        text(g, slots[0].isEmpty() ? "Quel objet ?" : fit(name(slots[0]), TITRE, 0.95F, tw), TITRE, 0.95F, tx, 38, slots[0].isEmpty() ? FAINT : INK);
+        text(g, slots[0].isEmpty() ? "Quel objet ?" : fit(name(slots[0]), TEXTE, 1.2F, tw), TEXTE, 1.2F, tx, 38, slots[0].isEmpty() ? FAINT : INK);
         label(g, "Description", desc, tx, 48, tw);
         field(g, desc, TEXTE, 0.95F, INK, tx, 50, tw, 46, 7, "État, provenance, à quoi ça sert…");
 
-        label(g, "Annotation au crayon", note, M, 107, CW);
-        field(g, note, CRAYON, 0.95F, PENCIL, M, 109, CW, 13, 9, "Dernière pièce, à voir sur place…");
+        label(g, "Annotation", note, M, 107, CW);
+        field(g, note, CRAYON, 0.95F, RED, M, 109, CW, 13, 9, "Dernière pièce, à voir sur place…");
 
-        text(g, "En échange de", TITRE, 0.85F, M, 136, INK);
+        text(g, "EN ÉCHANGE DE", TITRE, 0.8F, M, 136, RED);
         String none = "Vide = à discuter";
-        text(g, none, TEXTE, 0.85F, M + CW - width(none, TEXTE, 0.85F), 136, FAINT);
+        text(g, none, TEXTE, 0.95F, M + CW - width(none, TEXTE, 0.95F), 136, FAINT);
         for (int s = 1; s < slots.length; s++) {
             int x = M + (s - 1) * 47;
             slot(g, s, x + 7, 140, 28);
             if (s > 1) text(g, "+", TITRE, 1.1F, x - 3, 158, INK);
             stepper(g, s, x, 170, 42);
         }
-        button(g, M, 191, 66, 14, "Enregistrer", PETROL, !slots[0].isEmpty(), this::saveCard);
+        button(g, M, 191, 66, 14, "Enregistrer", RED, !slots[0].isEmpty(), this::saveCard);
         button(g, M + 72, 191, CW - 72, 14, "Annuler", 0, true, this::closeCard);
     }
 
     /** Case d'un objet : clic = on la choisit (la page de droite la remplit), clic droit = on la vide. */
     private void slot(GuiGraphics g, int s, int x, int y, int size) {
-        blit(g, T_PHOTO, x, y, size, size);
-        if (slots[s].isEmpty()) centered(g, "?", TITRE, size / 20F, x + size / 2F, y + size * 0.66F, size, 0x807A6B55);
+        image(g, s == 0 ? T_PHOTO[0] : T_CASE, x, y, size, size, 0);
+        if (slots[s].isEmpty()) centered(g, "?", TITRE, size / 20F, x + size / 2F, y + size * 0.66F, size, 0x90F0E6CD);
         else item(g, slots[s], x + size * 0.1F, y + size * 0.1F, size * 0.8F);
         if (target == s) g.renderOutline(x - 1, y - 1, size + 2, size + 2, RED);
         if (in(x, y, size, size)) hovered = slots[s];
@@ -466,7 +517,7 @@ public class CatalogueScreen extends LivreScreen {
             g.pose().translate(0, 0, 200);
             boolean over = in(x + size - 7, y, 7, 7);
             g.fill(x + size - 7, y, x + size, y + 7, over ? RED : FAINT);
-            centered(g, "×", TITRE, 0.8F, x + size - 3.5F, y + 6, 7, PALE);
+            icon(g, I_REMOVE, x + size - 3.5F, y + 3.5F, PALE);
             g.pose().popPose();
             zone(x + size - 7, y, 7, 7, () -> empty(s));
         }
@@ -481,7 +532,7 @@ public class CatalogueScreen extends LivreScreen {
     /** « − 3 + » ; Maj = de 10 en 10. */
     private void stepper(GuiGraphics g, int s, int x, int y, int w) {
         if (slots[s].isEmpty()) return;
-        centered(g, String.valueOf(counts[s]), TITRE, 1F, x + w / 2F, y + 9, w - 24, INK);
+        centered(g, String.valueOf(counts[s]), TEXTE, 1.4F, x + w / 2F, y + 9, w - 24, INK);
         button(g, x, y, 11, 11, "−", 0, counts[s] > 1, () -> count(s, -1));
         button(g, x + w - 11, y, 11, 11, "+", 0, counts[s] < Catalogues.MAX_QTE, () -> count(s, 1));
     }
@@ -500,7 +551,7 @@ public class CatalogueScreen extends LivreScreen {
     private void picker(GuiGraphics g) {
         picker(g, PW + M, 0, CW, 8, this::pick);
         String where = target == 0 ? "Choisis l'objet que tu proposes" : "Choisis ce que tu veux en échange (" + target + " sur " + Catalogues.MAX_PRIX + ")";
-        centered(g, where, CRAYON, 1.05F, PW * 1.5F, 207, CW, PENCIL);
+        centered(g, where, CRAYON, 1.05F, PW * 1.5F, 207, CW, RED);
     }
 
     private void pick(ItemStack stack) {
@@ -554,7 +605,15 @@ public class CatalogueScreen extends LivreScreen {
         pageSound();
     }
 
+    /** Enregistre le nom et le mot d'accueil s'ils ont changé. */
     private void saveTitle() {
+        String mot = accueil.value().strip();
+        if (editable && !mot.equals(data.getString("Accueil"))) {
+            CompoundTag t = new CompoundTag();
+            t.putString("Accueil", mot);
+            data.putString("Accueil", mot);
+            send(Catalogues.ACCUEIL, 0, t);
+        }
         if (titleField == null) return;
         String title = titleField.value().strip();
         if (focus == titleField) focus = null;
@@ -613,6 +672,11 @@ public class CatalogueScreen extends LivreScreen {
         }
         if (focus != null) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                if (focus == accueil) {
+                    // Entrée va à la ligne, tant que la feuille a de la place.
+                    if (accueil.value().lines().count() < Catalogues.LIGNES_ACCUEIL) accueil.insert("\n");
+                    return true;
+                }
                 if (focus == titleField) saveTitle();
                 focus = null;
             } else if (key == GLFW.GLFW_KEY_TAB && editing >= 0) focus = focus == desc ? note : focus == note ? search : desc;
