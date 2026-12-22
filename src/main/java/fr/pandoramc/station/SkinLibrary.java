@@ -11,13 +11,13 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 
 /**
- * Skins dessinés dans le jeu (images PNG 64×64 ou 128×128 en HD), gardés par le serveur avec le monde.
+ * Skins dessinés dans le jeu (images PNG 64×64, ou jusqu'à 256×256 en HD), gardés par le serveur avec le monde.
  * Chaque skin a un identifiant « custom:&lt;16 hex&gt; » tiré de son contenu ; les joueurs le
  * demandent au serveur la première fois qu'ils voient un PNJ qui le porte.
  */
 public class SkinLibrary extends SavedData {
     private static final String NAME = "pandoramc_skins";
-    /** Un PNG de skin pèse quelques Ko (une quinzaine en HD) ; la limite reste sous la taille maximale d'un paquet client. */
+    /** Un PNG de skin pèse quelques Ko (une vingtaine en HD) ; la limite reste sous la taille maximale d'un paquet client. */
     public static final int MAX_BYTES = 30000;
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 

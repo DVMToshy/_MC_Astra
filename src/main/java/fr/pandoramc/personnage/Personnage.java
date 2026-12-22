@@ -7,6 +7,7 @@ import fr.pandoramc.PandoraMC;
 import io.netty.buffer.ByteBuf;
 import fr.pandoramc.station.CharacterLook;
 import fr.pandoramc.station.SkinLibrary;
+import fr.pandoramc.station.SkinPng;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.UUIDUtil;
@@ -163,15 +164,35 @@ public final class Personnage {
             data.putIntArray("look", safe);
             data.putBoolean("slim", in.getBoolean("slim"));
             data.putString("skin", SkinLibrary.get(player.getServer()).add(payload.png()));
+            data.putInt("rendu", CharacterLook.VERSION);
             player.setData(DATA, data);
             PacketDistributor.sendToAllPlayers(skinOf(player));
             PandoraMC.LOGGER.info("PandoraMC : {} a créé son personnage {} {}", player.getGameProfile().getName(), prenom, nom);
         });
     }
 
+    /** Un personnage fait avec un ancien dessin est repeint avec les mêmes choix. */
+    private static void repaint(ServerPlayer player) {
+        CompoundTag data = player.getData(DATA);
+        int[] values = data.getIntArray("look");
+        if (data.getString("skin").isEmpty() || values.length == 0 || data.getInt("rendu") >= CharacterLook.VERSION) return;
+        CharacterLook look = new CharacterLook();
+        for (int i = 0; i < Math.min(values.length, CharacterLook.FIELDS); i++) {
+            look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
+        }
+        look.slim = data.getBoolean("slim");
+        byte[] png = SkinPng.encode(look.paint(), CharacterLook.RES, CharacterLook.RES);
+        if (!SkinLibrary.looksLikePng(png)) return;
+        CompoundTag updated = data.copy();
+        updated.putString("skin", SkinLibrary.get(player.getServer()).add(png));
+        updated.putInt("rendu", CharacterLook.VERSION);
+        player.setData(DATA, updated);
+    }
+
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.getServer() == null) return;
+        repaint(player);
         // Le nouveau venu reçoit les skins de tout le monde, et tout le monde reçoit le sien.
         for (ServerPlayer other : player.getServer().getPlayerList().getPlayers()) {
             if (other != player && !other.getData(DATA).getString("skin").isEmpty()) {
