@@ -314,22 +314,29 @@ public final class Bases {
 
     /**
      * Supprime vraiment la faction : membres, comptes, grades et réglages effacés, sessions PC fermées, stats oubliées.
-     * Ses membres peuvent ensuite rejoindre ou créer une autre faction. Si le générateur est encore là, il redevient un
-     * générateur neutre (une nouvelle faction pourra y être créée) ; sinon il disparaît de la liste.
+     * Ses membres peuvent ensuite rejoindre ou créer une autre faction. Le générateur est retiré du monde (il tombe au
+     * sol en objet, son carburant aussi) : la faction disparaît de la liste du menu F6.
      */
     static boolean delete(MinecraftServer server, String key) {
         Data d = Data.get(server);
         Base b = d.state.bases.get(key);
-        boolean known = b != null || d.state.generators.contains(key);
-        if (!known) return false;
-        if (b != null) Comptes.dissolve(server, b, name(server, key));
+        if (b == null && !d.state.generators.contains(key)) return false;
+        String nom = name(server, key);
         d.state.bases.remove(key);
+        d.state.generators.remove(key);
+        d.setDirty();
         ServerLevel level = level(server, key);
         BlockPos p = pos(key);
-        boolean still = level != null && (!level.isLoaded(p) || level.getBlockState(p).getBlock() instanceof GeneratorBlock);
-        if (!still) d.state.generators.remove(key);
-        d.setDirty();
+        // Le bloc (chargé au besoin) tombe en objet ; onRemove vide aussi le carburant.
+        if (level != null && level.getBlockState(p).getBlock() instanceof GeneratorBlock) level.destroyBlock(p, true);
         Ressources.forget(server, key);
+        if (b != null) {
+            try {
+                Comptes.dissolve(server, b, nom);
+            } catch (RuntimeException e) {
+                PandoraMC.LOGGER.warn("Faction {} supprimée, mais prévenir ses membres a échoué", key, e);
+            }
+        }
         return true;
     }
 }
