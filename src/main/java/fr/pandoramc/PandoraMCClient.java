@@ -75,6 +75,7 @@ public class PandoraMCClient {
         fr.pandoramc.tableau.Tableaux.opener = fr.pandoramc.tableau.client.FeuilleTableauScreen::open;
         // Livre de comptes lu en grand (clic droit).
         fr.pandoramc.comptes.Ledgers.opener = fr.pandoramc.comptes.client.LedgerScreen::open;
+        fr.pandoramc.catalogue.Catalogues.opener = fr.pandoramc.catalogue.client.CatalogueScreen::receive;
         // Feuille ouverte en grand pour écrire / dessiner.
         fr.pandoramc.ecriture.Ecriture.open = fr.pandoramc.ecriture.client.FeuilleScreen::open;
         // Réparation du groupe électrogène (tournevis).
@@ -168,6 +169,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.catalogue.Catalogues.CATALOGUE.get(), fr.pandoramc.catalogue.client.CatalogueRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.comptes.Ledgers.LEDGER.get(), fr.pandoramc.comptes.client.LedgerRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.laptop.Laptop.BLOCK_ENTITY.get(), fr.pandoramc.laptop.client.LaptopRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.computer.Computers.BLOCK_ENTITY.get(), fr.pandoramc.computer.client.ComputerRenderer::new);

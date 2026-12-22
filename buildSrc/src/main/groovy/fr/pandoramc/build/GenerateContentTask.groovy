@@ -243,7 +243,15 @@ abstract class GenerateContentTask extends DefaultTask {
                 if (centered != null) write(new File(out, "assets/${modId}/models/item/${id}.json"), centered.model("${modId}:block/${id}", 'minecraft:block/block'))
             } else {
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
-                write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
+                File itemFile = new File(blocksDir, "${id}_objet.bbmodel")
+                BbModel held = itemFile.isFile() ? readModel(itemFile, "content/blocks/${itemFile.name}", false, true) : null
+                if (held != null) {
+                    // <id>_objet.bbmodel : autre modèle dans l'inventaire et en main (livre fermé, posé ouvert).
+                    writeTextures(held, out, modId, 'item', "${id}_objet")
+                    write(new File(out, "assets/${modId}/models/item/${id}.json"), held.model("${modId}:item/${id}_objet", null))
+                } else {
+                    write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}".toString()])
+                }
             }
             if (block.surfaces) {
                 // Champignon, plante : posable au sol, au mur et au plafond.
@@ -701,6 +709,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.affiches == true) block.affiches = true
         // Livre de comptes : le marchand y écrit une ligne après les ventes (encre dessinée par le jeu).
         if (data.comptes == true) block.comptes = true
+        // Catalogue de troc : un joueur y présente ses articles, tout le monde le parcourt une fois posé.
+        if (data.catalogue == true) block.catalogue = true
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
         // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.
         if (data.armurier) {
