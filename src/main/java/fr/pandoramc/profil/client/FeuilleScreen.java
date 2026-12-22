@@ -238,6 +238,13 @@ abstract class FeuilleScreen extends Screen {
         texte(g, titre, POCHOIR, 34, 160, 36, CREME, true);
     }
 
+    /** Ruban à droite du bandeau : ce que montre l'écran n'est pas encore vrai. */
+    void exemple(GuiGraphics g, String s) {
+        float w = largeur(s, MAIN, 26) + 110;
+        image(g, "ruban", vw - 24 - w, 12, w, 48, false);
+        texteCentre(g, s, MAIN, 26, vw - 24 - w / 2, 36, ENCRE, false);
+    }
+
     // --- Textes --------------------------------------------------------------------------------
 
     static Component ecrit(String s, ResourceLocation police) {
@@ -346,7 +353,7 @@ abstract class FeuilleScreen extends Screen {
         rect(g, x, y, w, 2, 0x4D3C2C14);
     }
 
-    private float ligne(GuiGraphics g, String nom, String valeur, float x, float y, float w) {
+    float ligne(GuiGraphics g, String nom, String valeur, float x, float y, float w) {
         trait(g, x, y, w);
         texte(g, nom, TEXTE, 15, x, y + 20, ENCRE2, false);
         float max = w - largeur(nom, TEXTE, 15) - 20;
