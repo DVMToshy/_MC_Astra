@@ -35,7 +35,8 @@ public final class Poison {
             // Renouvelé seulement à la fin : relancé chaque seconde, le poison de Minecraft pourrait ne jamais blesser.
             MobEffectInstance now = player.getEffect(MobEffects.POISON);
             if (now != null && now.getAmplifier() >= s.force() - 1 && !now.endsWithin(EVERY)) continue;
-            player.addEffect(new MobEffectInstance(MobEffects.POISON, s.poisonSec() * 20, s.force() - 1));
+            // Sans les particules de potion autour du joueur : le nuage de la plante suffit. L'icône reste affichée.
+            player.addEffect(new MobEffectInstance(MobEffects.POISON, s.poisonSec() * 20, s.force() - 1, false, false, true));
             if (now == null) player.displayClientMessage(Component.literal("L'air est toxique ici.").withColor(0xC9D44A), true);
         }
     }
