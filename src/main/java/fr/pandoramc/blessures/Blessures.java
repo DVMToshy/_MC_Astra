@@ -36,6 +36,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -57,6 +58,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * Marques des coups sur le skin des joueurs : bleu pour un choc, plaie pour une lame ou des griffes, morsure, trou pour
@@ -135,6 +137,63 @@ public final class Blessures {
 
     private static final Map<Player, Balle> DERNIERE = new WeakHashMap<>();
 
+    /**
+     * Où était un joueur ces derniers instants, et vers où son corps était vraiment tourné. Le serveur ne tourne pas le
+     * corps d'un joueur qui marche comme le font les écrans : on refait ici leur calcul avec ses vrais déplacements.
+     */
+    private static final class Trace {
+        static final int TICKS = 24;
+        final Vec3[] lieux = new Vec3[TICKS];
+        final float[] corps = new float[TICKS];
+        int n = 0;
+
+        void ajouter(Player p) {
+            Vec3 ici = p.position();
+            if (n == 0) {
+                lieux[0] = ici;
+                corps[0] = p.yBodyRot;
+                n = 1;
+                return;
+            }
+            float angle = corps[(n - 1) % TICKS];
+            Vec3 pas = ici.subtract(lieux[(n - 1) % TICKS]);
+            float but = angle, regard = p.getYRot();
+            if (pas.x * pas.x + pas.z * pas.z > 0.0025) {
+                float vers = (float) (Mth.atan2(pas.z, pas.x) * Mth.RAD_TO_DEG) - 90F, ecart = Mth.abs(Mth.wrapDegrees(regard) - vers);
+                but = ecart > 95F && ecart < 265F ? vers - 180F : vers;   // à reculons
+            }
+            if (p.attackAnim > 0) but = regard;
+            angle += Mth.wrapDegrees(but - angle) * 0.3F;
+            float reste = Mth.wrapDegrees(regard - angle);
+            if (Math.abs(reste) > 50F) angle += reste - Math.signum(reste) * 50F;
+            lieux[n % TICKS] = ici;
+            corps[n % TICKS] = p.isPassenger() ? p.yBodyRot : angle;
+            n++;
+        }
+
+        private int index(int retard) {
+            return (n - 1 - Mth.clamp(retard, 0, Math.min(n, TICKS) - 1)) % TICKS;
+        }
+    }
+
+    private static final Map<Player, Trace> TRACES = new WeakHashMap<>();
+
+    /** Endroit touché, vu par celui qui frappe ; il arrive juste avant son coup. */
+    private record Vise(int cible, Impact.Point point, int tick) {}
+
+    private static final Map<Player, Vise> VISES = new WeakHashMap<>();
+
+    private static Trace trace(Player player) {
+        Trace t = TRACES.computeIfAbsent(player, p -> new Trace());
+        if (t.n == 0) t.ajouter(player);
+        return t;
+    }
+
+    /** Retard, en ticks, avec lequel un attaquant voit les autres joueurs : le réseau, et l'écran qui lisse leurs pas. */
+    private static int retard(@Nullable Entity attaquant) {
+        return attaquant instanceof ServerPlayer p ? 2 + Math.min(p.connection.latency(), 800) / 50 : 0;
+    }
+
     private Blessures() {}
 
     public static void register(IEventBus modEventBus) {
@@ -173,7 +232,26 @@ public final class Blessures {
         event.registrar("1").playToClient(Payload.TYPE, Payload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (p.marques().isEmpty()) CLIENT.remove(p.joueur());
             else CLIENT.put(p.joueur(), p.marques());
-        }));
+        })).playToServer(VisePayload.TYPE, VisePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() ->
+                VISES.put(ctx.player(), new Vise(p.cible(), p.point(), ctx.player().tickCount))));
+    }
+
+    /** Client → serveur : l'endroit exact que le joueur frappe, calculé sur ce qu'il voit. Seul le dessin en dépend. */
+    public record VisePayload(int cible, Impact.Point point) implements CustomPacketPayload {
+        public static final Type<VisePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures_vise"));
+        public static final StreamCodec<ByteBuf, VisePayload> STREAM_CODEC = StreamCodec.of((buf, p) -> {
+            buf.writeInt(p.cible);
+            buf.writeByte(p.point.partie());
+            buf.writeByte(p.point.face());
+            buf.writeByte(Math.round(p.point.u() * 255));
+            buf.writeByte(Math.round(p.point.v() * 255));
+        }, buf -> new VisePayload(buf.readInt(), new Impact.Point(Math.min(buf.readUnsignedByte(), Impact.JAMBE_GAUCHE),
+                Math.min(buf.readUnsignedByte(), Impact.BAS), buf.readUnsignedByte() / 255F, buf.readUnsignedByte() / 255F)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
     }
 
     private static Payload payload(Player player) {
@@ -221,7 +299,9 @@ public final class Blessures {
 
     @SubscribeEvent
     public static void onTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % PERIODE != 0) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        trace(player).ajouter(player);
+        if (player.tickCount % PERIODE != 0) return;
         List<Suivi> avant = player.getData(DATA);
         if (avant.isEmpty()) return;
         List<Suivi> apres = new ArrayList<>();
@@ -323,10 +403,8 @@ public final class Blessures {
             Vec3 centre = source.getSourcePosition();
             int eclats = Mth.clamp(Math.round(degats / 3F), 1, 5);
             for (int i = 0; i < eclats; i++) {
-                Vec3 vise = pointAuHasard(player, 0.1, 0.95);
-                Vec3 depart = centre != null && centre.distanceToSqr(vise) > 0.25 ? centre : autour(player, vise);
                 int type = hasard.nextFloat() < 0.6F ? Blessure.COUPURE : Blessure.BLEU;
-                marquer(player, type, taille(type, degats / eclats * 1.5F), depart, vise.subtract(depart));
+                atteindre(player, type, taille(type, degats / eclats * 1.5F), centre == null ? null : player.position().subtract(centre), 0.1, 0.95);
             }
         } else if (source.is(BALLES)) {
             if (direct == null) return;
@@ -342,7 +420,7 @@ public final class Blessures {
             Vec3 depart = direct.position();
             // TaCZ compare la balle à l'endroit où le tireur voyait le joueur (décalage du réseau).
             if (Tacz.loaded()) depart = depart.subtract(TaczGuns.hitboxShift(player, source.getEntity()));
-            marquer(player, Blessure.BALLE, taille, depart, direct.getDeltaMovement());
+            marquer(player, Blessure.BALLE, taille, depart, direct.getDeltaMovement(), retard(source.getEntity()));
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null) {
             boolean pointe = direct instanceof net.minecraft.world.entity.projectile.AbstractArrow;
             int type = pointe ? Blessure.BALLE : Blessure.BLEU;
@@ -362,24 +440,27 @@ public final class Blessures {
                     Impact.TETE, hasard.nextInt(4), hasard.nextFloat(), 0.15F + 0.3F * hasard.nextFloat()));
         } else if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH) || source.is(DamageTypes.THORNS)
                 || source.is(DamageTypes.STALAGMITE)) {
-            Vec3 vise = pointAuHasard(player, 0.05, source.is(DamageTypes.STALAGMITE) ? 0.3 : 0.6);
-            Vec3 depart = autour(player, vise);
-            marquer(player, Blessure.COUPURE, taille(Blessure.COUPURE, degats), depart, vise.subtract(depart));
+            atteindre(player, Blessure.COUPURE, taille(Blessure.COUPURE, degats), null, 0.05, source.is(DamageTypes.STALAGMITE) ? 0.3 : 0.6);
         } else if (direct instanceof LivingEntity attaquant && direct == source.getEntity()
                 && (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
                 || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypes.STING))) {
             int type = tranchant(attaquant) ? Blessure.COUPURE : attaquant instanceof Player ? Blessure.BLEU : Marques.de(attaquant);
             if (type == Marques.AUCUNE) return;
-            Vec3 depart = attaquant.getEyePosition();
-            Vec3 direction;
-            if (attaquant instanceof Player) {
-                direction = attaquant.getLookAngle();   // là où il visait
-            } else {
-                // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut.
-                double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
-                direction = pointAuHasard(player, Mth.clamp(portee - 0.6, 0.05, 0.6), Mth.clamp(portee, 0.2, 0.97)).subtract(depart);
+            if (attaquant instanceof Player frappeur) {
+                Vise vise = VISES.remove(frappeur);
+                if (vise != null && vise.cible() == player.getId() && Math.abs(frappeur.tickCount - vise.tick()) < 10) {
+                    ajouter(player, type, taille(type, degats), vise.point());
+                } else {
+                    viser(player, type, taille(type, degats), frappeur);
+                }
+                return;
             }
-            marquer(player, type, taille(type, degats), depart, direction);
+            // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut ; toujours du côté où il se trouve.
+            double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
+            Vec3 vers = player.position().subtract(attaquant.position());
+            // Collés l'un à l'autre, leurs centres ne disent plus d'où vient le coup : c'est de là où il regarde.
+            if (vers.horizontalDistanceSqr() < 0.64) vers = Vec3.directionFromRotation(0, attaquant.yBodyRot);
+            atteindre(player, type, taille(type, degats), vers, Mth.clamp(portee - 0.6, 0.05, 0.6), Mth.clamp(portee, 0.2, 0.97));
         }
     }
 
@@ -401,32 +482,65 @@ public final class Blessures {
         return id.equals("tournevis");
     }
 
-    private static Vec3 pointAuHasard(Player player, double bas, double haut) {
+    /**
+     * Marque un endroit au hasard du côté d'où vient le coup, entre deux hauteurs (0 = pieds, 1 = tête). Le rayon reste
+     * à plat et doit vraiment toucher le corps : un coup de face ne peut pas marquer le dos.
+     *
+     * @param vers direction du coup, vers le joueur ; null = de n'importe où
+     */
+    private static void atteindre(ServerPlayer player, int type, int taille, @Nullable Vec3 vers, double bas, double haut) {
         RandomSource r = player.getRandom();
-        return player.position().add((r.nextDouble() - 0.5) * 0.6,
-                player.getBbHeight() * (bas + (haut - bas) * r.nextDouble()), (r.nextDouble() - 0.5) * 0.6);
-    }
-
-    /** Un départ de rayon autour du joueur, à la hauteur du point visé. */
-    private static Vec3 autour(Player player, Vec3 vise) {
-        double a = player.getRandom().nextDouble() * Math.PI * 2;
-        return new Vec3(player.getX() + Math.cos(a) * 2, vise.y, player.getZ() + Math.sin(a) * 2);
+        double angle = vers != null && vers.horizontalDistanceSqr() > 1.0E-4 ? Mth.atan2(vers.z, vers.x) : r.nextDouble() * Math.PI * 2;
+        float dx = (float) Math.cos(angle), dz = (float) Math.sin(angle);
+        // Tête droite : celui qui baisse les yeux vers un monstre serait sinon marqué sur le crâne, pas au visage.
+        Impact.Pose pose = pose(player, trace(player).corps[trace(player).index(0)], player.getYHeadRot(), 0, false, 0, 0);
+        Impact.Point point = Impact.auHasard(pose, dx, dz, (float) (player.getBbHeight() * bas), (float) (player.getBbHeight() * haut), r::nextFloat);
+        if (point != null) ajouter(player, type, taille, point);
     }
 
     private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction) {
+        marquer(player, type, taille, depart, direction, 0);
+    }
+
+    /** Coup d'un joueur dont l'écran n'a rien dit : on cherche ce qu'il visait, là où il voyait sa cible à cet instant. */
+    private static void viser(ServerPlayer player, int type, int taille, Player frappeur) {
+        Trace t = trace(player);
+        Vector3f direction = frappeur.getLookAngle().toVector3f();
+        int retard = retard(frappeur);
+        Impact.Point point = null;
+        for (int i = 0; i < 9 && point == null; i++) {
+            // Le retard probable d'abord, puis un tick de plus, un de moins, deux de plus…
+            int r = retard + (i % 2 == 0 ? -i / 2 : i / 2 + 1), k = t.index(r);
+            if (r >= 0) point = Impact.toucher(pose(player, t.corps[k]), frappeur.getEyePosition().subtract(t.lieux[k]).toVector3f(), direction);
+        }
+        int k = t.index(retard);
+        if (point == null) {
+            point = Impact.chercher(pose(player, t.corps[k]), frappeur.getEyePosition().subtract(t.lieux[k]).toVector3f(), direction);
+        }
+        if (point != null) ajouter(player, type, taille, point);
+    }
+
+    /** {@code retard} : le corps est tourné comme il l'était il y a autant de ticks. */
+    private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction, int retard) {
         if (direction.lengthSqr() < 1.0E-6) direction = player.getBoundingBox().getCenter().subtract(depart);
         if (direction.lengthSqr() < 1.0E-6) return;
-        Impact.Point point = Impact.chercher(pose(player, player.yBodyRot), depart.subtract(player.position()).toVector3f(),
+        Impact.Point point = Impact.chercher(pose(player, trace(player).corps[trace(player).index(retard)]), depart.subtract(player.position()).toVector3f(),
                 direction.normalize().toVector3f());
         if (point != null) ajouter(player, type, taille, point);
     }
 
     /** Position actuelle d'un joueur, le corps tourné à {@code corps} degrés. */
     public static Impact.Pose pose(Player player, float corps) {
-        return new Impact.Pose(corps, player.getYHeadRot(), player.getXRot(), player.getScale(),
+        return pose(player, corps, player.getYHeadRot(), player.getXRot(), false, 0, 0);
+    }
+
+    /** La même, avec ce que seul un écran connaît : skin à bras fins, avancée et force de la marche. */
+    public static Impact.Pose pose(Player player, float corps, float tete, float regard, boolean fin, float marche, float elan) {
+        boolean droitier = player.getMainArm() == HumanoidArm.RIGHT, main = !player.getMainHandItem().isEmpty(), autre = !player.getOffhandItem().isEmpty();
+        return new Impact.Pose(corps, tete, regard, player.getScale(),
                 player.isCrouching(), player.isPassenger(),
                 player.isVisuallySwimming() || player.isFallFlying() || player.getPose() == Pose.SLEEPING,
-                Tacz.loaded() && TaczGuns.isGun(player.getMainHandItem()));
+                Tacz.loaded() && TaczGuns.isGun(player.getMainHandItem()), droitier ? main : autre, droitier ? autre : main, fin, marche, elan);
     }
 
     private static void ajouter(ServerPlayer player, int type, int taille, Impact.Point p) {
