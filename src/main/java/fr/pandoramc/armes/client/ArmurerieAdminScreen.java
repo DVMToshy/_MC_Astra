@@ -786,7 +786,7 @@ public class ArmurerieAdminScreen extends Screen {
     /** Découpe toute l'arme en grandes pièces (carcasse, canon, crosse…), avec leur nom, leur item et leur ordre. */
     private void autoSplit(ECraft c) {
         Object m = model(c);
-        List<Decoupe.Piece> pieces = m == null ? List.of() : TaczParts.decouper(m);
+        List<Decoupe.Piece> pieces = m == null ? List.of() : TaczParts.decouper(m, c.gun);
         if (pieces.isEmpty()) {
             say("Modèle de l'arme introuvable");
             return;
