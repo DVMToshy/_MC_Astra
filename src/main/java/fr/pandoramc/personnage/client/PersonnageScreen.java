@@ -105,7 +105,10 @@ public class PersonnageScreen extends Screen {
     }
 
     private final List<Hit> hits = new ArrayList<>();
-    private final CharacterLook look;
+    private CharacterLook look;
+    /** L'autre point de départ (personnage neuf ou skin du compte), pour y revenir sans perdre ses choix. */
+    private CharacterLook other;
+    private boolean loadingSkin;
     /** Dernier PNJ dessiné pendant la partie : sert de départ quand le PNJ visé n'a pas de choix connus. */
     private static CharacterLook lastNpc = new CharacterLook();
     /** PNJ ou bandit qu'on habille, ou null pour le personnage du joueur. */
@@ -176,7 +179,7 @@ public class PersonnageScreen extends Screen {
         age = data.contains("age") ? data.getInt("age") : 25;
         femme = "femme".equals(data.getString("sexe"));
         int[] values = data.getIntArray("look");
-        look = values.length > 0 ? CharacterLook.of(values, data.getBoolean("slim")) : new CharacterLook();
+        look = values.length > 0 ? Personnage.look(data) : new CharacterLook();
         focus = fields[1].isEmpty() ? 1 : 0;
     }
 
@@ -245,6 +248,34 @@ public class PersonnageScreen extends Screen {
         if (target != null) lastNpc = look.copy();
     }
 
+    /** Choisit le point de départ : un personnage neuf, ou le skin du compte Minecraft. */
+    private void startFrom(boolean account) {
+        if (loadingSkin || account == (look.base() != null)) return;
+        error = "";
+        if (!account) {
+            swap(other != null ? other : new CharacterLook());
+            return;
+        }
+        loadingSkin = true;
+        SkinCache.accountSkin().whenCompleteAsync((base, failure) -> {
+            loadingSkin = false;
+            if (texture == null || minecraft.screen != this) return;
+            if (failure != null) {
+                PandoraMC.LOGGER.warn("PandoraMC : skin du compte illisible : {}", failure.toString());
+                error = "Impossible de récupérer ton skin Minecraft.";
+                return;
+            }
+            // Même skin qu'avant : on retrouve ses choix. Si le joueur a changé de skin, on repart du nouveau.
+            swap(other != null && base.same(other.base()) ? other : CharacterLook.from(base));
+        }, minecraft);
+    }
+
+    private void swap(CharacterLook next) {
+        other = look;
+        look = next;
+        refresh();
+    }
+
     private NativeImage copyImage() {
         NativeImage copy = new NativeImage(CharacterLook.RES, CharacterLook.RES, true);
         copy.copyFrom(image);
@@ -308,6 +339,15 @@ public class PersonnageScreen extends Screen {
             data.putString("histoire", fields[4].strip());
             data.putIntArray("look", look.value.clone());
             data.putBoolean("slim", look.slim);
+            if (look.base() != null) {
+                byte[] base = look.base().pack();
+                if (png.length + base.length > SkinLibrary.MAX_BYTES) { // le tout part en un seul paquet
+                    error = "Skin trop lourd, essaie d'autres choix.";
+                    return;
+                }
+                data.putByteArray("base", base);
+                data.putInt("garde", look.kept());
+            }
             String id = SkinLibrary.idOf(png);
             SkinCache.put(id, copyImage());
             if (minecraft.player != null) PlayerSkins.set(minecraft.player.getUUID(), id, look.slim);
@@ -717,7 +757,7 @@ public class PersonnageScreen extends Screen {
         // Gauche : teint puis visage (la case visage descend jusqu'en bas).
         float lx = 40;
         card(g, lx, TOP, COL, TEINT_H);
-        header(g, lx, TOP, "Teint", look.name(CharacterLook.SKIN));
+        header(g, lx, TOP, "Teint", valueName(CharacterLook.SKIN));
         swatchGrid(g, CharacterLook.SKIN, lx + PAD, TOP + 50, 10, 24, 10);
         float vy = TOP + TEINT_H + GAP;
         float visH = colH - TEINT_H - GAP;
@@ -738,7 +778,9 @@ public class PersonnageScreen extends Screen {
         textCentered(g, under, MEDIUM, 13, 720, TOP + 76, MUTED);
         float by = TOP + colH - 30 - 42;
         float feet = by - 56;
-        stage(g, 720, feet, Math.min(440, feet - TOP - 130), false);
+        boolean mine = look.base() != null;
+        stage(g, 720, feet, Math.min(440, feet - TOP - (target != null ? 130 : mine ? 212 : 176)), false);
+        if (target == null) renderStart(g, mine);
         String dice = "Au hasard";
         float pw = width(dice, MEDIUM, 13) + 36;
         float bx = 720 - (42 + 10 + pw + 10 + 42) / 2;
@@ -746,6 +788,7 @@ public class PersonnageScreen extends Screen {
         rect(g, bx + 52, by, pw, 42, 21, hover(bx + 52, by, pw, 42) ? CHIP_HOVER : CHIP);
         textCentered(g, dice, MEDIUM, 13, bx + 52 + pw / 2, by + 21, WHITE);
         hit(bx + 52, by, pw, 42, () -> {
+            if (look.base() != null) startFrom(false); // un personnage au hasard est un personnage neuf
             look.randomize(random);
             refresh();
         });
@@ -754,7 +797,7 @@ public class PersonnageScreen extends Screen {
         // Droite : cheveux, corps, puis l'étape suivante s'il reste de la place.
         float rx = 1040;
         card(g, rx, TOP, COL, HAIR_H);
-        String style = look.name(CharacterLook.HAIR_STYLE);
+        String style = valueName(CharacterLook.HAIR_STYLE);
         text(g, "Cheveux", SEMI, 13, rx + PAD, TOP + PAD + 8, WHITE);
         text(g, style, MEDIUM, 13, rx + PAD + width("Cheveux", SEMI, 13) + 10, TOP + PAD + 8, MUTED);
         int styles = CharacterLook.count(CharacterLook.HAIR_STYLE);
@@ -772,11 +815,11 @@ public class PersonnageScreen extends Screen {
             float chx = rx + PAD + (k % 3) * (cw + 6);
             float chy = TOP + 50 + (k / 3) * 36;
             gridChip(g, chx, chy, cw, 30, CharacterLook.option(CharacterLook.HAIR_STYLE, i),
-                    look.value[CharacterLook.HAIR_STYLE] == i, () -> set(CharacterLook.HAIR_STYLE, i));
+                    chosen(CharacterLook.HAIR_STYLE, i), () -> set(CharacterLook.HAIR_STYLE, i));
         }
         float hy = TOP + 50 + 4 * 36 + 8;
         text(g, "Couleur", MEDIUM, 12, rx + PAD, hy + 8, MUTED);
-        String hairColor = look.name(CharacterLook.HAIR_COLOR);
+        String hairColor = valueName(CharacterLook.HAIR_COLOR);
         text(g, hairColor, MEDIUM, 12, rx + COL - PAD - width(hairColor, MEDIUM, 12), hy + 8, WHITE);
         swatchGrid(g, CharacterLook.HAIR_COLOR, rx + PAD, hy + 26, 11, 22, 10);
 
@@ -814,6 +857,52 @@ public class PersonnageScreen extends Screen {
         ox = 0;
         oy = 0;
         sc = 1;
+    }
+
+    private static final String[] ZONES = {"Teint", "Visage", "Cheveux", "Tenue"};
+
+    /** Point de départ, au-dessus du personnage ; puis, pour le skin du joueur, ce qu'on en garde. */
+    private void renderStart(GuiGraphics g, boolean mine) {
+        float w = 300;
+        float x = 720 - w / 2;
+        float y = TOP + 98;
+        rect(g, x, y, w, 36, 18, CHIP);
+        for (int i = 0; i < 2; i++) {
+            boolean account = i == 1;
+            boolean on = account == mine;
+            float sx = x + 3 + i * (w - 6) / 2;
+            float sw = (w - 6) / 2;
+            if (on) rect(g, sx, y + 3, sw, 30, 15, WHITE);
+            else if (hover(sx, y + 3, sw, 30)) rect(g, sx, y + 3, sw, 30, 15, CHIP_HOVER);
+            String label = !account ? "Nouveau" : loadingSkin ? "Chargement…" : "Mon skin";
+            textCentered(g, label, on ? SEMI : MEDIUM, 13, sx + sw / 2, y + 18, on ? INK : CHIP_TEXT);
+            hit(sx, y + 3, sw, 30, () -> startFrom(account));
+        }
+        if (!mine) return;
+        String keep = "Garder :";
+        float cw = 84;
+        float kw = width(keep, MEDIUM, 12) + 12;
+        float cx = 720 - (kw + ZONES.length * (cw + 6) - 6) / 2;
+        float cy = y + 46;
+        text(g, keep, MEDIUM, 12, cx, cy + 14, MUTED);
+        cx += kw;
+        for (int i = 0; i < ZONES.length; i++) {
+            int zone = 1 << i; // même ordre que SkinBase.TONE, FACE, HAIR, OUTFIT
+            gridChip(g, cx, cy, cw, 28, ZONES[i], look.keeps(zone), () -> {
+                look.toggle(zone);
+                refresh();
+            });
+            cx += cw + 6;
+        }
+    }
+
+    /** Nom du choix actuel, ou « Mon skin » s'il est gardé du skin de départ. */
+    private String valueName(int field) {
+        return look.keptField(field) ? "Mon skin" : look.name(field);
+    }
+
+    private boolean chosen(int field, int value) {
+        return look.value[field] == value && !look.keptField(field);
     }
 
     private void set(int field, int value) {
@@ -1016,8 +1105,9 @@ public class PersonnageScreen extends Screen {
             float sx = x + (i % perRow) * (size + gap);
             float sy = y + (i / perRow) * (size + rowGap);
             probe.value[field] = i;
+            probe.changed(field);
             int color = probe.swatch(field) | 0xFF000000;
-            if (look.value[field] == i) {
+            if (chosen(field, i)) {
                 rect(g, sx - 4, sy - 4, size + 8, size + 8, (size + 8) / 2, WHITE);
                 rect(g, sx - 2, sy - 2, size + 4, size + 4, (size + 4) / 2, CARD);
             } else if (hover(sx, sy, size, size)) {
@@ -1045,16 +1135,19 @@ public class PersonnageScreen extends Screen {
         boolean overNext = hover(vx + valueW / 2, y, valueW / 2 + 16, h);
         textCentered(g, "‹", MEDIUM, 16, vx - 10, cy, overPrev ? WHITE : DIM);
         textCentered(g, "›", MEDIUM, 16, right - 6, cy, overNext ? WHITE : DIM);
-        String value = look.name(field);
+        String value = valueName(field);
         float size = Math.min(13, 13 * (valueW - 6) / Math.max(1, width(value, MEDIUM, 13)));
         textCentered(g, value, MEDIUM, size, vx + valueW / 2, cy, WHITE);
-        if (field == CharacterLook.EYE_COLOR || field == CharacterLook.LIP || field == CharacterLook.UNDERWEAR_COLOR) {
+        boolean colored = field == CharacterLook.EYE_COLOR || field == CharacterLook.LIP || field == CharacterLook.UNDERWEAR_COLOR;
+        if (colored && !look.keptField(field)) {
             float tw = width(value, MEDIUM, size);
             rect(g, vx + valueW / 2 - tw / 2 - 18, cy - 6, 12, 12, 6, look.swatch(field) | 0xFF000000);
         }
+        // Depuis « Mon skin », le premier clic montre le choix déjà préparé.
         int current = look.value[field];
-        hit(vx - 22, y, 22 + valueW / 2, h, () -> set(field, current - 1));
-        hit(vx + valueW / 2, y, valueW / 2 + 16, h, () -> set(field, current + 1));
+        int step = look.keptField(field) ? 0 : 1;
+        hit(vx - 22, y, 22 + valueW / 2, h, () -> set(field, current - step));
+        hit(vx + valueW / 2, y, valueW / 2 + 16, h, () -> set(field, current + step));
     }
 
     /** Ligne avec un interrupteur à droite. */
