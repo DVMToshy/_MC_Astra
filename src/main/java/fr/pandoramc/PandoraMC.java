@@ -138,6 +138,8 @@ public class PandoraMC {
         fr.pandoramc.tableau.Tableaux.BLOCK_ENTITIES.register(modEventBus);
         // Livres de comptes : le marchand y écrit après les ventes.
         fr.pandoramc.comptes.Ledgers.BLOCK_ENTITIES.register(modEventBus);
+        // Catalogues de troc : articles présentés par un joueur, lus par tous une fois le livre posé.
+        fr.pandoramc.catalogue.Catalogues.register(modEventBus);
         modEventBus.addListener(fr.pandoramc.tableau.Tableaux::register);
         // Pavé numérique des blocs à code (coffre-fort).
         modEventBus.addListener(fr.pandoramc.content.Keypad::register);

@@ -76,6 +76,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe). Se récupère au clic droit avec le mini-jeu de cueillette ; cassé à la main, il ne donne rien. Demande aussi `mon_bloc_racines.bbmodel` : ce qui reste dans le sol et d'où la plante repousse |
 | `toxique` | Avec `surfaces` : `true` = empoisonne les joueurs proches (rayon et force dans F6 › Systèmes › Flore) |
 | `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
+| `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `ouvert` | Bloc qui s'ouvre (coffre-fort…) : l'identifiant de sa version ouverte, ex. `"coffre_fort_ouvert"` |
 | `armurier` | Établi d'armes : `{ "x": 8, "y": 15.5, "z": 6 }` = où l'arme en cours de montage est posée sur le modèle, en pixels |
 | `code` | Avec `ouvert` : `true` = un pavé numérique demande un code à 4 chiffres pour l'ouvrir (choisi par celui qui le pose) |
