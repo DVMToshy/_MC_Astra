@@ -161,6 +161,76 @@ public class CharacterLook {
     /** Par défaut : le personnage de référence d'Ethan (peau beige, cheveux bruns courts, athlétique, boxer). */
     public final int[] value = java.util.Arrays.copyOf(new int[] {4, 0, 0, 1, 7, 0, 0, 0, 0, 2, 2, 0, 1, 4, 2, 0}, FIELDS);
     public boolean slim = false;
+    /** Skin Minecraft pris comme point de départ, ou null pour un personnage entièrement fait ici. */
+    private SkinBase base;
+    /** Zones gardées de ce skin (bits de {@link SkinBase}). */
+    private int kept;
+    /** Peint sans sous-vêtements : les tatouages restent visibles partout. */
+    boolean unclothed;
+    /** Après {@link #paintOwn()} : part de chaque pixel couverte par un tatouage, un poil ou un cheveu (0 à 1). */
+    float[] cover;
+
+    /** Part du skin Minecraft d'un joueur, entièrement gardé au début ; les couleurs proches sont choisies d'avance. */
+    public static CharacterLook from(SkinBase base) {
+        CharacterLook look = new CharacterLook();
+        look.base(base, SkinBase.ALL);
+        look.slim = base.slim();
+        look.value[SKIN] = nearest(SKIN_TONES, base.tone());
+        look.value[HAIR_COLOR] = nearest(HAIR_COLORS, base.hair());
+        return look;
+    }
+
+    public void base(SkinBase base, int kept) {
+        this.base = base;
+        this.kept = base == null ? 0 : kept & SkinBase.ALL;
+    }
+
+    public SkinBase base() {
+        return base;
+    }
+
+    public int kept() {
+        return kept;
+    }
+
+    /** Cette zone vient-elle du skin de départ ? */
+    public boolean keeps(int zone) {
+        return (kept & zone) != 0;
+    }
+
+    /** Garde une zone du skin de départ, ou la remplace par les choix du créateur. */
+    public void toggle(int zone) {
+        if (base != null) kept ^= zone;
+    }
+
+    /** Zone du skin de départ remplacée par ce choix ; 0 pour ce qui s'ajoute par-dessus (barbe, tatouages…). */
+    private static int zone(int field) {
+        return switch (field) {
+            case SKIN -> SkinBase.TONE;
+            case FACE, EYE, EYE_COLOR, BROW, NOSE, MOUTH, LIP -> SkinBase.FACE;
+            case HAIR_STYLE, HAIR_COLOR -> SkinBase.HAIR;
+            case BODY_SHAPE, UNDERWEAR_STYLE, UNDERWEAR_COLOR -> SkinBase.OUTFIT;
+            default -> 0;
+        };
+    }
+
+    /** Ce choix est-il encore celui du skin de départ ? */
+    public boolean keptField(int field) {
+        return keeps(zone(field));
+    }
+
+    private static int nearest(int[] colors, int color) {
+        int best = 0;
+        for (int i = 1; i < colors.length; i++) {
+            if (SkinBase.distance(colors[i], color) < SkinBase.distance(colors[best], color)) best = i;
+        }
+        return best;
+    }
+
+    /** Couleur de peau : celle du skin de départ tant qu'elle est gardée. */
+    int skinTone() {
+        return keeps(SkinBase.TONE) ? base.tone() : SKIN_TONES[value[SKIN]];
+    }
 
     public static int count(int field) {
         return OPTIONS[field].length;
@@ -182,7 +252,7 @@ public class CharacterLook {
     /** Couleur (ARGB) affichée pour un champ de couleur. */
     public int swatch(int field) {
         return switch (field) {
-            case SKIN -> SKIN_TONES[value[SKIN]];
+            case SKIN -> skinTone();
             case EYE_COLOR -> EYE_COLORS[value[EYE_COLOR]];
             case HAIR_COLOR -> HAIR_COLORS[value[HAIR_COLOR]];
             case LIP -> lipColor();
@@ -202,10 +272,12 @@ public class CharacterLook {
         CharacterLook copy = new CharacterLook();
         System.arraycopy(value, 0, copy.value, 0, FIELDS);
         copy.slim = slim;
+        copy.base(base, kept);
         return copy;
     }
 
     public void randomize(Random random) {
+        base(null, 0);
         for (int i = 0; i < FIELDS; i++) value[i] = random.nextInt(count(i));
         slim = random.nextBoolean();
         // Quelques réglages plus probables, pour des PNJ crédibles.
@@ -233,8 +305,12 @@ public class CharacterLook {
         }
     }
 
-    /** À appeler après avoir changé un choix : un nouveau motif ou endroit recentre le tatouage. */
+    /**
+     * À appeler après avoir changé un choix : la zone concernée n'est plus celle du skin de départ, et un nouveau motif
+     * ou endroit recentre le tatouage.
+     */
     public void changed(int field) {
+        kept &= ~zone(field);
         if (field < TATTOO || field >= FIELDS) return;
         int slot = TATTOO + (field - TATTOO) / 4 * 4;
         int part = (field - TATTOO) % 4;
@@ -362,13 +438,18 @@ public class CharacterLook {
 
     /** Les RES × RES pixels du skin (ARGB, 0 = transparent), ligne par ligne. */
     public int[] paint() {
+        return base != null ? base.paint(this) : paintOwn();
+    }
+
+    /** Le personnage du créateur seul, sans le skin de départ. */
+    int[] paintOwn() {
         px = new int[PAINT_RES * PAINT_RES];
         hairMask = new boolean[PAINT_RES * PAINT_RES];
         int a = slim ? 3 : 4;
         rightArm = new Box(40, 16, a, 12, 4);
         leftArm = new Box(32, 48, a, 12, 4);
 
-        int base = SKIN_TONES[value[SKIN]];
+        int base = skinTone();
         float dark = 1F - luminance(base);
         sBase = base;
         sHi = mix(base, 0xFFFFEFD4, 0.4F);
@@ -392,7 +473,7 @@ public class CharacterLook {
         paintMarks(true);
         bare = px.clone();
         clothMask = new boolean[px.length];
-        paintUnderwear();
+        if (!unclothed) paintUnderwear();
         boolean[] cloth = clothMask;
         clothMask = null;
         int[] dressed = px.clone();
@@ -409,8 +490,10 @@ public class CharacterLook {
         }
         int style = value[HAIR_STYLE];
         boolean curly = style == 10 || style == 11 || style == 31 || style == 33 || style == 35 || style == 44;
-        return new SkinFinish(this, new SkinFinish.Layers(skin, bare, dressed, cloth, px, hairMask, sBase, sHi, sDeep,
-                h.clone(), curly), hasTop(value[UNDERWEAR_STYLE])).paint();
+        SkinFinish finish = new SkinFinish(this, new SkinFinish.Layers(skin, bare, dressed, cloth, px, hairMask, sBase, sHi, sDeep,
+                h.clone(), curly), hasTop(value[UNDERWEAR_STYLE]));
+        cover = finish.cover;
+        return finish.paint();
     }
 
     /** Rectangle d'une face (x, y, largeur, hauteur) en pixels HD. */
@@ -911,12 +994,12 @@ public class CharacterLook {
     /** Teinte des lèvres ; les naturelles reprennent la peau en plus rosé. */
     int lipTint() {
         int l = value[LIP];
-        return mix(SKIN_TONES[value[SKIN]], LIP_TINTS[l], Math.min(1F, LIP_AMOUNTS[l] * 1.25F));
+        return mix(skinTone(), LIP_TINTS[l], Math.min(1F, LIP_AMOUNTS[l] * 1.25F));
     }
 
     private int lipColor() {
         int l = value[LIP];
-        return mix(SKIN_TONES[value[SKIN]], LIP_TINTS[l], LIP_AMOUNTS[l]);
+        return mix(skinTone(), LIP_TINTS[l], LIP_AMOUNTS[l]);
     }
 
     // --- Corps (torse : 16 × 24 pixels) ------------------------------------------------------
