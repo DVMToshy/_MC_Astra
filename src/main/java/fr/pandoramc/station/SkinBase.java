@@ -389,7 +389,7 @@ public final class SkinBase {
         int best = 0;
         float least = Float.MAX_VALUE;
         for (int i = 0; i < colors.length; i++) {
-            float d = distance(colors[i], color) + 1200 * hue(colors[i], color) * luminance(color);
+            float d = distance(colors[i], color) + 2500 * hue(colors[i], color) * luminance(color);
             if (d < least) {
                 least = d;
                 best = i;
