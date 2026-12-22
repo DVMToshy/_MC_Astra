@@ -20,7 +20,10 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.station.CharacterLook;
 import fr.pandoramc.station.MerchantSkins;
+import fr.pandoramc.station.SkinLibrary;
+import fr.pandoramc.station.SkinPng;
 import fr.pandoramc.station.StationNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -49,6 +52,8 @@ public final class SkinCache {
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
     private static int counter = 0;
+    /** Choix du créateur de personnage retrouvés dans les skins « custom:… ». */
+    private static final Map<String, CharacterLook> LOOKS = new ConcurrentHashMap<>();
 
     private SkinCache() {}
 
@@ -110,6 +115,7 @@ public final class SkinCache {
     public static void receive(String id, byte[] png) {
         try {
             register(id, toModern(NativeImage.read(new ByteArrayInputStream(png))), null);
+            rememberLook(id, png);
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : skin « {} » illisible : {}", id, e.toString());
             CACHE.put(id, new Entry(null, null, true));
@@ -119,6 +125,24 @@ public final class SkinCache {
     /** Le skin qu'on vient de dessiner : affiché tout de suite, sans attendre le serveur. */
     public static void put(String id, NativeImage image) {
         register(id, image, null);
+    }
+
+    /** Un skin fait dans le jeu, avec les choix du créateur s'il en contient. */
+    public static void put(byte[] png, NativeImage image) {
+        String id = SkinLibrary.idOf(png);
+        register(id, image, null);
+        rememberLook(id, png);
+    }
+
+    private static void rememberLook(String id, byte[] png) {
+        CharacterLook look = SkinPng.look(png);
+        if (look != null) LOOKS.put(id, look);
+    }
+
+    /** Copie des choix du créateur qui ont fait ce skin, ou null (autre skin, retouche à la main, ancien skin). */
+    public static CharacterLook look(String source) {
+        CharacterLook look = LOOKS.get(source);
+        return look != null ? look.copy() : null;
     }
 
     private static void register(String key, NativeImage image, Boolean slim) {

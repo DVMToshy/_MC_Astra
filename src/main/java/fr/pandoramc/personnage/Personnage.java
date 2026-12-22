@@ -176,11 +176,7 @@ public final class Personnage {
         CompoundTag data = player.getData(DATA);
         int[] values = data.getIntArray("look");
         if (data.getString("skin").isEmpty() || values.length == 0 || data.getInt("rendu") >= CharacterLook.VERSION) return;
-        CharacterLook look = new CharacterLook();
-        for (int i = 0; i < Math.min(values.length, CharacterLook.FIELDS); i++) {
-            look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
-        }
-        look.slim = data.getBoolean("slim");
+        CharacterLook look = CharacterLook.of(values, data.getBoolean("slim"));
         byte[] png = SkinPng.encode(look.paint(), CharacterLook.RES, CharacterLook.RES);
         if (!SkinLibrary.looksLikePng(png)) return;
         CompoundTag updated = data.copy();

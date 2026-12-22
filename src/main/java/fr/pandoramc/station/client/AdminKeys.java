@@ -2,6 +2,7 @@ package fr.pandoramc.station.client;
 
 import org.lwjgl.glfw.GLFW;
 
+import fr.pandoramc.mob.Bandit;
 import fr.pandoramc.station.MerchantNpc;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -31,6 +32,8 @@ public final class AdminKeys {
             }
             if (mc.crosshairPickEntity instanceof MerchantNpc npc) {
                 mc.setScreen(new AdminScreen(npc.getId(), npc.getName().getString()));
+            } else if (mc.crosshairPickEntity instanceof Bandit bandit) {
+                mc.setScreen(new AdminScreen(bandit.getId(), bandit.getName().getString()));
             } else {
                 mc.setScreen(new AdminScreen(-1, ""));
             }
