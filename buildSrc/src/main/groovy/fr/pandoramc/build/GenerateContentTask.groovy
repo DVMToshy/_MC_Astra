@@ -666,6 +666,28 @@ abstract class GenerateContentTask extends DefaultTask {
             double e = number(data.echelle, 1, 1, 4, false, "${where} : \"echelle\" (1 = taille du modèle, 2 = deux fois plus grand)")
             if (e > 1.001) block.echelle = e
         }
+        // Points et zones ci-dessous : en pixels du modèle dans le JSON, agrandis comme lui ("echelle") pour le jeu.
+        double ech = (block.echelle ?: 1) as double
+        def points = { def liste, int taille, String quoi ->
+            if (!(liste instanceof List) || (liste as List).isEmpty() || (liste as List).any { !(it instanceof List) || it.size() != taille || it.any { v -> !(v instanceof Number) } }) {
+                errors << "${where} : \"${quoi}\" doit être une liste de ${taille} nombres par ligne (pixels du modèle).".toString()
+                return []
+            }
+            (liste as List).collect { List p -> (0..<taille).collect { int i -> i % 3 == 1 ? (p[i] as double) * ech : 8 + ((p[i] as double) - 8) * ech } }
+        }
+        // Gouttes d'eau qui tombent (filtre à eau) : points [x, y, z].
+        if (data.gouttes != null) block.gouttes = points(data.gouttes, 3, 'gouttes')
+        // Barricade à pieux : blesse quand on touche le modèle dans une des zones [x1, y1, z1, x2, y2, z2].
+        if (data.piquants != null) {
+            Map q = data.piquants instanceof Map ? data.piquants as Map : [:]
+            block.piquants = [degats: number(q.degats, 2, 0.5, 20, false, "${where} : \"piquants.degats\" (2 = un coeur)"), zones: points(q.zones, 6, 'piquants.zones')]
+        }
+        // Chaise ou lit : x, y, z = dessus de l'assise, ou haut de la tête sur le matelas ("allonge": true).
+        if (data.siege != null) {
+            Map q = data.siege instanceof Map ? data.siege as Map : [:]
+            List p = points([[q.x, q.y, q.z]], 3, 'siege')
+            if (p) block.siege = [x: p[0][0], y: p[0][1], z: p[0][2], allonge: q.allonge == true]
+        }
         // Échange : clic droit avec un item (marmite) = le bloc devient un autre bloc ("poser"),
         // clic droit main vide = on reprend l'item et le bloc redevient l'autre ("retirer").
         // "poser" peut être une liste (plusieurs items : marmite ou poêle) ; toujours écrit en liste.

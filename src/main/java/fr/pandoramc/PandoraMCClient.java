@@ -46,6 +46,8 @@ public class PandoraMCClient {
         // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);
+        // Chaises et lits : joueurs assis ou allongés.
+        fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
