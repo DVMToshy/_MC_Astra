@@ -13,6 +13,7 @@ import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
 import fr.pandoramc.armes.Armurerie.Part;
 import fr.pandoramc.armes.ArmurierBlock;
+import fr.pandoramc.armes.Epaves;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -57,7 +58,7 @@ public class ArmurerieAdminScreen extends Screen {
 
     private static final class ECraft {
         String id, nom, gun, source, rarete;
-        int base, temps;
+        int base, temps, epaves, ferraille;
         boolean difficile;
         List<EPart> parts = new ArrayList<>();
         /** Tables où l'arme se monte (vide = toutes). */
@@ -71,6 +72,8 @@ public class ArmurerieAdminScreen extends Screen {
             rarete = c.rarete();
             difficile = c.difficile();
             tables = new ArrayList<>(c.tables());
+            epaves = c.epaves();
+            ferraille = c.ferraille();
             base = c.base();
             temps = c.temps();
             for (Part p : c.parts()) parts.add(new EPart(p));
@@ -92,6 +95,8 @@ public class ArmurerieAdminScreen extends Screen {
     private boolean rarMode;
     /** Choix des tables du craft, affiché au même endroit. */
     private boolean tabMode;
+    /** Ce que laisse un montage raté, affiché au même endroit. */
+    private boolean ratMode;
     private final List<String> toutes = ArmurierBlock.tables();
     private int rarSel = -1;
     private long deleteArmed = -10000;
@@ -226,7 +231,7 @@ public class ArmurerieAdminScreen extends Screen {
     }
 
     private int rowY(int i) {
-        return y0 + 34 + i * 24;
+        return y0 + 34 + i * 21;
     }
 
     /**
@@ -282,6 +287,7 @@ public class ArmurerieAdminScreen extends Screen {
             renderEditor(g, mx, my, c);
             if (rarMode) renderRaretes(g, mx, my);
             else if (tabMode) renderTables(g, mx, my, c);
+            else if (ratMode) renderRate(g, mx, my, c);
             else renderParts(g, mx, my, c);
         }
         if (!toast.isEmpty() && Util.getMillis() - toastAt < 2500) {
@@ -366,6 +372,9 @@ public class ArmurerieAdminScreen extends Screen {
                 in(mx, my, mx0, rowY(6), hw, 18), tabMode, true);
         ArmurerieClient.button(g, font, "Raretés", mx0 + hw + 6, rowY(6), hw, 18,
                 in(mx, my, mx0 + hw + 6, rowY(6), hw, 18), rarMode, true);
+        String reste = "Si raté : " + c.epaves + (c.epaves > 1 ? " armes + " : " arme + ") + ferraille(c) + " ferr.";
+        ArmurerieClient.button(g, font, ArmurerieClient.fit(font, reste, MID_W - 10), mx0, rowY(7), MID_W, 18,
+                in(mx, my, mx0, rowY(7), MID_W, 18), ratMode, true);
         ArmurerieClient.button(g, font, "Donner le plan", mx0, by, hw, 18, in(mx, my, mx0, by, hw, 18), false, true);
         boolean armed = Util.getMillis() - deleteArmed < 3000;
         int dx = mx0 + hw + 6;
@@ -554,6 +563,58 @@ public class ArmurerieAdminScreen extends Screen {
         return false;
     }
 
+    // ---- ce que laisse un montage raté ----
+
+    private static final int RATE_ROW = 26;
+
+    /** Type TaCZ de l'arme du craft (vide si inconnu). */
+    private String typeOf(ECraft c) {
+        for (TaczGunList.Gun gun : guns()) if (gun.id().equals(c.gun)) return gun.type();
+        return "";
+    }
+
+    private int ferraille(ECraft c) {
+        return c.ferraille == Epaves.AUTO ? Epaves.ferrailleAuto(typeOf(c)) : c.ferraille;
+    }
+
+    private void renderRate(GuiGraphics g, int mx, int my, ECraft c) {
+        int rx = rightX(), rw = rightW(), minus = rx + rw - 76, plus = rx + rw - 20;
+        g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, "Montage raté : " + (c.nom.isBlank() ? "Arme" : c.nom), rw)), rx, y0 + 36, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Ce que le joueur récupère quand il rate cette arme.", rw)), rx, y0 + 48, Ui.MUTED, false);
+        String[] items = {Epaves.epave(typeOf(c)), Epaves.FERRAILLE};
+        String[] vals = {String.valueOf(c.epaves), c.ferraille == Epaves.AUTO ? "Auto " + ferraille(c) : String.valueOf(c.ferraille)};
+        for (int i = 0; i < 2; i++) {
+            int ry = rarTop() + i * RATE_ROW;
+            Ui.smoothRound(g, rx, ry, rw, RATE_ROW - 3, 5, 0x14FFFFFF);
+            ItemStack it = Pages.icon(items[i]);
+            ArmurerieClient.item(g, it, rx + 4, ry + 2, 19);
+            g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, it.getHoverName().getString(), rw - 108)), rx + 28, ry + 8, Ui.TEXT, false);
+            ArmurerieClient.button(g, font, "−", minus, ry + 4, 15, 15, in(mx, my, minus, ry + 4, 15, 15), false, true);
+            Component v = Ui.modernBold(vals[i]);
+            g.drawString(font, v, minus + 15 + (plus - minus - 15 - font.width(v)) / 2, ry + 8, Ui.TEXT, false);
+            ArmurerieClient.button(g, font, "+", plus, ry + 4, 15, 15, in(mx, my, plus, ry + 4, 15, 15), false, true);
+        }
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Auto : plus l'arme est grosse, plus il y a de ferraille.", rw)),
+                rx, rarTop() + 2 * RATE_ROW + 4, Ui.MUTED, false);
+    }
+
+    private boolean clickRate(double mx, double my, ECraft c) {
+        int rx = rightX(), rw = rightW(), minus = rx + rw - 76, plus = rx + rw - 20;
+        for (int i = 0; i < 2; i++) {
+            int ry = rarTop() + i * RATE_ROW + 4;
+            boolean more = in(mx, my, plus, ry, 15, 15);
+            if (!more && !in(mx, my, minus, ry, 15, 15)) continue;
+            int step = (Screen.hasShiftDown() ? 10 : 1) * (more ? 1 : -1);
+            if (i == 0) c.epaves = Math.max(0, Math.min(Epaves.MAX_EPAVES, c.epaves + step));
+            // sous 0 : retour au nombre automatique
+            else c.ferraille = Math.max(Epaves.AUTO, Math.min(Epaves.MAX_FERRAILLE, c.ferraille + step));
+            dirty = true;
+            click();
+            return true;
+        }
+        return false;
+    }
+
     // ---- raretés des plans trouvés ----
 
     private static final int RAR_ROW = 18;
@@ -683,7 +744,7 @@ public class ArmurerieAdminScreen extends Screen {
             for (EPart p : c.parts) parts.add(new Part(p.nom, p.item, List.copyOf(p.os), List.copyOf(p.apres), p.serrage));
             ERar r = rarOf(c);
             list.add(new Craft(c.id, c.nom.isBlank() ? "Arme" : c.nom.strip(), c.gun, c.base, c.temps, c.source, parts,
-                    r == null ? "commune" : r.id, c.difficile, List.copyOf(c.tables)));
+                    r == null ? "commune" : r.id, c.difficile, List.copyOf(c.tables), c.epaves, c.ferraille));
         }
         List<Armurerie.Rarete> rl = new ArrayList<>();
         for (ERar r : raretes) rl.add(new Armurerie.Rarete(r.id, r.nom.isBlank() ? "Rareté" : r.nom.strip(), r.taux));
@@ -840,13 +901,22 @@ public class ArmurerieAdminScreen extends Screen {
         if (in(mx, my, mx0, rowY(6), hw, 18)) {
             tabMode = !tabMode;
             rarMode = false;
+            ratMode = false;
             click();
             return true;
         }
         if (in(mx, my, mx0 + hw + 6, rowY(6), hw, 18)) {
             rarMode = !rarMode;
             tabMode = false;
+            ratMode = false;
             rarSel = -1;
+            click();
+            return true;
+        }
+        if (in(mx, my, mx0, rowY(7), MID_W, 18)) {
+            ratMode = !ratMode;
+            tabMode = false;
+            rarMode = false;
             click();
             return true;
         }
@@ -868,8 +938,8 @@ public class ArmurerieAdminScreen extends Screen {
             } else deleteArmed = Util.getMillis();
             return true;
         }
-        if (rarMode || tabMode) {
-            if (rarMode ? clickRaretes(mx, my) : clickTables(mx, my, c)) return true;
+        if (rarMode || tabMode || ratMode) {
+            if (rarMode ? clickRaretes(mx, my) : tabMode ? clickTables(mx, my, c) : clickRate(mx, my, c)) return true;
             return super.mouseClicked(mx, my, button);
         }
         for (int i = 0; i < 7 && curPart() == null; i++) {
