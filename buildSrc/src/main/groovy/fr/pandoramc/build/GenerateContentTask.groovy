@@ -536,8 +536,8 @@ abstract class GenerateContentTask extends DefaultTask {
         Map variants = [:]
         ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
             ['floor', 'wall', 'ceiling'].each { String face ->
-                int x = face == 'wall' ? (hangs ? 0 : 90) : ((face == 'ceiling') != hangs ? 180 : 0)
-                int ry = x == 180 ? (y + 180) % 360 : y
+                int x = face == 'wall' ? (hangs ? 0 : 270) : ((face == 'ceiling') != hangs ? 180 : 0)
+                int ry = x ? (y + 180) % 360 : y
                 Map v = [model: face == 'wall' ? wallModel : "${modId}:block/${id}".toString()]
                 if (x) v.x = x
                 if (ry) v.y = ry

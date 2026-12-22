@@ -86,9 +86,10 @@ public class FloreBlock extends ContentBlock {
     /** Un point du modèle (pixels) à sa place dans le monde (pixels), comme les rotations du fichier blockstates. */
     private Vec3 place(AttachFace face, Direction facing, double x, double y, double z) {
         if (face == AttachFace.WALL) {
-            if (!hangs) {   // la base (y = 0) contre le mur, le chapeau vers l'extérieur
+            if (!hangs) {   // la base (y = 0) contre le mur, le chapeau vers l'extérieur, l'avant du modèle vers le haut
                 double t = y;
-                y = z;
+                x = 16 - x;
+                y = 16 - z;
                 z = 16 - t;
             }
         } else if ((face == AttachFace.CEILING) != hangs) {   // tête en bas

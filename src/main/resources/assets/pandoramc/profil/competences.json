@@ -1,0 +1,89 @@
+{
+  "exemple": {"points": 3, "acquises": ["Endurci", "Estomac solide", "Œil de fouille", "Bricoleur", "Découpe propre", "Premiers gestes"]},
+  "branches": [
+    {"nom": "Survie", "couleur": "#3a5c22", "sx": -1, "sy": -1, "competences": [
+      {"nom": "Endurci", "effet": "La soif et la faim baissent 10 % moins vite.", "icone": "droplets", "cout": 1, "colonne": 1.15, "rangee": 2},
+      {"nom": "Estomac solide", "effet": "L’eau contaminée et la nourriture périmée te rendent moins malade.", "icone": "milk", "cout": 1, "colonne": 2.5, "rangee": 2, "apres": "Endurci"},
+      {"nom": "Dur au mal", "effet": "Tu saignes deux fois moins longtemps.", "icone": "heart_crack", "cout": 2, "colonne": 3.8, "rangee": 2, "apres": "Estomac solide"},
+      {"nom": "Increvable", "effet": "Une fois par jour, tu te relèves avec un peu de vie au lieu de mourir.", "icone": "shield_plus", "cout": 3, "colonne": 5.1, "rangee": 2, "apres": "Dur au mal"},
+      {"nom": "Réserves", "effet": "Bien manger te cale 25 % plus longtemps.", "icone": "package", "cout": 2, "colonne": 3.8, "rangee": 3, "apres": "Estomac solide"},
+      {"nom": "Sang chaud", "effet": "Près d’un feu de camp, tu récupères plus vite.", "icone": "flame", "cout": 3, "colonne": 5.1, "rangee": 3, "apres": "Réserves"},
+      {"nom": "Œil de fouille", "effet": "Tu fouilles les caisses et les casiers 20 % plus vite.", "icone": "search", "cout": 1, "colonne": 1.15, "rangee": 3, "apres": "Endurci"},
+      {"nom": "Flair", "effet": "Tu trouves plus souvent des objets rares en fouillant.", "icone": "sparkles", "cout": 2, "colonne": 2.5, "rangee": 4, "apres": "Œil de fouille"},
+      {"nom": "Main heureuse", "effet": "Une fouille sur dix te donne un objet en plus.", "icone": "clover", "cout": 3, "colonne": 3.8, "rangee": 4, "apres": "Flair"},
+      {"nom": "Grandes poches", "effet": "Tu gagnes 2 cases d’inventaire, même sans sac.", "icone": "backpack", "cout": 2, "colonne": 1.15, "rangee": 4, "apres": "Œil de fouille"},
+      {"nom": "Bon marcheur", "effet": "Courir te donne moins faim.", "icone": "footprints", "cout": 2, "colonne": 2.5, "rangee": 5, "apres": "Grandes poches"},
+      {"nom": "Nyctalope", "effet": "Tu vois un peu mieux dans le noir.", "icone": "moon", "cout": 3, "colonne": 3.8, "rangee": 5, "apres": "Bon marcheur"}
+    ]},
+    {"nom": "Combat", "couleur": "#a5352a", "sx": 1, "sy": -1, "competences": [
+      {"nom": "Poigne ferme", "effet": "Le recul des armes à feu est réduit de 10 %.", "icone": "hand", "cout": 1, "colonne": 1.15, "rangee": 2},
+      {"nom": "Mains rapides", "effet": "Tu recharges 15 % plus vite.", "icone": "rotate_cw", "cout": 1, "colonne": 2.5, "rangee": 2, "apres": "Poigne ferme"},
+      {"nom": "Tir posé", "effet": "Accroupi, tes balles partent plus droit.", "icone": "crosshair", "cout": 2, "colonne": 3.8, "rangee": 2, "apres": "Mains rapides"},
+      {"nom": "Œil de lynx", "effet": "Tes tirs à la tête font 15 % de dégâts en plus.", "icone": "eye", "cout": 3, "colonne": 5.1, "rangee": 2, "apres": "Tir posé"},
+      {"nom": "Dégaine", "effet": "Tu sors ton arme deux fois plus vite.", "icone": "zap", "cout": 2, "colonne": 3.8, "rangee": 3, "apres": "Mains rapides"},
+      {"nom": "Balle chanceuse", "effet": "Un tir sur vingt ne consomme pas de munition.", "icone": "circle_dot", "cout": 3, "colonne": 5.1, "rangee": 3, "apres": "Dégaine"},
+      {"nom": "Lancier", "effet": "Les lances et la hache d’incendie frappent 15 % plus fort.", "icone": "swords", "cout": 1, "colonne": 1.15, "rangee": 3, "apres": "Poigne ferme"},
+      {"nom": "Allonge", "effet": "Tes coups à deux mains touchent un peu plus loin.", "icone": "move_horizontal", "cout": 2, "colonne": 2.5, "rangee": 4, "apres": "Lancier"},
+      {"nom": "Coup lourd", "effet": "Un coup bien chargé fait reculer les créatures.", "icone": "hammer", "cout": 3, "colonne": 3.8, "rangee": 4, "apres": "Allonge"},
+      {"nom": "Garde haute", "effet": "Tu prends moins de dégâts au corps à corps.", "icone": "shield", "cout": 2, "colonne": 1.15, "rangee": 4, "apres": "Lancier"},
+      {"nom": "Sang-froid", "effet": "Une fois par nuit, tu peux te dégager d’une créature qui t’attrape.", "icone": "snowflake", "cout": 2, "colonne": 2.5, "rangee": 5, "apres": "Garde haute"},
+      {"nom": "Dernier debout", "effet": "Presque mort, tu frappes 25 % plus fort.", "icone": "flag", "cout": 3, "colonne": 3.8, "rangee": 5, "apres": "Sang-froid"}
+    ]},
+    {"nom": "Artisanat", "couleur": "#8f4f08", "sx": 1, "sy": 0, "competences": [
+      {"nom": "Bricoleur", "effet": "Tu rates moins souvent tes montages à l’établi.", "icone": "wrench", "cout": 1, "colonne": 1.7, "rangee": 0},
+      {"nom": "Découpe propre", "effet": "Tu récupères plus de matériaux en démontant.", "icone": "scissors", "cout": 1, "colonne": 3.0, "rangee": -1, "apres": "Bricoleur"},
+      {"nom": "Armurier", "effet": "Tu lis les plans d’arme abîmés sans perdre de pièces.", "icone": "drafting_compass", "cout": 2, "colonne": 4.2, "rangee": -1, "apres": "Découpe propre"},
+      {"nom": "Canon poli", "effet": "Les armes que tu montes tirent plus droit.", "icone": "cylinder", "cout": 2, "colonne": 5.4, "rangee": -1, "apres": "Armurier"},
+      {"nom": "Maître armurier", "effet": "Un montage raté te rend la moitié des pièces.", "icone": "medal", "cout": 3, "colonne": 6.6, "rangee": -1, "apres": "Canon poli"},
+      {"nom": "Soudeur", "effet": "Tu peux réparer les objets en métal.", "icone": "flame_kindling", "cout": 1, "colonne": 3.0, "rangee": 0, "apres": "Bricoleur"},
+      {"nom": "Renfort", "effet": "Tes portes et tes coffres résistent mieux.", "icone": "shield_check", "cout": 2, "colonne": 4.2, "rangee": 0, "apres": "Soudeur"},
+      {"nom": "Maître artisan", "effet": "Ce que tu fabriques s’use deux fois moins vite.", "icone": "trophy", "cout": 3, "colonne": 5.4, "rangee": 0, "apres": "Renfort"},
+      {"nom": "Mécano", "effet": "Tu remets en marche un générateur en panne plus vite.", "icone": "cog", "cout": 1, "colonne": 3.0, "rangee": 1, "apres": "Bricoleur"},
+      {"nom": "Petit débit", "effet": "Les générateurs que tu remplis consomment moins de carburant.", "icone": "fuel", "cout": 2, "colonne": 4.2, "rangee": 1, "apres": "Mécano"},
+      {"nom": "Électricien", "effet": "Tu récupères les circuits sans les griller.", "icone": "plug_zap", "cout": 2, "colonne": 5.4, "rangee": 1, "apres": "Petit débit"},
+      {"nom": "Serrurier", "effet": "Tu peux copier une clé.", "icone": "key_round", "cout": 3, "colonne": 6.6, "rangee": 1, "apres": "Électricien"}
+    ]},
+    {"nom": "Cuisine", "couleur": "#7a3f78", "sx": 1, "sy": 1, "competences": [
+      {"nom": "Cuistot", "effet": "Tes plats nourrissent 15 % de plus et brûlent moins vite.", "icone": "chef_hat", "cout": 1, "colonne": 1.15, "rangee": 2},
+      {"nom": "Boucher", "effet": "Tu tires plus de viande d’une carcasse.", "icone": "beef", "cout": 1, "colonne": 2.5, "rangee": 2, "apres": "Cuistot"},
+      {"nom": "Tanneur", "effet": "Tu récupères plus souvent une peau ou un cuir intact.", "icone": "scroll", "cout": 2, "colonne": 3.8, "rangee": 2, "apres": "Boucher"},
+      {"nom": "Viande sûre", "effet": "Tu peux cuire la viande de créature sans risque.", "icone": "drumstick", "cout": 3, "colonne": 5.1, "rangee": 2, "apres": "Tanneur"},
+      {"nom": "Fumoir", "effet": "La viande que tu cuis se garde deux fois plus longtemps.", "icone": "cloud", "cout": 2, "colonne": 3.8, "rangee": 3, "apres": "Boucher"},
+      {"nom": "Bouillon d’os", "effet": "Tu peux faire une soupe avec des os.", "icone": "soup", "cout": 3, "colonne": 5.1, "rangee": 3, "apres": "Fumoir"},
+      {"nom": "Garde-manger", "effet": "La nourriture que tu portes périme moins vite.", "icone": "refrigerator", "cout": 1, "colonne": 1.15, "rangee": 3, "apres": "Cuistot"},
+      {"nom": "Conserves maison", "effet": "Tu peux mettre tes plats en bocal.", "icone": "archive", "cout": 2, "colonne": 2.5, "rangee": 4, "apres": "Garde-manger"},
+      {"nom": "Eau claire", "effet": "Tu purifies l’eau sans gaspiller une goutte.", "icone": "glass_water", "cout": 3, "colonne": 3.8, "rangee": 4, "apres": "Conserves maison"},
+      {"nom": "Fines herbes", "effet": "Un ingrédient en plus donne un bonus plus fort.", "icone": "leaf", "cout": 2, "colonne": 1.15, "rangee": 4, "apres": "Garde-manger"},
+      {"nom": "Grande tablée", "effet": "Tes plats donnent un bonus à tous ceux qui mangent avec toi.", "icone": "utensils", "cout": 2, "colonne": 2.5, "rangee": 5, "apres": "Fines herbes"},
+      {"nom": "Chef de la station", "effet": "Tu prépares deux portions pour le prix d’une.", "icone": "crown", "cout": 3, "colonne": 3.8, "rangee": 5, "apres": "Grande tablée"}
+    ]},
+    {"nom": "Médecine", "couleur": "#2b6190", "sx": -1, "sy": 1, "competences": [
+      {"nom": "Premiers gestes", "effet": "Tu poses bandages et pansements 20 % plus vite.", "icone": "bandage", "cout": 1, "colonne": 1.15, "rangee": 2},
+      {"nom": "Garrot", "effet": "Un garrot posé par toi arrête le saignement sur-le-champ.", "icone": "grip_horizontal", "cout": 1, "colonne": 2.5, "rangee": 2, "apres": "Premiers gestes"},
+      {"nom": "Points de suture", "effet": "Les coupures que tu recouds ne se rouvrent plus.", "icone": "scissors", "cout": 2, "colonne": 3.8, "rangee": 2, "apres": "Garrot"},
+      {"nom": "Chirurgien", "effet": "Tu retires une balle sans faire saigner davantage.", "icone": "cross", "cout": 3, "colonne": 5.1, "rangee": 2, "apres": "Points de suture"},
+      {"nom": "Attelle rapide", "effet": "Tu poses une attelle deux fois plus vite.", "icone": "bone", "cout": 2, "colonne": 3.8, "rangee": 3, "apres": "Garrot"},
+      {"nom": "Convalescence", "effet": "Les joueurs que tu soignes récupèrent plus vite.", "icone": "bed", "cout": 3, "colonne": 5.1, "rangee": 3, "apres": "Attelle rapide"},
+      {"nom": "Diagnostic", "effet": "Tu vois les blessures d’un autre joueur en le regardant.", "icone": "stethoscope", "cout": 1, "colonne": 1.15, "rangee": 3, "apres": "Premiers gestes"},
+      {"nom": "Bon dosage", "effet": "Morphine et antibiotiques durent 25 % plus longtemps.", "icone": "pill", "cout": 2, "colonne": 2.5, "rangee": 4, "apres": "Diagnostic"},
+      {"nom": "Sevrage", "effet": "Tu aides un joueur dépendant à décrocher plus vite.", "icone": "cigarette_off", "cout": 3, "colonne": 3.8, "rangee": 4, "apres": "Bon dosage"},
+      {"nom": "Mains propres", "effet": "Tes soins n’infectent jamais une plaie.", "icone": "sparkle", "cout": 2, "colonne": 1.15, "rangee": 4, "apres": "Diagnostic"},
+      {"nom": "Donneur", "effet": "Tu peux remplir une poche avec ton propre sang.", "icone": "droplet", "cout": 2, "colonne": 2.5, "rangee": 5, "apres": "Mains propres"},
+      {"nom": "Médecin de terrain", "effet": "Tu peux relever un joueur à terre avec un défibrillateur.", "icone": "heart_pulse", "cout": 3, "colonne": 3.8, "rangee": 5, "apres": "Donneur"}
+    ]},
+    {"nom": "Discrétion", "couleur": "#3f4c52", "sx": -1, "sy": 0, "competences": [
+      {"nom": "Pas léger", "effet": "Tes pas portent moins loin : les créatures t’entendent plus tard.", "icone": "feather", "cout": 1, "colonne": 1.7, "rangee": 0},
+      {"nom": "Silhouette", "effet": "Accroupi dans le noir, tu es repéré de moins loin.", "icone": "user_round", "cout": 1, "colonne": 3.0, "rangee": -1, "apres": "Pas léger"},
+      {"nom": "Ombre", "effet": "Dans le noir complet, ton nom ne s’affiche plus.", "icone": "contrast", "cout": 2, "colonne": 4.2, "rangee": -1, "apres": "Silhouette"},
+      {"nom": "Dos au mur", "effet": "Collé à un mur, tu es presque invisible pour les créatures.", "icone": "brick_wall", "cout": 2, "colonne": 5.4, "rangee": -1, "apres": "Ombre"},
+      {"nom": "Fantôme du métro", "effet": "Le Veilleur perd ta trace dès que tu sors de sa vue.", "icone": "ghost", "cout": 3, "colonne": 6.6, "rangee": -1, "apres": "Dos au mur"},
+      {"nom": "Immobile", "effet": "Si tu ne bouges plus, les créatures finissent par t’oublier.", "icone": "pause", "cout": 1, "colonne": 3.0, "rangee": 0, "apres": "Pas léger"},
+      {"nom": "Souffle court", "effet": "Tu ne fais plus de bruit en reprenant ton souffle.", "icone": "wind", "cout": 2, "colonne": 4.2, "rangee": 0, "apres": "Immobile"},
+      {"nom": "Sans odeur", "effet": "Le sang sur toi n’attire plus les créatures.", "icone": "flower", "cout": 3, "colonne": 5.4, "rangee": 0, "apres": "Souffle court"},
+      {"nom": "Main douce", "effet": "Tu ouvres les portes et les casiers sans bruit.", "icone": "door_open", "cout": 1, "colonne": 3.0, "rangee": 1, "apres": "Pas léger"},
+      {"nom": "Doigts de fée", "effet": "Tu forces les cadenas plus facilement.", "icone": "lock_open", "cout": 2, "colonne": 4.2, "rangee": 1, "apres": "Main douce"},
+      {"nom": "Diversion", "effet": "Tu lances un objet pour attirer les créatures ailleurs.", "icone": "bell", "cout": 2, "colonne": 5.4, "rangee": 1, "apres": "Doigts de fée"},
+      {"nom": "Pickpocket", "effet": "Tu peux fouiller un joueur à terre sans qu’il le voie.", "icone": "hand_heart", "cout": 3, "colonne": 6.6, "rangee": 1, "apres": "Diversion"}
+    ]}
+  ]
+}

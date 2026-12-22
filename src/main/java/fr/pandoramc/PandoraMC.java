@@ -110,6 +110,8 @@ public class PandoraMC {
         // Personnage RP des joueurs : /creer personnage, skin créé visible par tous.
         fr.pandoramc.personnage.Personnage.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.Personnage.class);
+        // Profil du joueur (F7) : fiche d'identité ; compétences et quêtes en affichage seulement.
+        fr.pandoramc.profil.Profil.register(modEventBus);
         // Blessures visibles sur le skin : bleus, coupures et balles à l'endroit touché.
         fr.pandoramc.blessures.Blessures.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Blessures.class);
