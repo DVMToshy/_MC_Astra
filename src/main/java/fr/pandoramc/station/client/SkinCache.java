@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -22,11 +24,13 @@ import com.mojang.blaze3d.platform.NativeImage;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.station.CharacterLook;
 import fr.pandoramc.station.MerchantSkins;
+import fr.pandoramc.station.SkinBase;
 import fr.pandoramc.station.SkinLibrary;
 import fr.pandoramc.station.SkinPng;
 import fr.pandoramc.station.StationNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -143,6 +147,26 @@ public final class SkinCache {
     public static CharacterLook look(String source) {
         CharacterLook look = LOOKS.get(source);
         return look != null ? look.copy() : null;
+    }
+
+    /** Le skin du compte Minecraft du joueur (pas celui de son personnage), pour partir de lui dans le créateur. */
+    public static CompletableFuture<SkinBase> accountSkin() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.getSkinManager().getOrLoad(mc.getGameProfile()).thenApplyAsync(skin -> {
+            try (InputStream in = skin.textureUrl() != null ? new ByteArrayInputStream(bytes(skin.textureUrl()))
+                    : mc.getResourceManager().open(skin.texture());
+                    NativeImage image = toModern(NativeImage.read(in))) {
+                int size = image.getWidth();
+                int[] argb = new int[size * size];
+                for (int i = 0; i < argb.length; i++) {
+                    int c = image.getPixelRGBA(i % size, i / size);
+                    argb[i] = (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF);
+                }
+                return SkinBase.of(argb, size, skin.model() == PlayerSkin.Model.SLIM);
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        }, DOWNLOADS);
     }
 
     private static void register(String key, NativeImage image, Boolean slim) {

@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 import fr.pandoramc.PandoraMC;
 import io.netty.buffer.ByteBuf;
 import fr.pandoramc.station.CharacterLook;
+import fr.pandoramc.station.SkinBase;
 import fr.pandoramc.station.SkinLibrary;
 import fr.pandoramc.station.SkinPng;
 import net.minecraft.commands.Commands;
@@ -163,6 +164,11 @@ public final class Personnage {
             }
             data.putIntArray("look", safe);
             data.putBoolean("slim", in.getBoolean("slim"));
+            SkinBase base = SkinBase.unpack(in.getByteArray("base"));
+            if (base != null) {
+                data.putByteArray("base", base.pack());
+                data.putInt("garde", in.getInt("garde") & SkinBase.ALL);
+            }
             data.putString("skin", SkinLibrary.get(player.getServer()).add(payload.png()));
             data.putInt("rendu", CharacterLook.VERSION);
             player.setData(DATA, data);
@@ -171,12 +177,19 @@ public final class Personnage {
         });
     }
 
+    /** Les choix d'apparence enregistrés, avec le skin Minecraft pris comme point de départ s'il y en a un. */
+    public static CharacterLook look(CompoundTag data) {
+        CharacterLook look = CharacterLook.of(data.getIntArray("look"), data.getBoolean("slim"));
+        look.base(SkinBase.unpack(data.getByteArray("base")), data.getInt("garde"));
+        return look;
+    }
+
     /** Un personnage fait avec un ancien dessin est repeint avec les mêmes choix. */
     private static void repaint(ServerPlayer player) {
         CompoundTag data = player.getData(DATA);
         int[] values = data.getIntArray("look");
         if (data.getString("skin").isEmpty() || values.length == 0 || data.getInt("rendu") >= CharacterLook.VERSION) return;
-        CharacterLook look = CharacterLook.of(values, data.getBoolean("slim"));
+        CharacterLook look = look(data);
         byte[] png = SkinPng.encode(look.paint(), CharacterLook.RES, CharacterLook.RES);
         if (!SkinLibrary.looksLikePng(png)) return;
         CompoundTag updated = data.copy();

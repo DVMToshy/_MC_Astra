@@ -46,6 +46,8 @@ final class SkinFinish {
     private final Part leftArm;
     private final int[] px = new int[RES * RES];
     private final boolean[] hairDone = new boolean[RES * RES];
+    /** Part de chaque pixel couverte par un tatouage, un poil ou un cheveu (0 à 1). */
+    final float[] cover = new float[RES * RES];
     private final int flush;
     private final boolean top;
 
@@ -756,6 +758,7 @@ final class SkinFinish {
                 float relief = Math.clamp(luminance(px[i]) / base, 0.6F, 1.25F);
                 int c2 = mix(shade(ink, relief), px[i], 0.08F);
                 px[i] = mix(px[i], c2, (ink >>> 24) / 255F * 0.94F);
+                cover[i] = Math.max(cover[i], (ink >>> 24) / 255F);
             }
         }
     }
@@ -820,6 +823,7 @@ final class SkinFinish {
                         int c = hairColor(r, x, jy);
                         px[i] = strand(c, x, y, f, p.u);
                         hairDone[i] = true;
+                        cover[i] = 1F;
                     } else if (onSkin) {
                         // Cheveux ras et barbes : poils mêlés à la peau.
                         int s = o + y / 2 * SRC + x / 2;
@@ -832,6 +836,7 @@ final class SkinFinish {
                         float n = noise(x, y, 71) * 0.5F + 0.5F * smooth(x * 1.1F, y / 3F, 73);
                         a = Math.clamp(a * (1F + 0.75F * n), 0F, 0.97F);
                         px[i] = mix(px[i], strand(in.hairTones[a > 0.6F ? 2 : 1], x, y, f, 9), a);
+                        cover[i] = Math.max(cover[i], a);
                     }
                 }
             }
