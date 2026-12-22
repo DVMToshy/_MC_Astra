@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.dependance.Dependance;
+import fr.pandoramc.immobilier.ImmobilierNetwork;
 import fr.pandoramc.personnage.Personnage;
 import fr.pandoramc.staff.Grade;
 import fr.pandoramc.staff.Staff;
@@ -157,6 +159,38 @@ public final class Joueurs {
         }
     }
 
+    /** Fichier d'un joueur absent (vide s'il n'existe pas ou est illisible). */
+    private static CompoundTag fichier(MinecraftServer server, UUID id) {
+        Path f = server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(id + ".dat");
+        try {
+            return Files.exists(f) ? NbtIo.readCompressed(f, NbtAccounter.unlimitedHeap()) : new CompoundTag();
+        } catch (Exception e) {
+            PandoraMC.LOGGER.warn("PandoraMC : fichier de joueur illisible : {}", f.getFileName());
+            return new CompoundTag();
+        }
+    }
+
+    // --- Pour les autres systèmes --------------------------------------------------------------
+
+    public static boolean connu(MinecraftServer server, UUID id) {
+        return Registre.get(server).joueurs.containsKey(id);
+    }
+
+    public static String pseudo(MinecraftServer server, UUID id) {
+        CompoundTag j = Registre.get(server).joueurs.get(id);
+        return j == null ? "" : j.getString("pseudo");
+    }
+
+    /** Le joueur déjà venu qui porte ce pseudo, même absent ; null si personne. */
+    public static UUID chercher(MinecraftServer server, String pseudo) {
+        ServerPlayer enLigne = server.getPlayerList().getPlayerByName(pseudo);
+        if (enLigne != null) return enLigne.getUUID();
+        for (Map.Entry<UUID, CompoundTag> e : Registre.get(server).joueurs.entrySet()) {
+            if (e.getValue().getString("pseudo").equalsIgnoreCase(pseudo)) return e.getKey();
+        }
+        return null;
+    }
+
     // --- Paquets -------------------------------------------------------------------------------
 
     /** Client → serveur : la liste ({@code joueur} vide) ou le profil d'un joueur (UUID). */
@@ -192,7 +226,7 @@ public final class Joueurs {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToServer(DemandePayload.TYPE, DemandePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer player) || Staff.shown(player) == Grade.AUCUN) return;
-            CompoundTag out = p.joueur().isEmpty() ? liste(player.server) : profil(player.server, p.joueur());
+            CompoundTag out = p.joueur().isEmpty() ? liste(player.server) : profil(player, p.joueur());
             if (out != null) PacketDistributor.sendToPlayer(player, new ReponsePayload(out));
         }));
         registrar.playToClient(ReponsePayload.TYPE, ReponsePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(
@@ -216,7 +250,9 @@ public final class Joueurs {
         return out;
     }
 
-    private static CompoundTag profil(MinecraftServer server, String uuid) {
+    /** Le profil complet, montré à {@code staff}. */
+    private static CompoundTag profil(ServerPlayer staff, String uuid) {
+        MinecraftServer server = staff.server;
         UUID id;
         try {
             id = UUID.fromString(uuid);
@@ -232,6 +268,9 @@ public final class Joueurs {
         out.putBoolean("enligne", enLigne != null);
         out.putLong("absent", Math.max(0, System.currentTimeMillis() - j.getLong("vu")));
         Profil.faction(server, uuid, out.getCompound("fiche"));
+        out.put("dependances", enLigne != null ? Dependance.resume(enLigne)
+                : Dependance.resume(fichier(server, id).getCompound("neoforge:attachments").get(PandoraMC.MODID + ":dependance")));
+        ImmobilierNetwork.logements(staff, id, out);
         return out;
     }
 }

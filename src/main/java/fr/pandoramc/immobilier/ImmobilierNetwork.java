@@ -19,6 +19,9 @@ import fr.pandoramc.immobilier.Immobilier.Etat;
 import fr.pandoramc.immobilier.Immobilier.Photo;
 import fr.pandoramc.immobilier.Immobilier.Reglages;
 import fr.pandoramc.immobilier.Immobilier.Terrain;
+import fr.pandoramc.profil.Joueurs;
+import fr.pandoramc.staff.Grade;
+import fr.pandoramc.staff.Staff;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
@@ -26,6 +29,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -57,7 +62,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ImmobilierNetwork {
     /** Ce qu'un joueur demande. {@code id} : le bien, la catégorie... */
     public static final int LIRE = 0, OUVRIR = 1, AJOUTER = 2, ECRIRE = 3, SUPPRIMER = 4, RESTAURER = 5, DELIMITER = 6, VISER = 7, ALLER = 8,
-            REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13;
+            REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13, HABITER = 14;
     /** Ce que le client fait de l'état reçu : le garder, ouvrir le livre, ouvrir la fiche à modifier. */
     public static final int GARDER = 0, LIVRE = 1, FICHE = 2;
 
@@ -216,7 +221,9 @@ public final class ImmobilierNetwork {
             surChange.run();
         }));
         r.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
-            if (ctx.player() instanceof ServerPlayer sp && !sp.isSpectator()) action(sp, p);
+            // Le staff peut aller voir un logement ou l'attribuer même en spectateur.
+            boolean staff = p.action() == ALLER || p.action() == HABITER;
+            if (ctx.player() instanceof ServerPlayer sp && (staff || !sp.isSpectator())) action(sp, p);
         }));
         r.playToServer(MorceauPayload.TYPE, MorceauPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer sp && !sp.isSpectator()) morceau(sp, p);
@@ -258,7 +265,15 @@ public final class ImmobilierNetwork {
         vu.categories.addAll(tout.categories);
         if (vu.admin) vu.agents.addAll(tout.agents);
         for (Bien b : tout.biens) if (visible(p, b)) vu.biens.add(b);
-        return vu.save(p.registryAccess());
+        CompoundTag out = vu.save(p.registryAccess());
+        // Qui habite où ne regarde que ceux qui tiennent la fiche.
+        for (Tag t : out.getList("Biens", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            if (peut(p, tout.bien(c.getInt("Id")), 0)) continue;
+            c.remove("Habitant");
+            c.remove("HabitantNom");
+        }
+        return out;
     }
 
     private static boolean visible(ServerPlayer p, Bien b) {
@@ -318,6 +333,13 @@ public final class ImmobilierNetwork {
             }
             case ALLER -> {
                 if (admin && b != null && b.terrain != null) aller(p, b.terrain);
+            }
+            case HABITER -> {
+                if (!peut(p, b, Immobilier.ETAT) || b.supprime > 0) return;
+                UUID qui = a.data().hasUUID("Joueur") ? a.data().getUUID("Joueur") : null;
+                if (qui != null && !Joueurs.connu(p.server, qui)) return;
+                loger(p.server, b, qui);
+                change(p.server);
             }
             case REGLAGES -> {
                 if (!admin) return;
@@ -412,7 +434,14 @@ public final class ImmobilierNetwork {
         b.note = n.note;
         System.arraycopy(n.infos, 1, b.infos, 1, b.infos.length - 1);
         b.montre = n.montre;
-        if (statut) b.etat = n.etat;
+        if (statut) {
+            b.etat = n.etat;
+            if (!n.habitantNom.equalsIgnoreCase(b.habitantNom)) {
+                UUID qui = n.habitantNom.isEmpty() ? null : Joueurs.chercher(p.server, n.habitantNom);
+                if (qui == null && !n.habitantNom.isEmpty()) dire(p, "Aucun joueur connu ne s'appelle " + n.habitantNom + ".");
+                else loger(p.server, b, qui);
+            } else if (b.etat == Immobilier.LIBRE) loger(p.server, b, null);
+        }
         if (etat.categorie(n.categorie) != null && (admin || moi.gere(n.categorie))) b.categorie = n.categorie;
         if (prix) {
             images(n.loyer, b.loyer, p.registryAccess());
@@ -437,6 +466,41 @@ public final class ImmobilierNetwork {
         }
         b.photos.clear();
         b.photos.addAll(suite);
+    }
+
+    /** Donne le bien à ce joueur (null = plus personne). Un bien habité est occupé, un bien rendu redevient libre. */
+    private static void loger(MinecraftServer server, Bien b, UUID qui) {
+        if (qui != null && b.etat == Immobilier.LIBRE) b.etat = Immobilier.OCCUPE;
+        if (qui == null && b.habitant != null && b.etat == Immobilier.OCCUPE) b.etat = Immobilier.LIBRE;
+        b.habitant = qui;
+        b.habitantNom = qui == null ? "" : Joueurs.pseudo(server, qui);
+    }
+
+    /**
+     * Pour F6 › Profils des joueurs : les biens où ce joueur habite, avec leur catégorie ; et, si {@code p} peut en attribuer,
+     * ceux où personne n'habite.
+     */
+    public static void logements(ServerPlayer p, UUID joueur, CompoundTag out) {
+        Etat etat = ImmobilierData.get(p.server).etat;
+        boolean admin = ItemEditsNetwork.canEdit(p);
+        ListTag chez = new ListTag(), vides = new ListTag();
+        for (Bien b : etat.ordre()) {
+            if (joueur.equals(b.habitant)) {
+                CompoundTag t = b.save(p.registryAccess());
+                Categorie c = etat.categorie(b.categorie);
+                if (c != null) t.put("Categorie", c.save());
+                chez.add(t);
+            } else if (admin && b.habitant == null) {
+                CompoundTag t = new CompoundTag();
+                t.putInt("Id", b.id);
+                t.putString("Nom", b.nom);
+                t.putString("Lieu", b.lieu);
+                vides.add(t);
+            }
+        }
+        out.put("logements", chez);
+        out.put("vides", vides);
+        out.putBoolean("attribuer", admin);
     }
 
     private static void images(List<Lot> from, List<Lot> to, HolderLookup.Provider registries) {
@@ -577,7 +641,8 @@ public final class ImmobilierNetwork {
         n[1] += d.mini() ? 1 : 10;
         if (n[1] > 60) return;
         boolean vue = ImmobilierData.get(p.server).etat.biens.stream()
-                .anyMatch(b -> b.photos.stream().anyMatch(ph -> ph.id() == d.photo()) && visible(p, b));
+                .anyMatch(b -> b.photos.stream().anyMatch(ph -> ph.id() == d.photo())
+                        && (visible(p, b) || b.habitant != null && Staff.shown(p) != Grade.AUCUN));
         MinecraftServer server = p.server;
         Util.ioPool().execute(() -> PacketDistributor.sendToPlayer(p,
                 new ImagePayload(d.photo(), d.mini(), vue ? Photos.lire(server, d.photo(), d.mini()) : new byte[0])));

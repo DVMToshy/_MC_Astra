@@ -28,6 +28,9 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -460,6 +463,35 @@ public final class Dependance {
         player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(k.message())));
         player.connection.send(new ClientboundSetTitleTextPacket(Component.empty()));
         say(player, "En manque : " + k.name());
+    }
+
+    /** Les dépendances d'un joueur, pour F6 › Profils des joueurs. */
+    public static ListTag resume(ServerPlayer player) {
+        return resume(player.getData(STATES));
+    }
+
+    /** Pareil pour un joueur absent ; {@code data} : ce que son fichier garde sous « dependance ». */
+    public static ListTag resume(@Nullable Tag data) {
+        return data == null ? new ListTag() : resume(STATES_CODEC.parse(NbtOps.INSTANCE, data).result().orElse(Map.of()));
+    }
+
+    private static ListTag resume(Map<String, State> states) {
+        ListTag out = new ListTag();
+        for (Kind k : current.kinds()) {
+            State s = states.getOrDefault(k.id(), State.NONE);
+            if (!k.active() || s.level() <= 0) continue;
+            CompoundTag t = new CompoundTag();
+            t.putString("nom", k.name());
+            t.putInt("niveau", Math.round(s.level()));
+            t.putInt("seuil", k.threshold());
+            t.putBoolean("dependant", s.level() >= k.threshold());
+            t.putBoolean("manque", s.lacking());
+            t.putInt("depuis", s.since() / 1200);
+            t.putInt("prises", s.doses());
+            t.putInt("doses", k.doses());
+            out.add(t);
+        }
+        return out;
     }
 
     private static void say(ServerPlayer player, String text) {
