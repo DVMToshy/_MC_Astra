@@ -190,6 +190,8 @@ public final class QteSoinClient {
 
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
+        if (!Minecraft.getInstance().options.keyUse.isDown()) relacher = false;
+        else if (partie != null) relacher = true;
         Partie g = partie;
         zoom += ((g != null && !g.essai && g.resultat < 0 ? 1 : 0) - zoom) * 0.25F;
         if (g == null) return;
@@ -216,11 +218,15 @@ public final class QteSoinClient {
         if (moi.tickCount % 2 == 0) envoyer(g, Actes.MOUVEMENT);
     }
 
+    /** Le bouton droit est resté enfoncé depuis le dernier mini-jeu. */
+    private static boolean relacher;
+
     // --- Commandes --------------------------------------------------------------------------------
 
     @SubscribeEvent
     public static void onClic(InputEvent.InteractionKeyMappingTriggered event) {
-        if (partie == null) return;
+        // Le clic droit qui arrête un soin, encore enfoncé, ne doit pas en lancer un autre.
+        if (partie == null && !(relacher && event.isUseItem())) return;
         event.setCanceled(true);
         event.setSwingHand(false);
     }

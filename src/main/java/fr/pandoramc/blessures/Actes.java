@@ -39,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
  * geste dans un mini-jeu ({@link Soins.Qte}) : il se joue sur son écran, et le serveur compte les erreurs et le temps.
  */
 public final class Actes {
-    private static final double PORTEE = 3.5;
+    static final double PORTEE = 3.5;
     /** Aspect d'une extraction : des éclats d'os au lieu d'une balle. */
     public static final int ECLATS = 8;
     private static final String[] MEMBRES = {"du bras droit", "du bras gauche", "de la jambe droite", "de la jambe gauche"};

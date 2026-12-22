@@ -489,10 +489,37 @@ public final class Soins {
 
     @SubscribeEvent
     public static void onRightClick(PlayerInteractEvent.RightClickItem event) {
-        InteractionResult r = commencer(event.getEntity(), event.getEntity(), event.getItemStack(), event.getHand());
+        Player soignant = event.getEntity();
+        Soin soin = de(event.getItemStack());
+        // Le clic est passé juste à côté du blessé : c'est quand même lui qu'on soigne, si on n'a rien à soigner sur soi.
+        Player cible = soin != null && current.autrui() && (soin.tiers() && current.tiers()
+                || Blessures.marques(soignant).isEmpty() && soignant.getHealth() >= soignant.getMaxHealth()) ? blesseProche(soignant) : null;
+        InteractionResult r = commencer(soignant, cible == null ? soignant : cible, event.getItemStack(), event.getHand());
         if (r == null) return;
         event.setCanceled(true);
         event.setCancellationResult(r);
+    }
+
+    /** Le joueur blessé, à portée, le plus proche du viseur du soignant ; null s'il n'y en a pas devant lui. */
+    @Nullable
+    private static Player blesseProche(Player soignant) {
+        Player proche = null;
+        double mieux = Math.cos(Math.toRadians(35));
+        Vec3 oeil = soignant.getEyePosition(), regard = soignant.getLookAngle();
+        for (Player p : soignant.level().players()) {
+            if (p == soignant || !p.isAlive() || p.isSpectator() || Blessures.marques(p).isEmpty()
+                    || p.distanceToSqr(soignant) > Actes.PORTEE * Actes.PORTEE || !soignant.hasLineOfSight(p)) continue;
+            // Le point du corps le plus proche de la ligne de visée, à la hauteur regardée.
+            double h = p.getBbHeight(), loin = Math.max(0.5, p.position().subtract(oeil).horizontalDistance());
+            double plat = Math.max(0.1, regard.horizontalDistance());
+            Vec3 point = p.position().add(0, Math.clamp(oeil.y + regard.y / plat * loin - p.getY(), 0, h), 0);
+            double c = point.subtract(oeil).normalize().dot(regard);
+            if (c > mieux) {
+                mieux = c;
+                proche = p;
+            }
+        }
+        return proche;
     }
 
     @SubscribeEvent
@@ -529,7 +556,7 @@ public final class Soins {
         // Médicament d'une cure, ou produit d'une dépendance : utile même en pleine santé.
         boolean cure = visee == null && !coeurs && Dependance.listed(stack.getItem());
         String pasCure = cure && cible instanceof ServerPlayer c ? Dependance.refusal(c, stack.getItem()) : null;
-        if (moi && soin.tiers() && current.tiers()) refus = "Un autre joueur doit s'en servir sur toi.";
+        if (moi && soin.tiers() && current.tiers()) refus = "Vise un blessé, tout près : cet objet sert à soigner un autre joueur.";
         else if (visee == null && trop) refus = "C'est trop grave pour te soigner seul : demande à un autre joueur.";
         else if (cure) refus = pasCure;
         else if (visee == null && !coeurs) refus = conseil(soin, marques, moi);
