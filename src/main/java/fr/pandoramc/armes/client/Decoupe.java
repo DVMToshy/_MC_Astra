@@ -21,17 +21,17 @@ final class Decoupe {
     }
 
     private enum Genre {
-        CARCASSE("Carcasse", "plaque_de_fer", false),
-        DETENTE("Mécanisme de détente", "engrenage", false),
-        POIGNEE("Poignée", "crosse_d_arme", false),
+        CARCASSE("Carcasse", "carcasse_d_arme", false),
+        DETENTE("Mécanisme de détente", "mecanisme_de_detente", false),
+        POIGNEE("Poignée", "poignee_d_arme", false),
         CROSSE("Crosse", "crosse_d_arme", false),
         CANON("Canon", "canon_d_arme", true),
-        GARDE("Garde-main", "crosse_d_arme", false),
+        GARDE("Garde-main", "garde_main", false),
         BIPIED("Bipied", "tuyau_en_metal", false),
-        CULASSE("Culasse", "tole_d_acier", true),
-        BARILLET("Barillet", "roulement_a_billes", false),
-        CHARGEUR("Chargeur", "chute_de_tole", false),
-        VISEE("Organes de visée", "vis", false);
+        CULASSE("Culasse", "glissiere", true),
+        BARILLET("Barillet", "barillet", false),
+        CHARGEUR("Chargeur", "chargeur_vide", false),
+        VISEE("Organes de visée", "organes_de_visee", false);
 
         final String nom, item;
         final boolean serrage;
