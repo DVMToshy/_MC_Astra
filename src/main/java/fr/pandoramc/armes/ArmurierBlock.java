@@ -1,14 +1,21 @@
 package fr.pandoramc.armes;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -25,6 +32,24 @@ public class ArmurierBlock extends ContentBlock {
         super(properties, boxes, flames, steam);
         this.place = place;
         this.codec = simpleCodec(p -> new ArmurierBlock(p, boxes, flames, steam, place));
+    }
+
+    /** Identifiants de toutes les tables d'armurier du mod (« pandoramc:etabli_d_armes… »), toujours dans le même ordre. */
+    public static List<String> tables() {
+        List<String> out = new ArrayList<>();
+        for (Block b : BuiltInRegistries.BLOCK) if (b instanceof ArmurierBlock) out.add(id(b));
+        Collections.sort(out);
+        return out;
+    }
+
+    public static String id(Block block) {
+        return BuiltInRegistries.BLOCK.getKey(block).toString();
+    }
+
+    /** Nom affiché d'une table. */
+    public static String nom(String id) {
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        return rl == null ? id : BuiltInRegistries.BLOCK.get(rl).getName().getString();
     }
 
     public double[] place() {

@@ -12,6 +12,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import fr.pandoramc.armes.Armurerie;
 import fr.pandoramc.armes.Armurerie.Craft;
 import fr.pandoramc.armes.Armurerie.Part;
+import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -59,6 +60,8 @@ public class ArmurerieAdminScreen extends Screen {
         int base, temps;
         boolean difficile;
         List<EPart> parts = new ArrayList<>();
+        /** Tables où l'arme se monte (vide = toutes). */
+        List<String> tables;
 
         ECraft(Craft c) {
             id = c.id();
@@ -67,6 +70,7 @@ public class ArmurerieAdminScreen extends Screen {
             source = c.source();
             rarete = c.rarete();
             difficile = c.difficile();
+            tables = new ArrayList<>(c.tables());
             base = c.base();
             temps = c.temps();
             for (Part p : c.parts()) parts.add(new EPart(p));
@@ -86,6 +90,9 @@ public class ArmurerieAdminScreen extends Screen {
     private final List<ERar> raretes = new ArrayList<>();
     /** Éditeur des raretés affiché à droite à la place des pièces. */
     private boolean rarMode;
+    /** Choix des tables du craft, affiché au même endroit. */
+    private boolean tabMode;
+    private final List<String> toutes = ArmurierBlock.tables();
     private int rarSel = -1;
     private long deleteArmed = -10000;
     private String toast = "";
@@ -274,6 +281,7 @@ public class ArmurerieAdminScreen extends Screen {
         } else {
             renderEditor(g, mx, my, c);
             if (rarMode) renderRaretes(g, mx, my);
+            else if (tabMode) renderTables(g, mx, my, c);
             else renderParts(g, mx, my, c);
         }
         if (!toast.isEmpty() && Util.getMillis() - toastAt < 2500) {
@@ -353,9 +361,11 @@ public class ArmurerieAdminScreen extends Screen {
             Component rc = Ui.modernBold(ArmurerieClient.fit(font, r == null ? "?" : r.nom, rw - 28));
             g.drawString(font, rc, rx + (rw - font.width(rc)) / 2, rowY(5) + 5, rarColor(raretes.indexOf(r)), false);
         }
-        ArmurerieClient.button(g, font, rarMode ? "Fermer les raretés" : "Raretés des plans", mx0, rowY(6), MID_W, 18,
-                in(mx, my, mx0, rowY(6), MID_W, 18), rarMode, true);
         int by = y0 + h - 28, hw = (MID_W - 6) / 2;
+        ArmurerieClient.button(g, font, "Tables " + (c.tables.isEmpty() ? toutes.size() : c.tables.size()) + "/" + toutes.size(), mx0, rowY(6), hw, 18,
+                in(mx, my, mx0, rowY(6), hw, 18), tabMode, true);
+        ArmurerieClient.button(g, font, "Raretés", mx0 + hw + 6, rowY(6), hw, 18,
+                in(mx, my, mx0 + hw + 6, rowY(6), hw, 18), rarMode, true);
         ArmurerieClient.button(g, font, "Donner le plan", mx0, by, hw, 18, in(mx, my, mx0, by, hw, 18), false, true);
         boolean armed = Util.getMillis() - deleteArmed < 3000;
         int dx = mx0 + hw + 6;
@@ -497,6 +507,53 @@ public class ArmurerieAdminScreen extends Screen {
         return new int[]{hit, cy};
     }
 
+    // ---- tables où l'arme se monte ----
+
+    private static final int TAB_ROW = 21;
+
+    private void renderTables(GuiGraphics g, int mx, int my, ECraft c) {
+        int rx = rightX(), rw = rightW();
+        g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, "Tables pour : " + (c.nom.isBlank() ? "Arme" : c.nom), rw)), rx, y0 + 36, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Coche les tables où cette arme peut être montée.", rw)), rx, y0 + 48, Ui.MUTED, false);
+        for (int i = 0; i < toutes.size(); i++) {
+            String t = toutes.get(i);
+            int ry = rarTop() + i * TAB_ROW;
+            boolean on = c.tables.isEmpty() || c.tables.contains(t);
+            Ui.smoothRound(g, rx, ry, rw, TAB_ROW - 2, 5, in(mx, my, rx, ry, rw, TAB_ROW - 2) ? 0x26FFFFFF : on ? 0x1CFFFFFF : 0x0CFFFFFF);
+            Ui.smoothRound(g, rx + 6, ry + 5, 9, 9, 2, on ? 0xFF7FD18B : 0x26FFFFFF);
+            ArmurerieClient.item(g, Pages.icon(t), rx + 20, ry + 1, 17);
+            g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, ArmurierBlock.nom(t), rw - 48)), rx + 42, ry + 6, on ? Ui.TEXT : 0xFF8E8E8E, false);
+        }
+        int by = rarTop() + toutes.size() * TAB_ROW + 2;
+        boolean all = c.tables.isEmpty();
+        ArmurerieClient.button(g, font, all ? "Toutes cochées" : "Tout cocher", rx, by, 90, 15, !all && in(mx, my, rx, by, 90, 15), false, !all);
+    }
+
+    private boolean clickTables(double mx, double my, ECraft c) {
+        int rx = rightX(), rw = rightW();
+        for (int i = 0; i < toutes.size(); i++) {
+            if (!in(mx, my, rx, rarTop() + i * TAB_ROW, rw, TAB_ROW - 2)) continue;
+            String t = toutes.get(i);
+            List<String> now = new ArrayList<>(c.tables.isEmpty() ? toutes : c.tables);
+            if (!now.remove(t)) now.add(t);
+            click();
+            if (now.isEmpty()) {
+                say("Il faut au moins une table");
+                return true;
+            }
+            c.tables = now.size() == toutes.size() ? new ArrayList<>() : now;
+            dirty = true;
+            return true;
+        }
+        if (!c.tables.isEmpty() && in(mx, my, rx, rarTop() + toutes.size() * TAB_ROW + 2, 90, 15)) {
+            c.tables = new ArrayList<>();
+            dirty = true;
+            click();
+            return true;
+        }
+        return false;
+    }
+
     // ---- raretés des plans trouvés ----
 
     private static final int RAR_ROW = 18;
@@ -626,7 +683,7 @@ public class ArmurerieAdminScreen extends Screen {
             for (EPart p : c.parts) parts.add(new Part(p.nom, p.item, List.copyOf(p.os), List.copyOf(p.apres), p.serrage));
             ERar r = rarOf(c);
             list.add(new Craft(c.id, c.nom.isBlank() ? "Arme" : c.nom.strip(), c.gun, c.base, c.temps, c.source, parts,
-                    r == null ? "commune" : r.id, c.difficile));
+                    r == null ? "commune" : r.id, c.difficile, List.copyOf(c.tables)));
         }
         List<Armurerie.Rarete> rl = new ArrayList<>();
         for (ERar r : raretes) rl.add(new Armurerie.Rarete(r.id, r.nom.isBlank() ? "Rareté" : r.nom.strip(), r.taux));
@@ -779,26 +836,20 @@ public class ArmurerieAdminScreen extends Screen {
             click();
             return true;
         }
-        if (in(mx, my, mx0, rowY(6), MID_W, 18)) {
+        int by = y0 + h - 28, hw = (MID_W - 6) / 2;
+        if (in(mx, my, mx0, rowY(6), hw, 18)) {
+            tabMode = !tabMode;
+            rarMode = false;
+            click();
+            return true;
+        }
+        if (in(mx, my, mx0 + hw + 6, rowY(6), hw, 18)) {
             rarMode = !rarMode;
+            tabMode = false;
             rarSel = -1;
             click();
             return true;
         }
-        if (rarMode) {
-            if (clickRaretes(mx, my)) return true;
-            return super.mouseClicked(mx, my, button);
-        }
-        for (int i = 0; i < 7 && curPart() == null; i++) {
-            int ey = modY(i), bx = modX();
-            if (in(mx, my, bx, ey, 13, 13) || in(mx, my, bx + 35, ey, 13, 13)) {
-                mods[i] = Math.max(-100, Math.min(100, mods[i] + (mx >= bx + 35 ? 1 : -1)));
-                dirty = true;
-                click();
-                return true;
-            }
-        }
-        int by = y0 + h - 28, hw = (MID_W - 6) / 2;
         if (in(mx, my, mx0, by, hw, 18)) {
             click();
             if (dirty) say("Actualise d'abord tes changements");
@@ -816,6 +867,19 @@ public class ArmurerieAdminScreen extends Screen {
                 sync();
             } else deleteArmed = Util.getMillis();
             return true;
+        }
+        if (rarMode || tabMode) {
+            if (rarMode ? clickRaretes(mx, my) : clickTables(mx, my, c)) return true;
+            return super.mouseClicked(mx, my, button);
+        }
+        for (int i = 0; i < 7 && curPart() == null; i++) {
+            int ey = modY(i), bx = modX();
+            if (in(mx, my, bx, ey, 13, 13) || in(mx, my, bx + 35, ey, 13, 13)) {
+                mods[i] = Math.max(-100, Math.min(100, mods[i] + (mx >= bx + 35 ? 1 : -1)));
+                dirty = true;
+                click();
+                return true;
+            }
         }
         int top = top2(), rx = rightX(), bottom = y0 + h - 10;
         int rows = Math.max(1, (bottom - 40 - top) / 16);
