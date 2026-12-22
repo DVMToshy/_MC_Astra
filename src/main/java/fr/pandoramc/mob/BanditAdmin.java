@@ -84,7 +84,7 @@ public final class BanditAdmin {
     }
 
     /** Envoie l'état du bandit à l'admin (ouvre son menu). */
-    static void open(ServerPlayer player, Bandit bandit) {
+    public static void open(ServerPlayer player, Bandit bandit) {
         CompoundTag s = new CompoundTag();
         BlockPos home = bandit.home() != null ? bandit.home() : bandit.blockPosition();
         s.putInt("X", home.getX());
@@ -128,7 +128,7 @@ public final class BanditAdmin {
                 return;
             }
             if (!(player.level().getEntity(p.entityId()) instanceof Bandit bandit) || !bandit.isAlive()) return;
-            if (bandit.distanceToSqr(player) > 96 * 96) return;
+            if (bandit.distanceToSqr(player) > 96 * 96 && !fr.pandoramc.station.NpcDirectory.remote(player, bandit)) return;
             switch (p.action()) {
                 case "apparence" -> {
                     if (p.value() < 0) bandit.lookFromList(bandit.getRandom().nextInt(Math.max(1, Bandits.looks().size())));

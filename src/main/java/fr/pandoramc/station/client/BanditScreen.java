@@ -89,14 +89,20 @@ public class BanditScreen extends Screen {
             current.state = p.state();
             current.weapon = p.weapon();
             if (!current.nameField.focused) current.nameField.setValue(p.state().getString("Nom"));
-        } else if (mc.screen == null || mc.screen instanceof BanditScreen) {
-            mc.setScreen(new BanditScreen(p));
+        } else if (mc.screen == null || mc.screen instanceof BanditScreen || mc.screen instanceof MerchantSystemScreen) {
+            BanditScreen screen = new BanditScreen(p);
+            // Ouvert depuis la liste des PNJ (F6) : le bandit peut être trop loin pour que le jeu l'affiche.
+            screen.remote = mc.screen instanceof MerchantSystemScreen;
+            mc.setScreen(screen);
         }
     }
 
     private void send(String action, int value, String arg) {
         PacketDistributor.sendToServer(BanditAdmin.EditPayload.of(entityId, action, value, arg));
     }
+
+    /** Ouvert depuis la liste des PNJ du F6 : ne se ferme pas si le bandit est trop loin pour être affiché. */
+    private boolean remote;
 
     private Bandit bandit() {
         return minecraft != null && minecraft.level != null && minecraft.level.getEntity(entityId) instanceof Bandit b ? b : null;
@@ -136,7 +142,7 @@ public class BanditScreen extends Screen {
     @Override
     public void tick() {
         Bandit b = bandit();
-        if (b == null || !b.isAlive()) onClose();
+        if (b == null ? !remote : !b.isAlive()) onClose();
     }
 
     // ---- dessin ----

@@ -96,6 +96,8 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     private static final int FLAG_SKIN = 2;
 
     private final RecipeHost host; // null côté client
+    /** Ouvert de loin (liste des PNJ du F6) : pas de limite de distance. */
+    private boolean remote;
     private final ServerPlayer viewer; // null côté client
     /** Les recettes ont changé : à renvoyer au client pour mettre l'écran à jour. */
     private boolean dirty = false;
@@ -107,10 +109,19 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     /** Ouvre le menu de configuration pour un OP. */
     public static void open(ServerPlayer player, RecipeHost host) {
+        open(player, host, false);
+    }
+
+    /** {@code remote} : ouvert depuis la liste des PNJ du F6, le PNJ peut être loin du joueur. */
+    public static void open(ServerPlayer player, RecipeHost host, boolean remote) {
         String what = host.isMachine() ? "la station" : "le PNJ";
         StationNetwork.open(player, new SimpleMenuProvider(
-                (id, inventory, p) -> new EditMenu(host.hasSkin() ? StationRegistry.EDIT_MERCHANT_MENU.get()
-                        : StationRegistry.EDIT_MENU.get(), id, inventory, host),
+                (id, inventory, p) -> {
+                    EditMenu menu = new EditMenu(host.hasSkin() ? StationRegistry.EDIT_MERCHANT_MENU.get()
+                            : StationRegistry.EDIT_MENU.get(), id, inventory, host);
+                    menu.remote = remote;
+                    return menu;
+                },
                 Component.literal("Configurer " + what)), host.config());
     }
 
@@ -203,6 +214,11 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
     }
 
     /** Ce qui est édité (côté serveur seulement). */
+    /** Ouvert de loin depuis la liste des PNJ du F6. */
+    public boolean remote() {
+        return remote;
+    }
+
     public RecipeHost host() {
         return host;
     }
@@ -459,6 +475,9 @@ public class EditMenu extends BaseMenu implements ConfigMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return fr.pandoramc.staff.Staff.isOp(player) && (host == null || host.stillValid(player));
+        if (!fr.pandoramc.staff.Staff.isOp(player)) return false;
+        if (host == null) return true;
+        if (remote && host instanceof net.minecraft.world.entity.Entity e) return e.isAlive();
+        return host.stillValid(player);
     }
 }
