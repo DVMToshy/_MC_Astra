@@ -234,7 +234,9 @@ public final class ContentItems {
         if (json.has("grill")) {
             return new fr.pandoramc.cuisine.GrillBlock(props, box, flames, steam, fr.pandoramc.cuisine.GrillBlock.Spec.fromJson(json.getAsJsonObject("grill")));
         }
-        return new ContentBlock(props, box, flames, steam);
+        ContentBlock block = new ContentBlock(props, box, flames, steam);
+        if (json.has("flammesHauteur")) block.setFlameHeight(json.get("flammesHauteur").getAsDouble());
+        return block;
     }
 
     /** "poser" / "retirer" : liste de item + bloc (id de contenu). */

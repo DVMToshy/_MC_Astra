@@ -41,6 +41,8 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     private final MapCodec<ContentBlock> codec;
     /** Bloc avec un feu (feu de camp...) : petites flammes, fumée et crépitements. */
     private final boolean flames;
+    /** Hauteur (en pixels) des flammes (brasero : en haut du fût) ; 0 = au sol. */
+    private double flameHeight;
     /** Hauteur (en pixels) d'où sort la vapeur d'une marmite ; 0 = pas de vapeur. */
     private final double steam;
 
@@ -54,6 +56,10 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     /** Bloc agrandi ("echelle") : les morceaux de hitbox posés autour, ou null. */
     private GiantBlocks.Parts parts;
+
+    void setFlameHeight(double pixels) {
+        this.flameHeight = pixels;
+    }
 
     void setParts(GiantBlocks.Parts parts) {
         this.parts = parts == null || parts.offsets.isEmpty() ? null : parts;
@@ -209,7 +215,7 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     @Override
     protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
         if (flames && !level.isClientSide && entity instanceof LivingEntity && !entity.isSteppingCarefully()
-                && !entity.fireImmune() && entity.getY() >= pos.getY()) {
+                && !entity.fireImmune() && entity.getY() >= pos.getY() + Math.max(0, flameHeight - 4) / 16) {
             entity.hurt(level.damageSources().hotFloor(), 1.0F);
         }
         super.entityInside(state, level, pos, entity);
@@ -218,7 +224,7 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         if (!flames) return;
-        double x = pos.getX() + 0.5, y = pos.getY() + 0.1, z = pos.getZ() + 0.5;
+        double x = pos.getX() + 0.5, y = pos.getY() + 0.1 + flameHeight / 16, z = pos.getZ() + 0.5;
         // Crépitement du feu, entendu autour du bloc.
         if (random.nextInt(5) == 0) {
             level.playLocalSound(x, y, z, SoundEvents.CAMPFIRE_CRACKLE, SoundSource.BLOCKS,
@@ -245,7 +251,7 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         }
         if (random.nextInt(4) == 0) {
             double top = steam > 0 ? steam / 16 + 0.05 : 0.5;
-            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, pos.getY() + top,
+            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.5, pos.getY() + flameHeight / 16 + top,
                     z + (random.nextDouble() - 0.5) * 0.5, 0, 0.04, 0);
         }
     }

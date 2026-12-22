@@ -52,6 +52,12 @@ class BbModel {
      */
     List<List<Double>> hitboxes() { hitboxes(0d, 32) }
 
+    /** Cubes où on se cogne : tous, sauf ceux nommés « souple_... » (tissu d'une tente, tapis de sol) qu'on traverse. */
+    List<Map> solidElements() {
+        List<Map> solid = (0..<elements.size()).findAll { !names[it].startsWith('souple_') }.collect { elements[it] }
+        return solid ?: elements
+    }
+
     List<List<Double>> hitboxes(double dy) { hitboxes(dy, 16) }
 
     /**
@@ -64,8 +70,9 @@ class BbModel {
         final int H = maxY                     // y : de 0 à maxY px
         boolean[][][] full = new boolean[N][H][N]
         // Les cubes sans ombrage (flammes, lueurs) sont décoratifs : on ne s'y cogne pas.
-        List<Map> solid = elements.findAll { it.shade != false }
-        (solid ?: elements).each { Map el ->
+        List<Map> all = solidElements()
+        List<Map> solid = all.findAll { it.shade != false }
+        (solid ?: all).each { Map el ->
             List<double[]> corners = []
             for (int c = 0; c < 8; c++) {
                 corners << ([(c & 1) ? el.to[0] : el.from[0], ((c & 2) ? el.to[1] : el.from[1]) + dy, (c & 4) ? el.to[2] : el.from[2]] as double[])
