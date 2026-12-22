@@ -38,6 +38,9 @@ public class PandoraMCClient {
         // Touche F6 : menu admin (créateur de personnage).
         modEventBus.addListener(AdminKeys::register);
         NeoForge.EVENT_BUS.register(AdminKeys.class);
+        // Touche F7 : profil du joueur.
+        modEventBus.addListener(fr.pandoramc.profil.client.ProfilKeys::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.profil.client.ProfilKeys.class);
         // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);
