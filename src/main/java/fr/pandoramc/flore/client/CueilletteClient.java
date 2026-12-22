@@ -5,6 +5,8 @@ import java.util.Iterator;
 import java.util.Map;
 
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -12,7 +14,6 @@ import com.mojang.math.Axis;
 
 import fr.pandoramc.flore.Cueillette;
 import fr.pandoramc.flore.FloreBlock;
-import fr.pandoramc.loot.client.SearchAnimations;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -23,6 +24,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -47,6 +49,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -60,7 +63,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class CueilletteClient {
     private static final float RISE = 0.85F, FALL = 0.7F, ZONE_HALF = 0.15F;
-    private static final long SORTIE_MS = 380;
+    private static final long SORTIE_MS = 380, BRAS_MS = 220;
+    /** Milieu du manche des couteaux, une fois placés en main (en blocs). */
+    private static final Vector3f MANCHE = new Vector3f(0.14F, 0.15F, -0.04F);
     private static final float DEG = Mth.DEG_TO_RAD;
 
     private static Game game = null;
@@ -80,6 +85,7 @@ public final class CueilletteClient {
         final BlockState state;
         float progres, tension, butProgres, butTension;
         int etape = Cueillette.TIRE;
+        final long startAt = Util.getMillis();
         long endAt = 0, crackAt = -10_000;
 
         Vue(BlockPos pos, BlockState state) {
@@ -89,7 +95,7 @@ public final class CueilletteClient {
 
         /** Temps pendant lequel la plante reste dessinée après la fin. */
         boolean over(long now) {
-            return etape != Cueillette.TIRE && now - endAt > (etape == Cueillette.OK ? SORTIE_MS : etape == Cueillette.ABANDON ? 200 : 0);
+            return etape != Cueillette.TIRE && now - endAt > (etape == Cueillette.OK ? SORTIE_MS : BRAS_MS);
         }
     }
 
@@ -118,6 +124,14 @@ public final class CueilletteClient {
         }
         v.butProgres = p.progres();
         v.butTension = p.tension();
+    }
+
+    /**
+     * Balancement de -1 à 1 ({@code speed} en radians par seconde). Calculé en double : l'horloge compte depuis l'allumage
+     * de l'ordinateur, et en float les mouvements deviennent saccadés après quelques jours.
+     */
+    private static float wave(long now, double speed, double phase) {
+        return (float) Math.sin(now / 1000.0 * speed + phase);
     }
 
     private static boolean isLocal(int entity) {
@@ -290,6 +304,12 @@ public final class CueilletteClient {
         event.setSwingHand(false);
     }
 
+    /** Pas de contour de bloc pendant le mini-jeu : il resterait immobile autour de la plante qui bouge. */
+    @SubscribeEvent
+    public static void onHighlight(RenderHighlightEvent.Block event) {
+        if (game != null) event.setCanceled(true);
+    }
+
     // ---- la plante qui bouge ----
 
     private static boolean onScreen = false;
@@ -331,7 +351,6 @@ public final class CueilletteClient {
     private static void plant(PoseStack ps, MultiBufferSource buffers, Minecraft mc, Vue v, Entity who, Vec3 cam, float partial, long now) {
         Direction out = FloreBlock.outward(v.state);
         Vec3 foot = Vec3.atCenterOf(v.pos).relative(out, -0.5);
-        float t = now / 1000F;
         float crack = Math.max(0, 1 - (now - v.crackAt) / 300F);
         boolean knife = who instanceof LivingEntity l && Cueillette.knife(l) != null;
         float lift = (knife ? 0.03F : 0.14F) * v.progres + (knife ? 0 : 0.03F * v.tension);   // coupée, elle ne sort pas de terre
@@ -348,7 +367,7 @@ public final class CueilletteClient {
         ps.pushPose();
         ps.translate(foot.x - cam.x + move.x, foot.y - cam.y + move.y, foot.z - cam.z + move.z);
         ps.translate(out.getStepX() * lift, out.getStepY() * lift, out.getStepZ() * lift);
-        float a = swing * Mth.sin(t * 11F), b = swing * 0.7F * Mth.sin(t * 7.3F + 1);
+        float a = swing * wave(now, 11, 0), b = swing * 0.7F * wave(now, 7.3, 1);
         if (out.getAxis() != Direction.Axis.X) ps.mulPose(Axis.XP.rotationDegrees(out.getAxis() == Direction.Axis.Z ? 0 : a));
         if (out.getAxis() != Direction.Axis.Z) ps.mulPose(Axis.ZP.rotationDegrees(b));
         if (out.getAxis().isHorizontal()) {
@@ -404,7 +423,8 @@ public final class CueilletteClient {
         GuiGraphics gr = event.getGuiGraphics();
         long now = Util.getMillis();
         int x = Mth.clamp(Math.round(scrX + scrR + 8), 8, gr.guiWidth() - W - 20);
-        int y = Mth.clamp(Math.round(scrY) - H / 2, 8, gr.guiHeight() - H - 70);
+        // la jauge et ses craquements restent au-dessus du texte d'aide
+        int y = Mth.clamp(Math.round(scrY) - H / 2, 8, Math.max(8, gr.guiHeight() - 78 - H - (g.maxCracks + 2) / 3 * 6));
         boolean in = g.result < 0 && g.inZone(now);
         // jauge de tension : zone verte mobile, haut rouge
         gr.fill(x - 1, y - 1, x + W + 1, y + H + 1, 0xFF0E1210);
@@ -444,7 +464,7 @@ public final class CueilletteClient {
     public static void pose(HumanoidModel<?> model, LivingEntity entity) {
         Vue v = pulling(entity);
         if (v == null) return;
-        float shake = Mth.sin(Util.getMillis() / 45F) * 2.5F * v.tension;
+        float shake = wave(Util.getMillis(), 22, 0) * 2.5F * v.tension;
         float bend = 16F * v.tension;
         InteractionHand knife = Cueillette.knife(entity);
         boolean knifeRight = rightSide(entity, knife);
@@ -471,43 +491,69 @@ public final class CueilletteClient {
 
     /** Va-et-vient de la lame (-1 à 1), seulement quand on coupe. */
     private static float saw(Vue v) {
-        return Mth.sin(Util.getMillis() / 75F) * Math.min(1, v.tension * 2.5F);
+        return wave(Util.getMillis(), 13.3, 0) * Math.min(1, v.tension * 2.5F);
     }
 
-    /** 1re personne : les deux mains nues avancent vers la plante, puis reculent et tremblent en tirant ; au couteau, la lame scie la tige. */
+    /**
+     * 1re personne : les deux bras partent du bas de l'écran et se tendent vers la plante, puis reculent et tremblent en tirant.
+     * Au couteau, une main tient la plante et l'autre serre le manche et fait aller et venir la lame.
+     */
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
         AbstractClientPlayer player = Minecraft.getInstance().player;
-        Vue v = player == null ? null : pulling(player);
-        if (v == null) return;
+        Vue v = player == null ? null : VUES.get(player.getId());
+        if (v == null || v.etape == Cueillette.OK) return;
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         long now = Util.getMillis();
         float crack = Math.max(0, 1 - (now - v.crackAt) / 300F);
+        // les bras montent au début et redescendent à la fin, sans apparaître d'un coup
+        float k = Mth.clamp((now - v.startAt) / (float) BRAS_MS, 0, 1);
+        if (v.etape != Cueillette.TIRE) k = Math.min(k, 1 - Mth.clamp((now - v.endAt) / (float) BRAS_MS, 0, 1));
+        k = k * k * (3 - 2 * k);
         PoseStack ps = event.getPoseStack();
         InteractionHand knife = Cueillette.knife(player);
         boolean knifeRight = rightSide(player, knife);
+        ps.pushPose();
+        ps.translate(0, -0.7F * (1 - k), 0.25F * (1 - k));
         for (boolean right : new boolean[]{true, false}) {
             float s = right ? 1 : -1;
+            float shake = wave(now, 26, s) * 0.008F * v.tension;
             if (knife != null && right == knifeRight) {
                 float saw = saw(v);
+                Vector3f main = new Vector3f(s * (0.30F + 0.05F * saw), -0.36F + 0.04F * crack, -0.86F - 0.07F * saw);
                 ps.pushPose();
-                ps.translate(s * (0.36F + 0.05F * saw), -0.46F + 0.04F * crack, -0.74F - 0.10F * saw);
-                ps.mulPose(Axis.YP.rotationDegrees(s * 28F));
-                ps.mulPose(Axis.ZP.rotationDegrees(s * 38F));
-                ps.mulPose(Axis.XP.rotationDegrees(-38F));
+                ps.translate(main.x, main.y, main.z);
+                ps.mulPose(Axis.YP.rotationDegrees(s * 22F));
+                ps.mulPose(Axis.ZP.rotationDegrees(s * 52F));
+                ps.mulPose(Axis.XP.rotationDegrees(-30F));
+                ps.mulPose(Axis.YP.rotationDegrees(-s * 65F));   // le plat de la lame vers le joueur
+                ps.translate(-s * MANCHE.x, -MANCHE.y, -MANCHE.z);   // le manche au creux de la main
                 Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().renderItem(player, player.getItemInHand(knife),
                         right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND, !right,
                         ps, event.getMultiBufferSource(), event.getPackedLight());
                 ps.popPose();
+                arm(ps, event, player, right, main, new Vector3f(s * 0.72F, -0.95F, -0.30F));
                 continue;
             }
-            float shake = Mth.sin(now / 38F + s) * 0.008F * v.tension;
-            ps.pushPose();
-            // les mains se rapprochent l'une de l'autre et montent vers la plante ; en tirant, elles reviennent
-            ps.translate(-s * 0.36F + shake, 0.24F - 0.08F * v.tension + shake, -0.34F + 0.20F * v.tension + 0.12F * crack);
-            SearchAnimations.arm(ps, event.getMultiBufferSource(), event.getPackedLight(), player, right, 0.25F);
-            ps.popPose();
+            float back = 0.16F * v.tension + 0.10F * crack;
+            Vector3f main = new Vector3f(s * (knife != null ? 0.24F : 0.21F) + shake, -0.33F - 0.05F * v.tension + shake, -1.0F + (knife != null ? 0.03F * v.tension : back));
+            arm(ps, event, player, right, main, new Vector3f(s * 0.62F, -1.0F, -0.40F + (knife != null ? 0 : back)));
         }
+        ps.popPose();
+    }
+
+    /** Bras du joueur, de son coude à sa main (positions devant la caméra). */
+    private static void arm(PoseStack ps, RenderHandEvent event, AbstractClientPlayer player, boolean right, Vector3f main, Vector3f coude) {
+        Vector3f dir = new Vector3f(main).sub(coude).normalize();
+        ps.pushPose();
+        ps.translate(main.x, main.y, main.z);
+        ps.mulPose(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), dir));
+        // dans le modèle, l'épaule est à 2 pixels et le bout de la main à 12, à 6 pixels du milieu du corps
+        ps.translate((right ? 6 : -6) / 16F, -10.5F / 16F, 0);
+        PlayerRenderer renderer = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player);
+        if (right) renderer.renderRightHand(ps, event.getMultiBufferSource(), event.getPackedLight(), player);
+        else renderer.renderLeftHand(ps, event.getMultiBufferSource(), event.getPackedLight(), player);
+        ps.popPose();
     }
 }
