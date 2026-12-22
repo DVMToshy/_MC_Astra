@@ -22,11 +22,14 @@ import fr.pandoramc.station.SkinLibrary;
 import fr.pandoramc.station.SkinPng;
 import fr.pandoramc.station.Tattoos;
 import fr.pandoramc.station.client.SkinCache;
+import fr.pandoramc.station.client.SkinEditor;
+import fr.pandoramc.station.client.SkinTarget;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
@@ -51,6 +54,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * couleurs que la maquette, puis mis à l'échelle de la fenêtre : l'écran a donc le même aspect quelle que
  * soit l'échelle de l'interface choisie dans les options. Étapes : Identité, Apparence, Histoire,
  * puis « Bienvenue ». « Terminer » envoie le personnage et son skin au serveur.
+ *
+ * <p>Le même écran habille les PNJ et les bandits (voir {@link SkinTarget}) : il n'a alors que l'étape Apparence.
  */
 public class PersonnageScreen extends Screen {
     // Couleurs de la maquette.
@@ -100,7 +105,13 @@ public class PersonnageScreen extends Screen {
     }
 
     private final List<Hit> hits = new ArrayList<>();
-    private final CharacterLook look = new CharacterLook();
+    private final CharacterLook look;
+    /** Dernier PNJ dessiné pendant la partie : sert de départ quand le PNJ visé n'a pas de choix connus. */
+    private static CharacterLook lastNpc = new CharacterLook();
+    /** PNJ ou bandit qu'on habille, ou null pour le personnage du joueur. */
+    private final SkinTarget target;
+    private final Screen parent;
+    private SkinEditor editor;
     private final Random random = new Random();
     private final ResourceLocation textureId = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "personnage_preview");
     private final ResourceLocation tattooSheet = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "personnage_tatouages");
@@ -155,6 +166,8 @@ public class PersonnageScreen extends Screen {
 
     public PersonnageScreen(CompoundTag data) {
         super(Component.literal("Création de personnage"));
+        target = null;
+        parent = null;
         fields[0] = "";
         fields[1] = data.getString("prenom");
         fields[2] = data.getString("nom");
@@ -163,13 +176,19 @@ public class PersonnageScreen extends Screen {
         age = data.contains("age") ? data.getInt("age") : 25;
         femme = "femme".equals(data.getString("sexe"));
         int[] values = data.getIntArray("look");
-        if (values.length > 0) { // les anciens personnages n'ont pas les catégories ajoutées depuis
-            for (int i = 0; i < Math.min(values.length, CharacterLook.FIELDS); i++) {
-                look.value[i] = Math.floorMod(values[i], CharacterLook.count(i));
-            }
-            look.slim = data.getBoolean("slim");
-        }
+        look = values.length > 0 ? CharacterLook.of(values, data.getBoolean("slim")) : new CharacterLook();
         focus = fields[1].isEmpty() ? 1 : 0;
+    }
+
+    /** Pour un PNJ ou un bandit : seulement l'étape Apparence, qui reprend les choix de son skin actuel. */
+    public PersonnageScreen(Screen parent, SkinTarget target) {
+        super(Component.literal("Création de personnage"));
+        this.target = target;
+        this.parent = parent;
+        java.util.Arrays.fill(fields, "");
+        CharacterLook current = SkinCache.look(target.source());
+        look = current != null ? current : lastNpc.copy();
+        step = 1;
     }
 
     private String prenom() {
@@ -223,6 +242,38 @@ public class PersonnageScreen extends Screen {
             image.setPixelRGBA(i % CharacterLook.RES, i / CharacterLook.RES, abgr);
         }
         texture.upload();
+        if (target != null) lastNpc = look.copy();
+    }
+
+    private NativeImage copyImage() {
+        NativeImage copy = new NativeImage(CharacterLook.RES, CharacterLook.RES, true);
+        copy.copyFrom(image);
+        return copy;
+    }
+
+    /** Donne le skin au PNJ, puis revient au menu précédent. */
+    private void applyToNpc() {
+        if (!target.available()) return;
+        try {
+            byte[] png = SkinPng.encode(pixels, CharacterLook.RES, CharacterLook.RES, look);
+            if (png.length > SkinLibrary.MAX_BYTES) {
+                error = "Skin trop lourd, essaie d'autres choix.";
+                return;
+            }
+            target.apply(png, copyImage(), look.slim);
+            onClose();
+        } catch (Exception e) {
+            PandoraMC.LOGGER.warn("PandoraMC : skin non appliqué : {}", e.toString());
+            error = "Impossible d'enregistrer ce skin.";
+        }
+    }
+
+    /** Retouche au pixel du skin d'un PNJ. */
+    private void retouch() {
+        editor = new SkinEditor(copyImage(), look.slim, () -> editor = null, (png, copy, slim) -> {
+            target.apply(png, copy, slim);
+            onClose();
+        });
     }
 
     private void go(int target) {
@@ -258,9 +309,7 @@ public class PersonnageScreen extends Screen {
             data.putIntArray("look", look.value.clone());
             data.putBoolean("slim", look.slim);
             String id = SkinLibrary.idOf(png);
-            NativeImage copy = new NativeImage(CharacterLook.RES, CharacterLook.RES, true);
-            copy.copyFrom(image);
-            SkinCache.put(id, copy);
+            SkinCache.put(id, copyImage());
             if (minecraft.player != null) PlayerSkins.set(minecraft.player.getUUID(), id, look.slim);
             PacketDistributor.sendToServer(new Personnage.SavePayload(data, png));
             step = 3;
@@ -341,7 +390,13 @@ public class PersonnageScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        int realX = mouseX;
+        int realY = mouseY;
         hits.clear();
+        if (editor != null) { // l'éditeur couvre l'écran : rien ne réagit dessous
+            mouseX = -9999;
+            mouseY = -9999;
+        }
         k = width / VW;
         vh = height / k;
         mx = mouseX / k;
@@ -357,8 +412,43 @@ public class PersonnageScreen extends Screen {
             case 2 -> renderStory(g);
             default -> renderDone(g);
         }
-        if (step < 3) renderTop(g);
+        if (target != null) renderNpcTop(g);
+        else if (step < 3) renderTop(g);
         g.pose().popPose();
+        if (editor != null) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 600);
+            editor.render(g, font(), realX, realY, width, height);
+            g.pose().popPose();
+        }
+    }
+
+    /** Haut de l'écran pour un PNJ : titre à gauche, boutons à droite. */
+    private void renderNpcTop(GuiGraphics g) {
+        text(g, "Création de personnage", SEMI, 15, 48, 61, WHITE);
+        float right = VW - 48;
+        if (target.available()) {
+            String apply = "Appliquer";
+            float w = width(apply, SEMI, 14) + 52;
+            right -= w;
+            rect(g, right, 40, w, 44, 22, hover(right, 40, w, 44) ? 0xFFFFFFFF : WHITE);
+            textCentered(g, apply, SEMI, 14, right + w / 2, 62, INK);
+            hit(right, 40, w, 44, this::applyToNpc);
+            right = topChip(g, "Retoucher", right - 10, this::retouch);
+            right -= 10;
+        }
+        right = topChip(g, "Retour", right, this::onClose);
+        if (!error.isEmpty()) text(g, error, MEDIUM, 13, right - 20 - width(error, MEDIUM, 13), 62, RED);
+    }
+
+    /** Bouton sombre dont le bord droit est en {@code right} ; renvoie son bord gauche. */
+    private float topChip(GuiGraphics g, String label, float right, Runnable action) {
+        float w = width(label, MEDIUM, 14) + 44;
+        float x = right - w;
+        rect(g, x, 40, w, 44, 22, hover(x, 40, w, 44) ? CHIP_HOVER : CHIP);
+        textCentered(g, label, MEDIUM, 14, x + w / 2, 62, WHITE);
+        hit(x, 40, w, 44, action);
+        return x;
     }
 
     /** Plateau rond et personnage en 3D dont les pieds sont au centre du plateau. */
@@ -641,10 +731,11 @@ public class PersonnageScreen extends Screen {
         // Milieu : le personnage sur son plateau.
         float cx = 420;
         image(g, SCENE, cx, TOP, 600, colH, 600, 780);
-        String name = (prenom() + " " + nom()).strip();
+        String name = target != null ? target.title() : (prenom() + " " + nom()).strip();
+        String under = target != null ? target.label() : subtitle();
         float size = Math.min(30, 30 * 540 / Math.max(1, width(name, HUGE, 30)));
         textCentered(g, name, HUGE, size, 720, TOP + 46, WHITE);
-        textCentered(g, subtitle(), MEDIUM, 13, 720, TOP + 76, MUTED);
+        textCentered(g, under, MEDIUM, 13, 720, TOP + 76, MUTED);
         float by = TOP + colH - 30 - 42;
         float feet = by - 56;
         stage(g, 720, feet, Math.min(440, feet - TOP - 130), false);
@@ -691,7 +782,7 @@ public class PersonnageScreen extends Screen {
 
         float cy = TOP + HAIR_H + GAP;
         float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP - TATTOO_H - GAP);
-        boolean next = nextH >= 96;
+        boolean next = target == null && nextH >= 96;
         card(g, rx, cy, COL, CORPS_H);
         header(g, rx, cy, "Corps", null);
         float ry = cy + 50;
@@ -1015,6 +1106,7 @@ public class PersonnageScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (editor != null) return editor.mouseClicked(mouseX, mouseY, button);
         if (button == 0 && k > 0) {
             double vx = mouseX / k;
             double vy = mouseY / k;
@@ -1037,6 +1129,7 @@ public class PersonnageScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (editor != null) return editor.mouseDragged(mouseX, mouseY, button);
         if (dragging) {
             yaw += (float) (dragX / k) * 0.6F;
             return true;
@@ -1050,6 +1143,10 @@ public class PersonnageScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (editor != null) {
+            editor.mouseReleased();
+            return true;
+        }
         dragging = false;
         tattooDrag = false;
         return super.mouseReleased(mouseX, mouseY, button);
@@ -1087,6 +1184,7 @@ public class PersonnageScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (editor != null) return editor.keyPressed(keyCode);
         if (focus != 0) {
             String value = fields[focus];
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
@@ -1131,7 +1229,19 @@ public class PersonnageScreen extends Screen {
     }
 
     @Override
+    public void onClose() {
+        Screen back = parent;
+        // Si le menu du PNJ a été fermé entre-temps, on ne le rouvre pas.
+        if (back instanceof AbstractContainerScreen<?> screen
+                && (minecraft.player == null || minecraft.player.containerMenu != screen.getMenu())) {
+            back = null;
+        }
+        minecraft.setScreen(back);
+    }
+
+    @Override
     public void removed() {
+        if (editor != null) editor.close();
         if (texture != null) {
             minecraft.getTextureManager().release(textureId);
             minecraft.getTextureManager().release(tattooSheet);

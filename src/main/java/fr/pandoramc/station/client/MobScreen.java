@@ -8,6 +8,7 @@ import java.util.Map;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import fr.pandoramc.personnage.client.PersonnageScreen;
 import fr.pandoramc.mob.Butin;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.client.TaczGunList;
@@ -695,24 +696,13 @@ public class MobScreen extends Screen {
 
     private void openBanditCreator() {
         if (minecraft == null) return;
-        minecraft.setScreen(new CharacterCreatorScreen(this, new CharacterCreatorScreen.Target() {
-            @Override
-            public String label() {
-                return "Nouvelle apparence de bandit";
-            }
-
-            @Override
-            public boolean available() {
-                return true;
-            }
-
-            @Override
-            public void apply(byte[] png, com.mojang.blaze3d.platform.NativeImage copy, boolean slim) {
-                SkinCache.put(fr.pandoramc.station.SkinLibrary.idOf(png), copy);
-                PacketDistributor.sendToServer(new Bandits.ActionPayload("apparence", 0, "", png, slim));
-                look = Bandits.looks().size();   // la nouvelle, dès qu'elle arrive
-            }
-        }));
+        List<Bandits.Look> looks = Bandits.looks();
+        Bandits.Look model = looks.isEmpty() ? null : looks.get(Math.floorMod(look, looks.size()));
+        minecraft.setScreen(new PersonnageScreen(this, new SkinTarget("Bandit", "Nouvelle apparence de bandit",
+                model == null ? "" : model.skin(), model != null && model.slim(), r -> {
+                    PacketDistributor.sendToServer(new Bandits.ActionPayload("apparence", 0, "", r.png(), r.slim()));
+                    look = Bandits.looks().size();   // la nouvelle, dès qu'elle arrive
+                })));
     }
 
     /** Choix d'une arme à feu parmi celles des packs TaCZ installés. */

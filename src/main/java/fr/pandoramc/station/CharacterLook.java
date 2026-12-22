@@ -190,6 +190,14 @@ public class CharacterLook {
         };
     }
 
+    /** Personnage d'après des choix enregistrés ; les catégories ajoutées depuis gardent leur valeur par défaut. */
+    public static CharacterLook of(int[] values, boolean slim) {
+        CharacterLook look = new CharacterLook();
+        for (int i = 0; i < Math.min(values.length, FIELDS); i++) look.value[i] = Math.floorMod(values[i], count(i));
+        look.slim = slim;
+        return look;
+    }
+
     public CharacterLook copy() {
         CharacterLook copy = new CharacterLook();
         System.arraycopy(value, 0, copy.value, 0, FIELDS);
