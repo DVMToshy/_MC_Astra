@@ -120,7 +120,9 @@ public final class ContentItems {
             if (json.has("comptes") && json.get("comptes").getAsBoolean()) fr.pandoramc.comptes.Ledgers.add(block);
             boolean catalogue = json.has("catalogue") && json.get("catalogue").getAsBoolean();
             if (catalogue) fr.pandoramc.catalogue.Catalogues.add(block);
-            DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> catalogue
+            boolean immobilier = json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean();
+            DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> immobilier
+                    ? new fr.pandoramc.immobilier.ImmobilierItem(block.get(), itemProperties(json)) : catalogue
                     ? new fr.pandoramc.catalogue.CatalogueItem(block.get(), itemProperties(json))
                     : new BlockItem(block.get(), itemProperties(json)));
             // Générateur : seul le bloc éteint est rangé dans l'inventaire créatif (allumé / en panne = états).
@@ -234,6 +236,7 @@ public final class ContentItems {
             return new fr.pandoramc.comptes.LedgerBlock(props, box, flames, steam);
         }
         if (json.has("catalogue") && json.get("catalogue").getAsBoolean()) return new fr.pandoramc.catalogue.CatalogueBlock(props, box);
+        if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
         if (json.has("contenant")) {
             return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
         }

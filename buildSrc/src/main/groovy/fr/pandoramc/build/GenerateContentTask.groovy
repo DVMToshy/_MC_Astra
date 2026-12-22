@@ -733,6 +733,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.comptes == true) block.comptes = true
         // Catalogue de troc : un joueur y présente ses articles, tout le monde le parcourt une fois posé.
         if (data.catalogue == true) block.catalogue = true
+        // Catalogue immobilier : biens à louer ou à céder, avec des photos prises en jeu (F6 › Systèmes › Immobilier).
+        if (data.catalogue_immobilier == true) block.catalogue_immobilier = true
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
         // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.
         if (data.armurier) {

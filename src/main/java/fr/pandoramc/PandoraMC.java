@@ -141,6 +141,9 @@ public class PandoraMC {
         fr.pandoramc.comptes.Ledgers.BLOCK_ENTITIES.register(modEventBus);
         // Catalogues de troc : articles présentés par un joueur, lus par tous une fois le livre posé.
         fr.pandoramc.catalogue.Catalogues.register(modEventBus);
+        // Catalogue immobilier : biens, agents, photos prises en jeu (F6 › Systèmes › Immobilier).
+        modEventBus.addListener(fr.pandoramc.immobilier.ImmobilierNetwork::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.immobilier.ImmobilierNetwork.class);
         modEventBus.addListener(fr.pandoramc.tableau.Tableaux::register);
         // Pavé numérique des blocs à code (coffre-fort).
         modEventBus.addListener(fr.pandoramc.content.Keypad::register);
