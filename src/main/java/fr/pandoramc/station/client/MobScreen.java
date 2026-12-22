@@ -360,18 +360,6 @@ public class MobScreen extends Screen {
             y += 17;
         }
 
-        // Marque laissée par chaque mob sur le skin des joueurs : réglée dans Systèmes › Médical.
-        {
-            if (SystemsScreen.in(mx, my, x, y, w, 16)) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
-            Ui.smoothRound(g, x + 5, y + 5, 6, 6, 3, 0xFFB3261E);
-            g.drawString(font, Ui.modern("Blessures"), x + 14, ty(y, 16), Ui.TEXT, false);
-            hits.add(new Hit(x, y, w, 16, () -> {
-                if (namePending) pushCats();
-                minecraft.setScreen(new MedicalScreen(this, MedicalScreen.MOBS));
-            }));
-            y += 17;
-        }
-
         // Zones anti-spawn : une ligne par catégorie.
         y += 8;
         g.drawString(font, Ui.modernBold("ZONES"), x + 4, y, 0xFF8A8E95, false);
