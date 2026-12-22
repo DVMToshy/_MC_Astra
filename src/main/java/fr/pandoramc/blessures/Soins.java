@@ -238,14 +238,15 @@ public final class Soins {
      * @param bouger     bouger interrompt le soin
      * @param gestes     durée des gestes, en % de celle de chaque objet
      * @param soignee    minutes pour qu'une blessure soignée disparaisse (0 = guérison normale)
+     * @param qte        mini-jeux joués par le soignant
      * @param soins      objets dont l'effet a été changé en jeu
      */
     public record Settings(boolean marques, int guerison, boolean saignement, int intensite, int duree, int perte,
                            boolean autrui, boolean gants, boolean tiers, List<Integer> seul, boolean desinfecter, boolean extraire,
-                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, Map<String, Soin> soins) {
+                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, Qte qte, Map<String, Soin> soins) {
         public static final int JAMAIS = 5;
         public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, true, List.of(4, 2, 0, 2), true, true,
-                List.of(JAMAIS, 3, 1, 4), true, 100, 5, Map.of());
+                List.of(JAMAIS, 3, 1, 4), true, 100, 5, Qte.NORMAL, Map.of());
 
         public String toJson() {
             JsonObject o = new JsonObject();
@@ -267,6 +268,7 @@ public final class Soins {
                 o.addProperty("seul" + t, seul.get(t));
                 o.addProperty("recoudre" + t, recoudre.get(t));
             }
+            o.add("qte", qte.toJson());
             JsonObject liste = new JsonObject();
             soins.forEach((id, s) -> liste.add(id, s.toJson()));
             o.add("soins", liste);
@@ -296,11 +298,55 @@ public final class Soins {
                         num(o, "perte", d.perte, 0, 20), flag(o, "autrui", d.autrui), flag(o, "gants", d.gants),
                         flag(o, "tiers", d.tiers), List.copyOf(seul), flag(o, "desinfecter", d.desinfecter), flag(o, "extraire", d.extraire),
                         List.copyOf(recoudre), flag(o, "bouger", d.bouger), num(o, "gestes", d.gestes, 20, 300), num(o, "soignee", d.soignee, 0, 60),
+                        o.has("qte") ? Qte.fromJson(o.getAsJsonObject("qte")) : d.qte,
                         Collections.unmodifiableMap(soins));
             } catch (RuntimeException e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages médicaux illisibles", e);
                 return DEFAULT;
             }
+        }
+    }
+
+    /**
+     * Mini-jeux de soin : le soignant réussit le geste à la souris, sur la blessure de l'autre joueur.
+     *
+     * @param actif   les mini-jeux remplacent l'attente
+     * @param seul    aussi pour se soigner soi-même
+     * @param actes   gestes concernés, un bit par geste ({@link #DESINFECTER}…)
+     * @param zone    largeur des zones à viser, en %
+     * @param vitesse vitesse des mouvements, en %
+     * @param erreurs nombre d'erreurs qui font rater le soin (0 = jamais)
+     * @param temps   secondes pour finir
+     * @param douleur points de vie perdus par le blessé à chaque erreur (jamais mortel)
+     * @param perdu   l'objet est perdu si le soin est raté
+     */
+    public record Qte(boolean actif, boolean seul, int actes, int zone, int vitesse, int erreurs, int temps, int douleur, boolean perdu) {
+        public static final Qte NORMAL = new Qte(true, false, (1 << ACTES) - 1, 100, 100, 3, 45, 1, false);
+
+        /** Ce geste se joue-t-il en mini-jeu ? */
+        public boolean pour(int acte, boolean moi) {
+            return actif && (seul || !moi) && (actes >> acte & 1) != 0;
+        }
+
+        private JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("actif", actif);
+            o.addProperty("seul", seul);
+            o.addProperty("actes", actes);
+            o.addProperty("zone", zone);
+            o.addProperty("vitesse", vitesse);
+            o.addProperty("erreurs", erreurs);
+            o.addProperty("temps", temps);
+            o.addProperty("douleur", douleur);
+            o.addProperty("perdu", perdu);
+            return o;
+        }
+
+        private static Qte fromJson(JsonObject o) {
+            Qte d = NORMAL;
+            return new Qte(flag(o, "actif", d.actif), flag(o, "seul", d.seul), num(o, "actes", d.actes, 0, (1 << ACTES) - 1),
+                    num(o, "zone", d.zone, 50, 200), num(o, "vitesse", d.vitesse, 50, 200), num(o, "erreurs", d.erreurs, 0, 10),
+                    num(o, "temps", d.temps, 15, 120), num(o, "douleur", d.douleur, 0, 6), flag(o, "perdu", d.perdu));
         }
     }
 
@@ -504,6 +550,10 @@ public final class Soins {
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(Actes.Payload.TYPE, Actes.Payload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> Actes.receveur.accept(p)));
+        registrar.playToClient(Actes.Suivi.TYPE, Actes.Suivi.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> Actes.suiveur.accept(p)));
+        registrar.playToServer(Actes.Jeu.TYPE, Actes.Jeu.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer player) Actes.jouer(player, p);
+        }));
         registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             current = Settings.fromJson(p.json());
             listener.run();

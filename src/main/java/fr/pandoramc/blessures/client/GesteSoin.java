@@ -32,8 +32,9 @@ public final class GesteSoin {
      * @param droitier      l'objet est tenu dans la main droite
      * @param versSoignant  du monde (par rapport aux pieds du blessé) au modèle du soignant ; null s'il se soigne lui-même
      * @param blesse        placement de la partie blessée dans ce même monde ; null s'il se soigne lui-même
+     * @param jeu           main guidée par le mini-jeu ; null pour le mouvement automatique
      */
-    public static Pose soignant(int acte, float t, float total, Impact.Point point, boolean droitier, Matrix4f versSoignant, Matrix4f blesse) {
+    public static Pose soignant(int acte, float t, float total, Impact.Point point, boolean droitier, Matrix4f versSoignant, Matrix4f blesse, Main jeu) {
         boolean moi = versSoignant == null;
         Vector3f cible = Impact.local(point);
         boolean brasDroit = moi && point.partie() == Impact.BRAS_DROIT, brasGauche = moi && point.partie() == Impact.BRAS_GAUCHE;
@@ -63,8 +64,8 @@ public final class GesteSoin {
         }
         float epaule = penche ? 5.2F : 2;
         boolean travailleDroit = brasDroit ? false : brasGauche || droitier;
-        float[] m = mouvement(acte, t, total);
         float cote = travailleDroit ? 1 : -1;
+        float[] m = jeu == null ? mouvement(acte, t, total) : suivre(jeu, cote);
         float[] main = vise(new Vector3f(-5 * cote, epaule, 0), cible, m[0], m[1] * cote);
         float[] aide;
         if (brasDroit || brasGauche) {
@@ -87,7 +88,25 @@ public final class GesteSoin {
         if (point.partie() == Impact.TETE || point.face() == Impact.DOS) return null;
         float cote = point.partie() == Impact.BRAS_DROIT || point.partie() == Impact.JAMBE_DROITE ? 1 : point.partie() == Impact.CORPS ? 0 : -1;
         boolean bras = point.partie() == Impact.BRAS_DROIT || point.partie() == Impact.BRAS_GAUCHE;
-        return new float[] {(bras ? 28 : 38) * DEG, (bras ? 30 : 10) * cote * DEG};
+        // Penchée sur le torse, la tête cacherait la blessure au soignant.
+        return new float[] {(bras ? 28 : point.partie() == Impact.CORPS ? 18 : 38) * DEG, (bras ? 30 : 10) * cote * DEG};
+    }
+
+    /**
+     * Main du soignant pendant un mini-jeu.
+     *
+     * @param x      place autour de la blessure (1 = bord du jeu, y vers le bas)
+     * @param appuie le soignant appuie
+     * @param bande  l'autre main passe la bande : elle va à l'opposé
+     * @param sursaut 1 juste après une erreur, puis 0 : la main recule
+     */
+    public record Main(float x, float y, boolean appuie, boolean bande, float sursaut) {}
+
+    /** La main suit la souris du soignant ; même format que {@link #mouvement}. {@code cote} : 1 si la main droite travaille. */
+    static float[] suivre(Main j, float cote) {
+        float recul = -16 * j.sursaut;
+        float x = 12 * j.y + (j.appuie ? 3 : 0) + recul, y = 15 * j.x * cote;
+        return j.bande ? new float[] {x, y, -10 * j.y + recul, 12 * j.x * cote} : new float[] {x, y, 1 + recul * 0.5F, 0};
     }
 
     /** Mouvement de la main qui soigne (x, y) puis de l'autre (x, y), en degrés autour de la blessure. */
