@@ -126,6 +126,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.FloreReglages.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.Cueillette.class);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
+        fr.pandoramc.assise.Assises.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
         // Cuisine interactive : aliments posés sur un grill qui cuisent sous nos yeux.

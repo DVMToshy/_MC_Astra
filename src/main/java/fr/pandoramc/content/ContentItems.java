@@ -203,10 +203,11 @@ public final class ContentItems {
         // Hitbox : boîtes qui suivent les cubes du modèle (anciens index : une seule boîte "shape").
         JsonArray list = json.has("boxes") ? json.getAsJsonArray("boxes") : new JsonArray();
         if (list.isEmpty()) list.add(json.getAsJsonArray("shape"));
-        double[][] box = new double[list.size()][6];
+        double[][] box = new double[list.size()][];
         for (int b = 0; b < list.size(); b++) {
             JsonArray shape = list.get(b).getAsJsonArray();
-            for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
+            box[b] = new double[shape.size()];
+            for (int i = 0; i < box[b].length; i++) box[b][i] = shape.get(i).getAsDouble();
         }
         if (json.has("surfaces")) return fr.pandoramc.flore.FloreBlock.fromJson(props, box, json);
         if (json.has("generateur")) {
@@ -244,6 +245,15 @@ public final class ContentItems {
         }
         ContentBlock block = new ContentBlock(props, box, flames, steam);
         if (json.has("flammesHauteur")) block.setFlameHeight(json.get("flammesHauteur").getAsDouble());
+        if (json.has("gouttes")) block.setDrips(boxes(json.getAsJsonArray("gouttes")));
+        if (json.has("piquants")) {
+            JsonObject p = json.getAsJsonObject("piquants");
+            block.setSpikes(p.get("degats").getAsFloat(), boxes(p.getAsJsonArray("zones")));
+        }
+        if (json.has("siege")) {
+            JsonObject s = json.getAsJsonObject("siege");
+            block.setSeat(new ContentBlock.Seat(s.get("x").getAsDouble(), s.get("y").getAsDouble(), s.get("z").getAsDouble(), s.get("allonge").getAsBoolean()));
+        }
         return block;
     }
 
@@ -264,10 +274,11 @@ public final class ContentItems {
 
     /** Nom affiché et description (lignes grises), communs aux items et aux blocs. */
     private static double[][] boxes(JsonArray list) {
-        double[][] box = new double[list.size()][6];
+        double[][] box = new double[list.size()][];
         for (int b = 0; b < list.size(); b++) {
             JsonArray shape = list.get(b).getAsJsonArray();
-            for (int i = 0; i < 6; i++) box[b][i] = shape.get(i).getAsDouble();
+            box[b] = new double[shape.size()];
+            for (int i = 0; i < box[b].length; i++) box[b][i] = shape.get(i).getAsDouble();
         }
         return box;
     }
