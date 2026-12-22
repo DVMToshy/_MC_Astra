@@ -433,7 +433,7 @@ public class ArmurerieScreen extends Screen {
         int gy = m[1] + Math.round(m[3] * 0.38F);
         g.fill(m[0] + m[2] / 6, gy + m[3] / 6, m[0] + m[2] * 5 / 6, gy + m[3] / 6 + 4, 0x30000000);
         g.enableScissor(m[0], m[1], m[0] + m[2], m[1] + m[3]);
-        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.58F, yaw, pitch, miss > 0 ? 0.32F : 1);
+        Pages.gun(g, c, m[0] + m[2] / 2F, gy, m[2] * 0.86F, m[3] * 0.58F, yaw, pitch, miss > 0 || !ici(c) ? 0.32F : 1);
         g.disableScissor();
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
@@ -449,7 +449,7 @@ public class ArmurerieScreen extends Screen {
             for (int i = 0; i < n; i++)
                 g.drawString(font, lines.get(i), m[0] + (m[2] - font.width(lines.get(i))) / 2, ob[1] - 3 - (n - i) * 10, Pages.CHALK_BAD, true);
         }
-        Pages.plate(g, font, ici ? "Monter l'arme" : "Pas sur cette table", ob[0], ob[1], ob[2], ob[3], pret && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, pret);
+        Pages.plate(g, font, "Monter l'arme", ob[0], ob[1], ob[2], ob[3], pret && ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3]), true, pret);
         if (hover != null) {
             Component tip = Pages.hand(Pages.fitHand(font, "Pour : " + String.join(", ", hover), w - 40));
             int tw = font.width(tip) + 10, tx = Math.min(mx + 8, x0 + w - tw - 4);
@@ -957,7 +957,10 @@ public class ArmurerieScreen extends Screen {
         }
         int[] ob = openButton();
         if (ArmurerieClient.in(mx, my, ob[0], ob[1], ob[2], ob[3])) {
-            if (ici(craft) && Pages.missing(minecraft.player, craft) == 0) {
+            if (!ici(craft)) {
+                click();
+                say(Armurerie.MAUVAISE_TABLE, true);
+            } else if (Pages.missing(minecraft.player, craft) == 0) {
                 click();
                 startMontage();
             }

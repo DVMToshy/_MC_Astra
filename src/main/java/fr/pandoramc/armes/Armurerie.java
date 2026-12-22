@@ -80,6 +80,8 @@ public final class Armurerie {
     /** Index dans {@code mods} : points d'un serrage parfait, d'un serrage raté, et de chaque pièce mal posée. */
     public static final int MOD_PARFAIT = 4, MOD_RATE = 5, MOD_ERREUR = 6;
     private static final int[] MODS_DEFAUT = {6, 0, -7, -15, 3, -12, -2};
+    /** Montage tenté sur une table où cette arme ne se fabrique pas. */
+    public static final String MAUVAISE_TABLE = "Cette table n'est pas adaptée à la fabrication de cette arme.";
     /** Erreurs de pose comptées au plus (le client les envoie, le serveur les borne). */
     public static final int MAX_ERREURS = 50;
 
@@ -803,7 +805,7 @@ public final class Armurerie {
             return null;
         }
         if (!c.surTable(ArmurierBlock.id(player.level().getBlockState(pos).getBlock()))) {
-            refuse(player, "Cette arme se monte sur : " + c.nomsTables() + ".");
+            refuse(player, MAUVAISE_TABLE);
             return null;
         }
         if (!knows(player, c)) {
