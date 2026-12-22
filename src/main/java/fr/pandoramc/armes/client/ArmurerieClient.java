@@ -37,6 +37,7 @@ public final class ArmurerieClient {
         Armurerie.opener = pos -> Minecraft.getInstance().setScreen(new ArmurerieScreen(pos));
         Armurerie.listener = () -> {
             GUNS.clear();
+            MontageClient.clear();
             if (Tacz.loaded()) TaczParts.clear();
             if (Minecraft.getInstance().screen instanceof ArmurerieScreen s) s.refresh();
             if (Minecraft.getInstance().screen instanceof ArmurerieAdminScreen s) s.refresh();

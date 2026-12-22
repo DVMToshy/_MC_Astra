@@ -6,17 +6,19 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import fr.pandoramc.armes.client.DeuxMainsClient;
+import fr.pandoramc.armes.client.MontageClient;
 import fr.pandoramc.loot.client.SearchAnimations;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
 
 /** Armes longues tenues à deux mains, et bras qui fouillent, vus par les autres (et en vue 3e personne). */
-@Mixin(HumanoidModel.class)
+@Mixin(value = HumanoidModel.class, priority = 1500)   // après TaCZ, qui bouge aussi les bras
 public abstract class HumanoidModelMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void pandoramc$search(LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                                   float netHeadYaw, float headPitch, CallbackInfo ci) {
         DeuxMainsClient.pose((HumanoidModel<?>) (Object) this, entity);
         SearchAnimations.pose((HumanoidModel<?>) (Object) this, entity);
+        MontageClient.pose((HumanoidModel<?>) (Object) this, entity);
     }
 }

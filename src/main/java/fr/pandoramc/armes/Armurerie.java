@@ -688,6 +688,7 @@ public final class Armurerie {
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         var r = event.registrar("1");
+        Montage.registerPayloads(r);
         r.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             state = read(p.tag());
             listener.run();
@@ -809,16 +810,23 @@ public final class Armurerie {
             int[] etats = check(player, c, p.pos(), p.slots());
             if (etats == null) {
                 PENDING.remove(player.getUUID());
+                Montage.stop(player);
                 return;
             }
             long now = player.server.getTickCount();
             if (p.phase() == 0) {
+                if (Montage.occupe(player, p.pos())) {
+                    refuse(player, "Quelqu'un travaille déjà sur cet établi.");
+                    return;
+                }
+                Montage.start(player, p.pos().immutable(), c);
                 PENDING.put(player.getUUID(), new Pending(c.id(), p.pos().immutable(), now));
                 player.level().playSound(null, p.pos(), SoundEvents.SMITHING_TABLE_USE, SoundSource.BLOCKS, 0.6F, 1.2F);
                 PacketDistributor.sendToPlayer(player, new ResultPayload(1, ""));
                 return;
             }
             Pending pending = PENDING.remove(player.getUUID());
+            Montage.stop(player);
             if (pending == null || !pending.craft().equals(c.id()) || !pending.pos().equals(p.pos())
                     || now - pending.start() < c.parts().size() * 10L) {
                 refuse(player, "Le montage a été interrompu.");

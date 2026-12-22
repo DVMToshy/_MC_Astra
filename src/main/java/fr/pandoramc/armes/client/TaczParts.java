@@ -151,13 +151,18 @@ final class TaczParts {
      */
     static void render(PoseStack ps, MultiBufferSource buffers, Model m, Set<String> want, Set<String> others,
                        float r, float g, float b, float a) {
+        render(ps, buffers, m, want, others, r, g, b, a, 0xF000F0);
+    }
+
+    private static void render(PoseStack ps, MultiBufferSource buffers, Model m, Set<String> want, Set<String> others,
+                               float r, float g, float b, float a, int light) {
         RenderType type = a < 1 ? RenderType.entityTranslucent(m.texture()) : RenderType.entityCutoutNoCull(m.texture());
         VertexConsumer vc = buffers.getBuffer(type);
         ps.pushPose();
         ps.last().pose().mul(m.view());
         ps.last().normal().mul(new org.joml.Matrix3f(m.view()));
         walk(m.root(), ps, want, others == null ? Set.of() : others, false,
-                (pose, part) -> part.compile(pose, vc, 0xF000F0, OverlayTexture.NO_OVERLAY, r, g, b, a));
+                (pose, part) -> part.compile(pose, vc, light, OverlayTexture.NO_OVERLAY, r, g, b, a));
         ps.popPose();
     }
 
@@ -177,6 +182,16 @@ final class TaczParts {
 
     static void draw(PoseStack ps, MultiBufferSource buffers, Object m, Set<String> want, Set<String> others, float r, float g, float b, float a) {
         render(ps, buffers, (Model) m, want, others, r, g, b, a);
+    }
+
+    /** Pièce dessinée dans le monde, avec la lumière de l'endroit. */
+    static void drawLit(PoseStack ps, MultiBufferSource buffers, Object m, Set<String> want, Set<String> others, int light) {
+        render(ps, buffers, (Model) m, want, others, 1, 1, 1, 1, light);
+    }
+
+    /** La vue de profil inverse-t-elle la gauche et la droite de l'arme ? */
+    static boolean miroir(Object m) {
+        return ((Model) m).view().determinant3x3() < 0;
     }
 
     /** Découpe automatique : toutes les pièces proposées pour cette arme (aucun morceau oublié). */
