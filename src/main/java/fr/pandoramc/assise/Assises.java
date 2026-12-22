@@ -40,7 +40,7 @@ public final class Assises {
      */
     public static void installer(Level level, BlockPos pos, Player player, Vec3 at, float yaw, boolean allonge) {
         if (player.isPassenger() || player.isSpectator()) return;
-        boolean pris = !level.getEntitiesOfClass(Assise.class, new AABB(pos).inflate(2), a -> a.bloc().equals(pos) && a.isVehicle()).isEmpty();
+        boolean pris = !level.getEntitiesOfClass(Assise.class, AABB.ofSize(at, 1.2, 1.2, 1.2), Assise::isVehicle).isEmpty();
         if (pris) {
             player.displayClientMessage(Component.literal("Déjà occupé"), true);
             return;
@@ -53,6 +53,11 @@ public final class Assises {
             return;
         }
         player.displayClientMessage(Component.literal(allonge ? "Accroupis-toi pour te relever" : "Accroupis-toi pour te lever"), true);
+    }
+
+    /** Le meuble à cet endroit est repris : celui qui est dessus se lève. */
+    public static void lever(Level level, Vec3 at) {
+        level.getEntitiesOfClass(Assise.class, AABB.ofSize(at, 1.2, 1.2, 1.2)).forEach(net.minecraft.world.entity.Entity::ejectPassengers);
     }
 
     /** Un joueur qui se déconnecte se lève d'abord : il revient à côté du meuble, pas dedans. */

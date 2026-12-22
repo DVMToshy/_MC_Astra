@@ -49,6 +49,7 @@ public class PandoraMCClient {
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.tente.client.TenteClient.class);
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
@@ -177,6 +178,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.catalogue.Catalogues.CATALOGUE.get(), fr.pandoramc.catalogue.client.CatalogueRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.tente.Tentes.TENTE.get(), fr.pandoramc.tente.client.TenteRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.comptes.Ledgers.LEDGER.get(), fr.pandoramc.comptes.client.LedgerRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.laptop.Laptop.BLOCK_ENTITY.get(), fr.pandoramc.laptop.client.LaptopRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.computer.Computers.BLOCK_ENTITY.get(), fr.pandoramc.computer.client.ComputerRenderer::new);

@@ -44,10 +44,6 @@ public class Assise extends Entity {
         setPos(allonge ? at.subtract(Vec3.directionFromRotation(0, yaw).scale(TETE)) : at);
     }
 
-    BlockPos bloc() {
-        return bloc;
-    }
-
     public boolean allonge() {
         return entityData.get(ALLONGE);
     }

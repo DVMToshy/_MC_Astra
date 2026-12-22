@@ -139,6 +139,7 @@ public class PandoraMC {
         fr.pandoramc.tableau.Tableaux.BLOCK_ENTITIES.register(modEventBus);
         // Livres de comptes : le marchand y écrit après les ventes.
         fr.pandoramc.comptes.Ledgers.BLOCK_ENTITIES.register(modEventBus);
+        fr.pandoramc.tente.Tentes.BLOCK_ENTITIES.register(modEventBus);
         // Catalogues de troc : articles présentés par un joueur, lus par tous une fois le livre posé.
         fr.pandoramc.catalogue.Catalogues.register(modEventBus);
         // Catalogue immobilier : biens, agents, photos prises en jeu (F6 › Systèmes › Immobilier).
@@ -181,6 +182,9 @@ public class PandoraMC {
                 fr.pandoramc.generateur.Comptes.registerPayloads(event.registrar("1")));
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.Carburant.registerPayloads(event.registrar("1")));
+        // Aménagement des tentes.
+        modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
+                fr.pandoramc.tente.Tentes.registerPayloads(event.registrar("1")));
         // Livre de comptes ouvert en grand, avec toutes ses pages.
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.comptes.Ledgers.registerPayloads(event.registrar("1")));
