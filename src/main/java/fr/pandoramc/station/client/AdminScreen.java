@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 
+import fr.pandoramc.personnage.client.PersonnageScreen;
 import fr.pandoramc.content.SafeAdmin;
 import fr.pandoramc.content.client.ClientSafes;
 import fr.pandoramc.content.client.KeypadScreen;
@@ -140,9 +141,9 @@ public class AdminScreen extends Screen {
                 rows.add(new Row(ICON_SETTINGS, "Paramètres", () -> {}));
             }
             case PERSONAL -> {
-                String sub = targetId >= 0 ? "Pour " + targetName : "Regarde un PNJ avant F6";
+                String sub = targetId >= 0 ? "Pour " + targetName : "Regarde un PNJ ou un bandit avant F6";
                 rows.add(new Row(ICON_PERSON, "Créateur de personnage", sub, () -> minecraft.setScreen(
-                        new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.entity(targetId, targetName)))));
+                        new PersonnageScreen(this, SkinTarget.entity(targetId, targetName)))));
                 // Admins : toutes les recettes dans le carnet de recettes de son inventaire.
                 if (fr.pandoramc.staff.ClientStaff.grade == fr.pandoramc.staff.Grade.ADMINISTRATEUR) {
                     rows.add(new Row(ICON_KEY, "Débloquer les recettes", "Carnet de ton inventaire",

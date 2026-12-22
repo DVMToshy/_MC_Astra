@@ -28,6 +28,53 @@ public final class SkinPng {
         return exact != null && exact.length <= COMFORT ? exact : encodePalette(argb, width, height);
     }
 
+    // --- Choix du créateur, rangés dans l'image -------------------------------------------------------
+
+    private static final String LOOK_KEY = "pandoramc-look\0";
+    /** Signature (8) et bloc IHDR (25) : les choix se placent juste après. */
+    private static final int AFTER_HEADER = 33;
+
+    /** Comme {@link #encode(int[], int, int)}, avec les choix du créateur pour pouvoir modifier le skin plus tard. */
+    public static byte[] encode(int[] argb, int width, int height, CharacterLook look) {
+        byte[] png = encode(argb, width, height);
+        StringBuilder text = new StringBuilder(LOOK_KEY).append(CharacterLook.VERSION).append(look.slim ? ";1;" : ";0;");
+        for (int i = 0; i < look.value.length; i++) text.append(i == 0 ? "" : ",").append(look.value[i]);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(out);
+            data.write(png, 0, AFTER_HEADER);
+            chunk(data, "tEXt", text.toString().getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+            data.write(png, AFTER_HEADER, png.length - AFTER_HEADER);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Les choix rangés dans l'image, ou null s'il n'y en a pas. */
+    public static CharacterLook look(byte[] png) {
+        try {
+            java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(png);
+            int at = 8;
+            while (at + 12 <= png.length) {
+                int length = in.getInt(at);
+                if (length < 0 || length > png.length - at - 12) return null;
+                if (in.getInt(at + 4) == 0x74455874) { // tEXt
+                    String text = new String(png, at + 8, length, java.nio.charset.StandardCharsets.ISO_8859_1);
+                    if (text.startsWith(LOOK_KEY)) {
+                        String[] parts = text.substring(LOOK_KEY.length()).split(";");
+                        int[] values = Arrays.stream(parts[2].split(",")).mapToInt(Integer::parseInt).toArray();
+                        return CharacterLook.of(values, "1".equals(parts[1]));
+                    }
+                }
+                at += 12 + length;
+            }
+        } catch (RuntimeException e) {
+            // Texte abîmé : on fait comme s'il n'y avait pas de choix.
+        }
+        return null;
+    }
+
     private static byte[] encodeRgba(int[] argb, int width, int height) {
         try {
             ByteArrayOutputStream raw = new ByteArrayOutputStream();

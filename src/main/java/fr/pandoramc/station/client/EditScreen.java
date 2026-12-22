@@ -3,11 +3,11 @@ package fr.pandoramc.station.client;
 import java.util.ArrayList;
 import java.util.List;
 
+import fr.pandoramc.personnage.client.PersonnageScreen;
 import fr.pandoramc.station.EditMenu;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import fr.pandoramc.station.MerchantSkins;
-import fr.pandoramc.station.SkinLibrary;
 import fr.pandoramc.station.StationConfig;
 import fr.pandoramc.station.StationNetwork;
 import fr.pandoramc.station.StationRecipe;
@@ -208,13 +208,14 @@ public class EditScreen extends RecipeListScreen<EditMenu> {
 
     /** Met un skin fabriqué dans le jeu sur le PNJ en cours de configuration. */
     static void upload(byte[] png, NativeImage copy, boolean slim) {
-        SkinCache.put(SkinLibrary.idOf(png), copy);
+        SkinCache.put(png, copy);
         PacketDistributor.sendToServer(new StationNetwork.SkinUploadPayload(png, slim));
     }
 
     private void openCreator() {
         clickSound();
-        if (minecraft != null) minecraft.setScreen(new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.npcMenu()));
+        if (minecraft != null) minecraft.setScreen(new PersonnageScreen(this,
+                SkinTarget.npcMenu(menu.config().name, menu.config().skin, menu.config().slim)));
     }
 
     /** Recettes visibles (pas l'onglet « Apparence et vie » d'un PNJ). */

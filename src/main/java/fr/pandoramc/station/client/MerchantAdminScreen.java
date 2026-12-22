@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import fr.pandoramc.personnage.client.PersonnageScreen;
 import fr.pandoramc.money.Money;
 import fr.pandoramc.station.EditMenu;
 import fr.pandoramc.station.StationConfig;
@@ -322,7 +323,8 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
     private void openCreator() {
         clickSound();
         sendName();
-        if (minecraft != null) minecraft.setScreen(new CharacterCreatorScreen(this, CharacterCreatorScreen.Target.npcMenu()));
+        if (minecraft != null) minecraft.setScreen(new PersonnageScreen(this,
+                SkinTarget.npcMenu(menu.config().name, menu.config().skin, menu.config().slim)));
     }
 
     @Override
@@ -547,7 +549,7 @@ public class MerchantAdminScreen extends AbstractContainerScreen<EditMenu> {
 
         // Créer ou dessiner un skin.
         int half = (EW - 5) / 2;
-        pill(g, "Créer un personnage…", x, y, half, 16, false, true, mx, my, this::openCreator);
+        pill(g, "Créer ou modifier…", x, y, half, 16, false, true, mx, my, this::openCreator);
         pill(g, "Dessiner…", x + half + 5, y, EW - half - 5, 16, false, true, mx, my, this::openEditor);
         y += 20;
 

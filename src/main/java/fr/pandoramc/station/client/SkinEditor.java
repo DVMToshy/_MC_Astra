@@ -21,7 +21,7 @@ import net.minecraft.resources.ResourceLocation;
  * On peint directement sur l'image du skin (64×64 ou HD 128×128, agrandie), avec un aperçu de face et de dos.
  * « Enregistrer » envoie l'image au serveur, qui la garde et la met sur le PNJ.
  */
-final class SkinEditor {
+public final class SkinEditor {
     static final int W = 380;
     static final int H = 240;
     private static final int SCALE = 3;
@@ -37,12 +37,12 @@ final class SkinEditor {
             {0, 32, 16, 16}, {16, 32, 24, 16}, {40, 32, 16, 16},
             {0, 48, 16, 16}, {16, 48, 16, 16}, {32, 48, 16, 16}, {48, 48, 16, 16}};
 
-    interface Listener {
+    public interface Listener {
         void closed();
     }
 
     /** Ce qu'on fait du skin enregistré (le mettre sur un PNJ…). */
-    interface Saver {
+    public interface Saver {
         void save(byte[] png, NativeImage copy, boolean slim);
     }
 
@@ -64,7 +64,7 @@ final class SkinEditor {
     private int x;
     private int y;
 
-    SkinEditor(NativeImage start, boolean slim, Listener listener, Saver saver) {
+    public SkinEditor(NativeImage start, boolean slim, Listener listener, Saver saver) {
         this.image = start != null ? start : template();
         this.res = image.getWidth();
         this.slim = slim;
@@ -117,7 +117,7 @@ final class SkinEditor {
 
     // --- Dessin ---------------------------------------------------------------------------
 
-    void render(GuiGraphics g, Font font, int mouseX, int mouseY, int screenW, int screenH) {
+    public void render(GuiGraphics g, Font font, int mouseX, int mouseY, int screenW, int screenH) {
         x = (screenW - W) / 2;
         y = (screenH - H) / 2;
         g.fill(0, 0, screenW, screenH, 0xB0000000);
@@ -232,7 +232,7 @@ final class SkinEditor {
         return px >= 0 && px < res && py >= 0 && py < res ? new int[] {px, py} : null;
     }
 
-    boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int mx = (int) mouseX;
         int my = (int) mouseY;
         int[] px = pixelAt(mouseX, mouseY);
@@ -268,7 +268,7 @@ final class SkinEditor {
         return true;
     }
 
-    boolean mouseDragged(double mouseX, double mouseY, int button) {
+    public boolean mouseDragged(double mouseX, double mouseY, int button) {
         if (painting && button == 0) {
             int[] px = pixelAt(mouseX, mouseY);
             if (px != null) paint(px);
@@ -276,11 +276,11 @@ final class SkinEditor {
         return true;
     }
 
-    void mouseReleased() {
+    public void mouseReleased() {
         painting = false;
     }
 
-    boolean keyPressed(int keyCode) {
+    public boolean keyPressed(int keyCode) {
         if (keyCode == 256) { // Échap
             close();
         } else if (keyCode == 90 && Screen.hasControlDown() && !undo.isEmpty()) { // Ctrl+Z (W en AZERTY)
@@ -339,7 +339,7 @@ final class SkinEditor {
     }
 
     /** Ferme l'éditeur et libère sa texture. */
-    void close() {
+    public void close() {
         Minecraft.getInstance().getTextureManager().release(textureId);
         listener.closed();
     }
