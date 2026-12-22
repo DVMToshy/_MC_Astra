@@ -112,6 +112,9 @@ public class PandoraMC {
         // Blessures visibles sur le skin : bleus, coupures et balles à l'endroit touché.
         fr.pandoramc.blessures.Blessures.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Blessures.class);
+        // Système Médical : objets de soin, saignement et leurs réglages.
+        modEventBus.addListener(fr.pandoramc.blessures.Soins::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);
         BLOCKS.register(modEventBus);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
@@ -136,7 +139,6 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.content.ItemEditsNetwork::register);
         modEventBus.addListener(fr.pandoramc.content.ItemEditsNetwork::onCommonSetup);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ItemEditsNetwork.class);
-        NeoForge.EVENT_BUS.register(fr.pandoramc.content.Medical.class);
         // Système Loot : catégories créées en jeu, fouille au clic droit, coffre aux cases éparpillées.
         fr.pandoramc.loot.LootNetwork.MENUS.register(modEventBus);
         fr.pandoramc.food.Fridges.MENUS.register(modEventBus);

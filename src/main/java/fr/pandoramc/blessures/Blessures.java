@@ -26,6 +26,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
@@ -73,8 +74,8 @@ public final class Blessures {
     private static final TagKey<DamageType> BALLES =
             TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("tacz", "bullets"));
 
-    /** Une marque et son âge en ticks de jeu. */
-    private record Suivi(Blessure b, int age) {
+    /** Une marque, son âge en ticks de jeu, et si un soin a arrêté son saignement. */
+    private record Suivi(Blessure b, int age, boolean arrete) {
         static final Codec<Suivi> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.INT.fieldOf("type").forGetter(s -> s.b.type()),
                 Codec.INT.fieldOf("taille").forGetter(s -> s.b.taille()),
@@ -83,18 +84,27 @@ public final class Blessures {
                 Codec.FLOAT.fieldOf("u").forGetter(s -> s.b.u()),
                 Codec.FLOAT.fieldOf("v").forGetter(s -> s.b.v()),
                 Codec.INT.fieldOf("graine").forGetter(s -> s.b.graine()),
-                Codec.INT.fieldOf("age").forGetter(Suivi::age)
-        ).apply(i, (type, taille, partie, face, u, v, graine, age) ->
-                new Suivi(new Blessure(Mth.clamp(type, 0, 3), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0), age).vieilli(0)));
+                Codec.INT.fieldOf("age").forGetter(Suivi::age),
+                Codec.BOOL.optionalFieldOf("arrete", false).forGetter(Suivi::arrete)
+        ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete) ->
+                new Suivi(new Blessure(Mth.clamp(type, 0, 3), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false), age, arrete).vieilli(0)));
 
         int duree() {
-            return DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille();
+            return (DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille()) / 100 * Soins.get().guerison();
         }
 
         Suivi vieilli(int ticks) {
             int a = age + ticks;
-            int stade = Math.min(Blessure.STADES - 1, a * Blessure.STADES / duree());
-            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade), a);
+            int stade = (int) Math.min(Blessure.STADES - 1, (long) a * Blessure.STADES / duree());
+            Soins.Settings r = Soins.get();
+            // Un bleu ou une égratignure ne saigne pas ; une plaie qui cicatrise non plus.
+            boolean saigne = r.saignement() && !arrete && stade < 2 && a < r.duree() * 1200
+                    && b.type() != Blessure.BLEU && (b.type() != Blessure.COUPURE || b.taille() > 1);
+            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade, saigne), a, arrete);
+        }
+
+        Suivi arreter() {
+            return new Suivi(b, age, true).vieilli(0);
         }
     }
 
@@ -126,14 +136,14 @@ public final class Blessures {
         public static final Type<Payload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures"));
         private static final StreamCodec<ByteBuf, Blessure> MARQUE = StreamCodec.of((buf, b) -> {
             buf.writeByte(b.type() | b.taille() << 2 | b.stade() << 5);
-            buf.writeByte(b.partie() | b.face() << 4);
+            buf.writeByte(b.partie() | b.face() << 4 | (b.saigne() ? 128 : 0));
             buf.writeByte(Math.round(b.u() * 255));
             buf.writeByte(Math.round(b.v() * 255));
             buf.writeInt(b.graine());
         }, buf -> {
             int a = buf.readUnsignedByte(), c = buf.readUnsignedByte();
             float u = buf.readUnsignedByte() / 255F, v = buf.readUnsignedByte() / 255F;
-            return new Blessure(a & 3, a >> 2 & 7, c & 15, c >> 4, u, v, buf.readInt(), a >> 5);
+            return new Blessure(a & 3, a >> 2 & 7, c & 15, c >> 4 & 7, u, v, buf.readInt(), a >> 5, c > 127);
         });
         public static final StreamCodec<ByteBuf, Payload> STREAM_CODEC = StreamCodec.composite(
                 UUIDUtil.STREAM_CODEC, Payload::joueur,
@@ -154,7 +164,20 @@ public final class Blessures {
     }
 
     private static Payload payload(Player player) {
-        return new Payload(player.getUUID(), player.getData(DATA).stream().map(Suivi::b).toList());
+        return new Payload(player.getUUID(), marques(player));
+    }
+
+    /** Les marques visibles du joueur, des deux côtés (client et serveur) ; aucune si elles sont coupées dans le menu. */
+    public static List<Blessure> marques(Player player) {
+        if (player.level().isClientSide) return CLIENT.getOrDefault(player.getUUID(), List.of());
+        return Soins.get().marques() ? player.getData(DATA).stream().map(Suivi::b).toList() : List.of();
+    }
+
+    /** Après un changement de réglages : durées et saignement recalculés pour tout le monde. */
+    static void actualiser(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            changer(player, player.getData(DATA).stream().map(s -> s.vieilli(0)).toList());
+        }
     }
 
     private static void changer(ServerPlayer player, List<Suivi> marques) {
@@ -193,27 +216,45 @@ public final class Blessures {
         for (Suivi s : avant) {
             Suivi v = s.vieilli(PERIODE);
             if (v.age() < v.duree()) apres.add(v);
-            visible |= v.age() >= v.duree() || v.b().stade() != s.b().stade();
+            visible |= v.age() >= v.duree() || v.b().stade() != s.b().stade() || v.b().saigne() != s.b().saigne();
         }
+        saigner(player, apres);
         if (visible) changer(player, apres);
         else player.setData(DATA, List.copyOf(apres));
     }
 
-    /** Des marques à soigner ? Marche des deux côtés (client et serveur). */
-    public static boolean blesse(Player player) {
-        return player.level().isClientSide ? CLIENT.containsKey(player.getUUID()) : !player.getData(DATA).isEmpty();
+    /** Perte de vie d'un joueur qui saigne, si elle est réglée ; elle ne tue pas. */
+    private static void saigner(ServerPlayer player, List<Suivi> marques) {
+        int perte = Soins.get().perte(), t = player.tickCount;
+        if (perte == 0 || !Soins.get().marques() || player.isCreative() || player.isSpectator() || !player.isAlive()) return;
+        if (marques.stream().noneMatch(s -> s.b().saigne())) return;
+        int pv = (int) ((long) perte * t / 1200 - (long) perte * (t - PERIODE) / 1200);
+        if (pv > 0 && player.getHealth() > 1) player.setHealth(Math.max(1, player.getHealth() - pv));
     }
 
-    /** Un soin efface les marques les plus graves : une par cœur rendu, au moins une. */
-    public static void soigner(Player player, double coeurs) {
-        if (!(player instanceof ServerPlayer sp) || !blesse(player)) return;
+    /** Un soin efface les blessures qu'il sait soigner, les plus graves d'abord ({@code bonus} de plus), et arrête le sang. */
+    static void soigner(ServerPlayer player, Soins.Soin soin, int bonus) {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
-        for (int n = Math.max(1, (int) Math.round(coeurs)); n > 0 && !marques.isEmpty(); n--) {
-            Suivi pire = marques.get(0);
-            for (Suivi s : marques) if (gravite(s) > gravite(pire)) pire = s;
+        if (marques.isEmpty()) return;
+        for (int n = soin.marques() + bonus; n > 0; n--) {
+            Suivi pire = null;
+            for (Suivi s : marques) if (soin.soigne(s.b()) && (pire == null || gravite(s) > gravite(pire))) pire = s;
+            if (pire == null) break;
             marques.remove(pire);
         }
-        changer(sp, marques);
+        if (soin.sang()) marques.replaceAll(Suivi::arreter);
+        changer(player, marques);
+    }
+
+    /** Menu Médical : pose une blessure d'essai sur le devant du corps, ou les enlève toutes (type -1). */
+    static void essayer(ServerPlayer player, int type) {
+        if (type < 0) {
+            changer(player, List.of());
+        } else if (type <= Blessure.MORSURE) {
+            RandomSource r = player.getRandom();
+            ajouter(player, type, 2 + r.nextInt(3), new Impact.Point(r.nextInt(6), Impact.DEVANT,
+                    0.2F + 0.6F * r.nextFloat(), 0.15F + 0.5F * r.nextFloat()));
+        }
     }
 
     private static int gravite(Suivi s) {
@@ -224,7 +265,7 @@ public final class Blessures {
 
     @SubscribeEvent
     public static void onDamage(LivingDamageEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || event.getNewDamage() <= 0) return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || event.getNewDamage() <= 0 || !Soins.get().marques()) return;
         DamageSource source = event.getSource();
         Entity direct = source.getDirectEntity();
         float degats = event.getNewDamage();
@@ -339,7 +380,8 @@ public final class Blessures {
     private static void ajouter(ServerPlayer player, int type, int taille, Impact.Point p) {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
         while (marques.size() >= MAX) marques.remove(0);
-        marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0), 0));
+        marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0, false),
+                0, false).vieilli(0));
         changer(player, marques);
     }
 
@@ -351,7 +393,7 @@ public final class Blessures {
         Blessure b = s.b();
         if (b.type() != Blessure.BALLE || b.taille() == taille) return;
         marques.set(marques.size() - 1, new Suivi(new Blessure(b.type(), taille, b.partie(), b.face(), b.u(), b.v(),
-                b.graine(), b.stade()), s.age()));
+                b.graine(), b.stade(), b.saigne()), s.age(), s.arrete()).vieilli(0));
         changer(player, marques);
     }
 

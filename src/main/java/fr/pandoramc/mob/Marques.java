@@ -28,7 +28,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /**
  * Marque que chaque mob laisse sur le skin du joueur qu'il frappe (bleu, coupure, morsure ou rien), réglée dans
- * Systèmes › Mob › Blessures. Un mob qui tient une lame laisse toujours une coupure.
+ * Systèmes › Médical. Un mob qui tient une lame laisse toujours une coupure.
  */
 public final class Marques {
     /** En plus des types de {@link Blessure} : ce mob ne marque pas. */

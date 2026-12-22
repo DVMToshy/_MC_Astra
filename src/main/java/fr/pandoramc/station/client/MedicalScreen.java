@@ -1,0 +1,558 @@
+package fr.pandoramc.station.client;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.IntConsumer;
+
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import fr.pandoramc.blessures.Blessure;
+import fr.pandoramc.blessures.Soins;
+import fr.pandoramc.blessures.client.BlessuresClient;
+import fr.pandoramc.content.ItemEdits;
+import fr.pandoramc.content.Medical;
+import fr.pandoramc.mob.Marques;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Menu Systèmes › Médical : blessures visibles, saignement, marque laissée par chaque mob, et effet de chaque objet de
+ * soin. « Actualiser » applique les réglages à tout le serveur ; la marque des mobs est enregistrée à chaque clic.
+ */
+public class MedicalScreen extends Screen {
+    /** Pages au-dessus de la liste des objets. */
+    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2;
+    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob"};
+    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A};
+
+    private static final String[] TYPES = {"Bleus", "Coupures", "Balles", "Morsures"};
+    private static final int[] TYPES_COULEUR = {0xFF5A4A9A, 0xFFB3261E, 0xFF7A2438, 0xFFB8652A};
+    private static final String[] GRAVITES = {"Légère", "Moyenne", "Grave", "Très grave"};
+
+    private static final int HEAD = 34;
+    private static final int LEFT = 126;
+    private static final int TOAST_MS = 2600;
+    private static final int APERCU_W = 118, APERCU_H = 132;
+
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    private final Screen parent;
+    private final List<Hit> hits = new ArrayList<>();
+    private int page;
+    /** Objet ouvert, ou null si une page est ouverte. */
+    private String objet = null;
+    private List<String> objets = List.of();
+
+    // Réglages en cours de modification.
+    private boolean marques, saignement, autrui, gants;
+    private int guerison, intensite, duree, perte;
+    private final Map<String, Soins.Soin> soins = new LinkedHashMap<>();
+    private boolean dirty = false;
+
+    private int scroll = 0, contentH = 0, listScroll = 0, listH = 0;
+    private float yaw = 0F;
+    private boolean turning = false;
+    private int apX, apY, apH = 0;
+    private long toastAt = -TOAST_MS;
+    private String toastText = "";
+
+    public MedicalScreen(Screen parent, int page) {
+        super(Component.literal("Médical"));
+        this.parent = parent;
+        this.page = page;
+        reload();
+        Soins.listener = () -> {
+            if (minecraft != null && minecraft.screen == this && !dirty) reload();
+        };
+    }
+
+    private void reload() {
+        Soins.Settings s = Soins.get();
+        marques = s.marques();
+        guerison = s.guerison();
+        saignement = s.saignement();
+        intensite = s.intensite();
+        duree = s.duree();
+        perte = s.perte();
+        autrui = s.autrui();
+        gants = s.gants();
+        soins.clear();
+        soins.putAll(s.soins());
+        objets = Soins.objets();
+        if (objet != null && !objets.contains(objet)) objet = null;
+    }
+
+    private void actualiser() {
+        // Un objet remis à son effet de base n'est pas gardé : il suivra les prochaines versions du mod.
+        soins.entrySet().removeIf(e -> e.getValue().equals(Soins.base(e.getKey())));
+        PacketDistributor.sendToServer(new Soins.SavePayload(new Soins.Settings(marques, guerison, saignement, intensite, duree,
+                perte, autrui, gants, Map.copyOf(soins)).toJson()));
+        dirty = false;
+        toast("Système médical actualisé pour tout le serveur");
+    }
+
+    private Soins.Soin soin(String id) {
+        Soins.Soin s = soins.get(id);
+        return s != null ? s : Soins.base(id);
+    }
+
+    private void change(Runnable r) {
+        r.run();
+        dirty = true;
+    }
+
+    private void poser(String id, Soins.Soin s) {
+        soins.put(id, s);
+        dirty = true;
+    }
+
+    private static ItemStack stack(String id) {
+        Item item = ItemEdits.item(id);
+        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
+    // ---- géométrie ----
+
+    private int W() {
+        return Math.min(width - 16, 440);
+    }
+
+    private int H() {
+        return Math.min(height - 16, 280);
+    }
+
+    private int x0() {
+        return (width - W()) / 2;
+    }
+
+    private int y0() {
+        return (height - H()) / 2;
+    }
+
+    private int top() {
+        return y0() + HEAD + 2;
+    }
+
+    private int bottom() {
+        return y0() + H() - 4;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void onClose() {
+        Soins.listener = () -> {};
+        minecraft.setScreen(parent);
+    }
+
+    // ---- dessin ----
+
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float partialTick) {
+        super.render(g, mx, my, partialTick);
+        hits.clear();
+        apH = 0;
+        int x0 = x0(), y0 = y0(), W = W(), H = H();
+        Ui.smoothRound(g, x0, y0, W, H, 9, 0xE0141619);
+        renderHeader(g, mx, my);
+        g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
+        g.fill(x0 + LEFT - 1, y0 + HEAD + 1, x0 + LEFT, bottom(), 0x14FFFFFF);
+        boolean inView = my >= top() && my < bottom();
+        int hx = inView ? mx : -1, hy = inView ? my : -1;
+        renderList(g, hx, hy);
+
+        int ex = x0 + LEFT + 8, ew = W - LEFT - 18, y = top() + 6 - scroll;
+        g.enableScissor(x0 + LEFT, top(), x0 + W, bottom());
+        if (objet != null) y = renderObjet(g, ex, y, ew, hx, hy);
+        else if (page == SAIGNEMENT) y = renderSaignement(g, ex, y, ew, hx, hy);
+        else if (page == MOBS) y = renderMobs(g, ex, y, ew, hx, hy);
+        else y = renderMarques(g, ex, y, ew, hx, hy);
+        g.disableScissor();
+        contentH = y + 8 + scroll - top();
+        int view = bottom() - top();
+        scroll = Math.max(0, Math.min(scroll, contentH - view));
+        barre(g, x0 + W - 5, view, contentH, scroll);
+        renderToast(g);
+    }
+
+    private void barre(GuiGraphics g, int x, int view, int total, int pos) {
+        if (total <= view) return;
+        int h = Math.max(12, view * view / total);
+        int y = top() + (view - h) * pos / (total - view);
+        g.fill(x, y, x + 2, y + h, 0x50FFFFFF);
+    }
+
+    private void renderHeader(GuiGraphics g, int mx, int my) {
+        int x0 = x0(), y0 = y0();
+        boolean back = SystemsScreen.in(mx, my, x0 + 8, y0 + 8, 18, 18);
+        Ui.smoothRound(g, x0 + 8, y0 + 8, 18, 18, 6, back ? 0x33FFFFFF : 0x1AFFFFFF);
+        Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
+        hits.add(new Hit(x0 + 8, y0 + 8, 18, 18, this::onClose));
+        g.drawString(font, Ui.modern("Systèmes"), x0 + 33, y0 + 6, 0xFF8E9298, false);
+        g.drawString(font, Ui.modernTitle("Médical"), x0 + 33, y0 + 17, Ui.TEXT, false);
+        Component act = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
+        int bw = font.width(act) + 20, bx = x0 + W() - bw - 10, by = y0 + 9;
+        pill(g, act, bx, by, bw, 16, SystemsScreen.in(mx, my, bx, by, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
+        hits.add(new Hit(bx, by, bw, 16, this::actualiser));
+    }
+
+    private void renderList(GuiGraphics g, int mx, int my) {
+        int x = x0() + 6, w = LEFT - 14, y = top() + 6 - listScroll;
+        g.enableScissor(x0(), top(), x0() + LEFT - 1, bottom());
+        g.drawString(font, Ui.modernBold("BLESSURES"), x + 4, y, 0xFF8A8E95, false);
+        y += 12;
+        for (int i = 0; i < PAGES.length; i++) {
+            boolean on = objet == null && page == i;
+            fond(g, mx, my, x, y, w, 16, on);
+            Ui.smoothRound(g, x + 6, y + 5, 6, 6, 3, PAGES_COULEUR[i]);
+            g.drawString(font, Ui.modern(PAGES[i]), x + 17, ty(y, 16), Ui.TEXT, false);
+            int n = i;
+            vis(x, y, w, 16, () -> ouvrir(n, null));
+            y += 17;
+        }
+        y += 8;
+        g.drawString(font, Ui.modernBold("OBJETS DE SOIN"), x + 4, y, 0xFF8A8E95, false);
+        y += 12;
+        for (String id : objets) {
+            fond(g, mx, my, x, y, w, 18, id.equals(objet));
+            ItemStack stack = stack(id);
+            g.renderItem(stack, x + 2, y + 1);
+            boolean vide = soin(id).vide();
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, stack.getHoverName().getString(), w - 26)), x + 21, ty(y, 18),
+                    vide ? 0xFF7E828A : Ui.TEXT, false);
+            vis(x, y, w, 18, () -> ouvrir(page, id));
+            y += 19;
+        }
+        g.disableScissor();
+        listH = y + 4 + listScroll - top();
+        int view = bottom() - top();
+        listScroll = Math.max(0, Math.min(listScroll, listH - view));
+        barre(g, x0() + LEFT - 5, view, listH, listScroll);
+    }
+
+    private void ouvrir(int page, String objet) {
+        this.page = page;
+        this.objet = objet;
+        scroll = 0;
+    }
+
+    private static void fond(GuiGraphics g, int mx, int my, int x, int y, int w, int h, boolean on) {
+        boolean hover = SystemsScreen.in(mx, my, x, y, w, h);
+        if (on || hover) Ui.smoothRound(g, x, y, w, h, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+    }
+
+    private int titre(GuiGraphics g, String titre, int x, int y, int w, String... lignes) {
+        g.drawString(font, Ui.modernBig(titre), x, y, Ui.TEXT, false);
+        y += 13;
+        for (String l : lignes) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, w)), x, y, 0xFF9DA1A8, false);
+            y += 11;
+        }
+        return y + 5;
+    }
+
+    /** « Marques » : blessures sur le skin, guérison et règles des soins. */
+    private int renderMarques(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Marques sur le skin", ex, y, ew, "Chaque coup laisse une marque à l'endroit touché.");
+        apercu(g, ex, y);
+        int x = ex + APERCU_W + 8, w = ew - APERCU_W - 8, yy = y;
+        yy = ouiNon(g, mx, my, x, yy, w, "Marques visibles", marques, () -> marques = !marques);
+        yy = ouiNon(g, mx, my, x, yy, w, "Soigner les autres", autrui, () -> autrui = !autrui);
+        yy = ouiNon(g, mx, my, x, yy, w, "Bonus des gants", gants, () -> gants = !gants) + 3;
+        yy = regle(g, "Durée de guérison", guerison + " %", x, yy, w, mx, my, d -> guerison = Math.clamp(guerison + d * 10, 10, 500));
+        y = Math.max(y + APERCU_H, yy) + 8;
+        y = essais(g, ex, y, ew, mx, my);
+        for (String l : List.of("100 % : un bleu part en 10 à 16 minutes, une balle en 30 à 45.",
+                "Gants : tenus en main, ils soignent une blessure de plus.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+        return y;
+    }
+
+    /** « Saignement » : l'animation du sang et ses effets. */
+    private int renderSaignement(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Saignement", ex, y, ew, "Le sang coule des plaies fraîches jusqu'à ce qu'on les soigne.");
+        apercu(g, ex, y);
+        int x = ex + APERCU_W + 8, w = ew - APERCU_W - 8, yy = y;
+        yy = ouiNon(g, mx, my, x, yy, w, "Les plaies saignent", saignement, () -> saignement = !saignement) + 3;
+        g.drawString(font, Ui.modern("Intensité"), x, yy, 0xFFB4B8BE, false);
+        yy += 10;
+        String[] noms = {"Léger", "Moyen", "Fort"};
+        int tiers = (w - 6) / 3;
+        for (int i = 0; i < 3; i++) {
+            int bx = x + i * (tiers + 3), n = i + 1;
+            choix(g, mx, my, bx, yy, tiers, noms[i], intensite == n, 0xFFB3261E, () -> intensite = n);
+        }
+        yy += 22;
+        yy = regle(g, "Durée", duree + " min", x, yy, w, mx, my, d -> duree = Math.clamp(duree + d, 1, 60));
+        yy = regle(g, "Perte de vie", perte == 0 ? "Aucune" : Medical.format(perte / 2D) + (perte > 2 ? " cœurs/min" : " cœur/min"),
+                x, yy, w, mx, my, d -> perte = Math.clamp(perte + d, 0, 20));
+        y = Math.max(y + APERCU_H, yy) + 8;
+        y = essais(g, ex, y, ew, mx, my);
+        for (String l : List.of("La perte de vie s'arrête à un demi-cœur : elle ne tue pas.",
+                "Actualise d'abord pour voir un changement sur l'aperçu.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+        return y;
+    }
+
+    /** Boutons pour se poser une blessure et voir le résultat. */
+    private int essais(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        g.drawString(font, Ui.modernBold("Essayer sur moi"), ex, y, Ui.TEXT, false);
+        y += 12;
+        String[] noms = {"Bleu", "Coupure", "Balle", "Morsure", "Tout enlever"};
+        int w = (ew - 12) / 5;
+        for (int i = 0; i < noms.length; i++) {
+            int x = ex + i * (w + 3), marque = i < 4 ? i : -1;
+            boolean h = SystemsScreen.in(mx, my, x, y, w, 16);
+            pill(g, Ui.modern(SystemsScreen.fit(font, noms[i], w - 4)), x, y, w, 16, h ? 0x38FFFFFF : 0x20FFFFFF, Ui.TEXT);
+            vis(x, y, w, 16, () -> PacketDistributor.sendToServer(new Soins.EssaiPayload(marque)));
+        }
+        return y + 23;
+    }
+
+    /** « Marque par mob » : un clic passe à la suivante. */
+    private int renderMobs(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Marque par mob", ex, y, ew, "Marque laissée sur le joueur frappé par chaque mob.",
+                "Clic : marque suivante, enregistrée tout de suite.", "Un mob qui tient une lame laisse toujours une coupure.");
+        int half = (ew - 4) / 2, i = 0;
+        for (Marques.Ligne ligne : Marques.LIGNES) {
+            int sx = ex + i % 2 * (half + 4), sy = y + i / 2 * 18;
+            i++;
+            int marque = Marques.de(ligne);
+            boolean h = SystemsScreen.in(mx, my, sx, sy, half, 16);
+            Ui.smoothRound(g, sx, sy, half, 16, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
+            int pw = 44;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, ligne.titre().getString(), half - pw - 13)), sx + 6, ty(sy, 16), Ui.TEXT, false);
+            String nom = switch (marque) {
+                case Blessure.BLEU -> "Bleu";
+                case Blessure.COUPURE -> "Coupure";
+                case Blessure.MORSURE -> "Morsure";
+                default -> "Aucune";
+            };
+            pill(g, Ui.modernBold(nom), sx + half - pw - 3, sy + 2, pw, 12, marque < TYPES_COULEUR.length ? TYPES_COULEUR[marque] : 0x30FFFFFF, 0xFFFFFFFF);
+            vis(sx, sy, half, 16, () -> {
+                int n = 0;
+                while (n < Marques.CHOIX.length && Marques.CHOIX[n] != marque) n++;
+                PacketDistributor.sendToServer(new Marques.ChoixPayload(ligne.cle(), Marques.CHOIX[(n + 1) % Marques.CHOIX.length]));
+            });
+        }
+        return y + (i + 1) / 2 * 18;
+    }
+
+    /** Un objet de soin : ce qu'il soigne et comment. */
+    private int renderObjet(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        String id = objet;
+        Soins.Soin s = soin(id);
+        ItemStack stack = stack(id);
+        Ui.smoothRound(g, ex, y, 40, 40, 8, 0x12FFFFFF);
+        g.pose().pushPose();
+        g.pose().translate(ex + 4, y + 4, 0);
+        g.pose().scale(2F, 2F, 1F);
+        g.renderItem(stack, 0, 0);
+        g.pose().popPose();
+        g.drawString(font, Ui.modernBig(SystemsScreen.fit(font, stack.getHoverName().getString(), ew - 48)), ex + 48, y + 1, Ui.TEXT, false);
+        List<String> resume = BlessuresClient.resume(s);
+        if (resume.isEmpty()) resume = List.of("Aucun effet : choisis ce qu'il soigne.");
+        int ry = y + 13;
+        for (String l : resume) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew - 48)), ex + 48, ry, 0xFF9FE3BF, false);
+            ry += 10;
+        }
+        y += 50;
+
+        g.drawString(font, Ui.modernBold("Soigne"), ex, y, Ui.TEXT, false);
+        y += 12;
+        int quart = (ew - 9) / 4;
+        for (int t = 0; t < TYPES.length; t++) {
+            int bit = 1 << t;
+            choix(g, mx, my, ex + t * (quart + 3), y, quart, TYPES[t], s.type(t), TYPES_COULEUR[t], () -> {
+                int types = s.types() ^ bit;
+                // Premier type choisi : au moins une blessure soignée, sinon le choix n'aurait pas d'effet.
+                soins.put(id, new Soins.Soin(types, Math.max(1, s.marques()), s.taille(), s.sang(), s.pv(), s.secondes(), s.consomme()));
+            });
+        }
+        y += 23;
+
+        int half = (ew - 6) / 2, rx = ex + half + 6;
+        regle(g, "Blessures soignées par usage", s.marques() >= Soins.MARQUES_MAX ? "Toutes" : String.valueOf(s.marques()), ex, y, half, mx, my,
+                d -> poser(id, new Soins.Soin(s.types(), Math.clamp(s.marques() + d, 0, Soins.MARQUES_MAX), s.taille(), s.sang(), s.pv(), s.secondes(), s.consomme())));
+        y = regle(g, "Gravité la plus haute", GRAVITES[s.taille() - 1], rx, y, half, mx, my,
+                d -> poser(id, new Soins.Soin(s.types(), s.marques(), Math.clamp(s.taille() + d, 1, 4), s.sang(), s.pv(), s.secondes(), s.consomme())));
+        regle(g, "Cœurs rendus", Medical.format(s.pv() / 2D), ex, y, half, mx, my,
+                d -> poser(id, new Soins.Soin(s.types(), s.marques(), s.taille(), s.sang(), Math.clamp(s.pv() + d, 0, 100), s.secondes(), s.consomme())));
+        y = regle(g, "Délai avant de s'en resservir", s.secondes() + " s", rx, y, half, mx, my,
+                d -> poser(id, new Soins.Soin(s.types(), s.marques(), s.taille(), s.sang(), s.pv(), Math.clamp(s.secondes() + d, 0, 600), s.consomme()))) + 3;
+        ouiNon(g, mx, my, ex, y, half, "Arrête le saignement", s.sang(),
+                () -> soins.put(id, new Soins.Soin(s.types(), s.marques(), s.taille(), !s.sang(), s.pv(), s.secondes(), s.consomme())));
+        y = ouiNon(g, mx, my, rx, y, half, "Disparaît après usage", s.consomme(),
+                () -> soins.put(id, new Soins.Soin(s.types(), s.marques(), s.taille(), s.sang(), s.pv(), s.secondes(), !s.consomme()))) + 6;
+
+        for (String l : List.of("Clic droit dans le vide : se soigner. Sur un joueur : le soigner.", "Maj + clic sur − ou + : par 10.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+        y += 4;
+        if (!Objects.equals(s, Soins.base(id))) {
+            Component reset = Ui.modernBold("Valeurs de base");
+            int rw = font.width(reset) + 20;
+            pill(g, reset, ex, y, rw, 16, SystemsScreen.in(mx, my, ex, y, rw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, Ui.TEXT);
+            vis(ex, y, rw, 16, () -> change(() -> soins.remove(id)));
+            y += 18;
+        }
+        return y;
+    }
+
+    /** Le joueur lui-même, avec ses blessures ; on le tourne en le faisant glisser. */
+    private void apercu(GuiGraphics g, int x, int y) {
+        Ui.smoothRound(g, x, y, APERCU_W, APERCU_H, 8, 0x12FFFFFF);
+        LocalPlayer p = minecraft == null ? null : minecraft.player;
+        apX = x;
+        apY = Math.max(y, top());
+        apH = Math.max(0, Math.min(y + APERCU_H, bottom()) - apY);
+        if (p == null || apH <= 0) return;
+        float corps = p.yBodyRot, corpsO = p.yBodyRotO, tourne = p.getYRot(), penche = p.getXRot(), tete = p.yHeadRot, teteO = p.yHeadRotO;
+        float angle = 180F + yaw;
+        p.yBodyRot = p.yBodyRotO = p.yHeadRot = p.yHeadRotO = angle;
+        p.setYRot(angle);
+        p.setXRot(0F);
+        g.enableScissor(apX, apY, apX + APERCU_W, apY + apH);
+        float scale = 58F / Math.max(0.5F, p.getScale());
+        InventoryScreen.renderEntityInInventory(g, x + APERCU_W / 2F, y + APERCU_H / 2F, scale,
+                new Vector3f(0F, p.getBbHeight() / 2F, 0F), new Quaternionf().rotateZ((float) Math.PI), null, p);
+        g.disableScissor();
+        p.yBodyRot = corps;
+        p.yBodyRotO = corpsO;
+        p.setYRot(tourne);
+        p.setXRot(penche);
+        p.yHeadRot = tete;
+        p.yHeadRotO = teteO;
+    }
+
+    // ---- petits éléments ----
+
+    /** Ligne « nom … Oui / Non » ; renvoie le y suivant. */
+    private int ouiNon(GuiGraphics g, int mx, int my, int x, int y, int w, String label, boolean oui, Runnable bascule) {
+        boolean h = SystemsScreen.in(mx, my, x, y, w, 16);
+        Ui.smoothRound(g, x, y, w, 16, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, label, w - 42)), x + 6, ty(y, 16), Ui.TEXT, false);
+        pill(g, Ui.modernBold(oui ? "Oui" : "Non"), x + w - 33, y + 2, 30, 12, oui ? 0xFF30A55E : 0x30FFFFFF, 0xFFFFFFFF);
+        vis(x, y, w, 16, () -> change(bascule));
+        return y + 18;
+    }
+
+    /** Bouton de choix, coloré quand il est actif. */
+    private void choix(GuiGraphics g, int mx, int my, int x, int y, int w, String nom, boolean on, int couleur, Runnable action) {
+        boolean h = SystemsScreen.in(mx, my, x, y, w, 16);
+        pill(g, Ui.modernBold(SystemsScreen.fit(font, nom, w - 4)), x, y, w, 16, on ? couleur : h ? 0x30FFFFFF : 0x1CFFFFFF, on ? 0xFFFFFFFF : 0xFFB4B8BE);
+        vis(x, y, w, 16, () -> change(action));
+    }
+
+    /** Étiquette et « − valeur + » (Maj : par 10) ; renvoie le y suivant. */
+    private int regle(GuiGraphics g, String label, String valeur, int x, int y, int w, int mx, int my, IntConsumer pas) {
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, label, w)), x, y, 0xFFB4B8BE, false);
+        y += 10;
+        Ui.smoothRound(g, x, y, w, 16, 5, 0x16FFFFFF);
+        Ui.smoothRound(g, x + 2, y + 2, 12, 12, 6, SystemsScreen.in(mx, my, x, y, 16, 16) ? 0x40FFFFFF : 0x20FFFFFF);
+        Ui.smoothRound(g, x + w - 14, y + 2, 12, 12, 6, SystemsScreen.in(mx, my, x + w - 16, y, 16, 16) ? 0x40FFFFFF : 0x20FFFFFF);
+        g.fill(x + 5, y + 7, x + 11, y + 9, 0xFFE6E8EB);
+        g.fill(x + w - 11, y + 7, x + w - 5, y + 9, 0xFFE6E8EB);
+        g.fill(x + w - 9, y + 5, x + w - 7, y + 11, 0xFFE6E8EB);
+        Component v = Ui.modern(SystemsScreen.fit(font, valeur, w - 34));
+        g.drawString(font, v, x + (w - font.width(v)) / 2, ty(y, 16), Ui.TEXT, false);
+        vis(x, y, 16, 16, () -> change(() -> pas.accept(hasShiftDown() ? -10 : -1)));
+        vis(x + w - 16, y, 16, 16, () -> change(() -> pas.accept(hasShiftDown() ? 10 : 1)));
+        return y + 21;
+    }
+
+    /** Zone cliquable, coupée à la partie visible du menu. */
+    private void vis(int x, int y, int w, int h, Runnable action) {
+        int haut = Math.max(y, top()), bas = Math.min(y + h, bottom());
+        if (bas > haut) hits.add(new Hit(x, haut, w, bas - haut, action));
+    }
+
+    private static int ty(int y, int h) {
+        return y + (h - 8) / 2 - 1;
+    }
+
+    private void pill(GuiGraphics g, Component text, int x, int y, int w, int h, int bg, int color) {
+        Ui.smoothRound(g, x, y, w, h, Math.min(6, h / 2), bg);
+        g.drawString(font, text, x + (w - font.width(text)) / 2, ty(y, h), color, false);
+    }
+
+    private void toast(String text) {
+        toastText = text;
+        toastAt = Util.getMillis();
+    }
+
+    private void renderToast(GuiGraphics g) {
+        long age = Util.getMillis() - toastAt;
+        if (age >= TOAST_MS) return;
+        float a = age < 150 ? age / 150F : age > TOAST_MS - 300 ? (TOAST_MS - age) / 300F : 1F;
+        if (a < 0.05F) return;
+        Component c = Ui.modernBold(toastText);
+        int w = font.width(c) + 20, x = (width - w) / 2, y = y0() + H() + 4;
+        if (y + 16 > height) y = y0() + H() - 22;
+        Ui.smoothRound(g, x, y, w, 16, 6, Ui.alpha(0x14301E, 0.95F * a));
+        g.drawString(font, c, x + 10, y + 4, Ui.alpha(0x9FE3BF, Math.max(0.1F, a)), false);
+    }
+
+    // ---- souris ----
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (button != 0) return super.mouseClicked(mx, my, button);
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit h = hits.get(i);
+            if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                h.action().run();
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                return true;
+            }
+        }
+        if (apH > 0 && SystemsScreen.in(mx, my, apX, apY, APERCU_W, apH)) {
+            turning = true;
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (!turning) return super.mouseDragged(mx, my, button, dx, dy);
+        yaw = (float) ((yaw + dx * 1.5) % 360.0);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        turning = false;
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        int pas = (int) Math.round(scrollY * 18), view = bottom() - top();
+        if (mx < x0() + LEFT) listScroll = Math.max(0, Math.min(Math.max(0, listH - view), listScroll - pas));
+        else scroll = Math.max(0, Math.min(Math.max(0, contentH - view), scroll - pas));
+        return true;
+    }
+}
