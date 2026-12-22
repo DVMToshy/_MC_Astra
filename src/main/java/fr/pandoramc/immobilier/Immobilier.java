@@ -21,7 +21,7 @@ import net.minecraft.world.entity.Entity;
  */
 public final class Immobilier {
     public static final int MAX_BIENS = 200, MAX_CATEGORIES = 6, MAX_PHOTOS = 8, MAX_COTE = 256;
-    public static final int NOM = 32, LIEU = 48, DESC = 220, NOTE = 60, LEGENDE = 40, INFO = 14, NOM_CAT = 14, AGENCE = 28;
+    public static final int NOM = 32, LIEU = 48, DESC = 220, NOTE = 60, LEGENDE = 40, INFO = 14, NOM_CAT = 14, AGENCE = 28, PSEUDO = 16;
 
     public static final int LIBRE = 0, RESERVE = 1, OCCUPE = 2;
     public static final String[] ETATS = {"Libre", "Réservé", "Occupé"};
@@ -85,6 +85,9 @@ public final class Immobilier {
         public int categorie, etat;
         public UUID agent;
         public String agentNom = "";
+        /** Joueur qui y habite (null = personne) et son pseudo. Seuls les agents du bien et le staff le savent. */
+        public UUID habitant;
+        public String habitantNom = "";
         public boolean montre;
         /** Quand il a été supprimé (ms), 0 = toujours là. Il reste restaurable quelques jours. */
         public long supprime;
@@ -115,6 +118,8 @@ public final class Immobilier {
             t.putInt("Etat", etat);
             if (agent != null) t.putUUID("Agent", agent);
             t.putString("AgentNom", agentNom);
+            if (habitant != null) t.putUUID("Habitant", habitant);
+            if (!habitantNom.isEmpty()) t.putString("HabitantNom", habitantNom);
             t.putBoolean("Montre", montre);
             if (supprime > 0) t.putLong("Supprime", supprime);
             for (int i = 1; i < infos.length; i++) if (!infos[i].isEmpty()) t.putString("Info" + i, infos[i]);
@@ -143,6 +148,8 @@ public final class Immobilier {
             b.etat = Math.clamp(t.getInt("Etat"), LIBRE, OCCUPE);
             b.agent = t.hasUUID("Agent") ? t.getUUID("Agent") : null;
             b.agentNom = t.getString("AgentNom");
+            b.habitant = t.hasUUID("Habitant") ? t.getUUID("Habitant") : null;
+            b.habitantNom = Catalogues.clean(t.getString("HabitantNom"), PSEUDO);
             b.montre = t.getBoolean("Montre");
             b.supprime = t.getLong("Supprime");
             for (int i = 1; i < b.infos.length; i++) b.infos[i] = Catalogues.clean(t.getString("Info" + i), INFO);

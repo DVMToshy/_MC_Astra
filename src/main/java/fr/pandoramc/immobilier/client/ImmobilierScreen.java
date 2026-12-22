@@ -53,7 +53,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
     private final List<Integer> connues = new ArrayList<>();
     private int volet, cible;
     private boolean effacer;
-    private Champ nom, lieu, desc, note, legende;
+    private Champ nom, lieu, desc, note, legende, habitant;
     private final Champ[] infos = new Champ[Immobilier.INFOS.length];
     private final ItemStack[] objets = new ItemStack[2 * Catalogues.MAX_PRIX];
     private final int[] quantites = new int[2 * Catalogues.MAX_PRIX];
@@ -493,6 +493,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         lieu = new Champ(e.lieu, Immobilier.LIEU);
         desc = new Champ(e.desc, Immobilier.DESC);
         note = new Champ(e.note, Immobilier.NOTE);
+        habitant = new Champ(e.habitantNom, Immobilier.PSEUDO);
         for (int i = 1; i < infos.length; i++) infos[i] = new Champ(e.infos[i], Immobilier.INFO);
         legende = null;
         for (int i = 0; i < objets.length; i++) {
@@ -525,6 +526,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         e.lieu = lieu.value();
         e.desc = desc.value();
         e.note = note.value();
+        e.habitantNom = habitant.value().strip();
         for (int i = 1; i < infos.length; i++) e.infos[i] = infos[i].value();
         e.loyer.clear();
         e.cession.clear();
@@ -641,8 +643,14 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         text(g, "État", TITRE, 0.75F, x, y, FAINT);
         for (int i = 0; i < 3; i++) {
             int v = i;
-            choix(g, x + i * 55, y + 2, 53, Immobilier.ETATS[i], e.etat == i, droit(Immobilier.ETAT), () -> e.etat = v);
+            choix(g, x + i * 33, y + 2, 32, Immobilier.ETATS[i], e.etat == i, droit(Immobilier.ETAT), () -> {
+                e.etat = v;
+                if (v == Immobilier.LIBRE) habitant = new Champ("", Immobilier.PSEUDO);
+            });
         }
+        text(g, "Habitant", TITRE, 0.75F, x + 101, y, FAINT);
+        if (droit(Immobilier.ETAT)) field(g, habitant, TEXTE, 0.95F, INK, x + 101, y + 2, 62, 12, 7, "Son pseudo…");
+        else text(g, fit(e.habitantNom.isEmpty() ? "Personne" : e.habitantNom, TEXTE, 0.95F, 62), TEXTE, 0.95F, x + 101, y + 10, INK);
         y += 22;
         Categorie c = etat.categorie(e.categorie);
         int r = 0;
