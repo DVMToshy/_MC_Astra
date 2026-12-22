@@ -102,13 +102,15 @@ public final class Armurerie {
     /**
      * Un craft d'arme. {@code gun} = identifiant TaCZ (« tacz:ak47 »).
      * {@code tables} : les tables où cette arme peut être montée (vide = toutes).
+     * {@code epaves}, {@code ferraille} : armes détruites et ferrailles rendues quand le montage est raté
+     * ({@link Epaves#AUTO} : la ferraille dépend de la taille de l'arme).
      * {@code rarete} : rareté du plan s'il est trouvé (loot). {@code difficile} : pas de silhouette de l'arme pendant le
      * montage, il faut savoir où va chaque pièce.
      */
     public record Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts, String rarete,
-                        boolean difficile, List<String> tables) {
+                        boolean difficile, List<String> tables, int epaves, int ferraille) {
         public Craft(String id, String nom, String gun, int base, int temps, String source, List<Part> parts) {
-            this(id, nom, gun, base, temps, source, parts, "commune", false, List.of());
+            this(id, nom, gun, base, temps, source, parts, "commune", false, List.of(), 1, Epaves.AUTO);
         }
 
         /** Cette arme se monte-t-elle sur cette table ? */
@@ -317,7 +319,8 @@ public final class Armurerie {
             boolean noBones = c.parts().stream().allMatch(p -> p.os().isEmpty());
             Craft d = null;
             for (Craft x : def.crafts()) if (x.gun().equals(c.gun())) d = x;
-            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts(), c.rarete(), c.difficile(), c.tables()) : c);
+            out.add(noBones && d != null ? new Craft(c.id(), c.nom(), c.gun(), c.base(), c.temps(), c.source(), d.parts(), c.rarete(), c.difficile(), c.tables(),
+                    c.epaves(), c.ferraille()) : c);
         }
         if (!hasM9 && out.size() < MAX_CRAFTS && craftIn(out, "pistolet_m9") == null) out.add(m9());
         return new State(List.copyOf(out), old.mods(), old.raretes());
@@ -346,6 +349,8 @@ public final class Armurerie {
             ListTag tables = new ListTag();
             for (String t : c.tables()) tables.add(StringTag.valueOf(t));
             ct.put("Tables", tables);
+            ct.putInt("Epaves", c.epaves());
+            ct.putInt("Ferraille", c.ferraille());
             ListTag parts = new ListTag();
             for (Part p : c.parts()) {
                 CompoundTag pt = new CompoundTag();
@@ -435,7 +440,9 @@ public final class Armurerie {
             if (tables.size() == toutes.size()) tables.clear();
             crafts.add(new Craft(id, cut(ct.getString("Nom"), 40), cut(ct.getString("Arme"), 120),
                     clamp(ct.getInt("Base"), 0, 100), clamp(ct.getInt("Temps"), 0, 3600), source, List.copyOf(parts),
-                    rar.isEmpty() ? "commune" : rar, ct.getBoolean("Difficile"), List.copyOf(tables)));
+                    rar.isEmpty() ? "commune" : rar, ct.getBoolean("Difficile"), List.copyOf(tables),
+                    ct.contains("Epaves") ? clamp(ct.getInt("Epaves"), 0, Epaves.MAX_EPAVES) : 1,
+                    ct.contains("Ferraille") ? clamp(ct.getInt("Ferraille"), Epaves.AUTO, Epaves.MAX_FERRAILLE) : Epaves.AUTO));
         }
         int[] m = tag.getIntArray("Etats");
         int[] mods = new int[MODS_DEFAUT.length];
@@ -892,9 +899,14 @@ public final class Armurerie {
         } else {
             int lost = player.getRandom().nextInt(taken.size());
             for (int i = 0; i < taken.size(); i++) if (i != lost) inv.placeItemBackInInventory(taken.get(i));
+            List<String> restes = new ArrayList<>();
+            for (ItemStack s : Epaves.restes(c)) {
+                restes.add(s.getCount() + " × " + s.getHoverName().getString());
+                while (!s.isEmpty()) inv.placeItemBackInInventory(s.split(s.getMaxStackSize()));
+            }
             player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK, SoundSource.PLAYERS, 0.8F, 0.8F);
-            PacketDistributor.sendToPlayer(player, new ResultPayload(3, "La pièce « " + c.parts().get(lost).nom() + " » ("
-                    + taken.get(lost).getHoverName().getString() + ") s'est brisée pendant le montage. Les autres pièces te reviennent."));
+            PacketDistributor.sendToPlayer(player, new ResultPayload(3, "La pièce « " + c.parts().get(lost).nom()
+                    + " » s'est brisée. Les autres te reviennent" + (restes.isEmpty() ? "." : ", avec " + String.join(" et ", restes) + ".")));
         }
     }
 }
