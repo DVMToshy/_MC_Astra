@@ -91,7 +91,9 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
         super(type, level);
         setPersistenceRequired();
         config.skin = "default:steve";
-        applyName();
+        // Serveur seulement : « nom caché » est la valeur par défaut, donc jamais envoyée au client à la connexion.
+        // Si le client mettait lui-même le nom visible ici, il le resterait.
+        if (!level.isClientSide) applyName();
     }
 
     public static AttributeSupplier.Builder createAttributes() {

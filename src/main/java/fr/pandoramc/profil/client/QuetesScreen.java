@@ -17,12 +17,19 @@ class QuetesScreen extends FeuilleScreen {
     private static final float[] INCLINAISON = {-0.8F, 0.7F, -0.5F, 1};
 
     private final Screen parent;
+    /** Joueur dont le staff regarde les quêtes ; null = les miennes. */
+    private final String nom;
     private boolean terminees;
     private int choix;
 
     QuetesScreen(Screen parent) {
+        this(parent, null);
+    }
+
+    QuetesScreen(Screen parent, String nom) {
         super("Quêtes", "fond_quetes");
         this.parent = parent;
+        this.nom = nom;
     }
 
     @Override
@@ -33,6 +40,7 @@ class QuetesScreen extends FeuilleScreen {
     @Override
     void page(GuiGraphics g) {
         bandeau(g, "Quêtes");
+        if (nom != null) exemple(g, "Exemple : " + nom + " n’a pas encore de vraies quêtes");
         List<Quete> liste = terminees ? Exemples.TERMINEES : Exemples.EN_COURS;
         bouton(g, "En cours (" + Exemples.EN_COURS.size() + ")", null, 24, 100, 176, 48, 15, !terminees, () -> onglet(false));
         bouton(g, "Terminées (" + Exemples.TERMINEES.size() + ")", null, 208, 100, 176, 48, 15, terminees, () -> onglet(true));
@@ -147,6 +155,7 @@ class QuetesScreen extends FeuilleScreen {
             texte(g, "Quête terminée, récompense reçue", MAIN, 28, x, 806, 0xFFC5E39C, false);
             return;
         }
+        if (nom != null) return;
         boolean suivie = q.titre().equals(Exemples.suivie);
         bouton(g, suivie ? "Ne plus suivre" : "Suivre cette quête", null, x, 774, w - 158, 56, 16, !suivie, this::bientot);
         bouton(g, "Abandonner", null, x + w - 150, 774, 150, 56, 16, false, this::bientot);

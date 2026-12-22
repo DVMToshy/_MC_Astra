@@ -10,6 +10,11 @@ import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
 
+import fr.pandoramc.catalogue.Catalogues.Lot;
+import fr.pandoramc.immobilier.Immobilier.Bien;
+import fr.pandoramc.immobilier.Immobilier.Categorie;
+import fr.pandoramc.immobilier.ImmobilierNetwork;
+import fr.pandoramc.immobilier.client.ClientImmo;
 import fr.pandoramc.personnage.client.PlayerSkins;
 import fr.pandoramc.profil.Joueurs;
 import net.minecraft.client.Minecraft;
@@ -19,6 +24,7 @@ import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -26,7 +32,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * F6 › Profils des joueurs (staff) : tous les joueurs déjà venus, à gauche, avec recherche, tri et choix de la faction ;
- * le personnage choisi au milieu et sa fiche à droite.
+ * le personnage choisi au milieu et, à droite, sa fiche, son logement ou ses dépendances.
  */
 public class JoueursScreen extends FeuilleScreen {
     private record Joueur(UUID id, String pseudo, String nom, boolean enLigne, String faction, int couleur) {
@@ -44,6 +50,7 @@ public class JoueursScreen extends FeuilleScreen {
 
     private static final String[] TRIS = {"De A à Z", "Par faction", "En ligne d’abord"};
     private static final String TOUTES = "Toutes les factions", SANS = "Sans faction";
+    private static final String[] ONGLETS = {"Fiche", "Logement", "Dépendances"};
     private static final float LX = 24, LW = 392, LY = 186, LH = 690;
     private static final EquipmentSlot[] VETEMENTS = {EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD};
 
@@ -54,7 +61,14 @@ public class JoueursScreen extends FeuilleScreen {
     private List<Joueur> joueurs;
     private List<Ligne> lignes = List.of();
     private String recherche = "", faction = TOUTES;
-    /** Liste déroulante ouverte : 0 aucune, 1 tri, 2 factions. */
+    /** Feuille montrée à droite (voir {@link #ONGLETS}) : elle reste la même d'un joueur à l'autre. */
+    private int onglet;
+    private int logement;
+    private List<Bien> logements = List.of();
+    private List<Categorie> categories = List.of();
+    /** Le bien qu'on propose de retirer : il faut cliquer deux fois. */
+    private int retirer;
+    /** Liste déroulante ouverte : 0 aucune, 1 tri, 2 factions, 3 biens à attribuer. */
     private int menu;
     private float defile, menuDefile;
     private boolean barre, tire;
@@ -100,7 +114,18 @@ public class JoueursScreen extends FeuilleScreen {
     private void profil(CompoundTag data) {
         profil = data;
         modele = null;
+        retirer = 0;
         if (minecraft.level == null) return;
+        List<Bien> biens = new ArrayList<>();
+        List<Categorie> cats = new ArrayList<>();
+        for (Tag t : data.getList("logements", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            biens.add(Bien.load(c, minecraft.level.registryAccess()));
+            cats.add(c.contains("Categorie") ? Categorie.load(c.getCompound("Categorie")) : null);
+        }
+        logements = biens;
+        categories = cats;
+        logement = Mth.clamp(logement, 0, Math.max(0, biens.size() - 1));
         UUID id = data.getUUID("id");
         String pseudo = data.getString("pseudo");
         PlayerSkins.set(id, data.getString("skin"), data.getBoolean("slim"));
@@ -118,6 +143,8 @@ public class JoueursScreen extends FeuilleScreen {
     private void choisir(Joueur j) {
         if (j.id.equals(choisi)) return;
         choisi = j.id;
+        logement = 0;
+        if (menu == 3) menu = 0;
         profil = null;
         modele = null;
         angle = vise = -22;
@@ -166,7 +193,8 @@ public class JoueursScreen extends FeuilleScreen {
         float moitie = (LW - 8) / 2;
         deroulant(g, 1, LX, 130, moitie, TRIS[tri]);
         deroulant(g, 2, LX + moitie + 8, 130, moitie, faction);
-        if (menu != 0) ouvert(g, menu == 1 ? LX : LX + moitie + 8, 178, menu == 1 ? moitie : 280);
+        if (menu == 3) ouvert(g, vw - 392 + 34, 230, 276);
+        else if (menu != 0) ouvert(g, menu == 1 ? LX : LX + moitie + 8, 178, menu == 1 ? moitie : 280);
     }
 
     private void champ(GuiGraphics g) {
@@ -198,6 +226,14 @@ public class JoueursScreen extends FeuilleScreen {
 
     private List<String> choix() {
         if (menu == 1) return List.of(TRIS);
+        if (menu == 3) {
+            List<String> biens = new ArrayList<>();
+            for (Tag t : vides()) {
+                String nom = ((CompoundTag) t).getString("Nom"), lieu = ((CompoundTag) t).getString("Lieu");
+                biens.add((nom.isEmpty() ? "Bien sans nom" : nom) + (lieu.isEmpty() ? "" : ", " + lieu));
+            }
+            return biens;
+        }
         TreeSet<String> noms = new TreeSet<>(Comparator.comparing(JoueursScreen::simple).thenComparing(s -> s));
         for (Joueur j : joueurs == null ? List.<Joueur>of() : joueurs) if (!j.faction.isEmpty()) noms.add(j.faction);
         List<String> out = new ArrayList<>(noms);
@@ -221,13 +257,20 @@ public class JoueursScreen extends FeuilleScreen {
             int n = debut + i;
             String s = choix.get(n);
             float cy = y + 4 + i * 40;
-            boolean on = menu == 1 ? n == tri : s.equals(faction);
+            boolean on = menu == 1 ? n == tri : menu == 2 && s.equals(faction);
             if (dessus(x + 4, cy, w - 8, 40)) rect(g, x + 4, cy, w - 8, 40, 0x26FFFFFF);
             if (on) icone(g, "ui_coche", x + 20, cy + 20, 18, 0xFFB9DC8C);
             texte(g, tenir(s, 15, w - 50), TEXTE, 15, x + 36, cy + 20, CREME, false);
             int quel = menu;
             zone(x + 4, cy, w - 8, 40, () -> {
                 clic();
+                if (quel == 3) {
+                    menu = 0;
+                    CompoundTag qui = new CompoundTag();
+                    qui.putUUID("Joueur", choisi);
+                    loger(((CompoundTag) vides().get(n)).getInt("Id"), qui);
+                    return;
+                }
                 if (quel == 1) tri = n;
                 else faction = s;
                 menu = 0;
@@ -246,7 +289,7 @@ public class JoueursScreen extends FeuilleScreen {
         return tenir(s, TEXTE, taille, w);
     }
 
-    private String tenir(String s, net.minecraft.resources.ResourceLocation police, float taille, float w) {
+    private String tenir(String s, ResourceLocation police, float taille, float w) {
         if (largeur(s, police, taille) <= w) return s;
         while (s.length() > 1 && largeur(s + "…", police, taille) > w) s = s.substring(0, s.length() - 1);
         return s.strip() + "…";
@@ -337,7 +380,16 @@ public class JoueursScreen extends FeuilleScreen {
 
         CompoundTag f = profil.getCompound("fiche");
         String pseudo = profil.getString("pseudo");
-        fiche(g, f, pseudo.isEmpty() ? "Joueur inconnu" : pseudo, fx, 84, "Ce joueur n’a pas encore créé son personnage.");
+        String prenom = f.getString("prenom").isEmpty() ? pseudo.isEmpty() ? "ce joueur" : pseudo : f.getString("prenom");
+        onglets(g, prenom);
+        if (onglet == 0) fiche(g, f, pseudo.isEmpty() ? "Joueur inconnu" : pseudo, fx, 84, "Ce joueur n’a pas encore créé son personnage.");
+        else {
+            pose(g, "fiche", fx, 84, 344, 600);
+            image(g, "ruban", fx + 124, 76, 96, 24, false);
+            texte(g, ONGLETS[onglet], MAIN_GRAND, 46, fx + 34, 146, ENCRE, false);
+            if (onglet == 1) logement(g, fx + 34, 180, 276);
+            else dependances(g, fx + 34, 180, 276);
+        }
         // étiquette du staff, sous la feuille
         float y = 706, w = 344;
         boolean enLigne = profil.getBoolean("enligne");
@@ -348,6 +400,146 @@ public class JoueursScreen extends FeuilleScreen {
         String grade = f.getString("grade");
         info(g, "Grade de faction", grade.isEmpty() ? "Aucun" : grade, fx + 20, y + 66, w - 40, CREME);
         info(g, "Dernière visite", enLigne ? "En ligne" : ilYA(profil.getLong("absent")), fx + 20, y + 106, w - 40, enLigne ? 0xFFB9DC8C : CREME);
+    }
+
+    /** En haut à droite : les feuilles du joueur, puis ses compétences et ses quêtes, qui s'ouvrent en grand. */
+    private void onglets(GuiGraphics g, String prenom) {
+        int accros = 0;
+        for (Tag t : profil.getList("dependances", Tag.TAG_COMPOUND)) if (((CompoundTag) t).getBoolean("dependant")) accros++;
+        int[] nombre = {0, logements.size(), accros};
+        String[] noms = {ONGLETS[0], ONGLETS[1], ONGLETS[2], "Compétences", "Quêtes"};
+        float[] larg = {84, 136, 166, 138, 100};
+        float x = vw - 24;
+        for (float l : larg) x -= l + 6;
+        x += 6;
+        for (int i = 0; i < noms.length; i++) {
+            int o = i;
+            String s = noms[i] + (i < 3 && nombre[i] > 0 ? " (" + nombre[i] + ")" : "");
+            bouton(g, s, null, x, 14, larg[i], 44, 15, i == onglet, () -> {
+                if (o < 3) {
+                    onglet = o;
+                    retirer = 0;
+                    return;
+                }
+                Exemples.charger();
+                minecraft.setScreen(o == 3 ? new CompetencesScreen(this, modele, prenom) : new QuetesScreen(this, prenom));
+            });
+            x += larg[i] + 6;
+        }
+    }
+
+    // --- Logement ------------------------------------------------------------------------------
+
+    private ListTag vides() {
+        return profil == null ? new ListTag() : profil.getList("vides", Tag.TAG_COMPOUND);
+    }
+
+    /** Attribue ou retire un bien, puis redemande le profil. */
+    private void loger(int bien, CompoundTag qui) {
+        ClientImmo.action(ImmobilierNetwork.HABITER, bien, qui);
+        PacketDistributor.sendToServer(new Joueurs.DemandePayload(choisi.toString()));
+    }
+
+    private void logement(GuiGraphics g, float x, float y, float w) {
+        boolean admin = profil.getBoolean("attribuer");
+        if (admin) {
+            boolean aucun = vides().isEmpty();
+            bouton(g, aucun ? "Aucun bien à attribuer" : "Attribuer un logement", null, x, y, w, 44, 15, false, () -> {
+                menu = aucun ? 0 : 3;
+                menuDefile = 0;
+            });
+            y += 58;
+        }
+        if (logements.isEmpty()) {
+            paragraphe(g, "Aucun logement à son nom dans le catalogue immobilier.", MAIN, 28, 33, x, y, w, ENCRE);
+            return;
+        }
+        Bien b = logements.get(logement);
+        Categorie c = categories.get(logement);
+        float ph = w * 9 / 16;
+        rect(g, x, y, w, ph, 0xFF47443C);
+        ResourceLocation photo = b.photos.isEmpty() ? null : ClientImmo.image(b.photos.get(0).id(), true);
+        if (photo != null) {
+            g.pose().pushPose();
+            g.pose().translate(x + 4, y + 4, 0);
+            g.pose().scale(w - 8, ph - 8, 1);
+            g.blit(photo, 0, 0, 0, 0, 1, 1, 1, 1);
+            g.pose().popPose();
+        } else texteCentre(g, b.photos.isEmpty() ? "Pas de photo" : "…", TEXTE, 15, x + w / 2, y + ph / 2, CREME, false);
+        int n = logements.size();
+        if (n > 1) {
+            bouton(g, "", "ui_gauche", x + 8, y + ph - 46, 44, 38, 15, false, () -> changer(-1));
+            bouton(g, "", "ui_droite", x + w - 52, y + ph - 46, 44, 38, 15, false, () -> changer(1));
+            texteCentre(g, (logement + 1) + " sur " + n, TEXTE, 15, x + w / 2, y + ph - 26, CREME, true);
+        }
+        y += ph + 24;
+        String nom = b.nom.isEmpty() ? "Bien sans nom" : b.nom;
+        texte(g, nom, MAIN, Math.min(32, 32 * w / Math.max(1, largeur(nom, MAIN, 32))), x, y, ENCRE, false);
+        y += 22;
+        y = ligne(g, "Où", b.lieu.isEmpty() ? "Non précisé" : b.lieu, x, y, w);
+        y = ligne(g, "Type", c == null ? "Inconnu" : c.nom(), x, y, w);
+        y = ligne(g, "Surface", b.terrain == null ? "Non délimité" : b.info(0), x, y, w);
+        if (!b.loyer.isEmpty()) {
+            StringBuilder s = new StringBuilder();
+            for (Lot l : b.loyer) s.append(s.isEmpty() ? "" : " + ").append(l.qte()).append(' ').append(l.item().getHoverName().getString());
+            y = ligne(g, "Loyer", s + (c == null ? "" : " " + c.rythme()), x, y, w);
+        }
+        if (!b.agentNom.isEmpty()) ligne(g, "Agent", b.agentNom, x, y, w);
+        if (!admin) return;
+        float by = 634, bw = (w - 8) / 2;
+        if (b.terrain != null) {
+            bouton(g, "M’y téléporter", null, x, by, bw, 44, 14, true, () -> {
+                minecraft.setScreen(null);
+                ClientImmo.action(ImmobilierNetwork.ALLER, b.id);
+            });
+        }
+        bouton(g, retirer == b.id ? "Confirmer ?" : "Retirer", null, x + bw + 8, by, bw, 44, 14, retirer == b.id, () -> {
+            if (retirer == b.id) loger(b.id, new CompoundTag());
+            else retirer = b.id;
+        });
+    }
+
+    private void changer(int sens) {
+        logement = Math.floorMod(logement + sens, logements.size());
+        retirer = 0;
+    }
+
+    // --- Dépendances ---------------------------------------------------------------------------
+
+    private void dependances(GuiGraphics g, float x, float y, float w) {
+        ListTag tous = profil.getList("dependances", Tag.TAG_COMPOUND);
+        if (tous.isEmpty()) {
+            paragraphe(g, "Aucune dépendance.", MAIN, 28, 33, x, y, w, ENCRE);
+            return;
+        }
+        // jusqu'à 12 types : ils se resserrent pour tenir sur la feuille
+        float pas = Math.min(92, 480F / tous.size());
+        boolean serre = pas < 70;
+        for (Tag t : tous) {
+            CompoundTag d = (CompoundTag) t;
+            boolean accro = d.getBoolean("dependant"), manque = d.getBoolean("manque");
+            int niveau = d.getInt("niveau"), couleur = manque ? ROUGE : accro ? 0xFF96500F : ENCRE2;
+            trait(g, x, y, w);
+            String etat = manque ? "En manque" : accro ? "Dépendant" : "Pas encore dépendant";
+            float ew = largeur(etat, TEXTE, 14);
+            texteDroite(g, etat, TEXTE, 14, x + w, y + 20, couleur, false);
+            texte(g, tenir(d.getString("nom"), MAIN, 26, w - ew - 12), MAIN, 26, x, y + 19, ENCRE, false);
+            // niveau sur 100, avec un repère là où la dépendance commence
+            rect(g, x, y + 34, w, 8, 0x403C2C14);
+            rect(g, x, y + 34, w * niveau / 100, 8, couleur);
+            rect(g, x + w * d.getInt("seuil") / 100 - 1, y + 31, 2, 14, ENCRE);
+            if (!serre) {
+                String s = d.getInt("prises") > 0 ? "En cure : dose " + d.getInt("prises") + " sur " + d.getInt("doses")
+                        : "Dernière prise : " + duree(d.getInt("depuis"));
+                texte(g, s, TEXTE, 14, x, y + 61, ENCRE2, false);
+            }
+            y += pas;
+        }
+    }
+
+    /** Minutes de jeu (le temps ne passe pas quand le joueur est absent). */
+    private static String duree(int min) {
+        return min < 1 ? "à l’instant" : min < 60 ? min + " min de jeu" : min / 60 + " h de jeu";
     }
 
     private void info(GuiGraphics g, String nom, String valeur, float x, float cy, float w, int couleur) {

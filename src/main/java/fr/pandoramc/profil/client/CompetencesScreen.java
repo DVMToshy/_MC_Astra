@@ -6,9 +6,11 @@ import com.mojang.math.Axis;
 
 import fr.pandoramc.profil.client.Exemples.Branche;
 import fr.pandoramc.profil.client.Exemples.Competence;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
  * Compétences : une grande carte avec le joueur au centre et une branche par métier tout autour.
@@ -20,6 +22,10 @@ class CompetencesScreen extends FeuilleScreen {
     private static final float ZMIN = 0.44F, ZMAX = 1.3F, Z0 = 0.78F;
 
     private final Screen parent;
+    /** Personnage montré au centre et son nom ; {@code staff} : on regarde le profil d'un autre joueur. */
+    private final LivingEntity modele;
+    private final String nom;
+    private final boolean staff;
     /** Point de la carte au centre de la vue (0, 0 = le joueur) et zoom ; puis ceux vers lesquels on glisse. */
     private float x, y, z = Z0, vx, vy, vz = Z0;
     private boolean tire, glisse;
@@ -27,8 +33,17 @@ class CompetencesScreen extends FeuilleScreen {
     private Competence choisie, visee;
 
     CompetencesScreen(Screen parent) {
+        this(parent, null, null);
+    }
+
+    /** {@code nom} null = mes compétences ; sinon celles d'un autre joueur, vues par le staff. */
+    CompetencesScreen(Screen parent, LivingEntity modele, String nom) {
         super("Compétences", "fond_carte");
         this.parent = parent;
+        this.staff = nom != null;
+        this.modele = staff ? modele : Minecraft.getInstance().player;
+        String moi = ProfilScreen.fiche.getString("prenom");
+        this.nom = staff ? nom : !moi.isEmpty() || this.modele == null ? moi : Minecraft.getInstance().player.getGameProfile().getName();
         for (Branche b : Exemples.BRANCHES) for (Competence c : b.competences) if (choisie == null && c.ouverte()) choisie = c;
     }
 
@@ -52,8 +67,11 @@ class CompetencesScreen extends FeuilleScreen {
     @Override
     void page(GuiGraphics g) {
         bandeau(g, "Compétences");
-        image(g, "ruban", vw - 312, 12, 288, 48, false);
-        texteCentre(g, points(Exemples.points) + " à dépenser", MAIN, 28, vw - 168, 36, ENCRE, false);
+        if (staff) exemple(g, "Exemple : " + nom + " n’a pas encore de vraies compétences");
+        else {
+            image(g, "ruban", vw - 312, 12, 288, 48, false);
+            texteCentre(g, points(Exemples.points) + " à dépenser", MAIN, 28, vw - 168, 36, ENCRE, false);
+        }
 
         float w = vueW();
         viser(vx, vy, vz);
@@ -168,15 +186,13 @@ class CompetencesScreen extends FeuilleScreen {
             rect(g, -72, -82, 148, 172, 0x70281C0A);
             rect(g, -74, -88, 148, 172, 0xFFEBE3CC);
             rect(g, -64, -78, 128, 122, 0xFF47443C);
-            String nom = ProfilScreen.fiche.getString("prenom");
-            if (nom.isEmpty() && minecraft.player != null) nom = minecraft.player.getGameProfile().getName();
             float t = Math.min(26, 26 * 134 / Math.max(1, largeur(nom, MAIN, 26)));
             texteCentre(g, nom, MAIN, t, 0, 63, ENCRE, false);
         });
         // la photo : le vrai joueur, coupé au bord du cadre
         float cx = VX + vueW() / 2 - x * z, cy = VY + oy + VH / 2 - y * z;
         g.enableScissor(Math.round((cx - 62 * z) * k), Math.round((cy - 75 * z) * k), Math.round((cx + 62 * z) * k), Math.round((cy + 39 * z) * k));
-        joueur(g, 0, 212, 146, 14, 250);
+        personnage(g, modele, 0, 212, 146, 14, 250);
         g.disableScissor();
         g.pose().pushPose();
         g.pose().translate(0, 0, 500);
@@ -283,6 +299,7 @@ class CompetencesScreen extends FeuilleScreen {
         texte(g, "Demande", TEXTE, 15, tx, yy + 25, ENCRE2, false);
         texteDroite(g, c.apres == null ? "Rien" : c.apres.nom, TEXTE, 15, tx + w, yy + 25, ENCRE, false);
 
+        if (staff) return;
         int reste = Exemples.points - c.cout;
         String dit = c.acquise ? "Tu l’as déjà." : !ouverte ? "Débloque d’abord " + c.apres.nom + "."
                 : reste > 0 ? "Il te restera " + points(reste) + "." : reste == 0 ? "Tu n’auras plus de point." : "Il te manque " + points(-reste) + ".";
