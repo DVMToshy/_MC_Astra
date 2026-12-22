@@ -40,6 +40,7 @@ public class SystemsScreen extends Screen {
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
             new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, false),
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
+            new Sys("Flore", "Pousse et cueillette", "flore", 0xA6D85A, false),
             new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
 
     private final Screen parent;
@@ -201,6 +202,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new MerchantSystemScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Craft Arme")) {
                     minecraft.setScreen(new fr.pandoramc.armes.client.ArmurerieAdminScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Flore")) {
+                    minecraft.setScreen(new FloreScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Faction")) {
                     minecraft.setScreen(new FactionAdminScreen(this));
                 } else {

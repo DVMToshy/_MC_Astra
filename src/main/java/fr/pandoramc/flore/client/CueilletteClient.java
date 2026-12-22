@@ -52,12 +52,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * Cueillette côté client. Le mini-jeu, sans écran, à côté de la plante : maintenir le clic gauche tire (la jauge monte),
  * relâcher détend (elle descend). Dans la zone verte la plante sort peu à peu ; tout en haut la tige craque,
- * et au 3e craquement elle casse. S'éloigner ou attendre trop longtemps = abandon, la plante reste.
+ * et après quelques craquements (3 au départ, réglable) elle casse. S'éloigner ou attendre trop longtemps = abandon, la plante reste.
  * La plante qui bouge et les bras qui tirent sont vus par tous les joueurs proches.
  */
 public final class CueilletteClient {
-    private static final int MAX_CRACKS = 3;
-    private static final long LIMIT_MS = 30_000;
     private static final float RISE = 0.85F, FALL = 0.7F, ZONE_HALF = 0.15F;
     private static final long SORTIE_MS = 380;
     private static final float DEG = Mth.DEG_TO_RAD;
@@ -142,25 +140,33 @@ public final class CueilletteClient {
         int result = -1;
         long endAt = 0, slackUntil = 0, last = startAt;
 
-        Game(BlockPos pos, int ticks) {
-            this.pos = pos;
-            this.seconds = Math.max(10, ticks) / 20F;
+        final float zoneHalf, speed;
+        final int maxCracks;
+        final long limitMs;
+
+        Game(Cueillette.Open p) {
+            this.pos = p.pos();
+            this.seconds = Math.max(10, p.ticks()) / 20F;
+            this.zoneHalf = ZONE_HALF * p.zone() / 100F;
+            this.speed = p.vitesse() / 100F;
+            this.maxCracks = Math.max(1, p.craquements());
+            this.limitMs = p.temps() * 1000L;
             this.phase = RandomSource.create().nextFloat() * 6.28F;
         }
 
         /** Milieu de la zone verte, qui se déplace lentement. */
         float zone(long now) {
-            float t = (now - startAt) / 1000F;
+            float t = (now - startAt) / 1000F * speed;
             return 0.58F + 0.12F * Mth.sin(t * 0.9F + phase) + 0.05F * Mth.sin(t * 2.1F + phase * 2);
         }
 
         boolean inZone(long now) {
-            return Math.abs(tension - zone(now)) <= ZONE_HALF;
+            return Math.abs(tension - zone(now)) <= zoneHalf;
         }
     }
 
     private static void open(Cueillette.Open p) {
-        game = new Game(p.pos(), p.ticks());
+        game = new Game(p);
         hud();
     }
 
@@ -185,7 +191,7 @@ public final class CueilletteClient {
         if (g.result >= 0) return;
         Minecraft mc = Minecraft.getInstance();
         boolean pull = mc.screen == null && now > g.slackUntil && mc.options.keyAttack.isDown();
-        g.tension = Mth.clamp(g.tension + (pull ? RISE : -FALL) * dt, 0, 1);
+        g.tension = Mth.clamp(g.tension + (pull ? RISE : -FALL) * g.speed * dt, 0, 1);
         if (g.inZone(now)) g.progres = Math.min(1, g.progres + dt / g.seconds);
         else g.progres = Math.max(0, g.progres - dt * 0.06F);
         if (g.tension >= 1) {
@@ -196,7 +202,7 @@ public final class CueilletteClient {
             Vue v = mc.player == null ? null : VUES.get(mc.player.getId());
             if (v != null) v.crackAt = now;
             play(SoundEvents.BAMBOO_WOOD_BREAK, 0.7F, 1.5F);
-            if (g.cracks >= MAX_CRACKS) end(g, false);
+            if (g.cracks >= g.maxCracks) end(g, false);
         }
         if (g.result < 0 && g.progres >= 1) end(g, true);
     }
@@ -237,7 +243,7 @@ public final class CueilletteClient {
             return;
         }
         boolean far = player.distanceToSqr(Vec3.atCenterOf(g.pos)) > 6 * 6 || !player.isAlive();
-        if (far || now - g.startAt > LIMIT_MS) {
+        if (far || now - g.startAt > g.limitMs) {
             send(g, Cueillette.ABANDON);
             player.displayClientMessage(Component.literal(far ? "Cueillette abandonnée" : "Trop long : la plante tient encore"), true);
             game = null;
@@ -338,7 +344,7 @@ public final class CueilletteClient {
         ps.scale(out.getAxis() == Direction.Axis.X ? stretch : thin, out.getAxis() == Direction.Axis.Y ? stretch : thin,
                 out.getAxis() == Direction.Axis.Z ? stretch : thin);
         ps.translate(v.pos.getX() - foot.x, v.pos.getY() - foot.y, v.pos.getZ() - foot.z);
-        BakedModel model = mc.getBlockRenderer().getBlockModel(v.state);
+        BakedModel model = PousseModel.plant(mc.getBlockRenderer().getBlockModelShaper(), v.state);   // sans les racines : elles restent au sol
         RandomSource random = RandomSource.create();
         long seed = v.state.getSeed(v.pos);
         random.setSeed(seed);
@@ -390,7 +396,7 @@ public final class CueilletteClient {
         gr.fill(x, y, x + W, y + H, 0xD02A302C);
         gr.fill(x, y, x + W, y + 7, 0xFFB23A3A);
         float z = g.zone(now);
-        smooth(gr, x, y + H * (1 - z - ZONE_HALF), W, H * ZONE_HALF * 2, in ? 0xFF4FD58A : 0xFF2F8F5B);
+        smooth(gr, x, y + H * (1 - z - g.zoneHalf), W, H * g.zoneHalf * 2, in ? 0xFF4FD58A : 0xFF2F8F5B);
         float ty = y + H * (1 - g.tension);
         smooth(gr, x - 3, ty - 1.5F, W + 6, 3, 0xFFFFFFFF);
         // avancée : la plante sort de terre
@@ -399,10 +405,10 @@ public final class CueilletteClient {
         gr.fill(px, y, px + 4, y + H, 0xD02A302C);
         smooth(gr, px, y + H * (1 - g.progres), 4, H * g.progres, 0xFFF1D27A);
         // craquements de la tige
-        for (int i = 0; i < MAX_CRACKS; i++) {
-            int cx = x + 1 + i * 6;
-            gr.fill(cx - 1, y + H + 4, cx + 5, y + H + 10, 0xFF0E1210);
-            gr.fill(cx, y + H + 5, cx + 4, y + H + 9, i < g.cracks ? 0xFFE0565B : 0xFF4A524D);
+        for (int i = 0; i < g.maxCracks; i++) {
+            int cx = x + 1 + i % 3 * 6, cy = y + H + 4 + i / 3 * 6;
+            gr.fill(cx - 1, cy, cx + 5, cy + 6, 0xFF0E1210);
+            gr.fill(cx, cy + 1, cx + 4, cy + 5, i < g.cracks ? 0xFFE0565B : 0xFF4A524D);
         }
     }
 

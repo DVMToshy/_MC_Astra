@@ -231,8 +231,8 @@ abstract class GenerateContentTask extends DefaultTask {
                                          ground              : [rotation: [0, 0, 0], translation: [0, 2, 0], scale: [0.2, 0.2, 0.2]],
                                          fixed               : [rotation: [0, 0, 0], translation: [0, -4, 0], scale: [0.35, 0.35, 0.35]],
                                          thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 1, 0], scale: [0.25, 0.25, 0.25]],
-                                         firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 5, 0], scale: [0.25, 0.25, 0.25]],
-                                         firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 5, 0], scale: [0.25, 0.25, 0.25]]]
+                                         firstperson_righthand: [rotation: [0, 45, 0], translation: [0, -2, 0], scale: [0.25, 0.25, 0.25]],
+                                         firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, -2, 0], scale: [0.25, 0.25, 0.25]]]
                 }
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), itemModel)
             } else if (model.tall) {
@@ -516,6 +516,9 @@ abstract class GenerateContentTask extends DefaultTask {
         return outfits
     }
 
+    /** Cubes d'un champignon ou d'une plante qui restent dans le sol quand on le cueille (nom Blockbench). */
+    private static final java.util.regex.Pattern FLORE_BASE = ~/(terre|mousse|herbe|feuille_morte|racine|souche|eclat)/
+
     /**
      * Bloc posable sur toutes les surfaces ("surfaces") : états facing + face (floor, wall, ceiling), le modèle est tourné
      * pour que sa base touche la surface. "plafond" = modèle qui pend (lianes) : au mur il garde le haut en haut,
@@ -533,6 +536,20 @@ abstract class GenerateContentTask extends DefaultTask {
             wallModel = "${modId}:block/${id}_mur"
             write(new File(out, "assets/${modId}/models/block/${id}_mur.json"), wall.model(wallModel, 'minecraft:block/block'))
         }
+        // Racines (<id>_racines.bbmodel) et plante sans sa base : ce qui reste après la cueillette, et ce qui repousse dessus.
+        def split = { BbModel full, String name ->
+            write(new File(out, "assets/${modId}/models/block/${name}_haut.json"), full.modelWithout(FLORE_BASE, "${modId}:block/${name}", 'minecraft:block/block'))
+            File f = new File(bbmodel.parentFile, "${name}_racines.bbmodel")
+            BbModel roots = f.isFile() ? readModel(f, "content/blocks/${f.name}", true) : null
+            if (roots == null) {
+                errors << "content/blocks/${name} : il manque ${name}_racines.bbmodel (les racines qui restent dans le sol)."
+                return
+            }
+            writeTextures(roots, out, modId, 'block', "${name}_racines")
+            write(new File(out, "assets/${modId}/models/block/${name}_racines.json"), roots.model("${modId}:block/${name}_racines", 'minecraft:block/block'))
+        }
+        split(model, id)
+        if (wall) split(wall, "${id}_mur")
         Map variants = [:]
         ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
             ['floor', 'wall', 'ceiling'].each { String face ->
@@ -541,7 +558,13 @@ abstract class GenerateContentTask extends DefaultTask {
                 Map v = [model: face == 'wall' ? wallModel : "${modId}:block/${id}".toString()]
                 if (x) v.x = x
                 if (ry) v.y = ry
-                variants["face=${face},facing=${facing}".toString()] = v
+                String key = "face=${face},facing=${facing}"
+                variants["${key},cueillie=false,age=8".toString()] = v
+                variants["${key},cueillie=true".toString()] = v + [model: "${v.model}_racines".toString()]
+                // Âges 1 à 7 : le client ajoute les racines et met la plante à la bonne taille (voir PousseModel).
+                (0..7).each { int age ->
+                    variants["${key},cueillie=false,age=${age}".toString()] = v + [model: "${v.model}_${age ? 'haut' : 'racines'}".toString()]
+                }
             }
         }
         write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
@@ -567,8 +590,8 @@ abstract class GenerateContentTask extends DefaultTask {
                 fixed                : [rotation: [0, 0, 0], translation: [0, 0, 0], scale: scaled(0.6)],
                 thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: scaled(0.45)],
                 thirdperson_lefthand : [rotation: [75, 45, 0], translation: [0, 2.5, 0], scale: scaled(0.45)],
-                firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 0, 0], scale: scaled(0.5)],
-                firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 0, 0], scale: scaled(0.5)]]])
+                firstperson_righthand: [rotation: [0, 45, 0], translation: [0, 3, 0], scale: scaled(0.5)],
+                firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, 3, 0], scale: scaled(0.5)]]])
     }
 
     protected Set<String> lootIds = [] as Set

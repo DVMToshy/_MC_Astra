@@ -192,7 +192,7 @@ public final class ContentItems {
                 })
                 .noOcclusion();
         int light = json.get("light").getAsInt();
-        if (light > 0) props.lightLevel(state -> light);
+        if (light > 0) props.lightLevel(state -> fr.pandoramc.flore.FloreBlock.light(state, light));
         if (!json.get("collision").getAsBoolean()) props.noCollission();
         // Hitbox : boîtes qui suivent les cubes du modèle (anciens index : une seule boîte "shape").
         JsonArray list = json.has("boxes") ? json.getAsJsonArray("boxes") : new JsonArray();
