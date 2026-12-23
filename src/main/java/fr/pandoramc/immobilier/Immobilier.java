@@ -20,7 +20,7 @@ import net.minecraft.world.entity.Entity;
  * Tous les exemplaires du livre montrent la même liste, gardée par le serveur ({@link ImmobilierData}).
  */
 public final class Immobilier {
-    public static final int MAX_BIENS = 200, MAX_CATEGORIES = 6, MAX_PHOTOS = 8, MAX_COTE = 256;
+    public static final int MAX_BIENS = 200, MAX_CATEGORIES = 6, MAX_PHOTOS = 8;
     public static final int NOM = 32, LIEU = 48, DESC = 220, NOTE = 60, LEGENDE = 40, INFO = 14, NOM_CAT = 14, AGENCE = 28, PSEUDO = 16;
 
     public static final int LIBRE = 0, RESERVE = 1, OCCUPE = 2;
@@ -39,8 +39,8 @@ public final class Immobilier {
 
     private Immobilier() {}
 
-    /** Terrain d'un bien : un rectangle au sol, sur toute la hauteur ; y sert à s'y téléporter. */
-    public record Terrain(String dim, int x1, int z1, int x2, int z2, int y) {
+    /** Terrain d'un bien : une boîte posée à y, haute de {@code haut} blocs ; 0 = toute la hauteur (terrains d'avant le mètre). */
+    public record Terrain(String dim, int x1, int z1, int x2, int z2, int y, int haut) {
         public int largeur() {
             return x2 - x1 + 1;
         }
@@ -55,7 +55,19 @@ public final class Immobilier {
 
         public boolean contient(Entity e, int marge) {
             return e.level().dimension().location().toString().equals(dim) && e.getX() >= x1 - marge && e.getX() <= x2 + 1 + marge
-                    && e.getZ() >= z1 - marge && e.getZ() <= z2 + 1 + marge;
+                    && e.getZ() >= z1 - marge && e.getZ() <= z2 + 1 + marge && (haut == 0 || e.getY() >= y - marge && e.getY() <= y + haut + marge);
+        }
+
+        /** Cette case est-elle dans le terrain, à {@code marge} blocs près ? */
+        public boolean pres(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos p, int marge) {
+            return level.dimension().location().toString().equals(dim) && p.getX() >= x1 - marge && p.getX() <= x2 + marge && p.getZ() >= z1 - marge
+                    && p.getZ() <= z2 + marge && (haut == 0 || p.getY() >= y - marge && p.getY() < y + haut + marge);
+        }
+
+        /** Se marchent-ils dessus ? Un mur, un sol ou un plafond d'un bloc peut être mitoyen. */
+        public boolean empiete(Terrain o) {
+            return dim.equals(o.dim) && Math.min(x2, o.x2) - Math.max(x1, o.x1) >= 1 && Math.min(z2, o.z2) - Math.max(z1, o.z1) >= 1
+                    && (haut == 0 || o.haut == 0 || Math.min(y + haut, o.y + o.haut) - Math.max(y, o.y) >= 2);
         }
 
         /** Distance au terrain, plus l'écart d'étage : pour choisir entre des biens voisins ou superposés. */
@@ -67,13 +79,13 @@ public final class Immobilier {
         CompoundTag save() {
             CompoundTag t = new CompoundTag();
             t.putString("Dim", dim);
-            t.putIntArray("Bords", new int[]{x1, z1, x2, z2, y});
+            t.putIntArray("Bords", new int[]{x1, z1, x2, z2, y, haut});
             return t;
         }
 
         static Terrain load(CompoundTag t) {
             int[] b = t.getIntArray("Bords");
-            return b.length == 5 ? new Terrain(t.getString("Dim"), b[0], b[1], b[2], b[3], b[4]) : null;
+            return b.length >= 5 ? new Terrain(t.getString("Dim"), b[0], b[1], b[2], b[3], b[4], b.length > 5 ? b[5] : 0) : null;
         }
     }
 
@@ -96,12 +108,18 @@ public final class Immobilier {
         public final String[] infos = new String[INFOS.length];
         public final List<Lot> loyer = new ArrayList<>(), cession = new ArrayList<>();
         public Terrain terrain;
+        /** Où est posée sa sonnette (« dimension|position »), vide s'il n'en a pas. */
+        public String sonnette = "";
         public final List<Photo> photos = new ArrayList<>();
         /** Côté client : le joueur a le droit de modifier cette fiche. */
         public boolean modifiable;
 
         public Bien() {
             java.util.Arrays.fill(infos, "");
+        }
+
+        static String lieu(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+            return level.dimension().location() + "|" + pos.asLong();
         }
 
         /** Texte d'une info ; la surface vient du terrain. */
@@ -129,6 +147,7 @@ public final class Immobilier {
             t.put("Loyer", liste(loyer, l -> l.save(registries)));
             t.put("Cession", liste(cession, l -> l.save(registries)));
             if (terrain != null) t.put("Terrain", terrain.save());
+            if (!sonnette.isEmpty()) t.putString("Sonnette", sonnette);
             t.put("Photos", liste(photos, p -> {
                 CompoundTag c = new CompoundTag();
                 c.putInt("Id", p.id());
@@ -160,6 +179,7 @@ public final class Immobilier {
             lots(t, "Loyer", b.loyer, registries);
             lots(t, "Cession", b.cession, registries);
             if (t.contains("Terrain", Tag.TAG_COMPOUND)) b.terrain = Terrain.load(t.getCompound("Terrain"));
+            b.sonnette = t.getString("Sonnette");
             ListTag l = t.getList("Photos", Tag.TAG_COMPOUND);
             for (int i = 0; i < l.size() && i < MAX_PHOTOS; i++) {
                 b.photos.add(new Photo(l.getCompound(i).getInt("Id"), Catalogues.clean(l.getCompound(i).getString("Legende"), LEGENDE)));

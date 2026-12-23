@@ -180,6 +180,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.immobilier.SonnetteBlockEntity.TYPE.get(), fr.pandoramc.immobilier.client.SonnetteRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.catalogue.Catalogues.CATALOGUE.get(), fr.pandoramc.catalogue.client.CatalogueRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tente.Tentes.TENTE.get(), fr.pandoramc.tente.client.TenteRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.comptes.Ledgers.LEDGER.get(), fr.pandoramc.comptes.client.LedgerRenderer::new);

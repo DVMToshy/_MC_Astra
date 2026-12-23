@@ -319,7 +319,8 @@ public final class ImmobilierApp {
     private void gerer(GuiGraphics g, int x, int y, int w, int h) {
         int lw = Math.min(150, w * 32 / 100), ly = y;
         if (ajoute()) {
-            s.button(g, x, ly, lw, 16, "+ Ajouter un bien", LaptopScreen.BLUE, WHITE, () -> envoyer("ajouter", rayon, new CompoundTag()));
+            s.button(g, x, ly, lw - 44, 16, "+ Ajouter", LaptopScreen.BLUE, WHITE, () -> envoyer("ajouter", rayon, new CompoundTag()));
+            bouton(g, x + lw - 40, ly, 40, 16, "Mètre", false, () -> envoyer("metre", 0, new CompoundTag()));
             ly += 20;
         }
         List<Bien> l = new ArrayList<>();
@@ -435,11 +436,12 @@ public final class ImmobilierApp {
         else s.text(g, s.fit(an, vw, 0), v, y + 4, INK, 0, false);
         y += 20;
 
-        int half = (w - 4) / 2;
-        s.button(g, x, y, half, 17, b.montre ? "Retirer du catalogue" : "Publier au catalogue", LaptopScreen.BLUE, WHITE,
+        int tiers = (w - 8) / 3;
+        s.button(g, x, y, tiers, 17, b.montre ? "Cacher" : "Publier", LaptopScreen.BLUE, WHITE,
                 () -> envoyer("publier", t -> t.putBoolean("Montre", !b.montre)));
+        bouton(g, x + tiers + 4, y, tiers, 17, "Sonnette", !b.sonnette.isEmpty(), () -> envoyer("sonnette", b.id, new CompoundTag()));
         if (etat.peut(b, Immobilier.SUPPRIMER)) {
-            s.button(g, x + half + 4, y, w - half - 4, 17, arme.equals("supprimer") ? "Confirmer" : "Supprimer", RED, WHITE, () -> {
+            s.button(g, x + 2 * tiers + 8, y, w - 2 * tiers - 8, 17, arme.equals("supprimer") ? "Confirmer" : "Supprimer", RED, WHITE, () -> {
                 if (!confirme("supprimer", "Clique encore pour supprimer « " + titre(b) + " ».")) return;
                 arme = "";
                 envoyer("supprimer", b.id, new CompoundTag());

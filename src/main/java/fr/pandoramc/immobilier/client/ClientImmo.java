@@ -238,7 +238,7 @@ public final class ClientImmo {
     public static void depart(ClientPlayerNetworkEvent.LoggingOut event) {
         oublier();
         etat = new Etat();
-        ImmobilierNetwork.delim = null;
+        fr.pandoramc.immobilier.Metre.encours = null;
         ImmobilierNetwork.metiers = new ImmobilierNetwork.MetierPayload(false, java.util.List.of());
     }
 }
