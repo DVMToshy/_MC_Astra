@@ -76,7 +76,7 @@ class GiantHitbox {
             if (full[x][y][z]) continue
             boolean hit = false
             for (int i = 0; i < 27 && !hit; i++) {
-                p[0] = x - O + S[i % 3]; p[1] = y + S[(int) (i / 3) % 3]; p[2] = z - O + S[(int) (i / 9)]
+                p[0] = x - O + S[i % 3]; p[1] = y + S[i.intdiv(3) % 3]; p[2] = z - O + S[i.intdiv(9)]
                 if (ax >= 0) {   // rotation inverse autour de l'origine du cube
                     double du = p[u] - org[u], dv = p[v] - org[v]
                     p[u] = org[u] + du * ca + dv * sa

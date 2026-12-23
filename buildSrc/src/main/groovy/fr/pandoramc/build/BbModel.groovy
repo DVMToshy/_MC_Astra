@@ -127,7 +127,7 @@ class BbModel {
             for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) {
                 boolean hit = false
                 for (int i = 0; i < 27 && !hit; i++) {
-                    p[0] = x - O + SAMPLE[i % 3]; p[1] = y + SAMPLE[(int) (i / 3) % 3]; p[2] = z - O + SAMPLE[(int) (i / 9)]
+                    p[0] = x - O + SAMPLE[i % 3]; p[1] = y + SAMPLE[i.intdiv(3) % 3]; p[2] = z - O + SAMPLE[i.intdiv(9)]
                     if (ax >= 0) {   // rotation inverse autour de l'origine du cube
                         int u = (ax + 1) % 3, v = (ax + 2) % 3
                         double du = p[u] - org[u], dv = p[v] - org[v]
