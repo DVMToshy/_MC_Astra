@@ -1,0 +1,23 @@
+{
+  "name": "Viande de raton laveur",
+  "description": "Un petit carré de côtes, cru.",
+  "tab": "depecage",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 50
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "viande_de_raton_laveur_cuite",
+    "duree": 20
+  }
+}
