@@ -2,6 +2,12 @@ package fr.pandoramc.mob;
 
 import java.util.EnumSet;
 
+import fr.pandoramc.agriculture.Chenilles;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.util.Mth;
+
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
@@ -18,6 +24,7 @@ import net.minecraft.world.level.Level;
  * Six variantes, chacune avec son propre modèle ; les taches de la luisante brillent dans le noir.
  * À l'arrêt, elle grignote le sol ou se dresse pour regarder autour d'elle. Quand on la frappe, elle se met en boule,
  * sauf si elle est réglée pour se défendre (neutre, agressive).
+ * Elle grimpe dans les bacs de culture pour manger les plantes que sa variante aime, voir {@link Chenilles}.
  */
 public class Chenille extends Rat {
     public static final String ID = "chenille";
@@ -32,6 +39,13 @@ public class Chenille extends Rat {
 
     /** On vient de la frapper : elle va se mettre en boule. */
     private boolean frappee;
+
+    /** 0 : au sol ; 1 : elle rampe dans un bac ; 2 : elle monte le long d'une paroi. */
+    private static final EntityDataAccessor<Byte> GRIMPE = SynchedEntityData.defineId(Chenille.class, EntityDataSerializers.BYTE);
+
+    /** Dernier tick où elle a grimpé : sans nouvelles, elle retombe. */
+    private int grimpeTick;
+    private float pente, penteAvant;
 
     public Chenille(EntityType<? extends Chenille> type, Level level) {
         super(type, level);
@@ -105,12 +119,69 @@ public class Chenille extends Rat {
         return 8F;
     }
 
+    // ---- grimper ----
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(GRIMPE, (byte) 0);
+    }
+
+    /** À rappeler à chaque tick tant qu'elle grimpe (voir GRIMPE pour les valeurs). */
+    public void grimper(int comment) {
+        entityData.set(GRIMPE, (byte) comment);
+        grimpeTick = tickCount;
+    }
+
+    public boolean monte() {
+        return entityData.get(GRIMPE) == 2;
+    }
+
+    /** Joue le geste « grignote » chez tous ceux qui la voient. */
+    public void grignote() {
+        showGeste(0);
+    }
+
+    /** Redressée contre une paroi, 0 à 1. */
+    public float pente(float partialTick) {
+        return Mth.lerp(partialTick, penteAvant, pente);
+    }
+
+    @Override
+    public boolean isNoGravity() {
+        return super.isNoGravity() || entityData.get(GRIMPE) != 0;
+    }
+
+    /** Une chenille ne saute pas : elle passe les blocs en rampant dessus. */
+    @Override
+    protected float getJumpPower() {
+        return 0;
+    }
+
+    /** Contre une paroi, c'est la montée qui fait onduler son corps. */
+    @Override
+    public void calculateEntityAnimation(boolean vertical) {
+        super.calculateEntityAnimation(vertical || monte());
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide) {
+            if (entityData.get(GRIMPE) != 0 && tickCount - grimpeTick > 5) entityData.set(GRIMPE, (byte) 0);
+            return;
+        }
+        penteAvant = pente;
+        pente = Mth.approach(pente, monte() ? 1 : 0, 0.1F);
+    }
+
     // ---- boule ----
 
     @Override
     protected void registerGoals() {
         super.registerGoals();
         goalSelector.addGoal(0, new BouleGoal());
+        goalSelector.addGoal(1, Chenilles.manger(this));
     }
 
     @Override

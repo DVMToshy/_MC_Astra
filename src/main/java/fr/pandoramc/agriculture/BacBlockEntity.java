@@ -1,6 +1,7 @@
 package fr.pandoramc.agriculture;
 
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
+import fr.pandoramc.mob.Chenille;
 import fr.pandoramc.mob.Rat;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -316,8 +317,32 @@ public class BacBlockEntity extends BlockEntity {
         if (!absent && AgriReglages.oui("pluie") && plein && level.isRainingAt(worldPosition.above()) && eau < 75) verser(Math.min(75 - eau, 0.4F * dt), 0);
         eau = Mth.clamp(eau, 0, 100);
         purin = Math.max(0, purin - dt);
-        boolean protege = absent || !AgriReglages.oui("mort_absent") && (jardinier == null || level.getServer().getPlayerList().getPlayer(jardinier) == null);
+        boolean protege = absent || protege();
         for (Plant p : plants) if (p != null && !p.mort) pousser(level.random, p, bac, dt, protege);
+    }
+
+    /** Le jardinier n'est pas là : rien ne meurt, sauf si le réglage le permet. */
+    private boolean protege() {
+        return !AgriReglages.oui("mort_absent") && (jardinier == null || level.getServer().getPlayerList().getPlayer(jardinier) == null);
+    }
+
+    /** Cette chenille mangerait-elle ce plant ? Le purin les éloigne, et en l'absence du jardinier elles laissent de quoi repartir. */
+    boolean appetissant(int i, String chenille) {
+        Plant p = plants[i];
+        return p != null && !p.mort && Chenilles.mange(chenille, p.plante) && !(purin > 0 && Chenilles.oui("purin"))
+                && (p.mange < 0.7F || Chenilles.oui("tue") && !protege());
+    }
+
+    /** Une chenille mange cette part du plant (1 : tout). */
+    void grignoter(int i, float part) {
+        Plant p = plants[i];
+        boolean tue = Chenilles.oui("tue") && !protege();
+        p.mange = Math.min(tue ? 1 : 0.7F, p.mange + part);
+        p.mordu = level.getGameTime();
+        if (p.mange > 0.3F) p.abime = true;
+        if (p.mange >= 1) p.mort = true;
+        setChanged();
+        montrer();
     }
 
     /** Le plus fort effet des lampes, 0,2 pour 20 %. */
@@ -332,6 +357,8 @@ public class BacBlockEntity extends BlockEntity {
         p.brule = souffre(p.brule, lum > 0, dt, "mort_brule", p, protege);
         p.pale = souffre(p.pale, lum < 0, p.plante.v("lumiere") == 1 ? dt / 2 : dt, "mort_pale", p, protege);
         if (p.estMalade) p.malade = souffre(p.malade, true, dt, "mort_malade", p, protege);
+        int repousse = Chenilles.v("tout", "repousse");
+        if (p.mange > 0 && !p.mort && repousse > 0 && level.getGameTime() - p.mordu > 200) p.mange = Math.max(0, p.mange - dt / (repousse * 60F));
         if (p.mort || p.mur()) return;
         p.total += dt;
         if (eau >= BAS && eau <= HAUT) p.bon += dt;
@@ -345,6 +372,7 @@ public class BacBlockEntity extends BlockEntity {
         }
         float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p) * (1 + p.trait(Trait.RAPIDE)) * (1 + bonus(Apport::vitesse)) * (brumeux && p.plante.champignon ? 1 + Materiel.BRUMISATEUR.v("vitesse") / 100F : 1)
                 * (p.engrais == Engrais.ENGRAIS_CHIMIQUE ? 1 + p.engrais.v("effet") / 100F : 1)
+                * (1 - p.mange)
                 * (p.estMalade || eau <= SEC ? 0 : eau < BAS ? 0.6F : eau > NOYE ? 0.4F : 1);
         p.age = Math.min(1, p.age + v * dt / duree);
     }
@@ -365,7 +393,7 @@ public class BacBlockEntity extends BlockEntity {
     private void attirer(ServerLevel level) {
         int rats = Arrays.stream(plants).anyMatch(p -> p != null && p.engrais == Engrais.FUMIER) ? Engrais.FUMIER.v("attire") : 0;
         Vec3 ici = Vec3.atCenterOf(worldPosition);
-        if (rats > 0) for (Rat rat : level.getEntitiesOfClass(Rat.class, new AABB(worldPosition).inflate(rats, 6, rats))) {
+        if (rats > 0) for (Rat rat : level.getEntitiesOfClass(Rat.class, new AABB(worldPosition).inflate(rats, 6, rats), r -> !(r instanceof Chenille))) {
             if (rat.position().distanceTo(ici) > 2.5) {
                 rat.getNavigation().moveTo(ici.x, ici.y, ici.z, 1);
             } else if (Engrais.FUMIER.v("grignote") > 0) {
@@ -470,6 +498,7 @@ public class BacBlockEntity extends BlockEntity {
         int n = min + Math.round((max - min) * Mth.clamp((finale - 1) / 2 + (r.nextFloat() - 0.5F) * 0.5F, 0, 1));
         float rend = p.engrais != null && p.engrais.auPlant() && p.engrais != Engrais.ENGRAIS_CHIMIQUE && p.engrais.profite(p.plante) ? 1 + p.engrais.v("effet") / 100F : 1;
         rend *= (1 + p.trait(Trait.GEANT)) * (p.trait(Trait.SOBRE) > 0 ? 0.75F : 1);
+        rend *= 1 - p.mange;
         Genes suite = p.genes == null ? null : p.genes.suivante();
         int recoltes = AgriReglages.g("terreau");
         if (recoltes > 0 && !bloc().bac().sansTerreau()) {

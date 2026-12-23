@@ -8,7 +8,8 @@ public final class Plant {
     /** Ce qui se voit ; l'ordre est celui des noms de modèles. */
     public enum Etat {
         SAIN("sain", "En pleine forme", 0xFF7BD88F), SEC("sec", "Trop sec : arrose-le", 0xFFE0B060), NOYE("noye", "Trop d’eau : laisse sécher", 0xFF6FB3E0),
-        PALE("pale", "Manque de lumière", 0xFFE6E7B0), BRULE("brule", "Brûlé (soleil ou engrais)", 0xFFFF9A5A), MALADE("noye", "Moisissure : à soigner", 0xFFB9D08A), MORT("mort", "Mort : à arracher", 0xFFE57373);
+        PALE("pale", "Manque de lumière", 0xFFE6E7B0), BRULE("brule", "Brûlé (soleil ou engrais)", 0xFFFF9A5A), MALADE("noye", "Moisissure : à soigner", 0xFFB9D08A), MORT("mort", "Mort : à arracher", 0xFFE57373),
+        GRIGNOTE("mange", "Grignoté par une chenille", 0xFFE0B060), MANGE("mange", "Mangé par une chenille : à arracher", 0xFFE57373);
 
         public final String modele, texte;
         public final int couleur;
@@ -22,12 +23,18 @@ public final class Plant {
 
     /** Un défaut se voit après ce temps, en secondes. */
     static final float VISIBLE = 20;
+    /** À partir de cette part mangée, il ne reste presque que les tiges. */
+    static final float MOITIE = 0.45F;
 
     public final Plante plante;
     public float age;
     float sec, noye, pale, brule, malade;
     /** Temps passé avec la bonne quantité d'eau, et temps total. */
     float bon, total;
+    /** Part mangée par les chenilles, 0 à 1 ; à 1 il ne reste que le trognon. */
+    float mange;
+    /** Heure du monde de la dernière bouchée. */
+    long mordu = -1000;
     /** A déjà souffert : la récolte sera moins belle. */
     boolean abime, estMalade, mort;
     /** Arrosé par une machine : bien, mais jamais parfait. */
@@ -66,16 +73,20 @@ public final class Plant {
     }
 
     public Etat etat() {
-        if (mort) return Etat.MORT;
+        if (mort) return mange >= 1 ? Etat.MANGE : Etat.MORT;
         if (estMalade) return Etat.MALADE;
         float pire = Math.max(Math.max(sec, noye), Math.max(pale, brule));
-        if (pire < VISIBLE) return Etat.SAIN;
+        if (pire < VISIBLE) return mange > 0.03F ? Etat.GRIGNOTE : Etat.SAIN;
         return pire == sec ? Etat.SEC : pire == noye ? Etat.NOYE : pire == brule ? Etat.BRULE : Etat.PALE;
     }
 
     public String modele() {
         int e = etape();
-        return (plante.champignon && e == 0 ? "mycelium" : plante.id()) + "_" + e + "_" + (plante.champignon && etat() == Etat.PALE ? "sain" : etat().modele);
+        String nom = (plante.champignon && e == 0 ? "mycelium" : plante.id()) + "_" + e + "_";
+        Etat etat = etat();
+        // Bien entamée, une plante montre surtout ses morsures, même si elle souffre d'autre chose.
+        if (etat == Etat.GRIGNOTE || etat == Etat.MANGE || !mort && mange >= MOITIE) return nom + "mange" + (mange >= 1 ? 3 : mange >= MOITIE ? 2 : 1);
+        return nom + (plante.champignon && etat == Etat.PALE ? "sain" : etat.modele);
     }
 
     /** Note de l'eau : 1 à 3, selon le temps passé dans la zone verte de la jauge. */
@@ -95,6 +106,7 @@ public final class Plant {
         t.putFloat("Malade", malade);
         t.putFloat("Bon", bon);
         t.putFloat("Total", total);
+        t.putFloat("Mange", mange);
         t.putBoolean("Abime", abime);
         t.putBoolean("EstMalade", estMalade);
         t.putBoolean("Mort", mort);
@@ -116,6 +128,7 @@ public final class Plant {
         x.malade = t.getFloat("Malade");
         x.bon = t.getFloat("Bon");
         x.total = t.getFloat("Total");
+        x.mange = t.getFloat("Mange");
         x.abime = t.getBoolean("Abime");
         x.estMalade = t.getBoolean("EstMalade");
         x.mort = t.getBoolean("Mort");
