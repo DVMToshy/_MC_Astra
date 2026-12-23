@@ -768,7 +768,7 @@ public class LaboScreen extends Screen {
             Ui.smoothRound(g, (int) x - w, by, w * 2, 3, 1, 0xB07BD389);
         } else if (dedans >= 3 && !plein && fin < 0) {
             int a = (int) zipX(0), b = (int) zipX(1), zy = (int) zipY();
-            int haut = Math.max(4, (int) (s * 0.05F)), c = (int) zipX(zip), pulse = zippe ? 0 : (int) (2 * Mth.sin(temps * 6));
+            int haut = Math.max(6, Math.round(s * 0.085F)), c = (int) zipX(zip), pulse = zippe ? 0 : (int) (2 * Mth.sin(temps * 6));
             Ui.smoothRound(g, a - 2, zy - haut / 2, b - a + 4, haut, 1, 0xFF2B5AA8);
             Ui.smoothRound(g, a - 2, zy - haut / 2, Math.max(4, c - a), haut, 1, 0xFF7BD389);
             Ui.smoothRound(g, c - 6 - pulse, zy - haut / 2 - 3 - pulse, 12 + pulse * 2, haut + 6 + pulse * 2, 3, 0xFFC4372F);
