@@ -41,6 +41,11 @@ public final class Champ {
         return value;
     }
 
+    public void set(String s) {
+        value = s;
+        caret = s.length();
+    }
+
     public int caret() {
         return caret;
     }

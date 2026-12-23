@@ -58,7 +58,7 @@ public class SonnetteBlock extends ContentBlock implements EntityBlock {
         String cle = data.cleDuBien(bien);
         Bien b = cle == null ? null : data.agences.get(cle).bien(bien);
         if (b == null || b.supprime > 0) return "Cette sonnette n'est liée à aucun logement.";
-        if (!ImmobilierNetwork.peut(p, b, 0)) return "Tu ne t'occupes pas de ce logement.";
+        if (!ImmobilierNetwork.peut(p, b, 0) && !p.getUUID().equals(b.habitant)) return "Tu ne t'occupes pas de ce logement.";
         if (b.terrain == null || !b.terrain.pres(p.level(), pos, ECART)) return "Pose-la devant le logement (à " + ECART + " blocs au plus).";
         return null;
     }
@@ -130,7 +130,7 @@ public class SonnetteBlock extends ContentBlock implements EntityBlock {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
-    private static void sonner(ServerPlayer p, Level level, BlockPos pos, SonnetteBlockEntity be) {
+    static void sonner(ServerPlayer p, Level level, BlockPos pos, SonnetteBlockEntity be) {
         if (!be.repos(REPOS)) return;
         level.playSound(null, pos, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 1.6F, 1.5F);
         level.playSound(null, pos, SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 0.5F, 1.9F);
@@ -145,6 +145,10 @@ public class SonnetteBlock extends ContentBlock implements EntityBlock {
         if (lui != null && lui != p && lui.level() == level && lui.distanceToSqr(pos.getCenter()) < PORTEE * PORTEE) {
             lui.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 0.7F, 1.5F);
             lui.sendSystemMessage(Component.literal(Carnet.rpName(p) + " sonne à " + nom + ".").withStyle(net.minecraft.ChatFormatting.GOLD));
+        }
+        if (p.getUUID().equals(b.habitant)) {
+            p.displayClientMessage(Component.literal("Maj + clic droit : choisis qui peut entrer chez toi."), true);
+            return;
         }
         // Qui habite là ne se dit pas à la porte.
         p.displayClientMessage(Component.literal(b.etat == Immobilier.LIBRE ? "Personne n'habite " + nom + " : il est libre." : "Tu sonnes à " + nom + "."), true);

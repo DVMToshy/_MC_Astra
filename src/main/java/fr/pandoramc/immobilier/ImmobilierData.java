@@ -27,6 +27,23 @@ final class ImmobilierData extends SavedData {
     /** Agence reprise par une autre : ancienne clé → nouvelle (les livres déjà posés suivent). */
     private final Map<String, String> suites = new LinkedHashMap<>();
     private int prochain = 1;
+    /** Biens mesurés et habités, donc protégés ; null = à refaire, quelque chose a changé. */
+    private List<Bien> habites;
+
+    List<Bien> habites() {
+        if (habites == null) {
+            // Un terrain d'avant le mètre couvre toute la hauteur : il n'est protégé qu'une fois mesuré à nouveau.
+            habites = agences.values().stream().flatMap(e -> e.biens.stream())
+                    .filter(b -> b.habitant != null && b.supprime == 0 && b.terrain != null && b.terrain.haut() > 0).toList();
+        }
+        return habites;
+    }
+
+    @Override
+    public void setDirty(boolean dirty) {
+        habites = null;
+        super.setDirty(dirty);
+    }
 
     static ImmobilierData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(ImmobilierData::new, ImmobilierData::load, null), "pandoramc_immobilier");

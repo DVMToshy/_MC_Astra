@@ -208,6 +208,7 @@ public final class ImmobilierNetwork {
         r.playToClient(EtatPayload.TYPE, EtatPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surEtat.accept(p)));
         r.playToClient(ImagePayload.TYPE, ImagePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surImage.accept(p)));
         r.playToClient(ViserPayload.TYPE, ViserPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surViser.accept(p)));
+        Logement.register(r);
         r.playToClient(Metre.MesurePayload.TYPE, Metre.MesurePayload.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> Metre.encours = p.etape() == Metre.RIEN ? null : p));
         r.playToClient(MetierPayload.TYPE, MetierPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -321,6 +322,8 @@ public final class ImmobilierNetwork {
         // Qui habite où ne regarde que ceux qui tiennent la fiche.
         for (Tag t : out.getList("Biens", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) t;
+            c.remove("Tous");
+            c.remove("Invites");
             if (Etat.peut(vu.admin, vu.moi, tout.bien(c.getInt("Id")), 0)) continue;
             c.remove("Habitant");
             c.remove("HabitantNom");
@@ -611,6 +614,11 @@ public final class ImmobilierNetwork {
         if (qui != null && b.etat == Immobilier.LIBRE) b.etat = Immobilier.OCCUPE;
         if (qui == null && b.habitant != null && b.etat == Immobilier.OCCUPE) b.etat = Immobilier.LIBRE;
         if (qui == null) b.acquis = false;
+        if (!java.util.Objects.equals(qui, b.habitant)) {
+            // Nouvel habitant : les accès donnés par l'ancien ne valent plus.
+            b.tous = 0;
+            b.invites.clear();
+        }
         b.habitant = qui;
         b.habitantNom = qui == null ? "" : Joueurs.pseudo(server, qui);
     }

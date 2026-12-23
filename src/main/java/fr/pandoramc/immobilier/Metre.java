@@ -213,7 +213,7 @@ public final class Metre {
     static void valider(ServerPlayer p) {
         Mesure m = MESURES.get(p.getUUID());
         if (m == null || m.b == null) {
-            if (m == null) dire(p, agence(p) == null ? "Seul un agent immobilier sait s'en servir." : "Clic droit au sol, dans un coin du logement.");
+            if (m == null) dire(p, agence(p) == null ? "Seul un agent immobilier sait s'en servir." : "Clic droit au sol, dans un coin du logement, murs compris.");
             return;
         }
         if (!permis(p, m)) {
