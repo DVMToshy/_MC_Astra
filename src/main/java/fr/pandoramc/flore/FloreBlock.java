@@ -16,6 +16,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -231,6 +233,13 @@ public class FloreBlock extends ContentBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer sp && level instanceof ServerLevel sl) Cueillette.start(sp, sl, pos, state);
         return InteractionResult.sidedSuccess(level.isClientSide());
+    }
+
+    /** Passer dedans : ralentit et blesse selon les réglages (voir {@link Epines}). */
+    @Override
+    protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+        super.entityInside(state, level, pos, entity);
+        if (state.getValue(AGE) >= MUR && entity instanceof LivingEntity living) Epines.touch(state, level, pos, living);
     }
 
     @Override

@@ -18,6 +18,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -48,13 +49,15 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * Cueillette des champignons et plantes : clic droit, puis mini-jeu joué sur la plante (tirer sans casser la tige).
  * Réussi, la plante sort de terre et va dans l'inventaire ; tige cassée, elle est perdue ; abandon, elle reste en place.
  * Les racines restent dans le sol et la plante repousse (voir {@link Repousse}). Réglages : {@link FloreReglages}.
- * Avec un couteau de cueillette en main, on coupe au lieu de tirer : plus rapide et plus facile.
+ * Avec un couteau de cueillette en main, on coupe au lieu de tirer : des lignes à suivre sur la tige, comme au dépeçage.
  * Une seule personne à la fois par plante. Les joueurs proches voient la plante bouger et les bras tirer.
  */
 public final class Cueillette {
     /** Résultats envoyés par le client, et étapes montrées aux joueurs proches. */
     public static final int FAIL = 0, OK = 1, ABANDON = 2, TIRE = 3;
     private static final double REACH = 8;
+    /** Temps minimum d'une coupe au couteau : plus vite, ce n'est pas un joueur. */
+    private static final int COUPE_TICKS = 4;
     public static final ResourceLocation COUTEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cueillette");
 
     /** Côté client : ouvre le mini-jeu, et montre la cueillette d'un joueur (branchés par le client). */
@@ -114,17 +117,18 @@ public final class Cueillette {
         int ticks = effort(level, pos, state) * s.resistance() / 100;
         int zone = s.zone(), vitesse = s.vitesse(), craquements = s.craquements(), temps = s.temps();
         if (knife) {
-            ticks = ticks * c.duree() / 100;
+            ticks = c.coupes() * COUPE_TICKS;
             zone = Math.min(300, zone * c.zone() / 100);
             vitesse = Math.max(20, vitesse * c.vitesse() / 100);
             craquements += c.craquements();
             temps += c.temps();
+        } else {
+            ticks = Math.max(10, ticks);
         }
-        ticks = Math.max(10, ticks);
         LOCKS.put(key, new Lock(player.getUUID(), level.getGameTime(), ticks, (temps + 10) * 20, knife));
         if (!state.getValue(FloreBlock.CUEILLIE)) level.setBlock(pos, state.setValue(FloreBlock.CUEILLIE, true), QUIET);
         level.scheduleTick(pos, state.getBlock(), 10);
-        PacketDistributor.sendToPlayer(player, new Open(pos, ticks, zone, vitesse, craquements, temps));
+        PacketDistributor.sendToPlayer(player, new Open(pos, knife ? c.coupes() : 0, ticks, zone, vitesse, craquements, temps));
         show(player, pos, TIRE, 0, 0);
     }
 
@@ -271,12 +275,13 @@ public final class Cueillette {
         return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, name));
     }
 
-    /** Serveur → client : lance le mini-jeu ; {@code ticks} = durée de traction nécessaire, puis la difficulté réglée. */
-    public record Open(BlockPos pos, int ticks, int zone, int vitesse, int craquements, int temps) implements CustomPacketPayload {
+    /** Serveur → client : lance le mini-jeu ; {@code coupes} = lignes à couper au couteau (0 = à mains nues, {@code ticks} = durée à tirer), puis la difficulté réglée. */
+    public record Open(BlockPos pos, int coupes, int ticks, int zone, int vitesse, int craquements, int temps) implements CustomPacketPayload {
         public static final Type<Open> TYPE = id("cueillette");
-        public static final StreamCodec<ByteBuf, Open> STREAM_CODEC = StreamCodec.composite(
-                BlockPos.STREAM_CODEC, Open::pos, ByteBufCodecs.VAR_INT, Open::ticks, ByteBufCodecs.VAR_INT, Open::zone,
-                ByteBufCodecs.VAR_INT, Open::vitesse, ByteBufCodecs.VAR_INT, Open::craquements, ByteBufCodecs.VAR_INT, Open::temps, Open::new);
+        public static final StreamCodec<ByteBuf, Open> STREAM_CODEC = StreamCodec.of((b, p) -> {
+            BlockPos.STREAM_CODEC.encode(b, p.pos);
+            for (int v : new int[]{p.coupes, p.ticks, p.zone, p.vitesse, p.craquements, p.temps}) VarInt.write(b, v);
+        }, b -> new Open(BlockPos.STREAM_CODEC.decode(b), VarInt.read(b), VarInt.read(b), VarInt.read(b), VarInt.read(b), VarInt.read(b), VarInt.read(b)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

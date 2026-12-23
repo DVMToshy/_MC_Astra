@@ -22,7 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Flore : pour chaque plante sa repousse, son mini-jeu de cueillette, son poison et son butin ; pour toutes, le couteau.
+ * Menu Systèmes › Flore : pour chaque plante sa repousse, son mini-jeu de cueillette, son poison, son butin et ses dégâts au contact ; pour toutes, le couteau.
  * « Actualiser » applique les réglages à tout le serveur, aussi aux plantes qui poussent déjà.
  */
 public class FloreScreen extends Screen {
@@ -63,6 +63,8 @@ public class FloreScreen extends Screen {
         boolean repousse, racines, jeu, poison, murs;
         int minutes, zone, vitesse, resistance, craquements, temps, rayon, force, poisonSec;
         final List<Gain> butin = new ArrayList<>();
+        boolean blesse, coupures, immobile, accroupi, animaux;
+        int degats, delai, ralentit;
 
         Fiche(FloreBlock block) {
             this.block = block;
@@ -86,11 +88,21 @@ public class FloreScreen extends Screen {
             poisonSec = s.poisonSec();
             murs = s.murs();
             butin(s.butin());
+            FloreReglages.Contact c = s.contact();
+            blesse = c.blesse();
+            degats = c.degats();
+            delai = c.delai();
+            coupures = c.coupures();
+            immobile = c.immobile();
+            accroupi = c.accroupi();
+            animaux = c.animaux();
+            ralentit = c.ralentit();
         }
 
         FloreReglages.Plante ecrire() {
             return new FloreReglages.Plante(repousse, minutes, racines, jeu, zone, vitesse, resistance, craquements, temps, poison, rayon, force, poisonSec, murs,
-                    butin.stream().map(Gain::ecrire).toList());
+                    butin.stream().map(Gain::ecrire).toList(),
+                    new FloreReglages.Contact(blesse, degats, delai, coupures, immobile, accroupi, animaux, ralentit));
         }
 
         void butin(List<Butin.Drop> liste) {
@@ -98,7 +110,7 @@ public class FloreScreen extends Screen {
             for (Butin.Drop d : liste) butin.add(new Gain(d));
         }
 
-        /** Repousse et mini-jeu d'une autre plante ; le poison et le butin restent propres à chacune. */
+        /** Repousse et mini-jeu d'une autre plante ; le poison, le butin et les dégâts restent propres à chacune. */
         void copier(Fiche f) {
             repousse = f.repousse;
             minutes = f.minutes;
@@ -118,7 +130,7 @@ public class FloreScreen extends Screen {
     private final ItemStack couteau = new ItemStack(BuiltInRegistries.ITEM.get(Cueillette.COUTEAU));
     /** Plante affichée ; null = le couteau. */
     private Fiche f;
-    private static final String[] ONGLETS = {"Réglages", "Butin"};
+    private static final String[] ONGLETS = {"Réglages", "Butin", "Dégâts"};
     private static final int ONGLET_H = 24;
     private int onglet = 0;
     private final ItemPicker picker = new ItemPicker();
@@ -126,7 +138,7 @@ public class FloreScreen extends Screen {
     /** Haut de la partie visible en cours de dessin (sous les onglets pour une plante). */
     private int haut;
     private boolean coActif, coObligatoire, coAutres;
-    private int coDuree, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance;
+    private int coCoupes, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance;
     private boolean dirty = false;
     private int scroll = 0, contentH = 0;
     private long toastAt = -TOAST_MS;
@@ -150,7 +162,7 @@ public class FloreScreen extends Screen {
         coActif = c.actif();
         coObligatoire = c.obligatoire();
         coAutres = c.autres();
-        coDuree = c.duree();
+        coCoupes = c.coupes();
         coZone = c.zone();
         coVitesse = c.vitesse();
         coCraquements = c.craquements();
@@ -163,7 +175,7 @@ public class FloreScreen extends Screen {
         Map<String, FloreReglages.Plante> plantes = new LinkedHashMap<>();
         fiches.forEach((id, x) -> plantes.put(id, x.ecrire()));
         PacketDistributor.sendToServer(new FloreReglages.SavePayload(new FloreReglages.Settings(plantes,
-                new FloreReglages.Couteau(coActif, coObligatoire, coAutres, coDuree, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance)).toJson().toString()));
+                new FloreReglages.Couteau(coActif, coObligatoire, coAutres, coCoupes, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance)).toJson().toString()));
         dirty = false;
         toast("Flore actualisée pour tout le serveur");
     }
@@ -255,6 +267,9 @@ public class FloreScreen extends Screen {
             end = coActif ? Math.max(a, renderCouteauJeu(g, rx, deux ? y + 15 : a + 8, half, hx, hy)) : a;
         } else if (onglet == 1) {
             end = renderButin(g, x, y, w, hx, hy);
+        } else if (onglet == 2) {
+            int a = renderBlesse(g, x, y, half, hx, hy);
+            end = Math.max(a, renderPassage(g, rx, deux ? y : a + 10, half, hx, hy));
         } else {
             int a = renderPoison(g, x, renderPousse(g, x, y, half, hx, hy) + 10, half, hx, hy);
             end = Math.max(a, renderJeu(g, rx, deux ? y : a + 10, half, hx, hy));
@@ -331,6 +346,36 @@ public class FloreScreen extends Screen {
             toast("Butin de base remis : clique sur Actualiser");
         }));
         return aide(g, x, y + 21, w, "La plante entière dans la liste : on peut la replanter.");
+    }
+
+    /** Onglet Dégâts : ce que subit celui qui passe dans la plante. */
+    private int renderBlesse(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        g.drawString(font, Ui.modernBig("Passer dedans"), x, y, Ui.TEXT, false);
+        y += 15;
+        y = ouiNon(g, mx, my, x, y, w, "Blesse", f.blesse, () -> f.blesse = !f.blesse) + 3;
+        if (!f.blesse) return aide(g, x, y, w, "On passe dedans", "sans se faire mal.");
+        y = regle(g, "Dégâts à chaque fois", coeurs(f.degats), x, y, w, mx, my, d -> f.degats = Math.clamp(f.degats + d, 1, 20));
+        y = regle(g, "Temps entre deux dégâts", (f.delai / 10 + "," + f.delai % 10).replace(",0", "") + " s", x, y, w, mx, my, d -> f.delai = Math.clamp(f.delai + d * 5, 5, 100)) + 2;
+        return ouiNon(g, mx, my, x, y, w, "Laisse des coupures", f.coupures, () -> f.coupures = !f.coupures);
+    }
+
+    private int renderPassage(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        g.drawString(font, Ui.modernBig("Passage"), x, y, Ui.TEXT, false);
+        y += 15;
+        y = regle(g, "Ralentit de", f.ralentit == 0 ? "Pas du tout" : f.ralentit + " %", x, y, w, mx, my, d -> f.ralentit = Math.clamp(f.ralentit + d * 10, 0, 90)) + 2;
+        if (f.blesse) {
+            y = ouiNon(g, mx, my, x, y, w, "Même sans bouger", f.immobile, () -> f.immobile = !f.immobile);
+            y = ouiNon(g, mx, my, x, y, w, "Accroupi protège", f.accroupi, () -> f.accroupi = !f.accroupi);
+        }
+        y = ouiNon(g, mx, my, x, y, w, "Animaux et monstres aussi", f.animaux, () -> f.animaux = !f.animaux) + 4;
+        return aide(g, x, y, w, "Une plante cueillie", "ne fait plus rien.");
+    }
+
+    /** 1 → « 1/2 cœur », 3 → « 1 cœur 1/2 ». */
+    private static String coeurs(int demis) {
+        int n = demis / 2;
+        if (n == 0) return "1/2 cœur";
+        return n + (n > 1 ? " cœurs" : " cœur") + (demis % 2 == 1 ? " 1/2" : "");
     }
 
     private int bouton(GuiGraphics g, String texte, int couleur, int x, int y, int mx, int my, Runnable action) {
@@ -444,12 +489,12 @@ public class FloreScreen extends Screen {
 
     /** Ce que le couteau change au mini-jeu de la plante coupée. */
     private int renderCouteauJeu(GuiGraphics g, int x, int y, int w, int mx, int my) {
-        y = regle(g, "Durée à couper", coDuree + " %", x, y, w, mx, my, d -> coDuree = Math.clamp(coDuree + d * 5, 10, 100));
+        y = regle(g, "Lignes à couper sur la tige", String.valueOf(coCoupes), x, y, w, mx, my, d -> coCoupes = Math.clamp(coCoupes + d, 1, 8));
         y = regle(g, "Zone verte au couteau", coZone + " %", x, y, w, mx, my, d -> coZone = Math.clamp(coZone + d * 10, 100, 250));
-        y = regle(g, "Vitesse au couteau", coVitesse + " %", x, y, w, mx, my, d -> coVitesse = Math.clamp(coVitesse + d * 5, 40, 100));
-        y = regle(g, "Craquements en plus", "+ " + coCraquements, x, y, w, mx, my, d -> coCraquements = Math.clamp(coCraquements + d, 0, 9));
+        y = regle(g, "Vitesse de la lame", coVitesse + " %", x, y, w, mx, my, d -> coVitesse = Math.clamp(coVitesse + d * 5, 40, 100));
+        y = regle(g, "Coupes ratées en plus", "+ " + coCraquements, x, y, w, mx, my, d -> coCraquements = Math.clamp(coCraquements + d, 0, 9));
         y = regle(g, "Temps en plus", "+ " + coTemps + " s", x, y, w, mx, my, d -> coTemps = Math.clamp(coTemps + d * 5, 0, 60));
-        return aide(g, x, y, w, "En % de la cueillette", "à mains nues.");
+        return aide(g, x, y, w, "Par rapport au mini-jeu", "de chaque plante.");
     }
 
     private int aide(GuiGraphics g, int x, int y, int w, String... lignes) {
