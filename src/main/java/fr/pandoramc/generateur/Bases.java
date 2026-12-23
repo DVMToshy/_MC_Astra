@@ -330,6 +330,7 @@ public final class Bases {
         // Le bloc (chargé au besoin) tombe en objet ; onRemove vide aussi le carburant.
         if (level != null && level.getBlockState(p).getBlock() instanceof GeneratorBlock) level.destroyBlock(p, true);
         Ressources.forget(server, key);
+        fr.pandoramc.immobilier.ImmobilierNetwork.fermer(server, key, nom);
         if (b != null) {
             try {
                 Comptes.dissolve(server, b, nom);

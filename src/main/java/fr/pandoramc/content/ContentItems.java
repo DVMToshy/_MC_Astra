@@ -122,6 +122,7 @@ public final class ContentItems {
             boolean catalogue = json.has("catalogue") && json.get("catalogue").getAsBoolean();
             if (catalogue) fr.pandoramc.catalogue.Catalogues.add(block);
             boolean immobilier = json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean();
+            if (immobilier) fr.pandoramc.immobilier.ImmobilierBlockEntity.add(block);
             DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> immobilier
                     ? new fr.pandoramc.immobilier.ImmobilierItem(block.get(), itemProperties(json)) : catalogue
                     ? new fr.pandoramc.catalogue.CatalogueItem(block.get(), itemProperties(json))
