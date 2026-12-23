@@ -91,6 +91,7 @@ public final class LaptopData {
         d.add("generateur", "Générateur", 7, 141);
         d.add("gestion", "Gestion", 57, 6);
         d.add("document", "Document", 57, 51);
+        d.add("immobilier", "Immobilier", 57, 141);
         if (admin) d.add("administration", "Administration", 57, 96);
         return d;
     }
@@ -102,8 +103,8 @@ public final class LaptopData {
             old.kind = "generateur";
             old.name = "Générateur";
         }
-        for (String[] app : admin ? new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}, {"administration", "Administration"}}
-                : new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}}) {
+        for (String[] app : admin ? new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}, {"immobilier", "Immobilier"}, {"administration", "Administration"}}
+                : new String[][] {{"generateur", "Générateur"}, {"gestion", "Gestion"}, {"document", "Document"}, {"immobilier", "Immobilier"}}) {
             if (find(app[0]) != null || items.size() >= MAX_ITEMS) continue;
             int[] at = freeSpot();
             add(app[0], app[1], at[0], at[1]);

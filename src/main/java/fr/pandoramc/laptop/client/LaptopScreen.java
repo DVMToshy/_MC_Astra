@@ -138,6 +138,7 @@ public class LaptopScreen extends Screen {
     /** Comptes de faction connectés, par PC (pseudo, grade, droits) : reçus du serveur. */
     static final java.util.Map<BlockPos, com.google.gson.JsonObject> ACCOUNTS = new java.util.HashMap<>();
     private FactionAdminApp adminApp;
+    private ImmobilierApp immoApp;
     private boolean waiting;
     private long waitingAt;
     private String error = "";
@@ -277,6 +278,7 @@ public class LaptopScreen extends Screen {
             case "gestion" -> can("gestion");
             case "document" -> can("documents");
             case "administration" -> adminPc && can("admin");
+            case "immobilier" -> can("immobilier.appli");
             default -> true;
         };
     }
@@ -549,6 +551,7 @@ public class LaptopScreen extends Screen {
         if (win != null && win.kind.equals("emploi") && emploi != null) emploi.scrolled(mx, my, scrollY);
         else if (win != null && win.kind.equals("gestion") && gestionApp != null) gestionApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("administration") && adminApp != null) adminApp.scrolled(scrollY);
+        else if (win != null && win.kind.equals("immobilier") && immoApp != null) immoApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("document") && documentApp != null) documentApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("generateur") && generatorApp != null) generatorApp.scrolled(scrollY);
         else if (win != null && win.kind.equals("boutique")) {
@@ -737,7 +740,7 @@ public class LaptopScreen extends Screen {
         flushNote();
         Win w = new Win();
         w.kind = switch (it.kind) {
-            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "generateur", "gestion", "document", "administration" -> it.kind;
+            case "explorer", "corbeille", "parametres", "boutique", "dossier", "note", "calculatrice", "emploi", "empilo", "plume", "generateur", "gestion", "document", "administration", "immobilier" -> it.kind;
             default -> "app";
         };
         w.item = it.id;
@@ -745,7 +748,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> 360;
             case "emploi" -> 432;
             case "generateur" -> 340;
-            case "gestion", "document", "administration" -> 420;
+            case "gestion", "document", "administration", "immobilier" -> 420;
             case "empilo" -> 280;
             case "plume" -> 260;
             case "calculatrice" -> 150;
@@ -756,7 +759,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> 236;
             case "emploi" -> 244;
             case "generateur" -> 236;
-            case "gestion", "document", "administration" -> 236;
+            case "gestion", "document", "administration", "immobilier" -> 236;
             case "empilo", "plume" -> 235;
             case "calculatrice" -> 206;
             case "app" -> 150;
@@ -770,6 +773,7 @@ public class LaptopScreen extends Screen {
         generatorApp = w.kind.equals("generateur") ? new GeneratorApp(this, pos) : null;
         gestionApp = w.kind.equals("gestion") ? new GestionApp(this, pos) : null;
         adminApp = w.kind.equals("administration") ? new FactionAdminApp(this, pos) : null;
+        immoApp = w.kind.equals("immobilier") ? new ImmobilierApp(this, pos) : null;
         documentApp = w.kind.equals("document") ? new DocumentApp(this, pos, false) : null;
         w.openedAt = Util.getMillis();
         win = w;
@@ -799,6 +803,7 @@ public class LaptopScreen extends Screen {
         generatorApp = null;
         gestionApp = null;
         adminApp = null;
+        immoApp = null;
         if (documentApp != null) documentApp.closed();
         documentApp = null;
         focus = null;
@@ -1795,6 +1800,9 @@ public class LaptopScreen extends Screen {
             Map.entry("document", new String[] {
                     "............", "..#######...", "..#.....##..", "..#.###..#..", "..#......#..", "..#.####.#..",
                     "..#......#..", "..#...##.#..", "..#..#..##..", "..#...##.#..", "..########..", "............"}),
+            Map.entry("immobilier", new String[] {
+                    "............", ".....##.....", "....#..#....", "...#....#...", "..#......#..", ".##########.",
+                    "..#......#..", "..#.##.#.#..", "..#.##.###..", "..#.##...#..", "..########..", "............"}),
             Map.entry("administration", new String[] {
                     "............", "..########..", "..#......#..", "..#..##..#..", "..#.####.#..", "..#..##..#..",
                     "..#..##..#..", "...#....#...", "....#..#....", ".....##.....", "............", "............"}),
@@ -1936,7 +1944,7 @@ public class LaptopScreen extends Screen {
         int cy = y + 6, size = 18, bx = 6;
         termCell(g, bx, cy, size, "plus", menu != null, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null);
         g.fill(bx + size + 5, cy + 2, bx + size + 6, cy + size - 2, 0x605F7F59);
-        String[] all = {"explorer", "generateur", "gestion", "document", "administration", "parametres"};
+        String[] all = {"explorer", "generateur", "gestion", "document", "immobilier", "administration", "parametres"};
         int qx = bx + size + 11;
         for (String k : all) {
             if (!allowed(k) || (k.equals("administration") && !adminPc)) continue;
@@ -2189,7 +2197,7 @@ public class LaptopScreen extends Screen {
         icon(g, "plus", bx + 5, y + 9, 10);
         hits.add(new Hit(bx, y + 4, 20, 20, HitKind.CLICK, () -> menu = menu == null ? new int[] {30, DESK_H - 60} : null, 7, null));
         g.fill(bx + 26, y + 8, bx + 27, y + 20, 0x2EFFFFFF);
-        String[] all = terminal ? new String[] {"explorer", "generateur", "gestion", "document", "administration", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
+        String[] all = terminal ? new String[] {"explorer", "generateur", "gestion", "document", "immobilier", "administration", "parametres"} : new String[] {"explorer", "boutique", "parametres"};
         List<String> ql = new ArrayList<>();
         for (String k : all) if (allowed(k) && (!k.equals("administration") || adminPc)) ql.add(k);
         String[] quick = ql.toArray(new String[0]);
@@ -2295,6 +2303,10 @@ public class LaptopScreen extends Screen {
                     if (adminApp == null) adminApp = new FactionAdminApp(this, pos);
                     adminApp.render(g, x, y + 24, w, h - 24, now);
                 }
+                case "immobilier" -> {
+                    if (immoApp == null) immoApp = new ImmobilierApp(this, pos);
+                    immoApp.render(g, x, y + 24, w, h - 24, now);
+                }
                 case "gestion" -> {
                     if (gestionApp == null) gestionApp = new GestionApp(this, pos);
                     gestionApp.render(g, x, y + 24, w, h - 24, now);
@@ -2346,7 +2358,7 @@ public class LaptopScreen extends Screen {
             case "boutique" -> new int[] {200, 150};
             case "emploi" -> new int[] {360, 200};
             case "generateur" -> new int[] {300, 200};
-            case "gestion", "document", "administration" -> new int[] {360, 200};
+            case "gestion", "document", "administration", "immobilier" -> new int[] {360, 200};
             case "calculatrice" -> new int[] {120, 160};
             case "empilo" -> new int[] {230, 190};
             case "plume" -> new int[] {180, 160};
