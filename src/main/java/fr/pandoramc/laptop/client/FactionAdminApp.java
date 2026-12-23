@@ -433,6 +433,8 @@ public final class FactionAdminApp {
         }
         List<String> perms = new ArrayList<>();
         for (JsonElement e : gr.getAsJsonArray("perms")) perms.add(e.getAsString());
+        // Serrées s'il le faut, pour que le dernier droit reste dans la fenêtre.
+        int step = Mth.clamp((y + h - ry) / Math.max(1, st.getAsJsonArray("listeDroits").size()), 10, 13);
         for (JsonElement e : st.getAsJsonArray("listeDroits")) {
             String perm = e.getAsJsonArray().get(0).getAsString(), label = e.getAsJsonArray().get(1).getAsString();
             boolean on = perms.contains(perm), mine = droit(st, perm);
@@ -449,7 +451,7 @@ public final class FactionAdminApp {
                     send("grade.maj", o);
                 });
             }
-            ry += 13;
+            ry += step;
         }
     }
 

@@ -173,7 +173,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         g.pose().pushPose();
         g.pose().translate(bx, by, 0);
         g.pose().scale(k, k, 1);
-        if (e == null) onglets(g);
+        if (e == null && !(etat.fermee && !etat.serveur)) onglets(g);
         image(g, T_COVER, -10, -10, 2 * PW + 20, PH + 20, 0);
         image(g, e == null && spread == 0 ? T_TITLE : T_LEFT, 0, 0, PW, PH, 0);
         image(g, T_RIGHT, PW, 0, PW, PH, 0);
@@ -250,7 +250,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
     private void titre(GuiGraphics g) {
         centered(g, etat.reglages.agence(), TEXTE, 1.8F, PW / 2F, 71, CW, INK);
         String rayons = etat.categories.stream().map(c -> c.nom().toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.joining(", "));
-        centered(g, rayons, PETIT, 0.75F, PW / 2F, 81, CW, FAINT);
+        centered(g, etat.fermee && !etat.serveur ? "Cette agence a fermé" : etat.faction.isEmpty() || etat.faction.equals(etat.reglages.agence()) ? rayons : "Tenue par " + etat.faction, PETIT, 0.75F, PW / 2F, 81, CW, FAINT);
         int libres = (int) biens.stream().filter(b -> b.montre && b.etat == Immobilier.LIBRE).count(), n = (int) biens.stream().filter(b -> b.montre).count();
         centered(g, n == 0 ? "AUCUN BIEN POUR L'INSTANT" : (n == 1 ? "1 BIEN" : n + " BIENS") + ", DONT " + libres + (libres > 1 ? " LIBRES" : " LIBRE"),
                 TITRE, 0.9F, PW / 2F, 170, CW, ROUILLE);
@@ -285,6 +285,9 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         if (de == 0 && biens.isEmpty()) centered(g, "Ces pages sont encore vierges.", TEXTE, 1.2F, x0 + PW / 2F, 80, CW, FAINT);
         if (de == 0 && (etat.admin || etat.moi != null && (etat.moi.droits() & Immobilier.AJOUTER) != 0)) {
             button(g, x, 187, 66, 12, "Ajouter un bien", ROUILLE, true, () -> ClientImmo.action(ImmobilierNetwork.AJOUTER, 0));
+        }
+        if (de == 0 && etat.admin) {
+            button(g, x + 69, 187, 62, 12, "Gérer l'agence", 0, true, () -> minecraft.setScreen(new fr.pandoramc.station.client.ImmobilierAdminScreen(this, false)));
         }
     }
 
