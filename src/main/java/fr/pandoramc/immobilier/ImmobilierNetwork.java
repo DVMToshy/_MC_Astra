@@ -312,7 +312,8 @@ public final class ImmobilierNetwork {
         vu.moi = agent(p, cle);
         vu.reglages = tout.reglages;
         vu.categories.addAll(tout.categories);
-        for (Bien b : tout.biens) if (b.montre && b.supprime == 0 || Etat.peut(vu.admin, vu.moi, b, 0)) vu.biens.add(b);
+        // Un bien supprimé n'est plus visible que du staff, qui peut le restaurer.
+        for (Bien b : tout.biens) if (b.supprime == 0 ? b.montre || Etat.peut(vu.admin, vu.moi, b, 0) : vu.serveur) vu.biens.add(b);
         if (vu.admin) {
             vu.agents.addAll(tout.agents);
             vu.candidats = candidats(server, cle).entrySet().stream().filter(x -> tout.agent(x.getKey()) == null)
@@ -415,14 +416,14 @@ public final class ImmobilierNetwork {
                 change(p.server);
             }
             case SUPPRIMER -> {
-                if (!peut(p, b, Immobilier.SUPPRIMER)) return;
+                if (!peut(p, b, Immobilier.SUPPRIMER) || b.supprime > 0 && !staff) return;
                 // Déjà dans la corbeille : effacé pour de bon.
                 b.supprime = b.supprime > 0 ? 1 : System.currentTimeMillis();
                 purger(p.server);
                 change(p.server);
             }
             case RESTAURER -> {
-                if (!admin || b == null || b.supprime == 0) return;
+                if (!staff || b == null || b.supprime == 0) return;
                 b.supprime = 0;
                 change(p.server);
             }
@@ -444,6 +445,8 @@ public final class ImmobilierNetwork {
             }
             case REGLAGES -> {
                 if (!admin) return;
+                // La durée de garde des biens supprimés n'appartient qu'au staff.
+                if (!staff) a.data().putInt("Garde", etat.reglages.garde());
                 etat.reglages = Reglages.load(a.data());
                 purger(p.server);
                 change(p.server);
@@ -458,11 +461,13 @@ public final class ImmobilierNetwork {
             }
             case SANS_CATEGORIE -> {
                 if (!admin || etat.categories.size() < 2 || etat.categorie(a.id()) == null) return;
-                if (etat.biens.stream().anyMatch(x -> x.categorie == a.id())) {
-                    dire(p, "Des biens sont encore dans cette catégorie (corbeille comprise).");
+                if (etat.biens.stream().anyMatch(x -> x.categorie == a.id() && x.supprime == 0)) {
+                    dire(p, "Des biens sont encore dans cette catégorie.");
                     return;
                 }
                 etat.categories.removeIf(c -> c.id() == a.id());
+                // Les biens supprimés qui y étaient restent restaurables, dans une autre catégorie.
+                for (Bien x : etat.biens) if (x.categorie == a.id()) x.categorie = etat.categories.get(0).id();
                 change(p.server);
             }
             case AGENT -> {

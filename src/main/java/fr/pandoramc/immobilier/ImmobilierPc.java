@@ -114,7 +114,8 @@ public final class ImmobilierPc {
         vu.moi = a.moi();
         vu.reglages = tout.reglages;
         vu.categories.addAll(tout.categories);
-        for (Bien b : tout.biens) if (b.supprime == 0 && (a.voir() || b.montre) || a.peut(b, 0)) vu.biens.add(b);
+        // Les biens supprimés n'y sont pas : seul le staff les voit et les restaure (F6).
+        for (Bien b : tout.biens) if (b.supprime == 0 && (a.voir() || b.montre || a.peut(b, 0))) vu.biens.add(b);
         if (a.voir()) vu.agents.addAll(tout.agents);
         if (a.nommer()) {
             vu.candidats = ImmobilierNetwork.candidats(p.server, a.cle()).entrySet().stream().filter(x -> tout.agent(x.getKey()) == null)
@@ -168,14 +169,8 @@ public final class ImmobilierPc {
             default -> {}
         }
         // Le reste touche un bien de cette agence.
-        if (b == null) return "Ce bien n'existe plus.";
-        if (d.op().equals("restaurer")) {
-            if (!a.gerer()) return REFUS;
-            b.supprime = 0;
-            ImmobilierNetwork.change(p.server);
-            return "« " + b.nom + " » est revenu.";
-        }
-        if (b.supprime > 0 || !a.peut(b, 0)) return REFUS;
+        if (b == null || b.supprime > 0) return "Ce bien n'existe plus.";
+        if (!a.peut(b, 0)) return REFUS;
         switch (d.op()) {
             case "fiche" -> {
                 b.nom = Catalogues.clean(t.getString("Nom"), Immobilier.NOM);
@@ -219,7 +214,7 @@ public final class ImmobilierPc {
                 if (!a.peut(b, Immobilier.SUPPRIMER)) return REFUS;
                 b.supprime = System.currentTimeMillis();
                 ImmobilierNetwork.change(p.server);
-                return "« " + b.nom + " » est supprimé. Il peut revenir pendant " + etat.reglages.garde() + " jours.";
+                return "« " + b.nom + " » est supprimé. Seul le staff peut le restaurer.";
             }
             default -> {
                 return "";
