@@ -84,7 +84,7 @@ public class ArrosoirItem extends Item {
         return InteractionResult.sidedSuccess(c.getLevel().isClientSide);
     }
 
-    private static boolean bloc(BlockState state, String id) {
+    static boolean bloc(BlockState state, String id) {
         Block b = state.getBlock();
         var cle = BuiltInRegistries.BLOCK.getKey(b);
         return cle.getNamespace().equals(PandoraMC.MODID) && cle.getPath().equals(id);

@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import fr.pandoramc.agriculture.Plant.Etat;
 import fr.pandoramc.generateur.Bases;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -61,6 +62,8 @@ public class BacBlockEntity extends BlockEntity {
     /** Ce que donnent les lampes autour, par position. */
     private record Apport(int lumiere, int vitesse, int seche, long heure) {}
 
+    /** Dernier passage d'un arrosage automatique et d'un brumisateur (heure du monde). */
+    private long auto = -1000, brume = -1000;
     private final Map<BlockPos, Apport> apports = new HashMap<>();
     private long charge;
     /** Dernier joueur à s'en être occupé : rien ne meurt pendant son absence. */
@@ -120,6 +123,20 @@ public class BacBlockEntity extends BlockEntity {
             d = Math.min(d, Math.max(Math.abs(v.x - p.getX() - 0.5), Math.abs(v.z - p.getZ() - 0.5)));
         }
         return Math.max(0, d - 0.5);
+    }
+
+    /** Le même écart, le long d'un seul axe. */
+    double ecart(BlockPos p, Direction.Axis axe) {
+        double d = Double.MAX_VALUE;
+        for (int i = 0; i < plants.length; i++) d = Math.min(d, Math.abs(monde(i).get(axe) - p.get(axe) - 0.5));
+        return d;
+    }
+
+    /** Un arrosage automatique s'occupe de ce bac. */
+    void automatique(boolean brumisateur) {
+        auto = level.getGameTime();
+        if (brumisateur) brume = auto;
+        for (Plant p : plants) if (p != null && !p.mur()) p.auto = true;
     }
 
     /** Lumière des autres lampes que celle-ci. */
@@ -185,6 +202,7 @@ public class BacBlockEntity extends BlockEntity {
                 if (AgriReglages.oui("hors_ligne")) for (float t = Math.min(dt, 7 * 86400); t > 0; t -= 30) {
                     long heure = Math.floorMod(level.getDayTime() - (long) (t * 20), 24000L);
                     regarderLumiere(level, heure < 12500 || heure > 23500, false);
+                    if (now - auto < 60 + dt * 20) eau = Math.max(eau, AgriReglages.g("auto_niveau"));   // l'arrosage automatique marchait
                     avancer(level, Math.min(30, t), true);
                 }
             }
@@ -275,11 +293,13 @@ public class BacBlockEntity extends BlockEntity {
         if (eau >= BAS && eau <= HAUT) p.bon += dt;
         float duree = Math.max(1, p.plante.v("minutes")) * 60F;
         float risque = p.plante.v("maladie") / 100F * bac.v("maladie") / 100F * (1 + (AgriReglages.oui("eau_sale") ? 3 * sale : 0));
+        boolean brumeux = level.getGameTime() - brume < 60;
+        if (brumeux && !p.plante.champignon) risque *= 1 + Materiel.BRUMISATEUR.v("malade") / 100F;
         if (!p.estMalade && r.nextFloat() < risque * dt / duree) {
             p.estMalade = true;
             p.malade = 0;
         }
-        float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p.plante) * (1 + bonus(Apport::vitesse))
+        float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p.plante) * (1 + bonus(Apport::vitesse)) * (brumeux && p.plante.champignon ? 1 + Materiel.BRUMISATEUR.v("vitesse") / 100F : 1)
                 * (p.estMalade || eau <= SEC ? 0 : eau < BAS ? 0.6F : eau > NOYE ? 0.4F : 1);
         p.age = Math.min(1, p.age + v * dt / duree);
     }
@@ -382,6 +402,7 @@ public class BacBlockEntity extends BlockEntity {
         tag.putInt("Lumiere", lumiere);
         tag.putBoolean("Nuit", nuit);
         tag.putInt("Lampe", lampe);
+        tag.putLong("Auto", auto);
         tag.putBoolean("Courant", courant);
         tag.putLong("Dernier", dernier);
         if (jardinier != null) tag.putUUID("Jardinier", jardinier);
@@ -400,6 +421,7 @@ public class BacBlockEntity extends BlockEntity {
         lumiere = tag.getInt("Lumiere");
         nuit = tag.getBoolean("Nuit");
         lampe = tag.getInt("Lampe");
+        auto = tag.contains("Auto") ? tag.getLong("Auto") : -1000;
         courant = !tag.contains("Courant") || tag.getBoolean("Courant");
         dernier = tag.getLong("Dernier");
         jardinier = tag.hasUUID("Jardinier") ? tag.getUUID("Jardinier") : null;

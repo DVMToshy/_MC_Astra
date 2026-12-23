@@ -21,6 +21,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -78,13 +79,18 @@ public final class AgricultureClient {
         };
     }
 
+    /** Le bloc regardé, ou le bloc principal si c'est un morceau d'un grand bloc. */
     @Nullable
-    private static BacBlockEntity regarde(Minecraft mc) {
+    private static BlockEntity vise(Minecraft mc) {
         if (mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
         BlockPos pos = hit.getBlockPos();
         BlockState state = mc.level.getBlockState(pos);
-        if (state.getBlock() instanceof GiantPartBlock) pos = GiantPartBlock.main(state, pos);
-        return mc.level.getBlockEntity(pos) instanceof BacBlockEntity be ? be : null;
+        return mc.level.getBlockEntity(state.getBlock() instanceof GiantPartBlock ? GiantPartBlock.main(state, pos) : pos);
+    }
+
+    @Nullable
+    private static BacBlockEntity regarde(Minecraft mc) {
+        return vise(mc) instanceof BacBlockEntity be ? be : null;
     }
 
     @SubscribeEvent
@@ -153,8 +159,7 @@ public final class AgricultureClient {
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         BacBlockEntity be = regarde(mc);
         Jeu j = jeu;
-        if (be == null && AgriReglages.oui("infos") && mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                && mc.level.getBlockEntity(hit.getBlockPos()) instanceof MaterielBlockEntity m) materiel(g, mc.font, m, cx + 72, cy - 20);
+        if (be == null && AgriReglages.oui("infos") && vise(mc) instanceof MaterielBlockEntity m) materiel(g, mc.font, m, cx + 72, cy - 20);
         if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
         if (j != null && j.geste.jauge()) jauge(g, mc.font, j, now, cx - 40, cy - 32);
         else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
@@ -212,13 +217,22 @@ public final class AgricultureClient {
     }
 
     private static void materiel(GuiGraphics g, Font font, MaterielBlockEntity m, int x, int y) {
+        Materiel mat = m.materiel();
+        boolean lampe = mat.genre == Materiel.Genre.LAMPE, solaire = mat == Materiel.REFLECTEUR_SOLAIRE, cuve = mat == Materiel.CUVE_A_POMPE;
+        float niveau = m.niveau();
         x = Math.min(x, g.guiWidth() - W - 6);
-        Ui.smoothRound(g, x, y, W, 46, 7, 0xC8141619);
-        g.drawString(font, Ui.modernBold(m.materiel().nom), x + 8, y + 6, Ui.TEXT, false);
-        boolean solaire = m.materiel() == Materiel.REFLECTEUR_SOLAIRE;
-        String etat = m.grille() ? "grillée" : !m.marche() ? "éteinte" : !m.courant() ? solaire ? "pas de soleil" : "pas de courant" : solaire ? "au soleil" : "allumée";
-        ligne(g, font, "État", etat, m.marche() && m.courant() && !m.grille() ? 0xFF7BD88F : 0xFFE0B060, x, y + 19);
-        ligne(g, font, m.grille() ? "À changer" : "Bacs éclairés", m.grille() ? "ampoule neuve" : m.servis() + " / " + m.materiel().v("bacs"), Ui.TEXT, x, y + 31);
+        Ui.smoothRound(g, x, y, W, niveau < 0 || cuve ? 46 : 58, 7, 0xC8141619);
+        g.drawString(font, Ui.modernBold(mat.nom), x + 8, y + 6, Ui.TEXT, false);
+        String etat = m.grille() ? "grillée" : !m.marche() ? lampe ? "éteinte" : "arrêt" : !m.courant() ? solaire ? "pas de soleil" : "pas de courant"
+                : m.sansCuve() ? "pas de cuve en marche" : niveau == 0 ? "réserve vide" : solaire ? "au soleil" : lampe ? "allumée" : "en marche";
+        boolean bien = m.marche() && m.courant() && !m.grille() && !m.sansCuve() && niveau != 0;
+        ligne(g, font, "État", etat, bien ? 0xFF7BD88F : 0xFFE0B060, x, y + 19);
+        y += 31;
+        if (!cuve) {
+            ligne(g, font, m.grille() ? "À changer" : lampe ? "Bacs éclairés" : "Bacs arrosés", m.grille() ? "ampoule neuve" : m.servis() + " / " + mat.v("bacs"), Ui.TEXT, x, y);
+            y += 12;
+        }
+        if (niveau >= 0) ligne(g, font, m.sale() ? "Eau non filtrée" : "Eau propre", Math.round(niveau * 100) + " %", m.sale() ? 0xFFB9C27A : 0xFF7CC4FF, x, y);
     }
 
     private static void ligne(GuiGraphics g, Font font, String nom, String valeur, int couleur, int x, int y) {

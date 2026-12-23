@@ -8,14 +8,21 @@ public enum Materiel {
     TUBES_NEON("Tubes néon", Genre.LAMPE, 1, 2, 4, 0, 0, 0),
     LAMPE_AU_SODIUM("Lampe au sodium", Genre.LAMPE, 2, 4, 10, 0, 50, 0),
     PANNEAU_LED("Panneau LED", Genre.LAMPE, 2, 4, 5, 20, 0, 0),
-    REFLECTEUR_SOLAIRE("Réflecteur solaire", Genre.LAMPE, 2, 2, 0, 0, 0, 0);
+    REFLECTEUR_SOLAIRE("Réflecteur solaire", Genre.LAMPE, 2, 2, 0, 0, 0, 0),
+    BIDON_GOUTTE_A_GOUTTE("Bidon goutte à goutte", 2, 0, 4, 0),
+    CUVE_A_POMPE("Cuve à pompe", 0, 3, 40, 0),
+    RAMPE_GOUTTEURS("Rampe de goutteurs", 8, 0, 0, 0),
+    ASPERSEUR("Asperseur de plafond", 16, 2, 0, 100),
+    BRUMISATEUR("Brumisateur", 8, 2, 8, 0);
 
-    public enum Genre { LAMPE }
+    public enum Genre { LAMPE, ARROSAGE }
 
     public final String nom;
     public final Genre genre;
     /** Lumière donnée (1 moyenne, 2 forte), blocs de bac servis, dixièmes de litre par heure, bonus de pousse et de séchage, risque de griller par heure (%). */
     final int lumiere, bacs, conso, vitesse, seche, grille;
+    /** Arrosage : bacs qu'une réserve pleine remplit, et eau perdue (%). */
+    final int reserve, perte;
 
     Materiel(String nom, Genre genre, int lumiere, int bacs, int conso, int vitesse, int seche, int grille) {
         this.nom = nom;
@@ -26,6 +33,17 @@ public enum Materiel {
         this.vitesse = vitesse;
         this.seche = seche;
         this.grille = grille;
+        this.reserve = this.perte = 0;
+    }
+
+    Materiel(String nom, int bacs, int conso, int reserve, int perte) {
+        this.nom = nom;
+        this.genre = Genre.ARROSAGE;
+        this.bacs = bacs;
+        this.conso = conso;
+        this.reserve = reserve;
+        this.perte = perte;
+        this.lumiere = this.vitesse = this.seche = this.grille = 0;
     }
 
     public String id() {
@@ -34,11 +52,11 @@ public enum Materiel {
 
     /** Accroché sous un plafond. */
     public boolean plafond() {
-        return genre == Genre.LAMPE && this != REFLECTEUR_SOLAIRE;
+        return this == ASPERSEUR || genre == Genre.LAMPE && this != REFLECTEUR_SOLAIRE;
     }
 
     public int v(String param) {
-        return AgriReglages.v("lampes", id(), param);
+        return AgriReglages.v(genre == Genre.LAMPE ? "lampes" : "arrosage", id(), param);
     }
 
     @Nullable
