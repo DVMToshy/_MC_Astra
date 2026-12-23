@@ -110,12 +110,20 @@ public final class Immobilier {
         public Terrain terrain;
         /** Où est posée sa sonnette (« dimension|position »), vide s'il n'en a pas. */
         public String sonnette = "";
+        /** Accès réglés par l'habitant (voir {@link Logement}) : droits de tout le monde, et personnes ajoutées. Jamais envoyés avec le catalogue. */
+        public int tous;
+        public final List<Invite> invites = new ArrayList<>();
         public final List<Photo> photos = new ArrayList<>();
         /** Côté client : le joueur a le droit de modifier cette fiche. */
         public boolean modifiable;
 
         public Bien() {
             java.util.Arrays.fill(infos, "");
+        }
+
+        public Invite invite(UUID qui) {
+            for (Invite i : invites) if (i.id().equals(qui)) return i;
+            return null;
         }
 
         static String lieu(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
@@ -148,6 +156,8 @@ public final class Immobilier {
             t.put("Cession", liste(cession, l -> l.save(registries)));
             if (terrain != null) t.put("Terrain", terrain.save());
             if (!sonnette.isEmpty()) t.putString("Sonnette", sonnette);
+            if (tous != 0) t.putInt("Tous", tous);
+            if (!invites.isEmpty()) t.put("Invites", liste(invites, Invite::save));
             t.put("Photos", liste(photos, p -> {
                 CompoundTag c = new CompoundTag();
                 c.putInt("Id", p.id());
@@ -180,6 +190,11 @@ public final class Immobilier {
             lots(t, "Cession", b.cession, registries);
             if (t.contains("Terrain", Tag.TAG_COMPOUND)) b.terrain = Terrain.load(t.getCompound("Terrain"));
             b.sonnette = t.getString("Sonnette");
+            b.tous = t.getInt("Tous") & Logement.TOUT;
+            for (Tag x : t.getList("Invites", Tag.TAG_COMPOUND)) {
+                Invite i = Invite.load((CompoundTag) x);
+                if (i != null && b.invites.size() < Logement.MAX_INVITES) b.invites.add(i);
+            }
             ListTag l = t.getList("Photos", Tag.TAG_COMPOUND);
             for (int i = 0; i < l.size() && i < MAX_PHOTOS; i++) {
                 b.photos.add(new Photo(l.getCompound(i).getInt("Id"), Catalogues.clean(l.getCompound(i).getString("Legende"), LEGENDE)));
@@ -226,6 +241,21 @@ public final class Immobilier {
         /** « par semaine », « tous les 3 jours »... */
         public String rythme() {
             return periode == 1 ? "par jour" : periode == 7 ? "par semaine" : periode == 30 ? "par mois" : "tous les " + periode + " jours";
+        }
+    }
+
+    /** Une personne à qui l'habitant ouvre son logement ; droits : voir {@link Logement}. */
+    public record Invite(UUID id, String nom, int droits) {
+        public CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putUUID("Id", id);
+            t.putString("Nom", nom);
+            t.putInt("Droits", droits);
+            return t;
+        }
+
+        public static Invite load(CompoundTag t) {
+            return t.hasUUID("Id") ? new Invite(t.getUUID("Id"), t.getString("Nom"), t.getInt("Droits") & Logement.TOUT) : null;
         }
     }
 

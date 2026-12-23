@@ -121,14 +121,14 @@ public final class ImmobilierPc {
                     .map(x -> new Choix(x.getKey().toString(), x.getValue(), 0, false)).toList();
         }
         CompoundTag out = vu.save(p.registryAccess());
-        if (!a.voir()) {
-            for (Tag t : out.getList("Biens", Tag.TAG_COMPOUND)) {
-                CompoundTag c = (CompoundTag) t;
-                if (a.peut(tout.bien(c.getInt("Id")), 0)) continue;
-                c.remove("Habitant");
-                c.remove("HabitantNom");
-                c.remove("Acquis");
-            }
+        for (Tag t : out.getList("Biens", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            c.remove("Tous");
+            c.remove("Invites");
+            if (a.voir() || a.peut(tout.bien(c.getInt("Id")), 0)) continue;
+            c.remove("Habitant");
+            c.remove("HabitantNom");
+            c.remove("Acquis");
         }
         out.putBoolean("Voir", a.voir());
         out.putBoolean("Nommer", a.nommer());
@@ -182,7 +182,7 @@ public final class ImmobilierPc {
                 b.lieu = Catalogues.clean(t.getString("Lieu"), Immobilier.LIEU);
             }
             case "sonnette" -> {
-                if (b.terrain == null) return "Mesure d'abord ce logement avec le mètre.";
+                if (b.terrain == null || b.terrain.haut() == 0) return "Mesure-le d'abord : « Délimiter » dans le livre.";
                 if (!b.sonnette.isEmpty()) return "Sa sonnette est déjà posée.";
                 return Metre.donnerSonnette(p, b) ? "Voici sa sonnette : pose-la devant l'entrée." : "Tu as déjà sa sonnette sur toi.";
             }

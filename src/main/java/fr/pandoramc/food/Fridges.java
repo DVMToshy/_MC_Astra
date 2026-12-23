@@ -263,6 +263,11 @@ public final class Fridges {
 
     enum Kind { NONE, FRIDGE, FREEZER }
 
+    /** Ce bloc est-il un frigo ou un congélateur ? */
+    public static boolean estFroid(Level level, BlockPos pos) {
+        return kind(level, pos) != Kind.NONE;
+    }
+
     /** Frigo, congélateur ou rien (un bloc dans les deux listes compte comme congélateur). */
     static Kind kind(Level level, BlockPos pos) {
         var id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());

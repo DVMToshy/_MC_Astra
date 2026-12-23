@@ -242,7 +242,7 @@ public final class Viseur {
             Metre.MesurePayload d = mesure();
             String nom = d.nom().isEmpty() ? "" : "« " + d.nom() + " » : ";
             int[] t = boite(d);
-            String titre = d.etape() == Metre.PREMIER ? "clic droit au sol, dans un coin" : d.etape() == Metre.OPPOSE ? "clic droit sur le coin opposé"
+            String titre = d.etape() == Metre.PREMIER ? "clic droit au sol, dans un coin (murs compris)" : d.etape() == Metre.OPPOSE ? "clic droit sur le coin opposé"
                     : "clic droit pour valider";
             if (nom.isEmpty()) titre = Character.toUpperCase(titre.charAt(0)) + titre.substring(1);
             bulle(g, f, Ui.modernBold(nom + titre), g.guiWidth() / 2, 12, 0xE0141619, 0xFFFFFFFF);
