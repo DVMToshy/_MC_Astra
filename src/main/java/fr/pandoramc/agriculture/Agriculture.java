@@ -135,6 +135,7 @@ public final class Agriculture {
     public static void register(IEventBus bus) {
         BLOCK_ENTITIES.register(bus);
         COMPONENTS.register(bus);
+        GuideAgriculture.init();
         bus.addListener(AgriReglages::register);
         bus.addListener(Gestes::register);
         NeoForge.EVENT_BUS.register(Agriculture.class);
