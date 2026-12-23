@@ -165,6 +165,10 @@ public class GuideScreen extends LivreScreen {
     }
 
     private static ItemStack pile(String id) {
+        if (id.startsWith("@")) {
+            List<String> l = Guides.objets(id.substring(1));
+            return l.isEmpty() ? ItemStack.EMPTY : pile(l.get(0));
+        }
         ResourceLocation rl = ResourceLocation.tryParse(id.contains(":") ? id : PandoraMC.MODID + ":" + id);
         return rl == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(rl));
     }
@@ -173,7 +177,7 @@ public class GuideScreen extends LivreScreen {
      * Un élément de chapitre :
      * <ul><li>{@code "texte"} : un paragraphe ({@code *mot important*}, {@code {réglage du serveur}}) ;
      * <li>{@code {"sous": "Titre"}}, {@code {"etapes": [...]}}, {@code {"points": [...]}} ;
-     * <li>{@code {"chaine": "a + b > c"}} : des objets avec des flèches ;
+     * <li>{@code {"chaine": "a + b > c"}} : des objets avec des flèches ({@code @nom} : un objet réglable, voir {@link Guides#objets}) ;
      * <li>{@code {"fiche": "objet", "titre": "...", "texte": "..."}} : photo d'un objet et explication ;
      * <li>{@code {"arbre": "Départ", "branches": [["oui|moyen|non", "Titre", "Explication"], ...]}} ;
      * <li>{@code {"note": "..."}} ou {@code {"admin": "..."}} : un papier scotché ;
@@ -246,6 +250,8 @@ public class GuideScreen extends LivreScreen {
     }
 
     private void chaine(List<Bloc> out, String t) {
+        t = java.util.regex.Pattern.compile("@\\+(\\S+)").matcher(t).replaceAll(m -> String.join(" + ", Guides.objets(m.group(1))));
+        if (t.isBlank()) return;
         String[] mots = t.strip().split("\\s+");
         out.add(new Bloc(24, false, (g, x, y) -> {
             int large = 0;

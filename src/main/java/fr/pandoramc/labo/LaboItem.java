@@ -19,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /** Chapeau, poudre, mélange et produits finis du labo : ils portent leur {@link Lot} (qualité, effets) et s'abîment parfois. */
 public class LaboItem extends ProduitItem {
@@ -33,7 +34,7 @@ public class LaboItem extends ProduitItem {
 
     /** Produit fini : ne se prend jamais autrement que comme une drogue. */
     private boolean fini() {
-        return Labo.FINIS.contains(id);
+        return id.equals(Labo.SACHET_PLEIN) || id.equals(Labo.PASTILLE) || id.equals(Labo.FIOLE);
     }
 
     @Override
@@ -58,15 +59,17 @@ public class LaboItem extends ProduitItem {
         Lot l = Lot.de(stack);
         if (l.malFerme()) {
             // Mal fermé : le premier clic referme le sachet.
-            if (!level.isClientSide) {
-                stack.set(Lot.TYPE.get(), l.jusqua(0, 0, false));
-                level.playSound(null, player.blockPosition(), SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.PLAYERS, 0.6F, 1.8F);
-                player.displayClientMessage(Component.literal("Sachet refermé."), true);
-            }
+            if (!level.isClientSide) refermer(stack, player);
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(stack);
+    }
+
+    static void refermer(ItemStack stack, Player player) {
+        stack.set(Lot.TYPE.get(), Lot.de(stack).jusqua(0, 0, false));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.PLAYERS, 0.6F, 1.8F);
+        player.displayClientMessage(Component.literal("Sachet refermé."), true);
     }
 
     @Override
@@ -78,7 +81,11 @@ public class LaboItem extends ProduitItem {
 
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
-        if (level.isClientSide || (level.getGameTime() + slot) % 40 != 0) return;
+        if (!level.isClientSide && (level.getGameTime() + slot) % 40 == 0) vieillir(stack, level, entity);
+    }
+
+    /** Un sachet mal fermé perd une qualité, un chapeau humide moisit. */
+    static void vieillir(ItemStack stack, Level level, Entity entity) {
         Lot l = stack.get(Lot.TYPE.get());
         if (l == null || l.fin() == 0 || level.getGameTime() < l.fin()) return;
         if (l.malFerme()) {
@@ -86,21 +93,27 @@ public class LaboItem extends ProduitItem {
             stack.set(Lot.TYPE.get(), l.avecNote(Math.min(l.note(), l.qualite().pire().note())).jusqua(0, 0, false));
         } else {
             int n = stack.getCount();
+            Component nom = stack.getHoverName();
             stack.setCount(0);
             if (entity instanceof ServerPlayer p) {
-                p.displayClientMessage(Component.literal(n > 1 ? n + " chapeaux humides ont moisi." : "Un chapeau humide a moisi."), true);
+                p.displayClientMessage(Component.literal("Moisi, perdu : " + n + " x ").append(nom), true);
             }
         }
     }
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lignes, TooltipFlag flag) {
+        decrire(stack, context.level(), lignes);
+    }
+
+    /** Qualité, effet et durée, pour tout objet qui sort du labo. */
+    public static void decrire(ItemStack stack, @Nullable Level level, List<Component> lignes) {
         Lot l = stack.get(Lot.TYPE.get());
         if (l == null) return;
         Qualite q = l.qualite();
         lignes.add(ligne("Qualité : ").append(Component.literal(q.nom()).withColor(q.couleur())));
-        LaboReglages.Drogue d = LaboReglages.drogue(this);
-        if (id.equals(Labo.MELANGE) || d != null) {
+        LaboReglages.Drogue d = LaboReglages.drogue(stack.getItem());
+        if (LaboReglages.Objet.CUVE_SORTIE.est(stack) || d != null) {
             List<String> effets = d == null ? l.effets() : Drogues.effets(stack, d);
             lignes.add(ligne("Effet : ").append(Component.literal(Effet.noms(effets)).withColor(Effet.couleur(effets))));
         }
@@ -111,7 +124,6 @@ public class LaboItem extends ProduitItem {
         if (!l.motif().isEmpty()) {
             lignes.add(ligne("Motif : " + (l.motif().equals("oeil") ? "œil" : l.motif().startsWith("signe:") ? "signe de " + l.motif().substring(6) : "étoile")));
         }
-        Level level = context.level();
         if (l.fin() > 0 && level != null) {
             long min = Math.max(0, (l.fin() - level.getGameTime()) / 1200);
             lignes.add(Component.literal(l.malFerme() ? "Mal fermé : clic droit pour le refermer (" + min + " min)" : "Moisit dans " + min + " min").withColor(0xF0A0A4));

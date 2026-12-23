@@ -17,6 +17,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /** Prendre une drogue : n'importe quel objet choisi dans F6 › Systèmes › Drogue, du labo, de la nourriture ou autre. */
 public final class Drogues {
@@ -40,6 +41,13 @@ public final class Drogues {
         Trip.commencer(p, effets(stack, d), ticks(stack, d), d.force, d.message);
     }
 
+    /** Un objet d'ailleurs choisi comme produit du labo s'abîme comme les autres. */
+    @SubscribeEvent
+    public static void onTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.tickCount % 40 != 0) return;
+        for (ItemStack s : p.getInventory().items) if (!(s.getItem() instanceof LaboItem) && s.has(Lot.TYPE.get())) LaboItem.vieillir(s, p.level(), p);
+    }
+
     /** Mangé, bu ou fumé jusqu'au bout. */
     @SubscribeEvent
     public static void onFini(LivingEntityUseItemEvent.Finish event) {
@@ -55,6 +63,12 @@ public final class Drogues {
         if (stack.getItem() instanceof ProduitItem || player.isSpectator()) return;
         Drogue d = LaboReglages.drogue(stack.getItem());
         if (d == null) return;
+        if (Lot.de(stack).malFerme()) {   // le premier clic referme
+            if (player instanceof ServerPlayer p) LaboItem.refermer(stack, p);
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+            return;
+        }
         if (stack.has(DataComponents.FOOD)) {
             player.startUsingItem(event.getHand());
             event.setCanceled(true);

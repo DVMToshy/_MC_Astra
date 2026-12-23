@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.mojang.serialization.Codec;
@@ -14,6 +15,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ItemEditsNetwork;
 import fr.pandoramc.generateur.Comptes;
 import fr.pandoramc.labo.LaboReglages.Cle;
+import fr.pandoramc.labo.LaboReglages.Objet;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -57,9 +59,6 @@ public final class Labo {
     public static final String FRAIS = "chapeau_de_lampion", HUMIDE = "chapeau_humide", SECHE = "chapeau_seche", POUDRE = "poudre_lumineuse",
             MELANGE = "melange_lumineux", PASTILLE = "pastille_lumineuse", FIOLE = "fiole_lumineuse", SACHET = "sachet_vide", SACHET_PLEIN = "sachet_seche",
             VENTILATEUR = "ventilateur", TUYAU = "tuyau_en_metal", RUBAN = "ruban_adhesif";
-
-    /** Produits finis : ceux qui se prennent et se vendent. */
-    public static final List<String> FINIS = List.of(SACHET_PLEIN, PASTILLE, FIOLE);
 
     /** Étapes d'un geste, dans les messages : préparation, machine lancée, fin, joueur parti. */
     public static final int PREPARE = 0, MARCHE = 1, FINI = 2, QUITTE = 3;
@@ -107,9 +106,9 @@ public final class Labo {
         return !s.isEmpty() && s.is(item(id));
     }
 
-    /** Première pile de cet item dans l'inventaire, avec au moins {@code n} items ; vide sinon. */
-    static ItemStack chercher(ServerPlayer p, String id, int n) {
-        for (ItemStack s : p.getInventory().items) if (est(s, id) && s.getCount() >= n) return s;
+    /** Première pile qui convient dans l'inventaire ; vide sinon. */
+    static ItemStack chercher(ServerPlayer p, Predicate<ItemStack> convient) {
+        for (ItemStack s : p.getInventory().items) if (!s.isEmpty() && convient.test(s)) return s;
         return ItemStack.EMPTY;
     }
 
@@ -201,7 +200,7 @@ public final class Labo {
     /** Client → serveur : un administrateur demande un exemplaire de chaque qualité, pour régler les prix d'un marchand. */
     public record Echantillons(String produit) implements CustomPacketPayload {
         public static final Type<Echantillons> TYPE = new Type<>(rl("labo_echantillons"));
-        public static final StreamCodec<ByteBuf, Echantillons> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.stringUtf8(40), Echantillons::produit, Echantillons::new);
+        public static final StreamCodec<ByteBuf, Echantillons> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.stringUtf8(120), Echantillons::produit, Echantillons::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -273,9 +272,10 @@ public final class Labo {
     private static void echantillons(Echantillons e, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer p) || !ItemEditsNetwork.canEdit(p)) return;
-            if (!FINIS.contains(e.produit())) return;
+            ResourceLocation id = ResourceLocation.tryParse(e.produit());
+            if (id == null || !Objet.fini(e.produit())) return;
             for (Qualite q : Qualite.values()) {
-                ItemStack s = new ItemStack(item(e.produit()));
+                ItemStack s = new ItemStack(BuiltInRegistries.ITEM.get(id));
                 s.set(Lot.TYPE.get(), Lot.of(q.note(), 5));
                 if (!p.getInventory().add(s)) p.drop(s, false);
             }
@@ -290,7 +290,7 @@ public final class Labo {
 
     @SubscribeEvent
     public static void onClicBloc(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || !est(event.getItemStack(), SACHET)) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND || !Objet.SACHET_VIDE.est(event.getItemStack())) return;
         if (!TABLES.contains(BuiltInRegistries.BLOCK.getKey(event.getLevel().getBlockState(event.getPos()).getBlock()))) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
@@ -300,7 +300,7 @@ public final class Labo {
             return;
         }
         if (seches(p) < Cle.SACHET_CHAPEAUX.val()) {
-            p.displayClientMessage(Component.literal("Il te faut " + Cle.SACHET_CHAPEAUX.val() + (Cle.SACHET_CHAPEAUX.val() > 1 ? " chapeaux séchés" : " chapeau séché") + " dans l'inventaire."), true);
+            p.displayClientMessage(Component.literal("Il te faut dans l'inventaire : ").append(Objet.SACHET_ENTREE.noms(" ou ")).append(" (" + seches(p) + "/" + Cle.SACHET_CHAPEAUX.val() + ")."), true);
             return;
         }
         ouvrir(p, event.getPos(), Machine.TABLE, -1);
@@ -308,28 +308,28 @@ public final class Labo {
 
     private static int seches(ServerPlayer p) {
         int n = 0;
-        for (ItemStack s : p.getInventory().items) if (est(s, SECHE)) n += s.getCount();
+        for (ItemStack s : p.getInventory().items) if (Objet.SACHET_ENTREE.est(s)) n += s.getCount();
         return n;
     }
 
     /** {@code note} : 3 parfait, 2 bords touchés, 1 mal fermé, 0 déchiré. */
     private static void ensacher(ServerPlayer p, int note) {
-        ItemStack sachet = chercher(p, SACHET, 1);
+        ItemStack sachet = chercher(p, Objet.SACHET_VIDE::est);
         if (!Machine.TABLE.active() || sachet.isEmpty() || seches(p) < Cle.SACHET_CHAPEAUX.val()) return;
         sachet.shrink(1);
         if (note <= 0) {   // le sachet est perdu, pas les chapeaux
             p.level().playSound(null, p.blockPosition(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.8F, 0.6F);
-            p.displayClientMessage(Component.literal("Le sachet s'est déchiré. Tu récupères les chapeaux."), true);
+            p.displayClientMessage(Component.literal("Le sachet s'est déchiré. Tu gardes ce que tu voulais mettre dedans."), true);
             return;
         }
         List<ItemStack> pris = new ArrayList<>();
         int reste = Cle.SACHET_CHAPEAUX.val();
-        for (ItemStack s : p.getInventory().items) if (reste > 0 && est(s, SECHE)) {
+        for (ItemStack s : p.getInventory().items) if (reste > 0 && Objet.SACHET_ENTREE.est(s)) {
             int n = Math.min(reste, s.getCount());
             pris.add(s.split(n));
             reste -= n;
         }
-        ItemStack plein = new ItemStack(item(SACHET_PLEIN));
+        ItemStack plein = Objet.SACHET_SORTIE.pile();
         Lot l = Lot.fusion(pris).plus(note >= 3 ? 3 : 2);
         if (note == 1) l = l.jusqua(p.level().getGameTime() + Cle.MAL_FERME.val() * 1200L, 0, true);
         plein.set(Lot.TYPE.get(), l);
