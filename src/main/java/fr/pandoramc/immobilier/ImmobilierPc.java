@@ -12,6 +12,7 @@ import fr.pandoramc.immobilier.Immobilier.Agent;
 import fr.pandoramc.immobilier.Immobilier.Bien;
 import fr.pandoramc.immobilier.Immobilier.Choix;
 import fr.pandoramc.immobilier.Immobilier.Etat;
+import fr.pandoramc.imprimante.Printers;
 import fr.pandoramc.laptop.LaptopNetwork;
 import fr.pandoramc.profil.Joueurs;
 import io.netty.buffer.ByteBuf;
@@ -29,7 +30,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /**
  * L'appli « Immobilier » des PC de faction, côté serveur : l'agence de la faction du PC. Les droits sont ceux du compte connecté :
- * voir tous les biens, gérer l'agence, nommer les agents. Un agent garde en plus ses propres droits sur ses biens.
+ * voir tous les biens, gérer l'agence, nommer les agents, expulser un habitant. Un agent garde en plus ses propres droits sur ses biens.
  */
 public final class ImmobilierPc {
     /** Branché par le client. */
@@ -70,7 +71,7 @@ public final class ImmobilierPc {
     }
 
     /** Ce que peut faire le compte connecté : {@code moi} = son rôle d'agent, ou null. */
-    record Acces(String cle, boolean voir, boolean gerer, boolean nommer, Agent moi) {
+    record Acces(String cle, boolean voir, boolean gerer, boolean nommer, boolean expulser, Agent moi) {
         boolean peut(Bien b, int droit) {
             return b != null && Etat.peut(gerer, moi, b, droit);
         }
@@ -82,9 +83,10 @@ public final class ImmobilierPc {
         String cle = Bases.baseOf(p.serverLevel(), pos);
         if (!Comptes.created(p.server, cle)) return null;
         boolean gerer = Comptes.has(p, pos, "immobilier"), nommer = Comptes.has(p, pos, "immobilier.agents");
-        boolean voir = gerer || nommer || Comptes.has(p, pos, "immobilier.voir");
+        boolean expulser = Comptes.has(p, pos, "immobilier.expulser");
+        boolean voir = gerer || nommer || expulser || Comptes.has(p, pos, "immobilier.voir");
         Agent moi = ImmobilierNetwork.agent(p, cle);
-        return voir || moi != null ? new Acces(cle, voir, gerer, nommer, moi) : null;
+        return voir || moi != null ? new Acces(cle, voir, gerer, nommer, expulser, moi) : null;
     }
 
     private static void recevoir(ServerPlayer p, ActionPc a) {
@@ -130,13 +132,15 @@ public final class ImmobilierPc {
             c.remove("Habitant");
             c.remove("HabitantNom");
             c.remove("Acquis");
+            c.remove("Expulsion");
         }
         out.putBoolean("Voir", a.voir());
         out.putBoolean("Nommer", a.nommer());
+        out.putBoolean("Expulser", a.expulser());
         return out;
     }
 
-    private static final String REFUS = "Ton grade ne permet pas ça.";
+    private static final String REFUS = "Ton grade ne permet pas ça.", HABITE = "Ce logement est habité : il faut d'abord expulser son habitant.";
 
     /** Fait ce qui est demandé et rend le message à afficher ("" = rien à dire). */
     private static String agir(ServerPlayer p, Acces a, ActionPc d, int[] montrer) {
@@ -170,6 +174,21 @@ public final class ImmobilierPc {
         }
         // Le reste touche un bien de cette agence.
         if (b == null || b.supprime > 0) return "Ce bien n'existe plus.";
+        switch (d.op()) {
+            case "expulser" -> {
+                return a.expulser() ? Expulsions.decider(p.server, b, t.getInt("Jours"), Catalogues.clean(t.getString("Message"), Expulsions.MESSAGE)) : REFUS;
+            }
+            case "annuler" -> {
+                return a.expulser() ? Expulsions.annuler(p.server, b) : REFUS;
+            }
+            case "avis" -> {
+                if (!a.expulser()) return REFUS;
+                if (b.expulsion == null || b.expulsion.fin() > 0) return "Aucun avis à imprimer.";
+                String non = Printers.print(p.serverLevel(), d.pos(), Expulsions.avis(p.server, a.cle(), b), 1);
+                return non != null ? non : "Impression lancée : récupère l'avis dans l'imprimante.";
+            }
+            default -> {}
+        }
         if (!a.peut(b, 0)) return REFUS;
         switch (d.op()) {
             case "fiche" -> {
@@ -182,6 +201,7 @@ public final class ImmobilierPc {
             case "publier" -> b.montre = t.getBoolean("Montre");
             case "etat" -> {
                 if (!a.peut(b, Immobilier.ETAT)) return REFUS;
+                if (Expulsions.habite(b) && t.getInt("Etat") != b.etat) return HABITE;
                 b.etat = Math.clamp(t.getInt("Etat"), Immobilier.LIBRE, Immobilier.OCCUPE);
                 if (b.etat == Immobilier.LIBRE) ImmobilierNetwork.loger(p.server, b, null);
             }
@@ -190,6 +210,7 @@ public final class ImmobilierPc {
                 String nom = Catalogues.clean(t.getString("Nom"), Immobilier.PSEUDO);
                 UUID qui = nom.isEmpty() ? null : Joueurs.chercher(p.server, nom);
                 if (qui == null && !nom.isEmpty()) return "Aucun joueur connu ne s'appelle " + nom + ".";
+                if (Expulsions.habite(b) && !b.habitant.equals(qui)) return HABITE;
                 ImmobilierNetwork.loger(p.server, b, qui);
                 b.acquis = qui != null && t.getBoolean("Acquis");
             }
@@ -212,6 +233,7 @@ public final class ImmobilierPc {
             }
             case "supprimer" -> {
                 if (!a.peut(b, Immobilier.SUPPRIMER)) return REFUS;
+                if (Expulsions.habite(b)) return HABITE;
                 b.supprime = System.currentTimeMillis();
                 ImmobilierNetwork.change(p.server);
                 return "« " + b.nom + " » est supprimé. Seul le staff peut le restaurer.";

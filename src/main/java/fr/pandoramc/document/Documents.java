@@ -69,6 +69,13 @@ public final class Documents {
         ).apply(i, Doc::new));
         public static final StreamCodec<ByteBuf, Doc> STREAM_CODEC = ByteBufCodecs.fromCodec(CODEC);
 
+        /** Avis d'expulsion d'un logement : imprimé depuis l'appli Immobilier, à coller sur la sonnette. */
+        public static final String EXPULSION = "expulsion";
+
+        public boolean expulsion() {
+            return type.equals(EXPULSION);
+        }
+
         public boolean quest() {
             return type.equals("quete");
         }

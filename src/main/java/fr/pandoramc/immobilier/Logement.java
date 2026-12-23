@@ -79,7 +79,7 @@ public final class Logement {
     /** Droits d'une personne qu'on vient d'ajouter. */
     private static final int DEPART = PORTES | UTILISER;
     /** Demandes de l'écran. */
-    public static final int TOUS = 0, AJOUTER = 1, REGLER = 2, RETIRER = 3;
+    public static final int TOUS = 0, AJOUTER = 1, REGLER = 2, RETIRER = 3, QUITTER = 4;
 
     /** Branché par le client. */
     public static Consumer<AccesPayload> surAcces = p -> {};
@@ -361,6 +361,7 @@ public final class Logement {
         t.putBoolean("Acquis", b.acquis);
         t.putBoolean("Mesure", b.terrain != null && b.terrain.haut() > 0);
         t.putInt("Tous", b.tous);
+        if (b.expulsion != null && b.expulsion.fin() > 0) t.putString("Depart", Expulsions.date(b.expulsion.fin()));
         ListTag l = new ListTag(), autour = new ListTag();
         for (Invite i : b.invites) l.add(i.save());
         t.put("Invites", l);
@@ -376,6 +377,14 @@ public final class Logement {
         String cle = data.cleDuBien(a.bien());
         Bien b = cle == null ? null : data.agences.get(cle).bien(a.bien());
         if (b == null || b.supprime > 0 || !maitre(p, b)) return;
+        if (a.action() == QUITTER) {
+            // Partir de soi-même : seulement l'habitant, pas l'administrateur qui regarde ses accès.
+            if (!p.getUUID().equals(b.habitant)) return;
+            ImmobilierNetwork.loger(p.server, b, null);
+            ImmobilierNetwork.change(p.server);
+            p.displayClientMessage(net.minecraft.network.chat.Component.literal("Tu as quitté " + (b.nom.isEmpty() ? "ton logement" : "« " + b.nom + " »") + "."), true);
+            return;
+        }
         String message = "";
         if (a.action() == TOUS) b.tous = a.droits() & TOUT;
         else if (a.action() == AJOUTER) {

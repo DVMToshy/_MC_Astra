@@ -1,8 +1,10 @@
 package fr.pandoramc.immobilier;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import fr.pandoramc.catalogue.Catalogues;
 import fr.pandoramc.generateur.Bases;
@@ -13,6 +15,8 @@ import fr.pandoramc.immobilier.Immobilier.Etat;
 import fr.pandoramc.immobilier.Immobilier.Reglages;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -26,6 +30,8 @@ final class ImmobilierData extends SavedData {
     final Map<String, Etat> agences = new LinkedHashMap<>();
     /** Agence reprise par une autre : ancienne clé → nouvelle (les livres déjà posés suivent). */
     private final Map<String, String> suites = new LinkedHashMap<>();
+    /** Messages gardés pour des joueurs absents, lus à leur prochaine connexion. */
+    private final Map<UUID, List<String>> courrier = new LinkedHashMap<>();
     private int prochain = 1;
     /** Biens mesurés et habités, donc protégés ; null = à refaire, quelque chose a changé. */
     private List<Bien> habites;
@@ -43,6 +49,20 @@ final class ImmobilierData extends SavedData {
     public void setDirty(boolean dirty) {
         habites = null;
         super.setDirty(dirty);
+    }
+
+    void courrier(UUID qui, String message) {
+        List<String> l = courrier.computeIfAbsent(qui, k -> new ArrayList<>());
+        l.add(message);
+        if (l.size() > 10) l.remove(0);
+        setDirty();
+    }
+
+    List<String> releverCourrier(UUID qui) {
+        List<String> l = courrier.remove(qui);
+        if (l == null) return List.of();
+        setDirty();
+        return l;
     }
 
     static ImmobilierData get(MinecraftServer server) {
@@ -143,6 +163,12 @@ final class ImmobilierData extends SavedData {
         CompoundTag a = tag.getCompound("Agences"), s = tag.getCompound("Suites");
         for (String k : a.getAllKeys()) d.agences.put(k, Etat.load(a.getCompound(k), registries));
         for (String k : s.getAllKeys()) d.suites.put(k, s.getString(k));
+        for (Tag x : tag.getList("Courrier", Tag.TAG_COMPOUND)) {
+            CompoundTag t = (CompoundTag) x;
+            List<String> l = new ArrayList<>();
+            for (Tag m : t.getList("Messages", Tag.TAG_STRING)) l.add(m.getAsString());
+            if (t.hasUUID("Joueur")) d.courrier.put(t.getUUID("Joueur"), l);
+        }
         d.prochain = Math.max(1, tag.getInt("Prochain"));
         return d;
     }
@@ -152,6 +178,16 @@ final class ImmobilierData extends SavedData {
         CompoundTag a = new CompoundTag(), s = new CompoundTag();
         agences.forEach((k, e) -> a.put(k, e.save(registries)));
         suites.forEach(s::putString);
+        ListTag lettres = new ListTag();
+        courrier.forEach((qui, l) -> {
+            CompoundTag t = new CompoundTag();
+            ListTag m = new ListTag();
+            for (String x : l) m.add(StringTag.valueOf(x));
+            t.putUUID("Joueur", qui);
+            t.put("Messages", m);
+            lettres.add(t);
+        });
+        tag.put("Courrier", lettres);
         tag.put("Agences", a);
         tag.put("Suites", s);
         tag.putInt("Prochain", prochain);
