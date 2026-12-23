@@ -32,7 +32,13 @@ import net.minecraft.world.level.Level;
  * Immortel par défaut ; sinon il a des points de vie et réapparaît à sa place après sa mort.
  * On le retire pour de bon avec le bouton « Supprimer le PNJ » de son menu de configuration (ou /kill).
  */
-public class MerchantNpc extends PathfinderMob implements RecipeHost {
+public class MerchantNpc extends PathfinderMob implements RecipeHost, fr.pandoramc.mob.Morts.Cadavre {
+    private static final net.minecraft.network.syncher.EntityDataAccessor<org.joml.Quaternionf> MORT =
+            SynchedEntityData.defineId(MerchantNpc.class, net.minecraft.network.syncher.EntityDataSerializers.QUATERNION);
+    /** Temps que son corps reste au sol, en ticks (moins s'il réapparaît avant). */
+    private static final int CORPS = 30 * 20, CORPS_MIN = 40;
+    private final fr.pandoramc.mob.Morts.Suivi mort = new fr.pandoramc.mob.Morts.Suivi();
+
     private static final EntityDataAccessor<String> SKIN =
             SynchedEntityData.defineId(MerchantNpc.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> SLIM =
@@ -138,6 +144,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     public void tick() {
         super.tick();
+        if (isDeadOrDying()) return;
         // Garde à jour la copie du PNJ pour l'appli Gestion (place, articles, stock, faction supprimée…).
         if (!level().isClientSide && !config.base.isEmpty() && tickCount % 200 == 1) fr.pandoramc.generateur.Ressources.touch(this);
         if (!level().isClientSide && tickCount % 100 == 1) NpcDirectory.seen(this, false);
@@ -221,6 +228,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(MORT, new org.joml.Quaternionf(0, 0, 0, 0));
         builder.define(SKIN, "default:steve");
         builder.define(SLIM, false);
         builder.define(CASH_START, -1);
@@ -233,6 +241,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (isDeadOrDying()) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer) {
             if (player.isShiftKeyDown() && fr.pandoramc.staff.Staff.isOp(player) && player.getMainHandItem().isEmpty()) {
@@ -280,6 +289,67 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             fr.pandoramc.generateur.Ressources.attacked(this, source, took ? before - getHealth() : 0, took && isDeadOrDying());
         }
         return took;
+    }
+
+    /** Il revient à sa place après sa mort (sinon il est retiré pour de bon). */
+    private boolean respawns() {
+        return !removedForGood && !config.immortal && config.respawn;
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        if (level().isClientSide || !isDeadOrDying()) return;
+        cash.stop();
+        ledger.stop();
+        mort.mort(this, source);
+        if (respawns()) NpcDirectory.seen(this, true);
+        else dropReserve();
+    }
+
+    /** Son corps reste au sol un moment, sans retarder sa réapparition. */
+    @Override
+    protected void tickDeath() {
+        int stay = respawns() ? Math.clamp(config.respawnSeconds * 20L, CORPS_MIN, CORPS) : CORPS;
+        fr.pandoramc.mob.Corps.tickDeath(this, stay);
+        if (!level().isClientSide && !isRemoved()) mort.tick(this);
+    }
+
+    /** Retiré pour de bon : son coffre tombe par terre (les bénéfices restants sont perdus). */
+    private void dropReserve() {
+        net.minecraft.world.Containers.dropContents(level(), blockPosition(), reserve);
+        net.minecraft.world.Containers.dropContents(level(), blockPosition(), fridge);
+        reserve.clearContent();
+        fridge.clearContent();
+    }
+
+    // ---- pose de mort (voir Morts) ----
+
+    @Override
+    public org.joml.Quaternionf poseMort() {
+        return entityData.get(MORT);
+    }
+
+    @Override
+    public void poseMort(org.joml.Quaternionf pose) {
+        entityData.set(MORT, pose);
+    }
+
+    /** Mort, il est couché : boîte basse, un peu élargie pour le viser. */
+    @Override
+    protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose) {
+        return pose == net.minecraft.world.entity.Pose.DYING
+                ? net.minecraft.world.entity.EntityDimensions.scalable(0.6F, 0.5F) : super.getDefaultDimensions(pose);
+    }
+
+    @Override
+    public float getPickRadius() {
+        return isDeadOrDying() ? 0.35F : super.getPickRadius();
+    }
+
+    @Override
+    public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
+        return isDeadOrDying() ? getBoundingBox().inflate(1.5) : super.getBoundingBoxForCulling();
     }
 
     /** Avance l'animation du coup de bras (les monstres le font dans Monster.aiStep, pas les PathfinderMob). */
@@ -432,18 +502,15 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
             ledger.stop();
         }
         if (!level().isClientSide && reason.shouldDestroy()) {
-            boolean respawns = reason == RemovalReason.KILLED && !removedForGood && !config.immortal
-                    && config.respawn && level() instanceof ServerLevel;
+            boolean respawns = reason == RemovalReason.KILLED && respawns() && level() instanceof ServerLevel;
             if (respawns) {
-                MerchantRespawns.schedule((ServerLevel) level(), this, config.respawnSeconds);
+                MerchantRespawns.schedule((ServerLevel) level(), this, Math.max(0, config.respawnSeconds - deathTime / 20));
                 NpcDirectory.seen(this, true);
             } else {
                 NpcDirectory.forget(this);
                 GameDataSync.deleted(this);
                 fr.pandoramc.generateur.Ressources.forget(this);
-                // Retiré pour de bon : son coffre tombe par terre (les bénéfices restants sont perdus).
-                net.minecraft.world.Containers.dropContents(level(), blockPosition(), reserve);
-                net.minecraft.world.Containers.dropContents(level(), blockPosition(), fridge);
+                dropReserve();
             }
         }
         super.remove(reason);
@@ -735,6 +802,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("Station", config.save(registryAccess()));
+        if (removedForGood) tag.putBoolean("Retire", true);
         if (!reserve.isEmpty()) tag.put("Reserve", reserve.createTag(registryAccess()));
         if (!fridge.isEmpty()) tag.put("Frigo", fridge.createTag(registryAccess()));
         if (fridgeOn) tag.putBoolean("FrigoAllume", true);
@@ -759,6 +827,7 @@ public class MerchantNpc extends PathfinderMob implements RecipeHost {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         config.load(tag.getCompound("Station"), registryAccess());
+        removedForGood = tag.getBoolean("Retire");
         if (tag.contains("Reserve")) reserve.fromTag(tag.getList("Reserve", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
         if (tag.contains("Frigo")) fridge.fromTag(tag.getList("Frigo", net.minecraft.nbt.Tag.TAG_COMPOUND), registryAccess());
         fridgeOn = tag.getBoolean("FrigoAllume");

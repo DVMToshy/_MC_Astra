@@ -58,7 +58,11 @@ import org.jetbrains.annotations.Nullable;
  * au hasard dans la liste : une arme à feu TaCZ (il la tient, vise et tire comme un joueur, recharge quand
  * le chargeur est vide) ou une arme blanche / ses poings (il fonce et frappe).
  */
-public class Bandit extends Monster implements Mobs.Custom {
+public class Bandit extends Monster implements Mobs.Custom, Morts.Cadavre {
+    private static final net.minecraft.network.syncher.EntityDataAccessor<org.joml.Quaternionf> MORT =
+            SynchedEntityData.defineId(Bandit.class, net.minecraft.network.syncher.EntityDataSerializers.QUATERNION);
+    private final Morts.Suivi mort = new Morts.Suivi();
+
     public static final String ID = "bandit";
     /** Un mob qui marche au sol avance de 43,17 × (attribut de vitesse)² blocs par seconde. */
     private static final double SPEED_K = 43.17;
@@ -136,6 +140,7 @@ public class Bandit extends Monster implements Mobs.Custom {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(MORT, new org.joml.Quaternionf(0, 0, 0, 0));
         builder.define(SKIN, "");
         builder.define(SLIM, false);
     }
@@ -395,6 +400,7 @@ public class Bandit extends Monster implements Mobs.Custom {
     @Override
     public void die(DamageSource source) {
         super.die(source);
+        if (!level().isClientSide && isDeadOrDying()) mort.mort(this, source);
         if (!level().isClientSide && level() instanceof ServerLevel server) {
             if (respawn) {
                 BanditRespawns.schedule(server, this);
@@ -403,6 +409,41 @@ public class Bandit extends Monster implements Mobs.Custom {
                 fr.pandoramc.station.NpcDirectory.forget(this);
             }
         }
+    }
+
+    @Override
+    protected void tickDeath() {
+        super.tickDeath();
+        if (!level().isClientSide && !isRemoved()) mort.tick(this);
+    }
+
+    // ---- pose de mort (voir Morts) ----
+
+    @Override
+    public org.joml.Quaternionf poseMort() {
+        return entityData.get(MORT);
+    }
+
+    @Override
+    public void poseMort(org.joml.Quaternionf pose) {
+        entityData.set(MORT, pose);
+    }
+
+    /** Mort, il est couché : boîte basse, un peu élargie pour le viser. */
+    @Override
+    protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose) {
+        return pose == net.minecraft.world.entity.Pose.DYING
+                ? net.minecraft.world.entity.EntityDimensions.scalable(0.6F, 0.5F) : super.getDefaultDimensions(pose);
+    }
+
+    @Override
+    public float getPickRadius() {
+        return isDeadOrDying() ? 0.35F : super.getPickRadius();
+    }
+
+    @Override
+    public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
+        return isDeadOrDying() ? getBoundingBox().inflate(1.5) : super.getBoundingBoxForCulling();
     }
 
     // ---- ses réglages de combat (menu du bandit) ----

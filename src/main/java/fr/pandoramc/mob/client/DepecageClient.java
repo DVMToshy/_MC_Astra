@@ -12,6 +12,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import fr.pandoramc.carnet.Recipes;
 import fr.pandoramc.mob.Corps;
+import fr.pandoramc.mob.Morts;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -246,6 +247,11 @@ public final class DepecageClient {
         Vec3 pos = body.getPosition(partial);
         float bw = body.getBbWidth(), bh = body.getBbHeight();
         float lying = Math.min(bw, bh);
+        if (body instanceof Morts.Cadavre) {
+            // PNJ humain : sa boîte est rétrécie, on vise le milieu du corps.
+            pos = pos.add(MortsClient.centre(body));
+            bh = 1.8F;
+        }
         // Le corps est couché : sa longueur ~ la plus grande dimension, son épaisseur ~ la plus petite.
         float width = Math.max(0.3F, Math.max(bw, bh) * 0.9F);
         float height = Math.max(0.25F, Math.min(1.0F, lying * 0.9F));

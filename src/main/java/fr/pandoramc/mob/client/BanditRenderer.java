@@ -41,6 +41,12 @@ public class BanditRenderer extends HumanoidMobRenderer<Bandit, PlayerModel<Band
         super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
     }
 
+    /** Mort : il s'écroule et prend une pose selon le sol et les murs, au lieu de basculer d'un bloc. */
+    @Override
+    protected void setupRotations(Bandit entity, PoseStack poseStack, float bob, float yBodyRot, float partialTick, float scale) {
+        if (!MortsClient.placer(entity, poseStack, partialTick)) super.setupRotations(entity, poseStack, bob, yBodyRot, partialTick, scale);
+    }
+
     @Override
     public ResourceLocation getTextureLocation(Bandit entity) {
         return SkinCache.texture(entity.skinSource(), entity.slimArms());
