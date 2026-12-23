@@ -55,7 +55,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * Atelier d'armurier : on fabrique une arme à feu TaCZ à partir d'un plan et de pièces (items du serveur).
  *
  * <ul>
- *   <li>Chaque craft (réglé dans F6 › Systèmes › Craft Arme) : un nom, l'arme TaCZ obtenue, un taux de réussite de base,
+ *   <li>Chaque craft (réglé dans F6 › Systèmes › Craft › Craft Arme) : un nom, l'arme TaCZ obtenue, un taux de réussite de base,
  *   un temps d'assemblage, comment le plan s'obtient (connu de base, trouvé dans le loot, acheté à un PNJ) et ses pièces.
  *   Chaque pièce = un nom (« Glissière »), l'item demandé (« Tôle d'acier »), les morceaux (os) du modèle 3D de l'arme
  *   qu'elle représente, les pièces à poser avant elle et si elle demande un serrage. Le joueur emboîte les pièces une à
