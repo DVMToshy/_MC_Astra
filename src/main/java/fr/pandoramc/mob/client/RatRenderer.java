@@ -6,7 +6,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
 
-/** Dessine le rat et le mulot : une texture par pelage, et une mort animée (pas de bascule). */
+/** Dessine le rat, le mulot et le raton laveur : une texture par pelage, et une mort animée (pas de bascule). */
 public class RatRenderer extends MobRenderer<Rat, RatModel> {
     private final ResourceLocation[] textures;
 

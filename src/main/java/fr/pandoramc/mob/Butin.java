@@ -119,6 +119,7 @@ public final class Butin {
                     skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60))),
             Rat.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30))),
             Mulot.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))),
+            RatonLaveur.ID, new Entry(CORPS_DEF, 3, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50))),
             Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN));
 
     public static Map<String, Entry> all() {
