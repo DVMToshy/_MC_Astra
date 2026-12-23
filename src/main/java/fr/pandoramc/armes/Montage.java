@@ -68,8 +68,12 @@ public final class Montage {
     /** Colle le joueur à l'établi, tourné vers l'arme, si la place est libre (sinon il se tourne seulement). */
     private static void placer(ServerPlayer player, BlockPos pos) {
         BlockState state = player.level().getBlockState(pos);
-        if (!(state.getBlock() instanceof ArmurierBlock block) || player.isPassenger()) return;
-        Vec3 at = block.poste(state, pos);
+        if (state.getBlock() instanceof ArmurierBlock block) placer(player, state, block.poste(state, pos));
+    }
+
+    /** Pose le joueur à ce point, tourné vers la machine {@code state}. */
+    static void placer(ServerPlayer player, BlockState state, Vec3 at) {
+        if (player.isPassenger()) return;
         AABB box = player.getBoundingBox().move(at.x - player.getX(), 0, at.z - player.getZ());
         boolean libre = player.level().noCollision(player, box) && !player.level().noCollision(player, box.move(0, -0.6, 0));
         player.connection.teleport(libre ? at.x : player.getX(), player.getY(), libre ? at.z : player.getZ(), ArmurierBlock.regard(state), 35F);
