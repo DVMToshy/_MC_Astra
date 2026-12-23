@@ -1,0 +1,103 @@
+package fr.pandoramc.agriculture;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+import com.mojang.serialization.Codec;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.labo.Lot;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/** Système Agriculture : bacs, semences, arrosoir. Réglages : F6 › Systèmes › Agriculture. */
+public final class Agriculture {
+    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>();
+
+    private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PandoraMC.MODID);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BacBlockEntity>> BAC = BLOCK_ENTITIES.register("bac_de_culture",
+            () -> BlockEntityType.Builder.of(BacBlockEntity::new, BACS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
+    private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, PandoraMC.MODID);
+    /** Eau d'un arrosoir, en %. */
+    public static final Supplier<DataComponentType<Float>> EAU = COMPONENTS.registerComponentType("arrosoir_eau",
+            b -> b.persistent(Codec.FLOAT).networkSynchronized(ByteBufCodecs.FLOAT));
+    public static final Supplier<DataComponentType<Boolean>> EAU_SALE = COMPONENTS.registerComponentType("arrosoir_sale",
+            b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
+    private Agriculture() {}
+
+    public static void addBac(DeferredBlock<? extends Block> block) {
+        BACS.add(block);
+    }
+
+    public static void register(IEventBus bus) {
+        BLOCK_ENTITIES.register(bus);
+        COMPONENTS.register(bus);
+        bus.addListener(AgriReglages::register);
+        bus.addListener(Gestes::register);
+        NeoForge.EVENT_BUS.register(Agriculture.class);
+        NeoForge.EVENT_BUS.register(AgriReglages.class);
+        NeoForge.EVENT_BUS.register(Gestes.class);
+    }
+
+    /**
+     * Note d'une récolte, gardée par l'item (la même que celle du labo). Le lampion la garde toujours ;
+     * pour le reste, seules les très belles récoltes sont marquées, sinon les piles ne se rangeraient plus ensemble.
+     */
+    static void noter(ItemStack s, float note) {
+        if (s.is(Plante.item(Plante.LAMPIONS_BLEUS.recolte))) s.set(Lot.TYPE.get(), Lot.of(Math.round(note * 2) / 2F, 1));
+        else if (note >= 2.75F) s.set(Lot.TYPE.get(), Lot.of(3, 1));
+    }
+
+    /** Table de semis : un légume mûr donne des graines, un champignon et un bocal vide donnent un bocal de mycélium. */
+    @SubscribeEvent
+    public static void onTable(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND || !AgriReglages.oui("actif")) return;
+        Plante plante = Plante.deRecolte(event.getItemStack());
+        if (plante == null) return;
+        if (!BuiltInRegistries.BLOCK.getKey(event.getLevel().getBlockState(event.getPos()).getBlock())
+                .equals(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "table_de_semis"))) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
+        if (plante.v("actif") == 0) {
+            p.displayClientMessage(Component.literal("Cette plante ne se sème pas pour l’instant"), true);
+            return;
+        }
+        if (plante.champignon && AgriReglages.oui("bocal") && !p.hasInfiniteMaterials()) {
+            ItemStack bocal = p.getInventory().items.stream().filter(s -> ArrosoirItem.est(s, "bocal")).findFirst().orElse(ItemStack.EMPTY);
+            if (bocal.isEmpty()) {
+                p.displayClientMessage(Component.literal("Il te faut un bocal vide dans l’inventaire"), true);
+                return;
+            }
+            bocal.shrink(1);
+        }
+        event.getItemStack().consume(1, p);
+        int n = plante.champignon ? 1 : AgriReglages.g("graines");
+        Gestes.donner(p, new ItemStack(Plante.item(plante.semence()), n));
+        p.swing(InteractionHand.MAIN_HAND, true);
+        p.level().playSound(null, event.getPos(), plante.champignon ? SoundEvents.BOTTLE_FILL : SoundEvents.SHEEP_SHEAR, SoundSource.BLOCKS, 0.7F, 1.2F);
+        p.displayClientMessage(Component.literal(plante.nom + (plante.champignon ? " : bocal de mycélium prêt" : " : " + n + (n > 1 ? " graines" : " graine"))), true);
+    }
+}

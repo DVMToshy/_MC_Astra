@@ -56,6 +56,11 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.content.client.GiantModel::wrap);
         modEventBus.addListener(fr.pandoramc.flore.client.PousseModel::wrap);
         modEventBus.addListener(fr.pandoramc.cuisine.client.PotRenderer::registerModels);
+        // Agriculture : plants dessinés dans les bacs, jauge des gestes et fiche du bac.
+        modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::registerModels);
+        modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::wrap);
+        fr.pandoramc.agriculture.client.AgricultureClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.
         modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::couleurs);

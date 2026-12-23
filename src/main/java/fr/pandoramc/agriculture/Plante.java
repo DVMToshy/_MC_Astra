@@ -1,0 +1,102 @@
+package fr.pandoramc.agriculture;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+
+import fr.pandoramc.PandoraMC;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Tout ce qui se cultive. Les valeurs sont celles de départ : elles se règlent dans F6 › Systèmes › Agriculture.
+ * Lumière voulue : 0 ombre, 1 moyenne, 2 forte.
+ */
+public enum Plante {
+    TOMATE("Tomate", false, "tomate", 2, 150, 30, 2, 3, 10),
+    COURGETTE("Courgette", false, "courgette", 2, 150, 30, 1, 2, 10),
+    POMME_DE_TERRE("Pomme de terre", false, "pomme_de_terre", 1, 100, 35, 2, 4, 8),
+    HARICOT("Haricot vert", false, "haricot_vert", 1, 60, 25, 2, 3, 6),
+    PETIT_POIS("Petit pois", false, "petits_pois", 1, 60, 25, 2, 3, 6),
+    LENTILLE("Lentille", false, "lentilles", 1, 60, 25, 2, 3, 6),
+    CHAMPIGNON_DE_PARIS("Champignon de Paris", true, "champignon", 0, 100, 20, 1, 3, 4),
+    CEPE("Cèpe", true, "cepe_frais", 0, 100, 20, 1, 2, 6),
+    GIROLLES("Girolle", true, "girolle", 0, 100, 20, 1, 2, 6),
+    PLEUROTES("Pleurote", true, "pleurote", 0, 150, 25, 1, 2, 4),
+    SHIITAKES("Shiitaké", true, "shiitake", 0, 150, 25, 1, 2, 4),
+    COULEMELLE("Coulemelle", true, "coulemelle_fraiche", 0, 100, 20, 1, 1, 6),
+    MORILLES("Morille", true, "morille", 0, 100, 20, 1, 2, 8),
+    LAMPIONS_BLEUS("Lampion bleu", true, "chapeau_de_lampion", 0, 100, 25, 1, 2, 6),
+    AMANITE_ROUGE("Amanite rouge", true, "chapeau_d_amanite", 0, 60, 30, 1, 1, 4),
+    VESSE_TOXIQUE("Vesse toxique", true, "spores_toxiques", 0, 60, 30, 1, 1, 4);
+
+    public static final String[] ETAPES = {"Pousse", "Jeune plant", "En fleurs", "À récolter"}, ETAPES_CHAMPI = {"Mycélium", "Premières têtes", "Jeunes", "À récolter"};
+    private static final Map<Item, Plante> PAR_SEMENCE = new HashMap<>(), PAR_RECOLTE = new HashMap<>();
+
+    public final String nom, recolte;
+    public final boolean champignon;
+    final int lumiere, eau, minutes, min, max, maladie;
+
+    Plante(String nom, boolean champignon, String recolte, int lumiere, int eau, int minutes, int min, int max, int maladie) {
+        this.nom = nom;
+        this.champignon = champignon;
+        this.recolte = recolte;
+        this.lumiere = lumiere;
+        this.eau = eau;
+        this.minutes = minutes;
+        this.min = min;
+        this.max = max;
+        this.maladie = maladie;
+    }
+
+    public String id() {
+        return name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Sachet de graines ou bocal de mycélium. */
+    public String semence() {
+        return (champignon ? "mycelium_" : "graines_") + id();
+    }
+
+    public String etape(int i) {
+        return (champignon ? ETAPES_CHAMPI : ETAPES)[Math.clamp(i, 0, 3)];
+    }
+
+    /** Un réglage de cette plante (voir {@link AgriReglages}). */
+    public int v(String param) {
+        return AgriReglages.v("plantes", id(), param);
+    }
+
+    static Item item(String id) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, id));
+    }
+
+    private static void remplir() {
+        if (!PAR_SEMENCE.isEmpty()) return;
+        for (Plante p : values()) {
+            PAR_RECOLTE.put(item(p.recolte), p);
+            PAR_SEMENCE.put(item(p.semence()), p);
+        }
+    }
+
+    @Nullable
+    public static Plante deSemence(ItemStack s) {
+        remplir();
+        return s.isEmpty() ? null : PAR_SEMENCE.get(s.getItem());
+    }
+
+    @Nullable
+    public static Plante deRecolte(ItemStack s) {
+        remplir();
+        return s.isEmpty() ? null : PAR_RECOLTE.get(s.getItem());
+    }
+
+    @Nullable
+    public static Plante parId(String id) {
+        for (Plante p : values()) if (p.id().equals(id)) return p;
+        return null;
+    }
+}

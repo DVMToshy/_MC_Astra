@@ -1,0 +1,215 @@
+package fr.pandoramc.agriculture.client;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.mojang.math.Axis;
+
+import fr.pandoramc.agriculture.AgriReglages;
+import fr.pandoramc.agriculture.ArrosoirItem;
+import fr.pandoramc.agriculture.BacBlockEntity;
+import fr.pandoramc.agriculture.Gestes;
+import fr.pandoramc.agriculture.Gestes.Geste;
+import fr.pandoramc.agriculture.Gestes.Type;
+import fr.pandoramc.agriculture.Plant;
+import fr.pandoramc.content.GiantPartBlock;
+import fr.pandoramc.station.client.Ui;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/** Côté joueur : jauge des gestes, arrosoir penché et fiche du bac regardé. */
+public final class AgricultureClient {
+    private static final int W = 138;
+
+    /** Le geste en cours ; {@code vert} : centre de la zone verte. */
+    private record Jeu(BlockPos pos, Geste geste, long debut, float vert) {
+        /** Montée de la jauge, de plus en plus rapide. */
+        float valeur(long now) {
+            return (float) Math.pow(Math.min(1, (now - debut) / (double) Gestes.MONTEE), 1.25);
+        }
+
+        static float demi() {
+            return Gestes.DEMI * AgriReglages.g("zone") / 100F;
+        }
+
+        int note(float v) {
+            float d = Math.abs(v - vert);
+            return d <= demi() ? 3 : d <= demi() * 2.2F ? 2 : 1;
+        }
+    }
+
+    @Nullable
+    private static Jeu jeu;
+    /** Geste fini, clic encore enfoncé : on attend qu'il soit relâché. */
+    private static boolean attend;
+    private static int derniere;
+    private static long finA, conseilA;
+
+    private AgricultureClient() {}
+
+    public static void init() {
+        Gestes.client = (be, g) -> {
+            if (!g.jauge() || jeu != null) return;
+            jeu = new Jeu(be.getBlockPos(), g, Util.getMillis(), 0.6F + (float) Math.random() * 0.24F);
+        };
+    }
+
+    @Nullable
+    private static BacBlockEntity regarde(Minecraft mc) {
+        if (mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
+        BlockPos pos = hit.getBlockPos();
+        BlockState state = mc.level.getBlockState(pos);
+        if (state.getBlock() instanceof GiantPartBlock) pos = GiantPartBlock.main(state, pos);
+        return mc.level.getBlockEntity(pos) instanceof BacBlockEntity be ? be : null;
+    }
+
+    @SubscribeEvent
+    public static void onClic(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isUseItem() || jeu == null && !attend) return;
+        event.setCanceled(true);
+        event.setSwingHand(false);
+    }
+
+    @SubscribeEvent
+    public static void onTick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean appuie = mc.options.keyUse.isDown() && mc.screen == null;
+        if (!appuie) attend = false;
+        Jeu j = jeu;
+        if (j == null || mc.player == null) return;
+        BacBlockEntity be = regarde(mc);
+        boolean loin = be == null || !be.getBlockPos().equals(j.pos);
+        if (j.geste.type() == Type.ARROSER) {
+            if (appuie && !loin && ArrosoirItem.eau(mc.player.getMainHandItem()) > 0) return;
+            finir(1, appuie);
+            return;
+        }
+        if (loin) {   // regard ailleurs : geste abandonné
+            jeu = null;
+            attend = appuie;
+            return;
+        }
+        long now = Util.getMillis();
+        float v = j.valeur(now);
+        if (appuie && v < 1) return;
+        if (v < 0.22F) {   // simple clic : on explique, sans rien gâcher
+            jeu = null;
+            conseilA = now;
+            return;
+        }
+        derniere = j.note(v);
+        finA = now;
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(derniere == 3 ? SoundEvents.EXPERIENCE_ORB_PICKUP : SoundEvents.UI_BUTTON_CLICK.value(), derniere == 3 ? 1.5F : derniere == 2 ? 1 : 0.6F, 0.5F));
+        finir(derniere, appuie);
+    }
+
+    private static void finir(int note, boolean appuie) {
+        jeu = null;
+        attend = appuie;
+        PacketDistributor.sendToServer(new Gestes.Fin(note));
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        jeu = null;
+        attend = false;
+    }
+
+    /** L'arrosoir se penche pendant qu'il verse. */
+    @SubscribeEvent
+    public static void onMain(RenderHandEvent event) {
+        Jeu j = jeu;
+        if (j == null || j.geste.type() != Type.ARROSER || !(event.getItemStack().getItem() instanceof ArrosoirItem)) return;
+        float t = Math.min(1, (Util.getMillis() - j.debut) / 220F);
+        event.getPoseStack().translate(-0.18F * t, 0.12F * t, -0.1F * t);
+        event.getPoseStack().mulPose(Axis.ZP.rotationDegrees(24 * t + (float) Math.sin(Util.getMillis() % 100000 / 130.0) * 1.5F));
+    }
+
+    // ---- dessin ----
+
+    @SubscribeEvent
+    public static void onGui(RenderGuiEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.options.hideGui || mc.screen != null || mc.player == null) return;
+        GuiGraphics g = event.getGuiGraphics();
+        long now = Util.getMillis();
+        int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
+        BacBlockEntity be = regarde(mc);
+        Jeu j = jeu;
+        if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
+        if (j != null && j.geste.type() != Type.ARROSER) jauge(g, mc.font, j, now, cx - 40, cy - 32);
+        else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
+        else if (now - conseilA < 1800) centre(g, mc.font, "Reste appuyé, puis relâche dans le vert", Ui.TEXT, cx, cy + 14);
+    }
+
+    private static void centre(GuiGraphics g, Font font, String t, int couleur, int x, int y) {
+        Component c = Ui.modernBold(t);
+        int w = font.width(c);
+        Ui.smoothRound(g, x - w / 2 - 6, y - 3, w + 12, 14, 6, 0xC0141619);
+        g.drawString(font, c, x - w / 2, y, couleur, false);
+    }
+
+    private static void jauge(GuiGraphics g, Font font, Jeu j, long now, int x, int y) {
+        int h = 64, w = 12;
+        float v = j.valeur(now), d = Jeu.demi();
+        Ui.smoothRound(g, x - 2, y - 2, w + 4, h + 4, 5, 0xD0141619);
+        bande(g, x, y, w, h, j.vert - d * 2.2F, j.vert + d * 2.2F, 0x60F1D27A);
+        bande(g, x, y, w, h, j.vert - d, j.vert + d, j.note(v) == 3 ? 0xFF4FD58A : 0xFF2F8F5B);
+        int ty = y + Math.round(h * (1 - v));
+        g.fill(x - 3, ty - 1, x + w + 3, ty + 1, 0xFFFFFFFF);
+        centre(g, font, j.geste.type() == Type.SEMER ? "Semer" : "Récolter", Ui.TEXT, x + w / 2, y + h + 8);
+    }
+
+    private static void bande(GuiGraphics g, int x, int y, int w, int h, float bas, float haut, int couleur) {
+        g.fill(x, y + Math.round(h * (1 - Math.min(1, haut))), x + w, y + Math.round(h * (1 - Math.max(0, bas))), couleur);
+    }
+
+    /** Eau, lumière et plant visé, à droite du viseur. */
+    private static void fiche(GuiGraphics g, Font font, BacBlockEntity be, Vec3 vise, int x, int y) {
+        Plant p = be.plant(be.vise(vise));
+        int h = p == null ? 58 : 82;
+        x = Math.min(x, g.guiWidth() - W - 6);
+        Ui.smoothRound(g, x, y, W, h, 7, 0xC8141619);
+        g.drawString(font, Ui.modernBold(be.bloc().bac().nom), x + 8, y + 6, Ui.TEXT, false);
+        // Eau : jauge avec la bonne zone en vert.
+        float eau = be.eau();
+        boolean bon = eau >= BacBlockEntity.BAS && eau <= BacBlockEntity.HAUT;
+        String mot = eau < BacBlockEntity.SEC ? "à sec" : eau < BacBlockEntity.BAS ? "un peu sec" : bon ? "bien" : eau > BacBlockEntity.NOYE ? "noyé" : "très humide";
+        ligne(g, font, "Eau", mot, bon ? 0xFF7BD88F : 0xFFE0B060, x, y + 18);
+        int bx = x + 8, bw = W - 16, by = y + 30;
+        g.fill(bx, by, bx + bw, by + 5, 0xFF2A302C);
+        g.fill(bx + Math.round(bw * BacBlockEntity.BAS / 100), by, bx + Math.round(bw * BacBlockEntity.HAUT / 100), by + 5, 0xFF2C5A40);
+        g.fill(bx, by + 1, bx + Math.round(bw * eau / 100), by + 4, be.sale() > 0.3F ? 0xFF9BA36A : 0xFF4AA8FF);
+        g.fill(bx + Math.round(bw * BacBlockEntity.BAS / 100), by - 1, bx + Math.round(bw * BacBlockEntity.BAS / 100) + 1, by + 6, 0xFF7BD88F);
+        g.fill(bx + Math.round(bw * BacBlockEntity.HAUT / 100), by - 1, bx + Math.round(bw * BacBlockEntity.HAUT / 100) + 1, by + 6, 0xFF7BD88F);
+        int l = be.lumiere(), va = p == null ? 0 : be.convient(p.plante);
+        ligne(g, font, "Lumière", be.nuit() ? "nuit" : l >= 4 ? "trop forte" : l >= 2 ? "forte" : l == 1 ? "moyenne" : "ombre", va != 0 ? 0xFFE57373 : p != null && be.vitesseLumiere(p.plante) < 1 ? 0xFFE0B060 : 0xFF7BD88F, x, y + 41);
+        if (p == null) return;
+        g.fill(x + 8, y + 53, x + W - 8, y + 54, 0x20FFFFFF);
+        ligne(g, font, p.plante.nom, p.mur() ? "mûr" : (int) (p.age * 100) + " %", p.mur() ? 0xFF7BD88F : Ui.TEXT, x, y + 57);
+        Plant.Etat e = p.etat();
+        g.drawString(font, Ui.modern(e == Plant.Etat.SAIN ? p.plante.etape(p.etape()) : e.texte), x + 8, y + 69, e == Plant.Etat.SAIN ? Ui.MUTED : e.couleur, false);
+    }
+
+    private static void ligne(GuiGraphics g, Font font, String nom, String valeur, int couleur, int x, int y) {
+        g.drawString(font, Ui.modern(nom), x + 8, y, 0xFFB4B8BE, false);
+        Component v = Ui.modern(valeur);
+        g.drawString(font, v, x + W - 8 - font.width(v), y, couleur, false);
+    }
+}

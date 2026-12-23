@@ -43,6 +43,7 @@ public class SystemsScreen extends Screen {
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
             new Sys("Flore", "Pousse et cueillette", "flore", 0xA6D85A, false),
             new Sys("Drogue", "Effets et machines", "labo", 0x8E6BFF, false),
+            new Sys("Agriculture", "Bacs, plantes, arrosage", "agriculture", 0x7BD88F, false),
             new Sys("Immobilier", "Biens, agents et photos", "immobilier", 0x8FB4E8, false),
             new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
 
@@ -211,6 +212,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new FloreScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Drogue")) {
                     minecraft.setScreen(new DrogueScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Agriculture")) {
+                    minecraft.setScreen(new AgricultureScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Immobilier")) {
                     minecraft.setScreen(new ImmobilierAdminScreen(this, true));
                 } else if (SYSTEMS.get(i).name().equals("Faction")) {

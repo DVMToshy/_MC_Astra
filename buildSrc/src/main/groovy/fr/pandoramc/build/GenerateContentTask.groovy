@@ -431,6 +431,19 @@ abstract class GenerateContentTask extends DefaultTask {
             cuisson << id
         }
 
+        // ---- Plantes cultivées : content/cultures/<plante>_<étape>_<état>.bbmodel, dessinées dans les bacs (voir fr.pandoramc.agriculture) ----
+        List<String> cultures = []
+        File culturesDir = new File(content, 'cultures')
+        File[] culturesFiles = culturesDir.isDirectory() ? culturesDir.listFiles({ File f -> f.name.endsWith('.bbmodel') } as FileFilter) : new File[0]
+        culturesFiles.sort { it.name }.each { File f ->
+            String id = f.name[0..<-'.bbmodel'.length()]
+            BbModel model = readModel(f, "content/cultures/${f.name}", true, true, false)
+            if (model == null) return
+            writeTextures(model, out, modId, 'block', "culture/${id}")
+            write(new File(out, "assets/${modId}/models/culture/${id}.json"), model.model("${modId}:block/culture/${id}", 'minecraft:block/block'))
+            cultures << id
+        }
+
         if (errors) {
             throw new GradleException("Le contenu PandoraMC contient des erreurs :\n - " + errors.join('\n - '))
         }
@@ -441,6 +454,7 @@ abstract class GenerateContentTask extends DefaultTask {
         write(new File(out, 'fr/pandoramc/content/loot.json'), loot)
         write(new File(out, 'fr/pandoramc/content/outfits.json'), outfits)
         write(new File(out, 'fr/pandoramc/content/cuisson.json'), cuisson)
+        write(new File(out, 'fr/pandoramc/content/cultures.json'), cultures)
         logger.lifecycle("PandoraMC : ${index.size()} item(s), ${blocks.size()} bloc(s) et ${outfits.size()} tenue(s) dans ${tabs.size()} dossier(s).")
     }
 
@@ -752,6 +766,15 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.labo != null) {
             if (data.labo in LABO) block.labo = data.labo
             else errors << "${where} : \"labo\" doit être ${LABO.join(', ')}."
+        }
+        // Bac de culture : emplacements des plants (pixels, modèle tourné vers le nord) et taille des légumes / champignons (0 = refusés).
+        if (data.bac != null) {
+            Map b = data.bac instanceof Map ? data.bac as Map : [:]
+            List places = b.places instanceof List ? b.places as List : []
+            if (!places || places.size() > 64 || places.any { !(it instanceof List) || (it as List).size() != 3 }) errors << "${where} : \"bac.places\" : liste de 1 à 64 points [x, y, z]."
+            block.bac = [places     : places.collect { (it as List).collect { v -> number(v, 8, -48, 64, false, "${where} : \"bac.places\"") } },
+                         legumes    : number(b.legumes, 1, 0, 4, false, "${where} : \"bac.legumes\""),
+                         champignons: number(b.champignons, 1, 0, 4, false, "${where} : \"bac.champignons\"")]
         }
         // Table sur laquelle on remplit les sachets de champignons séchés.
         if (data.ensachage == true) block.ensachage = true
