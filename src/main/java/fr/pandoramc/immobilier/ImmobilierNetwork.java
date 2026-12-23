@@ -262,7 +262,7 @@ public final class ImmobilierNetwork {
     }
 
     /** Son rôle d'agent dans cette agence, ou null ; il se perd en quittant la faction. */
-    private static Agent agent(ServerPlayer p, String cle) {
+    public static Agent agent(ServerPlayer p, String cle) {
         Etat e = ImmobilierData.get(p.server).agences.get(cle);
         Agent a = e == null ? null : e.agent(p.getUUID());
         return a == null || Comptes.created(p.server, cle) && !Comptes.isMemberOf(p.server, p.getStringUUID(), cle) ? null : a;
@@ -362,7 +362,7 @@ public final class ImmobilierNetwork {
     }
 
     /** Qui peut devenir agent : les membres de la faction ; sans faction, les joueurs connectés. */
-    private static Map<UUID, String> candidats(MinecraftServer server, String cle) {
+    static Map<UUID, String> candidats(MinecraftServer server, String cle) {
         Map<UUID, String> out = new LinkedHashMap<>();
         if (Comptes.created(server, cle)) {
             Comptes.membres(server, cle).forEach((id, nom) -> {
@@ -380,7 +380,7 @@ public final class ImmobilierNetwork {
         PacketDistributor.sendToPlayer(p, new EtatPayload(mode, bien, vue(p, cle)));
     }
 
-    private static void change(MinecraftServer server) {
+    static void change(MinecraftServer server) {
         ImmobilierData.get(server).setDirty();
         droitsChanges(server);
     }
@@ -419,7 +419,7 @@ public final class ImmobilierNetwork {
             case OUVRIR -> {
                 if (peut(p, b, 0) && b.supprime == 0) envoyer(p, FICHE, b.id, cle);
             }
-            case AJOUTER -> ajouter(p, data, cle, a.id());
+            case AJOUTER -> ajouter(p, cle, a.id());
             case ECRIRE -> {
                 if (!peut(p, b, 0) || b.supprime > 0) return;
                 ecrire(p, cle, etat, b, Bien.load(a.data(), p.registryAccess()), a.data(), admin);
@@ -481,26 +481,11 @@ public final class ImmobilierNetwork {
             case AGENT -> {
                 Agent n = admin ? Agent.load(a.data()) : null;
                 if (n == null) return;
-                Agent avant = etat.agent(n.id());
-                ServerPlayer lui = p.server.getPlayerList().getPlayer(n.id());
-                // On ne nomme qu'un membre de la faction ; ensuite, ses droits se changent toujours.
-                String candidat = candidats(p.server, cle).get(n.id());
-                if (avant == null && candidat == null) return;
-                String nom = lui != null ? Carnet.rpName(lui) : avant != null ? avant.nom() : candidat;
-                Agent ok = new Agent(n.id(), nom, n.droits(), n.categories(), n.max());
-                if (avant == null) etat.agents.add(ok);
-                else etat.agents.set(etat.agents.indexOf(avant), ok);
-                change(p.server);
+                nommer(p.server, cle, etat, n);
             }
             case SANS_AGENT -> {
                 Agent n = admin ? Agent.load(a.data()) : null;
-                if (n == null || !etat.agents.removeIf(x -> x.id().equals(n.id()))) return;
-                for (Bien x : etat.biens) {
-                    if (!n.id().equals(x.agent)) continue;
-                    x.agent = null;
-                    x.agentNom = "";
-                }
-                change(p.server);
+                if (n != null) demettre(p.server, etat, n.id());
             }
             case CONFIER -> {
                 String vers = a.data().getString("Vers");
@@ -521,22 +506,62 @@ public final class ImmobilierNetwork {
         return new Categorie(id, c.nom(), c.couleur(), c.louer(), c.ceder(), c.periode(), c.photos(), c.infos());
     }
 
-    private static void ajouter(ServerPlayer p, ImmobilierData data, String cle, int categorie) {
+    /** Nomme un agent ou change ses droits ; faux s'il ne peut pas l'être. */
+    static boolean nommer(MinecraftServer server, String cle, Etat etat, Agent n) {
+        Agent avant = etat.agent(n.id());
+        ServerPlayer lui = server.getPlayerList().getPlayer(n.id());
+        // On ne nomme qu'un membre de la faction ; ensuite, ses droits se changent toujours.
+        String candidat = candidats(server, cle).get(n.id());
+        if (avant == null && candidat == null) return false;
+        String nom = lui != null ? Carnet.rpName(lui) : avant != null ? avant.nom() : candidat;
+        Agent ok = new Agent(n.id(), nom, n.droits(), n.categories(), n.max());
+        if (avant == null) etat.agents.add(ok);
+        else etat.agents.set(etat.agents.indexOf(avant), ok);
+        change(server);
+        if (avant == null) Comptes.actualiser(server, n.id().toString());
+        return true;
+    }
+
+    /** Retire son rôle à un agent : ses biens n'ont plus d'agent. */
+    static boolean demettre(MinecraftServer server, Etat etat, UUID id) {
+        if (!etat.agents.removeIf(x -> x.id().equals(id))) return false;
+        for (Bien x : etat.biens) {
+            if (!id.equals(x.agent)) continue;
+            x.agent = null;
+            x.agentNom = "";
+        }
+        change(server);
+        Comptes.actualiser(server, id.toString());
+        return true;
+    }
+
+    /** Un bien tout neuf, ou null et la raison ("" = pas le droit). */
+    record Cree(Bien bien, String refus) {}
+
+    private static void ajouter(ServerPlayer p, String cle, int categorie) {
+        Cree c = creer(p, cle, gerant(p, cle), agent(p, cle), categorie);
+        if (c.bien() == null) {
+            if (!c.refus().isEmpty()) dire(p, c.refus());
+            return;
+        }
+        change(p.server);
+        envoyer(p, FICHE, c.bien().id, cle);
+    }
+
+    /** Ajoute un bien à l'agence, au nom de l'agent {@code moi} s'il en est un. */
+    static Cree creer(ServerPlayer p, String cle, boolean admin, Agent moi, int categorie) {
+        ImmobilierData data = ImmobilierData.get(p.server);
         Etat etat = data.agence(p.server, cle);
-        boolean admin = gerant(p, cle);
-        Agent moi = agent(p, cle);
-        if (!admin && (moi == null || (moi.droits() & Immobilier.AJOUTER) == 0)) return;
+        if (!admin && (moi == null || (moi.droits() & Immobilier.AJOUTER) == 0)) return new Cree(null, "");
         // La catégorie demandée, sinon la première qu'il gère.
         Categorie cat = etat.categories.stream().filter(c -> c.id() == categorie && (admin || moi.gere(c.id()))).findFirst()
                 .or(() -> etat.categories.stream().filter(c -> admin || moi.gere(c.id())).findFirst()).orElse(null);
-        if (cat == null) return;
+        if (cat == null) return new Cree(null, "");
         if (etat.biens.size() >= Immobilier.MAX_BIENS) {
-            dire(p, "Le catalogue est plein (" + Immobilier.MAX_BIENS + " biens).");
-            return;
+            return new Cree(null, "Le catalogue est plein (" + Immobilier.MAX_BIENS + " biens).");
         }
         if (moi != null && !admin && etat.biens.stream().filter(x -> x.supprime == 0 && moi.id().equals(x.agent)).count() >= moi.max()) {
-            dire(p, "Tu tiens déjà " + moi.max() + (moi.max() > 1 ? " biens" : " bien") + ", ton maximum.");
-            return;
+            return new Cree(null, "Tu tiens déjà " + moi.max() + (moi.max() > 1 ? " biens" : " bien") + ", ton maximum.");
         }
         Bien b = new Bien();
         b.id = data.numero();
@@ -546,8 +571,7 @@ public final class ImmobilierNetwork {
             b.agentNom = Carnet.rpName(p);
         }
         etat.biens.add(b);
-        change(p.server);
-        envoyer(p, FICHE, b.id, cle);
+        return new Cree(b, "");
     }
 
     /** Recopie dans {@code b} ce que le joueur a le droit de changer. */
@@ -595,9 +619,10 @@ public final class ImmobilierNetwork {
     }
 
     /** Donne le bien à ce joueur (null = plus personne). Un bien habité est occupé, un bien rendu redevient libre. */
-    private static void loger(MinecraftServer server, Bien b, UUID qui) {
+    static void loger(MinecraftServer server, Bien b, UUID qui) {
         if (qui != null && b.etat == Immobilier.LIBRE) b.etat = Immobilier.OCCUPE;
         if (qui == null && b.habitant != null && b.etat == Immobilier.OCCUPE) b.etat = Immobilier.LIBRE;
+        if (qui == null) b.acquis = false;
         b.habitant = qui;
         b.habitantNom = qui == null ? "" : Joueurs.pseudo(server, qui);
     }
@@ -632,7 +657,7 @@ public final class ImmobilierNetwork {
         out.putBoolean("attribuer", admin);
     }
 
-    private static void images(List<Lot> from, List<Lot> to, HolderLookup.Provider registries) {
+    static void images(List<Lot> from, List<Lot> to, HolderLookup.Provider registries) {
         to.clear();
         for (Lot l : from) to.add(image(l, registries));
     }

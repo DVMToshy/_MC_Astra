@@ -54,6 +54,7 @@ public final class ClientImmo {
         ImmobilierNetwork.surImage = ClientImmo::photo;
         ImmobilierNetwork.surViser = Viseur::ouvrir;
         ImmobilierNetwork.surChange = () -> {
+            fr.pandoramc.laptop.client.ImmobilierApp.changement();
             if (Minecraft.getInstance().screen instanceof Vue || Viseur.actif()) lire();
         };
     }
