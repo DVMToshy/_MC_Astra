@@ -76,6 +76,10 @@ public class PandoraMCClient {
         // Montage d'une arme : arme posée sur l'établi et gestes du joueur, vus par tous.
         fr.pandoramc.armes.client.MontageClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.MontageClient.class);
+        // Machine à composants : écran, parties qui tournent et gestes du joueur.
+        fr.pandoramc.armes.client.UsinageClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.UsinageClient.class);
+        modEventBus.addListener(fr.pandoramc.armes.client.UsinageClient::registerModels);
         NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.client.PlayerSkins.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.food.FoodSettings.set(fr.pandoramc.food.FoodSettings.Settings.DEFAULT));

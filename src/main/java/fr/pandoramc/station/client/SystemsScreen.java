@@ -37,6 +37,7 @@ public class SystemsScreen extends Screen {
             new Sys("Médical", "Soins, blessures, saignement", "medical", 0x4CD9C0, false),
             new Sys("Blessure", "Marques et saignement", "blessure", 0xFF6E8C, false),
             new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, false),
+            new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, false),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
             new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, false),
             new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
@@ -204,6 +205,8 @@ public class SystemsScreen extends Screen {
                     minecraft.setScreen(new MerchantSystemScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Craft Arme")) {
                     minecraft.setScreen(new fr.pandoramc.armes.client.ArmurerieAdminScreen(this));
+                } else if (SYSTEMS.get(i).name().equals("Craft Composant")) {
+                    minecraft.setScreen(new ComposantsAdminScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Flore")) {
                     minecraft.setScreen(new FloreScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Labo")) {

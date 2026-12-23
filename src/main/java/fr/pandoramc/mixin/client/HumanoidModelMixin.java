@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import fr.pandoramc.armes.client.DeuxMainsClient;
 import fr.pandoramc.armes.client.MontageClient;
+import fr.pandoramc.armes.client.UsinageClient;
 import fr.pandoramc.blessures.client.SoinsAnimations;
 import fr.pandoramc.flore.client.CueilletteClient;
 import fr.pandoramc.loot.client.SearchAnimations;
@@ -32,6 +33,7 @@ public abstract class HumanoidModelMixin {
         DeuxMainsClient.pose((HumanoidModel<?>) (Object) this, entity);
         SearchAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         MontageClient.pose((HumanoidModel<?>) (Object) this, entity);
+        UsinageClient.pose((HumanoidModel<?>) (Object) this, entity);
         CueilletteClient.pose((HumanoidModel<?>) (Object) this, entity);
         SoinsAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         MortsClient.pose((HumanoidModel<?>) (Object) this, entity);

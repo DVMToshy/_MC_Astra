@@ -294,7 +294,7 @@ abstract class GenerateContentTask extends DefaultTask {
                     pools : [[rolls     : 1,
                               // Un bloc ouvert redonne le bloc fermé quand on le casse.
                               // Générateur allumé / en panne : redonne le générateur éteint.
-                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : (block.imprimante ? block.imprimante.vide : (block.carburant?.ferme ?: id)))}".toString()]],
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : block.composants ? block.composants.arret : (block.imprimante ? block.imprimante.vide : (block.carburant?.ferme ?: id)))}".toString()]],
                               // Bloc haut : seul le bloc du bas redonne l'item.
                               conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
                                       condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
@@ -392,6 +392,9 @@ abstract class GenerateContentTask extends DefaultTask {
         blocks.each { Map b ->
             (b.generateur as Map)?.each { k, String target ->
                 if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"generateur.${k}\" : le bloc « ${target} » n'existe pas."
+            }
+            (b.composants as Map)?.each { k, String target ->
+                if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"composants.${k}\" : le bloc « ${target} » n'existe pas."
             }
             ['ferme', 'ouvert'].each { String k ->
                 String target = (b.carburant as Map)?.get(k)
@@ -800,6 +803,18 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             if (etats.size() == 3 && !(id in etats.values())) errors << "${where} : \"generateur\" : ce bloc doit être l'un des trois états."
             if (etats.size() == 3) block.generateur = etats
+        }
+        if (data.composants != null) {
+            // Machine à composants : deux blocs (à l'arrêt, en marche) ; clic droit = fabriquer les pièces des armes (voir fr.pandoramc.armes.Usinage).
+            Map g = data.composants instanceof Map ? data.composants as Map : [:]
+            Map etats = [:]
+            ['arret', 'marche'].each { String k ->
+                String v = g[k] instanceof String ? (g[k] as String).trim() : ''
+                if (v ==~ /[a-z0-9_]+/) etats[k] = v
+                else errors << "${where} : \"composants.${k}\" : identifiant du bloc ${k}."
+            }
+            if (etats.size() == 2 && !(id in etats.values())) errors << "${where} : \"composants\" : ce bloc doit être l'un des deux états."
+            if (etats.size() == 2) block.composants = etats
         }
         if (data.carburant != null) {
             // Source de carburant (draisine, cuve, jerrican posé) : on y remplit un jerrican vide (mini-jeu de pompage),

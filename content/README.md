@@ -79,6 +79,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `catalogue_immobilier` | `true` : catalogue immobilier (biens et photos réglés par les agents et dans F6 › Systèmes › Immobilier) |
 | `ouvert` | Bloc qui s'ouvre (coffre-fort…) : l'identifiant de sa version ouverte, ex. `"coffre_fort_ouvert"` |
+| `composants` | Machine à composants : `{ "arret": id, "marche": id }` = les deux blocs (à l'arrêt, en marche) qui se remplacent |
 | `armurier` | Établi d'armes : `{ "x": 8, "y": 15.5, "z": 6 }` = où l'arme en cours de montage est posée sur le modèle, en pixels |
 | `code` | Avec `ouvert` : `true` = un pavé numérique demande un code à 4 chiffres pour l'ouvrir (choisi par celui qui le pose) |
 
