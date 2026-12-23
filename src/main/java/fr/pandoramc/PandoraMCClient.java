@@ -56,6 +56,16 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.content.client.GiantModel::wrap);
         modEventBus.addListener(fr.pandoramc.flore.client.PousseModel::wrap);
         modEventBus.addListener(fr.pandoramc.cuisine.client.PotRenderer::registerModels);
+        // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.
+        modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
+        modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::couleurs);
+        modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::motifs);
+        modEventBus.addListener(fr.pandoramc.labo.client.Hallucinations::couches);
+        modEventBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) ->
+                event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) m -> fr.pandoramc.labo.client.Hallucinations.recharger()));
+        fr.pandoramc.labo.client.LaboClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.labo.client.LaboClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.labo.client.Hallucinations.class);
         modEventBus.addListener(fr.pandoramc.laptop.client.LaptopRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
         // Date de péremption dans l'infobulle des aliments.
@@ -181,6 +191,7 @@ public class PandoraMCClient {
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.RATON_LAVEUR.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.RatonLaveur.ID, fr.pandoramc.mob.RatonLaveur.COLORS, 0.2F));
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);

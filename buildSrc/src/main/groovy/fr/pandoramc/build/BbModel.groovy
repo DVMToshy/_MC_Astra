@@ -35,6 +35,11 @@ class BbModel {
      */
     List<Integer> doorIndices = []
     double[] doorPivot
+    /**
+     * Pièces mobiles (groupes « mobile_<nom> ») : dessinées à part par le jeu, qui les fait tourner ou glisser autour de
+     * l'origine du groupe. nom -> [indices: positions dans elements, pivot: origine en pixels].
+     */
+    Map<String, Map> mobiles = [:]
     /** Angle (autour de Y) de la porte dans ce modèle : 0 si fermée, l'angle d'ouverture sinon. */
     double doorAngle = 0
     /**
@@ -202,9 +207,15 @@ class BbModel {
         if (data.groups instanceof List) (data.groups as List).each { g -> if (g instanceof Map && g.uuid) groupsByUuid[g.uuid] = g }
         Set<String> doorUuids = [] as Set
         List doorOrigin = null
+        Map<String, String> mobileUuids = [:]
+        Map<String, List> mobileOrigins = [:]
         Closure walk
-        walk = { def node, boolean inDoor ->
-            if (node instanceof String) { if (inDoor) doorUuids << node; return }
+        walk = { def node, boolean inDoor, String mobile ->
+            if (node instanceof String) {
+                if (inDoor) doorUuids << node
+                if (mobile) mobileUuids[node] = mobile
+                return
+            }
             if (!(node instanceof Map)) return
             Map g = node as Map
             Map info = g.name ? g : (groupsByUuid[g.uuid] ?: g) as Map
@@ -214,9 +225,13 @@ class BbModel {
                 doorOrigin = info.origin instanceof List ? info.origin as List : [8, 8, 8]
                 drawer = gname == 'tiroir'
             }
-            (g.children instanceof List ? g.children as List : []).each { walk(it, isDoor) }
+            if (!mobile && gname.startsWith('mobile_')) {
+                mobile = gname.substring(7)
+                mobileOrigins[mobile] = info.origin instanceof List ? info.origin as List : [8, 8, 8]
+            }
+            (g.children instanceof List ? g.children as List : []).each { walk(it, isDoor, mobile) }
         }
-        (data.outliner instanceof List ? data.outliner as List : []).each { walk(it, false) }
+        (data.outliner instanceof List ? data.outliner as List : []).each { walk(it, false, null) }
 
         // ---- Cubes ----
         List raw = (data.elements instanceof List ? data.elements as List : []).findAll { e ->
@@ -261,6 +276,7 @@ class BbModel {
 
         for (int i = 0; i < 3; i++) { min[i] = lo[i] * scale + offset[i]; max[i] = hi[i] * scale + offset[i] }
         if (doorOrigin != null) doorPivot = (0..2).collect { place(it, doorOrigin[it]) } as double[]
+        mobileOrigins.each { String nom, List o -> mobiles[nom] = [indices: [], pivot: (0..2).collect { place(it, o[it]) }] }
         Set<Double> doorAngles = [] as Set
 
         raw.each { e ->
@@ -314,6 +330,8 @@ class BbModel {
                 doorAngles << (swing ? rotation.angle as double : 0d)
                 doorIndices << elements.size()
             }
+            String mobile = mobileUuids[el.uuid]
+            if (mobile) (mobiles[mobile].indices as List) << elements.size()
             elements << out
             names << (el.name ?: '').toString()
         }
@@ -431,6 +449,17 @@ class BbModel {
     /** Le modèle sans la porte (la porte est dessinée à part pour pouvoir pivoter). */
     Map bodyModel(String texturePrefix, String parent) {
         return modelOf((0..<elements.size()).findAll { !(it in doorIndices) }.collect { elements[it] }, texturePrefix, parent, true)
+    }
+
+    /** Le modèle sans ces pièces mobiles. */
+    Map modelWithoutMobiles(Collection<String> noms, String texturePrefix, String parent) {
+        Set<Integer> sans = noms.collectMany { mobiles[it].indices as List } as Set
+        return modelOf((0..<elements.size()).findAll { !(it in sans) }.collect { elements[it] }, texturePrefix, parent, true)
+    }
+
+    /** Une pièce mobile seule. */
+    Map mobileModel(String nom, String texturePrefix) {
+        return modelOf((mobiles[nom].indices as List).collect { int i -> elements[i] }, texturePrefix, null, false)
     }
 
     /** La porte seule, fermée (sans sa rotation d'ouverture). */

@@ -166,6 +166,18 @@ public final class Dependance {
             return new Kind(id, name, true, 0, 12, true, 40, 15, effects, MESSAGE, items, MEAT_KIND.cure, 5, 10);
         }
 
+        /** Produits du labo : la fiole rend dépendant plus vite que le sachet. */
+        static final Kind DRUG_KIND = create("drogue_labo", "Drogue", drugs(),
+                Collections.unmodifiableSet(EnumSet.of(Effect.FATIGUE, Effect.VERTIGES)));
+
+        private static Map<String, Integer> drugs() {
+            Map<String, Integer> m = new LinkedHashMap<>();
+            m.put("pandoramc:sachet_seche", 6);
+            m.put("pandoramc:pastille_lumineuse", 10);
+            m.put("pandoramc:fiole_lumineuse", 18);
+            return Collections.unmodifiableMap(m);
+        }
+
         JsonObject toJson() {
             JsonObject o = new JsonObject();
             o.addProperty("id", id);
@@ -288,7 +300,7 @@ public final class Dependance {
     }
 
     public record Settings(List<Kind> kinds) {
-        public static final Settings DEFAULT = new Settings(List.of(Kind.MEAT_KIND));
+        public static final Settings DEFAULT = new Settings(List.of(Kind.MEAT_KIND, Kind.DRUG_KIND));
 
         @Nullable
         public Kind kind(String id) {
@@ -301,7 +313,22 @@ public final class Dependance {
             kinds.forEach(k -> list.add(k.toJson()));
             JsonObject o = new JsonObject();
             o.add("types", list);
+            o.addProperty("labo", true);   // les produits du labo ont déjà été ajoutés (l'admin peut les retirer)
             return o;
+        }
+
+        /** Réglages d'avant le labo : ses produits vont dans le type « Drogue » s'il existe déjà, sinon dans un nouveau type. */
+        private static void addDrugs(Map<String, Kind> kinds) {
+            for (Kind k : kinds.values()) {
+                if (!k.name().equalsIgnoreCase(Kind.DRUG_KIND.name())) continue;
+                Kind plus = k;
+                for (Map.Entry<String, Integer> e : Kind.DRUG_KIND.items().entrySet()) {
+                    if (!plus.items().containsKey(e.getKey())) plus = plus.item(e.getKey(), e.getValue());
+                }
+                kinds.put(k.id(), plus);
+                return;
+            }
+            if (kinds.size() < MAX_KINDS) kinds.putIfAbsent(Kind.DRUG_KIND.id(), Kind.DRUG_KIND);
         }
 
         public static Settings fromJson(String json) {
@@ -309,13 +336,14 @@ public final class Dependance {
             try {
                 JsonObject o = JsonParser.parseString(json).getAsJsonObject();
                 // Réglages d'avant les types : ceux de la viande humaine.
-                if (!o.has("types")) return new Settings(List.of(Kind.fromJson(o, Kind.MEAT_KIND)));
+                if (!o.has("types")) return new Settings(List.of(Kind.fromJson(o, Kind.MEAT_KIND), Kind.DRUG_KIND));
                 Map<String, Kind> kinds = new LinkedHashMap<>();
                 Kind blank = Kind.create("", "Dépendance", Map.of(), Set.of());
                 for (JsonElement e : o.getAsJsonArray("types")) {
                     Kind k = Kind.fromJson(e.getAsJsonObject(), blank);
                     if (!k.id().isEmpty() && kinds.size() < MAX_KINDS) kinds.putIfAbsent(k.id(), k);
                 }
+                if (!o.has("labo")) addDrugs(kinds);
                 return new Settings(List.copyOf(kinds.values()));
             } catch (RuntimeException e) {
                 PandoraMC.LOGGER.warn("PandoraMC : réglages de dépendance illisibles", e);

@@ -44,6 +44,7 @@ abstract class GenerateContentTask extends DefaultTask {
 
     /** Mouvements possibles des particules d'une plante. */
     static final List<String> PARTICLES = ['monte', 'tombe', 'flotte', 'jet', 'goutte']
+    private static final List LABO = ['sechoir', 'broyeur', 'cuve', 'presse', 'alambic']
 
     @InputDirectory
     @PathSensitive(PathSensitivity.RELATIVE)
@@ -132,7 +133,18 @@ abstract class GenerateContentTask extends DefaultTask {
                 BbModel model = readModel(bbmodel, "content/items/${id}.bbmodel", false, (data as Map).keepDisplay == true)
                 if (model == null || item == null) return
                 writeTextures(model, out, modId, 'item', id)
-                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:item/${id}", null))
+                Map itemModel = model.model("${modId}:item/${id}", null) as Map
+                // motifs : un modèle de plus par motif, <id>_<motif>.bbmodel (pastilles pressées, choisi par la propriété « motif »).
+                List motifs = (data as Map).motifs instanceof List ? (data as Map).motifs as List : []
+                motifs.eachWithIndex { motif, int i ->
+                    String autre = "${id}_${motif}"
+                    BbModel m = readModel(new File(itemsDir, "${autre}.bbmodel"), "content/items/${autre}.bbmodel", false, false)
+                    if (m == null) return
+                    writeTextures(m, out, modId, 'item', autre)
+                    write(new File(out, "assets/${modId}/models/item/${autre}.json"), m.model("${modId}:item/${autre}", null))
+                    itemModel.overrides = (itemModel.overrides ?: []) + [[predicate: [("${modId}:motif".toString()): i + 1], model: "${modId}:item/${autre}".toString()]]
+                }
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), itemModel)
                 item.model = true
                 index << item
                 return
@@ -235,6 +247,15 @@ abstract class GenerateContentTask extends DefaultTask {
                                          firstperson_lefthand : [rotation: [0, 225, 0], translation: [0, -2, 0], scale: [0.25, 0.25, 0.25]]]
                 }
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), itemModel)
+            } else if (block.labo) {
+                // Machine du labo : ses pièces mobiles sont des modèles à part (dessinées par LaboRenderer), l'item garde tout sauf ses options.
+                List options = (data.options instanceof List ? data.options as List : []).findAll { it in model.mobiles.keySet() }
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.modelWithoutMobiles(model.mobiles.keySet(), "${modId}:block/${id}", 'minecraft:block/block'))
+                model.mobiles.keySet().each { String nom ->
+                    write(new File(out, "assets/${modId}/models/block/mobile/${id}_${nom}.json"), model.mobileModel(nom, "${modId}:block/${id}"))
+                }
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.modelWithoutMobiles(options, "${modId}:block/${id}", 'minecraft:block/block'))
+                block.mobiles = model.mobiles.collectEntries { String nom, Map m -> [nom, m.pivot] }
             } else if (model.tall) {
                 // Le bloc du haut dessine tout le modèle ; le bloc du bas n'affiche rien. L'item garde le modèle recentré.
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
@@ -727,6 +748,13 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             if (out) block[k] = out
         }
+        // Labo (parcours des champignons lumineux) : machine avec son mini-jeu, voir fr.pandoramc.labo.
+        if (data.labo != null) {
+            if (data.labo in LABO) block.labo = data.labo
+            else errors << "${where} : \"labo\" doit être ${LABO.join(', ')}."
+        }
+        // Table sur laquelle on remplit les sachets de champignons séchés.
+        if (data.ensachage == true) block.ensachage = true
         if (data.contenant != null) {
             // Marmite / poêle sur un feu : on y ajoute des ingrédients au clic droit (pixels, modèle tourné vers le nord).
             Map c = data.contenant instanceof Map ? data.contenant as Map : [:]
