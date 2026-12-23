@@ -123,7 +123,10 @@ public final class ContentItems {
             if (catalogue) fr.pandoramc.catalogue.Catalogues.add(block);
             boolean immobilier = json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean();
             if (immobilier) fr.pandoramc.immobilier.ImmobilierBlockEntity.add(block);
-            DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> immobilier
+            boolean sonnette = json.has("sonnette") && json.get("sonnette").getAsBoolean();
+            if (sonnette) fr.pandoramc.immobilier.SonnetteBlockEntity.add(block);
+            DeferredItem<BlockItem> item = PandoraMC.ITEMS.register(id, () -> sonnette
+                    ? new fr.pandoramc.immobilier.SonnetteItem(block.get(), itemProperties(json)) : immobilier
                     ? new fr.pandoramc.immobilier.ImmobilierItem(block.get(), itemProperties(json)) : catalogue
                     ? new fr.pandoramc.catalogue.CatalogueItem(block.get(), itemProperties(json))
                     : new BlockItem(block.get(), itemProperties(json)));
@@ -240,6 +243,7 @@ public final class ContentItems {
         if (json.has("catalogue") && json.get("catalogue").getAsBoolean()) return new fr.pandoramc.catalogue.CatalogueBlock(props, box);
         if (json.has("amenager")) return fr.pandoramc.tente.TenteBlock.fromJson(props, box, json.getAsJsonArray("amenager"));
         if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
+        if (json.has("sonnette") && json.get("sonnette").getAsBoolean()) return new fr.pandoramc.immobilier.SonnetteBlock(props, box);
         if (json.has("contenant")) {
             return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
         }
@@ -309,6 +313,7 @@ public final class ContentItems {
         if (id.equals("livre_de_recettes")) return new fr.pandoramc.carnet.RecipeBookItem(props.stacksTo(1));
         if (id.equals("page_de_recette")) return new fr.pandoramc.carnet.RecipePageItem(props.stacksTo(1));
         if (id.equals("plan_d_arme")) return new fr.pandoramc.armes.PlanItem(props.stacksTo(1));
+        if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
         if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));
         if (id.equals("crayon") || id.equals("stylo")) return new fr.pandoramc.ecriture.OutilEcriture(props.stacksTo(json.get("stack").getAsInt()));

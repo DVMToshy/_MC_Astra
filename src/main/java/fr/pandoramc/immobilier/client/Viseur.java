@@ -10,6 +10,8 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.immobilier.Immobilier;
 import fr.pandoramc.immobilier.Immobilier.Bien;
 import fr.pandoramc.immobilier.ImmobilierNetwork;
+import fr.pandoramc.immobilier.Metre;
+import fr.pandoramc.immobilier.MetreItem;
 import fr.pandoramc.immobilier.ImmobilierNetwork.ViserPayload;
 import fr.pandoramc.immobilier.Photos;
 import fr.pandoramc.station.client.Ui;
@@ -147,7 +149,7 @@ public final class Viseur {
     @SubscribeEvent
     public static void apresMonde(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && armee && p != null && p.main()) capturer();
-        else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS && ImmobilierNetwork.delim != null) terrain(event);
+        else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS && mesure() != null) terrain(event);
     }
 
     @SubscribeEvent
@@ -184,7 +186,15 @@ public final class Viseur {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void molette(InputEvent.MouseScrollingEvent event) {
-        if (p == null || Minecraft.getInstance().screen != null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null) return;
+        Metre.MesurePayload d = mesure();
+        if (p == null && d != null && d.etape() == Metre.PRET && mc.player.isShiftKeyDown() && event.getScrollDeltaY() != 0) {
+            event.setCanceled(true);
+            ClientImmo.action(ImmobilierNetwork.HAUTEUR, event.getScrollDeltaY() > 0 ? 1 : -1);
+            return;
+        }
+        if (p == null) return;
         event.setCanceled(true);
         zoom = Math.clamp(zoom * (float) Math.pow(1.15, event.getScrollDeltaY()), 1F, ZOOM_MAX);
     }
@@ -226,15 +236,40 @@ public final class Viseur {
         if (p != null) {
             if (armee && !p.main()) capturer();
             viseur(event.getGuiGraphics());
-        } else if (ImmobilierNetwork.delim != null) {
-            var d = ImmobilierNetwork.delim;
+        } else if (mesure() != null) {
             Font f = Minecraft.getInstance().font;
             GuiGraphics g = event.getGuiGraphics();
-            String nom = d.nom().isEmpty() ? "ce bien" : "« " + d.nom() + " »";
-            bulle(g, f, Ui.modernBold(d.premier() ? "Terrain de " + nom + " : clic droit sur le coin opposé" : "Terrain de " + nom + " : clic droit sur un premier coin"),
-                    g.guiWidth() / 2, 12, 0xE0141619, 0xFFFFFFFF);
-            bulle(g, f, Ui.modern("Clic gauche sur un bloc : annuler"), g.guiWidth() / 2, 31, 0xB0141619, 0xFFB4B8BE);
+            Metre.MesurePayload d = mesure();
+            String nom = d.nom().isEmpty() ? "" : "« " + d.nom() + " » : ";
+            int[] t = boite(d);
+            String titre = d.etape() == Metre.PREMIER ? "clic droit au sol, dans un coin" : d.etape() == Metre.OPPOSE ? "clic droit sur le coin opposé"
+                    : "clic droit pour valider";
+            if (nom.isEmpty()) titre = Character.toUpperCase(titre.charAt(0)) + titre.substring(1);
+            bulle(g, f, Ui.modernBold(nom + titre), g.guiWidth() / 2, 12, 0xE0141619, 0xFFFFFFFF);
+            int y = 31;
+            if (t != null && d.etape() != Metre.PREMIER) {
+                int x = t[3] - t[0] + 1, z = t[5] - t[2] + 1;
+                bulle(g, f, Ui.modernBold(x + " × " + z + " blocs, soit " + x * z + " m²" + (d.etape() == Metre.PRET ? ", hauteur " + d.haut() : "")), g.guiWidth() / 2, y, 0xE0141619, 0xFFE8B84A);
+                y += 19;
+            }
+            bulle(g, f, Ui.modern((d.etape() == Metre.PRET ? "Maj + molette : hauteur  ·  " : "") + "Clic gauche sur un bloc : annuler"), g.guiWidth() / 2, y, 0xB0141619, 0xFFB4B8BE);
         }
+    }
+
+    /** La mesure en cours à montrer ; celle du mètre, seulement quand on le tient. */
+    private static Metre.MesurePayload mesure() {
+        Metre.MesurePayload d = Metre.encours;
+        Minecraft mc = Minecraft.getInstance();
+        return d == null || mc.player == null || d.metre() && !(mc.player.getMainHandItem().getItem() instanceof MetreItem) ? null : d;
+    }
+
+    /** x1, y1, z1, x2, y2, z2 de la boîte mesurée, jusqu'au bloc visé tant que le coin opposé n'est pas posé ; null si on ne vise rien. */
+    private static int[] boite(Metre.MesurePayload d) {
+        BlockPos vise = Minecraft.getInstance().hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK ? bh.getBlockPos() : null;
+        BlockPos a = d.etape() == Metre.PREMIER ? vise : d.a(), b = d.etape() == Metre.PRET ? d.b() : vise == null ? a : vise;
+        if (a == null) return null;
+        int y = Math.min(a.getY(), b.getY()), haut = d.etape() == Metre.PRET ? d.haut() : Math.max(1, Math.abs(a.getY() - b.getY()) + 1);
+        return new int[]{Math.min(a.getX(), b.getX()), y, Math.min(a.getZ(), b.getZ()), Math.max(a.getX(), b.getX()), y + haut - 1, Math.max(a.getZ(), b.getZ())};
     }
 
     private static void bulle(GuiGraphics g, Font f, Component c, int cx, int y, int fond, int color) {
@@ -295,24 +330,22 @@ public final class Viseur {
         if (prises > p.prises() && age < 160) g.fill(x, y, x + cw, y + ch, Ui.alpha(0xFFFFFF, 0.85F * (1 - age / 160F)));
     }
 
-    /** Le terrain en cours de sélection. */
+    /** Le terrain en cours de mesure : ses arêtes, et un trait à chaque bloc de hauteur. */
     private static void terrain(RenderLevelStageEvent event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) return;
-        BlockPos vise = mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK ? bh.getBlockPos() : null;
-        BlockPos coin = ImmobilierNetwork.delim.premier() ? ImmobilierNetwork.delim.coin() : vise;
-        if (coin == null) return;
+        Metre.MesurePayload d = mesure();
+        int[] t = boite(d);
+        if (t == null) return;
         Vec3 cam = event.getCamera().getPosition();
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-        BlockPos fin = ImmobilierNetwork.delim.premier() && vise != null ? vise : coin;
-        double y = Math.min(coin.getY(), fin.getY());
-        AABB box = new AABB(Math.min(coin.getX(), fin.getX()), y, Math.min(coin.getZ(), fin.getZ()),
-                Math.max(coin.getX(), fin.getX()) + 1, y + 4, Math.max(coin.getZ(), fin.getZ()) + 1);
-        for (int i = 0; i < 4; i++) LevelRenderer.renderLineBox(pose, lines, box.setMaxY(y + 1.02 + i), 0.85F, 0.64F, 0.25F, i == 3 ? 1F : 0.45F);
+        AABB box = new AABB(t[0], t[1], t[2], t[3] + 1, t[4] + 1, t[5] + 1).inflate(0.01);
+        LevelRenderer.renderLineBox(pose, lines, box, 0.91F, 0.72F, 0.29F, 1F);
+        for (int y = t[1] + 1; y <= t[4]; y++) {
+            LevelRenderer.renderLineBox(pose, lines, new AABB(box.minX, y, box.minZ, box.maxX, y, box.maxZ), 0.91F, 0.72F, 0.29F, 0.35F);
+        }
         pose.popPose();
         buffers.endBatch(RenderType.lines());
     }

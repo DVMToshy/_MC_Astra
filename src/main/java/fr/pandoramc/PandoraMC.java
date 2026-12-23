@@ -148,6 +148,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.immobilier.ImmobilierPc::register);
         fr.pandoramc.immobilier.ImmobilierBlockEntity.BLOCK_ENTITIES.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.immobilier.ImmobilierNetwork.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.immobilier.Metre.class);
         modEventBus.addListener(fr.pandoramc.tableau.Tableaux::register);
         // Pavé numérique des blocs à code (coffre-fort).
         modEventBus.addListener(fr.pandoramc.content.Keypad::register);
