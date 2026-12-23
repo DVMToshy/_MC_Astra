@@ -1,6 +1,7 @@
 package fr.pandoramc.flore;
 
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -232,9 +233,8 @@ public final class Cueillette {
             player.displayClientMessage(Component.literal(roots ? "La tige a cassé. Les racines vont repousser." : "La tige a cassé : la plante est perdue.").withColor(0xF0A0A4), true);
             return;
         }
-        ItemStack stack = new ItemStack(state.getBlock());
-        ItemStack shown = stack.copy();
-        if (hand != null && player.getRandom().nextInt(100) < couteau.chance()) stack.setCount(2);
+        List<ItemStack> butin = FloreButin.roll(state, s.butin(), player.getRandom());
+        if (hand != null && player.getRandom().nextInt(100) < couteau.chance()) butin.forEach(i -> i.setCount(i.getCount() * 2));
         // Un peu de terre (ou du mur) part avec les racines.
         Direction out = FloreBlock.outward(state);
         BlockState ground = level.getBlockState(pos.relative(out.getOpposite()));
@@ -243,8 +243,15 @@ public final class Cueillette {
         level.playSound(null, pos, SoundEvents.CROP_BREAK, SoundSource.PLAYERS, 1F, 0.8F);
         if (hand != null) level.playSound(null, pos, SoundEvents.GROWING_PLANT_CROP, SoundSource.PLAYERS, 1F, 1F);
         else level.playSound(null, pos, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.PLAYERS, 0.8F, 0.9F);
-        player.displayClientMessage(Component.literal("Cueilli : " + shown.getHoverName().getString() + (stack.getCount() > 1 ? " ×" + stack.getCount() : "")).withColor(0x9FE3BF), true);
-        if (!player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false);
+        if (butin.isEmpty()) {
+            player.displayClientMessage(Component.literal("Rien à récupérer sur cette plante."), true);
+            return;
+        }
+        player.displayClientMessage(Component.literal("Cueilli : " + FloreButin.noms(butin)).withColor(0x9FE3BF), true);
+        ItemStack shown = butin.getFirst().copyWithCount(1);
+        for (ItemStack stack : butin) {
+            if (!player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false);
+        }
         LootNetwork.anim(player, SearchAnim.INSPECT, shown);
     }
 
