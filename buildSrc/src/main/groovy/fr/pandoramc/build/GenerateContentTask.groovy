@@ -795,6 +795,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.materiel == true) block.materiel = true
         // Bloc qui garde des doses d'engrais (voir agriculture.Engrais).
         if (data.engrais == true) block.engrais = true
+        // Table de greffe des OGM.
+        if (data.greffe == true) block.greffe = true
         // Table sur laquelle on remplit les sachets de champignons séchés.
         if (data.ensachage == true) block.ensachage = true
         if (data.contenant != null) {

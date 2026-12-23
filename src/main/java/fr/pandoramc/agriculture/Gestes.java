@@ -46,7 +46,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * et montre le geste à tous les joueurs autour.
  */
 public final class Gestes {
-    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR, ENGRAIS }
+    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR, ENGRAIS, GREFFER }
 
     /** Un geste et les emplacements touchés. {@code message} : pourquoi rien n'est possible. */
     public record Geste(Type type, List<Integer> places, @Nullable String message) {
@@ -229,14 +229,17 @@ public final class Gestes {
             case RECOLTER -> {
                 List<ItemStack> tout = new ArrayList<>();
                 String nom = "";
+                boolean pique = false;
                 for (int i : s.geste.places) {
                     Plant x = be.plant(i);
                     if (x == null || !x.mur()) continue;
                     nom = x.plante.nom;
+                    pique |= Genes.effet(x.genes, Trait.RESISTANT) > 0;
                     terre(level, be.monde(i));
                     tout.addAll(be.recolter(i, note, level.random));
                 }
                 if (tout.isEmpty()) return;
+                if (pique && main.isEmpty()) p.hurt(p.damageSources().cactus(), 1);
                 tout.forEach(st -> donner(p, st));
                 son(level, be, SoundEvents.CROP_BREAK, 0.9F);
                 dire(p, note, nom + " : récolte faite");
@@ -292,7 +295,7 @@ public final class Gestes {
         if (s.fait >= s.geste.places.size()) return false;
         if (!s.plante.champignon) main.consume(1, p);   // un bocal, lui, est rendu vide à la fin
         int i = s.geste.places.get(s.fait++);
-        be.semer(i, s.plante);
+        be.semer(i, s.plante, Genes.aSemer(s.item));
         s.semes++;
         terre(s.level, be.monde(i));
         s.level.playSound(null, s.pos, SoundEvents.CROP_PLANTED, SoundSource.BLOCKS, 0.7F, 1);

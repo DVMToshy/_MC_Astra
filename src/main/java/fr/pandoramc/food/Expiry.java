@@ -67,6 +67,11 @@ public final class Expiry {
 
     /** Durée de vie de cet aliment en jours de jeu (0 = ne se périme pas). */
     public static double daysFor(ItemStack stack) {
+        // Un OGM rapide pourrit deux fois plus vite.
+        return fr.pandoramc.agriculture.Genes.rapide(stack) ? daysOf(stack) / 2 : daysOf(stack);
+    }
+
+    private static double daysOf(ItemStack stack) {
         if (stack.isEmpty() || !stack.has(DataComponents.FOOD) || stack.is(ROTTEN_FOOD.get())) return 0;
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (PandoraMC.MODID.equals(id.getNamespace()) && CONTENT_DAYS.containsKey(id.getPath())) {
