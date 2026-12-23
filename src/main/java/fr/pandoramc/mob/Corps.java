@@ -198,7 +198,7 @@ public final class Corps {
             }
             List<String> got = new ArrayList<>();
             for (Butin.Drop d : entry.drops()) {
-                if (!d.skin()) continue;
+                if (!d.skin() || !Butin.fits(body, d)) continue;
                 ItemStack stack = d.roll(body.getRandom());
                 if (stack.isEmpty()) continue;
                 got.add(stack.getCount() + " × " + stack.getHoverName().getString());

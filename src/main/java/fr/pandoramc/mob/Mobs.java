@@ -323,7 +323,7 @@ public final class Mobs {
             // Très lente et peu méfiante : elle ne remarque un joueur que de près.
             new Def(Chenille.ID, "Chenille", "Animal d'ambiance, très lent", 0xC8702F, CHENILLE,
                     List.of(new Variant("Verte", 0x6B7A35), new Variant("Ourson", 0x9A5228), new Variant("Rayée", 0xD9B23C),
-                            new Variant("Épineuse", 0x2E3040), new Variant("Luisante", 0x5FE0D0), new Variant("Cornue", 0x3F8C7C)),
+                            new Variant("Épineuse", 0x2E3040), new Variant("Luisante", 0xB4CC48), new Variant("Cornue", 0x3F8C7C)),
                     List.of(new Anim("idle", "Repos"), new Anim("grignote", "Grignote"), new Anim("dresse", "Se dresse"),
                             new Anim("boule", "Boule"), new Anim("marche", "Marche"), new Anim("course", "Fuite"),
                             new Anim("mort", "Mort")),

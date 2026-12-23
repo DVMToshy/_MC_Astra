@@ -119,7 +119,22 @@ public final class Butin {
             Rat.ID, List.of(skin("queue_de_rat", 1, 1, 70), skin("incisives_de_rat", 1, 1, 40)),
             Mulot.ID, List.of(skin("queue_de_mulot", 1, 1, 70)),
             RatonLaveur.ID, List.of(skin("peau_de_raton_laveur", 1, 1, 100), skin("queue_de_raton_laveur", 1, 1, 80),
-                    skin("patte_de_raton_laveur", 1, 2, 50)));
+                    skin("patte_de_raton_laveur", 1, 2, 50)),
+            Chenille.ID, List.of(skin("poils_urticants", 1, 3, 80), skin("filaments_de_chenille", 1, 2, 80), skin("epines_de_chenille", 1, 2, 80),
+                    skin("glande_luisante", 1, 1, 80), skin("corne_de_chenille", 1, 2, 80)));
+
+    /** Items qui ne viennent que d'une variante de chenille (ex. la corne, de la cornue). */
+    private static final Map<String, String> VARIANTES = Map.of(
+            PandoraMC.MODID + ":poils_urticants", "ourson", PandoraMC.MODID + ":filaments_de_chenille", "rayee",
+            PandoraMC.MODID + ":epines_de_chenille", "epineuse", PandoraMC.MODID + ":glande_luisante", "luisante",
+            PandoraMC.MODID + ":corne_de_chenille", "cornue");
+
+    /** Faux si cet item vient d'une autre variante que celle de cette chenille ; toujours vrai pour les autres mobs. */
+    static boolean fits(LivingEntity entity, Drop drop) {
+        if (!(entity instanceof Chenille c)) return true;
+        String variant = VARIANTES.get(drop.item());
+        return variant == null || variant.equals(Chenille.COLORS[c.getVariant()]);
+    }
 
     private static List<Drop> withParts(String mob, List<Drop> drops) {
         List<Drop> out = new ArrayList<>(drops);
@@ -136,6 +151,7 @@ public final class Butin {
             Rat.ID, new Entry(CORPS_DEF, 2, withParts(Rat.ID, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30)))),
             Mulot.ID, new Entry(CORPS_DEF, 2, withParts(Mulot.ID, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20)))),
             RatonLaveur.ID, new Entry(CORPS_DEF, 3, withParts(RatonLaveur.ID, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50)))),
+            Chenille.ID, new Entry(CORPS_DEF, 2, withParts(Chenille.ID, List.of(skin("chair_de_chenille", 1, 2, 100), skin("soie_de_chenille", 1, 2, 60)))),
             Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN));
 
     public static Map<String, Entry> all() {
@@ -169,6 +185,10 @@ public final class Butin {
                 if (!root.has("parties"))
                     for (Map.Entry<String, Entry> e : all.entrySet())
                         e.setValue(new Entry(e.getValue().corps(), e.getValue().coupes(), withParts(e.getKey(), e.getValue().drops())));
+                // Réglages enregistrés avant le butin des chenilles : elles le reçoivent une fois.
+                Entry chenille = all.get(Chenille.ID);
+                if (!root.has("chenille") && chenille != null && chenille.drops().isEmpty())
+                    all.put(Chenille.ID, new Entry(chenille.corps(), base(Chenille.ID).coupes(), base(Chenille.ID).drops()));
             } catch (Exception ignored) {
                 // JSON abîmé : réglages de base plutôt que de planter.
             }
@@ -241,6 +261,7 @@ public final class Butin {
         root.addProperty("v", 2);
         root.addProperty("humain", true);
         root.addProperty("parties", true);
+        root.addProperty("chenille", true);
         root.add("mobs", mobs);
         return root.toString();
     }
@@ -273,7 +294,7 @@ public final class Butin {
         if (id == null) return;
         Entry e = of(entity, id);
         for (Drop d : e.drops()) {
-            if (d.skin()) continue;
+            if (d.skin() || !fits(entity, d)) continue;
             ItemStack stack = d.roll(entity.getRandom());
             if (stack.isEmpty()) continue;
             ItemEntity drop = new ItemEntity(entity.level(), entity.getX(), entity.getY() + 0.3, entity.getZ(), stack);
