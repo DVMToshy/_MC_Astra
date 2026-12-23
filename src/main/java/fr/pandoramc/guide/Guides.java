@@ -33,6 +33,7 @@ public final class Guides {
     private static final Map<String, Supplier<String>> VALEURS = new HashMap<>();
     private static final Map<String, BooleanSupplier> CONDITIONS = new HashMap<>();
     private static final Map<String, Supplier<List<Ligne>>> LISTES = new HashMap<>();
+    private static final Map<String, Supplier<List<String>>> OBJETS = new HashMap<>();
 
     /** Côté client : ouvre un livre (branché par le client). */
     public static Consumer<String> ouvreur = nom -> {};
@@ -52,6 +53,17 @@ public final class Guides {
     /** Liste calculée : {@code {"liste": "nom"}}. */
     public static void liste(String nom, Supplier<List<Ligne>> l) {
         LISTES.put(nom, l);
+    }
+
+    /** Objets réglables : {@code @nom} dans une chaîne ou une fiche ({@code @+nom} : tous, avec des « + »). */
+    public static void objets(String nom, Supplier<List<String>> l) {
+        OBJETS.put(nom, l);
+    }
+
+    public static List<String> objets(String nom) {
+        Supplier<List<String>> l = OBJETS.get(nom);
+        if (l == null) PandoraMC.LOGGER.warn("PandoraMC : objets de guide inconnus « {} »", nom);
+        return l == null ? List.of() : l.get();
     }
 
     @Nullable

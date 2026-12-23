@@ -21,6 +21,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -28,6 +29,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -68,12 +70,12 @@ public final class LaboReglages {
         REPRISES(4, "Retours possibles au séchoir", 2, 0, 9, 1, ""),
         CONSO_VENTILATEUR(4, "Ventilateur : consommation", 2, 0, 100, 1, " x 0,1 L/h"),
         SACHET_ACTIF(5, "Ensachage possible", 1),
-        SACHET_CHAPEAUX(5, "Chapeaux par sachet", 3, 1, 3, 1, ""),
+        SACHET_CHAPEAUX(5, "Quantité par sachet", 3, 1, 3, 1, ""),
         SACHET_LARGE(5, "Ouverture du sachet", 100, 50, 200, 10, " %"),
         MAL_FERME(5, "Mal fermé : s'abîme en", 30, 1, 600, 1, " min"),
         BROYEUR_ACTIF(6, "Broyeur utilisable", 1),
-        BROYEUR_CHAPEAUX(6, "Chapeaux à mettre", 3, 1, 3, 1, ""),
-        POUDRE(6, "Doses si c'est parfait", 3, 1, 16, 1, ""),
+        BROYEUR_CHAPEAUX(6, "Quantité à mettre", 3, 1, 3, 1, ""),
+        POUDRE(6, "Quantité si c'est parfait", 3, 1, 16, 1, ""),
         TOURS(6, "Tours de manivelle", 10, 3, 40, 1, ""),
         BROYEUR_VITESSE(6, "Vitesse demandée", 100, 50, 200, 10, " %"),
         BROYEUR_ZONE(6, "Taille de la zone verte", 100, 40, 200, 10, " %"),
@@ -87,20 +89,20 @@ public final class LaboReglages {
         FLAQUE(7, "Sol glissant si ça déborde", 30, 0, 300, 5, " s"),
         CONSO_CUVE(7, "Consommation en marche", 8, 0, 100, 1, " x 0,1 L/h"),
         PRESSE_ACTIF(8, "Presse utilisable", 1),
-        PRESSE_DOSES(8, "Doses à mettre", 3, 1, 3, 1, ""),
+        PRESSE_DOSES(8, "Quantité à mettre", 3, 1, 3, 1, ""),
         PRESSE_EFFETS(8, "Effets par pastille au maximum", 1, 1, 2, 1, ""),
         PRESSE_VITESSE(8, "Vitesse du levier", 100, 40, 200, 10, " %"),
         PRESSE_ZONE(8, "Taille de la zone verte", 100, 40, 200, 10, " %"),
-        PASTILLES(8, "Pastilles si c'est parfait", 4, 1, 16, 1, ""),
+        PASTILLES(8, "Quantité si c'est parfait", 4, 1, 16, 1, ""),
         ALAMBIC_ACTIF(9, "Alambic utilisable", 1),
         ALAMBIC_COURANT(9, "Courant requis", 1),
         ALAMBIC_ECLATE(9, "Peut éclater", 1),
-        ALAMBIC_DOSES(9, "Doses à mettre", 3, 1, 3, 1, ""),
+        ALAMBIC_DOSES(9, "Quantité à mettre", 3, 1, 3, 1, ""),
         ALAMBIC_DUREE(9, "Durée de la distillation", 45, 10, 300, 5, " s"),
         ALAMBIC_ZONE(9, "Taille de la zone verte", 100, 40, 200, 10, " %"),
         SECOURS(9, "Temps pour ouvrir la vanne", 3, 1, 15, 1, " s"),
         FUMEE(9, "Fumée si ça éclate", 30, 0, 300, 5, " s"),
-        FIOLES(9, "Fioles si c'est parfait", 2, 1, 16, 1, ""),
+        FIOLES(9, "Quantité si c'est parfait", 2, 1, 16, 1, ""),
         ODEUR(9, "Attire les monstres à", 24, 0, 64, 4, " blocs"),
         CONSO_ALAMBIC(9, "Consommation en marche", 15, 0, 100, 1, " x 0,1 L/h");
 
@@ -142,6 +144,97 @@ public final class LaboReglages {
         /** Valeur actuelle, en fraction de 100 %. */
         public float pct() {
             return val() / 100F;
+        }
+    }
+
+    /**
+     * Un objet demandé ou donné par une machine : sa page, son nom, combien de choix au maximum (1 : un seul, c'est ce qu'on obtient)
+     * et les objets de départ. {@code vide} : la liste peut être vide.
+     */
+    public enum Objet {
+        SECHOIR_ENTREE(4, "À faire sécher", 5, false, Labo.FRAIS),
+        SECHOIR_SORTIE(4, "Une fois sec", 1, false, Labo.SECHE),
+        SECHOIR_AIDE(4, "Pour sécher plus vite", 5, true, Labo.VENTILATEUR),
+        SECHOIR_HUMIDE(4, "Repris trop tôt", 1, false, Labo.HUMIDE),
+        SACHET_VIDE(5, "À tenir en main", 5, false, Labo.SACHET),
+        SACHET_ENTREE(5, "À mettre dedans", 5, false, Labo.SECHE),
+        SACHET_SORTIE(5, "Ce qu'on obtient", 1, false, Labo.SACHET_PLEIN),
+        BROYEUR_ENTREE(6, "À broyer", 5, false, Labo.SECHE),
+        BROYEUR_SORTIE(6, "Ce qu'on obtient", 1, false, Labo.POUDRE),
+        CUVE_ENTREE(7, "À verser en premier", 5, false, Labo.POUDRE),
+        CUVE_SORTIE(7, "Ce qu'on obtient", 1, false, Labo.MELANGE),
+        PRESSE_ENTREE(8, "À presser", 5, false, Labo.MELANGE),
+        PRESSE_SORTIE(8, "Ce qu'on obtient", 1, false, Labo.PASTILLE),
+        ALAMBIC_ENTREE(9, "À distiller", 5, false, Labo.MELANGE),
+        ALAMBIC_SORTIE(9, "Ce qu'on obtient", 1, false, Labo.FIOLE),
+        ALAMBIC_REPARER(9, "Pour le réparer (il faut tout)", 5, true, Labo.TUYAU, Labo.RUBAN);
+
+        /** Produits finis : ceux qui se prennent et se vendent. */
+        public static final List<Objet> FINIS = List.of(SACHET_SORTIE, PRESSE_SORTIE, ALAMBIC_SORTIE);
+
+        public final int page, max;
+        public final String nom;
+        public final boolean vide;
+        public final List<String> base;
+
+        Objet(int page, String nom, int max, boolean vide, String... base) {
+            this.page = page;
+            this.nom = nom;
+            this.max = max;
+            this.vide = vide;
+            this.base = java.util.Arrays.stream(base).map(b -> PandoraMC.MODID + ":" + b).toList();
+        }
+
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        /** Ce que cette étape donne ensuite à d'autres machines. */
+        public List<Objet> suivants() {
+            return switch (this) {
+                case SECHOIR_SORTIE -> List.of(SACHET_ENTREE, BROYEUR_ENTREE);
+                case BROYEUR_SORTIE -> List.of(CUVE_ENTREE);
+                case CUVE_SORTIE -> List.of(PRESSE_ENTREE, ALAMBIC_ENTREE);
+                default -> List.of();
+            };
+        }
+
+        /** Les objets choisis sur ce serveur. */
+        public List<String> ids() {
+            return current.objets.getOrDefault(this, base);
+        }
+
+        public boolean est(ItemStack s) {
+            return !s.isEmpty() && ids().contains(BuiltInRegistries.ITEM.getKey(s.getItem()).toString());
+        }
+
+        /** Le premier objet choisi (celui de départ s'il n'existe plus). */
+        public ItemStack pile(int n) {
+            for (String id : ids()) {
+                Item i = BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+                if (i != net.minecraft.world.item.Items.AIR) return new ItemStack(i, n);
+            }
+            return new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(base.get(0))), n);
+        }
+
+        public ItemStack pile() {
+            return pile(1);
+        }
+
+        /** « Chapeau séché ou Pomme », dans la langue du joueur. */
+        public MutableComponent noms(String lien) {
+            MutableComponent c = Component.empty();
+            int n = 0;
+            for (String id : ids()) {
+                if (n++ > 0) c.append(lien);
+                c.append(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))).getHoverName());
+            }
+            return c;
+        }
+
+        /** Ce produit sort d'une machine en ce moment. */
+        public static boolean fini(String id) {
+            return FINIS.stream().anyMatch(o -> o.ids().contains(id));
         }
     }
 
@@ -190,12 +283,14 @@ public final class LaboReglages {
     /** Tous les réglages. Le menu en modifie une copie. */
     public static final class Regles {
         public final Map<Cle, Integer> cles = new EnumMap<>(Cle.class);
+        public final Map<Objet, List<String>> objets = new EnumMap<>(Objet.class);
         public final Map<Effet, PourEffet> effets = new EnumMap<>(Effet.class);
         public final Map<Qualite, PourQualite> qualites = new EnumMap<>(Qualite.class);
         public final Map<String, Drogue> drogues = new LinkedHashMap<>();
 
         public Regles() {
             for (Cle c : Cle.values()) cles.put(c, c.base);
+            for (Objet x : Objet.values()) objets.put(x, new ArrayList<>(x.base));
             for (Effet e : Effet.values()) effets.put(e, new PourEffet(e));
             for (Qualite q : Qualite.values()) qualites.put(q, new PourQualite(q));
             drogue(Labo.SACHET_PLEIN, 2);
@@ -242,6 +337,9 @@ public final class LaboReglages {
     public static String toJson(Regles r, boolean points) {
         JsonObject o = new JsonObject();
         r.cles.forEach((c, v) -> o.addProperty(c.id(), v));
+        JsonObject objets = new JsonObject();
+        r.objets.forEach((x, l) -> objets.add(x.id(), liste(l)));
+        o.add("objets", objets);
         JsonObject effets = new JsonObject();
         r.effets.forEach((e, x) -> {
             JsonObject j = new JsonObject();
@@ -291,6 +389,12 @@ public final class LaboReglages {
         try {
             JsonObject o = json == null || json.isBlank() ? new JsonObject() : JsonParser.parseString(json).getAsJsonObject();
             for (Cle c : Cle.values()) r.cles.put(c, nombre(o, c.id(), c.base, c.min, c.max));
+            JsonObject objets = objet(o, "objets");
+            for (Objet x : Objet.values()) {
+                if (!objets.has(x.id())) continue;
+                List<String> l = textes(objets, x.id(), x.max).stream().filter(i -> ResourceLocation.tryParse(i) != null).toList();
+                if (!l.isEmpty() || x.vide) r.objets.put(x, new ArrayList<>(l));
+            }
             JsonObject effets = objet(o, "effets");
             for (Effet e : Effet.values()) {
                 PourEffet x = r.effets.get(e);

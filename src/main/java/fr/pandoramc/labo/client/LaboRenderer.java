@@ -10,6 +10,7 @@ import fr.pandoramc.labo.Effet;
 import fr.pandoramc.labo.Labo;
 import fr.pandoramc.labo.LaboBlock;
 import fr.pandoramc.labo.LaboBlockEntity;
+import fr.pandoramc.labo.LaboReglages.Objet;
 import fr.pandoramc.labo.Lot;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -193,7 +194,7 @@ public class LaboRenderer implements BlockEntityRenderer<LaboBlockEntity> {
             d.piece("helice", p -> p.mulPose(Axis.ZP.rotationDegrees(a)));
         }
         float t = be.sechage(partialTick), s = t * t * (3 - 2 * t);
-        ItemStack sec = new ItemStack(Labo.item(Labo.SECHE));
+        ItemStack sec = Objet.SECHOIR_SORTIE.pile();
         long now = Util.getMillis();
         for (int i = 0; i < LaboBlockEntity.CLAIES; i++) {
             ItemStack frais = be.contenu(i);
@@ -241,7 +242,7 @@ public class LaboRenderer implements BlockEntityRenderer<LaboBlockEntity> {
             d.item(d.be.contenu(i), x, 13.1F + i * 0.5F - t * 3, z, 4.6F * (1 - 0.75F * t), i * 80 + (float) d.temps * g.force * 60, 1, null, i);
         }
         if (n > 0 || fini) {
-            ItemStack poudre = new ItemStack(Labo.item(Labo.POUDRE));
+            ItemStack poudre = Objet.BROYEUR_SORTIE.pile();
             d.item(poudre, 8, 2.45F, 6.6F - ouvre, 1.2F + 3.8F * (fini ? 1 : fait), 0, fait > 0.03F || fini ? 1 : 0, null, 0);
             if (g.force > 0.15F && !fini) {
                 for (int i = 0; i < 6; i++) {
@@ -300,7 +301,7 @@ public class LaboRenderer implements BlockEntityRenderer<LaboBlockEntity> {
         int rgb = Effet.couleur(fini && melange.isEmpty() ? java.util.List.of() : Lot.de(melange).effets());
         if (fini) {
             // Les pastilles sautent une par une dans le bac.
-            ItemStack p = new ItemStack(Labo.item(Labo.PASTILLE));
+            ItemStack p = Objet.PRESSE_SORTIE.pile();
             p.set(Lot.TYPE.get(), Lot.de(melange).avecMotif(g.motif));
             for (int i = 0; i < 4; i++) {
                 float t = Mth.clamp((Util.getMillis() - g.recu) / 350F - i * 0.55F, 0, 1);
@@ -330,7 +331,7 @@ public class LaboRenderer implements BlockEntityRenderer<LaboBlockEntity> {
         d.piece("vanne", p -> p.mulPose(Axis.ZP.rotationDegrees(g.angle)));
         boolean fini = g.etape == Labo.FINI && g.joueur >= 0;
         if (d.be.nombre() == 0 && !fini) return;
-        ItemStack fiole = new ItemStack(Labo.item(Labo.FIOLE));
+        ItemStack fiole = Objet.ALAMBIC_SORTIE.pile();
         Lot l = Lot.de(d.be.contenu(0));
         fiole.set(Lot.TYPE.get(), l);
         int rgb = Effet.couleur(l.effets());

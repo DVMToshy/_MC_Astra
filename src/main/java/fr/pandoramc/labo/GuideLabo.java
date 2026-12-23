@@ -11,6 +11,7 @@ import fr.pandoramc.guide.Guides;
 import fr.pandoramc.guide.Guides.Ligne;
 import fr.pandoramc.labo.LaboReglages.Cle;
 import fr.pandoramc.labo.LaboReglages.Drogue;
+import fr.pandoramc.labo.LaboReglages.Objet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 
@@ -33,6 +34,11 @@ final class GuideLabo {
             Guides.valeur(c.id(), () -> c.unite.contains("0,1") ? c.val() / 10 + "," + c.val() % 10 + " L/h" : c.val() + c.unite + (c == Cle.DEGATS && c.val() > 1 ? "s" : ""));
             Guides.condition(c.id(), c::oui);
         }
+        for (Objet o : Objet.values()) {
+            Guides.objets("labo." + o.id(), o::ids);
+            Guides.valeur("objet." + o.id(), () -> o.noms(o == Objet.ALAMBIC_REPARER ? " + " : " ou ").getString());
+            Guides.condition("objet." + o.id(), () -> !o.ids().isEmpty());
+        }
         for (Effet e : Effet.values()) Guides.valeur("effet." + e.id(), e::nom);
         for (Qualite q : Qualite.values()) Guides.valeur("qualite." + q.id(), () -> q.nom().toLowerCase(Locale.ROOT));
         Guides.liste("labo.effets", () -> {
@@ -54,7 +60,7 @@ final class GuideLabo {
             for (Drogue d : LaboReglages.copie().drogues.values()) {
                 ResourceLocation id = ResourceLocation.tryParse(d.item);
                 if (!d.actif || id == null || !BuiltInRegistries.ITEM.containsKey(id)) continue;
-                boolean labo = BuiltInRegistries.ITEM.get(id) instanceof LaboItem;
+                boolean labo = Objet.fini(d.item) || BuiltInRegistries.ITEM.get(id) instanceof LaboItem;
                 String effets = !d.effets.isEmpty() || !labo ? Effet.noms(d.effets) : "ceux du produit";
                 out.add(new Ligne(List.of(d.item), new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(id)).getHoverName().getString(),
                         labo ? 0x8E6BFF : 0xD9A441, d.minutes + " min. Effets : " + effets + "." + (d.points > 0 ? " Dépendance : +" + d.points + "." : "")));
