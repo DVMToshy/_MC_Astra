@@ -12,8 +12,8 @@ package fr.pandoramc.blessures;
  * @param graine  hasard du dessin : la même marque a la même forme chez tout le monde
  * @param stade   0 = fraîche, 1 = sèche, 2 = cicatrise, 3 = presque partie
  * @param saigne  le sang coule encore
- * @param soins   soins déjà reçus : {@link #DESINFECTEE}, {@link #EXTRAITE}, {@link #RECOUSUE} et ce qui
- *                est posé dessus ({@link #pansement()})
+ * @param soins   soins déjà reçus : {@link #DESINFECTEE}, {@link #EXTRAITE}, {@link #RECOUSUE} ce qui
+ *                est posé dessus ({@link #pansement()}) et l'infection ({@link #infection()})
  */
 public record Blessure(int type, int taille, int partie, int face, float u, float v, int graine, int stade, boolean saigne, int soins) {
     public static final int BLEU = 0, COUPURE = 1, BALLE = 2, MORSURE = 3, FRACTURE = 4;
@@ -32,6 +32,20 @@ public record Blessure(int type, int taille, int partie, int face, float u, floa
 
     public int pansement() {
         return soins >> 3 & 7;
+    }
+
+    /** Infection de la plaie : 0 = aucune, 1 = rouge et gonflée, 2 = du pus, 3 = le joueur en est malade. */
+    public int infection() {
+        return soins >> 6 & 3;
+    }
+
+    /** Peau ouverte, où les microbes peuvent entrer. */
+    public boolean plaie() {
+        return type != BLEU && (type != FRACTURE || ouverte());
+    }
+
+    static int infecter(int soins, int infection) {
+        return soins & 63 | infection << 6;
     }
 
     /** Fracture dont l'os a percé la peau. */

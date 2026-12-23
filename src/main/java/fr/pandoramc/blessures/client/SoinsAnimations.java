@@ -53,7 +53,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 public final class SoinsAnimations {
     private static final long FONDU_MS = 250;
     private static final String[] NOMS = {"Désinfection de la plaie", "Extraction de la balle", "Points de suture", "Pose du pansement",
-            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle", "Injection de sérum"};
+            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle", "Injection de sérum", "Prise d'antibiotiques"};
 
     /** Durée du sursaut du blessé et du recul de la main après une erreur. */
     private static final long SURSAUT_MS = 480;
@@ -340,7 +340,7 @@ public final class SoinsAnimations {
         float[] m = jeu == null ? GesteSoin.mouvement(v.p.acte(), t, v.p.ticks()) : GesteSoin.suivre(jeu, cote);
         PoseStack pose = event.getPoseStack();
         MultiBufferSource buffers = event.getMultiBufferSource();
-        boolean seul = v.moi() && (v.p.acte() == Soins.AVALER || v.p.point().partie() == Impact.TETE);
+        boolean seul = v.moi() && (Soins.avale(v.p.acte()) || v.p.point().partie() == Impact.TETE);
         if (!seul) {
             pose.pushPose();
             pose.translate(-cote * m[3] * 0.006F * k, -m[2] * 0.006F * k, 0);

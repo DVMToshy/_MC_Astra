@@ -117,7 +117,7 @@ public final class Actes {
         Impact.Point p;
         if (visee != null) p = new Impact.Point(visee.partie(), visee.face(), visee.u(), visee.v());
         else if (soin.acte() == Soins.SERUM) p = Garrots.milieu(membre);
-        else if (soin.acte() == Soins.AVALER) p = new Impact.Point(Impact.TETE, Impact.DEVANT, 0.5F, 0.8F);
+        else if (Soins.avale(soin.acte())) p = new Impact.Point(Impact.TETE, Impact.DEVANT, 0.5F, 0.8F);
         else if (soin.acte() == Soins.INJECTER) {
             // Dans le bras libre du soignant s'il se pique lui-même.
             boolean gauche = soignant.getMainArm() == HumanoidArm.RIGHT == (main == InteractionHand.MAIN_HAND);
@@ -225,6 +225,8 @@ public final class Actes {
         int logees = ballesLogees(cible);
         Blessure b = Blessures.soigner(cible, c.soin, c.graine, moi, Soins.bonus(soignant));
         if (c.soin.pv() > 0) cible.heal(c.soin.pv());
+        boolean infecte = c.soin.acte() == Soins.ANTIBIOTIQUE && Blessures.marques(cible).stream().anyMatch(m -> m.infection() > 0);
+        if (infecte) Blessures.guerirInfection(cible);
         if (c.soin.acte() == Soins.SERUM) Garrots.injecter(cible, c.point.partie());
         String effet = Dependance.take(cible, c.item);
         if (c.soin.consomme() && !soignant.getAbilities().instabuild) soignant.getItemInHand(c.main).shrink(1);
@@ -239,12 +241,18 @@ public final class Actes {
         String texte;
         if (effet != null) texte = effet;
         else if (c.soin.acte() == Soins.SERUM) texte = "Le sérum agit : le membre reprend sa couleur." + (Garrots.serre(cible, c.point.partie()) ? " Retire vite le garrot." : "");
+        else if (infecte) texte = "Les antibiotiques agissent : l'infection recule.";
         else if (avant == null) texte = "Ça va mieux.";
         else if (c.soin.acte() == Soins.RETIRER) texte = "C'est retiré : la blessure est guérie.";
         else {
             String suite = b == null ? null : Soins.suite(b);
-            texte = suite == null ? "Blessure soignée." : (c.soin.acte() == Soins.GARROT ? "Le sang ne coule plus " + MEMBRES[Math.clamp(avant.partie() - Impact.BRAS_DROIT, 0, 3)] + ". " : balles > 0 ? "La balle est retirée. " : "C'est fait. ")
-                    + "Il faut maintenant " + suite + ".";
+            if (suite == null) {
+                texte = "Blessure soignée." + (b == null ? "" : Soins.danger(b));
+            } else {
+                boolean garrot = c.soin.acte() == Soins.GARROT;
+                texte = (garrot ? "Le sang ne coule plus " + MEMBRES[Math.clamp(avant.partie() - Impact.BRAS_DROIT, 0, 3)] + ". " : balles > 0 ? "La balle est retirée. " : "C'est fait. ")
+                        + (garrot ? "Il faut maintenant " + suite + "." : Soins.conseille(b, suite));
+            }
         }
         arreter(c, texte);
     }
@@ -275,7 +283,7 @@ public final class Actes {
             case Soins.DESINFECTER -> SoundEvents.BOTTLE_EMPTY;
             case Soins.EXTRAIRE, Soins.APAISER -> SoundEvents.HONEY_BLOCK_PLACE;
             case Soins.RETIRER -> SoundEvents.SHEEP_SHEAR;
-            case Soins.AVALER -> SoundEvents.GENERIC_EAT;
+            case Soins.AVALER, Soins.ANTIBIOTIQUE -> SoundEvents.GENERIC_EAT;
             default -> SoundEvents.WOOL_PLACE;
         };
     }

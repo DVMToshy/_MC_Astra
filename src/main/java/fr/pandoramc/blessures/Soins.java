@@ -60,8 +60,8 @@ public final class Soins {
 
     /** Gestes de soin. Les cinq premiers sont les étapes d'une blessure (voir {@link #etape}). */
     public static final int DESINFECTER = 0, EXTRAIRE = 1, RECOUDRE = 2, PANSER = 3, APAISER = 4, GARROT = 5, AVALER = 6,
-            INJECTER = 7, RETIRER = 8, COMPLET = 9, IMMOBILISER = 10, SERUM = 11;
-    public static final int ACTES = 12;
+            INJECTER = 7, RETIRER = 8, COMPLET = 9, IMMOBILISER = 10, SERUM = 11, ANTIBIOTIQUE = 12;
+    public static final int ACTES = 13;
     private static final String[] A_FAIRE = {"désinfecter la plaie", "extraire la balle", "recoudre la plaie", "poser un pansement",
             "apaiser le bleu (glace ou pommade)"};
 
@@ -90,11 +90,11 @@ public final class Soins {
 
         /** Un médicament ne touche pas aux blessures : il rend seulement des cœurs. */
         public boolean medicament() {
-            return acte == AVALER || acte == INJECTER || acte == SERUM;
+            return acte == AVALER || acte == INJECTER || acte == SERUM || acte == ANTIBIOTIQUE;
         }
 
         public boolean vide() {
-            return pv == 0 && acte != GARROT && acte != SERUM && (medicament() || types == 0 || marques == 0);
+            return pv == 0 && acte != GARROT && acte != SERUM && acte != ANTIBIOTIQUE && (medicament() || types == 0 || marques == 0);
         }
 
         /** Le même soin avec une valeur changée (nom du champ), ramenée dans ses limites. */
@@ -134,6 +134,11 @@ public final class Soins {
         }
     }
 
+    /** Un geste où l'objet va à la bouche. */
+    public static boolean avale(int acte) {
+        return acte == AVALER || acte == ANTIBIOTIQUE;
+    }
+
     /** Faut-il refermer cette blessure avec des points ? Toujours pour une fracture ouverte. */
     private static boolean aRecoudre(Blessure b) {
         return b.type() == Blessure.FRACTURE ? b.ouverte() : b.taille() >= current.recoudre().get(b.type());
@@ -141,7 +146,7 @@ public final class Soins {
 
     /**
      * Prochaine étape d'une blessure, ou -1 si elle est soignée. L'ordre : extraire, désinfecter, recoudre, panser ; une
-     * fracture finit par l'attelle, et une fracture simple ne demande qu'elle.
+     * fracture finit par l'attelle, et une fracture simple ne demande qu'elle. Désinfecter ne compte que si c'est obligatoire.
      */
     public static int etape(Blessure b) {
         Settings r = current;
@@ -153,6 +158,11 @@ public final class Soins {
         return b.pansement() != 0 ? -1 : b.type() == Blessure.FRACTURE ? IMMOBILISER : PANSER;
     }
 
+    /** Une plaie encore à l'air se désinfecte à tout moment ; une fois infectée, il est trop tard. */
+    private static boolean desinfectable(Blessure b) {
+        return b.plaie() && !b.a(Blessure.DESINFECTEE) && b.pansement() == 0 && b.infection() == 0 && b.stade() < 3;
+    }
+
     /** Ce soin est-il celui qu'attend cette blessure ? */
     public static boolean peut(Soin soin, Blessure b) {
         if (soin.medicament()) return false;
@@ -162,6 +172,7 @@ public final class Soins {
         return switch (soin.acte()) {
             case RETIRER -> etape < 0 && b.stade() >= 2 && b.aCouper();
             case COMPLET -> etape >= 0;
+            case DESINFECTER -> desinfectable(b) && (etape == DESINFECTER || !current.desinfecter());
             default -> etape == soin.acte();
         };
     }
@@ -198,9 +209,23 @@ public final class Soins {
     @Nullable
     public static String suite(Blessure b) {
         int etape = etape(b);
+        if (etape == DESINFECTER && b.infection() > 0) return "soigner l'infection avec des antibiotiques";
         if (etape == IMMOBILISER) return "poser une attelle";
         if (etape == EXTRAIRE && b.type() == Blessure.FRACTURE) return "retirer les éclats d'os";
         return etape < 0 ? null : A_FAIRE[etape];
+    }
+
+    /** Ce qui menace encore une plaie refermée, à dire au soignant, ou une phrase vide. */
+    static String danger(Blessure b) {
+        if (b.infection() > 0) return " Mais elle est infectée : il faut des antibiotiques.";
+        return current.infection().risque(b) > 0 ? " Sans désinfectant, elle peut s'infecter." : "";
+    }
+
+    /** La suite d'un soin, avec ce qu'il vaut mieux faire contre l'infection. */
+    static String conseille(Blessure b, String suite) {
+        if (b.infection() > 0 && etape(b) != DESINFECTER) return "Il faut maintenant " + suite + ", et des antibiotiques.";
+        if (!current.desinfecter() && desinfectable(b) && current.infection().risque(b) > 0) return "Tu peux désinfecter, puis il faut " + suite + ".";
+        return "Il faut maintenant " + suite + ".";
     }
 
     // --- Effets de base ---------------------------------------------------------------------------
@@ -214,7 +239,7 @@ public final class Soins {
     private static Map<String, Soin> base() {
         Map<String, Soin> m = new LinkedHashMap<>();
         m.put("desinfectant", new Soin(DESINFECTER, OUVERTE, 2, 4, false, 0, 2, true, 3, false, 0));
-        m.put("antibiotiques", new Soin(DESINFECTER, MORSURE, 3, 4, false, 2, 5, true, 3, false, 0));
+        m.put("antibiotiques", new Soin(ANTIBIOTIQUE, 0, 0, 4, false, 2, 5, true, 3, false, 0));
         m.put("vaccin", new Soin(DESINFECTER, MORSURE, MARQUES_MAX, 4, false, 0, 10, true, 3, false, 0));
         m.put("pince_medicale", new Soin(EXTRAIRE, BALLE | FRACTURE, 1, 3, false, 0, 3, false, 6, false, 0));
         m.put("scalpel", new Soin(EXTRAIRE, BALLE | FRACTURE, 1, 4, false, 0, 3, false, 8, true, 0));
@@ -252,7 +277,7 @@ public final class Soins {
      * @param gants      des gants médicaux dans l'autre main soignent une blessure de plus
      * @param tiers      les blessures trop graves doivent être soignées par un autre joueur
      * @param seul       gravité la plus haute qu'on soigne seul, par type de blessure (0 = jamais)
-     * @param desinfecter une plaie doit être désinfectée avant la suite
+     * @param desinfecter une plaie doit être désinfectée avant la suite (sinon, c'est un choix : elle peut s'infecter)
      * @param extraire   une balle doit être retirée d'abord
      * @param recoudre   gravité à partir de laquelle il faut recoudre, par type (5 = jamais)
      * @param bouger     bouger interrompt le soin
@@ -261,15 +286,16 @@ public final class Soins {
      * @param balle      le soignant récupère la balle qu'il retire
      * @param etats      niveaux de gravité, fractures et pansements à retirer
      * @param garrot     ce qui arrive à un garrot oublié
+     * @param infection  plaies non désinfectées
      * @param qte        mini-jeux joués par le soignant
      * @param soins      objets dont l'effet a été changé en jeu
      */
     public record Settings(boolean marques, int guerison, boolean saignement, int intensite, int duree, int perte,
                            boolean autrui, boolean gants, boolean tiers, List<Integer> seul, boolean desinfecter, boolean extraire,
-                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, boolean balle, Etats etats, Garrot garrot, Qte qte, Map<String, Soin> soins) {
+                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, boolean balle, Etats etats, Garrot garrot, Infection infection, Qte qte, Map<String, Soin> soins) {
         public static final int JAMAIS = 5;
-        public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, true, List.of(4, 2, 0, 2, 2), true, true,
-                List.of(JAMAIS, 3, 1, 4), true, 100, 5, true, Etats.DEFAULT, Garrot.DEFAULT, Qte.NORMAL, Map.of());
+        public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, true, List.of(4, 2, 0, 2, 2), false, true,
+                List.of(JAMAIS, 3, 1, 4), true, 100, 5, true, Etats.DEFAULT, Garrot.DEFAULT, Infection.DEFAULT, Qte.NORMAL, Map.of());
 
         public String toJson() {
             JsonObject o = new JsonObject();
@@ -282,7 +308,7 @@ public final class Soins {
             o.addProperty("autrui", autrui);
             o.addProperty("gants", gants);
             o.addProperty("tiers", tiers);
-            o.addProperty("desinfecter", desinfecter);
+            o.addProperty("desinfectionObligatoire", desinfecter);
             o.addProperty("extraire", extraire);
             o.addProperty("bouger", bouger);
             o.addProperty("gestes", gestes);
@@ -294,6 +320,7 @@ public final class Soins {
             for (int t = 0; t < Blessure.TYPES; t++) o.addProperty("seul" + t, seul.get(t));
             o.add("etats", etats.toJson());
             o.add("garrot", garrot.toJson());
+            o.add("infection", infection.toJson());
             o.add("qte", qte.toJson());
             JsonObject liste = new JsonObject();
             soins.forEach((id, s) -> liste.add(id, s.toJson()));
@@ -314,6 +341,8 @@ public final class Soins {
                         }
                     }
                 }
+                // Avant les infections, les antibiotiques désinfectaient les morsures.
+                if (!o.has("infection")) soins.computeIfPresent("antibiotiques", (id, s) -> s.acte() == DESINFECTER ? s.avec("acte", ANTIBIOTIQUE) : s);
                 List<Integer> seul = new ArrayList<>(), recoudre = new ArrayList<>();
                 for (int t = 0; t < 4; t++) {
                     recoudre.add(num(o, "recoudre" + t, d.recoudre.get(t), 1, JAMAIS));
@@ -322,10 +351,11 @@ public final class Soins {
                 return new Settings(flag(o, "marques", d.marques), num(o, "guerison", d.guerison, 10, 500),
                         flag(o, "saignement", d.saignement), num(o, "intensite", d.intensite, 1, 3), num(o, "duree", d.duree, 1, 60),
                         num(o, "perte", d.perte, 0, 20), flag(o, "autrui", d.autrui), flag(o, "gants", d.gants),
-                        flag(o, "tiers", d.tiers), List.copyOf(seul), flag(o, "desinfecter", d.desinfecter), flag(o, "extraire", d.extraire),
+                        flag(o, "tiers", d.tiers), List.copyOf(seul), flag(o, "desinfectionObligatoire", d.desinfecter), flag(o, "extraire", d.extraire),
                         List.copyOf(recoudre), flag(o, "bouger", d.bouger), num(o, "gestes", d.gestes, 20, 300), num(o, "soignee", d.soignee, 0, 60), flag(o, "balle", d.balle),
                         o.has("etats") ? Etats.fromJson(o.getAsJsonObject("etats")) : d.etats,
                         o.has("garrot") ? Garrot.fromJson(o.getAsJsonObject("garrot")) : d.garrot,
+                        o.has("infection") ? Infection.fromJson(o.getAsJsonObject("infection")) : d.infection,
                         o.has("qte") ? Qte.fromJson(o.getAsJsonObject("qte")) : d.qte,
                         Collections.unmodifiableMap(soins));
             } catch (RuntimeException e) {
@@ -415,6 +445,63 @@ public final class Soins {
             Garrot d = DEFAULT;
             return new Garrot(flag(o, "actif", d.actif), num(o, "attente", d.attente, 1, 120), num(o, "noir", d.noir, 1, 120),
                     num(o, "poison", d.poison, 0, 60), flag(o, "mortel", d.mortel), flag(o, "saigne", d.saigne));
+        }
+    }
+
+    /**
+     * Plaie non désinfectée : elle peut s'infecter, puis rendre malade. Seuls les antibiotiques la soignent alors.
+     *
+     * @param actif    les plaies peuvent s'infecter
+     * @param risques  risque d'une plaie légère, en %, par type de {@link Blessure}
+     * @param gravite  risque en plus par niveau de gravité, en %
+     * @param attente  minutes sans désinfectant avant que l'infection se déclare
+     * @param maladie  minutes d'infection avant que le joueur tombe malade
+     * @param perte    points de vie perdus par minute une fois malade (0 = aucun)
+     * @param ralentit ralentissement du malade, en %
+     * @param mortel   la maladie peut tuer
+     */
+    public record Infection(boolean actif, List<Integer> risques, int gravite, int attente, int maladie, int perte, int ralentit, boolean mortel) {
+        public static final Infection DEFAULT = new Infection(true, List.of(0, 10, 30, 40, 30), 15, 3, 5, 4, 15, false);
+
+        /** Risque de cette plaie, de 0 à 100. */
+        public int risque(Blessure b) {
+            if (!actif || !b.plaie() || b.a(Blessure.DESINFECTEE)) return 0;
+            int base = risques.get(b.type());
+            return base == 0 ? 0 : Math.min(100, base + gravite * (b.taille() - 1));
+        }
+
+        /** Les mêmes réglages avec une valeur changée (nom du champ), ramenée dans ses limites. */
+        public Infection avec(String champ, int valeur) {
+            JsonObject o = toJson();
+            o.addProperty(champ, valeur);
+            return fromJson(o);
+        }
+
+        public Infection avec(String champ, boolean valeur) {
+            JsonObject o = toJson();
+            o.addProperty(champ, valeur);
+            return fromJson(o);
+        }
+
+        private JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("actif", actif);
+            for (int t = 1; t < Blessure.TYPES; t++) o.addProperty("risque" + t, risques.get(t));
+            o.addProperty("gravite", gravite);
+            o.addProperty("attente", attente);
+            o.addProperty("maladie", maladie);
+            o.addProperty("perte", perte);
+            o.addProperty("ralentit", ralentit);
+            o.addProperty("mortel", mortel);
+            return o;
+        }
+
+        private static Infection fromJson(JsonObject o) {
+            Infection d = DEFAULT;
+            List<Integer> risques = new ArrayList<>(List.of(0));
+            for (int t = 1; t < Blessure.TYPES; t++) risques.add(num(o, "risque" + t, d.risques.get(t), 0, 100));
+            return new Infection(flag(o, "actif", d.actif), List.copyOf(risques), num(o, "gravite", d.gravite, 0, 50), num(o, "attente", d.attente, 1, 120),
+                    num(o, "maladie", d.maladie, 1, 120), num(o, "perte", d.perte, 0, 60), num(o, "ralentit", d.ralentit, 0, 80), flag(o, "mortel", d.mortel));
         }
     }
 
@@ -586,7 +673,7 @@ public final class Soins {
         }
         String refus = null;
         // Rendre des cœurs suffit pour un médicament, ou pour un pansement si aucune blessure n'est visible.
-        boolean coeurs = soin.pv() > 0 && cible.getHealth() < cible.getMaxHealth()
+        boolean coeurs = soin.pv() > 0 && soin.acte() != ANTIBIOTIQUE && cible.getHealth() < cible.getMaxHealth()
                 && (soin.medicament() || soin.acte() == COMPLET || marques.isEmpty());
         // Médicament d'une cure, ou produit d'une dépendance : utile même en pleine santé.
         boolean cure = visee == null && !coeurs && Dependance.listed(stack.getItem());
@@ -594,6 +681,7 @@ public final class Soins {
         int membre = soin.acte() == SERUM ? Garrots.aPiquer(soignant, cible) : -1;
         if (moi && soin.tiers() && current.tiers()) refus = "Vise un blessé, tout près : cet objet sert à soigner un autre joueur.";
         else if (soin.acte() == SERUM) refus = membre < 0 ? "Ce sérum sert sur un bras ou une jambe noircis par un garrot." : null;
+        else if (soin.acte() == ANTIBIOTIQUE && marques.stream().anyMatch(b -> b.infection() > 0)) refus = null;
         else if (visee == null && trop) refus = "C'est trop grave pour te soigner seul : demande à un autre joueur.";
         else if (cure) refus = pasCure;
         else if (visee == null && !coeurs) refus = conseil(soin, marques, moi);
@@ -623,6 +711,8 @@ public final class Soins {
 
     /** Pourquoi cet objet ne sert à rien maintenant, et quoi faire. */
     private static String conseil(Soin soin, List<Blessure> marques, boolean moi) {
+        if (soin.acte() == ANTIBIOTIQUE) return "Les antibiotiques servent quand une plaie est infectée.";
+        if (soin.acte() == DESINFECTER && marques.stream().anyMatch(b -> b.infection() > 0)) return "Trop tard pour désinfecter : il faut des antibiotiques.";
         if (soin.medicament() || marques.isEmpty()) return moi ? "Tu es déjà en pleine santé." : "Ce joueur est déjà en pleine santé.";
         if (soin.acte() == GARROT) return "Un garrot sert sur un bras ou une jambe qui saigne.";
         Blessure pire = null;

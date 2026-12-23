@@ -65,7 +65,7 @@ public abstract class QteSoin {
             case Soins.APAISER -> aspect == Blessure.ATTELLE ? new Enrouler(graine, r, 4) : new Masser(graine, r);
             case Soins.GARROT -> new Serrer(graine, r);
             case Soins.INJECTER, Soins.SERUM -> new Piquer(graine, r, true);
-            case Soins.AVALER -> new Piquer(graine, r, false);
+            case Soins.AVALER, Soins.ANTIBIOTIQUE -> new Piquer(graine, r, false);
             case Soins.RETIRER -> new Couper(graine, r, 2 + taille);
             default -> new Suite(graine, r, List.of(new Tamponner(graine, r, 5), new Recoudre(graine + 1, r, 2), new Enrouler(graine + 2, r, 3)));
         };
