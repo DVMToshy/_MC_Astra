@@ -60,8 +60,8 @@ public final class Soins {
 
     /** Gestes de soin. Les cinq premiers sont les étapes d'une blessure (voir {@link #etape}). */
     public static final int DESINFECTER = 0, EXTRAIRE = 1, RECOUDRE = 2, PANSER = 3, APAISER = 4, GARROT = 5, AVALER = 6,
-            INJECTER = 7, RETIRER = 8, COMPLET = 9, IMMOBILISER = 10;
-    public static final int ACTES = 11;
+            INJECTER = 7, RETIRER = 8, COMPLET = 9, IMMOBILISER = 10, SERUM = 11;
+    public static final int ACTES = 12;
     private static final String[] A_FAIRE = {"désinfecter la plaie", "extraire la balle", "recoudre la plaie", "poser un pansement",
             "apaiser le bleu (glace ou pommade)"};
 
@@ -90,11 +90,11 @@ public final class Soins {
 
         /** Un médicament ne touche pas aux blessures : il rend seulement des cœurs. */
         public boolean medicament() {
-            return acte == AVALER || acte == INJECTER;
+            return acte == AVALER || acte == INJECTER || acte == SERUM;
         }
 
         public boolean vide() {
-            return pv == 0 && acte != GARROT && (medicament() || types == 0 || marques == 0);
+            return pv == 0 && acte != GARROT && acte != SERUM && (medicament() || types == 0 || marques == 0);
         }
 
         /** Le même soin avec une valeur changée (nom du champ), ramenée dans ses limites. */
@@ -156,7 +156,7 @@ public final class Soins {
     /** Ce soin est-il celui qu'attend cette blessure ? */
     public static boolean peut(Soin soin, Blessure b) {
         if (soin.medicament()) return false;
-        if (soin.acte() == GARROT) return b.saigne() && b.partie() >= Impact.BRAS_DROIT && !b.a(Blessure.GARROT);
+        if (soin.acte() == GARROT) return b.saigne() && b.partie() >= Impact.BRAS_DROIT;
         if (soin.marques() == 0 || !soin.type(b.type()) || b.taille() > soin.taille()) return false;
         int etape = etape(b);
         return switch (soin.acte()) {
@@ -233,6 +233,7 @@ public final class Soins {
         m.put("seringue_rouge", new Soin(INJECTER, 0, 0, 4, false, 8, 20, true, 3, false, 0));
         m.put("morphine", new Soin(INJECTER, 0, 0, 4, false, 10, 30, true, 3, false, 0));
         m.put("poche_de_sang", new Soin(INJECTER, 0, 0, 4, false, 16, 30, true, 10, true, 0));
+        m.put("serum_anti_necrose", new Soin(SERUM, 0, 0, 4, false, 0, 5, true, 5, true, 0));
         m.put("ciseaux_medicaux", new Soin(RETIRER, TOUT, 2, 4, false, 0, 2, false, 3, false, 0));
         m.put("trousse_de_soins", new Soin(COMPLET, TOUT, MARQUES_MAX, 4, true, 20, 30, true, 12, false, Blessure.BANDAGE));
         return Collections.unmodifiableMap(m);
@@ -259,15 +260,16 @@ public final class Soins {
      * @param soignee    minutes pour qu'une blessure soignée disparaisse (0 = guérison normale)
      * @param balle      le soignant récupère la balle qu'il retire
      * @param etats      niveaux de gravité, fractures et pansements à retirer
+     * @param garrot     ce qui arrive à un garrot oublié
      * @param qte        mini-jeux joués par le soignant
      * @param soins      objets dont l'effet a été changé en jeu
      */
     public record Settings(boolean marques, int guerison, boolean saignement, int intensite, int duree, int perte,
                            boolean autrui, boolean gants, boolean tiers, List<Integer> seul, boolean desinfecter, boolean extraire,
-                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, boolean balle, Etats etats, Qte qte, Map<String, Soin> soins) {
+                           List<Integer> recoudre, boolean bouger, int gestes, int soignee, boolean balle, Etats etats, Garrot garrot, Qte qte, Map<String, Soin> soins) {
         public static final int JAMAIS = 5;
         public static final Settings DEFAULT = new Settings(true, 100, true, 1, 5, 0, true, true, true, List.of(4, 2, 0, 2, 2), true, true,
-                List.of(JAMAIS, 3, 1, 4), true, 100, 5, true, Etats.DEFAULT, Qte.NORMAL, Map.of());
+                List.of(JAMAIS, 3, 1, 4), true, 100, 5, true, Etats.DEFAULT, Garrot.DEFAULT, Qte.NORMAL, Map.of());
 
         public String toJson() {
             JsonObject o = new JsonObject();
@@ -291,6 +293,7 @@ public final class Soins {
             }
             for (int t = 0; t < Blessure.TYPES; t++) o.addProperty("seul" + t, seul.get(t));
             o.add("etats", etats.toJson());
+            o.add("garrot", garrot.toJson());
             o.add("qte", qte.toJson());
             JsonObject liste = new JsonObject();
             soins.forEach((id, s) -> liste.add(id, s.toJson()));
@@ -322,6 +325,7 @@ public final class Soins {
                         flag(o, "tiers", d.tiers), List.copyOf(seul), flag(o, "desinfecter", d.desinfecter), flag(o, "extraire", d.extraire),
                         List.copyOf(recoudre), flag(o, "bouger", d.bouger), num(o, "gestes", d.gestes, 20, 300), num(o, "soignee", d.soignee, 0, 60), flag(o, "balle", d.balle),
                         o.has("etats") ? Etats.fromJson(o.getAsJsonObject("etats")) : d.etats,
+                        o.has("garrot") ? Garrot.fromJson(o.getAsJsonObject("garrot")) : d.garrot,
                         o.has("qte") ? Qte.fromJson(o.getAsJsonObject("qte")) : d.qte,
                         Collections.unmodifiableMap(soins));
             } catch (RuntimeException e) {
@@ -380,6 +384,37 @@ public final class Soins {
             int fracture = num(o, "fracture", d.fracture, 0, 60);
             return new Etats(List.copyOf(seuils), flag(o, "gouttes", d.gouttes), flag(o, "ciseaux", d.ciseaux),
                     fracture, num(o, "ouverte", Math.max(d.ouverte, fracture + 1), fracture + 1, 80), num(o, "boite", d.boite, 0, 80));
+        }
+    }
+
+    /**
+     * Garrot oublié sur un membre (voir {@link Garrots}).
+     *
+     * @param actif   le membre noircit
+     * @param attente minutes avec le garrot avant que le membre commence à noircir
+     * @param noir    minutes pour qu'il soit tout noir, puis empoisonne le joueur
+     * @param poison  points de vie perdus par minute une fois le membre tout noir (0 = aucun)
+     * @param mortel  ce poison peut tuer
+     * @param saigne  les plaies non soignées saignent à nouveau quand on retire le garrot
+     */
+    public record Garrot(boolean actif, int attente, int noir, int poison, boolean mortel, boolean saigne) {
+        public static final Garrot DEFAULT = new Garrot(true, 5, 10, 10, false, true);
+
+        private JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("actif", actif);
+            o.addProperty("attente", attente);
+            o.addProperty("noir", noir);
+            o.addProperty("poison", poison);
+            o.addProperty("mortel", mortel);
+            o.addProperty("saigne", saigne);
+            return o;
+        }
+
+        private static Garrot fromJson(JsonObject o) {
+            Garrot d = DEFAULT;
+            return new Garrot(flag(o, "actif", d.actif), num(o, "attente", d.attente, 1, 120), num(o, "noir", d.noir, 1, 120),
+                    num(o, "poison", d.poison, 0, 60), flag(o, "mortel", d.mortel), flag(o, "saigne", d.saigne));
         }
     }
 
@@ -507,7 +542,7 @@ public final class Soins {
         double mieux = Math.cos(Math.toRadians(35));
         Vec3 oeil = soignant.getEyePosition(), regard = soignant.getLookAngle();
         for (Player p : soignant.level().players()) {
-            if (p == soignant || !p.isAlive() || p.isSpectator() || Blessures.marques(p).isEmpty()
+            if (p == soignant || !p.isAlive() || p.isSpectator() || Blessures.marques(p).isEmpty() && Garrots.membres(p).isEmpty()
                     || p.distanceToSqr(soignant) > Actes.PORTEE * Actes.PORTEE || !soignant.hasLineOfSight(p)) continue;
             // Le point du corps le plus proche de la ligne de visée, à la hauteur regardée.
             double h = p.getBbHeight(), loin = Math.max(0.5, p.position().subtract(oeil).horizontalDistance());
@@ -546,8 +581,8 @@ public final class Soins {
         Blessure visee = moi ? pire(possibles) : regardee(soignant, cible, possibles);
         // Un garrot serre tout le membre : il se pose sur sa plaie la plus grave.
         if (visee != null && soin.acte() == GARROT) {
-            int membre = visee.partie();
-            visee = pire(possibles.stream().filter(b -> b.partie() == membre).toList());
+            int partie = visee.partie();
+            visee = pire(possibles.stream().filter(b -> b.partie() == partie).toList());
         }
         String refus = null;
         // Rendre des cœurs suffit pour un médicament, ou pour un pansement si aucune blessure n'est visible.
@@ -556,7 +591,9 @@ public final class Soins {
         // Médicament d'une cure, ou produit d'une dépendance : utile même en pleine santé.
         boolean cure = visee == null && !coeurs && Dependance.listed(stack.getItem());
         String pasCure = cure && cible instanceof ServerPlayer c ? Dependance.refusal(c, stack.getItem()) : null;
+        int membre = soin.acte() == SERUM ? Garrots.aPiquer(soignant, cible) : -1;
         if (moi && soin.tiers() && current.tiers()) refus = "Vise un blessé, tout près : cet objet sert à soigner un autre joueur.";
+        else if (soin.acte() == SERUM) refus = membre < 0 ? "Ce sérum sert sur un bras ou une jambe noircis par un garrot." : null;
         else if (visee == null && trop) refus = "C'est trop grave pour te soigner seul : demande à un autre joueur.";
         else if (cure) refus = pasCure;
         else if (visee == null && !coeurs) refus = conseil(soin, marques, moi);
@@ -564,7 +601,7 @@ public final class Soins {
             dire(soignant, refus);
             return InteractionResult.FAIL;
         }
-        if (soignant instanceof ServerPlayer s && cible instanceof ServerPlayer c) Actes.commencer(s, c, main, stack.getItem(), soin, visee);
+        if (soignant instanceof ServerPlayer s && cible instanceof ServerPlayer c) Actes.commencer(s, c, main, stack.getItem(), soin, visee, membre);
         return InteractionResult.CONSUME;
     }
 

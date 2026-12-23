@@ -140,7 +140,7 @@ public final class GesteSoin {
             case Soins.AVALER -> {
                 return new float[] {-5 * Math.max(0, sin(t * 0.5F)), 0, 0, 0};
             }
-            case Soins.INJECTER -> {
+            case Soins.INJECTER, Soins.SERUM -> {
                 return new float[] {-8 * (1 - Math.min(1, t / 14)) + 1.2F * sin(t * 0.3F), 0, 0, 0};
             }
             case Soins.RETIRER -> {

@@ -97,7 +97,7 @@ public final class Blessures {
                 Codec.BOOL.optionalFieldOf("arrete", false).forGetter(Suivi::arrete),
                 Codec.INT.optionalFieldOf("soins", 0).forGetter(s -> s.b.soins())
         ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete, soins) ->
-                new Suivi(new Blessure(Mth.clamp(type, 0, Blessure.TYPES - 1), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 127), age, arrete).vieilli(0)));
+                new Suivi(new Blessure(Mth.clamp(type, 0, Blessure.TYPES - 1), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 63), age, arrete).vieilli(0)));
 
         int duree() {
             return (DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille()) / 100 * Soins.get().guerison();
@@ -209,9 +209,11 @@ public final class Blessures {
     private Blessures() {}
 
     public static void register(IEventBus modEventBus) {
+        Garrots.init();
         ATTACHMENTS.register(modEventBus);
         PARTICULES.register(modEventBus);
         modEventBus.addListener(Blessures::registerPayloads);
+        modEventBus.addListener(Garrots::registerPayloads);
     }
 
     // --- Réseau -----------------------------------------------------------------------------------
@@ -399,13 +401,11 @@ public final class Blessures {
             if (soin.acte() == Soins.GARROT) {
                 // Le garrot serre tout le membre : plus rien n'y saigne.
                 int membre = s.b().partie();
-                Suivi serre = s.avec(s.b().soins() | Blessure.GARROT);
-                marques.set(pire, serre);
+                Garrots.poser(player, membre);
                 marques.replaceAll(m -> m.b().partie() == membre ? m.arreter() : m);
             } else {
                 int apres = Soins.apres(soin, s.b());
                 Suivi fait = s.avec(apres);
-                if (Soins.etape(fait.b()) < 0) fait = fait.avec(apres & ~Blessure.GARROT);
                 marques.set(pire, soin.sang() ? fait.arreter() : fait);
             }
             if (s.b().graine() == graine) visee = marques.get(pire).b();
@@ -414,10 +414,19 @@ public final class Blessures {
         return visee;
     }
 
+    /** Garrot retiré : les plaies de ce membre qui ne sont ni recousues ni pansées saignent à nouveau. */
+    static void reprendre(ServerPlayer player, int partie) {
+        changer(player, player.getData(DATA).stream().map(s -> s.b().partie() == partie && s.b().pansement() == 0 && !s.b().a(Blessure.RECOUSUE)
+                ? new Suivi(s.b(), s.age(), false).vieilli(0) : s).toList());
+    }
+
     /** Menu Médical : pose une blessure d'essai sur le devant du corps, ou les enlève toutes (type -1). */
     static void essayer(ServerPlayer player, int type) {
         if (type < 0) {
             changer(player, List.of());
+            Garrots.effacer(player);
+        } else if (type >= 64 && type < 68) {
+            Garrots.essayer(player, type - 64);
         } else if ((type & 7) < Blessure.TYPES && type >> 3 <= 4) {
             RandomSource r = player.getRandom();
             int taille = type >> 3 == 0 ? 2 + r.nextInt(3) : type >> 3;
@@ -595,7 +604,7 @@ public final class Blessures {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
         while (marques.size() >= MAX) marques.remove(0);
         marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0, false, 0),
-                0, false).vieilli(0));
+                0, Garrots.serre(player, p.partie())).vieilli(0));
         changer(player, marques);
     }
 
