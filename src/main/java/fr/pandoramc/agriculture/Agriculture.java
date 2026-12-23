@@ -129,7 +129,7 @@ public final class Agriculture {
         event.getItemStack().consume(1, p);
         int n = plante.champignon ? 1 : AgriReglages.g("graines");
         Gestes.donner(p, new ItemStack(Plante.item(plante.semence()), n));
-        p.swing(InteractionHand.MAIN_HAND, true);
+        Gestes.geste(p, Gestes.Type.TABLE);
         p.level().playSound(null, event.getPos(), plante.champignon ? SoundEvents.BOTTLE_FILL : SoundEvents.SHEEP_SHEAR, SoundSource.BLOCKS, 0.7F, 1.2F);
         p.displayClientMessage(Component.literal(plante.nom + (plante.champignon ? " : bocal de mycélium prêt" : " : " + n + (n > 1 ? " graines" : " graine"))), true);
     }

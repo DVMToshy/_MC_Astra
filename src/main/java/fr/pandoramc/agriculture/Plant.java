@@ -27,14 +27,11 @@ public final class Plant {
     float sec, noye, pale, brule, malade;
     /** Temps passé avec la bonne quantité d'eau, et temps total. */
     float bon, total;
-    /** Note du semis, 1 à 3. */
-    float semis;
     /** A déjà souffert : la récolte sera moins belle. */
     boolean abime, estMalade, mort;
 
-    Plant(Plante plante, float semis) {
+    Plant(Plante plante) {
         this.plante = plante;
-        this.semis = semis;
     }
 
     public boolean mur() {
@@ -83,7 +80,6 @@ public final class Plant {
         t.putFloat("Malade", malade);
         t.putFloat("Bon", bon);
         t.putFloat("Total", total);
-        t.putFloat("Semis", semis);
         t.putBoolean("Abime", abime);
         t.putBoolean("EstMalade", estMalade);
         t.putBoolean("Mort", mort);
@@ -93,7 +89,7 @@ public final class Plant {
     static Plant load(CompoundTag t) {
         Plante p = Plante.parId(t.getString("Plante"));
         if (p == null) return null;
-        Plant x = new Plant(p, t.getFloat("Semis"));
+        Plant x = new Plant(p);
         x.age = t.getFloat("Age");
         x.sec = t.getFloat("Sec");
         x.noye = t.getFloat("Noye");

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -15,6 +16,7 @@ import fr.pandoramc.agriculture.Plant.Etat;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -26,23 +28,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
- * Les gestes sur un bac, sans écran : on reste appuyé sur le clic droit et on relâche dans la zone verte de la jauge.
- * Le joueur joue chez lui ; le serveur garde le geste commencé, vérifie la distance, l'item et le temps, et change le bac.
+ * Les gestes sur un bac, sans écran. Semer : on secoue le sachet tant que le clic droit est tenu. Arroser : pareil. Récolter : on relâche
+ * dans la zone verte de la jauge. Le serveur garde le geste commencé, vérifie la distance, l'item et le temps, change le bac,
+ * et montre le geste à tous les joueurs autour.
  */
 public final class Gestes {
-    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER }
+    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR }
 
     /** Un geste et les emplacements touchés. {@code message} : pourquoi rien n'est possible. */
     public record Geste(Type type, List<Integer> places, @Nullable String message) {
@@ -54,9 +58,14 @@ public final class Gestes {
             return type == Type.RIEN && message == null;
         }
 
-        /** Se joue avec la jauge ; les autres gestes sont immédiats. */
+        /** Se joue avec la jauge. */
         public boolean jauge() {
-            return type == Type.ARROSER || (type == Type.SEMER || type == Type.RECOLTER) && AgriReglages.oui("mini_jeux");
+            return type == Type.RECOLTER && AgriReglages.oui("mini_jeux");
+        }
+
+        /** Dure tant que le clic est tenu ; les autres gestes sont immédiats. */
+        public boolean tenu() {
+            return type == Type.ARROSER || type == Type.SEMER || jauge();
         }
     }
 
@@ -67,7 +76,26 @@ public final class Gestes {
     static final int REMPLIR = 80;
     private static final double PORTEE = 7;
 
-    private record Session(ServerLevel level, BlockPos pos, Geste geste, ItemStack item, long debut) {}
+    private static final class Session {
+        final ServerLevel level;
+        final BlockPos pos;
+        final Geste geste;
+        final ItemStack item;
+        final long debut;
+        /** Semis : plante, plants déjà semés, et clic relâché avant le premier. */
+        final Plante plante;
+        int fait, semes;
+        boolean lache;
+
+        Session(ServerPlayer p, BlockPos pos, Geste geste) {
+            this.level = p.serverLevel();
+            this.pos = pos;
+            this.geste = geste;
+            this.item = p.getMainHandItem().copy();
+            this.debut = level.getGameTime();
+            this.plante = Plante.deSemence(item);
+        }
+    }
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     /** Côté client : commence le geste (branché par AgricultureClient). */
@@ -88,7 +116,7 @@ public final class Gestes {
         if (semence != null) {
             if (semence.v("actif") == 0) return Geste.non("Cette plante ne se sème pas pour l’instant");
             if (be.bloc().echelle(semence) <= 0) return Geste.non(be.bloc().bac().nom + " : " + (semence.champignon ? "les champignons" : "les légumes") + " n’y poussent pas");
-            int max = semence.champignon ? AgriReglages.g("bocal_plants") : Math.min(stack.getCount(), AgriReglages.g("semer_geste"));
+            int max = semence.champignon ? AgriReglages.g("bocal_plants") : player.hasInfiniteMaterials() ? be.places() : stack.getCount();
             List<Integer> libres = proches.stream().filter(i -> be.plant(i) == null).limit(max).toList();
             if (!libres.isEmpty()) return new Geste(Type.SEMER, libres, null);
         }
@@ -111,12 +139,42 @@ public final class Gestes {
         }
         be.jardinier = p.getUUID();
         be.setChanged();
-        Session s = new Session(p.serverLevel(), be.getBlockPos(), g, p.getMainHandItem().copy(), p.level().getGameTime());
-        if (g.jauge()) SESSIONS.put(p.getUUID(), s);
-        else finir(p, be, s, 2);
+        Session s = new Session(p, be.getBlockPos(), g);
+        montrer(p, g.type, true);
+        if (g.tenu()) {
+            SESSIONS.put(p.getUUID(), s);
+            return;
+        }
+        finir(p, be, s, 2);
+        montrer(p, g.type, false);
     }
 
-    /** Client → serveur : la jauge est relâchée. */
+    /** Serveur → joueurs autour : ce joueur commence ou finit un geste. */
+    public record Vue(int joueur, int geste, boolean debut) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<Vue> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "agriculture_vue"));
+        public static final StreamCodec<ByteBuf, Vue> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Vue::joueur, ByteBufCodecs.VAR_INT, Vue::geste,
+                ByteBufCodecs.BOOL, Vue::debut, Vue::new);
+
+        @Override
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Côté client : anime le geste d'un joueur (branché par AgricultureClient). */
+    public static Consumer<Vue> spectateur = v -> {};
+
+    private static void montrer(ServerPlayer p, Type type, boolean debut) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new Vue(p.getId(), type.ordinal(), debut));
+    }
+
+    /** Un geste d'un instant, qui n'est pas sur un bac (table de semis, arrosoir qu'on remplit). */
+    static void geste(ServerPlayer p, Type type) {
+        montrer(p, type, true);
+        montrer(p, type, false);
+    }
+
+    /** Client → serveur : le clic est relâché. */
     public record Fin(int note) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<Fin> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "agriculture_fin"));
         public static final StreamCodec<ByteBuf, Fin> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Fin::note, Fin::new);
@@ -128,10 +186,18 @@ public final class Gestes {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToServer(Fin.TYPE, Fin.STREAM_CODEC, (f, ctx) -> ctx.enqueueWork(() -> {
+        event.registrar("1").playToClient(Vue.TYPE, Vue.STREAM_CODEC, (v, ctx) -> ctx.enqueueWork(() -> spectateur.accept(v)))
+                .playToServer(Fin.TYPE, Fin.STREAM_CODEC, (f, ctx) -> ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer p)) return;
-            Session s = SESSIONS.remove(p.getUUID());
-            if (s == null || s.geste.type == Type.ARROSER || !valide(p, s)) return;
+            Session s = SESSIONS.get(p.getUUID());
+            if (s == null) return;
+            if (s.geste.type == Type.SEMER && s.plante != null && (s.fait == 0 || s.plante.champignon) && valide(p, s)) {
+                s.lache = true;   // le premier plant est toujours semé, et un bocal ouvert se vide jusqu'au bout
+                return;
+            }
+            SESSIONS.remove(p.getUUID());
+            montrer(p, s.geste.type, false);
+            if (s.geste.type != Type.RECOLTER || f.note() <= 0 || !valide(p, s)) return;
             // Une jauge ne peut pas arriver au vert plus vite qu'elle ne monte : trop tôt, c'est raté.
             long ticks = p.level().getGameTime() - s.debut;
             int note = ticks * 50 < MONTEE * 0.35F ? 1 : Math.clamp(f.note(), 1, 3);
@@ -148,25 +214,6 @@ public final class Gestes {
         ServerLevel level = s.level;
         ItemStack main = p.getMainHandItem();
         switch (s.geste.type) {
-            case SEMER -> {
-                Plante plante = Plante.deSemence(main);
-                if (plante == null) return;
-                int n = 0;
-                for (int i : s.geste.places) {
-                    if (be.plant(i) != null || !plante.champignon && main.isEmpty()) continue;
-                    be.semer(i, plante, note);
-                    if (!plante.champignon) main.consume(1, p);
-                    n++;
-                    terre(level, be.monde(i));
-                }
-                if (n == 0) return;
-                if (plante.champignon && !p.hasInfiniteMaterials()) {
-                    main.shrink(1);
-                    if (AgriReglages.oui("bocal")) donner(p, new ItemStack(Plante.item("bocal")));
-                }
-                son(level, be, SoundEvents.CROP_PLANTED, 1);
-                dire(p, note, plante.nom + " : " + n + (n > 1 ? " plants semés" : " plant semé"));
-            }
             case RECOLTER -> {
                 List<ItemStack> tout = new ArrayList<>();
                 String nom = "";
@@ -199,7 +246,6 @@ public final class Gestes {
             }
             default -> {}
         }
-        p.swing(InteractionHand.MAIN_HAND, true);
     }
 
     private static void dire(ServerPlayer p, int note, String texte) {
@@ -219,7 +265,39 @@ public final class Gestes {
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DIRT.defaultBlockState()), v.x, v.y + 0.05, v.z, 6, 0.08, 0.03, 0.08, 0.02);
     }
 
-    /** L'arrosoir verse tant que le clic reste enfoncé. */
+    /** Le sachet est secoué : un plant tombe à intervalle régulier. Faux quand il n'y a plus rien à semer. */
+    private static boolean semer(ServerPlayer p, BacBlockEntity be, Session s, long age) {
+        ItemStack main = p.getMainHandItem();
+        int cadence = Math.max(1, AgriReglages.g("semer_cadence") * 2);
+        Vec3 vers = be.monde(s.geste.places.get(Math.min(s.fait, s.geste.places.size() - 1)));
+        if (age % 2 == 0) {
+            s.level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(s.plante.champignon ? Items.BONE_MEAL : Items.WHEAT_SEEDS)),
+                    vers.x, vers.y + 0.45, vers.z, 2, 0.06, 0.03, 0.06, 0);
+        }
+        if (age % 4 == 0) s.level.playSound(null, s.pos, SoundEvents.SAND_HIT, SoundSource.PLAYERS, 0.35F, 1.6F + s.level.random.nextFloat() * 0.3F);
+        if (age == 0 || age % cadence != 0) return true;
+        while (s.fait < s.geste.places.size() && be.plant(s.geste.places.get(s.fait)) != null) s.fait++;
+        if (s.fait >= s.geste.places.size()) return false;
+        if (!s.plante.champignon) main.consume(1, p);   // un bocal, lui, est rendu vide à la fin
+        int i = s.geste.places.get(s.fait++);
+        be.semer(i, s.plante);
+        s.semes++;
+        terre(s.level, be.monde(i));
+        s.level.playSound(null, s.pos, SoundEvents.CROP_PLANTED, SoundSource.BLOCKS, 0.7F, 1);
+        p.displayClientMessage(Component.literal(s.plante.nom + " : " + s.semes + (s.semes > 1 ? " plants semés" : " plant semé")), true);
+        return s.fait < s.geste.places.size() && (s.plante.champignon || !main.isEmpty() && !s.lache);
+    }
+
+    private static void fini(ServerPlayer p, Session s) {
+        montrer(p, s.geste.type, false);
+        if (s.geste.type != Type.SEMER || !s.plante.champignon || s.semes == 0 || p.hasInfiniteMaterials()) return;
+        // Le bocal entamé est vidé, même si le joueur est parti ou l'a rangé.
+        if (p.getInventory().clearOrCountMatchingItems(i -> ItemStack.isSameItem(i, s.item), 1, p.inventoryMenu.getCraftSlots()) > 0 && AgriReglages.oui("bocal")) {
+            donner(p, new ItemStack(Plante.item("bocal")));
+        }
+    }
+
+    /** L'arrosoir verse et le sachet se secoue tant que le clic reste enfoncé. */
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post event) {
         if (SESSIONS.isEmpty()) return;
@@ -228,8 +306,20 @@ public final class Gestes {
             Session s = e.getValue();
             ServerPlayer p = event.getServer().getPlayerList().getPlayer(e.getKey());
             long age = s.level.getGameTime() - s.debut;
-            if (p == null || age > 300 || !valide(p, s) || !(s.level.getBlockEntity(s.pos) instanceof BacBlockEntity be)) {
+            if (p == null) {
                 it.remove();
+                continue;
+            }
+            if (age > 600 || !valide(p, s) || !(s.level.getBlockEntity(s.pos) instanceof BacBlockEntity be)) {
+                it.remove();
+                fini(p, s);
+                continue;
+            }
+            if (s.geste.type == Type.SEMER) {
+                if (!semer(p, be, s, age)) {
+                    it.remove();
+                    fini(p, s);
+                }
                 continue;
             }
             if (s.geste.type != Type.ARROSER) continue;
@@ -237,6 +327,7 @@ public final class Gestes {
             float cout = 100F / REMPLIR / AgriReglages.g("arrosoir"), reste = ArrosoirItem.eau(a);
             if (reste <= 0) {
                 it.remove();
+                fini(p, s);
                 p.displayClientMessage(Component.literal("L’arrosoir est vide"), true);
                 continue;
             }
@@ -255,7 +346,8 @@ public final class Gestes {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        SESSIONS.remove(event.getEntity().getUUID());
+        Session s = SESSIONS.remove(event.getEntity().getUUID());
+        if (s != null && event.getEntity() instanceof ServerPlayer p) fini(p, s);
     }
 
     @SubscribeEvent

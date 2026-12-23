@@ -47,8 +47,9 @@ public final class AgriReglages {
 
     public record Page(String id, String nom, String icone, List<Fiche> fiches) {}
 
-    /** Dixièmes de litre par heure : « 4 » s'affiche « 0,4 L/h ». */
+    /** Unités comptées en dixièmes : « 4 » s'affiche « 0,4 L/h ». */
     public static final String LH = " L/h";
+    public static final String SEC = " s";
     public static final List<Page> PAGES = pages();
     private static final Map<String, Param> PARAMS = new LinkedHashMap<>();
     private static volatile Map<String, Integer> current;
@@ -70,7 +71,7 @@ public final class AgriReglages {
         List<Page> l = new ArrayList<>();
         l.add(new Page("general", "Général", "arrosoir", List.of(new Fiche("tout", "Général", "arrosoir", List.of(
                 oui("actif", "Agriculture active", true),
-                oui("mini_jeux", "Gestes à réussir", true),
+                oui("mini_jeux", "Récolte à réussir", true),
                 oui("hors_ligne", "Pousse même loin du bac", true),
                 oui("pluie", "La pluie arrose", true),
                 oui("eau_sale", "L’eau non filtrée rend malade", true),
@@ -88,7 +89,7 @@ public final class AgriReglages {
                 new Param("mort_malade", "Mort de maladie après", 10, 0, 240, 1, " min"),
                 new Param("graines", "Graines par légume mûr", 2, 1, 16, 1, ""),
                 new Param("graine_rendue", "Graine rendue à la récolte", 35, 0, 100, 5, " %"),
-                new Param("semer_geste", "Plants semés par geste", 4, 1, 32, 1, ""),
+                new Param("semer_cadence", "Semer : un plant toutes les", 5, 1, 50, 1, SEC),
                 new Param("cueillir_geste", "Plants récoltés par geste", 4, 1, 32, 1, ""),
                 new Param("bocal_plants", "Plants par bocal de mycélium", 8, 1, 32, 1, ""),
                 new Param("arrosoir", "Un arrosoir remplit", 4, 1, 32, 1, " bacs"),

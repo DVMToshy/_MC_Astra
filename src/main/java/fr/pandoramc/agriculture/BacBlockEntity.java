@@ -305,8 +305,8 @@ public class BacBlockEntity extends BlockEntity {
         eau = Math.min(100, eau + quantite);
     }
 
-    void semer(int i, Plante p, float note) {
-        plants[i] = new Plant(p, note);
+    void semer(int i, Plante p) {
+        plants[i] = new Plant(p);
         change();
     }
 
@@ -325,7 +325,7 @@ public class BacBlockEntity extends BlockEntity {
     List<ItemStack> recolter(int i, float note, RandomSource r) {
         Plant p = plants[i];
         plants[i] = null;
-        float finale = Mth.clamp((p.semis + p.noteEau() + note) / 3 - (p.abime ? 0.5F : 0), 1, 3);
+        float finale = Mth.clamp((p.noteEau() + note) / 2 - (p.abime ? 0.5F : 0), 1, 3);
         int min = p.plante.v("min"), max = Math.max(min, p.plante.v("max"));
         int n = min + Math.round((max - min) * Mth.clamp((finale - 1) / 2 + (r.nextFloat() - 0.5F) * 0.5F, 0, 1));
         List<ItemStack> l = new ArrayList<>();

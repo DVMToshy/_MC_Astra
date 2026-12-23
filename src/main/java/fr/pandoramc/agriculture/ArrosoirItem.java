@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
@@ -55,6 +56,7 @@ public class ArrosoirItem extends Item {
     private static void puiser(Level level, Player player, ItemStack s, BlockPos pos, boolean sale) {
         if (level.isClientSide) return;
         remplir(s, 100, sale);
+        if (player instanceof ServerPlayer p) Gestes.geste(p, Gestes.Type.REMPLIR);
         level.playSound(null, pos, SoundEvents.BUCKET_FILL, SoundSource.PLAYERS, 0.8F, 1.1F);
         player.displayClientMessage(Component.literal(sale ? "Arrosoir rempli, eau non filtrée" : "Arrosoir rempli, eau propre"), true);
     }
