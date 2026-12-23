@@ -145,6 +145,15 @@ public final class LaboClient {
         return new DustParticleOptions(new Vector3f((rgb >> 16 & 255) / 255F, (rgb >> 8 & 255) / 255F, (rgb & 255) / 255F), taille);
     }
 
+    /** Un objet d'ailleurs sorti du labo montre aussi sa qualité et son effet. */
+    @SubscribeEvent
+    public static void onInfobulle(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent event) {
+        if (event.getItemStack().getItem() instanceof LaboItem) return;
+        java.util.List<net.minecraft.network.chat.Component> lignes = new java.util.ArrayList<>();
+        LaboItem.decrire(event.getItemStack(), event.getContext().level(), lignes);
+        event.getToolTip().addAll(Math.min(1, event.getToolTip().size()), lignes);
+    }
+
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();

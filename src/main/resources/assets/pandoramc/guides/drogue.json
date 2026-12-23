@@ -3,21 +3,21 @@
   "sous_titre": "Des champignons aux visions",
   "public": "Pour les bêta-testeurs et les admins",
   "accueil": "Tout y est, étape par étape, avec ce qui peut rater. Ce qui est écrit en bleu vient des réglages de ce serveur : le livre se met à jour tout seul. Passe la souris sur un objet pour voir son nom.",
-  "vitrine": ["chapeau_de_lampion", "sachet_seche", "pastille_lumineuse", "fiole_lumineuse"],
+  "vitrine": ["@labo.sechoir_entree", "@labo.sachet_sortie", "@labo.presse_sortie", "@labo.alambic_sortie"],
   "chapitres": [
     {
       "titre": "Le parcours", "icone": "poudre_lumineuse",
       "pages": [
         "Un champignon qui brille devient une drogue qui donne des visions. Il y a *trois produits*, du plus simple au plus fort.",
         {"sous": "Le sachet, pour débuter"},
-        {"chaine": "chapeau_de_lampion > sechoir_a_claies > chapeau_seche > table_de_semis > sachet_seche"},
+        {"chaine": "@labo.sechoir_entree > sechoir_a_claies > @labo.sachet_entree > table_de_semis > @labo.sachet_sortie"},
         "Pas de courant, deux étapes. Il donne seulement l'effet {effet.lueur}.",
         {"sous": "La pastille"},
-        {"chaine": "chapeau_seche > broyeur_a_manivelle > poudre_lumineuse > cuve_a_melange"},
-        {"chaine": "melange_lumineux > presse_a_pastilles > pastille_lumineuse"},
+        {"chaine": "@labo.broyeur_entree > broyeur_a_manivelle > @labo.broyeur_sortie > cuve_a_melange"},
+        {"chaine": "@labo.presse_entree > presse_a_pastilles > @labo.presse_sortie"},
         "La cuve ajoute un effet au choix. On grave son motif sur la pastille.",
         {"sous": "La fiole, la plus forte"},
-        {"chaine": "melange_lumineux > alambic_electrique > fiole_lumineuse"},
+        {"chaine": "@labo.alambic_entree > alambic_electrique > @labo.alambic_sortie"},
         "Même début que la pastille, mais on distille. Elle peut réunir plusieurs effets, et l'alambic est la machine la plus risquée.",
         {"sous": "Avant de commencer"},
         {"points": [
@@ -62,9 +62,9 @@
     {
       "titre": "Le séchoir", "icone": "sechoir_a_claies",
       "pages": [
-        {"fiche": "sechoir_a_claies", "titre": "Séchoir à claies", "texte": "Neuf places. Il transforme les chapeaux frais en chapeaux séchés. Durée : {sechage}."},
+        {"fiche": "sechoir_a_claies", "titre": "Séchoir à claies", "texte": "Neuf places. À poser : {objet.sechoir_entree}. On obtient : {objet.sechoir_sortie}. Durée : {sechage}."},
         {"etapes": [
-          "Chapeau en main, clic droit sur chaque place de la claie.",
+          "L'objet en main, clic droit sur chaque place de la claie.",
           "Attends. À la moitié, une *cloche* sonne et les chapeaux se dandinent.",
           "Clic droit sur chacun pour le *retourner*. Tu as {retourner}.",
           "Un carillon annonce la fin : clic droit pour tout reprendre."
@@ -78,15 +78,15 @@
         {"sous": "Reprendre trop tôt"},
         "Accroupi, main vide, clic droit : tu récupères des chapeaux *humides*. Ils moisissent en {moisi} si tu ne les remets pas à sécher. Retours possibles : {reprises}.",
         {"sous": "Le ventilateur"},
-        {"chaine": "ventilateur + sechoir_a_claies"},
-        "Clic droit avec un ventilateur pour l'installer. Le séchage ne prend plus que {ventilateur} du temps normal, mais le temps pour retourner raccourcit aussi. Accroupi, main vide, séchoir vide : tu le démontes.",
+        {"chaine": "@labo.sechoir_aide + sechoir_a_claies"},
+        "Clic droit avec {objet.sechoir_aide} en main pour l'installer. Le séchage ne prend plus que {ventilateur} du temps normal, mais le temps pour retourner raccourcit aussi. Accroupi, main vide, séchoir vide : tu le démontes.",
         {"texte": "Le ventilateur a besoin du courant d'un générateur ({conso_ventilateur}).", "si": "ventilateur_courant"}
       ]
     },
     {
       "titre": "Le sachet", "icone": "sachet_seche", "si": "sachet_actif",
       "pages": [
-        {"fiche": "table_de_semis", "titre": "Table de semis", "texte": "C'est sur elle qu'on remplit les sachets. Il faut un sachet vide en main, et des chapeaux séchés sur toi : {sachet_chapeaux}."},
+        {"fiche": "table_de_semis", "titre": "Table de semis", "texte": "C'est sur elle qu'on remplit les sachets. En main : {objet.sachet_vide}. Sur toi : {objet.sachet_entree}, {sachet_chapeaux} par sachet."},
         {"etapes": [
           "Clic droit sur la table, sachet vide en main.",
           "Le sachet se balance : clique pour lâcher chaque chapeau *dedans*, sans toucher les bords.",
@@ -103,9 +103,9 @@
     {
       "titre": "Le broyeur", "icone": "broyeur_a_manivelle", "si": "broyeur_actif",
       "pages": [
-        {"fiche": "broyeur_a_manivelle", "titre": "Broyeur", "texte": "Il réduit les chapeaux séchés en poudre, à la main, sans courant. Chapeaux à mettre : {broyeur_chapeaux}."},
+        {"fiche": "broyeur_a_manivelle", "titre": "Broyeur", "texte": "À la main, sans courant. À mettre : {objet.broyeur_entree}, {broyeur_chapeaux} à la fois. On obtient : {objet.broyeur_sortie}."},
         {"etapes": [
-          "Verse les chapeaux séchés (clic droit).",
+          "Verse ce qu'il faut (clic droit).",
           "Garde le clic enfoncé et *tourne la manivelle* avec la souris : {tours} tours.",
           "Garde l'aiguille dans le vert, ni trop vite ni trop lentement.",
           "Un morceau dur arrive : pousse plus fort un instant."
@@ -122,10 +122,10 @@
     {
       "titre": "La cuve", "icone": "cuve_a_melange", "si": "cuve_actif",
       "pages": [
-        {"fiche": "cuve_a_melange", "titre": "Cuve de mélange", "texte": "C'est ici qu'on choisit l'effet. Jusqu'à trois doses de poudre, puis des ingrédients : {cuve_ingredients} au maximum."},
+        {"fiche": "cuve_a_melange", "titre": "Cuve de mélange", "texte": "C'est ici qu'on choisit l'effet. En premier : {objet.cuve_entree}, jusqu'à trois. Puis des ingrédients : {cuve_ingredients} au maximum."},
         {"texte": "Elle a besoin du courant d'un générateur ({conso_cuve}).", "si": "cuve_courant"},
         {"etapes": [
-          "Verse la *poudre* en premier.",
+          "Verse {objet.cuve_entree} en premier.",
           "Ajoute un *ingrédient*, ou aucun pour garder l'effet de base.",
           "Main vide, clic droit, puis clique pour lancer.",
           "Le tourbillon change de couleur : *clique au bon moment* pour l'arrêter."
@@ -154,7 +154,7 @@
     {
       "titre": "La presse", "icone": "presse_a_pastilles", "si": "presse_actif",
       "pages": [
-        {"fiche": "presse_a_pastilles", "titre": "Presse à pastilles", "texte": "Elle fait les pastilles, sans courant. Doses de mélange à mettre : {presse_doses}. Effets différents acceptés : {presse_effets}."},
+        {"fiche": "presse_a_pastilles", "titre": "Presse à pastilles", "texte": "Elle fait les pastilles, sans courant. À mettre : {objet.presse_entree}, {presse_doses} à la fois. Effets différents acceptés : {presse_effets}."},
         {"etapes": [
           "Verse le mélange (clic droit).",
           "Choisis le *motif* : étoile, œil, ou le signe de ta faction.",
@@ -173,7 +173,7 @@
     {
       "titre": "L'alambic", "icone": "alambic_electrique", "si": "alambic_actif",
       "pages": [
-        {"fiche": "alambic_electrique", "titre": "Alambic", "texte": "Il fait les fioles, avec un ou plusieurs effets. Doses de mélange à mettre : {alambic_doses}. Durée : {alambic_duree}."},
+        {"fiche": "alambic_electrique", "titre": "Alambic", "texte": "Il fait les fioles, avec un ou plusieurs effets. À mettre : {objet.alambic_entree}, {alambic_doses} à la fois. Durée : {alambic_duree}."},
         {"texte": "Il a besoin du courant d'un générateur ({conso_alambic}).", "si": "alambic_courant"},
         {"etapes": [
           "Verse le mélange, puis clic droit et clique pour allumer.",
@@ -188,8 +188,8 @@
           ["non", "Alarme ratée", "Tout le mélange est perdu."]
         ]},
         {"sous": "Quand il éclate", "si": "alambic_eclate"},
-        {"texte": "L'alambic est cassé et une fumée empoisonne la pièce pendant {fumee}. Pour le réparer, aie ces deux objets sur toi et fais un clic droit :", "si": "alambic_eclate"},
-        {"chaine": "tuyau_en_metal + ruban_adhesif", "si": "alambic_eclate"},
+        {"texte": "L'alambic est cassé et une fumée empoisonne la pièce pendant {fumee}. Pour le réparer, aie sur toi {objet.alambic_reparer} et fais un clic droit.", "si": "alambic_eclate"},
+        {"chaine": "@+labo.alambic_reparer", "si": "alambic_eclate"},
         {"note": "Ça sent fort : les monstres viennent de loin quand il chauffe ({odeur}). Ferme les portes !", "si": "odeur"}
       ]
     },
@@ -248,7 +248,7 @@
           "*Drogues* : le bouton + transforme n'importe quel objet en drogue.",
           "*Effets* : nom, couleur, force et ingrédients de chaque vision.",
           "*Qualités* : note demandée et durée.",
-          "*Une page par machine* : la couper, sa durée, sa difficulté, ce qu'elle demande et ce qu'elle donne."
+          "*Une page par machine* : la couper, sa durée, sa difficulté, les objets qu'elle demande et ce qu'elle donne. Clique sur un objet pour le changer."
         ]},
         {"sous": "Gagner du temps"},
         {"points": [

@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
-import fr.pandoramc.PandoraMC;
 import fr.pandoramc.dependance.Dependance;
 import fr.pandoramc.guide.Guides;
 import fr.pandoramc.guide.client.GuideScreen;
@@ -16,6 +15,7 @@ import fr.pandoramc.labo.Labo;
 import fr.pandoramc.labo.LaboReglages;
 import fr.pandoramc.labo.LaboReglages.Cle;
 import fr.pandoramc.labo.LaboReglages.Drogue;
+import fr.pandoramc.labo.LaboReglages.Objet;
 import fr.pandoramc.labo.LaboReglages.PourEffet;
 import fr.pandoramc.labo.LaboReglages.PourQualite;
 import fr.pandoramc.labo.LaboReglages.Regles;
@@ -57,6 +57,7 @@ public class DrogueScreen extends Screen {
     private int mx, my;
     private long toastAt = -TOAST_MS;
     private String toast = "", titreChoix = "";
+    private List<Component> infobulle = List.of();
 
     public DrogueScreen(Screen parent) {
         super(Component.literal("Drogue"));
@@ -90,6 +91,7 @@ public class DrogueScreen extends Screen {
     public void render(GuiGraphics g, int sourisX, int sourisY, float partialTick) {
         super.render(g, sourisX, sourisY, partialTick);
         hits.clear();
+        infobulle = List.of();
         // Fenêtre de choix ouverte : rien ne réagit derrière.
         mx = choix.open() ? -1 : sourisX;
         my = choix.open() ? -1 : sourisY;
@@ -148,6 +150,7 @@ public class DrogueScreen extends Screen {
             Ui.smoothRound(g, (width - tw) / 2, y0 + h - 26, tw, 18, 8, 0xF01E3326);
             g.drawString(font, t, (width - tw) / 2 + 12, y0 + h - 21, 0xFF9BE59B, false);
         }
+        if (!infobulle.isEmpty()) g.renderComponentTooltip(font, infobulle, sourisX, sourisY);
         if (choix.open()) choix.render(g, font, width, height, sourisX, sourisY, titreChoix);
     }
 
@@ -161,6 +164,7 @@ public class DrogueScreen extends Screen {
             i++;
         }
         y += (i + 1) / 2 * 20 + 5;
+        if (page >= 4) y = objets(g, x, y, w);
         i = 0;
         for (Cle c : Cle.values()) {
             if (c.page != page || c.interrupteur()) continue;
@@ -180,6 +184,74 @@ public class DrogueScreen extends Screen {
             dire("Le livre est dans ton inventaire");
         });
         return y + 22;
+    }
+
+    /** Ce que la machine demande et ce qu'elle donne : un clic change l'objet, ou le retire quand il en reste d'autres. */
+    private int objets(GuiGraphics g, int x, int y, int w) {
+        int col = (w - 12) / 2, i = 0;
+        for (Objet o : Objet.values()) {
+            if (o.page != page) continue;
+            List<String> l = regles.objets.get(o);
+            int ox = x + i % 2 * (col + 12), oy = y + i / 2 * 38, n = 0;
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, o.nom, col)), ox, oy, l.equals(o.base) ? GRIS : CHANGE, false);
+            boolean retirer = l.size() > 1 || o.vide;
+            for (String id : List.copyOf(l)) {
+                int cx = ox + n++ * 24, cy = oy + 11;
+                case_(g, cx, cy, false, () -> {
+                    if (retirer) {
+                        l.remove(id);
+                        dirty = true;
+                    } else choisir(o.nom, neuf -> remplacer(o, id, neuf));
+                });
+                ItemStack s = ItemPicker.stack(id);
+                g.renderItem(s, cx + 3, cy + 3);
+                if (sur(cx, cy, 22, 22)) infobulle = List.of(s.getHoverName(), Component.literal(retirer ? "Clique pour le retirer" : "Clique pour le changer").withStyle(net.minecraft.ChatFormatting.GRAY));
+            }
+            if (n < o.max && o.max > 1) plus(g, ox + n * 24, oy + 11, () -> choisir(o.nom, id -> {
+                if (id.equals("minecraft:air") || l.contains(id)) return;
+                l.add(id);
+                dirty = true;
+            }));
+            i++;
+        }
+        y += (i + 1) / 2 * 38;
+        if (page == 7) {
+            Component t = Ui.modernBold("Choisir les ingrédients de chaque effet");
+            int tw = font.width(t) + 20;
+            bouton(g, t, x, y, tw, sur(x, y, tw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> {
+                page = 2;
+                defile = 0;
+            });
+            y += 22;
+        }
+        return y + 2;
+    }
+
+    /** Change un objet ; les machines suivantes l'acceptent, et un produit fini garde ses effets. */
+    private void remplacer(Objet o, String avant, String neuf) {
+        if (neuf.equals("minecraft:air") || neuf.equals(avant)) return;
+        regles.objets.put(o, new ArrayList<>(List.of(neuf)));
+        dirty = true;
+        boolean suite = false;
+        for (Objet s : o.suivants()) {
+            List<String> l = regles.objets.get(s);
+            int i = l.indexOf(avant);
+            if (i < 0) continue;
+            if (l.contains(neuf)) l.remove(i);
+            else l.set(i, neuf);
+            suite = true;
+        }
+        if (suite) dire("Les machines suivantes l'acceptent aussi");
+        Drogue d = regles.drogues.get(avant);
+        if (Objet.FINIS.contains(o) && d != null && !regles.drogues.containsKey(neuf) && regles.drogues.size() < LaboReglages.MAX_DROGUES) {
+            Drogue n = new Drogue(neuf, d.minutes);
+            n.force = d.force;
+            n.points = d.points;
+            n.message = d.message;
+            n.effets.addAll(d.effets);
+            regles.drogues.put(neuf, n);
+            dire("Il est aussi ajouté à la page Drogues");
+        }
     }
 
     private int drogues(GuiGraphics g, int x, int y, int w) {
@@ -231,8 +303,7 @@ public class DrogueScreen extends Screen {
         nombre(g, "Force", d.force + " %", x + col + 8, y, col, d.force, 100, 10, 200, 10, n -> d.force = n);
         nombre(g, "Dépendance", d.points == 0 ? "aucune" : "+" + d.points + " %", x + 2 * (col + 8), y, col, d.points, avant.points, 0, 100, 1, n -> d.points = n);
         y += 32;
-        String id = d.item.substring(d.item.indexOf(':') + 1);
-        boolean labo = d.item.startsWith(PandoraMC.MODID + ":") && Labo.FINIS.contains(id);
+        boolean labo = Objet.FINIS.stream().anyMatch(o -> regles.objets.get(o).contains(d.item));
         String sans = labo ? "Effets : ceux du mélange (clique pour en imposer)" : "Effets : " + regles.effets.get(Effet.LUEUR).nom + " (clique pour en choisir d'autres)";
         g.drawString(font, Ui.modern(d.effets.isEmpty() ? sans : "Effets choisis"), x, y, GRIS, false);
         y = pastilles(g, x, y + 11, w, e -> d.effets.contains(e.id()), e -> {
@@ -246,7 +317,7 @@ public class DrogueScreen extends Screen {
             Component t = Ui.modernBold("Recevoir un exemplaire de chaque qualité");
             int tw = font.width(t) + 20;
             bouton(g, t, x, y, tw, sur(x, y, tw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> {
-                PacketDistributor.sendToServer(new Labo.Echantillons(id));
+                PacketDistributor.sendToServer(new Labo.Echantillons(d.item));
                 dire("Quatre exemplaires ajoutés à ton inventaire");
             });
             y += 20;
@@ -439,6 +510,7 @@ public class DrogueScreen extends Screen {
     private void remettre() {
         Regles neuf = new Regles();
         for (Cle c : Cle.values()) if (c.page == page) regles.cles.put(c, c.base);
+        for (Objet o : Objet.values()) if (o.page == page) regles.objets.put(o, new ArrayList<>(o.base));
         if (page == 1) {
             regles.drogues.clear();
             regles.drogues.putAll(neuf.drogues);

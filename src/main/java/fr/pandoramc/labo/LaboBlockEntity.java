@@ -6,11 +6,14 @@ import java.util.UUID;
 
 import fr.pandoramc.generateur.Bases;
 import fr.pandoramc.labo.LaboReglages.Cle;
+import fr.pandoramc.labo.LaboReglages.Objet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -43,6 +46,8 @@ public class LaboBlockEntity extends BlockEntity {
     private int retournes;
     private float avance;
     private int fenetre, attente;
+    /** Ce qui a été installé pour sécher plus vite, à rendre tel quel. */
+    private ItemStack aide = ItemStack.EMPTY;
     private boolean ventilateur, courant, oublie, sonne;
     // autres machines
     private long repos;
@@ -169,30 +174,30 @@ public class LaboBlockEntity extends BlockEntity {
         }
         switch (machine()) {
             case BROYEUR -> {
-                int il = Cle.BROYEUR_CHAPEAUX.val(), a = verse(p, main, Labo.SECHE, il);
-                if (a < il) dire(p, "Il faut " + il + (il > 1 ? " chapeaux séchés (" : " chapeau séché (") + a + "/" + il + ").");
+                int il = Cle.BROYEUR_CHAPEAUX.val(), a = verse(p, main, Objet.BROYEUR_ENTREE, il);
+                if (a < il) manque(p, Objet.BROYEUR_ENTREE, a, il);
                 else if (repos > level.getGameTime()) dire(p, "Trop chaud : encore " + ((repos - level.getGameTime()) / 20 + 1) + " s.");
                 else jouer(p);
             }
             case CUVE -> cuve(p, main);
             case PRESSE -> {
-                if (Labo.est(main, Labo.MELANGE)) {
+                if (Objet.PRESSE_ENTREE.est(main)) {
                     if (Lot.de(main).effets().size() > Cle.PRESSE_EFFETS.val()) {
                         dire(p, "Trop liquide pour la presse : ce mélange se distille à l'alambic.");
                         return;
                     }
                     if (!memeMelange(p, main)) return;
                 }
-                int il = Cle.PRESSE_DOSES.val(), a = verse(p, main, Labo.MELANGE, il);
-                if (a < il) dire(p, "Il faut " + il + (il > 1 ? " doses de mélange (" : " dose de mélange (") + a + "/" + il + ").");
+                int il = Cle.PRESSE_DOSES.val(), a = verse(p, main, Objet.PRESSE_ENTREE, il);
+                if (a < il) manque(p, Objet.PRESSE_ENTREE, a, il);
                 else jouer(p);
             }
             case ALAMBIC -> {
-                if (Labo.est(main, Labo.MELANGE)) {
+                if (Objet.ALAMBIC_ENTREE.est(main)) {
                     if (!memeMelange(p, main)) return;
                 }
-                int il = Cle.ALAMBIC_DOSES.val(), a = verse(p, main, Labo.MELANGE, il);
-                if (a < il) dire(p, "Il faut " + il + (il > 1 ? " doses de mélange (" : " dose de mélange (") + a + "/" + il + ").");
+                int il = Cle.ALAMBIC_DOSES.val(), a = verse(p, main, Objet.ALAMBIC_ENTREE, il);
+                if (a < il) manque(p, Objet.ALAMBIC_ENTREE, a, il);
                 else if (aDuCourant(p)) jouer(p);
             }
             default -> { }
@@ -200,9 +205,14 @@ public class LaboBlockEntity extends BlockEntity {
     }
 
     /** Verse cet item s'il est en main, sans dépasser {@code il} ; renvoie combien il y en a dans la machine. */
-    private int verse(ServerPlayer p, ItemStack main, String item, int il) {
-        if (Labo.est(main, item)) verser(p, main, 0, il);
+    private int verse(ServerPlayer p, ItemStack main, Objet objet, int il) {
+        if (objet.est(main)) verser(p, main, 0, il);
         return compte(0, DOSES);
+    }
+
+    /** « Il manque : Chapeau séché (1/3). » */
+    private static void manque(ServerPlayer p, Objet objet, int a, int il) {
+        dire(p, Component.literal("Il manque : ").append(objet.noms(" ou ")).append(" (" + a + "/" + il + ")."));
     }
 
     private boolean memeMelange(ServerPlayer p, ItemStack main) {
@@ -212,16 +222,16 @@ public class LaboBlockEntity extends BlockEntity {
     }
 
     private void cuve(ServerPlayer p, ItemStack main) {
-        if (Labo.est(main, Labo.POUDRE)) {
+        if (Objet.CUVE_ENTREE.est(main)) {
             if (verser(p, main, 0, DOSES) > 0) {
-                dire(p, "Poudre versée. Ajoute " + (Cle.CUVE_INGREDIENTS.val() > 1 ? "un ou deux ingrédients" : "un ingrédient") + ", ou clique main vide pour lancer la cuve.");
+                dire(p, "Versé. Ajoute " + (Cle.CUVE_INGREDIENTS.val() > 1 ? "un ou deux ingrédients" : "un ingrédient") + ", ou clique main vide pour lancer la cuve.");
                 return;
             }
         }
         Effet e = Effet.de(main);
         if (e != null) {
             if (compte(0, DOSES) == 0) {
-                dire(p, "Verse d'abord de la poudre lumineuse.");
+                dire(p, Component.literal("Verse d'abord : ").append(Objet.CUVE_ENTREE.noms(" ou ")).append("."));
                 return;
             }
             if (verser(p, main, DOSES, Cle.CUVE_INGREDIENTS.val(), 1) == 0) {
@@ -232,7 +242,7 @@ public class LaboBlockEntity extends BlockEntity {
             dire(p, "Dans la cuve : " + Effet.noms(effets()) + ". Clique main vide pour la lancer.");
             return;
         }
-        if (compte(0, DOSES) == 0) dire(p, "La cuve est vide : verse de la poudre lumineuse.");
+        if (compte(0, DOSES) == 0) dire(p, Component.literal("La cuve est vide. Verse : ").append(Objet.CUVE_ENTREE.noms(" ou ")).append("."));
         else if (aDuCourant(p)) jouer(p);
     }
 
@@ -256,14 +266,17 @@ public class LaboBlockEntity extends BlockEntity {
     }
 
     private void reparer(ServerPlayer p) {
-        ItemStack tuyau = Labo.chercher(p, Labo.TUYAU, 1), ruban = Labo.chercher(p, Labo.RUBAN, 1);
         if (!p.getAbilities().instabuild) {
-            if (tuyau.isEmpty() || ruban.isEmpty()) {
-                dire(p, "L'alambic a éclaté. Pour le réparer : un tuyau en métal et du ruban adhésif.");
-                return;
+            List<ItemStack> pris = new ArrayList<>();
+            for (String id : Objet.ALAMBIC_REPARER.ids()) {
+                ItemStack s = Labo.chercher(p, x -> BuiltInRegistries.ITEM.getKey(x.getItem()).toString().equals(id));
+                if (s.isEmpty()) {
+                    dire(p, Component.literal("L'alambic a éclaté. Pour le réparer : ").append(Objet.ALAMBIC_REPARER.noms(" + ")).append("."));
+                    return;
+                }
+                pris.add(s);
             }
-            tuyau.shrink(1);
-            ruban.shrink(1);
+            pris.forEach(s -> s.shrink(1));
         }
         casse = false;
         change();
@@ -274,7 +287,8 @@ public class LaboBlockEntity extends BlockEntity {
     // ---- séchoir ----
 
     private void sechoir(ServerPlayer p, ItemStack main, float[] vise) {
-        if (Labo.est(main, Labo.VENTILATEUR) && !ventilateur) {
+        if (Objet.SECHOIR_AIDE.est(main) && !ventilateur) {
+            aide = main.copyWithCount(1);
             if (!p.getAbilities().instabuild) main.shrink(1);
             ventilateur = true;
             change();
@@ -299,8 +313,8 @@ public class LaboBlockEntity extends BlockEntity {
             dire(p, reste == 0 ? "Parfait, tout est retourné !" : "Encore " + reste + " à retourner.");
             return;
         }
-        boolean humide = Labo.est(main, Labo.HUMIDE);
-        if (humide || Labo.est(main, Labo.FRAIS)) {
+        boolean humide = Objet.SECHOIR_HUMIDE.est(main);
+        if (humide || Objet.SECHOIR_ENTREE.est(main)) {
             if (!machine().active()) {
                 dire(p, "Ce séchoir est désactivé.");
                 return;
@@ -330,11 +344,11 @@ public class LaboBlockEntity extends BlockEntity {
             else if (ventilateur) {
                 ventilateur = false;
                 change();
-                donner(p, new ItemStack(Labo.item(Labo.VENTILATEUR)));
+                donner(p, aide());
             }
             return;
         }
-        if (nombre() == 0) dire(p, "Pose des chapeaux de lampion sur la claie.");
+        if (nombre() == 0) dire(p, Component.literal("À poser sur la claie : ").append(Objet.SECHOIR_ENTREE.noms(" ou ")).append("."));
         else dire(p, "Séchage : " + (int) (avance * 100) + " %" + (ventilateur && !courant ? " (pas de courant pour le ventilateur)" : "") + ". Accroupi, tu les reprends trop tôt.");
     }
 
@@ -343,14 +357,14 @@ public class LaboBlockEntity extends BlockEntity {
         int n = nombre(), t = Integer.bitCount(retournes);
         int note = oublie ? 1 : t >= n ? 3 : t > 0 ? 2 : 1;
         for (ItemStack s : vider()) {
-            ItemStack sec = new ItemStack(Labo.item(Labo.SECHE));
+            ItemStack sec = Objet.SECHOIR_SORTIE.pile();
             sec.set(Lot.TYPE.get(), Lot.de(s).plus(note));
             donner(p, sec);
         }
         raz();
         change();
         bruit(SoundEvents.ITEM_PICKUP, 0.4F, 1.1F);
-        dire(p, n + (n > 1 ? " chapeaux séchés" : " chapeau séché") + (note == 3 ? ", parfaits." : note == 2 ? "." : oublie ? ", trop secs." : ", mal séchés."));
+        dire(p, Component.literal(n + " x ").append(Objet.SECHOIR_SORTIE.noms(" ")).append(note == 3 ? ", parfaits." : note == 2 ? "." : oublie ? ", trop secs." : ", mal séchés."));
     }
 
     private void tropTot(ServerPlayer p) {
@@ -361,7 +375,7 @@ public class LaboBlockEntity extends BlockEntity {
                 continue;
             }
             Lot l = Lot.de(s);
-            ItemStack h = new ItemStack(Labo.item(Labo.HUMIDE));
+            ItemStack h = Objet.SECHOIR_HUMIDE.pile();
             h.set(Lot.TYPE.get(), l.jusqua(fin, l.reprises() + 1, false));
             donner(p, h);
         }
@@ -369,6 +383,12 @@ public class LaboBlockEntity extends BlockEntity {
         raz();
         change();
         bruit(SoundEvents.ITEM_PICKUP, 0.4F, 0.9F);
+    }
+
+    private ItemStack aide() {
+        ItemStack s = aide.isEmpty() ? new ItemStack(Labo.item(Labo.VENTILATEUR)) : aide;
+        aide = ItemStack.EMPTY;
+        return s;
     }
 
     private void raz() {
@@ -545,7 +565,7 @@ public class LaboBlockEntity extends BlockEntity {
         tours = 0;
         int doses = Math.max(1, Math.max(1, note) - Math.clamp(perdus, 0, 2));
         doses = Math.max(1, Math.round(doses * Cle.POUDRE.val() / 3F));
-        ItemStack s = new ItemStack(Labo.item(Labo.POUDRE), doses);
+        ItemStack s = Objet.BROYEUR_SORTIE.pile(doses);
         s.set(Lot.TYPE.get(), l.plus(Math.max(1, note)));
         donner(p, s);
         if (note <= 1) repos = level.getGameTime() + Cle.REPOS.val() * 20L;
@@ -575,7 +595,7 @@ public class LaboBlockEntity extends BlockEntity {
             dit = "Trop tard : le mélange a tourné. Son effet sera une surprise…";
         }
         vider();
-        ItemStack s = new ItemStack(Labo.item(Labo.MELANGE), doses);
+        ItemStack s = Objet.CUVE_SORTIE.pile(doses);
         s.set(Lot.TYPE.get(), l);
         donner(p, s);
         fini(p, dit);
@@ -589,7 +609,7 @@ public class LaboBlockEntity extends BlockEntity {
             case 2 -> Math.max(1, Cle.PASTILLES.val() * 3 / 4);
             default -> Math.clamp(nombre, 1, Math.max(1, Cle.PASTILLES.val() * 3 / 4));
         };
-        ItemStack s = new ItemStack(Labo.item(Labo.PASTILLE), max);
+        ItemStack s = Objet.PRESSE_SORTIE.pile(max);
         s.set(Lot.TYPE.get(), l.plus(Math.max(1, note)).avecMotif(Labo.motif(p, motif)));
         donner(p, s);
         fini(p, max + (max > 1 ? " pastilles" : " pastille") + bilan(note));
@@ -616,7 +636,7 @@ public class LaboBlockEntity extends BlockEntity {
             return;
         }
         int n = note == 3 ? Cle.FIOLES.val() : Math.max(1, Cle.FIOLES.val() / 2);
-        ItemStack s = new ItemStack(Labo.item(Labo.FIOLE), n);
+        ItemStack s = Objet.ALAMBIC_SORTIE.pile(n);
         s.set(Lot.TYPE.get(), l.plus(note));
         donner(p, s);
         fini(p, n + (n > 1 ? " fioles" : note == 1 ? " fiole trouble" : " fiole") + bilan(note));
@@ -676,7 +696,7 @@ public class LaboBlockEntity extends BlockEntity {
     /** Ce qui tombe quand on casse la machine. */
     List<ItemStack> contenuTombe() {
         List<ItemStack> out = vider();
-        if (ventilateur) out.add(new ItemStack(Labo.item(Labo.VENTILATEUR)));
+        if (ventilateur) out.add(aide());
         return out;
     }
 
@@ -689,7 +709,11 @@ public class LaboBlockEntity extends BlockEntity {
     }
 
     private static void dire(ServerPlayer p, String texte) {
-        p.displayClientMessage(net.minecraft.network.chat.Component.literal(texte), true);
+        dire(p, Component.literal(texte));
+    }
+
+    private static void dire(ServerPlayer p, Component texte) {
+        p.displayClientMessage(texte, true);
     }
 
     private void change() {
@@ -708,6 +732,7 @@ public class LaboBlockEntity extends BlockEntity {
         tag.putInt("Fenetre", fenetre);
         tag.putInt("Attente", attente);
         tag.putBoolean("Ventilateur", ventilateur);
+        if (!aide.isEmpty()) tag.put("Aide", aide.save(registries));
         tag.putBoolean("Courant", courant);
         tag.putBoolean("Oublie", oublie);
         tag.putBoolean("Sonne", sonne);
@@ -730,6 +755,7 @@ public class LaboBlockEntity extends BlockEntity {
         fenetre = tag.getInt("Fenetre");
         attente = tag.getInt("Attente");
         ventilateur = tag.getBoolean("Ventilateur");
+        aide = ItemStack.parseOptional(registries, tag.getCompound("Aide"));
         courant = tag.getBoolean("Courant");
         oublie = tag.getBoolean("Oublie");
         sonne = tag.getBoolean("Sonne");
