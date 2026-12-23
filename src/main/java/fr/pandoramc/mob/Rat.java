@@ -83,6 +83,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         return GESTES;
     }
 
+    /** Combien de ces gestes (les premiers) sont faits spontanément ; les autres sont des réactions. */
+    protected int gestesLibres() {
+        return gestes().length;
+    }
+
     /** À l'arrêt, une chance sur tant de commencer un geste. */
     protected int gesteChance() {
         return 140;
@@ -90,6 +95,21 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     /** Taille par rapport au rat : règle la cadence des pattes. */
     public float stride() {
+        return 1F;
+    }
+
+    /** Distance parcourue pendant un cycle de marche, en blocs, à la taille 1. */
+    public float walkCycle() {
+        return 0.25F * stride();
+    }
+
+    /** Distance parcourue pendant un cycle de course, en blocs, à la taille 1. */
+    public float runCycle() {
+        return 0.9F * stride();
+    }
+
+    /** Multiplie la vitesse vue par le modèle pour choisir repos, marche ou course (plus de 1 pour un animal très lent). */
+    public float allure() {
         return 1F;
     }
 
@@ -231,6 +251,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         } else super.handleEntityEvent(id);
     }
 
+    /** Fait jouer un geste chez tous les joueurs qui le voient. */
+    protected void showGeste(int geste) {
+        level().broadcastEntityEvent(this, (byte) (EVENT_GESTE + geste));
+    }
+
     /** De temps en temps, à l'arrêt, il fait un geste (se dresse et renifle, fouille le sol). La fuite passe avant. */
     private class GesteGoal extends Goal {
         private int left = 0;
@@ -251,10 +276,10 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
         @Override
         public void start() {
-            int geste = getRandom().nextInt(gestes().length);
+            int geste = getRandom().nextInt(gestesLibres());
             left = gestes()[geste].ticks();
             getNavigation().stop();
-            level().broadcastEntityEvent(Rat.this, (byte) (EVENT_GESTE + geste));
+            showGeste(geste);
         }
 
         @Override

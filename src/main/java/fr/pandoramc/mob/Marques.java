@@ -53,6 +53,7 @@ public final class Marques {
             mod(Rat.ID, "Rat", Blessure.MORSURE),
             mod(Mulot.ID, "Mulot", Blessure.MORSURE),
             mod(RatonLaveur.ID, "Raton laveur", Blessure.MORSURE),
+            mod(Chenille.ID, "Chenille", Blessure.MORSURE),
             mc("zombie", Blessure.MORSURE), mc("husk", Blessure.MORSURE), mc("drowned", Blessure.MORSURE),
             mc("zombie_villager", Blessure.MORSURE), mc("zombified_piglin", Blessure.BLEU),
             mc("wolf", Blessure.MORSURE), mc("spider", Blessure.MORSURE), mc("cave_spider", Blessure.MORSURE),

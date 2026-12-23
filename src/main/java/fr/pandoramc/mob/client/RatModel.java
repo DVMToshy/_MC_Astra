@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import fr.pandoramc.mob.Rat;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 
@@ -17,8 +18,6 @@ import net.minecraft.util.Mth;
  * en mélangeant ses animations (repos, marche, course, gestes à l'arrêt, mort).
  */
 public class RatModel extends EntityModel<Rat> {
-    /** Distance parcourue pendant un cycle de marche et un cycle de course, en blocs (pour un rat de taille normale). */
-    private static final float WALK_CYCLE = 0.25F, RUN_CYCLE = 0.9F;
     private static final float FPS = 24F / 20F; // images d'animation par tick
 
     private final MobGeo geo;
@@ -32,7 +31,7 @@ public class RatModel extends EntityModel<Rat> {
     /** Une fois à terre, le corps n'est plus teinté en rouge. */
     private boolean plain = false;
 
-    /** {@code id} : le fichier du modèle (rat, mulot ou raton laveur, même squelette). */
+    /** {@code id} : le fichier du modèle (rat, mulot, raton laveur, chenille). */
     public RatModel(String id) {
         geo = MobGeo.get(id);
         pose = new float[geo.bones() * 7];
@@ -66,17 +65,18 @@ public class RatModel extends EntityModel<Rat> {
 
         // Allure : repos, marche, course (plus il va vite, plus la course prend le dessus).
         geo.sample(idle, ageInTicks * FPS, true, pose);
-        float moving = smooth(limbSwingAmount / 0.08F);
+        float pace = limbSwingAmount * entity.allure();
+        float moving = smooth(pace / 0.08F);
         if (moving > 0F) {
-            float distance = limbSwing / 4F / Math.max(0.05F, entity.getScale() * entity.stride());
-            float run = smooth((limbSwingAmount - 0.35F) / 0.3F);
+            float distance = limbSwing / 4F / Math.max(0.05F, entity.getScale());
+            float run = smooth((pace - 0.35F) / 0.3F);
             MobGeo.Anim walk = geo.anim("marche"), gallop = geo.anim("course");
             if (walk != null && run < 1F) {
-                geo.sample(walk, distance / WALK_CYCLE * (walk.frames() - 1), true, other);
+                geo.sample(walk, distance / entity.walkCycle() * (walk.frames() - 1), true, other);
                 geo.blend(pose, other, moving);
             }
             if (gallop != null && run > 0F) {
-                geo.sample(gallop, distance / RUN_CYCLE * (gallop.frames() - 1), true, other);
+                geo.sample(gallop, distance / entity.runCycle() * (gallop.frames() - 1), true, other);
                 geo.blend(pose, other, moving * run);
             }
         }
@@ -86,11 +86,14 @@ public class RatModel extends EntityModel<Rat> {
         float busy = 0F;
         float sniffFrame = (entity.tickCount - entity.gesteStart + partialTick) * FPS;
         if (sniff != null && sniffFrame >= 0F && sniffFrame <= sniff.frames() - 1) {
-            float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) * (1F - moving);
+            float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) ;
+            // En boule, même poussé par le coup, il le reste.
+            boolean ball = entity.gesteAnim.equals("boule");
+            if (!ball) w *= 1F - moving;
             geo.sample(sniff, sniffFrame, false, other);
             geo.blend(pose, other, w);
-            // Museau au sol : la tête ne suit plus le regard.
-            if (entity.gesteAnim.equals("cherche")) busy = w;
+            // Museau au sol ou en boule : la tête ne suit plus le regard.
+            if (ball || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote")) busy = w;
         }
 
         // Mort : il tombe et reste couché sur le flanc.
@@ -136,15 +139,26 @@ public class RatModel extends EntityModel<Rat> {
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, int color) {
         int overlay = plain ? OverlayTexture.NO_OVERLAY : packedOverlay;
-        for (int root : geo.roots) draw(root, poseStack, buffer, packedLight, overlay, color);
+        for (int root : geo.roots) draw(root, geo.quads, poseStack, buffer, packedLight, overlay, color);
     }
 
-    private void draw(int bone, PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
+    /** Vrai si ce modèle a des taches lumineuses. */
+    public boolean glows() {
+        for (float[] faces : geo.glow) if (faces.length > 0) return true;
+        return false;
+    }
+
+    /** Les taches lumineuses, dessinées une 2e fois en pleine lumière. */
+    public void renderGlow(PoseStack poseStack, VertexConsumer buffer, int color) {
+        for (int root : geo.roots) draw(root, geo.glow, poseStack, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, color);
+    }
+
+    private void draw(int bone, float[][] faces, PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
         int o = bone * 7;
         poseStack.pushPose();
         poseStack.translate(pose[o], pose[o + 1], pose[o + 2]);
         poseStack.mulPose(rotation.set(pose[o + 3], pose[o + 4], pose[o + 5], pose[o + 6]));
-        float[] q = geo.quads[bone];
+        float[] q = faces[bone];
         if (q.length > 0) {
             PoseStack.Pose last = poseStack.last();
             Matrix4f matrix = last.pose();
@@ -157,7 +171,7 @@ public class RatModel extends EntityModel<Rat> {
                 }
             }
         }
-        for (int child : geo.children[bone]) draw(child, poseStack, buffer, light, overlay, color);
+        for (int child : geo.children[bone]) draw(child, faces, poseStack, buffer, light, overlay, color);
         poseStack.popPose();
     }
 }
