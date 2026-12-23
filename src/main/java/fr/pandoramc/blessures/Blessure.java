@@ -12,7 +12,7 @@ package fr.pandoramc.blessures;
  * @param graine  hasard du dessin : la même marque a la même forme chez tout le monde
  * @param stade   0 = fraîche, 1 = sèche, 2 = cicatrise, 3 = presque partie
  * @param saigne  le sang coule encore
- * @param soins   soins déjà reçus : {@link #DESINFECTEE}, {@link #EXTRAITE}, {@link #RECOUSUE}, {@link #GARROT}, et ce qui
+ * @param soins   soins déjà reçus : {@link #DESINFECTEE}, {@link #EXTRAITE}, {@link #RECOUSUE} et ce qui
  *                est posé dessus ({@link #pansement()})
  */
 public record Blessure(int type, int taille, int partie, int face, float u, float v, int graine, int stade, boolean saigne, int soins) {
@@ -22,7 +22,7 @@ public record Blessure(int type, int taille, int partie, int face, float u, floa
     public static final int OUVERTE = 3;
     public static final int STADES = 4;
 
-    public static final int DESINFECTEE = 1, EXTRAITE = 2, RECOUSUE = 4, GARROT = 64;
+    public static final int DESINFECTEE = 1, EXTRAITE = 2, RECOUSUE = 4;
     /** Ce qui est posé sur la blessure, visible sur le skin ; 0 = rien. */
     public static final int PANSEMENT = 1, BANDAGE = 2, COMPRESSE = 3, COMPRESSIF = 4, POMMADE = 5, ATTELLE = 6, GLACE = 7;
 

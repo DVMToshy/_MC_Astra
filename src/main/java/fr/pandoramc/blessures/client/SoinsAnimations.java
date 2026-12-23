@@ -53,7 +53,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 public final class SoinsAnimations {
     private static final long FONDU_MS = 250;
     private static final String[] NOMS = {"Désinfection de la plaie", "Extraction de la balle", "Points de suture", "Pose du pansement",
-            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle"};
+            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle", "Injection de sérum"};
 
     /** Durée du sursaut du blessé et du recul de la main après une erreur. */
     private static final long SURSAUT_MS = 480;

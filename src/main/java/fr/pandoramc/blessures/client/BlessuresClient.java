@@ -13,6 +13,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Blessures;
+import fr.pandoramc.blessures.Garrots;
 import fr.pandoramc.blessures.Soins;
 import fr.pandoramc.content.Medical;
 import net.minecraft.ChatFormatting;
@@ -45,15 +46,17 @@ public final class BlessuresClient {
     private static final class Entry {
         final ResourceLocation original;
         final List<Blessure> marques;
+        final List<Garrots.Membre> membres;
         ResourceLocation texture;
         /** Pour animer le sang (null si rien ne saigne) : l'image à l'écran, les marques fixes et l'état affiché. */
         DynamicTexture image;
         int[] fixe, affiche;
         long instant;
 
-        Entry(ResourceLocation original, List<Blessure> marques) {
+        Entry(ResourceLocation original, List<Blessure> marques, List<Garrots.Membre> membres) {
             this.original = original;
             this.marques = marques;
+            this.membres = membres;
         }
     }
 
@@ -66,15 +69,16 @@ public final class BlessuresClient {
     /** Le skin avec les blessures du joueur, ou null s'il n'en a pas. */
     public static PlayerSkin apply(UUID player, PlayerSkin skin) {
         if (skin == null || !RenderSystem.isOnRenderThread()) return null;
-        List<Blessure> marques = Blessures.CLIENT.get(player);
+        List<Blessure> marques = Blessures.CLIENT.getOrDefault(player, List.of());
+        List<Garrots.Membre> membres = Garrots.CLIENT.getOrDefault(player, List.of());
         Entry entry = CACHE.get(player);
-        if (marques == null) {
+        if (marques.isEmpty() && membres.isEmpty()) {
             if (entry != null) release(CACHE.remove(player));
             return null;
         }
-        if (entry == null || entry.marques != marques || !entry.original.equals(skin.texture())) {
+        if (entry == null || entry.marques != marques || entry.membres != membres || !entry.original.equals(skin.texture())) {
             release(entry);
-            entry = new Entry(skin.texture(), marques);
+            entry = new Entry(skin.texture(), marques, membres);
             paint(entry, skin);
             CACHE.put(player, entry);
         }
@@ -125,7 +129,7 @@ public final class BlessuresClient {
             for (int y = 0; y < res; y++) {
                 for (int x = 0; x < res; x++) argb[y * res + x] = FastColor.ABGR32.fromArgb32(source.getPixelRGBA(x / k, y / k));
             }
-            BlessurePeinture.peindre(argb, res, skin.model() == PlayerSkin.Model.SLIM, entry.marques);
+            BlessurePeinture.peindre(argb, res, skin.model() == PlayerSkin.Model.SLIM, entry.marques, entry.membres);
             NativeImage image = new NativeImage(res, res, false);
             for (int y = 0; y < res; y++) {
                 for (int x = 0; x < res; x++) image.setPixelRGBA(x, y, FastColor.ABGR32.fromArgb32(argb[y * res + x]));
@@ -164,7 +168,7 @@ public final class BlessuresClient {
     }
 
     /** Nom de chaque geste ({@link Soins#DESINFECTER}…), pour l'infobulle et le menu Médical. */
-    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout", "Pose l'attelle"};
+    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout", "Pose l'attelle", "Injecte le sérum"};
 
     /** Effet d'un soin en quelques lignes, pour l'infobulle et le menu Médical. */
     public static List<String> resume(Soins.Soin soin) {
@@ -172,6 +176,11 @@ public final class BlessuresClient {
         boolean blessures = !soin.medicament() && soin.types() != 0 && soin.marques() > 0;
         if (soin.acte() == Soins.GARROT) {
             lignes.add("Serre un bras ou une jambe : le sang s'arrête");
+            Soins.Garrot g = Soins.get().garrot();
+            if (g.actif()) lignes.add("À retirer avant " + g.attente() + " min, sinon le membre noircit");
+            lignes.add("Retirer : accroupi, clic droit à main vide");
+        } else if (soin.acte() == Soins.SERUM) {
+            lignes.add("Soigne un bras ou une jambe noircis par un garrot");
         } else if (blessures) {
             List<String> noms = new ArrayList<>();
             String[] tous = {"bleus", "coupures", "balles", "morsures", "fractures"};
@@ -188,6 +197,7 @@ public final class BlessuresClient {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         Blessures.CLIENT.clear();
+        Garrots.CLIENT.clear();
         CACHE.values().forEach(BlessuresClient::release);
         CACHE.clear();
     }

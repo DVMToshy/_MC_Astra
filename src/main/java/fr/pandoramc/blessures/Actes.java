@@ -105,7 +105,7 @@ public final class Actes {
         return EN_COURS.containsKey(soignant.getUUID());
     }
 
-    static void commencer(ServerPlayer soignant, ServerPlayer cible, InteractionHand main, Item item, Soins.Soin soin, @Nullable Blessure visee) {
+    static void commencer(ServerPlayer soignant, ServerPlayer cible, InteractionHand main, Item item, Soins.Soin soin, @Nullable Blessure visee, int membre) {
         for (Cours c : EN_COURS.values()) {
             if (c.cible == cible) {
                 Soins.dire(soignant, soignant == cible ? "On te soigne déjà." : "Ce joueur est déjà en train d'être soigné.");
@@ -116,6 +116,7 @@ public final class Actes {
         int ticks = jeu ? Soins.get().qte().temps() * 20 : Math.max(10, soin.geste() * 20 * Soins.get().gestes() / 100);
         Impact.Point p;
         if (visee != null) p = new Impact.Point(visee.partie(), visee.face(), visee.u(), visee.v());
+        else if (soin.acte() == Soins.SERUM) p = Garrots.milieu(membre);
         else if (soin.acte() == Soins.AVALER) p = new Impact.Point(Impact.TETE, Impact.DEVANT, 0.5F, 0.8F);
         else if (soin.acte() == Soins.INJECTER) {
             // Dans le bras libre du soignant s'il se pique lui-même.
@@ -224,6 +225,7 @@ public final class Actes {
         int logees = ballesLogees(cible);
         Blessure b = Blessures.soigner(cible, c.soin, c.graine, moi, Soins.bonus(soignant));
         if (c.soin.pv() > 0) cible.heal(c.soin.pv());
+        if (c.soin.acte() == Soins.SERUM) Garrots.injecter(cible, c.point.partie());
         String effet = Dependance.take(cible, c.item);
         if (c.soin.consomme() && !soignant.getAbilities().instabuild) soignant.getItemInHand(c.main).shrink(1);
         if (c.soin.secondes() > 0) soignant.getCooldowns().addCooldown(c.item, c.soin.secondes() * 20);
@@ -236,6 +238,7 @@ public final class Actes {
 
         String texte;
         if (effet != null) texte = effet;
+        else if (c.soin.acte() == Soins.SERUM) texte = "Le sérum agit : le membre reprend sa couleur." + (Garrots.serre(cible, c.point.partie()) ? " Retire vite le garrot." : "");
         else if (avant == null) texte = "Ça va mieux.";
         else if (c.soin.acte() == Soins.RETIRER) texte = "C'est retiré : la blessure est guérie.";
         else {
