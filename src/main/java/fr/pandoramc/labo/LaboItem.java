@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Set;
 
 import fr.pandoramc.dependance.ProduitItem;
-import fr.pandoramc.labo.LaboReglages.Cle;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,24 +31,19 @@ public class LaboItem extends ProduitItem {
         this.id = id;
     }
 
-    /** Durée de l'effet en minutes ; 0 = ne se consomme pas. */
-    private int minutes() {
-        return switch (id) {
-            case Labo.SACHET_PLEIN -> Cle.SACHET_EFFET.val();
-            case Labo.PASTILLE -> Cle.PASTILLE_EFFET.val();
-            case Labo.FIOLE -> Cle.FIOLE_EFFET.val();
-            default -> 0;
-        };
+    /** Produit fini : ne se prend jamais autrement que comme une drogue. */
+    private boolean fini() {
+        return Labo.FINIS.contains(id);
     }
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return minutes() > 0 ? 32 : super.getUseDuration(stack, entity);
+        return LaboReglages.drogue(this) != null ? 32 : super.getUseDuration(stack, entity);
     }
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return minutes() == 0 ? super.getUseAnimation(stack) : id.equals(Labo.FIOLE) ? UseAnim.DRINK : UseAnim.EAT;
+        return LaboReglages.drogue(this) == null ? super.getUseAnimation(stack) : id.equals(Labo.FIOLE) ? UseAnim.DRINK : UseAnim.EAT;
     }
 
     @Override
@@ -59,7 +53,7 @@ public class LaboItem extends ProduitItem {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        if (minutes() == 0) return super.use(level, player, hand);
+        if (LaboReglages.drogue(this) == null) return fini() ? InteractionResultHolder.pass(player.getItemInHand(hand)) : super.use(level, player, hand);
         ItemStack stack = player.getItemInHand(hand);
         Lot l = Lot.de(stack);
         if (l.malFerme()) {
@@ -77,12 +71,8 @@ public class LaboItem extends ProduitItem {
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
-        if (minutes() == 0) return super.finishUsingItem(stack, level, entity);
-        if (entity instanceof ServerPlayer p) {
-            Lot l = Lot.de(stack);
-            Trip.commencer(p, l.effets(), Math.round(minutes() * 1200 * l.duree() * l.qualite().duree));
-            stack.consume(1, entity);
-        }
+        if (LaboReglages.drogue(this) == null) return super.finishUsingItem(stack, level, entity);
+        if (!level.isClientSide) stack.consume(1, entity);   // l'effet : voir Drogues
         return stack;
     }
 
@@ -108,12 +98,14 @@ public class LaboItem extends ProduitItem {
         Lot l = stack.get(Lot.TYPE.get());
         if (l == null) return;
         Qualite q = l.qualite();
-        lignes.add(ligne("Qualité : ").append(Component.literal(q.nom).withColor(q.couleur)));
-        if (id.equals(Labo.MELANGE) || minutes() > 0) {
-            lignes.add(ligne("Effet : ").append(Component.literal(Effet.noms(l.effets())).withColor(Effet.couleur(l.effets()))));
+        lignes.add(ligne("Qualité : ").append(Component.literal(q.nom()).withColor(q.couleur())));
+        LaboReglages.Drogue d = LaboReglages.drogue(this);
+        if (id.equals(Labo.MELANGE) || d != null) {
+            List<String> effets = d == null ? l.effets() : Drogues.effets(stack, d);
+            lignes.add(ligne("Effet : ").append(Component.literal(Effet.noms(effets)).withColor(Effet.couleur(effets))));
         }
-        if (minutes() > 0) {
-            int s = Math.round(minutes() * 60 * l.duree() * q.duree);
+        if (d != null) {
+            int s = Drogues.ticks(stack, d) / 20;
             lignes.add(ligne("Durée : " + s / 60 + " min" + (s % 60 > 0 ? " " + s % 60 : "")));
         }
         if (!l.motif().isEmpty()) {

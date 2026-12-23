@@ -3,17 +3,15 @@ package fr.pandoramc.labo;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
-import fr.pandoramc.PandoraMC;
 import net.minecraft.core.registries.BuiltInRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Hallucinations possibles. Chacune vient d'un ingrédient (plante du mod) ajouté dans la cuve ; sans ingrédient, c'est la Lueur.
- * {@code place} : où tombe sa couleur dans le tourbillon de la cuve (0 = départ, 1 = fin du passage des couleurs).
+ * Hallucinations possibles. Chacune vient d'un ingrédient ajouté dans la cuve ; sans ingrédient, c'est la Lueur.
+ * Les valeurs d'ici sont celles de départ : tout se règle dans F6 › Systèmes › Drogue › Effets.
  */
 public enum Effet {
     LUEUR("Lueur", "", 0x8E6BFF, 0.20F),
@@ -27,15 +25,37 @@ public enum Effet {
     /** Teinte du tourbillon au départ (bleu), en tours de roue chromatique. */
     private static final float DEPART = 0.58F;
 
-    public final String nom, ingredient;
-    public final int couleur;
-    public final float place;
+    final String baseNom, baseIngredient;
+    final int baseCouleur;
+    final float basePlace;
 
     Effet(String nom, String ingredient, int couleur, float place) {
-        this.nom = nom;
-        this.ingredient = ingredient;
-        this.couleur = couleur;
-        this.place = place;
+        this.baseNom = nom;
+        this.baseIngredient = ingredient;
+        this.baseCouleur = couleur;
+        this.basePlace = place;
+    }
+
+    public String nom() {
+        return LaboReglages.effet(this).nom;
+    }
+
+    public int couleur() {
+        return LaboReglages.effet(this).couleur;
+    }
+
+    /** Où tombe sa couleur dans le tourbillon de la cuve (0 = départ, 1 = fin du passage des couleurs). */
+    public float place() {
+        return LaboReglages.effet(this).place / 100F;
+    }
+
+    /** Désactivé : ni ingrédient, ni hallucination. */
+    public boolean actif() {
+        return LaboReglages.effet(this).actif;
+    }
+
+    public float force() {
+        return LaboReglages.effet(this).force / 100F;
     }
 
     public String id() {
@@ -51,9 +71,9 @@ public enum Effet {
     /** L'effet que donne cet ingrédient, ou null si ce n'en est pas un. */
     @Nullable
     public static Effet de(ItemStack stack) {
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (stack.isEmpty() || !id.getNamespace().equals(PandoraMC.MODID)) return null;
-        for (Effet e : values()) if (!e.ingredient.isEmpty() && e.ingredient.equals(id.getPath())) return e;
+        if (stack.isEmpty()) return null;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        for (Effet e : values()) if (e.actif() && LaboReglages.effet(e).ingredients.contains(id)) return e;
         return null;
     }
 
@@ -69,7 +89,7 @@ public enum Effet {
 
     /** « Braise + Géant ». */
     public static String noms(List<String> ids) {
-        return String.join(" + ", liste(ids).stream().map(e -> e.nom).toList());
+        return String.join(" + ", liste(ids).stream().map(Effet::nom).toList());
     }
 
     /** Couleur d'un mélange : la moyenne de ses effets. */
@@ -77,9 +97,9 @@ public enum Effet {
         int r = 0, g = 0, b = 0;
         List<Effet> all = liste(ids);
         for (Effet e : all) {
-            r += e.couleur >> 16 & 255;
-            g += e.couleur >> 8 & 255;
-            b += e.couleur & 255;
+            r += e.couleur() >> 16 & 255;
+            g += e.couleur() >> 8 & 255;
+            b += e.couleur() & 255;
         }
         int n = all.size();
         return r / n << 16 | g / n << 8 | b / n;
@@ -89,7 +109,7 @@ public enum Effet {
     public static float place(List<String> ids) {
         List<Effet> all = liste(ids);
         float t = 0;
-        for (Effet e : all) t += e.place;
+        for (Effet e : all) t += e.place();
         return t / all.size();
     }
 

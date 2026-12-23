@@ -58,6 +58,9 @@ public final class Labo {
             MELANGE = "melange_lumineux", PASTILLE = "pastille_lumineuse", FIOLE = "fiole_lumineuse", SACHET = "sachet_vide", SACHET_PLEIN = "sachet_seche",
             VENTILATEUR = "ventilateur", TUYAU = "tuyau_en_metal", RUBAN = "ruban_adhesif";
 
+    /** Produits finis : ceux qui se prennent et se vendent. */
+    public static final List<String> FINIS = List.of(SACHET_PLEIN, PASTILLE, FIOLE);
+
     /** Étapes d'un geste, dans les messages : préparation, machine lancée, fin, joueur parti. */
     public static final int PREPARE = 0, MARCHE = 1, FINI = 2, QUITTE = 3;
 
@@ -269,7 +272,7 @@ public final class Labo {
     private static void echantillons(Echantillons e, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer p) || !ItemEditsNetwork.canEdit(p)) return;
-            if (!List.of(SACHET_PLEIN, PASTILLE, FIOLE).contains(e.produit())) return;
+            if (!FINIS.contains(e.produit())) return;
             for (Qualite q : Qualite.values()) {
                 ItemStack s = new ItemStack(item(e.produit()));
                 s.set(Lot.TYPE.get(), Lot.of(q.note(), 5));
@@ -291,8 +294,12 @@ public final class Labo {
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
-        if (seches(p) < LaboBlockEntity.CHAPEAUX) {
-            p.displayClientMessage(Component.literal("Il te faut " + LaboBlockEntity.CHAPEAUX + " chapeaux séchés dans l'inventaire."), true);
+        if (!Machine.TABLE.active()) {
+            p.displayClientMessage(Component.literal("L'ensachage est désactivé."), true);
+            return;
+        }
+        if (seches(p) < Cle.SACHET_CHAPEAUX.val()) {
+            p.displayClientMessage(Component.literal("Il te faut " + Cle.SACHET_CHAPEAUX.val() + (Cle.SACHET_CHAPEAUX.val() > 1 ? " chapeaux séchés" : " chapeau séché") + " dans l'inventaire."), true);
             return;
         }
         ouvrir(p, event.getPos(), Machine.TABLE, -1);
@@ -307,7 +314,7 @@ public final class Labo {
     /** {@code note} : 3 parfait, 2 bords touchés, 1 mal fermé, 0 déchiré. */
     private static void ensacher(ServerPlayer p, int note) {
         ItemStack sachet = chercher(p, SACHET, 1);
-        if (sachet.isEmpty() || seches(p) < LaboBlockEntity.CHAPEAUX) return;
+        if (!Machine.TABLE.active() || sachet.isEmpty() || seches(p) < Cle.SACHET_CHAPEAUX.val()) return;
         sachet.shrink(1);
         if (note <= 0) {   // le sachet est perdu, pas les chapeaux
             p.level().playSound(null, p.blockPosition(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.8F, 0.6F);
@@ -315,7 +322,7 @@ public final class Labo {
             return;
         }
         List<ItemStack> pris = new ArrayList<>();
-        int reste = LaboBlockEntity.CHAPEAUX;
+        int reste = Cle.SACHET_CHAPEAUX.val();
         for (ItemStack s : p.getInventory().items) if (reste > 0 && est(s, SECHE)) {
             int n = Math.min(reste, s.getCount());
             pris.add(s.split(n));
@@ -327,7 +334,7 @@ public final class Labo {
         plein.set(Lot.TYPE.get(), l);
         if (!p.getInventory().add(plein)) p.drop(plein, false);
         p.level().playSound(null, p.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.2F);
-        p.displayClientMessage(Component.literal(note == 1 ? "Sachet mal fermé : clic droit pour le refermer." : "Sachet prêt, qualité " + l.qualite().nom.toLowerCase(java.util.Locale.ROOT) + "."), true);
+        p.displayClientMessage(Component.literal(note == 1 ? "Sachet mal fermé : clic droit pour le refermer." : "Sachet prêt, qualité " + l.qualite().nom().toLowerCase(java.util.Locale.ROOT) + "."), true);
     }
 
     // ---- événements ----

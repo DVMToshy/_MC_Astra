@@ -32,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
  * le geste en cours ({@link #geste}) n'est que de l'affichage, partagé avec les joueurs autour.
  */
 public class LaboBlockEntity extends BlockEntity {
-    public static final int CLAIES = 9, CHAPEAUX = 3, DOSES = 3, INGREDIENTS = 2;
+    public static final int CLAIES = 9, DOSES = 3, INGREDIENTS = 2;
     /** Au-delà, un joueur qui n'a plus donné de nouvelles ne tient plus la machine. */
     private static final int SILENCE = 60;
     static final double PORTEE = 6;
@@ -163,36 +163,46 @@ public class LaboBlockEntity extends BlockEntity {
             change();
             return;
         }
+        if (!machine().active()) {
+            dire(p, "Cette machine est désactivée.");
+            return;
+        }
         switch (machine()) {
             case BROYEUR -> {
-                if (Labo.est(main, Labo.SECHE)) verser(p, main, 0, CHAPEAUX);
-                if (compte(0, CHAPEAUX) < CHAPEAUX) dire(p, "Il faut " + CHAPEAUX + " chapeaux séchés (" + compte(0, CHAPEAUX) + "/" + CHAPEAUX + ").");
+                int il = Cle.BROYEUR_CHAPEAUX.val(), a = verse(p, main, Labo.SECHE, il);
+                if (a < il) dire(p, "Il faut " + il + (il > 1 ? " chapeaux séchés (" : " chapeau séché (") + a + "/" + il + ").");
                 else if (repos > level.getGameTime()) dire(p, "Trop chaud : encore " + ((repos - level.getGameTime()) / 20 + 1) + " s.");
                 else jouer(p);
             }
             case CUVE -> cuve(p, main);
             case PRESSE -> {
                 if (Labo.est(main, Labo.MELANGE)) {
-                    if (Lot.de(main).effets().size() > 1) {
+                    if (Lot.de(main).effets().size() > Cle.PRESSE_EFFETS.val()) {
                         dire(p, "Trop liquide pour la presse : ce mélange se distille à l'alambic.");
                         return;
                     }
                     if (!memeMelange(p, main)) return;
-                    verser(p, main, 0, DOSES);
                 }
-                if (compte(0, DOSES) < DOSES) dire(p, "Il faut " + DOSES + " doses de mélange (" + compte(0, DOSES) + "/" + DOSES + ").");
+                int il = Cle.PRESSE_DOSES.val(), a = verse(p, main, Labo.MELANGE, il);
+                if (a < il) dire(p, "Il faut " + il + (il > 1 ? " doses de mélange (" : " dose de mélange (") + a + "/" + il + ").");
                 else jouer(p);
             }
             case ALAMBIC -> {
                 if (Labo.est(main, Labo.MELANGE)) {
                     if (!memeMelange(p, main)) return;
-                    verser(p, main, 0, DOSES);
                 }
-                if (compte(0, DOSES) < DOSES) dire(p, "Il faut " + DOSES + " doses de mélange (" + compte(0, DOSES) + "/" + DOSES + ").");
+                int il = Cle.ALAMBIC_DOSES.val(), a = verse(p, main, Labo.MELANGE, il);
+                if (a < il) dire(p, "Il faut " + il + (il > 1 ? " doses de mélange (" : " dose de mélange (") + a + "/" + il + ").");
                 else if (aDuCourant(p)) jouer(p);
             }
             default -> { }
         }
+    }
+
+    /** Verse cet item s'il est en main, sans dépasser {@code il} ; renvoie combien il y en a dans la machine. */
+    private int verse(ServerPlayer p, ItemStack main, String item, int il) {
+        if (Labo.est(main, item)) verser(p, main, 0, il);
+        return compte(0, DOSES);
     }
 
     private boolean memeMelange(ServerPlayer p, ItemStack main) {
@@ -204,7 +214,7 @@ public class LaboBlockEntity extends BlockEntity {
     private void cuve(ServerPlayer p, ItemStack main) {
         if (Labo.est(main, Labo.POUDRE)) {
             if (verser(p, main, 0, DOSES) > 0) {
-                dire(p, "Poudre versée. Ajoute un ou deux ingrédients, ou clique main vide pour lancer la cuve.");
+                dire(p, "Poudre versée. Ajoute " + (Cle.CUVE_INGREDIENTS.val() > 1 ? "un ou deux ingrédients" : "un ingrédient") + ", ou clique main vide pour lancer la cuve.");
                 return;
             }
         }
@@ -214,7 +224,7 @@ public class LaboBlockEntity extends BlockEntity {
                 dire(p, "Verse d'abord de la poudre lumineuse.");
                 return;
             }
-            if (verser(p, main, DOSES, INGREDIENTS, 1) == 0) {
+            if (verser(p, main, DOSES, Cle.CUVE_INGREDIENTS.val(), 1) == 0) {
                 deborde(p, main);
                 return;
             }
@@ -238,6 +248,7 @@ public class LaboBlockEntity extends BlockEntity {
     }
 
     private boolean aDuCourant(ServerPlayer p) {
+        if (!machine().courant()) return true;
         String non = Bases.noPower((ServerLevel) level, worldPosition);
         if (non == null) return true;
         dire(p, non);
@@ -290,6 +301,10 @@ public class LaboBlockEntity extends BlockEntity {
         }
         boolean humide = Labo.est(main, Labo.HUMIDE);
         if (humide || Labo.est(main, Labo.FRAIS)) {
+            if (!machine().active()) {
+                dire(p, "Ce séchoir est désactivé.");
+                return;
+            }
             if (nombre() > 0 && avance > 0.2F) {
                 dire(p, "Cette fournée est déjà en train de sécher.");
                 return;
@@ -392,8 +407,8 @@ public class LaboBlockEntity extends BlockEntity {
         if (be.machine() != Machine.SECHOIR || be.nombre() == 0) return;
         if (now % 20 == 0) {
             boolean avant = be.courant;
-            be.courant = be.ventilateur && Bases.powered((ServerLevel) level, pos);
-            if (be.souffle()) Courant.marque((ServerLevel) level, pos, Machine.SECHOIR, now);
+            be.courant = be.ventilateur && (!Cle.VENTILATEUR_COURANT.oui() || Bases.powered((ServerLevel) level, pos));
+            if (be.souffle() && Cle.VENTILATEUR_COURANT.oui()) Courant.marque((ServerLevel) level, pos, Machine.SECHOIR, now);
             if (avant != be.courant) be.change();
         }
         if (be.avance < 1) {
@@ -529,6 +544,7 @@ public class LaboBlockEntity extends BlockEntity {
         vider();
         tours = 0;
         int doses = Math.max(1, Math.max(1, note) - Math.clamp(perdus, 0, 2));
+        doses = Math.max(1, Math.round(doses * Cle.POUDRE.val() / 3F));
         ItemStack s = new ItemStack(Labo.item(Labo.POUDRE), doses);
         s.set(Lot.TYPE.get(), l.plus(Math.max(1, note)));
         donner(p, s);
@@ -553,8 +569,8 @@ public class LaboBlockEntity extends BlockEntity {
             l = l.plus(2).avecEffets(effets, 0.5F);
             dit = "Arrêté trop tôt : l'effet durera deux fois moins longtemps.";
         } else {
-            Effet[] tous = Effet.values();
-            Effet hasard = p.getRandom().nextInt(3) == 0 ? Effet.MAUVAIS : tous[p.getRandom().nextInt(tous.length)];
+            List<Effet> tous = java.util.Arrays.stream(Effet.values()).filter(Effet::actif).toList();
+            Effet hasard = Effet.MAUVAIS.actif() && p.getRandom().nextInt(100) < Cle.CUVE_MAUVAIS.val() || tous.isEmpty() ? Effet.MAUVAIS : tous.get(p.getRandom().nextInt(tous.size()));
             l = l.plus(1).avecEffets(List.of(hasard.id()), 1);
             dit = "Trop tard : le mélange a tourné. Son effet sera une surprise…";
         }
@@ -582,6 +598,11 @@ public class LaboBlockEntity extends BlockEntity {
     private void alambic(ServerPlayer p, int note) {
         Lot l = Lot.fusion(contenu);
         vider();
+        if (note == 0 && !Cle.ALAMBIC_ECLATE.oui()) {
+            bruit(SoundEvents.FIRE_EXTINGUISH, 0.8F, 0.8F);
+            fini(p, "La distillation est ratée : tout s'est évaporé.");
+            return;
+        }
         if (note == 0) {
             casse = true;
             ServerLevel sl = (ServerLevel) level;

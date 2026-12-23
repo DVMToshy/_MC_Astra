@@ -109,6 +109,9 @@ public final class Dependance {
 
     // ---- réglages ----
 
+    /** Produits du labo, au départ. */
+    public static final Map<String, Integer> POINTS_LABO = Map.of("pandoramc:sachet_seche", 6, "pandoramc:pastille_lumineuse", 10, "pandoramc:fiole_lumineuse", 18);
+
     /** Effets possibles du manque. */
     public enum Effect {
         FAIBLESSE("Faiblesse", MobEffects.WEAKNESS, true), LENTEUR("Lenteur", MobEffects.MOVEMENT_SLOWDOWN, true),
@@ -167,16 +170,8 @@ public final class Dependance {
         }
 
         /** Produits du labo : la fiole rend dépendant plus vite que le sachet. */
-        static final Kind DRUG_KIND = create("drogue_labo", "Drogue", drugs(),
+        static final Kind DRUG_KIND = create("drogue_labo", "Drogue", POINTS_LABO,
                 Collections.unmodifiableSet(EnumSet.of(Effect.FATIGUE, Effect.VERTIGES)));
-
-        private static Map<String, Integer> drugs() {
-            Map<String, Integer> m = new LinkedHashMap<>();
-            m.put("pandoramc:sachet_seche", 6);
-            m.put("pandoramc:pastille_lumineuse", 10);
-            m.put("pandoramc:fiole_lumineuse", 18);
-            return Collections.unmodifiableMap(m);
-        }
 
         JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -306,6 +301,21 @@ public final class Dependance {
         public Kind kind(String id) {
             for (Kind k : kinds) if (k.id().equals(id)) return k;
             return null;
+        }
+
+        /** Le type où vont les objets de F6 › Systèmes › Drogue. */
+        @Nullable
+        private Kind drug() {
+            Kind k = kind(Kind.DRUG_KIND.id());
+            if (k != null) return k;
+            for (Kind o : kinds) if (o.name().equalsIgnoreCase(Kind.DRUG_KIND.name())) return o;
+            return null;
+        }
+
+        /** Points de dépendance de cet objet, comme drogue. */
+        public int pointsDrogue(String item) {
+            Kind k = drug();
+            return k == null ? 0 : k.items().getOrDefault(item, 0);
         }
 
         public JsonObject toJson() {
@@ -637,14 +647,30 @@ public final class Dependance {
                 say(player, "Seuls les administrateurs peuvent modifier la dépendance.");
                 return;
             }
-            current = Settings.fromJson(payload.json());
-            String json = current.toJson().toString();
-            Data data = Data.get(player.server);
-            data.json = json;
-            data.setDirty();
+            apply(player.server, Settings.fromJson(payload.json()));
             PandoraMC.LOGGER.info("PandoraMC : {} a actualisé les réglages de dépendance", player.getGameProfile().getName());
-            PacketDistributor.sendToAllPlayers(new AllPayload(json));
         });
+    }
+
+    private static void apply(MinecraftServer server, Settings settings) {
+        current = settings;
+        String json = settings.toJson().toString();
+        Data data = Data.get(server);
+        data.json = json;
+        data.setDirty();
+        PacketDistributor.sendToAllPlayers(new AllPayload(json));
+    }
+
+    /** Points réglés dans F6 › Systèmes › Drogue (0 = ne rend pas dépendant) ; les autres produits du type ne bougent pas. */
+    public static void pointsDrogues(MinecraftServer server, Map<String, Integer> points) {
+        Settings s = current;
+        Kind old = s.drug(), k = old == null ? Kind.DRUG_KIND.with("items", new JsonObject()) : old;
+        for (Map.Entry<String, Integer> e : points.entrySet()) k = k.item(e.getKey(), e.getValue() > 0 ? e.getValue() : null);
+        if (old == null ? k.items().isEmpty() || s.kinds().size() >= MAX_KINDS : k.items().equals(old.items())) return;
+        List<Kind> kinds = new ArrayList<>(s.kinds());
+        if (old == null) kinds.add(k);
+        else kinds.set(kinds.indexOf(old), k);
+        apply(server, new Settings(List.copyOf(kinds)));
     }
 
     private static void handlePlayer(PlayerPayload payload, IPayloadContext context) {
