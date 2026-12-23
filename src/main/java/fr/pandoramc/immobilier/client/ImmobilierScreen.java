@@ -34,10 +34,13 @@ import net.minecraft.world.item.ItemStack;
  */
 public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
     private static final int PW = 185, PH = 205, M = 11, CW = PW - 2 * M;
-    private static final int BLEU = 0xFF26364F, BRIQUE = 0xFFA03D22, CADRE = 0xFFD6C6A2;
-    private static final int[] COULEUR_ETAT = {0xFF2F6B3A, 0xFF8A5A12, 0xFFA32E22};
+    private static final int KAKI = 0xFF4C4C32, ROUILLE = 0xFF80301C;
+    private static final int[] COULEUR_ETAT = {0xFF4A6338, 0xFF96691F, 0xFF84301E};
     private static final ResourceLocation T_LEFT = tex("page_g"), T_RIGHT = tex("page_d"), T_COVER = tex("couverture"), T_BAND = tex("bandeau"),
-            T_PRICE = tex("prix"), T_BRICK = tex("brique"), T_TITLE = tex("titre");
+            T_PRICE = tex("prix"), T_PLATE = tex("plaque"), T_TITLE = tex("titre"), T_BACK = tex("support"), T_SHEET = tex("feuille"), T_CELL = tex("case"),
+            T_FRAME = tex("cadre"), T_FRAME_MINI = tex("cadre_mini"), T_FRAME_BIG = tex("cadre_grand"), T_STAMP = tex("tampon");
+    private static final ResourceLocation[] T_ROW = {tex("ligne_0"), tex("ligne_1"), tex("ligne_2")}, T_TAPE = {tex("ruban_0"), tex("ruban_1")},
+            T_TAB = {tex("languette_0"), tex("languette_1")};
     private static final int LIGNES = 5;
     private static final long TURN_MS = 280;
 
@@ -64,7 +67,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
 
     /** {@code modifier} : le bien dont on ouvre la fiche à modifier, 0 = le livre à la première page. */
     ImmobilierScreen(int modifier) {
-        super(Component.literal("Catalogue immobilier"), BLEU, BRIQUE);
+        super(Component.literal("Catalogue immobilier"), KAKI, ROUILLE);
         charger();
         Bien b = etat.bien(modifier);
         if (b != null) {
@@ -136,7 +139,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
 
     @Override
     protected void init() {
-        k = Math.min(2.8F, Math.min((height - 10) / (PH + 12F), (width - 12) / (2F * PW + 52)));
+        k = Math.min(2.8F, Math.min((height - 6) / (PH + 20F), (width - 12) / (2F * PW + 56)));
         bx = Math.round(width / 2F - (PW + 17) * k);
         by = Math.round(height / 2F - PH * k / 2);
     }
@@ -171,9 +174,9 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         g.pose().translate(bx, by, 0);
         g.pose().scale(k, k, 1);
         if (e == null) onglets(g);
-        blit(g, T_COVER, -7, -6, 2 * PW + 14, PH + 12);
-        blit(g, T_LEFT, 0, 0, PW, PH);
-        blit(g, T_RIGHT, PW, 0, PW, PH);
+        image(g, T_COVER, -10, -10, 2 * PW + 20, PH + 20, 0);
+        image(g, e == null && spread == 0 ? T_TITLE : T_LEFT, 0, 0, PW, PH, 0);
+        image(g, T_RIGHT, PW, 0, PW, PH, 0);
         if (e != null) {
             photosAgent(g);
             ficheAgent(g);
@@ -198,17 +201,30 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         else if (tip != null) g.renderTooltip(font, Component.literal(tip), mouseX, mouseY);
     }
 
+    /** Bande de toile en haut d'une page : titre au pochoir à gauche, petit texte à droite. */
     private void bandeau(GuiGraphics g, int x0, String gauche, String droite) {
-        blit(g, T_BAND, x0 + M, 9, CW, 14);
-        g.fill(x0 + M, 23, x0 + M + CW, 24, BRIQUE);
-        float w = width(droite, TITRE, 0.85F);
-        text(g, fit(gauche, TITRE, 1.05F, CW - 14 - w), TITRE, 1.05F, x0 + M + 5, 19.6F, PALE);
-        text(g, droite, TITRE, 0.85F, x0 + M + CW - 5 - w, 19, PALE);
+        image(g, T_BAND, x0 + M, 9, CW, 15, 0);
+        float w = width(droite, TEXTE, 1.1F), room = CW - 18 - w, t = Math.clamp(room / Math.max(1, width(gauche, TITRE, 1F)), 0.7F, 0.95F);
+        text(g, fit(gauche, TITRE, t, room), TITRE, t, x0 + M + 6, 19.8F, PALE);
+        text(g, droite, TEXTE, 1.1F, x0 + M + CW - 6 - w, 19.6F, PALE);
+    }
+
+    /** Image blanche peinte de cette couleur (bout de tissu, tampon). */
+    private static void teinte(GuiGraphics g, ResourceLocation t, float x, float y, int w, int h, int c, float clair) {
+        g.setColor((c >> 16 & 255) / 255F * clair, (c >> 8 & 255) / 255F * clair, (c & 255) / 255F * clair, 1F);
+        image(g, t, x, y, w, h, 0);
+        g.setColor(1F, 1F, 1F, 1F);
+    }
+
+    /** La couleur d'une catégorie, passée par le temps. */
+    private static int fanee(int c) {
+        int r = c >> 16 & 255, v = c >> 8 & 255, b = c & 255, gris = (3 * r + 6 * v + b) / 10;
+        return (gris * 45 + r * 55) / 100 * 82 / 100 + 26 << 16 | (gris * 45 + v * 55) / 100 * 80 / 100 + 20 << 8 | (gris * 45 + b * 55) / 100 * 72 / 100 + 10;
     }
 
     private void onglets(GuiGraphics g) {
         Bien b = bien();
-        onglet(g, 0, "Sommaire", biens.size(), CADRE, INK, b == null, 0);
+        onglet(g, 0, "Sommaire", biens.size(), 0xBCA878, b == null, 0);
         int y = 1;
         for (Categorie c : etat.categories) {
             int premier = -1, n = 0;
@@ -216,35 +232,30 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
                 if (biens.get(i).categorie != c.id()) continue;
                 if (n++ == 0) premier = i;
             }
-            int clair = (c.couleur() >> 16 & 255) * 3 + (c.couleur() >> 8 & 255) * 6 + (c.couleur() & 255);
-            onglet(g, y++, c.nom(), n, 0xFF000000 | c.couleur(), clair > 1500 ? INK : PALE, b != null && b.categorie == c.id(), n == 0 ? -1 : sommaires() + premier);
+            onglet(g, y++, c.nom(), n, fanee(c.couleur()), b != null && b.categorie == c.id(), n == 0 ? -1 : sommaires() + premier);
         }
     }
 
-    private void onglet(GuiGraphics g, int rang, String s, int n, int fond, int encre, boolean ici, int vers) {
-        int x = 2 * PW + 3, y = 12 + rang * 21, w = ici ? 39 : 35;
+    private void onglet(GuiGraphics g, int rang, String s, int n, int fond, boolean ici, int vers) {
+        int x = 2 * PW + 3, y = 12 + rang * 21, w = ici ? 47 : 43;
         boolean over = vers >= 0 && in(x, y, w, 18);
-        g.fill(x, y, x + w, y + 18, 0x60000000);
-        g.fill(x, y, x + w - 1, y + 17, over ? clair(fond) : fond);
-        float s1 = Math.clamp((w - 8) / Math.max(1, width(s, TITRE, 0.95F)) * 0.95F, 0.5F, 0.95F);
-        text(g, fit(s, TITRE, s1, w - 7), TITRE, s1, x + 6, y + 8.3F, encre);
-        text(g, n == 0 ? "Aucun bien" : n == 1 ? "1 bien" : n + " biens", TEXTE, 0.7F, x + 6, y + 14.3F, encre);
+        teinte(g, T_TAB[rang % 2], x, y, w, 18, fond, ici ? 1.15F : over ? 1.25F : 1F);
+        int encre = (fond >> 16 & 255) * 3 + (fond >> 8 & 255) * 6 + (fond & 255) > 1150 ? INK : PALE;
+        float room = w - 12, s1 = Math.clamp(room / Math.max(1, width(s, TEXTE, 1F)), 0.6F, 1.1F);
+        text(g, fit(s, TEXTE, s1, room), TEXTE, s1, x + 9, y + 8.4F, encre);
+        text(g, n == 0 ? "Aucun bien" : n == 1 ? "1 bien" : n + " biens", PETIT, 0.5F, x + 9, y + 15F, encre);
         if (vers >= 0) zone(x, y, w, 18, () -> aller(vers));
     }
 
     private void titre(GuiGraphics g) {
-        blit(g, T_BRICK, M, 11, CW, 47);
-        g.fill(M, 60, M + CW, 62, BLEU);
-        centered(g, "CATALOGUE", TITRE, 3F, PW / 2F, 40, CW - 10, PALE);
-        centered(g, "I M M O B I L I E R", TITRE, 1.25F, PW / 2F, 53, CW - 10, PALE);
-        centered(g, etat.reglages.agence(), TITRE, 1.6F, PW / 2F, 80, CW, INK);
-        centered(g, "Appartements, stockages, maisons, abris", TEXTE, 0.95F, PW / 2F, 91, CW, FAINT);
-        blit(g, T_TITLE, M, 97, CW, 66);
+        centered(g, etat.reglages.agence(), TEXTE, 1.8F, PW / 2F, 71, CW, INK);
+        String rayons = etat.categories.stream().map(c -> c.nom().toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.joining(", "));
+        centered(g, rayons, PETIT, 0.75F, PW / 2F, 81, CW, FAINT);
         int libres = (int) biens.stream().filter(b -> b.montre && b.etat == Immobilier.LIBRE).count(), n = (int) biens.stream().filter(b -> b.montre).count();
-        centered(g, n == 0 ? "Aucun bien pour l'instant" : (n == 1 ? "1 bien" : n + " biens") + ", dont " + libres + (libres > 1 ? " libres" : " libre"),
-                TITRE, 1.15F, PW / 2F, 176, CW, BRIQUE);
-        centered(g, "Rien ne se signe dans ces pages.", TEXTE, 0.95F, PW / 2F, 187, CW, INK);
-        centered(g, "Pour visiter, va trouver l'agent du bien.", TEXTE, 0.95F, PW / 2F, 195, CW, INK);
+        centered(g, n == 0 ? "AUCUN BIEN POUR L'INSTANT" : (n == 1 ? "1 BIEN" : n + " BIENS") + ", DONT " + libres + (libres > 1 ? " LIBRES" : " LIBRE"),
+                TITRE, 0.9F, PW / 2F, 170, CW, ROUILLE);
+        centered(g, "Rien ne se signe dans ces pages.", TEXTE, 1.2F, PW / 2F, 181, CW, INK);
+        centered(g, "Pour visiter, va trouver l'agent du bien.", TEXTE, 1.2F, PW / 2F, 190, CW, INK);
     }
 
     private void liste(GuiGraphics g, int x0, int de) {
@@ -253,30 +264,27 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         for (int r = 0; r < LIGNES && de + r < biens.size(); r++) {
             Bien b = biens.get(de + r);
             int y = 28 + r * 31, to = sommaires() + de + r;
-            if (in(x, y, CW, 30)) g.fill(x, y, x + CW, y + 30, 0x40D9A441);
-            image(g, b.photos.isEmpty() ? null : b.photos.get(0), true, x + 1, y + 2, 45, 26, 1);
+            boolean over = in(x, y, CW, 30);
+            if (over) g.setColor(1.12F, 1.1F, 1.02F, 1F);
+            image(g, T_ROW[(de + r) % 3], x, y, CW, 30, 0);
+            g.setColor(1F, 1F, 1F, 1F);
+            photo(g, b.photos.isEmpty() ? null : b.photos.get(0), true, x + 3, y + 2, 45, 26);
+            image(g, T_TAPE[r % 2], x + 14, y - 2, 22, 6, r % 2 == 0 ? -4 : 5);
             String page = String.valueOf(2 * to + 1);
-            float pw = width(page, TITRE, 1F);
-            String e1 = b.montre ? Immobilier.ETATS[b.etat].toUpperCase(Locale.ROOT) : "CACHÉ";
-            float ew = width(e1, TITRE, 0.75F) + 6, ex = x + CW - 16 - ew;
-            g.pose().pushPose();
-            g.pose().translate(ex, y + 10, 0);
-            g.fill(0, 0, Math.round(ew), 10, b.montre ? COULEUR_ETAT[b.etat] : 0xFF6B5D48);
-            g.pose().popPose();
-            text(g, e1, TITRE, 0.75F, ex + 3, y + 17.4F, PALE);
-            text(g, page, TITRE, 1F, x + CW - pw, y + 18.5F, BRIQUE);
-            float room = ex - x - 55;
-            float s1 = Math.clamp(room / width(nom(b), TITRE, 1F), 0.7F, 1.05F);
-            text(g, fit(nom(b), TITRE, s1, room), TITRE, s1, x + 51, y + 13, INK);
+            float pw = width(page, TITRE, 0.75F), room = CW - 60 - pw;
+            tampon(g, b.montre ? Immobilier.ETATS[b.etat] : "Caché", b.montre ? COULEUR_ETAT[b.etat] : 0xFF5C5140, x + CW - 25, y + 21.5F, 40, 11, 0.65F, r % 2 == 0 ? -2 : 2);
+            text(g, page, TITRE, 0.75F, x + CW - 5 - pw, y + 11, ROUILLE);
+            float s1 = Math.clamp(room / width(nom(b), TEXTE, 1F), 0.9F, 1.35F);
+            text(g, fit(nom(b), TEXTE, s1, room), TEXTE, s1, x + 52, y + 12.5F, INK);
             Categorie c = etat.categorie(b.categorie);
             String sous = (c == null ? "" : c.nom()) + (b.terrain == null ? "" : ", " + b.terrain.surface() + " m²");
-            text(g, fit(sous, TEXTE, 0.9F, room), TEXTE, 0.9F, x + 51, y + 22, FAINT);
-            g.fill(x, y + 30, x + CW, y + 31, LINE);
+            float s2 = Math.clamp((CW - 98) / Math.max(1, width(sous, TEXTE, 1F)), 0.8F, 1F);
+            text(g, fit(sous, TEXTE, s2, CW - 98), TEXTE, s2, x + 52, y + 23.5F, 0xFF4A3A26);
             zone(x, y, CW, 30, () -> aller(to));
         }
-        if (de == 0 && biens.isEmpty()) centered(g, "Ces pages sont encore vierges.", TEXTE, 1F, x0 + PW / 2F, 80, CW, FAINT);
+        if (de == 0 && biens.isEmpty()) centered(g, "Ces pages sont encore vierges.", TEXTE, 1.2F, x0 + PW / 2F, 80, CW, FAINT);
         if (de == 0 && (etat.admin || etat.moi != null && (etat.moi.droits() & Immobilier.AJOUTER) != 0)) {
-            button(g, x, 187, 70, 12, "Ajouter un bien", BLEU, true, () -> ClientImmo.action(ImmobilierNetwork.AJOUTER, 0));
+            button(g, x, 187, 66, 12, "Ajouter un bien", ROUILLE, true, () -> ClientImmo.action(ImmobilierNetwork.AJOUTER, 0));
         }
     }
 
@@ -284,17 +292,28 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         return b.nom.isEmpty() ? "Bien sans nom" : b.nom;
     }
 
-    /** Une photo collée sur la page, avec son papier autour ; un mot à la place tant qu'elle n'est pas là. */
-    private void image(GuiGraphics g, Photo p, boolean mini, int x, int y, int w, int h, int bord) {
-        g.fill(x + 1, y + 1, x + w + 1, y + h + 1, 0x50321E0A);
-        g.fill(x, y, x + w, y + h, CADRE);
+    /** Tampon à l'encre usée, un peu de travers, autour de (cx, cy). */
+    private void tampon(GuiGraphics g, String s, int color, float cx, float cy, int w, int h, float size, float angle) {
+        g.pose().pushPose();
+        g.pose().translate(cx, cy, 0);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(angle));
+        teinte(g, T_STAMP, -w / 2F, -h / 2F, w, h, color, 1F);
+        centered(g, s.toUpperCase(Locale.ROOT), TITRE, size, 0, 3.4F * size, w - 6, PALE);
+        g.pose().popPose();
+    }
+
+    /** Un tirage : la photo sur son papier déchiré ; un mot à la place tant qu'elle n'est pas là. */
+    private void photo(GuiGraphics g, Photo p, boolean mini, int x, int y, int w, int h) {
+        int bord = mini ? 2 : 4;
+        g.fill(x + 1, y + 2, x + w + 1, y + h + 1, 0x50321E0A);
+        image(g, mini ? T_FRAME_MINI : T_FRAME, x, y, w, h, 0);
         ResourceLocation t = p == null ? null : ClientImmo.image(p.id(), mini);
         // En attendant la grande, la petite agrandie.
         if (t == null && p != null && !mini) t = ClientImmo.image(p.id(), true);
         if (t != null) blit(g, t, x + bord, y + bord, w - 2 * bord, h - 2 * bord);
         else {
-            g.fill(x + bord, y + bord, x + w - bord, y + h - bord, 0x40604E38);
-            centered(g, p == null ? "Pas de photo" : "…", TEXTE, w > 80 ? 1.1F : 0.7F, x + w / 2F, y + h / 2F + 2, w - 4, FAINT);
+            g.fill(x + bord, y + bord, x + w - bord, y + h - bord, 0x70443826);
+            centered(g, p == null ? "Pas de photo" : "…", TEXTE, w > 80 ? 1.5F : 0.8F, x + w / 2F, y + h / 2F + 2, w - 6, p == null && w > 80 ? PALE : INK);
         }
     }
 
@@ -303,25 +322,21 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         bandeau(g, 0, c == null ? "BIEN" : c.nom().toUpperCase(Locale.ROOT), "N° " + b.id);
         photo = Math.clamp(photo, 0, Math.max(0, b.photos.size() - 1));
         Photo p = b.photos.isEmpty() ? null : b.photos.get(photo);
+        image(g, T_BACK, 6, 25, 173, 106, 0);
         g.pose().pushPose();
         g.pose().translate(PW / 2F, 76, 0);
         g.pose().mulPose(Axis.ZP.rotationDegrees(-0.7F));
-        image(g, p, false, -82, -47, 164, 94, 3);
-        for (int s = -1; s <= 1; s += 2) {
-            g.pose().pushPose();
-            g.pose().translate(s * 80, -45, 0);
-            g.pose().mulPose(Axis.ZP.rotationDegrees(s * 32));
-            g.fill(-12, -4, 12, 4, 0xC8E0CE96);
-            g.pose().popPose();
-        }
+        photo(g, p, false, -80, -46, 160, 91);
+        image(g, T_TAPE[0], -90, -47, 26, 8, -32);
+        image(g, T_TAPE[1], 63, -47, 28, 8, 34);
         g.pose().popPose();
         if (p != null) {
             zone(PW / 2F - 82, 29, 164, 94, () -> zoom = true);
-            centered(g, p.legende(), CRAYON, 1.25F, PW / 2F, 136, CW, PENCIL);
+            centered(g, p.legende(), CRAYON, 1.2F, PW / 2F, 141, CW, PENCIL);
         }
         int n = b.photos.size();
-        if (n > 1) vignettes(g, b.photos, n, 141);
-        if (!b.agentNom.isEmpty()) centered(g, "Présenté par " + b.agentNom, TEXTE, 0.9F, PW / 2F, 178, CW, FAINT);
+        if (n > 1) vignettes(g, b.photos, n, 147);
+        if (!b.agentNom.isEmpty()) centered(g, "Présenté par " + b.agentNom, TEXTE, 1.2F, PW / 2F, 182, CW, INK);
     }
 
     /** Les photos en petit, sur une ligne ; {@code places} au-delà des photos = cases vides. */
@@ -331,8 +346,8 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         for (int i = 0; i < places; i++) {
             int x = Math.round(x0 + i * (w + 3)), n = i;
             if (i < list.size()) {
-                if (i == photo) g.fill(x - 1, y - 1, x + w + 1, y + h + 1, BRIQUE);
-                image(g, list.get(i), true, x, y, w, h, 1);
+                if (i == photo) g.fill(x - 1, y - 1, x + w + 1, y + h + 1, ROUILLE);
+                photo(g, list.get(i), true, x, y, w, h);
                 zone(x, y, w, h, () -> choisir(n));
             } else {
                 boolean over = in(x, y, w, h);
@@ -357,9 +372,11 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         g.fill(-2000, -2000, 4000, 4000, 0xDC0C0D10);
         g.pose().translate(PW + 17, PH / 2F, 0);
         g.pose().mulPose(Axis.ZP.rotationDegrees(-0.6F));
-        g.fill(-164, -98, 164, 102, CADRE);
-        image(g, p, false, -164, -98, 328, 185, 4);
-        if (p != null) centered(g, p.legende(), CRAYON, 1.5F, 0, 97, 300, PENCIL);
+        image(g, T_FRAME_BIG, -164, -104, 328, 206, 0);
+        ResourceLocation t = p == null ? null : ClientImmo.image(p.id(), false);
+        if (t == null && p != null) t = ClientImmo.image(p.id(), true);
+        if (t != null) blit(g, t, -158, -98, 316, 178);
+        if (p != null) centered(g, p.legende(), CRAYON, 1.5F, 0, 94, 300, PENCIL);
         g.pose().popPose();
         zone(-2000, -2000, 6000, 6000, () -> zoom = false);
     }
@@ -368,30 +385,20 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         int x = PW + M;
         Categorie c = etat.categorie(b.categorie);
         bandeau(g, PW, etat.reglages.agence().toUpperCase(Locale.ROOT), "");
-        // Tampon de l'état, un peu de travers.
-        String et = Immobilier.ETATS[b.etat].toUpperCase(Locale.ROOT);
-        float tw = width(et, TITRE, 1.25F) + 10;
-        int col = COULEUR_ETAT[b.etat];
-        g.pose().pushPose();
-        g.pose().translate(x + CW - tw / 2 - 1, 39, 0);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(5));
-        int hw = Math.round(tw / 2);
-        g.renderOutline(-hw, -8, 2 * hw, 16, col);
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 0.1F);
-        text(g, et, TITRE, 1.25F, -width(et, TITRE, 1.25F) / 2, 4.6F, col);
-        g.pose().popPose();
-        g.pose().popPose();
-        float room = CW - tw - 8, s = Math.clamp(room / width(nom(b), TITRE, 1F), 0.95F, 1.75F);
-        text(g, fit(nom(b), TITRE, s, room), TITRE, s, x, 42, INK);
-        text(g, fit(b.lieu, TEXTE, 0.95F, room), TEXTE, 0.95F, x, 51, FAINT);
-        g.fill(x, 56, x + CW, 57, BRIQUE);
+        image(g, T_SHEET, PW + 6, 26, 173, 158, 0);
+        image(g, T_TAPE[1], PW + 20, 22, 28, 8, -5);
+        int tw = 56;
+        tampon(g, Immobilier.ETATS[b.etat], COULEUR_ETAT[b.etat], x + CW - tw / 2F, 41, tw, 16, 0.95F, 5);
+        float room = CW - tw - 5, s = Math.clamp(room / width(nom(b), TEXTE, 1F), 1.1F, 2F);
+        text(g, fit(nom(b), TEXTE, s, room), TEXTE, s, x + 1, 43, INK);
+        text(g, fit(b.lieu, TEXTE, 1.05F, room), TEXTE, 1.05F, x + 1, 52, FAINT);
+        g.fill(x, 56, x + CW, 57, 0x9980301C);
         int y = 59, n = 0;
         for (int i = 0; i < Immobilier.INFOS.length; i++) {
             if (c == null || (c.infos() >> i & 1) == 0 || b.info(i).isEmpty()) continue;
             int cx = x + n % 3 * (CW / 3);
-            text(g, Immobilier.INFOS[i], TEXTE, 0.75F, cx, y + 5.8F, FAINT);
-            text(g, fit(b.info(i), TITRE, 1F, CW / 3F - 4), TITRE, 1F, cx, y + 15.2F, INK);
+            text(g, Immobilier.INFOS[i], PETIT, 0.58F, cx + 1, y + 6F, FAINT);
+            text(g, fit(b.info(i), TEXTE, 1.15F, CW / 3F - 4), TEXTE, 1.15F, cx + 1, y + 14.8F, INK);
             if (++n % 3 == 0) {
                 g.fill(x, y + 17, x + CW, y + 18, LINE);
                 y += 18;
@@ -403,17 +410,17 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         }
         boolean loyer = c != null && c.louer() && !b.loyer.isEmpty(), cession = c != null && c.ceder() && !b.cession.isEmpty();
         int fin = 183 - (b.note.isEmpty() ? 0 : 14) - (loyer ? 21 : 0) - (cession ? 21 : 0), max = Math.max(1, (fin - y - 3) / 8);
-        List<Champ.Ligne> lignes = Champ.lignes(b.desc, CW, t -> width(t, TEXTE, 1F));
+        List<Champ.Ligne> lignes = Champ.lignes(b.desc, CW, t -> width(t, TEXTE, 1.05F));
         for (int l = 0; l < lignes.size() && l < max; l++) {
             String t = b.desc.substring(lignes.get(l).from(), lignes.get(l).to()).stripTrailing();
-            if (l == max - 1 && lignes.size() > max) t = fit(t + " …", TEXTE, 1F, CW);
-            text(g, t, TEXTE, 1F, x, y + 9 + l * 8, INK);
+            if (l == max - 1 && lignes.size() > max) t = fit(t + " …", TEXTE, 1.05F, CW);
+            text(g, t, TEXTE, 1.05F, x + 1, y + 9 + l * 8, INK);
         }
         y += 6 + Math.min(max, lignes.size()) * 8;
         if (loyer) y = echange(g, "LOYER", b.loyer, c.rythme(), x, y);
         if (cession) y = echange(g, "CESSION", b.cession, "une seule fois", x, y);
         if (!loyer && !cession) {
-            text(g, "Conditions à discuter avec l'agent", CRAYON, 1.2F, x, y + 8, INK);
+            text(g, "Conditions à discuter avec l'agent", TEXTE, 1.3F, x + 1, y + 8, INK);
             y += 12;
         }
         if (!b.note.isEmpty()) {
@@ -421,29 +428,29 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
             g.pose().pushPose();
             g.pose().translate(x, y + 11, 0);
             g.pose().mulPose(Axis.ZP.rotationDegrees(-0.6F));
-            text(g, fit(b.note, CRAYON, ns, CW), CRAYON, ns, 0, 0, PENCIL);
+            text(g, fit(b.note, CRAYON, ns, CW), CRAYON, ns, 0, 0, 0xFF7A2216);
             g.pose().popPose();
         }
-        if (etat.peut(b, 0)) button(g, x, 187, 46, 12, "Modifier", BLEU, true, () -> modifier(b));
+        if (etat.peut(b, 0)) button(g, x, 187, 46, 12, "Modifier", ROUILLE, true, () -> modifier(b));
     }
 
     /** Bandeau « LOYER : 6 conserves + 4 bouteilles, par semaine » ; renvoie le y suivant. */
     private int echange(GuiGraphics g, String mot, List<Lot> lots, String rythme, int x, int y) {
-        blit(g, T_PRICE, x, y, CW, 19);
-        blit(g, T_BRICK, x, y, 33, 19);
-        centered(g, mot, TITRE, 0.95F, x + 16.5F, y + 12.8F, 29, PALE);
-        float rw = width(rythme, TEXTE, 0.8F), room = (CW - 42 - rw) / lots.size();
+        image(g, T_PRICE, x, y, CW, 20, 0);
+        image(g, T_PLATE, x + 2, y + 2, 34, 16, 0);
+        centered(g, mot, TITRE, 0.75F, x + 19, y + 12.8F, 30, PALE);
+        float rw = width(rythme, TEXTE, 0.9F), room = (CW - 46 - rw) / lots.size();
         for (int j = 0; j < lots.size(); j++) {
             Lot l = lots.get(j);
-            float ix = x + 36 + j * room;
+            float ix = x + 39 + j * room;
             item(g, l.item(), ix, y + 1.5F, 16);
             String q = String.valueOf(l.qte());
-            text(g, q, TITRE, 1.05F, ix + 18, y + 13, INK);
-            float apres = ix + 20 + width(q, TITRE, 1.05F), reste = ix + room - 3 - apres;
-            if (reste > 18) text(g, fit(name(l.item()), TEXTE, 0.8F, reste), TEXTE, 0.8F, apres, y + 12.4F, INK);
+            text(g, q, TEXTE, 1.4F, ix + 18, y + 13.4F, INK);
+            float apres = ix + 20 + width(q, TEXTE, 1.4F), reste = ix + room - 3 - apres;
+            if (reste > 18) text(g, fit(name(l.item()), TEXTE, 0.9F, reste), TEXTE, 0.9F, apres + 1.5F, y + 12.4F, INK);
             if (in(ix, y, room - 2, 19)) hovered = l.item();
         }
-        text(g, rythme, TEXTE, 0.8F, x + CW - 3 - rw, y + 12.4F, INK);
+        text(g, rythme, TEXTE, 0.9F, x + CW - 4 - rw, y + 12.4F, INK);
         return y + 21;
     }
 
@@ -451,21 +458,20 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         for (int p = 0; p < 2; p++) {
             if (spread == 0 && p == 0) continue;
             String s = String.valueOf(2 * spread + p + 1);
-            text(g, s, TITRE, 0.9F, p == 0 ? M + 16 : 2 * PW - M - 16 - width(s, TITRE, 0.9F), 196.5F, FAINT);
+            text(g, s, TITRE, 0.75F, p == 0 ? M + 16 : 2 * PW - M - 16 - width(s, TITRE, 0.75F), 196.5F, FAINT);
         }
         if (spread > 0) {
             fleche(g, M, I_LEFT, () -> aller(spread - 1));
             boolean over = in(PW - M - 34, 187, 34, 13);
-            text(g, "Sommaire", TITRE, 0.9F, PW - M - width("Sommaire", TITRE, 0.9F), 196.5F, over ? BRIQUE : FAINT);
+            text(g, "Sommaire", PETIT, 0.7F, PW - M - width("Sommaire", PETIT, 0.7F), 196.5F, over ? ROUILLE : FAINT);
             zone(PW - M - 34, 187, 34, 13, () -> aller(0));
         }
         if (spread < derniere()) fleche(g, 2 * PW - M - 12, I_RIGHT, () -> aller(spread + 1));
     }
 
     private void fleche(GuiGraphics g, int x, String[] dessin, Runnable action) {
-        g.fill(x, 187, x + 12, 199, in(x, 187, 12, 12) ? BRIQUE : BLEU);
+        button(g, x, 187, 12, 12, "", ROUILLE, true, action);
         icon(g, dessin, x + 6, 193, PALE);
-        zone(x, 187, 12, 12, action);
     }
 
     /** La feuille qui tourne : elle se replie vers le pli puis se déplie de l'autre côté. */
@@ -477,8 +483,8 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         if (w < 1) return;
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
-        blit(g, right ? T_RIGHT : T_LEFT, x, -1, w, PH + 2);
-        g.fill(x, -1, x + w, PH + 1, (int) (0x50 * (1 - Math.abs(1 - 2 * t))) << 24);
+        image(g, right ? T_RIGHT : T_LEFT, x, 0, w, PH, 0);
+        g.fill(x + 1, 2, x + w - 1, PH - 2, (int) (0x50 * (1 - Math.abs(1 - 2 * t))) << 24);
         g.pose().popPose();
     }
 
@@ -561,20 +567,21 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         bandeau(g, 0, "PHOTOS DU BIEN", n + " sur " + max);
         photo = Math.clamp(photo, 0, Math.max(0, n - 1));
         Photo p = n == 0 ? null : e.photos.get(photo);
-        image(g, p, false, M, 28, CW, 93, 3);
+        image(g, T_BACK, 6, 25, 173, 99, 0);
+        photo(g, p, false, M + 1, 29, CW - 2, 90);
         boolean peut = droit(Immobilier.PHOTOS);
-        vignettes(g, e.photos, peut ? Math.max(max, n) : n, 125);
+        vignettes(g, e.photos, peut ? Math.max(max, n) : n, 127);
         if (p != null) {
             if (legende == null) legende = new Champ(p.legende(), Immobilier.LEGENDE);
-            label(g, "Légende de la photo", legende, M, 155, CW);
-            field(g, legende, CRAYON, 0.95F, PENCIL, M, 157, CW, 12, 9, "Le salon et le coin nuit…");
+            label(g, "Légende de la photo", legende, M, 157, CW);
+            field(g, legende, CRAYON, 0.95F, PENCIL, M, 158, CW, 12, 9, "Le salon et le coin nuit…");
             button(g, M, 172, 80, 11, "Mettre en couverture", 0, photo > 0, this::couverture);
             if (peut) button(g, M + 83, 172, 80, 11, "Retirer la photo", 0, true, this::retirer);
-        } else centered(g, "Prends jusqu'à " + max + " photos, sur place.", TEXTE, 1F, PW / 2F, 164, CW, FAINT);
+        } else centered(g, "Prends jusqu'à " + max + " photos, sur place.", TEXTE, 1.2F, PW / 2F, 164, CW, FAINT);
         if (!peut) return;
         ItemStack appareil = new ItemStack(ImmobilierNetwork.appareil(etat.reglages));
-        button(g, M, 186, CW, 14, "Prendre des photos", BLEU, n < max, this::viser);
-        item(g, appareil, M + 32, 186.5F, 13);
+        button(g, M, 186, CW, 14, "Prendre des photos", ROUILLE, n < max, this::viser);
+        item(g, appareil, M + 26, 186.5F, 13);
     }
 
     private void couverture() {
@@ -593,8 +600,8 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
 
     private void ficheAgent(GuiGraphics g) {
         int x = PW + M;
-        blit(g, T_BAND, x, 9, CW, 14);
-        g.fill(x, 23, x + CW, 24, BRIQUE);
+        image(g, T_BAND, x, 9, CW, 15, 0);
+        if (volet != 2) image(g, T_SHEET, PW + 6, 26, 173, 158, 0);
         String[] volets = {"LA FICHE", "LES DÉTAILS", "L'ÉCHANGE"};
         for (int i = 0; i < 3; i++) {
             int v = i;
@@ -607,32 +614,37 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         else if (volet == 1) details(g, x);
         else prix(g, x);
         if (volet == 2) return;
-        button(g, x, 186, 78, 14, e.montre ? "Retirer du livre" : "Publier la fiche", BRIQUE, true, () -> e.montre = !e.montre);
-        button(g, x + 82, 186, CW - 82, 14, "Voir la fiche", BLEU, true, this::finir);
+        button(g, x, 186, 78, 14, e.montre ? "Retirer du livre" : "Publier la fiche", 0, true, () -> e.montre = !e.montre);
+        button(g, x + 82, 186, CW - 82, 14, "Voir la fiche", ROUILLE, true, this::finir);
+    }
+
+    /** Onglet sur une bande de toile : une plaque rouillée sous celui qui est ouvert. */
+    @Override
+    protected void tab(GuiGraphics g, float x, float y, float w, String s, boolean on, Runnable action) {
+        if (on) image(g, T_PLATE, x, y, Math.round(w), 12, 0);
+        centered(g, s, TITRE, 0.8F, x + w / 2, y + 8.8F, w - 5, on || in(x, y, w, 12) ? 0xFFFFF6DC : PALE);
+        zone(x, y, w, 12, action);
     }
 
     private void textes(GuiGraphics g, int x) {
         label(g, "Nom", nom, x, 33, CW);
-        field(g, nom, TITRE, 1F, INK, x, 35, CW, 13, 9, "Le deuxième sur rue…");
+        field(g, nom, TEXTE, 1.25F, INK, x, 35, CW, 13, 9, "Le deuxième sur rue…");
         label(g, "Où c'est", lieu, x, 57, CW);
         field(g, lieu, TEXTE, 1F, INK, x, 59, CW, 12, 8, "Immeuble gris, 2e étage, porte de droite…");
         label(g, "Description", desc, x, 80, CW);
         field(g, desc, TEXTE, 1F, INK, x, 82, CW, 52, 8, "L'état, ce qu'il y a dedans, les bons et les mauvais côtés…");
         label(g, "Annotation au crayon", note, x, 143, CW);
         field(g, note, CRAYON, 0.95F, PENCIL, x, 145, CW, 13, 9, "Le voisin du dessous ronfle…");
-        centered(g, e.montre ? "Tous les joueurs voient cette fiche." : "Cette fiche est cachée : toi seul la vois, avec les administrateurs.", TEXTE, 0.9F,
+        centered(g, e.montre ? "Tous les joueurs voient cette fiche." : "Cette fiche est cachée : toi seul la vois, avec les administrateurs.", TEXTE, 1.05F,
                 x + CW / 2F, 175, CW, e.montre ? 0xFF2F6B3A : FAINT);
     }
 
     private void choix(GuiGraphics g, int x, int y, int w, String s, boolean on, boolean actif, Runnable action) {
-        boolean over = actif && in(x, y, w, 12);
-        g.fill(x, y, x + w, y + 12, on ? BLEU : over ? 0x605A4628 : 0x305A4628);
-        centered(g, s, TITRE, 0.85F, x + w / 2F, y + 8.8F, w - 3, on ? PALE : actif ? INK : 0x80604E38);
-        if (actif) zone(x, y, w, 12, action);
+        button(g, x, y, w, 12, s, on ? ROUILLE : 0, on || actif, actif ? action : () -> {});
     }
 
     private void details(GuiGraphics g, int x) {
-        text(g, "Catégorie", TITRE, 0.75F, x, 33, FAINT);
+        text(g, "Catégorie", PETIT, 0.62F, x, 33, FAINT);
         int n = etat.categories.size(), w = (CW - 2 * (Math.min(4, n) - 1)) / Math.min(4, n), y = 35;
         for (int i = 0; i < n; i++) {
             Categorie c = etat.categories.get(i);
@@ -640,7 +652,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
                     () -> e.categorie = c.id());
         }
         y += (n + 3) / 4 * 14 + 8;
-        text(g, "État", TITRE, 0.75F, x, y, FAINT);
+        text(g, "État", PETIT, 0.62F, x, y, FAINT);
         for (int i = 0; i < 3; i++) {
             int v = i;
             choix(g, x + i * 33, y + 2, 32, Immobilier.ETATS[i], e.etat == i, droit(Immobilier.ETAT), () -> {
@@ -648,7 +660,7 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
                 if (v == Immobilier.LIBRE) habitant = new Champ("", Immobilier.PSEUDO);
             });
         }
-        text(g, "Habitant", TITRE, 0.75F, x + 101, y, FAINT);
+        text(g, "Habitant", PETIT, 0.62F, x + 101, y, FAINT);
         if (droit(Immobilier.ETAT)) field(g, habitant, TEXTE, 0.95F, INK, x + 101, y + 2, 62, 12, 7, "Son pseudo…");
         else text(g, fit(e.habitantNom.isEmpty() ? "Personne" : e.habitantNom, TEXTE, 0.95F, 62), TEXTE, 0.95F, x + 101, y + 10, INK);
         y += 22;
@@ -657,23 +669,23 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         for (int i = 1; i < infos.length; i++) {
             if (c == null || (c.infos() >> i & 1) == 0) continue;
             int cx = x + r % 3 * 55, cy = y + r / 3 * 21;
-            text(g, Immobilier.INFOS[i], TITRE, 0.75F, cx, cy, FAINT);
+            text(g, Immobilier.INFOS[i], PETIT, 0.62F, cx, cy, FAINT);
             field(g, infos[i], TEXTE, 0.95F, INK, cx, cy + 2, 53, 11, 7, "…");
             r++;
         }
         y += (r + 2) / 3 * 21 + 4;
-        text(g, "Terrain", TITRE, 0.75F, x, y, FAINT);
+        text(g, "Terrain", PETIT, 0.62F, x, y, FAINT);
         String t = e.terrain == null ? "Pas encore délimité." : e.terrain.largeur() + " × " + e.terrain.longueur() + " blocs, soit " + e.terrain.surface() + " m²";
         text(g, t, TEXTE, 0.95F, x, y + 10, INK);
         if (droit(Immobilier.DELIMITER)) {
-            button(g, x + 93, y - 1, 70, 13, e.terrain == null ? "Délimiter" : "Délimiter encore", BLEU, true, () -> {
+            button(g, x + 93, y - 1, 70, 13, e.terrain == null ? "Délimiter" : "Délimiter encore", ROUILLE, true, () -> {
                 int id = e.id;
                 onClose();
                 ClientImmo.action(ImmobilierNetwork.DELIMITER, id);
             });
         }
         if (!droit(Immobilier.SUPPRIMER)) return;
-        button(g, x + 93, y + 15, 70, 11, effacer ? "Confirmer ?" : "Supprimer le bien", effacer ? BRIQUE : 0, true, () -> {
+        button(g, x + 93, y + 15, 70, 11, effacer ? "Confirmer ?" : "Supprimer le bien", effacer ? ROUILLE : 0, true, () -> {
             if (!effacer) {
                 effacer = true;
                 return;
@@ -695,14 +707,15 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
             int y = 27;
             for (int m = 0; m < 2; m++) {
                 if (m == 0 ? !louer : !ceder) continue;
-                text(g, m == 0 ? "Loyer" : "Cession", TITRE, 0.85F, x, y + 9, INK);
-                text(g, m == 0 ? c.rythme() : "une fois", TEXTE, 0.7F, x, y + 15.5F, FAINT);
+                text(g, m == 0 ? "LOYER" : "CESSION", TITRE, 0.65F, x, y + 9, ROUILLE);
+                text(g, m == 0 ? c.rythme() : "une fois", TEXTE, 0.85F, x, y + 16.5F, FAINT);
                 for (int j = 0; j < Catalogues.MAX_PRIX; j++) caseObjet(g, m * Catalogues.MAX_PRIX + j, x + 34 + j * 44, y);
                 y += 21;
             }
+            image(g, T_BAND, x, y + 2, CW, 14, 0);
             picker(g, x, y - 7, CW, (180 - y - 37) / 19, this::prendre);
         }
-        button(g, x, 186, CW, 14, "Voir la fiche", BLEU, true, this::finir);
+        button(g, x, 186, CW, 14, "Voir la fiche", ROUILLE, true, this::finir);
     }
 
     private void prendre(ItemStack stack) {
@@ -717,16 +730,16 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
 
     /** Un objet demandé : clic = la grille le remplit ; − et + pour la quantité (Maj : de 10 en 10), × pour le vider. */
     private void caseObjet(GuiGraphics g, int s, int x, int y) {
-        g.fill(x, y, x + 42, y + 19, cible == s ? 0x80D9A441 : 0x305A4628);
-        if (cible == s) g.renderOutline(x, y, 42, 19, BRIQUE);
+        if (cible == s) g.fill(x - 1, y - 1, x + 43, y + 20, MUSTARD);
+        image(g, T_CELL, x, y, 42, 19, 0);
         zone(x, y, 42, 19, () -> cible = s);
         if (objets[s].isEmpty()) {
-            centered(g, "+ Objet", TITRE, 0.75F, x + 21, y + 12, 40, FAINT);
+            centered(g, "+ Objet", PETIT, 0.7F, x + 21, y + 12, 38, PALE);
             return;
         }
         item(g, objets[s], x + 1, y + 1.5F, 16);
         if (in(x, y, 18, 19)) hovered = objets[s];
-        centered(g, String.valueOf(quantites[s]), TITRE, 0.9F, x + 30, y + 8, 14, INK);
+        centered(g, String.valueOf(quantites[s]), TEXTE, 1.1F, x + 30, y + 8, 16, PALE);
         button(g, x + 19, y + 10, 7, 7, "−", 0, quantites[s] > 1, () -> compter(s, -1));
         button(g, x + 27, y + 10, 7, 7, "+", 0, quantites[s] < Catalogues.MAX_QTE, () -> compter(s, 1));
         button(g, x + 35, y + 10, 6, 7, "×", 0, true, () -> {
