@@ -239,9 +239,9 @@ public final class Cueillette {
         }
         List<ItemStack> butin = FloreButin.roll(state, s.butin(), player.getRandom());
         if (hand != null && player.getRandom().nextInt(100) < couteau.chance()) butin.forEach(i -> i.setCount(i.getCount() * 2));
-        // Labo : le chapeau de lampion garde la note de la cueillette (3 au couteau sans rater, 1 si presque tout a craqué).
+        // Labo : ce qui se met au séchoir garde la note de la cueillette (3 au couteau sans rater, 1 si presque tout a craqué).
         int note = rates <= 0 && hand != null ? 3 : rates < 0.6F ? 2 : 1;
-        for (ItemStack i : butin) if (fr.pandoramc.labo.Labo.est(i, fr.pandoramc.labo.Labo.FRAIS)) i.set(fr.pandoramc.labo.Lot.TYPE.get(), fr.pandoramc.labo.Lot.of(note, 1));
+        for (ItemStack i : butin) if (fr.pandoramc.labo.LaboReglages.Objet.SECHOIR_ENTREE.est(i)) i.set(fr.pandoramc.labo.Lot.TYPE.get(), fr.pandoramc.labo.Lot.of(note, 1));
         // Un peu de terre (ou du mur) part avec les racines.
         Direction out = FloreBlock.outward(state);
         BlockState ground = level.getBlockState(pos.relative(out.getOpposite()));

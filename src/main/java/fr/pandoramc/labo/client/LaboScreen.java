@@ -15,6 +15,7 @@ import com.mojang.math.Axis;
 import fr.pandoramc.labo.Effet;
 import fr.pandoramc.labo.Labo;
 import fr.pandoramc.labo.LaboBlockEntity;
+import fr.pandoramc.labo.LaboReglages.Objet;
 import fr.pandoramc.labo.LaboReglages.Cle;
 import fr.pandoramc.labo.Machine;
 import fr.pandoramc.station.client.Ui;
@@ -416,7 +417,7 @@ public class LaboScreen extends Screen {
                 if (forces >= 3) {
                     forces = 0;
                     perdus = Math.min(1, perdus + 1);
-                    debloquer("Un chapeau est écrasé, perdu !");
+                    debloquer("Une part est écrasée, perdue !");
                 }
             }
             return;
@@ -675,7 +676,7 @@ public class LaboScreen extends Screen {
     private void tickSachet(float dt) {
         float s = tailleSachet(), haut = zipY() - s * 0.13F;
         if (dedans < par) {
-            dire("Clique pour lâcher le chapeau dans le sachet, sans toucher les bords (" + dedans + "/" + par + ")", BLANC);
+            dire("Clique pour le lâcher dans le sachet, sans toucher les bords (" + dedans + "/" + par + ")", BLANC);
             if (chute < 0) return;
             float avant = chute;
             chute += dt * 2.4F;
@@ -744,7 +745,7 @@ public class LaboScreen extends Screen {
 
     private void dessinerSachet(GuiGraphics g) {
         float s = tailleSachet(), x = sachetX(), y = height / 2F + 40;
-        ItemStack sec = new ItemStack(Labo.item(Labo.SECHE));
+        ItemStack sec = Objet.SACHET_ENTREE.pile();
         Ui.smoothRound(g, (int) (width / 2F - s * 0.75F), (int) (y + s * 0.36F), (int) (s * 1.5F), 16, 8, 0x50000000);
         Lighting.setupFor3DItems();
         boolean plein = fin >= 0 && note > 0;
@@ -759,7 +760,7 @@ public class LaboScreen extends Screen {
         }
         g.flush();
         Lighting.setupForFlatItems();   // de face, le film et les bandes gardent leurs vraies couleurs
-        objet(g, new ItemStack(Labo.item(plein ? Labo.SACHET_PLEIN : Labo.SACHET)), x, y, 400, s * gonfle, 4, dedans < par ? Mth.sin(temps * 0.9F) * 6 : 0);
+        objet(g, (plein ? Objet.SACHET_SORTIE : Objet.SACHET_VIDE).pile(), x, y, 400, s * gonfle, 4, dedans < par ? Mth.sin(temps * 0.9F) * 6 : 0);
         g.flush();
         Lighting.setupFor3DItems();
         RenderSystem.clear(256, Minecraft.ON_OSX);
