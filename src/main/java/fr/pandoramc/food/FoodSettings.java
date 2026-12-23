@@ -47,6 +47,8 @@ public final class FoodSettings {
     private static final List<String> NEW_MEATS = List.of("viande_humaine", "viande_de_fossoyeur", "viande_de_veilleur", "viande_de_rat", "viande_de_mulot");
     /** Viandes ajoutées ensuite (cuissonsV 3). */
     private static final List<String> NEW_MEATS_3 = List.of("viande_de_raton_laveur");
+    /** Puis la chair de chenille (cuissonsV 4). */
+    private static final List<String> NEW_MEATS_4 = List.of("chair_de_chenille");
 
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
@@ -109,7 +111,7 @@ public final class FoodSettings {
                     ck.add(e);
                 }
                 o.add("cuissons", ck);
-                o.addProperty("cuissonsV", 3);
+                o.addProperty("cuissonsV", 4);
             }
             return o;
         }
@@ -158,9 +160,10 @@ public final class FoodSettings {
                     }
                     // Liste enregistrée avant certaines viandes de mobs cuites : on ajoute leurs cuissons, une seule fois.
                     int seen = o.has("cuissonsV") ? o.get("cuissonsV").getAsInt() : 1;
-                    if (seen < 3) {
+                    if (seen < 4) {
                         var content = fr.pandoramc.cuisine.Cuisine.contentRecipes();
-                        List<String> added = new ArrayList<>(NEW_MEATS_3);
+                        List<String> added = new ArrayList<>(NEW_MEATS_4);
+                        if (seen < 3) added.addAll(NEW_MEATS_3);
                         if (seen < 2) added.addAll(NEW_MEATS);
                         for (String id : added) {
                             String raw = PandoraMC.MODID + ":" + id;
