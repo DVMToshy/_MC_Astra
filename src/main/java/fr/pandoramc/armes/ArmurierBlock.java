@@ -70,7 +70,12 @@ public class ArmurierBlock extends ContentBlock {
 
     /** Point du monde où se tient celui qui travaille : collé à l'établi, devant l'arme. */
     public Vec3 poste(BlockState state, BlockPos pos) {
-        double x = place[0] / 16 - 0.5, z = -0.36 - 0.5;
+        return poste(state, pos, place[0]);
+    }
+
+    /** Même chose devant le point {@code px} (pixels) d'une machine de deux blocs de large. */
+    static Vec3 poste(BlockState state, BlockPos pos, double px) {
+        double x = px / 16 - 0.5, z = -0.36 - 0.5;
         return switch (tour(state)) {
             case 1 -> new Vec3(pos.getX() + 0.5 - z, pos.getY(), pos.getZ() + 0.5 + x);
             case 2 -> new Vec3(pos.getX() + 0.5 - x, pos.getY(), pos.getZ() + 0.5 - z);
@@ -79,8 +84,8 @@ public class ArmurierBlock extends ContentBlock {
         };
     }
 
-    /** Le joueur est-il devant l'établi, tout près ? */
-    public boolean devant(BlockState state, BlockPos pos, Player player) {
+    /** Le joueur est-il devant l'établi (ou la machine à composants), tout près ? */
+    public static boolean devant(BlockState state, BlockPos pos, Player player) {
         double dx = player.getX() - pos.getX() - 0.5, dz = player.getZ() - pos.getZ() - 0.5;
         double x, z;
         switch (tour(state)) {
