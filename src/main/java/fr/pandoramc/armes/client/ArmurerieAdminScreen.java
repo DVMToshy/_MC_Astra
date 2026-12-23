@@ -1,8 +1,10 @@
 package fr.pandoramc.armes.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.mojang.blaze3d.platform.Lighting;
@@ -15,6 +17,7 @@ import fr.pandoramc.armes.Armurerie.Part;
 import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Epaves;
 import fr.pandoramc.armes.Tacz;
+import fr.pandoramc.armes.client.Categories.Categorie;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -80,7 +83,7 @@ public class ArmurerieAdminScreen extends Screen {
         }
     }
 
-    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré", "Pièce mal posée"};
+    private static final String[] MOD_NOMS = {"Neuf", "Bon", "Usé", "Abîmé", "Bien serré", "Mal serré", "Mal posée"};
     private static final int[] MOD_COULEURS = {0x7FD18B, 0xCFD6DF, 0xE8B65C, 0xF29A8B, 0xBDF5C6, 0xF29A8B, 0xE8B65C};
 
     private final Screen parent;
@@ -89,6 +92,10 @@ public class ArmurerieAdminScreen extends Screen {
     private int sel, part = -1, listScroll, partScroll, boneScroll;
     private boolean dirty;
     private List<TaczGunList.Gun> guns;
+    /** Type TaCZ de chaque arme (rempli avec {@link #guns()}). */
+    private final Map<String, String> types = new HashMap<>();
+    /** Catégories repliées dans la liste, gardées d'une ouverture à l'autre. */
+    private static final Set<Categorie> REPLIEES = new HashSet<>();
     private final Field nameField = new Field(40), partField = new Field(40), rarField = new Field(24);
     private final List<ERar> raretes = new ArrayList<>();
     /** Éditeur des raretés affiché à droite à la place des pièces. */
@@ -175,6 +182,7 @@ public class ArmurerieAdminScreen extends Screen {
             } catch (RuntimeException | LinkageError e) {
                 guns = List.of();
             }
+            for (TaczGunList.Gun gun : guns) types.put(gun.id(), gun.type());
         }
         return guns;
     }
@@ -208,7 +216,7 @@ public class ArmurerieAdminScreen extends Screen {
 
     // ---- géométrie ----
 
-    private static final int LIST_W = 96, ROW = 20, MID_W = 130, PART_W = 90;
+    private static final int LIST_W = 96, ROW = 18, MID_W = 130, PART_W = 90;
 
     private int midX() {
         return x0 + 10 + LIST_W + 10;
@@ -277,8 +285,8 @@ public class ArmurerieAdminScreen extends Screen {
         Ui.smoothRound(g, x0, y0, w, h, 8, 0xE61B1E22);
         g.drawString(font, Ui.modernTitle("Craft Arme"), x0 + 12, y0 + 10, Ui.TEXT, false);
         ArmurerieClient.button(g, font, "Retour", x0 + w - 70, y0 + 8, 60, 18, in(mx, my, x0 + w - 70, y0 + 8, 60, 18), false, true);
-        ArmurerieClient.button(g, font, dirty ? "Actualiser" : "À jour", x0 + w - 148, y0 + 8, 80, 18,
-                dirty && in(mx, my, x0 + w - 148, y0 + 8, 80, 18), true, dirty);
+        ArmurerieClient.button(g, font, dirty ? "Actualiser" : "À jour", x0 + w - 156, y0 + 8, 80, 18,
+                dirty && in(mx, my, x0 + w - 156, y0 + 8, 80, 18), true, dirty);
         renderList(g, mx, my);
         ECraft c = cur();
         if (c == null) {
@@ -301,18 +309,74 @@ public class ArmurerieAdminScreen extends Screen {
         }
     }
 
+    /** Une ligne de la liste : le titre d'une catégorie ({@code craft} = -1) ou un craft. */
+    private record Ligne(Categorie cat, int craft) {
+    }
+
+    /** Les crafts rangés par catégorie d'arme ; une catégorie repliée ne montre que son titre. */
+    private List<Ligne> lignes() {
+        List<Ligne> out = new ArrayList<>();
+        for (Categorie cat : Categories.TOUTES) {
+            boolean titre = false;
+            for (int i = 0; i < crafts.size(); i++) {
+                if (Categories.de(typeOf(crafts.get(i))) != cat) continue;
+                if (!titre) out.add(new Ligne(cat, -1));
+                titre = true;
+                if (!REPLIEES.contains(cat)) out.add(new Ligne(cat, i));
+            }
+        }
+        return out;
+    }
+
+    /** Déplie la catégorie du craft choisi et fait défiler la liste jusqu'à lui. */
+    private void montreSel() {
+        ECraft c = cur();
+        if (c == null) return;
+        REPLIEES.remove(Categories.de(typeOf(c)));
+        List<Ligne> l = lignes();
+        for (int i = 0; i < l.size(); i++) if (l.get(i).craft() == sel) listScroll = Math.max(i - listRows() + 1, Math.min(listScroll, Math.max(0, i - 1)));
+    }
+
     private void renderList(GuiGraphics g, int mx, int my) {
         int lx = x0 + 10, ly = y0 + 34, rows = listRows();
-        listScroll = Math.max(0, Math.min(listScroll, crafts.size() - rows));
-        for (int i = 0; i < rows && i + listScroll < crafts.size(); i++) {
-            ECraft c = crafts.get(i + listScroll);
+        List<Ligne> lignes = lignes();
+        listScroll = Math.max(0, Math.min(listScroll, lignes.size() - rows));
+        for (int i = 0; i < rows && i + listScroll < lignes.size(); i++) {
+            Ligne l = lignes.get(i + listScroll);
             int ry = ly + i * ROW;
-            boolean s = i + listScroll == sel;
-            Ui.smoothRound(g, lx, ry, LIST_W, ROW - 2, 5, s ? 0x30FFFFFF : in(mx, my, lx, ry, LIST_W, ROW - 2) ? 0x18FFFFFF : 0x0CFFFFFF);
-            g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, c.nom.isEmpty() ? "Sans nom" : c.nom, LIST_W - 12)), lx + 6, ry + 5, Ui.TEXT, false);
+            boolean hover = in(mx, my, lx, ry, LIST_W, ROW - 2);
+            if (l.craft() < 0) {
+                boolean ferme = REPLIEES.contains(l.cat());
+                fleche(g, lx + 2, ry + 5, ferme, hover ? Ui.TEXT : Ui.MUTED);
+                g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, l.cat().nom(), LIST_W - 28)), lx + 11, ry + 4, hover ? Ui.TEXT : Ui.MUTED, false);
+                int n = 0;
+                for (ECraft c : crafts) if (Categories.de(typeOf(c)) == l.cat()) n++;
+                Component nb = Ui.modern(String.valueOf(n));
+                g.drawString(font, nb, lx + LIST_W - 4 - font.width(nb), ry + 4, 0xFF6E727A, false);
+                continue;
+            }
+            ECraft c = crafts.get(l.craft());
+            Ui.smoothRound(g, lx, ry, LIST_W, ROW - 2, 5, l.craft() == sel ? 0x30FFFFFF : hover ? 0x18FFFFFF : 0x0CFFFFFF);
+            // plan trouvé : une pastille de la couleur de sa rareté, juste après le nom
+            boolean loot = c.source.equals("loot") && !raretes.isEmpty();
+            Component nom = Ui.modernBold(ArmurerieClient.fit(font, c.nom.isEmpty() ? "Sans nom" : c.nom, LIST_W - (loot ? 24 : 12)));
+            g.drawString(font, nom, lx + 6, ry + 4, Ui.TEXT, false);
+            if (loot) {
+                ERar r = rarOf(c);
+                Ui.smoothRound(g, lx + 6 + font.width(nom) + 4, ry + 5, 6, 6, 3, rarColor(raretes.indexOf(r)));
+                if (hover) g.renderTooltip(font, Component.literal(r.nom), mx, my);
+            }
         }
         int by = y0 + h - 28;
         ArmurerieClient.button(g, font, "+ Nouveau craft", lx, by, LIST_W, 18, in(mx, my, lx, by, LIST_W, 18), false, crafts.size() < Armurerie.MAX_CRAFTS);
+    }
+
+    /** Petit triangle : vers la droite = replié, vers le bas = déplié. */
+    private static void fleche(GuiGraphics g, int x, int y, boolean ferme, int color) {
+        for (int k = 0; k < 3; k++) {
+            if (ferme) g.fill(x + 1 + k, y + k, x + 2 + k, y + 5 - k, color);
+            else g.fill(x + k, y + 1 + k, x + 5 - k, y + 2 + k, color);
+        }
     }
 
     private void label(GuiGraphics g, String text, int y) {
@@ -325,10 +389,9 @@ public class ArmurerieAdminScreen extends Screen {
         label(g, "Arme", rowY(1));
         int ax = mx0 + 34, aw = MID_W - 34;
         Ui.smoothRound(g, ax, rowY(1), aw, 18, 5, in(mx, my, ax, rowY(1), aw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
-        g.drawString(font, Ui.modernBold("‹"), ax + 5, rowY(1) + 5, Ui.MUTED, false);
+        ArmurerieClient.item(g, ArmurerieClient.gun(c.gun), ax + 3, rowY(1) + 1, 16);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun), aw - 36)), ax + 22, rowY(1) + 5, Ui.TEXT, false);
         g.drawString(font, Ui.modernBold("›"), ax + aw - 9, rowY(1) + 5, Ui.MUTED, false);
-        Component gc = Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun), aw - 28));
-        g.drawString(font, gc, ax + (aw - font.width(gc)) / 2, rowY(1) + 5, Ui.TEXT, false);
         label(g, "Taux de base", rowY(2));
         int sx = mx0 + 62;
         ArmurerieClient.button(g, font, "−", sx, rowY(2), 18, 18, in(mx, my, sx, rowY(2), 18, 18), false, true);
@@ -569,8 +632,8 @@ public class ArmurerieAdminScreen extends Screen {
 
     /** Type TaCZ de l'arme du craft (vide si inconnu). */
     private String typeOf(ECraft c) {
-        for (TaczGunList.Gun gun : guns()) if (gun.id().equals(c.gun)) return gun.type();
-        return "";
+        guns();
+        return types.getOrDefault(c.gun, "");
     }
 
     private int ferraille(ECraft c) {
@@ -764,23 +827,29 @@ public class ArmurerieAdminScreen extends Screen {
         return "arme_" + n;
     }
 
-    private void cycleGun(ECraft c, int dir) {
-        List<TaczGunList.Gun> list = guns();
-        if (list.isEmpty()) {
-            say("TaCZ n'est pas chargé : aucune arme à choisir");
-            return;
-        }
-        int idx = -1;
-        for (int i = 0; i < list.size(); i++) if (list.get(i).id().equals(c.gun)) idx = i;
-        idx = Math.floorMod(idx + dir, list.size());
+    private void nouveau(String gun) {
+        ECraft c = new ECraft(new Craft(newId(), "Nouvelle arme", gun, 50, 60, "base", List.of()));
+        if (!guns().isEmpty()) c.nom = ArmurerieClient.gunName(gun);
+        crafts.add(c);
+        sel = crafts.size() - 1;
+        part = -1;
+        dirty = true;
+        autoSplit(c);
+        sync();
+        montreSel();
+    }
+
+    private void changeArme(ECraft c, String gun) {
+        if (gun.equals(c.gun)) return;
         // le nom suit l'arme tant que l'admin n'en a pas choisi un
         boolean auto = c.nom.isBlank() || c.nom.equals("Nouvelle arme") || c.nom.equals(ArmurerieClient.gunName(c.gun));
-        c.gun = list.get(idx).id();
+        c.gun = gun;
         if (auto) c.nom = ArmurerieClient.gunName(c.gun);
         c.parts.clear();
         dirty = true;
         autoSplit(c);
         sync();
+        montreSel();
     }
 
     /** Découpe toute l'arme en grandes pièces (carcasse, canon, crosse…), avec leur nom, leur item et leur ordre. */
@@ -820,34 +889,32 @@ public class ArmurerieAdminScreen extends Screen {
             onClose();
             return true;
         }
-        if (dirty && in(mx, my, x0 + w - 148, y0 + 8, 80, 18)) {
+        if (dirty && in(mx, my, x0 + w - 156, y0 + 8, 80, 18)) {
             click();
             send();
             return true;
         }
         int lx = x0 + 10, ly = y0 + 34;
-        for (int i = 0; i < listRows() && i + listScroll < crafts.size(); i++) {
-            if (in(mx, my, lx, ly + i * ROW, LIST_W, ROW - 2)) {
-                sel = i + listScroll;
+        List<Ligne> lignes = lignes();
+        for (int i = 0; i < listRows() && i + listScroll < lignes.size(); i++) {
+            if (!in(mx, my, lx, ly + i * ROW, LIST_W, ROW - 2)) continue;
+            Ligne l = lignes.get(i + listScroll);
+            if (l.craft() < 0) {
+                if (!REPLIEES.remove(l.cat())) REPLIEES.add(l.cat());
+            } else {
+                sel = l.craft();
                 part = -1;
                 partScroll = 0;
                 sync();
-                click();
-                return true;
             }
+            click();
+            return true;
         }
         if (in(mx, my, lx, y0 + h - 28, LIST_W, 18) && crafts.size() < Armurerie.MAX_CRAFTS) {
-            List<TaczGunList.Gun> gl = guns();
-            String gun = gl.isEmpty() ? "tacz:glock_17" : gl.get(0).id();
-            crafts.add(new ECraft(new Craft(newId(), "Nouvelle arme", gun, 50, 60, "base", List.of())));
-            sel = crafts.size() - 1;
-            part = -1;
-            listScroll = Math.max(0, crafts.size() - listRows());
-            dirty = true;
-            autoSplit(cur());
-            sync();
             click();
-            say("Choisis l'arme : elle se découpe toute seule");
+            // on choisit d'abord l'arme ; sans TaCZ, un craft de base
+            if (guns().isEmpty()) nouveau("tacz:glock_17");
+            else minecraft.setScreen(new ChoixArmeScreen(this, guns(), "", this::nouveau));
             return true;
         }
         ECraft c = cur();
@@ -859,8 +926,9 @@ public class ArmurerieAdminScreen extends Screen {
         }
         int ax = mx0 + 34, aw = MID_W - 34;
         if (in(mx, my, ax, rowY(1), aw, 18)) {
-            cycleGun(c, mx < ax + aw / 2.0 ? -1 : 1);
             click();
+            if (guns().isEmpty()) say("TaCZ n'est pas chargé : aucune arme à choisir");
+            else minecraft.setScreen(new ChoixArmeScreen(this, guns(), c.gun, id -> changeArme(c, id)));
             return true;
         }
         int sx = mx0 + 62, plus = mx0 + MID_W - 18;
