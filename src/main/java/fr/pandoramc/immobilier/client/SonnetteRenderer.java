@@ -25,7 +25,7 @@ import net.minecraft.world.phys.AABB;
 public class SonnetteRenderer implements BlockEntityRenderer<SonnetteBlockEntity> {
     private static final ResourceLocation POCHOIR = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "profil_pochoir");
     /** Plaque du modèle, en pixels : milieu, haut et largeur utile, et devant de la plaque. */
-    private static final float MILIEU = 8F, HAUT = 6.5F, LARGE = 7.2F, NOM = 2.5F, ETAT = 0.85F, DEVANT = 14.44F;
+    private static final float MILIEU = 8F, HAUT = 13.6F, LARGE = 6.6F, NOM = 1.9F, ETAT = 0.75F, DEVANT = 15.31F;
     /** Taille de l'avis d'expulsion, en pixels. */
     private static final float AVIS_L = 9.5F, AVIS_H = 12.5F;
     private static final int[] COULEURS = {0xFF3D6B34, 0xFF9A5A12, 0xFF8C2A1C};
@@ -61,7 +61,7 @@ public class SonnetteRenderer implements BlockEntityRenderer<SonnetteBlockEntity
         Component c = texte(nom);
         List<FormattedCharSequence> lignes = List.of(c.getVisualOrderText());
         int w = font.width(c);
-        if (w > 48) {
+        if (w > 60) {
             int moitie = Math.max(w * 6 / 10, 40);
             List<FormattedCharSequence> deux = font.split(c, moitie);
             if (deux.size() == 2) lignes = deux;
