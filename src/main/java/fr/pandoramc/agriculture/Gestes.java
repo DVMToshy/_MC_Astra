@@ -312,7 +312,7 @@ public final class Gestes {
         if (age > 5) {
             Vec3 v = be.monde((int) (age * 7 % be.places()));
             if (e == Engrais.PURIN_DE_FOUGERE) s.level.sendParticles(ParticleTypes.FALLING_SPORE_BLOSSOM, v.x, v.y + 0.5, v.z, 4, 0.12, 0.05, 0.12, 0);
-            else s.level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, s.item.copyWithCount(1)), v.x, v.y + 0.5, v.z, 3, 0.12, 0.03, 0.12, 0.01);
+            else s.level.sendParticles(poudre(e), v.x, v.y + 0.35, v.z, 1, 0.1, 0.05, 0.1, 0);
             if (age % 6 == 0) s.level.playSound(null, s.pos, e == Engrais.PURIN_DE_FOUGERE ? SoundEvents.BOTTLE_EMPTY : SoundEvents.ROOTED_DIRT_PLACE, SoundSource.PLAYERS, 0.5F, 1.2F);
         }
         if (age < VERSER) return true;
@@ -320,6 +320,16 @@ public final class Gestes {
         p.displayClientMessage(Component.literal(be.fertiliser(e)), true);
         for (int i = 0; i < be.places(); i++) terre(s.level, be.monde(i));
         return false;
+    }
+
+    /** Fins grains qui tombent, de la couleur de l'engrais. */
+    private static BlockParticleOption poudre(Engrais e) {
+        return new BlockParticleOption(ParticleTypes.FALLING_DUST, (switch (e) {
+            case SEAU_DE_CENDRE -> Blocks.GRAVEL;
+            case ENGRAIS_CHIMIQUE -> Blocks.WHITE_CONCRETE_POWDER;
+            case FUMIER -> Blocks.PODZOL;
+            default -> Blocks.DIRT;
+        }).defaultBlockState());
     }
 
     private static void fini(ServerPlayer p, Session s) {
