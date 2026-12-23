@@ -305,7 +305,7 @@ public final class Dependance {
 
         /** Le type où vont les objets de F6 › Systèmes › Drogue. */
         @Nullable
-        private Kind drug() {
+        public Kind drug() {
             Kind k = kind(Kind.DRUG_KIND.id());
             if (k != null) return k;
             for (Kind o : kinds) if (o.name().equalsIgnoreCase(Kind.DRUG_KIND.name())) return o;

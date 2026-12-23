@@ -211,6 +211,7 @@ public final class Labo {
 
     public static void register(IEventBus bus) {
         Trip.init();
+        GuideLabo.init();
         BLOCK_ENTITIES.register(bus);
         ATTACHMENTS.register(bus);
         Lot.COMPONENTS.register(bus);

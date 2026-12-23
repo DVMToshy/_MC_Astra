@@ -64,6 +64,7 @@ public class PandoraMCClient {
         modEventBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) ->
                 event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) m -> fr.pandoramc.labo.client.Hallucinations.recharger()));
         fr.pandoramc.labo.client.LaboClient.init();
+        fr.pandoramc.guide.Guides.ouvreur = nom -> net.minecraft.client.Minecraft.getInstance().setScreen(new fr.pandoramc.guide.client.GuideScreen(nom));
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.client.LaboClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.client.Hallucinations.class);
         modEventBus.addListener(fr.pandoramc.laptop.client.LaptopRenderer::registerModels);

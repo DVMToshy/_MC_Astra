@@ -1,0 +1,289 @@
+{
+  "titre": "Guide du labo",
+  "sous_titre": "Des champignons aux visions",
+  "public": "Pour les bêta-testeurs et les admins",
+  "accueil": "Tout y est, étape par étape, avec ce qui peut rater. Ce qui est écrit en bleu vient des réglages de ce serveur : le livre se met à jour tout seul. Passe la souris sur un objet pour voir son nom.",
+  "vitrine": ["chapeau_de_lampion", "sachet_seche", "pastille_lumineuse", "fiole_lumineuse"],
+  "chapitres": [
+    {
+      "titre": "Le parcours", "icone": "poudre_lumineuse",
+      "pages": [
+        "Un champignon qui brille devient une drogue qui donne des visions. Il y a *trois produits*, du plus simple au plus fort.",
+        {"sous": "Le sachet, pour débuter"},
+        {"chaine": "chapeau_de_lampion > sechoir_a_claies > chapeau_seche > table_de_semis > sachet_seche"},
+        "Pas de courant, deux étapes. Il donne seulement l'effet {effet.lueur}.",
+        {"sous": "La pastille"},
+        {"chaine": "chapeau_seche > broyeur_a_manivelle > poudre_lumineuse > cuve_a_melange"},
+        {"chaine": "melange_lumineux > presse_a_pastilles > pastille_lumineuse"},
+        "La cuve ajoute un effet au choix. On grave son motif sur la pastille.",
+        {"sous": "La fiole, la plus forte"},
+        {"chaine": "melange_lumineux > alambic_electrique > fiole_lumineuse"},
+        "Même début que la pastille, mais on distille. Elle peut réunir plusieurs effets, et l'alambic est la machine la plus risquée.",
+        {"sous": "Avant de commencer"},
+        {"points": [
+          "Les machines et les objets sont dans l'onglet créatif *Labo*, les plantes dans *Champignons et plantes*, la table de semis dans *Culture*.",
+          "Il n'y a pas encore de recette ni de marchand pour les machines : un admin les donne.",
+          "La cuve et l'alambic peuvent demander un *générateur* allumé à proximité."
+        ]}
+      ]
+    },
+    {
+      "titre": "La qualité", "icone": "pastille_lumineuse",
+      "pages": [
+        "Chaque étape reçoit une *note de 1 à 3*, cueillette comprise. L'objet garde la *moyenne* de toutes ses notes, et cette moyenne donne sa qualité.",
+        {"liste": "labo.qualites"},
+        {"points": [
+          "La qualité s'affiche quand on passe la souris sur l'objet.",
+          "Plusieurs chapeaux ou doses versés ensemble : on fait la moyenne.",
+          "Une étape ratée ne condamne pas tout, les suivantes remontent la moyenne."
+        ]},
+        {"note": "Deux objets de qualité ou d'effet différents ne s'empilent pas. C'est normal."}
+      ]
+    },
+    {
+      "titre": "Cueillir", "icone": "lampions_bleus",
+      "pages": [
+        {"fiche": "lampions_bleus", "titre": "Lampions bleus", "texte": "Le champignon de base. Il pousse au sol, au mur ou au plafond, et il éclaire dans le noir."},
+        {"etapes": [
+          "Fais un clic droit sur la plante.",
+          "À mains nues : tire doucement, sans casser la tige.",
+          "Avec un *couteau de cueillette* : suis les lignes sur la tige, comme pour dépecer."
+        ]},
+        {"arbre": "La plante est cueillie", "branches": [
+          ["oui", "Coupe nette au couteau", "Note 3 pour les chapeaux."],
+          ["moyen", "Cueillette correcte", "Note 2."],
+          ["non", "Presque tout a craqué", "Note 1. Les chapeaux restent utilisables."]
+        ]},
+        {"sous": "Les ingrédients de la cuve"},
+        "Les autres plantes donnent les ingrédients qui changent l'effet : lianes lumineuses, amanite rouge, fleur de braise, parasol géant, vesse toxique et lys fantôme.",
+        {"admin": "Le butin et la repousse de chaque plante se règlent dans F6, Systèmes, Flore."}
+      ]
+    },
+    {
+      "titre": "Le séchoir", "icone": "sechoir_a_claies",
+      "pages": [
+        {"fiche": "sechoir_a_claies", "titre": "Séchoir à claies", "texte": "Neuf places. Il transforme les chapeaux frais en chapeaux séchés. Durée : {sechage}."},
+        {"etapes": [
+          "Chapeau en main, clic droit sur chaque place de la claie.",
+          "Attends. À la moitié, une *cloche* sonne et les chapeaux se dandinent.",
+          "Clic droit sur chacun pour le *retourner*. Tu as {retourner}.",
+          "Un carillon annonce la fin : clic droit pour tout reprendre."
+        ]},
+        {"arbre": "Le séchage est fini", "branches": [
+          ["oui", "Tous retournés", "Note 3."],
+          ["moyen", "Quelques-uns oubliés", "Note 2."],
+          ["non", "Aucun retourné", "Note 1."],
+          ["non", "Laissés {oubli} de trop", "Trop secs : un chapeau sur deux tombe en poussière, note 1."]
+        ]},
+        {"sous": "Reprendre trop tôt"},
+        "Accroupi, main vide, clic droit : tu récupères des chapeaux *humides*. Ils moisissent en {moisi} si tu ne les remets pas à sécher. Retours possibles : {reprises}.",
+        {"sous": "Le ventilateur"},
+        {"chaine": "ventilateur + sechoir_a_claies"},
+        "Clic droit avec un ventilateur pour l'installer. Le séchage ne prend plus que {ventilateur} du temps normal, mais le temps pour retourner raccourcit aussi. Accroupi, main vide, séchoir vide : tu le démontes.",
+        {"texte": "Le ventilateur a besoin du courant d'un générateur ({conso_ventilateur}).", "si": "ventilateur_courant"}
+      ]
+    },
+    {
+      "titre": "Le sachet", "icone": "sachet_seche", "si": "sachet_actif",
+      "pages": [
+        {"fiche": "table_de_semis", "titre": "Table de semis", "texte": "C'est sur elle qu'on remplit les sachets. Il faut un sachet vide en main, et des chapeaux séchés sur toi : {sachet_chapeaux}."},
+        {"etapes": [
+          "Clic droit sur la table, sachet vide en main.",
+          "Le sachet se balance : clique pour lâcher chaque chapeau *dedans*, sans toucher les bords.",
+          "Attrape le curseur à gauche et suis la *fermeture* jusqu'au bout, sans aller trop vite."
+        ]},
+        {"arbre": "Le sachet est fermé", "branches": [
+          ["oui", "Aucun bord touché", "Note 3."],
+          ["moyen", "Un ou deux bords touchés", "Note 2."],
+          ["moyen", "Mal fermé", "Il perd une qualité au bout de {mal_ferme}. Un clic droit le referme à temps."],
+          ["non", "Trois bords touchés", "Le sachet se déchire. Tu gardes les chapeaux."]
+        ]}
+      ]
+    },
+    {
+      "titre": "Le broyeur", "icone": "broyeur_a_manivelle", "si": "broyeur_actif",
+      "pages": [
+        {"fiche": "broyeur_a_manivelle", "titre": "Broyeur", "texte": "Il réduit les chapeaux séchés en poudre, à la main, sans courant. Chapeaux à mettre : {broyeur_chapeaux}."},
+        {"etapes": [
+          "Verse les chapeaux séchés (clic droit).",
+          "Garde le clic enfoncé et *tourne la manivelle* avec la souris : {tours} tours.",
+          "Garde l'aiguille dans le vert, ni trop vite ni trop lentement.",
+          "Un morceau dur arrive : pousse plus fort un instant."
+        ]},
+        {"arbre": "La poudre tombe dans le tiroir", "branches": [
+          ["oui", "Rythme tenu", "Poudre parfaite : {poudre} doses, note 3."],
+          ["moyen", "Trop lent", "Il se coince. Tourne en arrière pour le libérer. Note 2."],
+          ["non", "Tu forces quand il est coincé", "Un chapeau est écrasé : moins de poudre."],
+          ["non", "Trop vite, trop longtemps", "Il surchauffe : note 1, et {repos} de pause."]
+        ]},
+        {"note": "Accroupi, main vide, clic droit : tu reprends ce que tu avais mis. Ça marche aussi pour la cuve, la presse et l'alambic."}
+      ]
+    },
+    {
+      "titre": "La cuve", "icone": "cuve_a_melange", "si": "cuve_actif",
+      "pages": [
+        {"fiche": "cuve_a_melange", "titre": "Cuve de mélange", "texte": "C'est ici qu'on choisit l'effet. Jusqu'à trois doses de poudre, puis des ingrédients : {cuve_ingredients} au maximum."},
+        {"texte": "Elle a besoin du courant d'un générateur ({conso_cuve}).", "si": "cuve_courant"},
+        {"etapes": [
+          "Verse la *poudre* en premier.",
+          "Ajoute un *ingrédient*, ou aucun pour garder l'effet de base.",
+          "Main vide, clic droit, puis clique pour lancer.",
+          "Le tourbillon change de couleur : *clique au bon moment* pour l'arrêter."
+        ]},
+        {"sous": "Où s'arrêter"},
+        {"dessin": "labo.cuve"},
+        "Avec deux ingrédients, la bonne couleur est *entre les deux*. Une fois un mélange réussi, sa couleur est notée et le jeu te la montre la fois suivante.",
+        {"arbre": "Tu arrêtes la cuve", "branches": [
+          ["oui", "Sur la bonne couleur", "Note 3, effet complet."],
+          ["moyen", "Trop tôt", "Note 2, et l'effet durera deux fois moins longtemps."],
+          ["non", "Trop tard", "Note 1. L'effet devient une surprise, souvent {effet.mauvais} ({cuve_mauvais})."],
+          ["non", "Un ingrédient de trop", "La cuve déborde : tout est perdu et le sol glisse pendant {flaque}."],
+          ["non", "Plus de courant", "Le geste s'arrête. Rien n'est perdu, il faut recommencer."]
+        ]}
+      ]
+    },
+    {
+      "titre": "Les effets", "icone": "bulbe_lumineux",
+      "pages": [
+        "L'ingrédient versé dans la cuve décide de ce qu'on verra.",
+        {"liste": "labo.effets"},
+        {"texte": "Avec {effet.flottement}, on saute vraiment plus haut et on retombe doucement.", "si": "saut"},
+        {"texte": "Attention, {effet.mauvais} fait aussi mal : {degats} par minute. Il ne tue jamais.", "si": "degats"}
+      ]
+    },
+    {
+      "titre": "La presse", "icone": "presse_a_pastilles", "si": "presse_actif",
+      "pages": [
+        {"fiche": "presse_a_pastilles", "titre": "Presse à pastilles", "texte": "Elle fait les pastilles, sans courant. Doses de mélange à mettre : {presse_doses}. Effets différents acceptés : {presse_effets}."},
+        {"etapes": [
+          "Verse le mélange (clic droit).",
+          "Choisis le *motif* : étoile, œil, ou le signe de ta faction.",
+          "Garde le clic et étale la poudre dans les *quatre empreintes*.",
+          "Tire le levier et *relâche dans le vert*, trois fois."
+        ]},
+        {"arbre": "Les trois coups sont donnés", "branches": [
+          ["oui", "Trois bons coups", "{pastilles} pastilles, note 3."],
+          ["moyen", "Un coup raté", "Une pastille casse, note 2."],
+          ["moyen", "Plusieurs coups trop mous", "Friables : un dernier coup peut les sauver. Note 1."],
+          ["non", "Plusieurs coups trop forts", "Presque tout finit en miettes. Note 1."]
+        ]},
+        {"note": "Un mélange refusé ? Il a trop d'effets pour la presse : il se distille à l'alambic."}
+      ]
+    },
+    {
+      "titre": "L'alambic", "icone": "alambic_electrique", "si": "alambic_actif",
+      "pages": [
+        {"fiche": "alambic_electrique", "titre": "Alambic", "texte": "Il fait les fioles, avec un ou plusieurs effets. Doses de mélange à mettre : {alambic_doses}. Durée : {alambic_duree}."},
+        {"texte": "Il a besoin du courant d'un générateur ({conso_alambic}).", "si": "alambic_courant"},
+        {"etapes": [
+          "Verse le mélange, puis clic droit et clique pour allumer.",
+          "La souris *ouvre et ferme la vanne* : à droite ça refroidit, à gauche ça chauffe.",
+          "Garde l'aiguille dans le vert, qui bouge et rétrécit.",
+          "Alarme ? *Ouvre la vanne à fond*, tout de suite. Tu as {secours}."
+        ]},
+        {"arbre": "La distillation se termine", "branches": [
+          ["oui", "Presque toujours dans le vert", "{fioles} fioles, note 3."],
+          ["moyen", "Souvent dans le vert", "Moins de fioles, note 2."],
+          ["moyen", "Alarme sauvée à temps", "Une fiole trouble, note 1."],
+          ["non", "Alarme ratée", "Tout le mélange est perdu."]
+        ]},
+        {"sous": "Quand il éclate", "si": "alambic_eclate"},
+        {"texte": "L'alambic est cassé et une fumée empoisonne la pièce pendant {fumee}. Pour le réparer, aie ces deux objets sur toi et fais un clic droit :", "si": "alambic_eclate"},
+        {"chaine": "tuyau_en_metal + ruban_adhesif", "si": "alambic_eclate"},
+        {"note": "Ça sent fort : les monstres viennent de loin quand il chauffe ({odeur}). Ferme les portes !", "si": "odeur"}
+      ]
+    },
+    {
+      "titre": "Consommer", "icone": "fiole_lumineuse",
+      "pages": [
+        "Garde le clic droit enfoncé avec le produit en main. Les visions montent en quelques secondes et s'effacent doucement à la fin.",
+        {"liste": "labo.drogues"},
+        {"points": [
+          "La durée change avec la *qualité* du produit.",
+          "En reprendre pendant l'effet : on garde {cumul} du temps qui restait. Maximum : {duree_max}.",
+          "Effets en même temps : {effets_max} au maximum.",
+          "Mourir arrête tout."
+        ]},
+        {"sous": "Ce que voient les autres"},
+        {"texte": "Les visions sont *seulement pour toi*. Les autres voient tes yeux briller, même dans le noir, et ta démarche qui tangue.", "si": "yeux"},
+        {"texte": "Les visions sont *seulement pour toi*. Les autres ne remarquent rien.", "sauf": "yeux"}
+      ]
+    },
+    {
+      "titre": "La dépendance", "icone": "boite_de_medicaments", "si": "dependance",
+      "pages": [
+        "Chaque prise fait monter un niveau, de 0 à 100. À partir de {dependance.seuil}, on est *dépendant*.",
+        {"arbre": "Tu es dépendant", "branches": [
+          ["moyen", "Tu en reprends", "Tout va bien, jusqu'à la prochaine fois."],
+          ["non", "Rien pendant {dependance.delai}", "Le manque commence. Ses effets restent jusqu'à la prochaine prise."],
+          ["oui", "Tu suis la cure", "{dependance.doses} de médicament, une toutes les {dependance.pause}. Une rechute remet la cure à zéro."]
+        ]},
+        "Le temps et la mort ne guérissent pas : seule la cure le fait.",
+        {"admin": "Le type « Drogue » se règle dans F6, Systèmes, Nourriture, Dépendance. Les points de chaque produit sont dans F6, Systèmes, Drogue."}
+      ]
+    },
+    {
+      "titre": "Jouer à plusieurs", "icone": "generateur",
+      "pages": [
+        {"points": [
+          "Une machine sert à *une seule personne* à la fois. Les autres voient son geste en direct.",
+          "Si tu t'éloignes ou si tu fermes le mini-jeu, la machine se libère.",
+          "Si on te frappe, le geste se met en pause un instant.",
+          "Chaque joueur retient *ses propres* couleurs de cuve.",
+          "Le signe gravé sur une pastille est toujours celui de *ta* faction : personne ne peut l'imiter."
+        ]},
+        {"sous": "Le courant"},
+        "Une machine électrique marche si un générateur allumé couvre l'endroit. Elle consomme son carburant pendant qu'elle tourne, et ça se voit dans l'application Générateur du PC.",
+        {"sous": "Vendre"},
+        "Un marchand peut demander une qualité précise. Une fiole {qualite.pure} et une fiole {qualite.terne} n'ont donc pas le même prix."
+      ]
+    },
+    {
+      "titre": "Pour les admins", "icone": "livre_de_recettes",
+      "pages": [
+        {"sous": "Le menu Drogue"},
+        "Tout se règle dans *F6, Systèmes, Drogue*. Rien ne change avant d'avoir cliqué sur « Actualiser ».",
+        {"points": [
+          "*Général* : tout couper, force des visions, durée maximum, dégâts.",
+          "*Drogues* : le bouton + transforme n'importe quel objet en drogue.",
+          "*Effets* : nom, couleur, force et ingrédients de chaque vision.",
+          "*Qualités* : note demandée et durée.",
+          "*Une page par machine* : la couper, sa durée, sa difficulté, ce qu'elle demande et ce qu'elle donne."
+        ]},
+        {"sous": "Gagner du temps"},
+        {"points": [
+          "Maj + clic sur − ou + : dix pas d'un coup.",
+          "Les valeurs en violet ne sont plus celles de départ. « Valeurs de base » remet la page ouverte.",
+          "Dans *Drogues*, choisis un produit puis « Recevoir un exemplaire de chaque qualité » : parfait pour régler les prix d'un marchand.",
+          "Pour tester vite : séchage à 1 min et courant non requis."
+        ]},
+        {"admin": "Ce livre se prend dans l'onglet créatif Labo, ou dans F6, Systèmes, Drogue, Général. Donne-le à chaque bêta-testeur."}
+      ]
+    },
+    {
+      "titre": "À tester", "icone": "feuille",
+      "pages": [
+        "Une liste pour ne rien oublier. Note ce qui coince, avec l'heure et l'endroit.",
+        {"sous": "Seul"},
+        {"points": [
+          "Un sachet du début à la fin, avec une note parfaite.",
+          "Une pastille pour chaque motif.",
+          "Une fiole avec deux effets.",
+          "Rater exprès : cuve qui déborde, broyeur en surchauffe, alambic qui éclate, puis la réparation.",
+          "Oublier des chapeaux au séchoir.",
+          "Chacun des effets, de jour et de nuit.",
+          "Aller jusqu'à la dépendance, puis suivre la cure."
+        ]},
+        {"sous": "À plusieurs"},
+        {"points": [
+          "Regarder quelqu'un se servir de chaque machine.",
+          "Essayer de prendre une machine déjà occupée.",
+          "Couper le générateur pendant une cuve ou un alambic.",
+          "Croiser un joueur sous effet dans le noir.",
+          "Quitter le serveur pendant un effet, puis revenir."
+        ]},
+        {"note": "Un mini-jeu trop dur ou trop facile ? Dis lequel, et ce que tu changerais. C'est ce qui nous aide le plus."}
+      ]
+    }
+  ]
+}
