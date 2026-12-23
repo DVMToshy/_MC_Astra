@@ -29,6 +29,8 @@ public final class Plant {
     float bon, total;
     /** A déjà souffert : la récolte sera moins belle. */
     boolean abime, estMalade, mort;
+    /** Arrosé par une machine : bien, mais jamais parfait. */
+    boolean auto;
 
     Plant(Plante plante) {
         this.plante = plante;
@@ -66,7 +68,8 @@ public final class Plant {
 
     /** Note de l'eau : 1 à 3, selon le temps passé dans la zone verte de la jauge. */
     float noteEau() {
-        return total <= 0 ? 2 : 1 + 2 * Math.min(1, bon / total * 1.15F);
+        float n = total <= 0 ? 2 : 1 + 2 * Math.min(1, bon / total * 1.15F);
+        return auto && AgriReglages.oui("auto_note") ? Math.min(2, n) : n;
     }
 
     CompoundTag save() {
@@ -83,6 +86,7 @@ public final class Plant {
         t.putBoolean("Abime", abime);
         t.putBoolean("EstMalade", estMalade);
         t.putBoolean("Mort", mort);
+        t.putBoolean("Auto", auto);
         return t;
     }
 
@@ -101,6 +105,7 @@ public final class Plant {
         x.abime = t.getBoolean("Abime");
         x.estMalade = t.getBoolean("EstMalade");
         x.mort = t.getBoolean("Mort");
+        x.auto = t.getBoolean("Auto");
         return x;
     }
 }

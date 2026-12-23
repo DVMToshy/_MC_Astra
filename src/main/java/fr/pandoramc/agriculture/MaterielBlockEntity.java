@@ -5,26 +5,41 @@ import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
 
+import fr.pandoramc.content.GiantPartBlock;
 import fr.pandoramc.generateur.Bases;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUtils;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Une lampe : une fois par seconde, elle vérifie le courant et éclaire les bacs à sa portée. */
+/** Une lampe ou un arrosage : une fois par seconde, il vérifie le courant et l'eau, puis sert les bacs à sa portée. */
 public class MaterielBlockEntity extends BlockEntity {
     private boolean marche = true, grille, courant;
     /** Blocs de bac servis en ce moment. */
     private int servis;
+    /** Réserve, en % de bac : 100 remplit un bac vide. */
+    private float eau;
+    /** Part d'eau non filtrée, 0 à 1. */
+    private float sale;
+    /** Rampe ou asperseur sans cuve en marche à portée. */
+    private boolean sansCuve;
 
     public MaterielBlockEntity(BlockPos pos, BlockState state) {
         super(Agriculture.MATERIEL.get(), pos, state);
@@ -48,6 +63,92 @@ public class MaterielBlockEntity extends BlockEntity {
 
     public int servis() {
         return servis;
+    }
+
+    /** Réserve en % de bac ; 0 : pas de réserve. */
+    int capacite() {
+        return materiel().reserve > 0 ? materiel().v("reserve") * 100 : 0;
+    }
+
+    /** Remplissage de la réserve, 0 à 1 ; -1 sans réserve. */
+    public float niveau() {
+        return capacite() == 0 ? -1 : Math.min(1, eau / capacite());
+    }
+
+    public boolean sale() {
+        return sale > 0.3F;
+    }
+
+    public boolean sansCuve() {
+        return sansCuve;
+    }
+
+    /** Cuve qui peut envoyer de l'eau. */
+    boolean pompe() {
+        return marche && courant && eau > 0 && materiel().v("actif") > 0;
+    }
+
+    private void verser(float quantite, float salete) {
+        float q = Math.min(quantite, capacite() - eau);
+        if (q <= 0) return;
+        sale = Math.clamp((sale * eau + salete * q) / (eau + q), 0F, 1F);
+        eau += q;
+    }
+
+    /** Seau d'eau ou arrosoir plein : remplit la réserve. Arrosoir presque vide : se remplit à la réserve. */
+    void remplir(Player player, InteractionHand hand, ItemStack stack) {
+        String dit;
+        if (stack.getItem() instanceof ArrosoirItem) {
+            float a = ArrosoirItem.eau(stack), bacs = AgriReglages.g("arrosoir");   // un arrosoir plein remplit autant de bacs
+            if (a < 50 && eau > 0) {
+                float pris = Math.min(eau, (100 - a) * bacs);
+                ArrosoirItem.remplir(stack, a + pris / bacs, sale() || ArrosoirItem.sale(stack));
+                eau -= pris;
+                dit = "Arrosoir rempli";
+            } else if (a <= 0) {
+                dit = "La réserve est vide";
+            } else {
+                float verse = Math.min(a * bacs, capacite() - eau);
+                verser(verse, ArrosoirItem.sale(stack) ? 1 : 0);
+                if (!player.hasInfiniteMaterials()) ArrosoirItem.remplir(stack, a - verse / bacs, ArrosoirItem.sale(stack));
+                dit = "Réserve : " + Math.round(niveau() * 100) + " %";
+            }
+        } else {
+            if (eau >= capacite()) {
+                player.displayClientMessage(Component.literal("La réserve est pleine"), true);
+                return;
+            }
+            verser(400, 1);
+            player.setItemInHand(hand, ItemUtils.createFilledResult(stack, player, new ItemStack(Items.BUCKET)));
+            dit = "Réserve : " + Math.round(niveau() * 100) + " %";
+        }
+        if (player instanceof net.minecraft.server.level.ServerPlayer p) Gestes.geste(p, Gestes.Type.REMPLIR);
+        level.playSound(null, worldPosition, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.7F, 1.1F);
+        player.displayClientMessage(Component.literal(dit), true);
+        change();
+    }
+
+    private void change() {
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        Agriculture.charge(this, true);
+    }
+
+    @Override
+    public void setRemoved() {
+        Agriculture.charge(this, false);
+        super.setRemoved();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        Agriculture.charge(this, false);
+        super.onChunkUnloaded();
     }
 
     /** Allume ou éteint ; renvoie ce qui empêche de marcher, s'il y a lieu. */
@@ -79,9 +180,12 @@ public class MaterielBlockEntity extends BlockEntity {
             on = false;
             level.playSound(null, worldPosition, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.6F, 1.6F);
         }
-        int avant = servis;
+        int avant = etat();
         servis = 0;
-        if (on) {
+        sansCuve = false;
+        if (m == Materiel.CUVE_A_POMPE) recueillir(level);
+        if (on && m.genre == Materiel.Genre.ARROSAGE) on = arroser(level, m);
+        else if (on) {
             if (conso > 0) Courant.marque(level, worldPosition, m.nom, conso);
             servis = eclairer(level, m);
         }
@@ -89,7 +193,74 @@ public class MaterielBlockEntity extends BlockEntity {
         BlockState s = getBlockState();
         boolean allume = on && !solaire;
         if (s.getValue(MaterielBlock.LIT) != allume) level.setBlock(worldPosition, s.setValue(MaterielBlock.LIT, allume), Block.UPDATE_ALL);
-        else if (avant != servis) level.sendBlockUpdated(worldPosition, s, s, Block.UPDATE_CLIENTS);
+        else if (avant != etat()) level.sendBlockUpdated(worldPosition, s, s, Block.UPDATE_CLIENTS);
+    }
+
+    /** Ce qui se voit sur la fiche. */
+    private int etat() {
+        return ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
+    }
+
+    /** Cuve : la pluie la remplit (à ciel ouvert ou à côté d'un récupérateur), un filtre collé à elle nettoie son eau. */
+    private void recueillir(ServerLevel level) {
+        boolean recup = level.isRaining() && level.canSeeSky(worldPosition.above(2));
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            BlockPos p = worldPosition.relative(d);
+            BlockState s = level.getBlockState(p);
+            if (s.getBlock() instanceof GiantPartBlock) s = level.getBlockState(GiantPartBlock.main(s, p));
+            if (ArrosoirItem.bloc(s, "filtre_a_eau")) sale = Math.max(0, sale - 1F / 120);
+            recup |= level.isRaining() && ArrosoirItem.bloc(s, "recuperateur_eau");
+        }
+        if (recup) verser(5, 1);
+    }
+
+    /** Verse dans les bacs à portée jusqu'au niveau réglé ; faux s'il n'y a pas d'eau. */
+    private boolean arroser(ServerLevel level, Materiel m) {
+        int conso = m.v("conso");
+        MaterielBlockEntity source = m.reserve > 0 ? this : Agriculture.cuve(level, worldPosition);
+        sansCuve = source == null || source != this && !source.pompe();
+        if (sansCuve || source.eau <= 0) return false;
+        if (conso > 0) Courant.marque(level, worldPosition, m.nom, conso);
+        if (m == Materiel.CUVE_A_POMPE) return true;
+        int max = m.v("bacs"), reste = max;
+        float but = AgriReglages.g("auto_niveau"), perte = 1 + m.v("perte") / 100F;
+        boolean coule = false;
+        for (BacBlockEntity b : zone(level, m)) {
+            if (reste <= 0) break;
+            reste -= Math.min(reste, b.bloc().bac().blocs);
+            float q = Math.min(Math.min(but - b.eau(), 4), source.eau / perte);
+            b.automatique(m == Materiel.BRUMISATEUR);
+            if (q <= 0.5F) continue;
+            b.verser(q, source.sale);
+            source.eau -= q * perte;
+            coule = true;
+        }
+        if (source != this && coule) source.setChanged();
+        servis = max - reste;
+        if (m == Materiel.BRUMISATEUR) level.sendParticles(ParticleTypes.CLOUD, worldPosition.getX() + 0.5, worldPosition.getY() + 0.95, worldPosition.getZ() + 0.5, 2, 0.05, 0.05, 0.05, 0.015);
+        if (m == Materiel.ASPERSEUR && coule) {
+            level.sendParticles(ParticleTypes.FALLING_WATER, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, 40, 1.1, 0.05, 1.1, 0);
+            level.playSound(null, worldPosition, SoundEvents.WEATHER_RAIN, SoundSource.BLOCKS, 0.12F, 1.5F);
+        }
+        return true;
+    }
+
+    /** Bacs arrosés, du plus proche au plus loin. */
+    private List<BacBlockEntity> zone(ServerLevel level, Materiel m) {
+        List<BacBlockEntity> l = switch (m) {
+            case ASPERSEUR -> Agriculture.autour(level, worldPosition, 2, 5, 0);
+            case BRUMISATEUR -> Agriculture.autour(level, worldPosition, 3, 2, 2);
+            case RAMPE_GOUTTEURS -> {
+                // Le long de la barre : 4 blocs de chaque côté, 1 devant et 1 derrière.
+                boolean x = getBlockState().getValue(MaterielBlock.FACING).getAxis() == Direction.Axis.Z;
+                List<BacBlockEntity> r = Agriculture.autour(level, worldPosition, 4, 1, 1);
+                r.removeIf(b -> b.ecart(worldPosition, x ? Direction.Axis.Z : Direction.Axis.X) > 1.5);
+                yield r;
+            }
+            default -> Agriculture.autour(level, worldPosition, 1, 1, 1);
+        };
+        l.sort(Comparator.comparingDouble(b -> b.distance(worldPosition)));
+        return l;
     }
 
     /** Partage la lumière entre les bacs, du plus proche au plus loin. Sous un plafond : jusqu'à 5 blocs plus bas. */
@@ -116,6 +287,9 @@ public class MaterielBlockEntity extends BlockEntity {
         tag.putBoolean("Grille", grille);
         tag.putBoolean("Courant", courant);
         tag.putInt("Servis", servis);
+        tag.putFloat("Eau", eau);
+        tag.putFloat("Sale", sale);
+        tag.putBoolean("SansCuve", sansCuve);
     }
 
     @Override
@@ -125,6 +299,9 @@ public class MaterielBlockEntity extends BlockEntity {
         grille = tag.getBoolean("Grille");
         courant = tag.getBoolean("Courant");
         servis = tag.getInt("Servis");
+        eau = tag.getFloat("Eau");
+        sale = tag.getFloat("Sale");
+        sansCuve = tag.getBoolean("SansCuve");
     }
 
     @Override

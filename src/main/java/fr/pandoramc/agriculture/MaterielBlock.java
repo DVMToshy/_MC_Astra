@@ -13,6 +13,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -27,7 +28,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** Lampe de culture ({@code "materiel": true} dans content/blocks) : clic droit pour l'allumer ou l'éteindre. */
+/** Lampe ou arrosage ({@code "materiel": true} dans content/blocks) : clic droit pour l'allumer ou l'éteindre. */
 public class MaterielBlock extends ContentBlock implements EntityBlock {
     /** En marche : modèle allumé et lumière autour. */
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
@@ -45,7 +46,7 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
     public static MaterielBlock creer(Properties properties, double[][] boxes, String id) {
         Materiel m = Materiel.parId(id);
         if (m == null) throw new IllegalStateException("content/blocks/" + id + ".json : matériel inconnu (voir agriculture.Materiel)");
-        if (m.conso > 0) properties.lightLevel(s -> s.getValue(LIT) ? 9 + 3 * m.lumiere : 0);
+        if (m.genre == Materiel.Genre.LAMPE && m.conso > 0) properties.lightLevel(s -> s.getValue(LIT) ? 9 + 3 * m.lumiere : 0);
         return new MaterielBlock(properties, boxes, m);
     }
 
@@ -93,6 +94,10 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
+        if (level.getBlockEntity(pos) instanceof MaterielBlockEntity m && m.capacite() > 0 && (stack.getItem() instanceof ArrosoirItem || stack.is(Items.WATER_BUCKET))) {
+            if (!level.isClientSide) m.remplir(player, hand, stack);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if (!(level.getBlockEntity(pos) instanceof MaterielBlockEntity be) || !be.grille() || !ArrosoirItem.est(stack, "ampoule")) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }

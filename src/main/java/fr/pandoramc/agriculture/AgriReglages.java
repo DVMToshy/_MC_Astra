@@ -76,11 +76,13 @@ public final class AgriReglages {
                 oui("pluie", "La pluie arrose", true),
                 oui("eau_sale", "L’eau non filtrée rend malade", true),
                 oui("bocal", "Mycélium : bocal vide demandé", true),
+                oui("auto_note", "Arrosage auto : jamais parfait", true),
                 oui("infos", "Fiche du bac à l’écran", true),
                 oui("mort_absent", "Mort possible joueur absent", false),
                 new Param("vitesse", "Vitesse de pousse", 100, 10, 2000, 10, " %"),
                 new Param("nuit", "Pousse la nuit sans lampe", 40, 0, 100, 5, " %"),
                 new Param("tenue", "Un bac plein tient", 60, 5, 1440, 5, " min"),
+                new Param("auto_niveau", "Arrosage auto : garde l’eau à", 60, 20, 90, 5, " %"),
                 new Param("sans_courant", "Hydroponique en panne, sèche", 400, 100, 2000, 50, " %"),
                 new Param("mort_sec", "Mort à sec après", 5, 0, 240, 1, " min"),
                 new Param("mort_noye", "Mort noyée après", 10, 0, 240, 1, " min"),
@@ -109,7 +111,7 @@ public final class AgriReglages {
                 new Param("seche", "Sèche à la vitesse", b.seche, 0, 500, 1, " %"),
                 new Param("soleil", "Séchage en plein soleil", b.soleil, 0, 500, 10, " %"),
                 new Param("maladie", "Risque de maladie", b.maladie, 0, 500, 10, " %")))).toList()));
-        l.add(new Page("lampes", "Lampes", "lampe_au_sodium", Arrays.stream(Materiel.values()).map(m -> new Fiche(m.id(), m.nom, m.id(), List.of(
+        l.add(new Page("lampes", "Lampes", "lampe_au_sodium", materiels(Materiel.Genre.LAMPE).map(m -> new Fiche(m.id(), m.nom, m.id(), List.of(
                 oui("actif", "Utilisable", true),
                 new Param("lumiere", "Lumière", m.lumiere, 0, 2, 1, "", "Aucune", "Moyenne", "Forte"),
                 new Param("bacs", "Blocs de bac éclairés", m.bacs, 1, 32, 1, ""),
@@ -117,7 +119,23 @@ public final class AgriReglages {
                 new Param("vitesse", "Pousse plus vite de", m.vitesse, 0, 500, 5, " %"),
                 new Param("seche", "Sèche plus vite de", m.seche, 0, 500, 5, " %"),
                 new Param("grille", "Grille, risque par heure", m.grille, 0, 100, 1, " %")))).toList()));
+        l.add(new Page("arrosage", "Arrosage", "cuve_a_pompe", materiels(Materiel.Genre.ARROSAGE).map(m -> {
+            List<Param> p = new ArrayList<>(List.of(oui("actif", "Utilisable", true), new Param("conso", "Courant", m.conso, 0, 200, 1, LH)));
+            if (m.bacs > 0) p.add(new Param("bacs", "Blocs de bac arrosés", m.bacs, 1, 64, 1, ""));
+            if (m.reserve > 0) p.add(new Param("reserve", "Réserve pleine", m.reserve, 1, 500, 1, " bacs"));
+            if (m.bacs > 0) p.add(new Param("perte", "Eau perdue", m.perte, 0, 500, 10, " %"));
+            if (m == Materiel.CUVE_A_POMPE) p.add(new Param("portee", "Tuyaux jusqu’à", 12, 2, 48, 1, " blocs"));
+            if (m == Materiel.BRUMISATEUR) {
+                p.add(new Param("vitesse", "Champignons plus vite de", 20, 0, 500, 5, " %"));
+                p.add(new Param("malade", "Légumes : maladie en plus", 200, 0, 1000, 25, " %"));
+            }
+            return new Fiche(m.id(), m.nom, m.id(), List.copyOf(p));
+        }).toList()));
         return List.copyOf(l);
+    }
+
+    private static java.util.stream.Stream<Materiel> materiels(Materiel.Genre genre) {
+        return Arrays.stream(Materiel.values()).filter(m -> m.genre == genre);
     }
 
     public static String cle(String page, String fiche, String param) {
