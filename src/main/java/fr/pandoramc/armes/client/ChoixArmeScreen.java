@@ -15,7 +15,7 @@ import net.minecraft.sounds.SoundEvents;
 
 /** Choix d'une arme en images : tri par catégorie, recherche par nom. Clic = l'arme est choisie et on revient. */
 class ChoixArmeScreen extends Screen {
-    private static final int CARD_H = 60, GAP = 6, ICON = 40;
+    private static final int CARD_MIN = 52, GAP = 6;
     /** Dernière catégorie regardée (null = toutes), gardée d'une ouverture à l'autre. */
     private static Categorie filtre;
 
@@ -84,7 +84,12 @@ class ChoixArmeScreen extends Screen {
     }
 
     private int rows() {
-        return Math.max(1, (y0 + h - 8 - gridTop() + GAP) / (CARD_H + GAP));
+        return Math.max(1, (y0 + h - 8 - gridTop() + GAP) / (CARD_MIN + GAP));
+    }
+
+    /** Les cartes prennent toute la hauteur disponible. */
+    private int cardH() {
+        return Math.min(70, (y0 + h - 8 - gridTop() + GAP) / rows() - GAP);
     }
 
     private int maxScroll() {
@@ -92,7 +97,7 @@ class ChoixArmeScreen extends Screen {
     }
 
     private int[] card(int i) {
-        return new int[]{x0 + 10 + (i % cols()) * (cardW() + GAP), gridTop() + (i / cols()) * (CARD_H + GAP), cardW(), CARD_H};
+        return new int[]{x0 + 10 + (i % cols()) * (cardW() + GAP), gridTop() + (i / cols()) * (cardH() + GAP), cardW(), cardH()};
     }
 
     private int[] backButton() {
@@ -145,14 +150,15 @@ class ChoixArmeScreen extends Screen {
             ArmurerieClient.button(g, font, p.text(), p.x(), y0 + 33, p.w(), 16, hover, on, true);
         }
         scroll = Math.max(0, Math.min(scroll, maxScroll()));
+        int icon = cardH() - 18;
         for (int i = 0; i < rows() * cols() && i + scroll * cols() < shown.size(); i++) {
             TaczGunList.Gun gun = shown.get(i + scroll * cols());
             int[] c = card(i);
             boolean on = gun.id().equals(choisie);
             Ui.smoothRound(g, c[0], c[1], c[2], c[3], 6, on ? 0x40FFFFFF : in(mx, my, c) ? 0x2AFFFFFF : 0x12FFFFFF);
-            ArmurerieClient.item(g, ArmurerieClient.gun(gun.id()), c[0] + (c[2] - ICON) / 2, c[1] + 3, ICON);
+            ArmurerieClient.item(g, ArmurerieClient.gun(gun.id()), c[0] + (c[2] - icon) / 2, c[1] + 2, icon);
             Component n = Ui.modernBold(ArmurerieClient.fit(font, gun.name(), c[2] - 10));
-            g.drawString(font, n, c[0] + (c[2] - font.width(n)) / 2, c[1] + c[3] - 14, Ui.TEXT, false);
+            g.drawString(font, n, c[0] + (c[2] - font.width(n)) / 2, c[1] + c[3] - 13, Ui.TEXT, false);
         }
         if (shown.isEmpty()) g.drawString(font, Ui.modern("Aucune arme trouvée"), x0 + 12, gridTop() + 6, Ui.MUTED, false);
         if (maxScroll() > 0) {
