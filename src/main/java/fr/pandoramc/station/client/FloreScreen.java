@@ -8,7 +8,9 @@ import java.util.function.IntConsumer;
 
 import fr.pandoramc.flore.Cueillette;
 import fr.pandoramc.flore.FloreBlock;
+import fr.pandoramc.flore.FloreButin;
 import fr.pandoramc.flore.FloreReglages;
+import fr.pandoramc.mob.Butin;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -20,7 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Flore : pour chaque plante sa repousse, son mini-jeu de cueillette et son poison ; pour toutes, le couteau.
+ * Menu Systèmes › Flore : pour chaque plante sa repousse, son mini-jeu de cueillette, son poison et son butin ; pour toutes, le couteau.
  * « Actualiser » applique les réglages à tout le serveur, aussi aux plantes qui poussent déjà.
  */
 public class FloreScreen extends Screen {
@@ -34,6 +36,25 @@ public class FloreScreen extends Screen {
 
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
+    /** Un item du butin d'une plante, en cours de modification. */
+    private static final class Gain {
+        final String item;
+        final ItemStack icone;
+        int min, max, chance;
+
+        Gain(Butin.Drop d) {
+            item = d.item();
+            icone = ItemPicker.stack(item);
+            min = d.min();
+            max = d.max();
+            chance = d.chance();
+        }
+
+        Butin.Drop ecrire() {
+            return new Butin.Drop(item, min, max, chance, true);
+        }
+    }
+
     /** Réglages d'une plante, en cours de modification. */
     private static final class Fiche {
         final FloreBlock block;
@@ -41,6 +62,7 @@ public class FloreScreen extends Screen {
         final String nom;
         boolean repousse, racines, jeu, poison, murs;
         int minutes, zone, vitesse, resistance, craquements, temps, rayon, force, poisonSec;
+        final List<Gain> butin = new ArrayList<>();
 
         Fiche(FloreBlock block) {
             this.block = block;
@@ -63,13 +85,20 @@ public class FloreScreen extends Screen {
             force = s.force();
             poisonSec = s.poisonSec();
             murs = s.murs();
+            butin(s.butin());
         }
 
         FloreReglages.Plante ecrire() {
-            return new FloreReglages.Plante(repousse, minutes, racines, jeu, zone, vitesse, resistance, craquements, temps, poison, rayon, force, poisonSec, murs);
+            return new FloreReglages.Plante(repousse, minutes, racines, jeu, zone, vitesse, resistance, craquements, temps, poison, rayon, force, poisonSec, murs,
+                    butin.stream().map(Gain::ecrire).toList());
         }
 
-        /** Repousse et mini-jeu d'une autre plante ; le poison reste propre à chacune. */
+        void butin(List<Butin.Drop> liste) {
+            butin.clear();
+            for (Butin.Drop d : liste) butin.add(new Gain(d));
+        }
+
+        /** Repousse et mini-jeu d'une autre plante ; le poison et le butin restent propres à chacune. */
         void copier(Fiche f) {
             repousse = f.repousse;
             minutes = f.minutes;
@@ -89,7 +118,13 @@ public class FloreScreen extends Screen {
     private final ItemStack couteau = new ItemStack(BuiltInRegistries.ITEM.get(Cueillette.COUTEAU));
     /** Plante affichée ; null = le couteau. */
     private Fiche f;
+    private static final String[] ONGLETS = {"Réglages", "Butin"};
+    private static final int ONGLET_H = 24;
+    private int onglet = 0;
+    private final ItemPicker picker = new ItemPicker();
     private int listeScroll = 0;
+    /** Haut de la partie visible en cours de dessin (sous les onglets pour une plante). */
+    private int haut;
     private boolean coActif, coObligatoire, coAutres;
     private int coDuree, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance;
     private boolean dirty = false;
@@ -170,6 +205,11 @@ public class FloreScreen extends Screen {
         return y0() + HEAD + 2;
     }
 
+    /** Haut des réglages : sous les onglets quand une plante est affichée. */
+    private int topFiche() {
+        return f == null ? top() : top() + ONGLET_H;
+    }
+
     private int bottom() {
         return y0() + H() - 4;
     }
@@ -188,27 +228,33 @@ public class FloreScreen extends Screen {
     // ---- dessin ----
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float partialTick) {
-        super.render(g, mx, my, partialTick);
+    public void render(GuiGraphics g, int realX, int realY, float partialTick) {
+        super.render(g, realX, realY, partialTick);
         hits.clear();
+        haut = top();
+        int mx = picker.open() ? -1 : realX, my = picker.open() ? -1 : realY;
         int x0 = x0(), y0 = y0(), W = W(), H = H();
         Ui.smoothRound(g, x0, y0, W, H, 9, 0xE0141619);
         renderHeader(g, mx, my);
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
         renderListe(g, mx, my);
         g.fill(x0 + LISTE, y0 + HEAD, x0 + LISTE + 1, y0 + H, 0x18FFFFFF);
+        if (f != null) renderOnglets(g, x0 + LISTE + 10, top() + 5, W - LISTE - 20, mx, my);
+        haut = topFiche();
         // deux colonnes quand la place le permet
-        int x = x0 + LISTE + 10, w = W - LISTE - 20, y = top() + 6 - scroll;
+        int x = x0 + LISTE + 10, w = W - LISTE - 20, y = haut + 6 - scroll;
         boolean deux = w >= 250;
         int half = deux ? (w - 12) / 2 : w, rx = deux ? x + half + 12 : x;
-        boolean inView = my >= top() && my < bottom();
+        boolean inView = my >= haut && my < bottom();
         int hx = inView ? mx : -1, hy = inView ? my : -1;
-        g.enableScissor(x0 + LISTE + 1, top(), x0 + W, bottom());
+        g.enableScissor(x0 + LISTE + 1, haut, x0 + W, bottom());
         int end;
         if (f == null) {
             g.drawString(font, Ui.modernBig("Couteau de cueillette"), x, y, Ui.TEXT, false);
             int a = renderCouteau(g, x, y + 15, half, hx, hy);
             end = coActif ? Math.max(a, renderCouteauJeu(g, rx, deux ? y + 15 : a + 8, half, hx, hy)) : a;
+        } else if (onglet == 1) {
+            end = renderButin(g, x, y, w, hx, hy);
         } else {
             int a = renderPoison(g, x, renderPousse(g, x, y, half, hx, hy) + 10, half, hx, hy);
             end = Math.max(a, renderJeu(g, rx, deux ? y : a + 10, half, hx, hy));
@@ -218,17 +264,81 @@ public class FloreScreen extends Screen {
                 change(() -> fiches.values().forEach(o -> o.copier(f)));
                 toast("Repousse et mini-jeu copiés sur toutes les plantes");
             });
-            end = aide(g, rx, end + 25, half, "Repousse et mini-jeu", "seulement, pas le poison.");
+            end = aide(g, rx, end + 25, half, "Repousse et mini-jeu", "seulement, rien d'autre.");
         }
         g.disableScissor();
-        contentH = end + scroll - top();
-        int view = bottom() - top();
+        contentH = end + scroll - haut;
+        int view = bottom() - haut;
         scroll = Math.max(0, Math.min(scroll, contentH - view));
         if (contentH > view) {
-            int h = Math.max(12, view * view / contentH), by = top() + (view - h) * scroll / (contentH - view);
+            int h = Math.max(12, view * view / contentH), by = haut + (view - h) * scroll / (contentH - view);
             g.fill(x0 + W - 5, by, x0 + W - 3, by + h, 0x50FFFFFF);
         }
         renderToast(g);
+        if (picker.open()) picker.render(g, font, width, height, realX, realY, "Butin : " + f.nom);
+    }
+
+    private void renderOnglets(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        int q = (w - (ONGLETS.length - 1) * 4) / ONGLETS.length;
+        for (int i = 0; i < ONGLETS.length; i++) {
+            int n = i, bx = x + i * (q + 4);
+            boolean on = onglet == i, h = SystemsScreen.in(mx, my, bx, y, q, 16);
+            pill(g, Ui.modernBold(ONGLETS[i]), bx, y, q, 16, on ? 0xFFE6E6E6 : h ? 0x30FFFFFF : 0x1CFFFFFF, on ? 0xFF111111 : 0xFFB4B8BE);
+            vis(bx, y, q, 16, () -> {
+                onglet = n;
+                scroll = 0;
+            });
+        }
+    }
+
+    /** Onglet Butin : ce qu'on récupère en cueillant la plante, chaque item avec sa quantité et sa chance. */
+    private int renderButin(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Obtenu quand la cueillette est réussie.", w)), x, y, 0xFF8A8E95, false);
+        y += 14;
+        if (f.butin.isEmpty()) y = aide(g, x, y, w, "Aucun item : la cueillette ne donne rien.") + 3;
+        for (Gain e : List.copyOf(f.butin)) {
+            Ui.smoothRound(g, x, y, w, 49, 6, 0x10FFFFFF);
+            g.renderItem(e.icone, x + 4, y + 2);
+            String nom = e.icone.isEmpty() ? e.item + " (introuvable)" : e.icone.getHoverName().getString();
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, nom, w - 48)), x + 24, ty(y + 2, 16), Ui.TEXT, false);
+            int bx = x + w - 18;
+            Ui.smoothRound(g, bx, y + 3, 14, 14, 4, SystemsScreen.in(mx, my, bx, y + 3, 14, 14) ? 0xFFB83A3F : 0x22FFFFFF);
+            g.drawString(font, Ui.modern("×"), bx + 4, ty(y + 3, 14), 0xFFFFFFFF, false);
+            vis(bx, y + 3, 14, 14, () -> change(() -> f.butin.remove(e)));
+            int q = (w - 16) / 3;
+            regle(g, "Minimum", String.valueOf(e.min), x + 4, y + 20, q, mx, my, d -> {
+                e.min = Math.clamp(e.min + d, 1, Butin.COUNT_MAX);
+                e.max = Math.max(e.max, e.min);
+            });
+            regle(g, "Maximum", String.valueOf(e.max), x + 8 + q, y + 20, q, mx, my, d -> {
+                e.max = Math.clamp(e.max + d, 1, Butin.COUNT_MAX);
+                e.min = Math.min(e.min, e.max);
+            });
+            regle(g, "Chance", e.chance + " %", x + 12 + 2 * q, y + 20, q, mx, my,
+                    d -> e.chance = Math.clamp((e.chance == 1 && d > 0 ? 0 : e.chance) + (Math.abs(d) >= 10 ? d : d * 5), 1, 100));
+            y += 52;
+        }
+        int bx = x;
+        if (f.butin.size() < Butin.MAX_DROPS) {
+            bx += bouton(g, "+ Ajouter un item", 0xFF9FE3BF, bx, y, mx, my, () -> picker.show(id -> change(() -> {
+                Gain e = new Gain(new Butin.Drop(id, 1, 1, 100, true));
+                f.butin.add(e);
+                toast(e.icone.getHoverName().getString() + " ajouté au butin");
+            }))) + 6;
+        }
+        bouton(g, "Butin de base", Ui.TEXT, bx, y, mx, my, () -> change(() -> {
+            f.butin(FloreButin.base(f.block.plante()));
+            toast("Butin de base remis : clique sur Actualiser");
+        }));
+        return aide(g, x, y + 21, w, "La plante entière dans la liste : on peut la replanter.");
+    }
+
+    private int bouton(GuiGraphics g, String texte, int couleur, int x, int y, int mx, int my, Runnable action) {
+        Component c = Ui.modernBold(texte);
+        int w = font.width(c) + 20;
+        pill(g, c, x, y, w, 16, SystemsScreen.in(mx, my, x, y, w, 16) ? 0x30FFFFFF : 0x1CFFFFFF, couleur);
+        vis(x, y, w, 16, action);
+        return w;
     }
 
     /** À gauche : le couteau, puis chaque plante. */
@@ -328,7 +438,7 @@ public class FloreScreen extends Screen {
         y = ouiNon(g, mx, my, x, y, w, "Obligatoire", coObligatoire, () -> coObligatoire = !coObligatoire);
         y = ouiNon(g, mx, my, x, y, w, "Cuisine et chasse aussi", coAutres, () -> coAutres = !coAutres) + 3;
         y = regle(g, "Usure par plante", coUsure == 0 ? "Aucune" : coUsure + (coUsure > 1 ? " points" : " point"), x, y, w, mx, my, d -> coUsure = Math.clamp(coUsure + d, 0, 50));
-        y = regle(g, "Chance d'en cueillir deux", coChance + " %", x, y, w, mx, my, d -> coChance = Math.clamp(coChance + d * 5, 0, 100));
+        y = regle(g, "Chance de butin double", coChance + " %", x, y, w, mx, my, d -> coChance = Math.clamp(coChance + d * 5, 0, 100));
         return aide(g, x, y, w, "Ces réglages valent pour", "toutes les plantes.");
     }
 
@@ -381,8 +491,8 @@ public class FloreScreen extends Screen {
 
     /** Zone cliquable, coupée à la partie visible du menu. */
     private void vis(int x, int y, int w, int h, Runnable action) {
-        int haut = Math.max(y, top()), bas = Math.min(y + h, bottom());
-        if (bas > haut) hits.add(new Hit(x, haut, w, bas - haut, action));
+        int a = Math.max(y, haut), b = Math.min(y + h, bottom());
+        if (b > a) hits.add(new Hit(x, a, w, b - a, action));
     }
 
     private static int ty(int y, int h) {
@@ -416,6 +526,10 @@ public class FloreScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0) return super.mouseClicked(mx, my, button);
+        if (picker.open()) {
+            if (picker.click(mx, my)) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            return true;
+        }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (SystemsScreen.in(mx, my, h.x(), h.y(), h.w(), h.h())) {
@@ -429,11 +543,25 @@ public class FloreScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (picker.open()) {
+            picker.scroll(scrollY);
+            return true;
+        }
         if (mx < x0() + LISTE) {
             listeScroll -= (int) Math.round(scrollY * 18);
             return true;
         }
-        scroll = Math.max(0, Math.min(Math.max(0, contentH - (bottom() - top())), scroll - (int) Math.round(scrollY * 18)));
+        scroll = Math.max(0, Math.min(Math.max(0, contentH - (bottom() - topFiche())), scroll - (int) Math.round(scrollY * 18)));
         return true;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        return picker.open() ? picker.key(key) : super.keyPressed(key, scan, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        return picker.open() ? picker.type(c) : super.charTyped(c, modifiers);
     }
 }
