@@ -42,6 +42,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -58,11 +59,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Cueillette côté client. Le mini-jeu, sans écran, à côté de la plante : maintenir le clic gauche tire (la jauge monte),
  * relâcher détend (elle descend). Dans la zone verte la plante sort peu à peu ; tout en haut la tige craque,
  * et après quelques craquements (3 au départ, réglable) elle casse. S'éloigner ou attendre trop longtemps = abandon, la plante reste.
- * Au couteau, une main tient la plante et l'autre scie la tige.
+ * Au couteau, comme au dépeçage : des lignes en pointillés en travers de la tige, la lame va et vient sur chacune, et un clic gauche
+ * dans le vert la coupe. Trop de coupes ratées : la tige est abîmée. Une main tient la plante, l'autre coupe.
  * La plante qui bouge et les bras qui tirent sont vus par tous les joueurs proches.
  */
 public final class CueilletteClient {
     private static final float RISE = 0.85F, FALL = 0.7F, ZONE_HALF = 0.15F;
+    /** Au couteau : durée d'un aller-retour de la lame, et premiers instants où le clic qui a lancé le mini-jeu ne compte pas. */
+    private static final float LAME_S = 1.3F;
+    private static final long GRACE_MS = 300;
     private static final long SORTIE_MS = 380, BRAS_MS = 220;
     /** Milieu du manche des couteaux, une fois placés en main (en blocs). */
     private static final Vector3f MANCHE = new Vector3f(0.14F, 0.15F, -0.04F);
@@ -159,7 +164,17 @@ public final class CueilletteClient {
 
         final float zoneHalf, speed;
         final int maxCracks;
+        /** Au couteau : nombre de lignes, celles déjà coupées, puis hauteur sur la tige, inclinaison et milieu du vert de chacune. */
         final boolean couteau;
+        final int coupes;
+        /** Le couteau tenu, dessiné sur la ligne. */
+        final ItemStack lame;
+        final float[] haut, pente, vert;
+        int faites = 0;
+        long coupeAt = startAt, flashAt = -10_000;
+        boolean flashOk = false;
+        /** Dernier tick où le clic gauche était enfoncé : le garder appuyé ne coupe qu'une fois. */
+        int clic = -10;
         final long limitMs;
 
         Game(Cueillette.Open p) {
@@ -169,15 +184,33 @@ public final class CueilletteClient {
             this.speed = p.vitesse() / 100F;
             this.maxCracks = Math.max(1, p.craquements());
             this.limitMs = p.temps() * 1000L;
+            this.coupes = p.coupes();
+            this.couteau = coupes > 0;
             LocalPlayer me = Minecraft.getInstance().player;
-            this.couteau = me != null && Cueillette.knife(me) != null;
-            this.phase = RandomSource.create().nextFloat() * 6.28F;
+            InteractionHand main = me == null ? null : Cueillette.knife(me);
+            this.lame = main == null ? ItemStack.EMPTY : me.getItemInHand(main).copy();
+            RandomSource random = RandomSource.create();
+            this.phase = random.nextFloat() * 6.28F;
+            haut = new float[coupes];
+            pente = new float[coupes];
+            vert = new float[coupes];
+            for (int i = 0; i < coupes; i++) {   // de haut en bas : la dernière détache la tige au pied
+                haut[i] = coupes == 1 ? 0.2F : 0.5F - 0.42F * i / (coupes - 1);
+                pente[i] = (random.nextFloat() - 0.5F) * 24F;
+                vert[i] = 0.25F + random.nextFloat() * 0.5F;
+            }
         }
 
         /** Milieu de la zone verte, qui se déplace lentement. */
         float zone(long now) {
             float t = (now - startAt) / 1000F * speed;
             return 0.58F + 0.12F * Mth.sin(t * 0.9F + phase) + 0.05F * Mth.sin(t * 2.1F + phase * 2);
+        }
+
+        /** Place de la lame sur la ligne (0 à 1) : un va-et-vient, un peu plus rapide à chaque coupe. */
+        float lame(long now) {
+            double t = (now - coupeAt) / 1000.0 / (LAME_S / speed * Math.pow(0.9, faites));
+            return (float) (1 - Math.abs(2 * (t - Math.floor(t)) - 1));
         }
 
         boolean inZone(long now) {
@@ -209,6 +242,10 @@ public final class CueilletteClient {
         float dt = Math.min(0.1F, (now - g.last) / 1000F);
         g.last = now;
         if (g.result >= 0) return;
+        if (g.couteau) {   // la tension retombe après chaque coup de lame
+            g.tension = Math.max(0, g.tension - dt * 1.8F);
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         boolean pull = mc.screen == null && now > g.slackUntil && mc.options.keyAttack.isDown();
         g.tension = Mth.clamp(g.tension + (pull ? RISE : -FALL) * g.speed * dt, 0, 1);
@@ -227,11 +264,40 @@ public final class CueilletteClient {
         if (g.result < 0 && g.progres >= 1) end(g, true);
     }
 
+    /** Clic gauche au couteau : la ligne est coupée si la lame est dans le vert. */
+    private static void couper(Game g) {
+        long now = Util.getMillis();
+        if (g.result >= 0 || now - g.startAt < GRACE_MS) return;
+        g.flashAt = now;
+        g.flashOk = Math.abs(g.lame(now) - g.vert[g.faites]) <= Math.min(0.5F, g.zoneHalf * 0.87F);
+        g.tension = 1;
+        if (g.flashOk) {
+            g.faites++;
+            g.coupeAt = now;
+            g.progres = g.faites / (float) g.coupes;
+            play(SoundEvents.SHEEP_SHEAR, 0.9F, 1.2F);
+            if (g.faites >= g.coupes) end(g, true);
+        } else {
+            g.cracks++;
+            LocalPlayer me = Minecraft.getInstance().player;
+            Vue v = me == null ? null : VUES.get(me.getId());
+            if (v != null) v.crackAt = now;
+            play(SoundEvents.BAMBOO_WOOD_BREAK, 0.7F, 1.5F);
+            if (g.cracks >= g.maxCracks) end(g, false);
+        }
+        hud();
+    }
+
     private static void hud() {
         Game g = game;
         LocalPlayer player = Minecraft.getInstance().player;
         if (g == null || player == null || g.result >= 0) return;
-        player.displayClientMessage(Component.literal("Maintiens le clic gauche pour " + (g.couteau ? "couper" : "tirer") + ", reste dans le vert").withColor(0xEDEDED), true);
+        String text = "Maintiens le clic gauche pour tirer, reste dans le vert";
+        if (g.couteau) {
+            long left = Math.max(0, (g.limitMs - (Util.getMillis() - g.startAt) + 999) / 1000);
+            text = "Coupes " + g.faites + "/" + g.coupes + "   Ratés " + "●".repeat(g.cracks) + "○".repeat(Math.max(0, g.maxCracks - g.cracks)) + "   " + left + " s   ·   clic gauche dans le vert";
+        }
+        player.displayClientMessage(Component.literal(text).withColor(0xEDEDED), true);
     }
 
     @SubscribeEvent
@@ -302,6 +368,11 @@ public final class CueilletteClient {
         if (game == null || event.isPickBlock()) return;
         event.setCanceled(true);
         event.setSwingHand(false);
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (!event.isAttack() || !game.couteau || player == null) return;
+        boolean nouveau = player.tickCount - game.clic > 1;
+        game.clic = player.tickCount;
+        if (nouveau) couper(game);
     }
 
     /** Pas de contour de bloc pendant le mini-jeu : il resterait immobile autour de la plante qui bouge. */
@@ -314,6 +385,8 @@ public final class CueilletteClient {
 
     private static boolean onScreen = false;
     private static float scrX, scrY, scrR;
+    /** Au couteau : pied de la plante à l'écran, et sa tige (direction et longueur). */
+    private static float piedX, piedY, tigeX, tigeY, tigeL;
 
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
@@ -406,6 +479,27 @@ public final class CueilletteClient {
         scrX = (p[0] + 1) / 2 * w;
         scrY = (1 - p[1]) / 2 * h;
         scrR = Mth.clamp(Math.abs(q[0] - p[0]) / 2 * w, 18, 90);
+        BlockState state = mc.level.getBlockState(g.pos);
+        if (g.couteau && state.getBlock() instanceof FloreBlock) {
+            Direction out = FloreBlock.outward(state);
+            double size = Math.min(1.2, state.getShape(mc.level, g.pos).bounds().getSize() * 1.1);
+            Vec3 foot = c.relative(out, -0.5);
+            float[] a = project(m, foot), b = project(m, foot.relative(out, size));
+            if (a == null || b == null) return;
+            piedX = (a[0] + 1) / 2 * w;
+            piedY = (1 - a[1]) / 2 * h;
+            tigeX = (b[0] + 1) / 2 * w - piedX;
+            tigeY = (1 - b[1]) / 2 * h - piedY;
+            tigeL = Mth.sqrt(tigeX * tigeX + tigeY * tigeY);
+            if (tigeL < 1) {   // vue dans l'axe de la tige
+                tigeX = 0;
+                tigeY = -1;
+            } else {
+                tigeX /= tigeL;
+                tigeY /= tigeL;
+            }
+            tigeL = Math.max(tigeL, 46);
+        }
         onScreen = true;
     }
 
@@ -422,6 +516,10 @@ public final class CueilletteClient {
         if (g == null || !onScreen) return;
         GuiGraphics gr = event.getGuiGraphics();
         long now = Util.getMillis();
+        if (g.couteau) {
+            lignes(g, gr, now);
+            return;
+        }
         int x = Mth.clamp(Math.round(scrX + scrR + 8), 8, gr.guiWidth() - W - 20);
         // la jauge et ses craquements restent au-dessus du texte d'aide
         int y = Mth.clamp(Math.round(scrY) - H / 2, 8, Math.max(8, gr.guiHeight() - 78 - H - (g.maxCracks + 2) / 3 * 6));
@@ -445,6 +543,48 @@ public final class CueilletteClient {
             int cx = x + 1 + i % 3 * 6, cy = y + H + 4 + i / 3 * 6;
             gr.fill(cx - 1, cy, cx + 5, cy + 6, 0xFF0E1210);
             gr.fill(cx, cy + 1, cx + 4, cy + 5, i < g.cracks ? 0xFFE0565B : 0xFF4A524D);
+        }
+    }
+
+    /** Au couteau : les lignes en travers de la tige, dessinées sur la plante. */
+    private static void lignes(Game g, GuiGraphics gr, long now) {
+        float w = Mth.clamp(scrR * 1.5F, 44, 110), half = w / 2;
+        float angle = (float) Math.toDegrees(Math.atan2(tigeX, -tigeY));   // 0 : la tige monte à l'écran
+        long since = now - g.flashAt;
+        for (int i = 0; i < g.coupes; i++) {
+            if (g.result == 0 && i >= g.faites) break;
+            gr.pose().pushPose();
+            gr.pose().translate(piedX + tigeX * tigeL * g.haut[i], piedY + tigeY * tigeL * g.haut[i], 0);
+            // jamais la tête en bas : le vert et la lame restent dans le même sens quand la plante pend du plafond
+            gr.pose().mulPose(Axis.ZP.rotationDegrees((Math.abs(angle) > 90 ? angle + 180 : angle) + g.pente[i]));
+            float z = (g.vert[i] - 0.5F) * w, zh = Math.min(0.5F, g.zoneHalf * 0.87F) * w;
+            if (i < g.faites) {   // entaille
+                float e = Math.min(1, (now - (i == g.faites - 1 ? g.coupeAt : 0)) / 120F) * w * 0.3F;
+                smooth(gr, -e, -1.5F, 2 * e, 3, 0xD0182A14);
+                smooth(gr, -e + 1, -0.5F, 2 * e - 2, 1, 0xFFE4F2C0);
+            } else if (i > g.faites) {
+                for (float d = -half; d < half; d += 6) smooth(gr, d, -0.5F, 3, 1, 0x60FFFFFF);
+            } else {
+                for (float d = -half; d < half; d += 6) smooth(gr, d, -0.5F, 3, 1, 0xE0FFFFFF);
+                float a = Math.max(-half, z - zh), b = Math.min(half, z + zh);
+                smooth(gr, a, -4, b - a, 8, 0x7030A55E);
+                smooth(gr, a, -4, 1, 8, 0xFF4FD58A);
+                smooth(gr, b - 1, -4, 1, 8, 0xFF4FD58A);
+                if (g.result < 0) {
+                    float k = (g.lame(now) - 0.5F) * w;
+                    smooth(gr, k - 1.5F, -8, 3, 16, 0xFF0E1210);
+                    smooth(gr, k - 0.5F, -7, 1, 14, 0xFFFFFFFF);
+                    if (!g.lame.isEmpty()) {
+                        gr.pose().pushPose();
+                        gr.pose().translate(k + 1, -20, 0);
+                        gr.pose().scale(0.8F, 0.8F, 1);
+                        gr.renderItem(g.lame, 0, 0);
+                        gr.pose().popPose();
+                    }
+                }
+                if (since < 250 && !g.flashOk) smooth(gr, -half, -5, w, 10, (int) (0x90 * (1 - since / 250F)) << 24 | 0xD0464B);
+            }
+            gr.pose().popPose();
         }
     }
 

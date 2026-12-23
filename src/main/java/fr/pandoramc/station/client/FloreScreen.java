@@ -138,7 +138,7 @@ public class FloreScreen extends Screen {
     /** Haut de la partie visible en cours de dessin (sous les onglets pour une plante). */
     private int haut;
     private boolean coActif, coObligatoire, coAutres;
-    private int coDuree, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance;
+    private int coCoupes, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance;
     private boolean dirty = false;
     private int scroll = 0, contentH = 0;
     private long toastAt = -TOAST_MS;
@@ -162,7 +162,7 @@ public class FloreScreen extends Screen {
         coActif = c.actif();
         coObligatoire = c.obligatoire();
         coAutres = c.autres();
-        coDuree = c.duree();
+        coCoupes = c.coupes();
         coZone = c.zone();
         coVitesse = c.vitesse();
         coCraquements = c.craquements();
@@ -175,7 +175,7 @@ public class FloreScreen extends Screen {
         Map<String, FloreReglages.Plante> plantes = new LinkedHashMap<>();
         fiches.forEach((id, x) -> plantes.put(id, x.ecrire()));
         PacketDistributor.sendToServer(new FloreReglages.SavePayload(new FloreReglages.Settings(plantes,
-                new FloreReglages.Couteau(coActif, coObligatoire, coAutres, coDuree, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance)).toJson().toString()));
+                new FloreReglages.Couteau(coActif, coObligatoire, coAutres, coCoupes, coZone, coVitesse, coCraquements, coTemps, coUsure, coChance)).toJson().toString()));
         dirty = false;
         toast("Flore actualisée pour tout le serveur");
     }
@@ -489,12 +489,12 @@ public class FloreScreen extends Screen {
 
     /** Ce que le couteau change au mini-jeu de la plante coupée. */
     private int renderCouteauJeu(GuiGraphics g, int x, int y, int w, int mx, int my) {
-        y = regle(g, "Durée à couper", coDuree + " %", x, y, w, mx, my, d -> coDuree = Math.clamp(coDuree + d * 5, 10, 100));
+        y = regle(g, "Lignes à couper sur la tige", String.valueOf(coCoupes), x, y, w, mx, my, d -> coCoupes = Math.clamp(coCoupes + d, 1, 8));
         y = regle(g, "Zone verte au couteau", coZone + " %", x, y, w, mx, my, d -> coZone = Math.clamp(coZone + d * 10, 100, 250));
-        y = regle(g, "Vitesse au couteau", coVitesse + " %", x, y, w, mx, my, d -> coVitesse = Math.clamp(coVitesse + d * 5, 40, 100));
-        y = regle(g, "Craquements en plus", "+ " + coCraquements, x, y, w, mx, my, d -> coCraquements = Math.clamp(coCraquements + d, 0, 9));
+        y = regle(g, "Vitesse de la lame", coVitesse + " %", x, y, w, mx, my, d -> coVitesse = Math.clamp(coVitesse + d * 5, 40, 100));
+        y = regle(g, "Coupes ratées en plus", "+ " + coCraquements, x, y, w, mx, my, d -> coCraquements = Math.clamp(coCraquements + d, 0, 9));
         y = regle(g, "Temps en plus", "+ " + coTemps + " s", x, y, w, mx, my, d -> coTemps = Math.clamp(coTemps + d * 5, 0, 60));
-        return aide(g, x, y, w, "En % de la cueillette", "à mains nues.");
+        return aide(g, x, y, w, "Par rapport au mini-jeu", "de chaque plante.");
     }
 
     private int aide(GuiGraphics g, int x, int y, int w, String... lignes) {
