@@ -114,6 +114,8 @@ public final class ContentItems {
             }
             // Bloc agrandi au-delà de la taille max d'un modèle (draisine, cuve...) : le client agrandit son modèle.
             if (json.has("echelle") && json.get("echelle").getAsDouble() > 1.001) GiantBlocks.add(block, json.get("echelle").getAsFloat());
+            if (json.has("labo")) fr.pandoramc.labo.Labo.addMachine(block);
+            if (json.has("ensachage")) fr.pandoramc.labo.Labo.addTable(id);
             if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
             if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
             if (json.has("affiches") && json.get("affiches").getAsBoolean()) fr.pandoramc.tableau.Tableaux.add(block);
@@ -225,6 +227,7 @@ public final class ContentItems {
         if (json.has("carburant")) {
             return fr.pandoramc.carburant.FuelSourceBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("carburant"));
         }
+        if (json.has("labo")) return fr.pandoramc.labo.LaboBlock.fromJson(props, box, json);
         if (json.has("imprimante")) {
             return fr.pandoramc.imprimante.PrinterBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("imprimante"));
         }
@@ -321,6 +324,8 @@ public final class ContentItems {
         // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
         if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));
         if (id.equals("crayon") || id.equals("stylo")) return new fr.pandoramc.ecriture.OutilEcriture(props.stacksTo(json.get("stack").getAsInt()));
+
+        if (fr.pandoramc.labo.LaboItem.IDS.contains(id)) return new fr.pandoramc.labo.LaboItem(props.stacksTo(json.get("stack").getAsInt()), id);
 
         String type = json.get("type").getAsString();
         switch (type) {

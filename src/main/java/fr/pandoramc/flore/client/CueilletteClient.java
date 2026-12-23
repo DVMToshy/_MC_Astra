@@ -224,7 +224,8 @@ public final class CueilletteClient {
     }
 
     private static void send(Game g, int etape) {
-        PacketDistributor.sendToServer(new Cueillette.Effort(g.pos, etape, Mth.clamp(g.progres, 0, 1), Mth.clamp(g.tension, 0, 1)));
+        PacketDistributor.sendToServer(new Cueillette.Effort(g.pos, etape, Mth.clamp(g.progres, 0, 1),
+                etape == Cueillette.OK ? g.cracks / (float) g.maxCracks : Mth.clamp(g.tension, 0, 1)));   // à la fin : part de coups ratés, pour la note
     }
 
     private static void end(Game g, boolean ok) {

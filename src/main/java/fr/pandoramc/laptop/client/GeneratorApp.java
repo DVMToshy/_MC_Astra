@@ -211,6 +211,9 @@ public final class GeneratorApp {
             case "moteur" -> {
                 return "Moteur du générateur";
             }
+            case "labo" -> {
+                return r.has("nom") ? r.get("nom").getAsString() : "Machine";
+            }
             case "coffre_vente" -> {
                 String n = r.has("nom") ? r.get("nom").getAsString() : "";
                 return "Coffre de vente (frigo)" + (n.isEmpty() ? "" : " · " + n);

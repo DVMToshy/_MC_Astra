@@ -196,6 +196,8 @@ public class StationRecipe {
 
     /** Même item, en ignorant la date de péremption (un pain reste un pain). */
     public static boolean same(ItemStack a, ItemStack b) {
+        // Produits du labo : la note exacte ne compte pas, seulement la qualité et le mélange s'ils sont précisés.
+        if (a.getItem() instanceof fr.pandoramc.labo.LaboItem && ItemStack.isSameItem(a, b)) return fr.pandoramc.labo.Lot.memeOffre(a, b);
         return Expiry.sameIgnoringExpiry(a, b);
     }
 

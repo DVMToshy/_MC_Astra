@@ -130,6 +130,12 @@ public class PandoraMC {
         fr.pandoramc.assise.Assises.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
+        // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.
+        fr.pandoramc.labo.Labo.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Labo.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.labo.LaboReglages.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Trip.class);
+
         // Cuisine interactive : aliments posés sur un grill qui cuisent sous nos yeux.
         fr.pandoramc.cuisine.Cuisine.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.cuisine.Cuisine.ATTACHMENTS.register(modEventBus);
