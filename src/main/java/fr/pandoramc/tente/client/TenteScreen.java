@@ -29,7 +29,7 @@ public class TenteScreen extends Screen {
     private record Ligne(ItemStack stack, int casier, int total) {}
 
     public TenteScreen(BlockPos pos, int choix) {
-        super(Component.literal("Aménager la tente"));
+        super(Component.literal("Aménager"));
         this.pos = pos;
         this.choix = choix;
     }
@@ -88,7 +88,7 @@ public class TenteScreen extends Screen {
         choix = Math.min(choix, places.size() - 1);
         int x = x0(), y = y0();
         Ui.smoothRound(g, x, y, W, H, 8, FOND);
-        g.drawString(font, Ui.modernBold("Aménager la tente"), x + 14, y + 13, Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold("Aménager : " + new ItemStack(tente.getBlockState().getBlock()).getHoverName().getString()), x + 14, y + 13, Ui.TEXT, false);
 
         // Plan de la tente
         Ui.smoothRound(g, x + PLAN_X, y + PLAN_Y, PLAN_W, PLAN_H, 6, TOILE);
@@ -111,7 +111,11 @@ public class TenteScreen extends Screen {
         g.drawString(font, Ui.modernBold(e.nom()), lx, y + 38, Ui.TEXT, false);
         ItemStack pose = tente.objet(choix);
         int ly = y + 52;
-        if (pose.isEmpty()) {
+        if (tente.plein(choix)) {
+            Ui.smoothRound(g, lx, ly, LISTE_W, 20, 4, CADRE);
+            g.renderItem(pose, lx + 3, ly + 2);
+            nom(g, "Vide-le avant de l'enlever", lx + 23, ly + 6, LISTE_W - 27, Ui.MUTED);
+        } else if (pose.isEmpty()) {
             g.drawString(font, Ui.modern("Vide"), lx, ly + 7, Ui.MUTED, false);
         } else {
             boolean sur = dans(mx, my, lx, ly, LISTE_W, 20);
@@ -162,6 +166,7 @@ public class TenteScreen extends Screen {
             }
         }
         int lx = x0() + LISTE_X;
+        if (tente.plein(choix)) return super.mouseClicked(mx, my, button);
         if (!tente.objet(choix).isEmpty() && dans(mx, my, lx, y0() + 52, LISTE_W, 20)) {
             envoyer(-1);
             return true;
