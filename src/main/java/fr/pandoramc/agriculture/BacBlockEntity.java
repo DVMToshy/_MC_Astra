@@ -1,5 +1,11 @@
 package fr.pandoramc.agriculture;
 
+import fr.pandoramc.mob.Rat;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.phys.AABB;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -71,6 +77,10 @@ public class BacBlockEntity extends BlockEntity {
     UUID jardinier;
     private long dernier;
     private int vu;
+    /** Force du terreau, 0 à 100 : chaque récolte l'use. */
+    private float terreau = 100;
+    /** Secondes de protection contre les maladies (purin). */
+    private float purin;
 
     public BacBlockEntity(BlockPos pos, BlockState state) {
         super(Agriculture.BAC.get(), pos, state);
@@ -104,6 +114,14 @@ public class BacBlockEntity extends BlockEntity {
 
     public boolean nuit() {
         return nuit;
+    }
+
+    public float terreau() {
+        return terreau;
+    }
+
+    public boolean purin() {
+        return purin > 0;
     }
 
     public Vec3 monde(int i) {
@@ -212,6 +230,7 @@ public class BacBlockEntity extends BlockEntity {
             if (dt > 0 && dt <= 10) {
                 avancer(level, dt, false);
             }
+            if (now % 200 < 16) attirer(level);
         }
         montrer();
     }
@@ -272,6 +291,7 @@ public class BacBlockEntity extends BlockEntity {
         }
         if (!absent && AgriReglages.oui("pluie") && plein && level.isRainingAt(worldPosition.above()) && eau < 75) verser(Math.min(75 - eau, 0.4F * dt), 0);
         eau = Mth.clamp(eau, 0, 100);
+        purin = Math.max(0, purin - dt);
         boolean protege = absent || !AgriReglages.oui("mort_absent") && (jardinier == null || level.getServer().getPlayerList().getPlayer(jardinier) == null);
         for (Plant p : plants) if (p != null && !p.mort) pousser(level.random, p, bac, dt, protege);
     }
@@ -295,11 +315,12 @@ public class BacBlockEntity extends BlockEntity {
         float risque = p.plante.v("maladie") / 100F * bac.v("maladie") / 100F * (1 + (AgriReglages.oui("eau_sale") ? 3 * sale : 0));
         boolean brumeux = level.getGameTime() - brume < 60;
         if (brumeux && !p.plante.champignon) risque *= 1 + Materiel.BRUMISATEUR.v("malade") / 100F;
-        if (!p.estMalade && r.nextFloat() < risque * dt / duree) {
+        if (!p.estMalade && purin <= 0 && r.nextFloat() < risque * dt / duree) {
             p.estMalade = true;
             p.malade = 0;
         }
         float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p.plante) * (1 + bonus(Apport::vitesse)) * (brumeux && p.plante.champignon ? 1 + Materiel.BRUMISATEUR.v("vitesse") / 100F : 1)
+                * (p.engrais == Engrais.ENGRAIS_CHIMIQUE ? 1 + p.engrais.v("effet") / 100F : 1)
                 * (p.estMalade || eau <= SEC ? 0 : eau < BAS ? 0.6F : eau > NOYE ? 0.4F : 1);
         p.age = Math.min(1, p.age + v * dt / duree);
     }
@@ -316,7 +337,76 @@ public class BacBlockEntity extends BlockEntity {
         return Math.min(n, Math.max(max, 600));
     }
 
+    /** Le fumier fait venir les rats, le purin les monstres. */
+    private void attirer(ServerLevel level) {
+        int rats = Arrays.stream(plants).anyMatch(p -> p != null && p.engrais == Engrais.FUMIER) ? Engrais.FUMIER.v("attire") : 0;
+        Vec3 ici = Vec3.atCenterOf(worldPosition);
+        if (rats > 0) for (Rat rat : level.getEntitiesOfClass(Rat.class, new AABB(worldPosition).inflate(rats, 6, rats))) {
+            if (rat.position().distanceTo(ici) > 2.5) {
+                rat.getNavigation().moveTo(ici.x, ici.y, ici.z, 1);
+            } else if (Engrais.FUMIER.v("grignote") > 0) {
+                Plant p = plants[level.random.nextInt(plants.length)];
+                if (p == null || p.mort || p.plante.champignon) continue;
+                p.abime = true;
+                p.age = Math.max(0, p.age - 0.05F);
+                level.playSound(null, worldPosition, SoundEvents.GENERIC_EAT, SoundSource.BLOCKS, 0.4F, 1.6F);
+            }
+        }
+        int monstres = purin > 0 ? Engrais.PURIN_DE_FOUGERE.v("attire") : 0;
+        if (monstres > 0) for (Mob m : level.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(monstres, 8, monstres), m -> m instanceof Enemy && m.getTarget() == null)) {
+            if (m.position().distanceTo(ici) > 3) m.getNavigation().moveTo(ici.x, ici.y, ici.z, 1);
+        }
+    }
+
     // ---- les gestes ----
+
+    /** Pourquoi cet engrais ne sert à rien ici ; null s'il peut être versé. */
+    @Nullable
+    String refuse(Engrais e) {
+        if (e.v("actif") == 0) return "Cet engrais ne sert pas pour l’instant";
+        if (bloc().bac().sansTerreau() && !e.sansTerreau) return "Il n’y a pas de terreau dans ce bac";
+        if (e == Engrais.COMPOSTEUR) return terreau >= 99.5F ? "Le terreau est déjà riche" : null;
+        if (e == Engrais.PURIN_DE_FOUGERE) return null;
+        List<Plant> jeunes = Arrays.stream(plants).filter(p -> p != null && !p.mort && !p.mur()).toList();
+        if (jeunes.isEmpty()) return "Cet engrais se donne à des plants qui poussent";
+        if (jeunes.stream().noneMatch(p -> e.profite(p.plante) || tue(e, p))) return "Cet engrais n’aide pas ces plantes";
+        return null;
+    }
+
+    private static boolean tue(Engrais e, Plant p) {
+        return e == Engrais.SEAU_DE_CENDRE && p.plante.champignon && e.v("tue") > 0;
+    }
+
+    /** Verse une dose dans tout le bac et dit ce qui s'est passé. */
+    String fertiliser(Engrais e) {
+        String dit = e == Engrais.ENGRAIS_CHIMIQUE ? "Versé : la pousse va plus vite" : "Versé : la récolte sera plus grosse";
+        if (e == Engrais.COMPOSTEUR) {
+            terreau = Math.min(100, terreau + e.v("effet"));
+            dit = "Le terreau a retrouvé sa force";
+        } else if (e == Engrais.PURIN_DE_FOUGERE) {
+            purin = e.v("effet") * 60F;
+            dit = "Bac protégé des maladies pendant " + e.v("effet") + " min";
+        } else {
+            if (e == Engrais.ENGRAIS_CHIMIQUE) terreau = Math.max(0, terreau - e.v("epuise"));
+            for (Plant p : plants) {
+                if (p == null || p.mort || p.mur()) continue;
+                if (tue(e, p)) {
+                    p.mort = true;
+                    dit = "La cendre a tué les champignons";
+                } else if (p.engrais == null) {
+                    p.engrais = e;
+                } else if (e.v("brule") > 0) {
+                    // Une dose de trop abîme, encore une de trop tue.
+                    if (p.brule > Plant.VISIBLE) p.mort = true;
+                    p.brule = Plant.VISIBLE + 200;
+                    p.abime = true;
+                    dit = "Trop d’engrais : les plants brûlent";
+                }
+            }
+        }
+        change();
+        return dit;
+    }
 
     /** Ajoute de l'eau ; {@code salete} : 1 si elle n'est pas filtrée. */
     void verser(float quantite, float salete) {
@@ -346,8 +436,18 @@ public class BacBlockEntity extends BlockEntity {
         Plant p = plants[i];
         plants[i] = null;
         float finale = Mth.clamp((p.noteEau() + note) / 2 - (p.abime ? 0.5F : 0), 1, 3);
+        if (p.engrais == Engrais.ENGRAIS_CHIMIQUE) finale = Math.min(finale, p.engrais.v("note"));
         int min = p.plante.v("min"), max = Math.max(min, p.plante.v("max"));
         int n = min + Math.round((max - min) * Mth.clamp((finale - 1) / 2 + (r.nextFloat() - 0.5F) * 0.5F, 0, 1));
+        float rend = p.engrais != null && p.engrais.auPlant() && p.engrais != Engrais.ENGRAIS_CHIMIQUE && p.engrais.profite(p.plante) ? 1 + p.engrais.v("effet") / 100F : 1;
+        int recoltes = AgriReglages.g("terreau");
+        if (recoltes > 0 && !bloc().bac().sansTerreau()) {
+            // Un terreau épuisé donne moitié moins ; les légumineuses, elles, le nourrissent.
+            rend *= 0.5F + terreau / 200;
+            float use = 100F / recoltes / plants.length;
+            terreau = Mth.clamp(terreau + (p.plante.legumineuse() ? use / 2 : -use), 0, 100);
+        }
+        n = (int) (n * rend + r.nextFloat() * 0.999F);
         List<ItemStack> l = new ArrayList<>();
         if (n > 0) {
             ItemStack s = new ItemStack(Plante.item(p.plante.recolte), n);
@@ -379,8 +479,8 @@ public class BacBlockEntity extends BlockEntity {
 
     /** N'envoie le bac aux joueurs que si quelque chose se voit. */
     private void montrer() {
-        int h = Math.round(eau / 2) * 31 + lumiere * 7 + (courant ? 0 : 5) + (nuit ? 3 : 0) + 1;
-        for (Plant p : plants) h = h * 31 + (p == null ? 0 : p.modele().hashCode() + p.etat().ordinal() * 97 + (int) (p.age * 50) * 13);
+        int h = Math.round(eau / 2) * 31 + Math.round(terreau) * 1009 + (purin > 0 ? 77 : 0) + lumiere * 7 + (courant ? 0 : 5) + (nuit ? 3 : 0) + 1;
+        for (Plant p : plants) h = h * 31 + (p == null ? 0 : p.modele().hashCode() + p.etat().ordinal() * 97 + (p.engrais == null ? 0 : 401 + p.engrais.ordinal() * 53) + (int) (p.age * 50) * 13);
         if (h == vu || level == null) return;
         vu = h;
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
@@ -399,6 +499,8 @@ public class BacBlockEntity extends BlockEntity {
         tag.put("Plants", l);
         tag.putFloat("Eau", eau);
         tag.putFloat("Sale", sale);
+        tag.putFloat("Terreau", terreau);
+        tag.putFloat("Purin", purin);
         tag.putInt("Lumiere", lumiere);
         tag.putBoolean("Nuit", nuit);
         tag.putInt("Lampe", lampe);
@@ -418,6 +520,8 @@ public class BacBlockEntity extends BlockEntity {
         }
         eau = tag.contains("Eau") ? tag.getFloat("Eau") : 50;
         sale = tag.getFloat("Sale");
+        terreau = tag.contains("Terreau") ? tag.getFloat("Terreau") : 100;
+        purin = tag.getFloat("Purin");
         lumiere = tag.getInt("Lumiere");
         nuit = tag.getBoolean("Nuit");
         lampe = tag.getInt("Lampe");

@@ -1,5 +1,7 @@
 package fr.pandoramc.agriculture.client;
 
+import fr.pandoramc.agriculture.Engrais;
+import fr.pandoramc.agriculture.EngraisBlockEntity;
 import org.jetbrains.annotations.Nullable;
 
 import fr.pandoramc.agriculture.AgriReglages;
@@ -114,7 +116,7 @@ public final class AgricultureClient {
             finir(0, appuie);
             return;
         }
-        if (j.geste.type() == Type.SEMER) {
+        if (j.geste.type() == Type.SEMER || j.geste.type() == Type.ENGRAIS) {
             if (!appuie || loin) finir(0, appuie);
             return;
         }
@@ -160,6 +162,7 @@ public final class AgricultureClient {
         BacBlockEntity be = regarde(mc);
         Jeu j = jeu;
         if (be == null && AgriReglages.oui("infos") && vise(mc) instanceof MaterielBlockEntity m) materiel(g, mc.font, m, cx + 72, cy - 20);
+        if (be == null && AgriReglages.oui("infos") && vise(mc) instanceof EngraisBlockEntity e) engrais(g, mc.font, e, cx + 72, cy - 20);
         if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
         if (j != null && j.geste.jauge()) jauge(g, mc.font, j, now, cx - 40, cy - 32);
         else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
@@ -191,7 +194,8 @@ public final class AgricultureClient {
     /** Eau, lumière et plant visé, à droite du viseur. */
     private static void fiche(GuiGraphics g, Font font, BacBlockEntity be, Vec3 vise, int x, int y) {
         Plant p = be.plant(be.vise(vise));
-        int h = p == null ? 58 : 82;
+        boolean terre = !be.bloc().bac().sansTerreau() && AgriReglages.g("terreau") > 0;
+        int h = (p == null ? 58 : p.engrais == null ? 82 : 94) + (terre ? 12 : 0) + (be.purin() ? 12 : 0);
         x = Math.min(x, g.guiWidth() - W - 6);
         Ui.smoothRound(g, x, y, W, h, 7, 0xC8141619);
         boolean panne = !be.courant();
@@ -209,11 +213,37 @@ public final class AgricultureClient {
         g.fill(bx + Math.round(bw * BacBlockEntity.HAUT / 100), by - 1, bx + Math.round(bw * BacBlockEntity.HAUT / 100) + 1, by + 6, 0xFF7BD88F);
         int l = be.lumiere(), va = p == null ? 0 : be.convient(p.plante);
         ligne(g, font, "Lumière", be.nuit() ? "nuit" : l >= 4 ? "trop forte" : l >= 2 ? "forte" : l == 1 ? "moyenne" : "ombre", va != 0 ? 0xFFE57373 : p != null && be.vitesseLumiere(p.plante) < 1 ? 0xFFE0B060 : 0xFF7BD88F, x, y + 41);
+        if (terre) {
+            float t = be.terreau();
+            ligne(g, font, "Terreau", t >= 70 ? "riche" : t >= 25 ? "fatigué" : "épuisé", t >= 70 ? 0xFF7BD88F : t >= 25 ? 0xFFE0B060 : 0xFFE57373, x, y + 53);
+            y += 12;
+        }
+        if (be.purin()) {
+            ligne(g, font, "Purin", "protégé", 0xFF7BD88F, x, y + 53);
+            y += 12;
+        }
         if (p == null) return;
         g.fill(x + 8, y + 53, x + W - 8, y + 54, 0x20FFFFFF);
         ligne(g, font, p.plante.nom, p.mur() ? "mûr" : (int) (p.age * 100) + " %", p.mur() ? 0xFF7BD88F : Ui.TEXT, x, y + 57);
         Plant.Etat e = p.etat();
         g.drawString(font, Ui.modern(e == Plant.Etat.SAIN ? p.plante.etape(p.etape()) : e.texte), x + 8, y + 69, e == Plant.Etat.SAIN ? Ui.MUTED : e.couleur, false);
+        if (p.engrais != null) ligne(g, font, "Engrais", p.engrais == Engrais.FUMIER ? "fumier" : p.engrais == Engrais.SEAU_DE_CENDRE ? "cendre" : "chimique", 0xFFD8B878, x, y + 81);
+    }
+
+    private static void engrais(GuiGraphics g, Font font, EngraisBlockEntity b, int x, int y) {
+        Engrais e = b.engrais();
+        boolean seFait = e.v("minutes") > 0;
+        x = Math.min(x, g.guiWidth() - W - 6);
+        Ui.smoothRound(g, x, y, W, seFait ? 70 : 58, 7, 0xC8141619);
+        g.drawString(font, Ui.modernBold(e.nom), x + 8, y + 6, Ui.TEXT, false);
+        ligne(g, font, "Doses", b.doses() + " / " + e.v("doses"), b.doses() > 0 ? 0xFF7BD88F : 0xFFE0B060, x, y + 19);
+        y += 31;
+        if (seFait) {
+            ligne(g, font, "Prochaine", b.travaille() ? b.reste() + " min" : b.doses() >= e.v("doses") ? "plein" : "en attente", b.travaille() ? Ui.TEXT : 0xFFB4B8BE, x, y);
+            y += 12;
+        }
+        g.drawString(font, Ui.modern("Se remplit avec :"), x + 8, y, 0xFF8A9097, false);
+        g.drawString(font, Ui.modern(e.entree), x + 8, y + 11, Ui.TEXT, false);
     }
 
     private static void materiel(GuiGraphics g, Font font, MaterielBlockEntity m, int x, int y) {

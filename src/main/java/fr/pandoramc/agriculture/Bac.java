@@ -35,6 +35,11 @@ public enum Bac {
         return name().toLowerCase(java.util.Locale.ROOT);
     }
 
+    /** Bac à eau : pas de terreau à nourrir. */
+    public boolean sansTerreau() {
+        return this == BAC_HYDROPONIQUE || this == GRANDE_TABLE_HYDROPONIQUE;
+    }
+
     public int v(String param) {
         return AgriReglages.v("bacs", id(), param);
     }

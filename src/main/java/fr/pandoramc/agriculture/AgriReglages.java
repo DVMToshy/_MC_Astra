@@ -92,6 +92,7 @@ public final class AgriReglages {
                 new Param("graines", "Graines par légume mûr", 2, 1, 16, 1, ""),
                 new Param("graine_rendue", "Graine rendue à la récolte", 35, 0, 100, 5, " %"),
                 new Param("semer_cadence", "Semer : un plant toutes les", 5, 1, 50, 1, SEC),
+                new Param("terreau", "Terreau épuisé après", 3, 0, 50, 1, " récoltes"),
                 new Param("cueillir_geste", "Plants récoltés par geste", 4, 1, 32, 1, ""),
                 new Param("bocal_plants", "Plants par bocal de mycélium", 8, 1, 32, 1, ""),
                 new Param("arrosoir", "Un arrosoir remplit", 4, 1, 32, 1, " bacs"),
@@ -130,6 +131,26 @@ public final class AgriReglages {
                 p.add(new Param("malade", "Légumes : maladie en plus", 200, 0, 1000, 25, " %"));
             }
             return new Fiche(m.id(), m.nom, m.id(), List.copyOf(p));
+        }).toList()));
+        l.add(new Page("engrais", "Engrais", "fumier", Arrays.stream(Engrais.values()).map(e -> {
+            List<Param> p = new ArrayList<>(List.of(oui("actif", "Utilisable", true), new Param("doses", "Doses gardées", e.doses, 1, 64, 1, "")));
+            if (e.dechets > 0) p.add(new Param("dechets", "Déchets pour une dose", e.dechets, 1, 64, 1, ""));
+            if (e.minutes > 0) p.add(new Param("minutes", "Une dose se fait en", e.minutes, 0, 1440, 1, " min"));
+            p.add(switch (e) {
+                case COMPOSTEUR -> new Param("effet", "Terreau rendu", e.effet, 5, 100, 5, " %");
+                case ENGRAIS_CHIMIQUE -> new Param("effet", "Pousse plus vite de", e.effet, 0, 1000, 10, " %");
+                case PURIN_DE_FOUGERE -> new Param("effet", "Protège pendant", e.effet, 1, 1440, 5, " min");
+                default -> new Param("effet", "Récolte en plus", e.effet, 0, 500, 5, " %");
+            });
+            if (e == Engrais.SEAU_DE_CENDRE) p.add(oui("tue", "Tue les champignons", true));
+            if (e == Engrais.ENGRAIS_CHIMIQUE) {
+                p.add(new Param("epuise", "Terreau usé par dose", 50, 0, 100, 5, " %"));
+                p.add(new Param("note", "Meilleure note", 2, 1, 3, 1, ""));
+            }
+            if (e.auPlant()) p.add(oui("brule", "Deux doses brûlent", true));
+            if (e.attire > 0) p.add(new Param("attire", e == Engrais.FUMIER ? "Attire les rats à" : "Attire les monstres à", e.attire, 0, 64, 2, " blocs"));
+            if (e == Engrais.FUMIER) p.add(oui("grignote", "Les rats grignotent", true));
+            return new Fiche(e.id(), e.nom, e.id(), List.copyOf(p));
         }).toList()));
         return List.copyOf(l);
     }

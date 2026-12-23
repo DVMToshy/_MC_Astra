@@ -65,7 +65,7 @@ public final class GestesAnimations {
         }
         Vue u = VUES.get(v.joueur());
         // Un geste d'un instant dure quand même assez pour être vu.
-        if (u != null && u.fin == JAMAIS) u.fin = u.type == Type.ARROSER || u.type == Type.SEMER ? Util.getMillis() : Math.max(Util.getMillis() + 250, u.debut + COURT);
+        if (u != null && u.fin == JAMAIS) u.fin = u.type == Type.ARROSER || u.type == Type.SEMER || u.type == Type.ENGRAIS ? Util.getMillis() : Math.max(Util.getMillis() + 250, u.debut + COURT);
     }
 
     private static Vue vue(LivingEntity entity) {
@@ -120,6 +120,10 @@ public final class GestesAnimations {
                 bras(main, k, tete - 68 + 9 * onde(s, 16), y - c * 16, 0);
                 bras(autre, k, tete - 68 - 9 * onde(s, 16), y + c * 16, 0);
             }
+            case ENGRAIS -> {
+                bras(main, k, tete - 70 + 6 * onde(s, 14), y - c * (12 + 20 * onde(s, 5)), c * 30);
+                bras(autre, k, tete - 40, y + c * 22, 0);
+            }
             case REMPLIR -> bras(main, k, tete - 52 + 5 * onde(s, 9), y - c * 8, 0);
             default -> {}
         }
@@ -157,6 +161,7 @@ public final class GestesAnimations {
             case ARRACHER -> autour(ps, prise, k, -c * 0.3F, 0.02F + 0.35F * Mth.clamp((s - 0.25F) / 0.25F, 0, 1), -0.15F, 0, 0, 0);
             case SOIGNER -> autour(ps, prise, k, -c * (0.3F + 0.03F * onde(s, 18)), 0.16F, -0.15F, -20 + 6 * onde(s, 18), 0, 0);
             case TABLE -> autour(ps, prise, k, -c * 0.25F, 0.1F + 0.05F * onde(s, 16), -0.12F, -15, 0, 0);
+            case ENGRAIS -> autour(ps, prise, k, -c * (0.26F + 0.16F * onde(s, 5)), 0.24F + 0.02F * onde(s, 14), -0.12F, -38 + 6 * onde(s, 14), 0, c * 24);
             case REMPLIR -> autour(ps, prise, k, -c * 0.12F, -0.12F * Mth.sin(Math.min(1, s / 0.7F) * Mth.PI), -0.15F, -14, 0, c * 14);
             default -> {}
         }
