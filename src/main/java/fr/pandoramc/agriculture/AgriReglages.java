@@ -40,6 +40,14 @@ public final class AgriReglages {
         public boolean interrupteur() {
             return min == 0 && max == 1 && choix.length == 0;
         }
+
+        /** Cette valeur comme on la lit : « 1,5 L/h », « Forte », « jamais ». */
+        public String texte(int v) {
+            if (choix.length > 0) return choix[Math.clamp(v, 0, choix.length - 1)];
+            if (v == 0 && id.startsWith("mort_")) return "jamais";
+            if (unite.equals(LH) || unite.equals(SEC)) return v == 0 ? "aucun" : v / 10 + "," + v % 10 + unite;
+            return v + unite;
+        }
     }
 
     /** Une plante, un bac… {@code icone} : id de l'item montré. */
@@ -152,6 +160,18 @@ public final class AgriReglages {
             if (e == Engrais.FUMIER) p.add(oui("grignote", "Les rats grignotent", true));
             return new Fiche(e.id(), e.nom, e.id(), List.copyOf(p));
         }).toList()));
+        List<Fiche> ogm = new ArrayList<>(List.of(new Fiche("table", "Table de greffe", "table_de_greffe", List.of(
+                oui("actif", "Utilisable", true),
+                new Param("conso", "Courant", 15, 0, 200, 1, LH),
+                new Param("minutes", "Durée d’une greffe", 3, 1, 240, 1, " min"),
+                new Param("reussite", "Greffe réussie", 75, 0, 100, 5, " %"),
+                new Param("mutation", "Ratée : trait au hasard", 50, 0, 100, 5, " %"),
+                new Param("graines", "Graines par greffe", 4, 1, 64, 1, ""),
+                new Param("traits", "Traits par plante", 2, 1, 7, 1, ""),
+                new Param("stabilite", "Stabilité au départ", 40, 0, 100, 5, " %"),
+                new Param("gain", "Stabilité par récolte", 10, 0, 100, 5, " %")))));
+        for (Trait t : Trait.values()) ogm.add(new Fiche(t.id(), t.nom, t.donneur, List.of(oui("actif", "Peut se greffer", true), new Param("effet", t.reglage, t.effet, t.min, t.max, t.pas, t.unite))));
+        l.add(new Page("ogm", "OGM", "table_de_greffe", List.copyOf(ogm)));
         return List.copyOf(l);
     }
 

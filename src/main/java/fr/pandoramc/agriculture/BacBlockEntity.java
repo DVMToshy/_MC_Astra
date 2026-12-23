@@ -1,5 +1,6 @@
 package fr.pandoramc.agriculture;
 
+import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import fr.pandoramc.mob.Rat;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -61,6 +62,7 @@ public class BacBlockEntity extends BlockEntity {
     int lumiere;
     /** Il fait nuit et aucune lampe n'éclaire : ce n'est pas un défaut, la pousse ralentit seulement. */
     boolean nuit, plein;
+    private boolean jour;
     /** Lumière des lampes, gardée quand le bac n'est plus chargé. */
     private int lampe;
     /** Le bac a le courant qu'il lui faut (bacs hydroponiques). */
@@ -81,6 +83,8 @@ public class BacBlockEntity extends BlockEntity {
     private float terreau = 100;
     /** Secondes de protection contre les maladies (purin). */
     private float purin;
+    /** Lumière des plants lumineux, 0 à 15. */
+    private int lueur;
 
     public BacBlockEntity(BlockPos pos, BlockState state) {
         super(Agriculture.BAC.get(), pos, state);
@@ -227,6 +231,7 @@ public class BacBlockEntity extends BlockEntity {
             lampes(now);
             brancher(level);
             regarderLumiere(level, level.isDay(), level.isRaining());
+            eclairerMonde();
             if (dt > 0 && dt <= 10) {
                 avancer(level, dt, false);
             }
@@ -250,24 +255,43 @@ public class BacBlockEntity extends BlockEntity {
     }
 
     private void regarderLumiere(ServerLevel level, boolean jour, boolean gris) {
+        this.jour = jour;
         BlockPos haut = worldPosition.above();
         int ciel = level.getBrightness(LightLayer.SKY, haut);
         plein = level.canSeeSky(haut);
+        lueur = Arrays.stream(plants).filter(p -> p != null && !p.mort && p.etape() > 0).mapToInt(p -> Genes.effet(p.genes, Trait.LUMINEUX)).max().orElse(0);
+        int lampe = Math.max(this.lampe, lueur > 0 ? 1 : 0);
         int naturelle = plein ? gris ? 1 : 2 : ciel >= 8 ? 1 : 0;
         nuit = !jour && naturelle > 0 && lampe == 0;
         lumiere = jour ? Math.max(naturelle, lampe) : lampe > 0 ? lampe : naturelle;
     }
 
-    /** Ce que vaut la lumière pour cette plante : -1 pas assez, 0 bien, 1 trop. */
-    public int convient(Plante p) {
+    /** Lumière que les plants lumineux donnent autour ; le serveur et chaque joueur la calculent de leur côté. */
+    private void eclairerMonde() {
+        AuxiliaryLightManager m = level == null ? null : level.getAuxLightManager(worldPosition);
+        if (m != null && m.getLightAt(worldPosition) != lueur) m.setLightAt(worldPosition, lueur);
+    }
+
+    /** Ce que vaut la lumière pour ce plant : -1 pas assez, 0 bien, 1 trop. */
+    public int convient(Plant x) {
+        int c = convient(x.plante);
+        return c < 0 && x.trait(Trait.NOCTURNE) > 0 ? 0 : c;
+    }
+
+    /** Vitesse due à la lumière : une plante nocturne dort le jour et se passe de lampe la nuit. */
+    public float vitesseLumiere(Plant x) {
+        float nocturne = x.trait(Trait.NOCTURNE);
+        return nocturne == 0 ? vitesseLumiere(x.plante) : jour ? 0 : nocturne;
+    }
+
+    private int convient(Plante p) {
         int veut = p.v("lumiere");
         if (nuit) return 0;
         if (veut == 0) return lumiere >= 2 ? 1 : 0;
         return lumiere >= 4 ? 1 : lumiere == 0 ? -1 : 0;
     }
 
-    /** Vitesse due à la lumière, 0 à 1. */
-    public float vitesseLumiere(Plante p) {
+    private float vitesseLumiere(Plante p) {
         int veut = p.v("lumiere");
         if (nuit) return veut == 0 ? 1 : AgriReglages.g("nuit") / 100F;
         if (veut == 0) return lumiere >= 2 ? 0.5F : 1;
@@ -282,7 +306,7 @@ public class BacBlockEntity extends BlockEntity {
         int vivants = 0;
         for (Plant p : plants) {
             if (p == null || p.mort) continue;
-            soif += p.plante.v("eau") / 100F * (p.mur() ? 0.5F : 1);
+            soif += p.plante.v("eau") / 100F * (p.mur() ? 0.5F : 1) * (1 - p.trait(Trait.SOBRE)) * (p.trait(Trait.GEANT) > 0 ? 2 : 1);
             vivants++;
         }
         if (vivants > 0) {
@@ -302,7 +326,7 @@ public class BacBlockEntity extends BlockEntity {
     }
 
     private void pousser(RandomSource r, Plant p, Bac bac, float dt, boolean protege) {
-        int lum = convient(p.plante);
+        int lum = convient(p);
         p.sec = souffre(p.sec, eau < SEC, dt, "mort_sec", p, protege);
         p.noye = souffre(p.noye, eau > NOYE, dt, "mort_noye", p, protege);
         p.brule = souffre(p.brule, lum > 0, dt, "mort_brule", p, protege);
@@ -312,14 +336,14 @@ public class BacBlockEntity extends BlockEntity {
         p.total += dt;
         if (eau >= BAS && eau <= HAUT) p.bon += dt;
         float duree = Math.max(1, p.plante.v("minutes")) * 60F;
-        float risque = p.plante.v("maladie") / 100F * bac.v("maladie") / 100F * (1 + (AgriReglages.oui("eau_sale") ? 3 * sale : 0));
+        float risque = (1 - p.trait(Trait.RESISTANT)) * p.plante.v("maladie") / 100F * bac.v("maladie") / 100F * (1 + (AgriReglages.oui("eau_sale") ? 3 * sale : 0));
         boolean brumeux = level.getGameTime() - brume < 60;
         if (brumeux && !p.plante.champignon) risque *= 1 + Materiel.BRUMISATEUR.v("malade") / 100F;
         if (!p.estMalade && purin <= 0 && r.nextFloat() < risque * dt / duree) {
             p.estMalade = true;
             p.malade = 0;
         }
-        float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p.plante) * (1 + bonus(Apport::vitesse)) * (brumeux && p.plante.champignon ? 1 + Materiel.BRUMISATEUR.v("vitesse") / 100F : 1)
+        float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p) * (1 + p.trait(Trait.RAPIDE)) * (1 + bonus(Apport::vitesse)) * (brumeux && p.plante.champignon ? 1 + Materiel.BRUMISATEUR.v("vitesse") / 100F : 1)
                 * (p.engrais == Engrais.ENGRAIS_CHIMIQUE ? 1 + p.engrais.v("effet") / 100F : 1)
                 * (p.estMalade || eau <= SEC ? 0 : eau < BAS ? 0.6F : eau > NOYE ? 0.4F : 1);
         p.age = Math.min(1, p.age + v * dt / duree);
@@ -416,7 +440,12 @@ public class BacBlockEntity extends BlockEntity {
     }
 
     void semer(int i, Plante p) {
+        semer(i, p, null);
+    }
+
+    void semer(int i, Plante p, @Nullable Genes genes) {
         plants[i] = new Plant(p);
+        plants[i].genes = genes == null ? null : genes.germer(level.random);
         change();
     }
 
@@ -440,11 +469,13 @@ public class BacBlockEntity extends BlockEntity {
         int min = p.plante.v("min"), max = Math.max(min, p.plante.v("max"));
         int n = min + Math.round((max - min) * Mth.clamp((finale - 1) / 2 + (r.nextFloat() - 0.5F) * 0.5F, 0, 1));
         float rend = p.engrais != null && p.engrais.auPlant() && p.engrais != Engrais.ENGRAIS_CHIMIQUE && p.engrais.profite(p.plante) ? 1 + p.engrais.v("effet") / 100F : 1;
+        rend *= (1 + p.trait(Trait.GEANT)) * (p.trait(Trait.SOBRE) > 0 ? 0.75F : 1);
+        Genes suite = p.genes == null ? null : p.genes.suivante();
         int recoltes = AgriReglages.g("terreau");
         if (recoltes > 0 && !bloc().bac().sansTerreau()) {
             // Un terreau épuisé donne moitié moins ; les légumineuses, elles, le nourrissent.
             rend *= 0.5F + terreau / 200;
-            float use = 100F / recoltes / plants.length;
+            float use = 100F / recoltes / plants.length * (Genes.effet(p.genes, Trait.NOURRISSANT) > 0 ? 2 : 1);
             terreau = Mth.clamp(terreau + (p.plante.legumineuse() ? use / 2 : -use), 0, 100);
         }
         n = (int) (n * rend + r.nextFloat() * 0.999F);
@@ -452,9 +483,14 @@ public class BacBlockEntity extends BlockEntity {
         if (n > 0) {
             ItemStack s = new ItemStack(Plante.item(p.plante.recolte), n);
             Agriculture.noter(s, finale);
+            Genes.mettre(s, suite);
             l.add(s);
         }
-        if (r.nextInt(100) < AgriReglages.g("graine_rendue")) l.add(new ItemStack(Plante.item(p.plante.semence())));
+        if (r.nextInt(100) < AgriReglages.g("graine_rendue")) {
+            ItemStack s = new ItemStack(Plante.item(p.plante.semence()));
+            Genes.mettre(s, suite);
+            l.add(s);
+        }
         change();
         return l;
     }
@@ -479,7 +515,7 @@ public class BacBlockEntity extends BlockEntity {
 
     /** N'envoie le bac aux joueurs que si quelque chose se voit. */
     private void montrer() {
-        int h = Math.round(eau / 2) * 31 + Math.round(terreau) * 1009 + (purin > 0 ? 77 : 0) + lumiere * 7 + (courant ? 0 : 5) + (nuit ? 3 : 0) + 1;
+        int h = Math.round(eau / 2) * 31 + Math.round(terreau) * 1009 + (purin > 0 ? 77 : 0) + lueur * 211 + lumiere * 7 + (courant ? 0 : 5) + (nuit ? 3 : 0) + (jour ? 23 : 0) + 1;
         for (Plant p : plants) h = h * 31 + (p == null ? 0 : p.modele().hashCode() + p.etat().ordinal() * 97 + (p.engrais == null ? 0 : 401 + p.engrais.ordinal() * 53) + (int) (p.age * 50) * 13);
         if (h == vu || level == null) return;
         vu = h;
@@ -501,8 +537,10 @@ public class BacBlockEntity extends BlockEntity {
         tag.putFloat("Sale", sale);
         tag.putFloat("Terreau", terreau);
         tag.putFloat("Purin", purin);
+        tag.putInt("Lueur", lueur);
         tag.putInt("Lumiere", lumiere);
         tag.putBoolean("Nuit", nuit);
+        tag.putBoolean("Jour", jour);
         tag.putInt("Lampe", lampe);
         tag.putLong("Auto", auto);
         tag.putBoolean("Courant", courant);
@@ -522,8 +560,10 @@ public class BacBlockEntity extends BlockEntity {
         sale = tag.getFloat("Sale");
         terreau = tag.contains("Terreau") ? tag.getFloat("Terreau") : 100;
         purin = tag.getFloat("Purin");
+        lueur = tag.getInt("Lueur");
         lumiere = tag.getInt("Lumiere");
         nuit = tag.getBoolean("Nuit");
+        jour = tag.getBoolean("Jour");
         lampe = tag.getInt("Lampe");
         auto = tag.contains("Auto") ? tag.getLong("Auto") : -1000;
         courant = !tag.contains("Courant") || tag.getBoolean("Courant");
@@ -549,6 +589,7 @@ public class BacBlockEntity extends BlockEntity {
     public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt, HolderLookup.Provider registries) {
         List<Pose> avant = poses();
         super.onDataPacket(net, pkt, registries);
+        eclairerMonde();
         if (!avant.equals(poses())) redessiner();
     }
 
@@ -571,7 +612,7 @@ public class BacBlockEntity extends BlockEntity {
             if (p == null) continue;
             // Un quart de tour et une taille à peu près différents d'un plant à l'autre.
             int h = Mth.murmurHash3Mixer(worldPosition.hashCode() * 31 + i);
-            l.add(new Pose(p.modele(), pl[i][0], pl[i][1], pl[i][2], bloc().echelle(p.plante) * p.taille() * (0.93F + (h >>> 4 & 7) * 0.02F), h & 3));
+            l.add(new Pose(p.modele(), pl[i][0], pl[i][1], pl[i][2], bloc().echelle(p.plante) * p.taille() * (p.trait(Trait.GEANT) > 0 ? 1.3F : 1) * (0.93F + (h >>> 4 & 7) * 0.02F), h & 3));
         }
         return l;
     }

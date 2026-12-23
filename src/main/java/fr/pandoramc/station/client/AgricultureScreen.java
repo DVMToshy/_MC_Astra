@@ -1,5 +1,7 @@
 package fr.pandoramc.station.client;
 
+import fr.pandoramc.guide.Guides;
+import fr.pandoramc.guide.client.GuideScreen;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +143,16 @@ public class AgricultureScreen extends Screen {
             g.drawString(font, Ui.modernTitle(f.nom()), x, y, Ui.TEXT, false);
             y += 15;
         }
+        if (page == 0) {
+            Component lire = Ui.modernBold("Lire le guide du jardinier"), recevoir = Ui.modernBold("Recevoir le livre");
+            int lw = font.width(lire) + 20, rw = font.width(recevoir) + 20;
+            bouton(g, lire, x, y, lw, sur(x, y, lw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> minecraft.setScreen(new GuideScreen("agriculture").depuis(this)));
+            bouton(g, recevoir, x + lw + 6, y, rw, sur(x + lw + 6, y, rw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> {
+                PacketDistributor.sendToServer(new Guides.Donner("agriculture"));
+                dire("Le livre est dans ton inventaire");
+            });
+            y += 23;
+        }
         int col = (w - 12) / 2, i = 0;
         for (Param c : f.params()) {
             if (!c.interrupteur()) continue;
@@ -155,8 +167,7 @@ public class AgricultureScreen extends Screen {
             if (c.interrupteur()) continue;
             String k = AgriReglages.cle(p.id(), f.id(), c.id());
             int v = valeurs.get(k);
-            String t = c.choix().length > 0 ? c.choix()[v] : v == 0 && c.id().startsWith("mort_") ? "jamais" : c.unite().equals(AgriReglages.LH) || c.unite().equals(AgriReglages.SEC) ? v == 0 ? "aucun" : v / 10 + "," + v % 10 + c.unite() : v + c.unite();
-            nombre(g, c.nom(), t, x + i % 2 * (col + 12), y + i / 2 * 31, col, v, c.base(), c.min(), c.max(), c.pas(), n -> valeurs.put(k, n));
+            nombre(g, c.nom(), c.texte(v), x + i % 2 * (col + 12), y + i / 2 * 31, col, v, c.base(), c.min(), c.max(), c.pas(), n -> valeurs.put(k, n));
             i++;
         }
         return y + (i + 1) / 2 * 31;

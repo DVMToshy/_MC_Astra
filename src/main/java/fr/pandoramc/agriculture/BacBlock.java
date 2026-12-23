@@ -1,5 +1,7 @@
 package fr.pandoramc.agriculture;
 
+import net.minecraft.world.level.BlockGetter;
+import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.MapCodec;
@@ -112,6 +114,18 @@ public class BacBlock extends ContentBlock implements EntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         if (bac == Bac.SAC_SUSPENDU && !MaterielBlock.plafond(context, "Le sac")) return null;
         return super.getStateForPlacement(context);
+    }
+
+    /** Les plants lumineux éclairent : le bac donne sa lumière au monde. */
+    @Override
+    public boolean hasDynamicLightEmission(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
+        AuxiliaryLightManager m = level.getAuxLightManager(pos);
+        return m == null ? 0 : m.getLightAt(pos);
     }
 
     @Override

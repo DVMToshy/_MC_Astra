@@ -1,0 +1,258 @@
+{
+  "titre": "Guide du jardinier",
+  "sous_titre": "Des graines à la récolte",
+  "public": "Pour les bêta-testeurs et les admins",
+  "accueil": "Tout y est, étape par étape, avec ce qui peut rater. Ce qui est écrit en bleu vient des réglages de ce serveur : le livre se met à jour tout seul. Passe la souris sur un objet pour voir son nom.",
+  "vitrine": ["graines_tomate", "arrosoir", "tomate", "mycelium_shiitakes"],
+  "chapitres": [
+    {
+      "titre": "Première récolte", "icone": "graines_tomate",
+      "pages": [
+        "Un bac, des graines, de l'eau, de la lumière : c'est tout ce qu'il faut pour commencer.",
+        {"chaine": "bac_en_bois + graines_tomate + arrosoir > tomate"},
+        {"etapes": [
+          "Pose un *bac en bois* dehors, au soleil.",
+          "Graines en main, garde le *clic droit* : tu secoues le sachet et les graines tombent une par une.",
+          "Remplis l'arrosoir dans l'eau, puis garde le clic droit sur le bac jusqu'à la *zone verte*.",
+          "Attends. La plante grandit en quatre étapes.",
+          "Mûre ? Main vide, garde le clic droit et *relâche dans le vert*."
+        ]},
+        {"note": "Regarde un bac : une fiche montre son eau, sa lumière et l'état de la plante visée.", "si": "general.tout.infos"},
+        {"sous": "Où trouver tout ça"},
+        "Tout est dans l'onglet créatif *Culture*. Il n'y a pas encore de recette ni de marchand : un admin donne le matériel."
+      ]
+    },
+    {
+      "titre": "Les graines", "icone": "table_de_semis",
+      "pages": [
+        {"fiche": "table_de_semis", "titre": "Table de semis", "texte": "Elle change une récolte en graines. Clic droit avec un légume mûr : graines obtenues, {general.tout.graines}."},
+        {"chaine": "tomate > table_de_semis > graines_tomate"},
+        {"sous": "Le mycélium"},
+        "Les champignons ne se sèment pas en graines mais en *mycélium*. Clic droit sur la table avec un champignon, et un bocal vide dans l'inventaire.",
+        {"chaine": "shiitake + bocal > table_de_semis > mycelium_shiitakes"},
+        "Un bocal suffit pour {general.tout.bocal_plants} plants. Il est rendu vide.",
+        {"points": [
+          "Relâcher le clic arrête de semer. Un bocal ouvert, lui, se vide jusqu'au bout.",
+          "À la récolte, chaque plant a {general.tout.graine_rendue} de chances de rendre une semence.",
+          "Accroupi, main vide, clic droit : tu arraches un plant."
+        ]}
+      ]
+    },
+    {
+      "titre": "Les plantes", "icone": "tomate",
+      "pages": [
+        {"sous": "Légumes"},
+        {"liste": "agri.legumes"},
+        {"sous": "Champignons"},
+        "Ils aiment l'ombre. En pleine lumière, ils brûlent.",
+        {"liste": "agri.champignons"}
+      ]
+    },
+    {
+      "titre": "Les bacs", "icone": "grand_bac_en_bois",
+      "pages": [
+        "Chaque bac a ses qualités. Les étagères et le sac n'acceptent que les champignons, les bacs hydroponiques que les légumes.",
+        {"liste": "agri.bacs"},
+        {"note": "Le sac suspendu s'accroche sous un plafond. Le long bac en tôle chauffe : en plein soleil, il sèche plus vite."}
+      ]
+    },
+    {
+      "titre": "L'eau", "icone": "arrosoir",
+      "pages": [
+        {"fiche": "arrosoir", "titre": "Arrosoir", "texte": "Plein, il remplit {general.tout.arrosoir}. Clic droit sur l'eau pour le remplir."},
+        "La jauge du bac a une *zone verte*. Dedans, tout va bien. Un bac plein tient {general.tout.tenue}.",
+        {"arbre": "La plante a bu", "branches": [
+          ["oui", "Toujours dans le vert", "Belle récolte, bonne note."],
+          ["moyen", "Un peu sec", "Elle pousse plus lentement."],
+          ["non", "À sec", "Elle ne pousse plus, puis meurt."],
+          ["non", "Trop plein", "Elle se noie."]
+        ]},
+        {"texte": "Une eau *non filtrée* rend la jauge verdâtre et les maladies plus fréquentes. Pose un filtre à eau contre une cuve à pompe pour la nettoyer.", "si": "general.tout.eau_sale"},
+        {"texte": "La pluie arrose les bacs à ciel ouvert, sans jamais les noyer.", "si": "general.tout.pluie"}
+      ]
+    },
+    {
+      "titre": "La lumière", "icone": "lampe_au_sodium",
+      "pages": [
+        "Dehors, le soleil suffit. Dans une base, il faut des lampes. Elles s'accrochent au plafond, au-dessus des bacs, et marchent sur le *générateur*.",
+        {"liste": "agri.lampes"},
+        {"arbre": "La lumière reçue", "branches": [
+          ["oui", "Celle que la plante demande", "Elle pousse à pleine vitesse."],
+          ["moyen", "Plus faible", "Elle pousse deux fois moins vite."],
+          ["non", "Aucune", "Un légume pâlit, puis meurt."],
+          ["non", "Deux lampes fortes sur un bac", "Le légume brûle."]
+        ]},
+        "La nuit, sans lampe, un légume pousse à {general.tout.nuit} de sa vitesse. Ce n'est pas un danger.",
+        {"points": [
+          "Clic droit sur une lampe : elle s'allume ou s'éteint.",
+          "Ampoule grillée ? Clic droit avec une *ampoule* neuve.",
+          "Le réflecteur ne marche que de jour et au soleil."
+        ]}
+      ]
+    },
+    {
+      "titre": "Arrosage automatique", "icone": "cuve_a_pompe",
+      "pages": [
+        {"fiche": "bidon_goutte_a_goutte", "titre": "Bidon", "texte": "Le plus simple, sans courant. Blocs de bac arrosés juste à côté : {arrosage.bidon_goutte_a_goutte.bacs}."},
+        {"fiche": "cuve_a_pompe", "titre": "Cuve à pompe", "texte": "La réserve pour la rampe et l'asperseur. Elle les alimente jusqu'à {arrosage.cuve_a_pompe.portee} et contient de quoi remplir {arrosage.cuve_a_pompe.reserve}. Courant : {arrosage.cuve_a_pompe.conso}."},
+        {"fiche": "rampe_goutteurs", "titre": "Rampe de goutteurs", "texte": "Arrose les bacs le long de sa barre, sans perte."},
+        {"fiche": "asperseur", "titre": "Asperseur", "texte": "Au plafond. Arrose tout en dessous, sur 5 blocs, mais perd beaucoup d'eau."},
+        {"fiche": "brumisateur", "titre": "Brumisateur", "texte": "Les champignons poussent plus vite ({arrosage.brumisateur.vitesse}). Les légumes tombent malades."},
+        {"etapes": [
+          "Pose une *cuve à pompe* près du générateur.",
+          "Remplis-la au seau ou à l'arrosoir. La pluie la remplit aussi.",
+          "Pose une rampe ou un asperseur à portée : il se branche tout seul."
+        ]},
+        "L'arrosage garde l'eau à {general.tout.auto_niveau}.",
+        {"note": "Une machine arrose bien, mais jamais parfaitement : la note de l'eau s'arrête à 2. Pour une note de 3, arrose à la main.", "si": "general.tout.auto_note"}
+      ]
+    },
+    {
+      "titre": "Le terreau", "icone": "composteur",
+      "pages": [
+        {"texte": "Chaque récolte fatigue la terre. Après {general.tout.terreau}, un bac donne *deux fois moins*.", "si": "general.tout.terreau"},
+        {"points": [
+          "Le *compost* rend sa force au terreau.",
+          "Haricots, petits pois et lentilles *nourrissent* la terre au lieu de la fatiguer. Alterne !",
+          "Les bacs hydroponiques n'ont pas de terreau : rien à surveiller."
+        ]},
+        {"fiche": "composteur", "titre": "Composteur", "texte": "Mets-y des aliments pourris ou des légumes : {engrais.composteur.dechets} par dose. Une dose se fait en {engrais.composteur.minutes}."},
+        {"chaine": "rotten_food > composteur > dose_de_compost > bac_en_bois"}
+      ]
+    },
+    {
+      "titre": "Les engrais", "icone": "fumier",
+      "pages": [
+        "Main vide, clic droit sur un engrais : tu prends une *dose*. Accroupi, tu les prends toutes. Verse-la ensuite sur le bac.",
+        {"fiche": "seau_de_cendre", "titre": "Cendre", "texte": "Tomates et courgettes : récolte +{engrais.seau_de_cendre.effet}. Elle tue les champignons. Se refait avec du charbon."},
+        {"fiche": "fumier", "titre": "Fumier", "texte": "Pommes de terre et légumineuses : récolte +{engrais.fumier.effet}. Il attire les rats. Se refait tout seul près d'animaux."},
+        {"fiche": "engrais_chimique", "titre": "Engrais chimique", "texte": "Pousse plus vite de {engrais.engrais_chimique.effet}, mais fatigue le terreau, et la note ne dépasse pas {engrais.engrais_chimique.note}."},
+        {"fiche": "purin_de_fougere", "titre": "Purin de fougère", "texte": "Aucune maladie pendant {engrais.purin_de_fougere.effet}. L'odeur attire les monstres. Se fait avec des feuilles de fougère."},
+        {"arbre": "Tu verses une dose", "branches": [
+          ["oui", "La première de cette pousse", "Elle agit jusqu'à la récolte."],
+          ["non", "Une deuxième", "Les plants brûlent, la récolte sera moins belle."],
+          ["non", "Encore une", "Les plants meurent."]
+        ]},
+        {"note": "Un grand bac demande une dose par bloc : 2 pour un grand bac en bois, 4 pour un carré potager."}
+      ]
+    },
+    {
+      "titre": "Quand ça va mal", "icone": "ciseaux_medicaux",
+      "pages": [
+        "Une plante montre ce qui ne va pas. Il reste toujours un peu de temps pour la sauver.",
+        {"liste": "agri.etats"},
+        {"texte": "Rien ne meurt pendant que le jardinier est *déconnecté* : à son retour, il lui reste un moment pour agir.", "sauf": "general.tout.mort_absent"},
+        {"texte": "Attention : les plantes peuvent mourir même quand leur jardinier est déconnecté.", "si": "general.tout.mort_absent"},
+        {"note": "Une plante qui a souffert donne une récolte moins belle, même guérie."}
+      ]
+    },
+    {
+      "titre": "La récolte", "icone": "courgette",
+      "pages": [
+        {"texte": "Garde le clic droit sur un plant mûr. La jauge monte : *relâche dans le vert*. Plants pris d'un geste : {general.tout.cueillir_geste}.", "si": "general.tout.mini_jeux"},
+        {"texte": "Un clic droit sur un plant mûr suffit.", "sauf": "general.tout.mini_jeux"},
+        {"arbre": "Ta note, de 1 à 3", "branches": [
+          ["oui", "Eau dans le vert et bon geste", "Note 3, le plus de légumes."],
+          ["moyen", "Un des deux raté", "Note 2."],
+          ["non", "Plante abîmée, geste raté", "Note 1, le minimum."]
+        ]},
+        "Une très belle récolte garde sa note sur l'objet. Pour le *chapeau de lampion*, elle compte ensuite au labo.",
+        {"chaine": "mycelium_lampions_bleus > chapeau_de_lampion > sechoir_a_claies"},
+        {"note": "La suite est dans l'autre livre, le Guide du labo."}
+      ]
+    },
+    {
+      "titre": "La table de greffe", "icone": "table_de_greffe", "si": "ogm.table.actif",
+      "pages": [
+        {"fiche": "table_de_greffe", "titre": "Table de greffe", "texte": "Elle donne à des graines un trait venu d'une autre plante. Courant : {ogm.table.conso}. Durée : {ogm.table.minutes}."},
+        {"chaine": "graines_tomate + chapeau_de_lampion + scalpel > table_de_greffe"},
+        {"etapes": [
+          "Clic droit avec les graines. Au plus : {ogm.table.graines}.",
+          "Clic droit avec le *donneur* du trait.",
+          "Clic droit avec un *scalpel* ou une seringue : la greffe commence.",
+          "Laisse tourner, puis reprends les graines, main vide."
+        ]},
+        {"arbre": "La greffe est finie", "branches": [
+          ["oui", "Elle a pris ({ogm.table.reussite})", "Les graines ont le trait voulu."],
+          ["moyen", "Mutation", "Elles ont un autre trait, au hasard."],
+          ["non", "Ratée", "Les graines sont rendues comme avant, le donneur est perdu."]
+        ]},
+        {"sous": "Les traits"},
+        {"liste": "agri.traits"},
+        "Traits par plante : {ogm.table.traits} au maximum. Une greffe marche aussi sur un bocal de mycélium."
+      ]
+    },
+    {
+      "titre": "Créer sa variété", "icone": "graines_courgette", "si": "ogm.table.actif",
+      "pages": [
+        "Une greffe toute neuve est *instable* : {ogm.table.stabilite}. Au semis, un plant peut perdre un trait.",
+        {"etapes": [
+          "Sème les graines greffées.",
+          "Récolte : la génération suivante gagne {ogm.table.gain} de stabilité.",
+          "Refais des graines à la table de semis, et recommence.",
+          "À 100 %, la lignée est *stable* : plus aucune perte.",
+          "Renomme une graine stable à l'enclume, puis sème-la : toutes ses descendantes porteront ce nom."
+        ]},
+        {"note": "Greffer un deuxième trait remet la stabilité au départ."},
+        "Ta variété se vend, s'échange et se vole : les autres joueurs peuvent la multiplier avec un seul légume."
+      ]
+    },
+    {
+      "titre": "À plusieurs", "icone": "carre_potager",
+      "pages": [
+        {"points": [
+          "Tout le monde voit tes gestes : secouer, arroser, cueillir, greffer.",
+          "Un bac est ouvert à tous. Protège ton jardin avec une porte à serrure.",
+          "Casser un bac fait tomber seulement ce qui est mûr.",
+          "Lampes, cuve et table de greffe marchent sur le générateur le plus proche. Leur consommation se voit dans l'application Générateur du PC."
+        ]},
+        {"texte": "Un bac loin des joueurs continue de pousser : tout est rattrapé quand quelqu'un revient.", "si": "general.tout.hors_ligne"}
+      ]
+    },
+    {
+      "titre": "Pour les admins", "icone": "livre_de_recettes",
+      "pages": [
+        {"sous": "Le menu Agriculture"},
+        "Tout se règle dans *F6, Systèmes, Agriculture*. Rien ne change avant d'avoir cliqué sur « Actualiser ».",
+        {"points": [
+          "*Général* : tout couper, vitesse, eau, délais avant la mort, gestes.",
+          "*Plantes* : lumière, durée, eau, récolte, maladie de chacune.",
+          "*Bacs, Lampes, Arrosage* : effet et courant de chaque appareil.",
+          "*Engrais* : doses, effets, bêtes attirées.",
+          "*OGM* : réussite des greffes, stabilité, force de chaque trait."
+        ]},
+        {"sous": "Gagner du temps"},
+        {"points": [
+          "Mets la *vitesse de pousse* à 2000 % : une tomate pousse en moins de deux minutes.",
+          "Maj + clic sur − ou + : dix pas d'un coup.",
+          "Les valeurs en violet ne sont plus celles de départ. « Valeurs de base » remet la fiche ouverte.",
+          "Greffe réussie à 100 % et durée à 1 min pour essayer tous les traits."
+        ]},
+        {"admin": "Ce livre se prend dans l'onglet créatif Culture, ou dans F6, Systèmes, Agriculture, Général. Donne-le à chaque bêta-testeur."}
+      ]
+    },
+    {
+      "titre": "À tester", "icone": "feuille",
+      "pages": [
+        "Une liste pour ne rien oublier. Note ce qui coince, avec l'heure et l'endroit.",
+        {"sous": "Seul"},
+        {"points": [
+          "Une tomate du début à la fin, avec une note parfaite.",
+          "Chaque bac, avec un légume et un champignon.",
+          "Rater exprès : à sec, noyé, sans lumière, deux lampes, deux engrais.",
+          "Une cuve, une rampe et un asperseur sur le même générateur, puis couper le courant.",
+          "Trois récoltes de suite dans le même bac, puis du compost.",
+          "Une greffe de chaque trait, et une lignée menée jusqu'à 100 %.",
+          "Partir loin du bac, ou se déconnecter, puis revenir."
+        ]},
+        {"sous": "À plusieurs"},
+        {"points": [
+          "Regarder quelqu'un semer, arroser, cueillir et greffer.",
+          "Semer et arroser à deux dans le même bac.",
+          "Donner des graines greffées à un autre joueur."
+        ]},
+        {"note": "Trop long, trop facile, trop punitif ? Dis quelle plante et ce que tu changerais. C'est ce qui nous aide le plus."}
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package fr.pandoramc.agriculture;
 
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraft.core.component.DataComponents;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -42,7 +44,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Système Agriculture : bacs, semences, arrosoir. Réglages : F6 › Systèmes › Agriculture. */
 public final class Agriculture {
-    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>(), ENGRAIS_BLOCS = new ArrayList<>();
+    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>(), ENGRAIS_BLOCS = new ArrayList<>(), GREFFES = new ArrayList<>();
     /** Bacs chargés, par monde (côté serveur). */
     private static final Map<Level, Set<BacBlockEntity>> CHARGES = new WeakHashMap<>();
     /** Cuves à pompe chargées, par monde. */
@@ -58,6 +60,9 @@ public final class Agriculture {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EngraisBlockEntity>> ENGRAIS = BLOCK_ENTITIES.register("engrais_de_culture",
             () -> BlockEntityType.Builder.of(EngraisBlockEntity::new, ENGRAIS_BLOCS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GreffeBlockEntity>> GREFFE = BLOCK_ENTITIES.register("table_de_greffe",
+            () -> BlockEntityType.Builder.of(GreffeBlockEntity::new, GREFFES.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
     private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, PandoraMC.MODID);
     /** Eau d'un arrosoir, en %. */
     public static final Supplier<DataComponentType<Float>> EAU = COMPONENTS.registerComponentType("arrosoir_eau",
@@ -68,6 +73,10 @@ public final class Agriculture {
     /** Doses qui restent dans un bloc d'engrais ramassé. */
     public static final Supplier<DataComponentType<Integer>> DOSES = COMPONENTS.registerComponentType("engrais_doses",
             b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    /** Gènes d'une plante greffée (graines, bocal de mycélium et récolte). */
+    public static final Supplier<DataComponentType<Genes>> GENES = COMPONENTS.registerComponentType("genes",
+            b -> b.persistent(Genes.CODEC).networkSynchronized(Genes.STREAM_CODEC));
 
     private Agriculture() {}
 
@@ -83,6 +92,11 @@ public final class Agriculture {
     /** Composteur, fumier… ({@code "engrais": true}). */
     public static void addEngrais(DeferredBlock<? extends Block> block) {
         ENGRAIS_BLOCS.add(block);
+    }
+
+    /** Table de greffe ({@code "greffe": true}). */
+    public static void addGreffe(DeferredBlock<? extends Block> block) {
+        GREFFES.add(block);
     }
 
     static void charge(BacBlockEntity be, boolean la) {
@@ -121,6 +135,7 @@ public final class Agriculture {
     public static void register(IEventBus bus) {
         BLOCK_ENTITIES.register(bus);
         COMPONENTS.register(bus);
+        GuideAgriculture.init();
         bus.addListener(AgriReglages::register);
         bus.addListener(Gestes::register);
         NeoForge.EVENT_BUS.register(Agriculture.class);
@@ -160,11 +175,22 @@ public final class Agriculture {
             }
             bocal.shrink(1);
         }
+        Genes genes = Genes.de(event.getItemStack());
         event.getItemStack().consume(1, p);
         int n = plante.champignon ? 1 : AgriReglages.g("graines");
-        Gestes.donner(p, new ItemStack(Plante.item(plante.semence()), n));
+        ItemStack semence = new ItemStack(Plante.item(plante.semence()), n);
+        Genes.mettre(semence, genes);
+        Gestes.donner(p, semence);
         Gestes.geste(p, Gestes.Type.TABLE);
         p.level().playSound(null, event.getPos(), plante.champignon ? SoundEvents.BOTTLE_FILL : SoundEvents.SHEEP_SHEAR, SoundSource.BLOCKS, 0.7F, 1.2F);
         p.displayClientMessage(Component.literal(plante.nom + (plante.champignon ? " : bocal de mycélium prêt" : " : " + n + (n > 1 ? " graines" : " graine"))), true);
+    }
+
+    /** Une récolte nourrissante rend plus de faim. */
+    @SubscribeEvent
+    public static void onMange(LivingEntityUseItemEvent.Finish event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !event.getItem().has(DataComponents.FOOD)) return;
+        int plus = Genes.effet(Genes.de(event.getItem()), Trait.NOURRISSANT);
+        if (plus > 0) p.getFoodData().eat(plus, 0.6F);
     }
 }

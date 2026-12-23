@@ -35,6 +35,9 @@ public final class Plant {
     /** Engrais reçu pendant cette pousse. */
     @Nullable
     public Engrais engrais;
+    /** Traits de cette plante greffée. */
+    @Nullable
+    public Genes genes;
 
     Plant(Plante plante) {
         this.plante = plante;
@@ -42,6 +45,11 @@ public final class Plant {
 
     public boolean mur() {
         return age >= 1 && !mort;
+    }
+
+    /** Effet d'un trait en proportion (0,5 pour 50 %), 0 sans ce trait. */
+    float trait(Trait t) {
+        return Genes.effet(genes, t) / 100F;
     }
 
     public int etape() {
@@ -91,6 +99,7 @@ public final class Plant {
         t.putBoolean("EstMalade", estMalade);
         t.putBoolean("Mort", mort);
         t.putBoolean("Auto", auto);
+        if (genes != null) t.put("Genes", genes.save());
         if (engrais != null) t.putString("Engrais", engrais.id());
         return t;
     }
@@ -111,6 +120,7 @@ public final class Plant {
         x.estMalade = t.getBoolean("EstMalade");
         x.mort = t.getBoolean("Mort");
         x.auto = t.getBoolean("Auto");
+        x.genes = t.contains("Genes") ? Genes.load(t.getCompound("Genes")) : null;
         x.engrais = Engrais.parId(t.getString("Engrais"));
         return x;
     }
