@@ -70,14 +70,14 @@ public final class GesteSoin {
         float[] aide;
         if (brasDroit || brasGauche) {
             aide = new float[] {DEVANT_X, DEVANT_Y * (brasDroit ? 1 : -1)};
-        } else if (moi && (acte == Soins.AVALER || point.partie() == Impact.TETE)) {
+        } else if (moi && (Soins.avale(acte) || point.partie() == Impact.TETE)) {
             aide = new float[] {-0.15F, 0};
         } else {
             // L'autre main tient la peau à côté de la blessure.
             aide = vise(new Vector3f(5 * cote, epaule, 0), new Vector3f(cible).add(1.6F * cote, 0.8F, 0), m[2], m[3] * cote);
         }
         float[] tete = regard(new Vector3f(cible).sub(0, penche ? 4.2F : 0, 0));
-        if (moi && acte == Soins.AVALER) tete = new float[] {-12 * DEG * Math.min(1, t / 12), 0};
+        if (moi && Soins.avale(acte)) tete = new float[] {-12 * DEG * Math.min(1, t / 12), 0};
         else if (moi && point.partie() == Impact.TETE) tete = new float[] {4 * DEG, 0};
         return travailleDroit ? new Pose(tete[0], tete[1], main[0], main[1], aide[0], aide[1], penche, travailleDroit != droitier)
                 : new Pose(tete[0], tete[1], aide[0], aide[1], main[0], main[1], penche, travailleDroit != droitier);
@@ -137,7 +137,7 @@ public final class GesteSoin {
                 // Tourner la barre pour serrer.
                 return new float[] {8 * sin(t * 0.75F), 9 * cos(t * 0.75F), -3 - 2 * sin(t * 0.75F), -4};
             }
-            case Soins.AVALER -> {
+            case Soins.AVALER, Soins.ANTIBIOTIQUE -> {
                 return new float[] {-5 * Math.max(0, sin(t * 0.5F)), 0, 0, 0};
             }
             case Soins.INJECTER, Soins.SERUM -> {

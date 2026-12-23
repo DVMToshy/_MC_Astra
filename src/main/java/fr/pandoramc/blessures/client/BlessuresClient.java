@@ -168,7 +168,7 @@ public final class BlessuresClient {
     }
 
     /** Nom de chaque geste ({@link Soins#DESINFECTER}…), pour l'infobulle et le menu Médical. */
-    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout", "Pose l'attelle", "Injecte le sérum"};
+    public static final String[] GESTES = {"Désinfecte", "Extrait", "Recoud", "Panse", "Apaise", "Garrot", "Avaler", "Injecter", "Retire le pansement", "Soigne tout", "Pose l'attelle", "Injecte le sérum", "Antibiotique"};
 
     /** Effet d'un soin en quelques lignes, pour l'infobulle et le menu Médical. */
     public static List<String> resume(Soins.Soin soin) {
@@ -181,12 +181,15 @@ public final class BlessuresClient {
             lignes.add("Retirer : accroupi, clic droit à main vide");
         } else if (soin.acte() == Soins.SERUM) {
             lignes.add("Soigne un bras ou une jambe noircis par un garrot");
+        } else if (soin.acte() == Soins.ANTIBIOTIQUE) {
+            lignes.add("Soigne les plaies infectées");
         } else if (blessures) {
             List<String> noms = new ArrayList<>();
             String[] tous = {"bleus", "coupures", "balles", "morsures", "fractures"};
             for (int t = 0; t < tous.length; t++) if (soin.type(t)) noms.add(tous[t]);
             String limite = soin.taille() == 1 ? " (légères)" : soin.taille() == 2 ? " (moyennes au plus)" : soin.taille() == 3 ? " (graves au plus)" : "";
             lignes.add(GESTES[soin.acte()] + " : " + String.join(", ", noms) + limite);
+            if (soin.acte() == Soins.DESINFECTER && Soins.get().infection().actif()) lignes.add("Empêche la plaie de s'infecter");
         }
         if (soin.sang() && blessures && soin.acte() != Soins.GARROT) lignes.add("Arrête le saignement");
         if (soin.pv() > 0) lignes.add("Rend " + Medical.format(soin.pv() / 2D) + (soin.pv() > 2 ? " cœurs" : " cœur"));

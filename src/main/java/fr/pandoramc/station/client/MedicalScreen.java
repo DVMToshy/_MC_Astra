@@ -35,9 +35,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class MedicalScreen extends Screen {
     /** Pages au-dessus de la liste des objets. */
-    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3, JEUX = 4, GRAVITE = 5, GARROT = 6;
-    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin", "Mini-jeux de soin", "Gravité et fractures", "Garrot"};
-    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E, 0xFF2F7DB8, 0xFFC9A24B, 0xFF8A4A78};
+    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3, JEUX = 4, GRAVITE = 5, GARROT = 6, INFECTION = 7;
+    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin", "Mini-jeux de soin", "Gravité et fractures", "Garrot", "Infection"};
+    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E, 0xFF2F7DB8, 0xFFC9A24B, 0xFF8A4A78, 0xFFA8A03C};
 
     private static final String[] TYPES = {"Bleus", "Coupures", "Balles", "Morsures", "Fractures"};
     private static final int[] TYPES_COULEUR = {0xFF5A4A9A, 0xFFB3261E, 0xFF7A2438, 0xFFB8652A, 0xFF8A7440};
@@ -69,6 +69,7 @@ public class MedicalScreen extends Screen {
     private final int[] seul = new int[Blessure.TYPES], recoudre = new int[4];
     private Soins.Etats etats = Soins.Etats.DEFAULT;
     private Soins.Garrot garrot = Soins.Garrot.DEFAULT;
+    private Soins.Infection infection = Soins.Infection.DEFAULT;
     /** Gravité des blessures d'essai, de 1 à 4. */
     private int essai = 3;
     private Soins.Qte qte = Soins.Qte.NORMAL;
@@ -112,6 +113,7 @@ public class MedicalScreen extends Screen {
         qte = s.qte();
         etats = s.etats();
         garrot = s.garrot();
+        infection = s.infection();
         for (int t = 0; t < seul.length; t++) seul[t] = s.seul().get(t);
         for (int t = 0; t < recoudre.length; t++) recoudre[t] = s.recoudre().get(t);
         soins.clear();
@@ -125,7 +127,7 @@ public class MedicalScreen extends Screen {
         soins.entrySet().removeIf(e -> e.getValue().equals(Soins.base(e.getKey())));
         PacketDistributor.sendToServer(new Soins.SavePayload(new Soins.Settings(marques, guerison, saignement, intensite, duree,
                 perte, autrui, gants, tiers, List.of(seul[0], seul[1], seul[2], seul[3], seul[4]), desinfecter, extraire,
-                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, balle, etats, garrot, qte, Map.copyOf(soins)).toJson()));
+                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, balle, etats, garrot, infection, qte, Map.copyOf(soins)).toJson()));
         dirty = false;
         toast("Système médical actualisé pour tout le serveur");
     }
@@ -211,6 +213,7 @@ public class MedicalScreen extends Screen {
         else if (page == ETAPES) y = renderEtapes(g, ex, y, ew, hx, hy);
         else if (page == GRAVITE) y = renderGravite(g, ex, y, ew, hx, hy);
         else if (page == GARROT) y = renderGarrot(g, ex, y, ew, hx, hy);
+        else if (page == INFECTION) y = renderInfection(g, ex, y, ew, hx, hy);
         else if (page == JEUX) y = renderJeux(g, ex, y, ew, hx, hy);
         else y = renderMarques(g, ex, y, ew, hx, hy);
         g.disableScissor();
@@ -346,10 +349,10 @@ public class MedicalScreen extends Screen {
 
     /** « Étapes de soin » : ordre des soins, ce qu'on peut faire seul, durée des gestes. */
     private int renderEtapes(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
-        y = titre(g, "Étapes de soin", ex, y, ew, "Balle à extraire, plaie à désinfecter, à recoudre, puis à panser.",
+        y = titre(g, "Étapes de soin", ex, y, ew, "Balle à extraire, plaie à désinfecter (au choix), à recoudre, puis à panser.",
                 "Chaque étape demande le bon objet.");
         int half = (ew - 6) / 2, rx = ex + half + 6;
-        ouiNon(g, mx, my, ex, y, half, "Désinfecter d'abord", desinfecter, () -> desinfecter = !desinfecter);
+        ouiNon(g, mx, my, ex, y, half, "Désinfectant obligatoire", desinfecter, () -> desinfecter = !desinfecter);
         y = ouiNon(g, mx, my, rx, y, half, "Extraire la balle", extraire, () -> extraire = !extraire);
         ouiNon(g, mx, my, ex, y, half, "Bouger interrompt", bouger, () -> bouger = !bouger);
         y = ouiNon(g, mx, my, rx, y, half, "Aide obligatoire", tiers, () -> tiers = !tiers);
@@ -414,6 +417,45 @@ public class MedicalScreen extends Screen {
             y += 11;
         }
         return y;
+    }
+
+    /** « Infection » : risque de chaque plaie non désinfectée, puis la maladie ; essai de chaque étape. */
+    private int renderInfection(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Infection", ex, y, ew, "Une plaie non désinfectée peut s'infecter, puis rendre malade.",
+                "Seuls les antibiotiques soignent une plaie infectée.");
+        apercu(g, ex, y);
+        Soins.Infection o = infection;
+        int x = ex + APERCU_W + 8, w = ew - APERCU_W - 8, yy = y;
+        yy = ouiNon(g, mx, my, x, yy, w, "Les plaies s'infectent", o.actif(), () -> infection = o.avec("actif", !o.actif())) + 3;
+        yy = regle(g, "S'infecte après", o.attente() + " min", x, yy, w, mx, my, d -> infection = o.avec("attente", o.attente() + d));
+        yy = regle(g, "Puis malade après", o.maladie() + " min", x, yy, w, mx, my, d -> infection = o.avec("maladie", o.maladie() + d));
+        yy = regle(g, "Vie perdue une fois malade", o.perte() == 0 ? "Aucune" : Medical.format(o.perte() / 2D) + (o.perte() > 2 ? " cœurs/min" : " cœur/min"),
+                x, yy, w, mx, my, d -> infection = o.avec("perte", o.perte() + d));
+        y = Math.max(y + APERCU_H, yy) + 6;
+        int half = (ew - 6) / 2, rx = ex + half + 6;
+        regle(g, "Malade, plus lent de", o.ralentit() + " %", ex, y, half, mx, my, d -> infection = o.avec("ralentit", o.ralentit() + d * 5));
+        y = regle(g, "Risque en plus par gravité", "+ " + o.gravite() + " %", rx, y, half, mx, my, d -> infection = o.avec("gravite", o.gravite() + d * 5));
+        ouiNon(g, mx, my, ex, y, half, "La maladie peut tuer", o.mortel(), () -> infection = o.avec("mortel", !o.mortel()));
+        y = ouiNon(g, mx, my, rx, y, half, "Désinfectant obligatoire", desinfecter, () -> desinfecter = !desinfecter) + 6;
+        g.drawString(font, Ui.modernBold("Risque d'une plaie légère"), ex, y, Ui.TEXT, false);
+        y += 13;
+        for (int t = 1; t < TYPES.length; t++) {
+            int n = t;
+            int bas = regle(g, t == Blessure.FRACTURE ? "Fractures ouvertes" : TYPES[t], o.risques().get(t) == 0 ? "Jamais" : o.risques().get(t) + " %",
+                    t % 2 == 1 ? ex : rx, y, half, mx, my, d -> infection = o.avec("risque" + n, o.risques().get(n) + d * 5));
+            if (t % 2 == 0) y = bas;
+        }
+        y += 6;
+        g.drawString(font, Ui.modernBold("Essayer sur moi"), ex, y, Ui.TEXT, false);
+        y += 12;
+        String[] noms = {"Plaie infectée", "Malade", "Antibiotiques", "Enlever"};
+        int bw = (ew - 9) / 4;
+        for (int i = 0; i < noms.length; i++) {
+            int bx = ex + i * (bw + 3), essai = i == 3 ? -1 : 72 + i;
+            pill(g, Ui.modern(SystemsScreen.fit(font, noms[i], bw - 4)), bx, y, bw, 16, SystemsScreen.in(mx, my, bx, y, bw, 16) ? 0x38FFFFFF : 0x20FFFFFF, Ui.TEXT);
+            vis(bx, y, bw, 16, () -> PacketDistributor.sendToServer(new Soins.EssaiPayload(essai)));
+        }
+        return y + 23;
     }
 
     /** « Garrot » : temps avant que le membre noircisse, puis empoisonne ; essai de chaque étape. */

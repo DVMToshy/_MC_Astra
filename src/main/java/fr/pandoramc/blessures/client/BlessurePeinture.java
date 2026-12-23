@@ -74,6 +74,11 @@ public final class BlessurePeinture {
             this.b = b;
             antiseptique();
         }
+        for (Blessure b : marques) {
+            if (b.infection() == 0 || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
+            this.b = b;
+            infection();
+        }
         // Les bleus dessous, puis les coupures, les balles et les morsures.
         for (int type = Blessure.BLEU; type < Blessure.TYPES; type++) {
             for (Blessure b : marques) {
@@ -88,6 +93,7 @@ public final class BlessurePeinture {
                     default -> balle();
                 }
                 if (b.a(Blessure.RECOUSUE)) points();
+                if (b.infection() > 0) pus();
             }
         }
         // Les soins posés, par-dessus toutes les marques.
@@ -96,8 +102,10 @@ public final class BlessurePeinture {
                 if (b.soins() == 0 || b.partie() < 0 || b.partie() >= TEXTURE.length) continue;
                 this.b = b;
                 soins();
+                if (b.infection() > 0 && b.pansement() != 0) suinte();
                 dx = dy = 0;
             }
+            if (marques.stream().anyMatch(b -> b.infection() == 3)) fievre();
         }
     }
 
@@ -494,6 +502,49 @@ public final class BlessurePeinture {
     /** Distance au rectangle de demi-côtés a, b. */
     private static float rect(float x, float y, float a, float b) {
         return dist(Math.max(0, Math.abs(x) - a), Math.max(0, Math.abs(y) - b));
+    }
+
+    /** Peau rouge et gonflée autour de la plaie ; plus tard, des traînées rouges partent d'elle et le centre vire au violet. */
+    private void infection() {
+        int n = b.infection();
+        float r = rayon() + 1.1F + 0.7F * n;
+        trait(r * 1.3F, r * 1.3F, 0xFFC8382E, (x, y) -> (0.5F + 0.1F * n) * doux(1.1F - dist(x, y) / r + (bruit(x * 0.8F, y * 0.8F, 40) - 0.5F) * 0.5F, 0.6F));
+        if (n >= 2) {
+            float loin = r * 1.7F;
+            trait(loin, loin, 0xFFA02A30, (x, y) -> {
+                float d = dist(x, y), a = (float) Math.atan2(y, x);
+                float rayons = (float) Math.pow(Math.abs(Math.cos(a * 3.5F + bruit(d * 0.7F, 0, 41) * 2.2F)), 14);
+                return 0.75F * rayons * doux(1 - d / loin, 0.35F);
+            });
+        }
+        if (n == 3) trait(r, r, 0xFF5A2A48, (x, y) -> 0.6F * doux(0.8F - dist(x, y) / r + (bruit(x * 1.1F, y * 1.1F, 42) - 0.5F) * 0.5F, 0.5F));
+    }
+
+    /** Pus jaunâtre sur la plaie elle-même. */
+    private void pus() {
+        int n = b.infection();
+        float r = Math.max(0.7F, rayon() * 0.75F);
+        trait(r * 1.4F, r * 1.4F, 0xFFC2A94A, (x, y) -> bruit(x * 1.7F, y * 1.7F, 43) > 0.74F - 0.06F * n ? 0.8F * doux(1.3F - dist(x, y) / r, 0.5F) : 0);
+        trait(r * 1.4F, r * 1.4F, 0xFFE4D78C, (x, y) -> bruit(x * 1.7F, y * 1.7F, 43) > 0.84F - 0.06F * n ? 0.7F * doux(1.2F - dist(x, y) / r, 0.5F) : 0);
+    }
+
+    /** Le pansement d'une plaie infectée jaunit. */
+    private void suinte() {
+        float r = rayon() * 0.6F + 0.22F * b.infection();
+        trait(r * 1.4F, r * 1.4F, 0xFFA89A3C, (x, y) -> 0.6F * doux(1.1F - dist(x, y) / r + (bruit(x * 1.4F, y * 1.4F, 44) - 0.5F) * 0.6F, 0.4F));
+        trait(r, r, 0xFF7A4A2A, (x, y) -> 0.7F * doux(0.65F - dist(x, y) / r + (bruit(x * 1.6F, y * 1.6F, 45) - 0.5F) * 0.5F, 0.35F));
+    }
+
+    /** Visage d'un malade : teint pâle, joues rouges, yeux cernés, gouttes de sueur au front. */
+    private void fievre() {
+        membre(Impact.TETE, Impact.DEVANT);
+        trait(4, 4, 0xFFC6CDB4, (x, y) -> 0.3F * doux(y + 2.2F, 1.2F));
+        trait(4, 4, 0xFFC23A38, (x, y) -> 0.5F * doux(1 - dist((Math.abs(x) - 2.6F) / 1.3F, (y - 1.2F) / 0.75F), 0.6F));
+        trait(4, 4, 0xFF5B3A58, (x, y) -> 0.6F * doux(1 - dist((Math.abs(x) - 2F) / 1.2F, (y - 0.45F) / 0.3F), 0.6F));
+        for (int i = 0; i < 6; i++) {
+            float cx = (hasard(60 + i) - 0.5F) * 7, cy = i < 4 ? -2.1F + 0.8F * hasard(70 + i) : 1.8F + 1.4F * hasard(70 + i);
+            trait(4, 4, 0xFFE4F2FA, (x, y) -> 0.85F * doux(1 - dist((x - cx) / 0.2F, (y - cy) / 0.38F), 0.5F));
+        }
     }
 
     /** Un membre entier : dessine autour du milieu de sa face avant. */

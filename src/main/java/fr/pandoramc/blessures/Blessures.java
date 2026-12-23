@@ -58,6 +58,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -83,8 +84,16 @@ public final class Blessures {
     private static final TagKey<DamageType> BALLES =
             TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("tacz", "bullets"));
 
-    /** Une marque, son âge en ticks de jeu, et si un soin a arrêté son saignement. */
-    private record Suivi(Blessure b, int age, boolean arrete) {
+    /** Avec des antibiotiques, une infection avancée disparaît en une minute. */
+    private static final int GUERISON_INFECTION = 1200;
+
+    /**
+     * Une marque, son âge en ticks de jeu, et si un soin a arrêté son saignement.
+     *
+     * @param sale    ticks passés sans désinfectant, ou -1 quand le sort de la plaie est joué
+     * @param infecte ticks d'infection (0 = aucune), négatifs quand les antibiotiques agissent
+     */
+    private record Suivi(Blessure b, int age, boolean arrete, int sale, int infecte) {
         static final Codec<Suivi> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.INT.fieldOf("type").forGetter(s -> s.b.type()),
                 Codec.INT.fieldOf("taille").forGetter(s -> s.b.taille()),
@@ -95,9 +104,11 @@ public final class Blessures {
                 Codec.INT.fieldOf("graine").forGetter(s -> s.b.graine()),
                 Codec.INT.fieldOf("age").forGetter(Suivi::age),
                 Codec.BOOL.optionalFieldOf("arrete", false).forGetter(Suivi::arrete),
-                Codec.INT.optionalFieldOf("soins", 0).forGetter(s -> s.b.soins())
-        ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete, soins) ->
-                new Suivi(new Blessure(Mth.clamp(type, 0, Blessure.TYPES - 1), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 63), age, arrete).vieilli(0)));
+                Codec.INT.optionalFieldOf("soins", 0).forGetter(s -> s.b.soins()),
+                Codec.INT.optionalFieldOf("sale", 0).forGetter(Suivi::sale),
+                Codec.INT.optionalFieldOf("infecte", 0).forGetter(Suivi::infecte)
+        ).apply(i, (type, taille, partie, face, u, v, graine, age, arrete, soins, sale, infecte) ->
+                new Suivi(new Blessure(Mth.clamp(type, 0, Blessure.TYPES - 1), Mth.clamp(taille, 1, 4), partie, face, u, v, graine, 0, false, soins & 63), age, arrete, sale, infecte).vieilli(0)));
 
         int duree() {
             return (DUREE[b.type()] + DUREE_PAR_TAILLE[b.type()] * b.taille()) / 100 * Soins.get().guerison();
@@ -111,7 +122,42 @@ public final class Blessures {
             boolean saigne = r.saignement() && !arrete && !b.a(Blessure.RECOUSUE) && b.pansement() == 0 && stade < 2 && a < r.duree() * 1200
                     && b.type() != Blessure.BLEU && (b.type() != Blessure.COUPURE || b.taille() > 1)
                     && (b.type() != Blessure.FRACTURE || b.ouverte());
-            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade, saigne, b.soins()), a, arrete);
+            return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), stade, saigne,
+                    Blessure.infecter(b.soins(), niveau())), a, arrete, sale, infecte);
+        }
+
+        /** Gravité de l'infection, de 0 à 3 (voir {@link Blessure#infection()}). */
+        private int niveau() {
+            if (infecte == 0 || !Soins.get().infection().actif()) return 0;
+            int malade = Soins.get().infection().maladie() * 1200;
+            return infecte >= malade ? 3 : Math.abs(infecte) >= malade / 2 ? 2 : 1;
+        }
+
+        private Suivi avec(int sale, int infecte) {
+            return new Suivi(b, age, arrete, sale, infecte).vieilli(0);
+        }
+
+        /** L'infection avance, ou recule avec les antibiotiques ; une plaie restée sale trop longtemps tente sa chance. */
+        Suivi infecter(RandomSource hasard) {
+            Soins.Infection r = Soins.get().infection();
+            if (!r.actif()) return infecte == 0 ? this : avec(sale, 0);
+            int malade = r.maladie() * 1200;
+            if (infecte > 0) return avec(sale, Math.min(malade, infecte + PERIODE));
+            if (infecte < 0) {
+                int reste = Math.min(0, Math.max(infecte, -malade) + Math.max(1, malade * PERIODE / GUERISON_INFECTION));
+                return reste < 0 ? avec(sale, reste) : avec(-1, 0).avec(b.soins() | Blessure.DESINFECTEE);
+            }
+            if (sale < 0 || r.risque(b) == 0) return this;
+            return sale + PERIODE < r.attente() * 1200 ? new Suivi(b, age, arrete, sale + PERIODE, 0) : tirer(hasard);
+        }
+
+        /** La plaie s'infecte, ou s'en sort pour de bon. Infectée, elle ne cicatrise plus. */
+        Suivi tirer(RandomSource hasard) {
+            return hasard.nextInt(100) < Soins.get().infection().risque(b) ? infectee(1) : avec(-1, 0);
+        }
+
+        Suivi infectee(int ticks) {
+            return new Suivi(b, Math.min(age, duree() / 3), arrete, -1, ticks).vieilli(0);
         }
 
         /** Une blessure entièrement soignée guérit plus vite. */
@@ -122,11 +168,11 @@ public final class Blessures {
 
         Suivi avec(int soins) {
             return new Suivi(new Blessure(b.type(), b.taille(), b.partie(), b.face(), b.u(), b.v(), b.graine(), b.stade(), b.saigne(),
-                    soins), age, arrete).vieilli(0);
+                    soins), age, arrete, sale, infecte).vieilli(0);
         }
 
         Suivi arreter() {
-            return new Suivi(b, age, true).vieilli(0);
+            return new Suivi(b, age, true, sale, infecte).vieilli(0);
         }
     }
 
@@ -294,7 +340,7 @@ public final class Blessures {
 
     private static final ResourceLocation BOITE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "fracture");
 
-    /** Une jambe cassée ralentit ; avec une attelle, il n'en reste qu'un tiers. */
+    /** Une jambe cassée ralentit ; avec une attelle, il n'en reste qu'un tiers. Une infection qui rend malade ralentit aussi. */
     private static void boiter(ServerPlayer player) {
         AttributeInstance vitesse = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (vitesse == null) return;
@@ -304,6 +350,7 @@ public final class Blessures {
                 frein = Math.max(frein, Soins.get().etats().boite() / 100D / (b.pansement() == Blessure.ATTELLE ? 3 : 1));
             }
         }
+        if (malade(player)) frein = 1 - (1 - frein) * (1 - Soins.get().infection().ralentit() / 100D);
         if (frein == 0) vitesse.removeModifier(BOITE);
         else vitesse.addOrUpdateTransientModifier(new AttributeModifier(BOITE, -frein, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
@@ -342,19 +389,53 @@ public final class Blessures {
         List<Suivi> apres = new ArrayList<>();
         boolean visible = false;
         for (Suivi s : avant) {
-            Suivi v = s.vieilli(PERIODE * s.vitesse());
+            Suivi v = s.infecter(player.getRandom());
+            if (v.infecte() == 0) v = v.vieilli(PERIODE * v.vitesse());
+            // Guérie avant la fin de l'attente : son sort se joue maintenant.
+            if (v.age() >= v.duree() && v.sale() >= 0 && Soins.get().infection().actif()) v = v.tirer(player.getRandom());
             boolean finie = v.age() >= v.duree();
             if (finie && v.b().aCouper() && Soins.get().etats().ciseaux()) {
                 // Guérie, mais le pansement tient jusqu'à ce qu'on le coupe.
-                v = new Suivi(v.b(), v.duree() - 1, v.arrete()).vieilli(0);
+                v = new Suivi(v.b(), v.duree() - 1, v.arrete(), v.sale(), v.infecte()).vieilli(0);
                 finie = false;
             }
             if (!finie) apres.add(v);
-            visible |= finie || v.b().stade() != s.b().stade() || v.b().saigne() != s.b().saigne();
+            visible |= finie || v.b().stade() != s.b().stade() || v.b().soins() != s.b().soins() || v.b().saigne() != s.b().saigne();
         }
         saigner(player, apres);
+        souffrir(player, apres);
         if (visible) changer(player, apres);
         else player.setData(DATA, List.copyOf(apres));
+    }
+
+    /** Ce joueur est-il malade d'une plaie infectée ? Des deux côtés (client et serveur). */
+    public static boolean malade(Player player) {
+        return marques(player).stream().anyMatch(b -> b.infection() == 3);
+    }
+
+    /** Un malade perd peu à peu sa vie, jusqu'aux antibiotiques. */
+    private static void souffrir(ServerPlayer player, List<Suivi> marques) {
+        Soins.Infection r = Soins.get().infection();
+        int t = player.tickCount, pv = (int) ((long) r.perte() * t / 1200 - (long) r.perte() * (t - PERIODE) / 1200);
+        if (pv <= 0 || !Soins.get().marques() || player.isCreative() || player.isSpectator() || !player.isAlive()) return;
+        if (marques.stream().noneMatch(s -> s.b().infection() == 3)) return;
+        if (player.getHealth() > pv) player.setHealth(Math.max(r.mortel() ? 0.5F : 1, player.getHealth() - pv));
+        else if (r.mortel()) player.hurt(player.damageSources().genericKill(), Float.MAX_VALUE);
+        else if (player.getHealth() > 1) player.setHealth(1);
+    }
+
+    /** Malade, le corps ne récupère plus tout seul (sinon un joueur bien nourri ne sentirait rien) ; les soins marchent toujours. */
+    @SubscribeEvent
+    public static void onHeal(LivingHealEvent event) {
+        if (event.getAmount() <= 1 && event.getEntity() instanceof ServerPlayer player && Soins.get().infection().perte() > 0 && malade(player)) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Antibiotiques : toutes les infections reculent, et la maladie s'arrête aussitôt. */
+    static void guerirInfection(ServerPlayer player) {
+        changer(player, player.getData(DATA).stream().map(s -> s.infecte() > 0
+                ? s.avec(s.sale(), -Math.min(s.infecte(), Soins.get().infection().maladie() * 1200)) : s).toList());
     }
 
     /** Perte de vie d'un joueur qui saigne, si elle est réglée ; elle ne tue pas. */
@@ -417,7 +498,7 @@ public final class Blessures {
     /** Garrot retiré : les plaies de ce membre qui ne sont ni recousues ni pansées saignent à nouveau. */
     static void reprendre(ServerPlayer player, int partie) {
         changer(player, player.getData(DATA).stream().map(s -> s.b().partie() == partie && s.b().pansement() == 0 && !s.b().a(Blessure.RECOUSUE)
-                ? new Suivi(s.b(), s.age(), false).vieilli(0) : s).toList());
+                ? new Suivi(s.b(), s.age(), false, s.sale(), s.infecte()).vieilli(0) : s).toList());
     }
 
     /** Menu Médical : pose une blessure d'essai sur le devant du corps, ou les enlève toutes (type -1). */
@@ -427,6 +508,14 @@ public final class Blessures {
             Garrots.effacer(player);
         } else if (type >= 64 && type < 68) {
             Garrots.essayer(player, type - 64);
+        } else if (type == 72 || type == 73) {
+            // Une plaie infectée sur le bras, depuis peu ou assez pour rendre malade.
+            ajouter(player, Blessure.MORSURE, 3, new Impact.Point(Impact.BRAS_GAUCHE, Impact.DEVANT, 0.5F, 0.45F));
+            List<Suivi> marques = new ArrayList<>(player.getData(DATA));
+            marques.add(marques.remove(marques.size() - 1).infectee(type == 72 ? 1 : Soins.get().infection().maladie() * 1200));
+            changer(player, marques);
+        } else if (type == 74) {
+            guerirInfection(player);
         } else if ((type & 7) < Blessure.TYPES && type >> 3 <= 4) {
             RandomSource r = player.getRandom();
             int taille = type >> 3 == 0 ? 2 + r.nextInt(3) : type >> 3;
@@ -604,7 +693,7 @@ public final class Blessures {
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
         while (marques.size() >= MAX) marques.remove(0);
         marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0, false, 0),
-                0, Garrots.serre(player, p.partie())).vieilli(0));
+                0, Garrots.serre(player, p.partie()), 0, 0).vieilli(0));
         changer(player, marques);
     }
 
@@ -616,7 +705,7 @@ public final class Blessures {
         Blessure b = s.b();
         if (b.type() != Blessure.BALLE || b.taille() == taille) return;
         marques.set(marques.size() - 1, new Suivi(new Blessure(b.type(), taille, b.partie(), b.face(), b.u(), b.v(),
-                b.graine(), b.stade(), b.saigne(), b.soins()), s.age(), s.arrete()).vieilli(0));
+                b.graine(), b.stade(), b.saigne(), b.soins()), s.age(), s.arrete(), s.sale(), s.infecte()).vieilli(0));
         changer(player, marques);
     }
 
