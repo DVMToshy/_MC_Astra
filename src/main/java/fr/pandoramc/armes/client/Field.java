@@ -32,7 +32,7 @@ final class Field {
         Ui.smoothRound(g, x, y, w, h, 4, focused ? 0x2EFFFFFF : 0x18FFFFFF);
         String shown = value;
         while (!shown.isEmpty() && font.width(Ui.modern(shown + "_")) > w - 8) shown = shown.substring(1);
-        int ty = y + (h - 8) / 2;
+        int ty = y + (h - 8) / 2 - 1;
         if (value.isEmpty() && !focused) {
             g.drawString(font, Ui.modern(hint), x + 4, ty, 0xFF6E727A, false);
             return;

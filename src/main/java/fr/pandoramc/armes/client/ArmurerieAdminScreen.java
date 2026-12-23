@@ -347,12 +347,12 @@ public class ArmurerieAdminScreen extends Screen {
             boolean hover = in(mx, my, lx, ry, LIST_W, ROW - 2);
             if (l.craft() < 0) {
                 boolean ferme = REPLIEES.contains(l.cat());
-                fleche(g, lx + 2, ry + 5, ferme, hover ? Ui.TEXT : Ui.MUTED);
-                g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, l.cat().nom(), LIST_W - 28)), lx + 11, ry + 4, hover ? Ui.TEXT : Ui.MUTED, false);
+                fleche(g, lx + 2, ry + 6, ferme, hover ? Ui.TEXT : Ui.MUTED);
+                g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, l.cat().nom(), LIST_W - 28)), lx + 11, ry + 3, hover ? Ui.TEXT : Ui.MUTED, false);
                 int n = 0;
                 for (ECraft c : crafts) if (Categories.de(typeOf(c)) == l.cat()) n++;
                 Component nb = Ui.modern(String.valueOf(n));
-                g.drawString(font, nb, lx + LIST_W - 4 - font.width(nb), ry + 4, 0xFF6E727A, false);
+                g.drawString(font, nb, lx + LIST_W - 4 - font.width(nb), ry + 3, 0xFF6E727A, false);
                 continue;
             }
             ECraft c = crafts.get(l.craft());
@@ -360,7 +360,7 @@ public class ArmurerieAdminScreen extends Screen {
             // plan trouvé : une pastille de la couleur de sa rareté, juste après le nom
             boolean loot = c.source.equals("loot") && !raretes.isEmpty();
             Component nom = Ui.modernBold(ArmurerieClient.fit(font, c.nom.isEmpty() ? "Sans nom" : c.nom, LIST_W - (loot ? 24 : 12)));
-            g.drawString(font, nom, lx + 6, ry + 4, Ui.TEXT, false);
+            g.drawString(font, nom, lx + 6, ry + 3, Ui.TEXT, false);
             if (loot) {
                 ERar r = rarOf(c);
                 Ui.smoothRound(g, lx + 6 + font.width(nom) + 4, ry + 5, 6, 6, 3, rarColor(raretes.indexOf(r)));
@@ -380,7 +380,7 @@ public class ArmurerieAdminScreen extends Screen {
     }
 
     private void label(GuiGraphics g, String text, int y) {
-        g.drawString(font, Ui.modern(text), midX(), y + 5, Ui.MUTED, false);
+        g.drawString(font, Ui.modern(text), midX(), y + 4, Ui.MUTED, false);
     }
 
     private void renderEditor(GuiGraphics g, int mx, int my, ECraft c) {
@@ -390,13 +390,13 @@ public class ArmurerieAdminScreen extends Screen {
         int ax = mx0 + 34, aw = MID_W - 34;
         Ui.smoothRound(g, ax, rowY(1), aw, 18, 5, in(mx, my, ax, rowY(1), aw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
         ArmurerieClient.item(g, ArmurerieClient.gun(c.gun), ax + 3, rowY(1) + 1, 16);
-        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun), aw - 36)), ax + 22, rowY(1) + 5, Ui.TEXT, false);
-        g.drawString(font, Ui.modernBold("›"), ax + aw - 9, rowY(1) + 5, Ui.MUTED, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, ArmurerieClient.gunName(c.gun), aw - 36)), ax + 22, rowY(1) + 4, Ui.TEXT, false);
+        g.drawString(font, Ui.modernBold("›"), ax + aw - 9, rowY(1) + 4, Ui.MUTED, false);
         label(g, "Taux de base", rowY(2));
         int sx = mx0 + 62;
         ArmurerieClient.button(g, font, "−", sx, rowY(2), 18, 18, in(mx, my, sx, rowY(2), 18, 18), false, true);
         Component v = Ui.modernBold(c.base + " %");
-        g.drawString(font, v, sx + 18 + (MID_W - 62 - 36 - font.width(v)) / 2, rowY(2) + 5, Ui.TEXT, false);
+        g.drawString(font, v, sx + 18 + (MID_W - 62 - 36 - font.width(v)) / 2, rowY(2) + 4, Ui.TEXT, false);
         ArmurerieClient.button(g, font, "+", mx0 + MID_W - 18, rowY(2), 18, 18, in(mx, my, mx0 + MID_W - 18, rowY(2), 18, 18), false, true);
         label(g, "Plan", rowY(3));
         String[] chips = {"Base", "Loot", "PNJ"};
@@ -406,7 +406,7 @@ public class ArmurerieAdminScreen extends Screen {
             boolean on = c.source.equals(Armurerie.SOURCES[i]);
             Ui.smoothRound(g, cx + 1, rowY(3), cw - 2, 18, 5, on ? 0xFFE9EDF1 : in(mx, my, cx, rowY(3), cw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
             Component t = Ui.modernBold(chips[i]);
-            g.drawString(font, t, cx + (cw - font.width(t)) / 2, rowY(3) + 5, on ? 0xFF101214 : Ui.TEXT, false);
+            g.drawString(font, t, cx + (cw - font.width(t)) / 2, rowY(3) + 4, on ? 0xFF101214 : Ui.TEXT, false);
         }
         label(g, "Montage", rowY(4));
         String[] dif = {"Facile", "Difficile"};
@@ -416,7 +416,7 @@ public class ArmurerieAdminScreen extends Screen {
             boolean on = c.difficile == (i == 1);
             Ui.smoothRound(g, cx + 1, rowY(4), dw - 2, 18, 5, on ? 0xFFE9EDF1 : in(mx, my, cx, rowY(4), dw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
             Component t = Ui.modernBold(dif[i]);
-            g.drawString(font, t, cx + (dw - font.width(t)) / 2, rowY(4) + 5, on ? 0xFF101214 : Ui.TEXT, false);
+            g.drawString(font, t, cx + (dw - font.width(t)) / 2, rowY(4) + 4, on ? 0xFF101214 : Ui.TEXT, false);
         }
         if (in(mx, my, mx0, rowY(4), MID_W, 18))
             g.renderTooltip(font, Component.literal(c.difficile ? "Pas de silhouette de l'arme pendant le montage" : "La silhouette de l'arme guide le montage"), mx, my);
@@ -425,10 +425,10 @@ public class ArmurerieAdminScreen extends Screen {
             int rx = mx0 + 40, rw = MID_W - 40;
             ERar r = rarOf(c);
             Ui.smoothRound(g, rx, rowY(5), rw, 18, 5, in(mx, my, rx, rowY(5), rw, 18) ? 0x26FFFFFF : 0x14FFFFFF);
-            g.drawString(font, Ui.modernBold("‹"), rx + 5, rowY(5) + 5, Ui.MUTED, false);
-            g.drawString(font, Ui.modernBold("›"), rx + rw - 9, rowY(5) + 5, Ui.MUTED, false);
+            g.drawString(font, Ui.modernBold("‹"), rx + 5, rowY(5) + 4, Ui.MUTED, false);
+            g.drawString(font, Ui.modernBold("›"), rx + rw - 9, rowY(5) + 4, Ui.MUTED, false);
             Component rc = Ui.modernBold(ArmurerieClient.fit(font, r == null ? "?" : r.nom, rw - 28));
-            g.drawString(font, rc, rx + (rw - font.width(rc)) / 2, rowY(5) + 5, rarColor(raretes.indexOf(r)), false);
+            g.drawString(font, rc, rx + (rw - font.width(rc)) / 2, rowY(5) + 4, rarColor(raretes.indexOf(r)), false);
         }
         int by = y0 + h - 28, hw = (MID_W - 6) / 2;
         ArmurerieClient.button(g, font, "Tables " + (c.tables.isEmpty() ? toutes.size() : c.tables.size()) + "/" + toutes.size(), mx0, rowY(6), hw, 18,
@@ -443,7 +443,7 @@ public class ArmurerieAdminScreen extends Screen {
         int dx = mx0 + hw + 6;
         Ui.smoothRound(g, dx, by, hw, 18, 5, armed ? 0xFFD9534F : in(mx, my, dx, by, hw, 18) ? 0x55D9534F : 0x30D9534F);
         Component dt = Ui.modernBold(armed ? "Confirmer" : "Supprimer");
-        g.drawString(font, dt, dx + (hw - font.width(dt)) / 2, by + 5, armed ? 0xFFFFFFFF : 0xFFF2B8B5, false);
+        g.drawString(font, dt, dx + (hw - font.width(dt)) / 2, by + 4, armed ? 0xFFFFFFFF : 0xFFF2B8B5, false);
     }
 
     /** Aperçu de profil : toute l'arme, ou l'arme en transparence et la pièce choisie en couleur. */
@@ -500,7 +500,7 @@ public class ArmurerieAdminScreen extends Screen {
             Ui.smoothRound(g, rx, ry, PART_W, 14, 4, s ? 0x30FFFFFF : in(mx, my, rx, ry, PART_W, 14) ? 0x18FFFFFF : 0x0CFFFFFF);
             ArmurerieClient.item(g, Pages.icon(p.item), rx + 2, ry + 1, 12);
             String n = (i + partScroll + 1) + ". " + (p.nom.isEmpty() ? "Pièce" : p.nom);
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, n, PART_W - 18)), rx + 16, ry + 3, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, n, PART_W - 18)), rx + 16, ry + 2, Ui.TEXT, false);
         }
         ArmurerieClient.button(g, font, "+ Pièce", rx, bottom - 38, PART_W, 16, in(mx, my, rx, bottom - 38, PART_W, 16), false,
                 c.parts.size() < Armurerie.MAX_PARTS);
@@ -511,10 +511,10 @@ public class ArmurerieAdminScreen extends Screen {
             g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Points (tous les crafts)", ew)), ex, top + 2, Ui.MUTED, false);
             for (int i = 0; i < 7; i++) {
                 int ey = modY(i), bx = modX();
-                g.drawString(font, Ui.modern(MOD_NOMS[i]), ex, ey + 3, 0xFF000000 | MOD_COULEURS[i], false);
+                g.drawString(font, Ui.modern(MOD_NOMS[i]), ex, ey + 2, 0xFF000000 | MOD_COULEURS[i], false);
                 ArmurerieClient.button(g, font, "−", bx, ey, 13, 13, in(mx, my, bx, ey, 13, 13), false, true);
                 Component mv = Ui.modernBold((mods[i] > 0 ? "+" : "") + mods[i]);
-                g.drawString(font, mv, bx + 13 + (22 - font.width(mv)) / 2, ey + 3, Ui.TEXT, false);
+                g.drawString(font, mv, bx + 13 + (22 - font.width(mv)) / 2, ey + 2, Ui.TEXT, false);
                 ArmurerieClient.button(g, font, "+", bx + 35, ey, 13, 13, in(mx, my, bx + 35, ey, 13, 13), false, true);
             }
             return;
@@ -523,16 +523,16 @@ public class ArmurerieAdminScreen extends Screen {
         int iy = top + 19, hb = Math.min(70, ew / 2);
         ItemStack it = Pages.icon(p.item);
         ArmurerieClient.item(g, it, ex, iy + 1, 13);
-        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, it.getHoverName().getString(), ew - hb - 22)), ex + 16, iy + 4, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(ArmurerieClient.fit(font, it.getHoverName().getString(), ew - hb - 22)), ex + 16, iy + 3, Ui.TEXT, false);
         ArmurerieClient.button(g, font, "Item en main", ex + ew - hb, iy, hb, 15, in(mx, my, ex + ew - hb, iy, hb, 15), false, true);
         int ty = iy + 19, tw = (ew - 4) / 2;
         Ui.smoothRound(g, ex, ty, tw, 15, 4, p.serrage ? 0xFFE9EDF1 : in(mx, my, ex, ty, tw, 15) ? 0x26FFFFFF : 0x14FFFFFF);
         Component st = Ui.modernBold(p.serrage ? "Serrage : oui" : "Serrage : non");
-        g.drawString(font, st, ex + (tw - font.width(st)) / 2, ty + 4, p.serrage ? 0xFF101214 : Ui.TEXT, false);
+        g.drawString(font, st, ex + (tw - font.width(st)) / 2, ty + 3, p.serrage ? 0xFF101214 : Ui.TEXT, false);
         int rmx = ex + tw + 4;
         Ui.smoothRound(g, rmx, ty, tw, 15, 4, in(mx, my, rmx, ty, tw, 15) ? 0x55D9534F : 0x30D9534F);
         Component rt = Ui.modernBold("Retirer");
-        g.drawString(font, rt, rmx + (tw - font.width(rt)) / 2, ty + 4, 0xFFF2B8B5, false);
+        g.drawString(font, rt, rmx + (tw - font.width(rt)) / 2, ty + 3, 0xFFF2B8B5, false);
         int[] chipsEnd = afterChips(g, mx, my, c, p, ex, ty + 19, ew, true);
         int by = chipsEnd[1] + 16;
         g.drawString(font, Ui.modern("Morceaux du modèle"), ex, by, Ui.MUTED, false);
@@ -651,10 +651,10 @@ public class ArmurerieAdminScreen extends Screen {
             Ui.smoothRound(g, rx, ry, rw, RATE_ROW - 3, 5, 0x14FFFFFF);
             ItemStack it = Pages.icon(items[i]);
             ArmurerieClient.item(g, it, rx + 4, ry + 2, 19);
-            g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, it.getHoverName().getString(), rw - 108)), rx + 28, ry + 8, Ui.TEXT, false);
+            g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, it.getHoverName().getString(), rw - 108)), rx + 28, ry + 7, Ui.TEXT, false);
             ArmurerieClient.button(g, font, "−", minus, ry + 4, 15, 15, in(mx, my, minus, ry + 4, 15, 15), false, true);
             Component v = Ui.modernBold(vals[i]);
-            g.drawString(font, v, minus + 15 + (plus - minus - 15 - font.width(v)) / 2, ry + 8, Ui.TEXT, false);
+            g.drawString(font, v, minus + 15 + (plus - minus - 15 - font.width(v)) / 2, ry + 7, Ui.TEXT, false);
             ArmurerieClient.button(g, font, "+", plus, ry + 4, 15, 15, in(mx, my, plus, ry + 4, 15, 15), false, true);
         }
         g.drawString(font, Ui.modern(ArmurerieClient.fit(font, "Auto : plus l'arme est grosse, plus il y a de ferraille.", rw)),
@@ -724,18 +724,18 @@ public class ArmurerieAdminScreen extends Screen {
             if (i == rarSel) rarField.render(g, font, rx, ry, nameW, 15, "Nom de la rareté");
             else {
                 Ui.smoothRound(g, rx, ry, nameW, 15, 4, in(mx, my, rx, ry, nameW, 15) ? 0x22FFFFFF : 0x10FFFFFF);
-                g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, r.nom, nameW - 8)), rx + 4, ry + 4, rarColor(i), false);
+                g.drawString(font, Ui.modernBold(ArmurerieClient.fit(font, r.nom, nameW - 8)), rx + 4, ry + 3, rarColor(i), false);
             }
             int n = rarCount(r);
             String info = n == 0 ? "aucun plan" : n + (n > 1 ? " plans · " : " plan · ") + Math.round(100F * r.taux / Math.max(1, total)) + " %";
-            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, info, 66)), rx + nameW + 4, ry + 4, n == 0 ? 0xFF6E727A : Ui.MUTED, false);
+            g.drawString(font, Ui.modern(ArmurerieClient.fit(font, info, 66)), rx + nameW + 4, ry + 3, n == 0 ? 0xFF6E727A : Ui.MUTED, false);
             ArmurerieClient.button(g, font, "−", col[1], ry, 15, 15, in(mx, my, col[1], ry, 15, 15), false, true);
             Component tv = Ui.modernBold("Taux " + r.taux);
-            g.drawString(font, tv, col[1] + 15 + (col[2] - col[1] - 15 - font.width(tv)) / 2, ry + 4, Ui.TEXT, false);
+            g.drawString(font, tv, col[1] + 15 + (col[2] - col[1] - 15 - font.width(tv)) / 2, ry + 3, Ui.TEXT, false);
             ArmurerieClient.button(g, font, "+", col[2], ry, 15, 15, in(mx, my, col[2], ry, 15, 15), false, true);
             boolean can = raretes.size() > 1;
             Ui.smoothRound(g, col[3], ry, 15, 15, 4, !can ? 0x10FFFFFF : in(mx, my, col[3], ry, 15, 15) ? 0x55D9534F : 0x30D9534F);
-            g.drawString(font, Ui.modernBold("×"), col[3] + 5, ry + 4, can ? 0xFFF2B8B5 : 0xFF6E727A, false);
+            g.drawString(font, Ui.modernBold("×"), col[3] + 5, ry + 3, can ? 0xFFF2B8B5 : 0xFF6E727A, false);
         }
         int by = rarTop() + raretes.size() * RAR_ROW + 2;
         if (raretes.size() < Armurerie.MAX_RARETES)

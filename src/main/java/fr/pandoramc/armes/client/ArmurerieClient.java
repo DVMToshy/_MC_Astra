@@ -119,7 +119,7 @@ public final class ArmurerieClient {
         int fg = !enabled ? 0xFF7D858E : primary ? 0xFF101214 : Ui.TEXT;
         Ui.smoothRound(g, x, y, w, h, Math.min(5, h / 2), bg);
         Component c = Ui.modernBold(text);
-        g.drawString(font, c, x + (w - font.width(c)) / 2, y + (h - 8) / 2 - 1 + 1, fg, false);
+        g.drawString(font, c, x + (w - font.width(c)) / 2, y + (h - 8) / 2 - 1, fg, false);
     }
 
     static int tauxColor(int t) {
