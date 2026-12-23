@@ -152,8 +152,10 @@ public final class Tentes {
             if (p.casier() >= player.getInventory().items.size()) return;
             ItemStack source = player.getInventory().items.get(p.casier());
             if (!tente.emplacements().get(p.emplacement()).accepte(source)) return;
-            nouveau = source.copyWithCount(1);
-            if (!player.getAbilities().instabuild) source.shrink(1);
+            // Le même meuble est déjà là : rien à faire.
+            if (ItemStack.isSameItemSameComponents(source, tente.objet(p.emplacement()))) return;
+            // Pris dans l'inventaire même en créatif : l'ancien meuble est toujours rendu, sinon on en fabriquerait à chaque échange.
+            nouveau = source.split(1);
         }
         ItemStack ancien = tente.objet(p.emplacement());
         if (ancien.isEmpty() && nouveau.isEmpty()) return;
