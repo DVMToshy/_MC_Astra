@@ -66,7 +66,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ImmobilierNetwork {
     /** Ce qu'un joueur demande. {@code id} : le bien, la catégorie... */
     public static final int LIRE = 0, OUVRIR = 1, AJOUTER = 2, ECRIRE = 3, SUPPRIMER = 4, RESTAURER = 5, DELIMITER = 6, VISER = 7, ALLER = 8,
-            REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13, HABITER = 14, CONFIER = 15;
+            REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13, HABITER = 14, CONFIER = 15, HAUTEUR = 16;
     /** Ce que le client fait de l'état reçu : le garder, ouvrir le livre, ouvrir la fiche à modifier. */
     public static final int GARDER = 0, LIVRE = 1, FICHE = 2;
 
@@ -79,14 +79,8 @@ public final class ImmobilierNetwork {
     public static Consumer<ImagePayload> surImage = p -> {};
     public static Consumer<ViserPayload> surViser = p -> {};
     public static Runnable surChange = () -> {};
-    /** Côté client : terrain en train d'être délimité (null = aucun) et agences où ce joueur travaille. */
-    public static DelimPayload delim;
+    /** Côté client : agences où ce joueur travaille. */
     public static MetierPayload metiers = new MetierPayload(false, List.of());
-
-    /** Terrain en cours : le bien, et le premier coin s'il est posé. */
-    private record Delim(int bien, BlockPos coin) {}
-
-    private static final Map<UUID, Delim> DELIMS = new HashMap<>();
 
     /** Photo en train d'arriver, morceau par morceau. */
     private static final class Arrivee {
@@ -160,19 +154,6 @@ public final class ImmobilierNetwork {
         }
     }
 
-    /** Serveur → client : terrain en train d'être délimité ; bien 0 = c'est fini. */
-    public record DelimPayload(int bien, String nom, boolean premier, BlockPos coin) implements CustomPacketPayload {
-        public static final Type<DelimPayload> TYPE = genre("delimiter");
-        public static final StreamCodec<ByteBuf, DelimPayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, DelimPayload::bien,
-                ByteBufCodecs.STRING_UTF8, DelimPayload::nom, ByteBufCodecs.BOOL, DelimPayload::premier, BlockPos.STREAM_CODEC, DelimPayload::coin,
-                DelimPayload::new);
-
-        @Override
-        public Type<? extends CustomPacketPayload> type() {
-            return TYPE;
-        }
-    }
-
     /** Client → serveur : une demande. */
     public record ActionPayload(int action, int id, CompoundTag data) implements CustomPacketPayload {
         public static final Type<ActionPayload> TYPE = genre("action");
@@ -227,7 +208,8 @@ public final class ImmobilierNetwork {
         r.playToClient(EtatPayload.TYPE, EtatPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surEtat.accept(p)));
         r.playToClient(ImagePayload.TYPE, ImagePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surImage.accept(p)));
         r.playToClient(ViserPayload.TYPE, ViserPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surViser.accept(p)));
-        r.playToClient(DelimPayload.TYPE, DelimPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> delim = p.bien() == 0 ? null : p));
+        r.playToClient(Metre.MesurePayload.TYPE, Metre.MesurePayload.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> Metre.encours = p.etape() == Metre.RIEN ? null : p));
         r.playToClient(MetierPayload.TYPE, MetierPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             metiers = p;
             surChange.run();
@@ -257,7 +239,7 @@ public final class ImmobilierNetwork {
     // ---------------------------------------------------------------- droits et envoi
 
     /** Ce joueur gère-t-il cette agence : le staff partout, sinon le grade de sa faction en décide. */
-    private static boolean gerant(ServerPlayer p, String cle) {
+    static boolean gerant(ServerPlayer p, String cle) {
         return ItemEditsNetwork.canEdit(p) || !cle.isEmpty() && Comptes.droitMembre(p.server, cle, p.getStringUUID(), "immobilier");
     }
 
@@ -303,7 +285,7 @@ public final class ImmobilierNetwork {
         return sienne.isEmpty() ? cle : sienne;
     }
 
-    private static boolean peut(ServerPlayer p, Bien b, int droit) {
+    static boolean peut(ServerPlayer p, Bien b, int droit) {
         String cle = b == null ? null : ImmobilierData.get(p.server).cleDuBien(b.id);
         return cle != null && Etat.peut(gerant(p, cle), agent(p, cle), b, droit);
     }
@@ -411,6 +393,10 @@ public final class ImmobilierNetwork {
             envoyer(p, GARDER, 0, a.data().getBoolean("Sienne") ? pourLire(p, "") : cle);
             return;
         }
+        if (a.action() == HAUTEUR) {
+            Metre.hauteur(p, a.id());
+            return;
+        }
         Etat etat = data.agence(p.server, cle);
         if (etat == null) return;
         boolean staff = ItemEditsNetwork.canEdit(p), admin = gerant(p, cle);
@@ -439,8 +425,7 @@ public final class ImmobilierNetwork {
             }
             case DELIMITER -> {
                 if (!peut(p, b, Immobilier.DELIMITER) || b.supprime > 0) return;
-                DELIMS.put(p.getUUID(), new Delim(b.id, null));
-                PacketDistributor.sendToPlayer(p, new DelimPayload(b.id, b.nom, false, BlockPos.ZERO));
+                Metre.commencer(p, cle, b);
             }
             case VISER -> {
                 if (b != null) viser(p, b);
@@ -518,7 +503,10 @@ public final class ImmobilierNetwork {
         if (avant == null) etat.agents.add(ok);
         else etat.agents.set(etat.agents.indexOf(avant), ok);
         change(server);
-        if (avant == null) Comptes.actualiser(server, n.id().toString());
+        if (avant == null) {
+            Comptes.actualiser(server, n.id().toString());
+            if (lui != null && Metre.donnerMetre(lui)) lui.sendSystemMessage(Component.literal("Tu es agent immobilier : voici ton mètre pour mesurer les logements."));
+        }
         return true;
     }
 
@@ -817,53 +805,6 @@ public final class ImmobilierNetwork {
 
     // ---------------------------------------------------------------- terrain et appareil en main
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void surBloc(PlayerInteractEvent.RightClickBlock event) {
-        boolean client = event.getLevel().isClientSide;
-        if (client ? delim == null : !DELIMS.containsKey(event.getEntity().getUUID())) return;
-        event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.SUCCESS);
-        if (client || event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer p)) return;
-        Delim d = DELIMS.get(p.getUUID());
-        Trouve ou = trouver(p.server, d.bien());
-        Bien b = ou == null ? null : ou.bien();
-        BlockPos pos = event.getPos();
-        if (!peut(p, b, Immobilier.DELIMITER) || b.supprime > 0) {
-            finDelim(p, null);
-            return;
-        }
-        if (d.coin() == null) {
-            DELIMS.put(p.getUUID(), new Delim(b.id, pos.immutable()));
-            PacketDistributor.sendToPlayer(p, new DelimPayload(b.id, b.nom, true, pos));
-            return;
-        }
-        Terrain t = new Terrain(p.level().dimension().location().toString(), Math.min(d.coin().getX(), pos.getX()), Math.min(d.coin().getZ(), pos.getZ()),
-                Math.max(d.coin().getX(), pos.getX()), Math.max(d.coin().getZ(), pos.getZ()), Math.min(d.coin().getY(), pos.getY()));
-        if (t.largeur() > Immobilier.MAX_COTE || t.longueur() > Immobilier.MAX_COTE) {
-            dire(p, "Trop grand : " + Immobilier.MAX_COTE + " blocs de côté au plus.");
-            return;
-        }
-        b.terrain = t;
-        finDelim(p, "Terrain délimité : " + t.largeur() + " × " + t.longueur() + " blocs, soit " + t.surface() + " m².");
-        change(p.server);
-        envoyer(p, FICHE, b.id, ou.cle());
-    }
-
-    /** Clic gauche : on abandonne la délimitation. */
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void surFrappe(PlayerInteractEvent.LeftClickBlock event) {
-        boolean client = event.getLevel().isClientSide;
-        if (client ? delim == null : !DELIMS.containsKey(event.getEntity().getUUID())) return;
-        event.setCanceled(true);
-        if (event.getEntity() instanceof ServerPlayer p) finDelim(p, "Terrain inchangé.");
-    }
-
-    private static void finDelim(ServerPlayer p, String message) {
-        DELIMS.remove(p.getUUID());
-        PacketDistributor.sendToPlayer(p, new DelimPayload(0, "", false, BlockPos.ZERO));
-        if (message != null) dire(p, message);
-    }
-
     /** Appareil photo en main, clic droit : on vise le bien le plus proche (le plus petit terrain à égalité). */
     @SubscribeEvent
     public static void surAppareil(PlayerInteractEvent.RightClickItem event) {
@@ -901,7 +842,6 @@ public final class ImmobilierNetwork {
 
     @SubscribeEvent
     public static void surDepart(PlayerEvent.PlayerLoggedOutEvent event) {
-        DELIMS.remove(event.getEntity().getUUID());
         ARRIVEES.remove(event.getEntity().getUUID());
         DEMANDES.remove(event.getEntity().getUUID());
     }
@@ -913,7 +853,6 @@ public final class ImmobilierNetwork {
 
     @SubscribeEvent
     public static void surArret(ServerStoppedEvent event) {
-        DELIMS.clear();
         ARRIVEES.clear();
         DEMANDES.clear();
     }
