@@ -1,0 +1,118 @@
+package fr.pandoramc.agriculture;
+
+import com.mojang.serialization.MapCodec;
+
+import fr.pandoramc.content.ContentBlock;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
+
+/** Lampe de culture ({@code "materiel": true} dans content/blocks) : clic droit pour l'allumer ou l'éteindre. */
+public class MaterielBlock extends ContentBlock implements EntityBlock {
+    /** En marche : modèle allumé et lumière autour. */
+    public static final BooleanProperty LIT = BlockStateProperties.LIT;
+
+    private final Materiel materiel;
+    private final MapCodec<MaterielBlock> codec;
+
+    private MaterielBlock(Properties properties, double[][] boxes, Materiel materiel) {
+        super(properties, boxes);
+        this.materiel = materiel;
+        this.codec = simpleCodec(p -> new MaterielBlock(p, boxes, materiel));
+        registerDefaultState(defaultBlockState().setValue(LIT, false));
+    }
+
+    public static MaterielBlock creer(Properties properties, double[][] boxes, String id) {
+        Materiel m = Materiel.parId(id);
+        if (m == null) throw new IllegalStateException("content/blocks/" + id + ".json : matériel inconnu (voir agriculture.Materiel)");
+        if (m.conso > 0) properties.lightLevel(s -> s.getValue(LIT) ? 9 + 3 * m.lumiere : 0);
+        return new MaterielBlock(properties, boxes, m);
+    }
+
+    public Materiel materiel() {
+        return materiel;
+    }
+
+    @Override
+    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
+        return codec;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(LIT);
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new MaterielBlockEntity(pos, state);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide || type != Agriculture.MATERIEL.get()) return null;
+        BlockEntityTicker<MaterielBlockEntity> t = MaterielBlockEntity::serverTick;
+        return (BlockEntityTicker<T>) t;
+    }
+
+    /** Vrai si le bloc du dessus peut le porter ; prévient le joueur sinon. */
+    static boolean plafond(BlockPlaceContext c, String quoi) {
+        BlockPos haut = c.getClickedPos().above();
+        if (c.getLevel().getBlockState(haut).isFaceSturdy(c.getLevel(), haut, Direction.DOWN)) return true;
+        if (!c.getLevel().isClientSide && c.getPlayer() != null) c.getPlayer().displayClientMessage(Component.literal(quoi + " s’accroche sous un plafond"), true);
+        return false;
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return materiel.plafond() && !plafond(context, materiel.nom) ? null : super.getStateForPlacement(context);
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof MaterielBlockEntity be) || !be.grille() || !ArrosoirItem.est(stack, "ampoule")) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (!level.isClientSide) {
+            stack.consume(1, player);
+            be.reparer();
+            level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.8F, 1.4F);
+            player.displayClientMessage(Component.literal("Ampoule changée"), true);
+        }
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (materiel == Materiel.REFLECTEUR_SOLAIRE || !(level.getBlockEntity(pos) instanceof MaterielBlockEntity be)) return InteractionResult.PASS;
+        if (!level.isClientSide) {
+            String refus = be.basculer();
+            level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.5F, be.marche() ? 1.3F : 1);
+            if (refus != null) player.displayClientMessage(Component.literal(refus), true);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+}

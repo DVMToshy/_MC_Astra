@@ -47,6 +47,8 @@ public final class AgriReglages {
 
     public record Page(String id, String nom, String icone, List<Fiche> fiches) {}
 
+    /** Dixièmes de litre par heure : « 4 » s'affiche « 0,4 L/h ». */
+    public static final String LH = " L/h";
     public static final List<Page> PAGES = pages();
     private static final Map<String, Param> PARAMS = new LinkedHashMap<>();
     private static volatile Map<String, Integer> current;
@@ -78,6 +80,7 @@ public final class AgriReglages {
                 new Param("vitesse", "Vitesse de pousse", 100, 10, 2000, 10, " %"),
                 new Param("nuit", "Pousse la nuit sans lampe", 40, 0, 100, 5, " %"),
                 new Param("tenue", "Un bac plein tient", 60, 5, 1440, 5, " min"),
+                new Param("sans_courant", "Hydroponique en panne, sèche", 400, 100, 2000, 50, " %"),
                 new Param("mort_sec", "Mort à sec après", 5, 0, 240, 1, " min"),
                 new Param("mort_noye", "Mort noyée après", 10, 0, 240, 1, " min"),
                 new Param("mort_brule", "Mort brûlée après", 10, 0, 240, 1, " min"),
@@ -100,10 +103,19 @@ public final class AgriReglages {
                 new Param("maladie", "Risque de maladie", p.maladie, 0, 100, 1, " %")))).toList()));
         l.add(new Page("bacs", "Bacs", "bac_en_bois", Arrays.stream(Bac.values()).map(b -> new Fiche(b.id(), b.nom, b.id(), List.of(
                 oui("actif", "Utilisable", true),
+                new Param("conso", "Courant", b.conso, 0, 200, 1, LH),
                 new Param("vitesse", "Vitesse de pousse", b.vitesse, 10, 500, 5, " %"),
                 new Param("seche", "Sèche à la vitesse", b.seche, 0, 500, 1, " %"),
                 new Param("soleil", "Séchage en plein soleil", b.soleil, 0, 500, 10, " %"),
                 new Param("maladie", "Risque de maladie", b.maladie, 0, 500, 10, " %")))).toList()));
+        l.add(new Page("lampes", "Lampes", "lampe_au_sodium", Arrays.stream(Materiel.values()).map(m -> new Fiche(m.id(), m.nom, m.id(), List.of(
+                oui("actif", "Utilisable", true),
+                new Param("lumiere", "Lumière", m.lumiere, 0, 2, 1, "", "Aucune", "Moyenne", "Forte"),
+                new Param("bacs", "Blocs de bac éclairés", m.bacs, 1, 32, 1, ""),
+                new Param("conso", "Courant", m.conso, 0, 200, 1, LH),
+                new Param("vitesse", "Pousse plus vite de", m.vitesse, 0, 500, 5, " %"),
+                new Param("seche", "Sèche plus vite de", m.seche, 0, 500, 5, " %"),
+                new Param("grille", "Grille, risque par heure", m.grille, 0, 100, 1, " %")))).toList()));
         return List.copyOf(l);
     }
 

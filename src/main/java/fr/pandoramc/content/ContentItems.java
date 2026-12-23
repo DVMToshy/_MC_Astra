@@ -116,6 +116,7 @@ public final class ContentItems {
             if (json.has("echelle") && json.get("echelle").getAsDouble() > 1.001) GiantBlocks.add(block, json.get("echelle").getAsFloat());
             if (json.has("labo")) fr.pandoramc.labo.Labo.addMachine(block);
             if (json.has("bac")) fr.pandoramc.agriculture.Agriculture.addBac(block);
+            if (json.has("materiel")) fr.pandoramc.agriculture.Agriculture.addMateriel(block);
             if (json.has("ensachage")) fr.pandoramc.labo.Labo.addTable(id);
             if (json.has("grill")) fr.pandoramc.cuisine.Cuisine.addGrill(block);
             if (json.has("contenant")) fr.pandoramc.cuisine.Cuisine.addPot(block);
@@ -229,6 +230,7 @@ public final class ContentItems {
             return fr.pandoramc.carburant.FuelSourceBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("carburant"));
         }
         if (json.has("bac")) return fr.pandoramc.agriculture.BacBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("bac"));
+        if (json.has("materiel")) return fr.pandoramc.agriculture.MaterielBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("labo")) return fr.pandoramc.labo.LaboBlock.fromJson(props, box, json);
         if (json.has("imprimante")) {
             return fr.pandoramc.imprimante.PrinterBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("imprimante"));

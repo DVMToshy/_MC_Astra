@@ -10,6 +10,8 @@ import fr.pandoramc.agriculture.BacBlockEntity;
 import fr.pandoramc.agriculture.Gestes;
 import fr.pandoramc.agriculture.Gestes.Geste;
 import fr.pandoramc.agriculture.Gestes.Type;
+import fr.pandoramc.agriculture.Materiel;
+import fr.pandoramc.agriculture.MaterielBlockEntity;
 import fr.pandoramc.agriculture.Plant;
 import fr.pandoramc.content.GiantPartBlock;
 import fr.pandoramc.station.client.Ui;
@@ -152,6 +154,8 @@ public final class AgricultureClient {
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         BacBlockEntity be = regarde(mc);
         Jeu j = jeu;
+        if (be == null && AgriReglages.oui("infos") && mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                && mc.level.getBlockEntity(hit.getBlockPos()) instanceof MaterielBlockEntity m) materiel(g, mc.font, m, cx + 72, cy - 20);
         if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
         if (j != null && j.geste.type() != Type.ARROSER) jauge(g, mc.font, j, now, cx - 40, cy - 32);
         else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
@@ -186,7 +190,8 @@ public final class AgricultureClient {
         int h = p == null ? 58 : 82;
         x = Math.min(x, g.guiWidth() - W - 6);
         Ui.smoothRound(g, x, y, W, h, 7, 0xC8141619);
-        g.drawString(font, Ui.modernBold(be.bloc().bac().nom), x + 8, y + 6, Ui.TEXT, false);
+        boolean panne = !be.courant();
+        g.drawString(font, Ui.modernBold(panne ? "Pas de courant" : be.bloc().bac().nom), x + 8, y + 6, panne ? 0xFFE57373 : Ui.TEXT, false);
         // Eau : jauge avec la bonne zone en vert.
         float eau = be.eau();
         boolean bon = eau >= BacBlockEntity.BAS && eau <= BacBlockEntity.HAUT;
@@ -205,6 +210,16 @@ public final class AgricultureClient {
         ligne(g, font, p.plante.nom, p.mur() ? "mûr" : (int) (p.age * 100) + " %", p.mur() ? 0xFF7BD88F : Ui.TEXT, x, y + 57);
         Plant.Etat e = p.etat();
         g.drawString(font, Ui.modern(e == Plant.Etat.SAIN ? p.plante.etape(p.etape()) : e.texte), x + 8, y + 69, e == Plant.Etat.SAIN ? Ui.MUTED : e.couleur, false);
+    }
+
+    private static void materiel(GuiGraphics g, Font font, MaterielBlockEntity m, int x, int y) {
+        x = Math.min(x, g.guiWidth() - W - 6);
+        Ui.smoothRound(g, x, y, W, 46, 7, 0xC8141619);
+        g.drawString(font, Ui.modernBold(m.materiel().nom), x + 8, y + 6, Ui.TEXT, false);
+        boolean solaire = m.materiel() == Materiel.REFLECTEUR_SOLAIRE;
+        String etat = m.grille() ? "grillée" : !m.marche() ? "éteinte" : !m.courant() ? solaire ? "pas de soleil" : "pas de courant" : solaire ? "au soleil" : "allumée";
+        ligne(g, font, "État", etat, m.marche() && m.courant() && !m.grille() ? 0xFF7BD88F : 0xFFE0B060, x, y + 19);
+        ligne(g, font, m.grille() ? "À changer" : "Bacs éclairés", m.grille() ? "ampoule neuve" : m.servis() + " / " + m.materiel().v("bacs"), Ui.TEXT, x, y + 31);
     }
 
     private static void ligne(GuiGraphics g, Font font, String nom, String valeur, int couleur, int x, int y) {

@@ -6,8 +6,6 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -112,15 +110,7 @@ public class BacBlock extends ContentBlock implements EntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        if (bac == Bac.SAC_SUSPENDU) {
-            BlockPos haut = context.getClickedPos().above();
-            if (!context.getLevel().getBlockState(haut).isFaceSturdy(context.getLevel(), haut, Direction.DOWN)) {
-                if (!context.getLevel().isClientSide && context.getPlayer() != null) {
-                    context.getPlayer().displayClientMessage(Component.literal("Le sac s’accroche sous un plafond"), true);
-                }
-                return null;
-            }
-        }
+        if (bac == Bac.SAC_SUSPENDU && !MaterielBlock.plafond(context, "Le sac")) return null;
         return super.getStateForPlacement(context);
     }
 
