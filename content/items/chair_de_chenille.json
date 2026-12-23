@@ -1,0 +1,24 @@
+{
+  "name": "Chair de chenille",
+  "description": "Molle et un peu amère.",
+  "tab": "depecage",
+  "type": "food",
+  "keepDisplay": true,
+  "stack": 64,
+  "food": {
+    "nutrition": 1,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 15,
+        "chance": 30
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "chair_de_chenille_grillee",
+    "duree": 10
+  }
+}
