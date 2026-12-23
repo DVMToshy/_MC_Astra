@@ -1,6 +1,7 @@
 package fr.pandoramc.flore;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.google.gson.JsonObject;
@@ -8,6 +9,7 @@ import com.google.gson.JsonParser;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ItemEditsNetwork;
+import fr.pandoramc.mob.Butin;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,7 +33,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/** Réglages des champignons et plantes (Systèmes › Flore) : pour chaque plante la repousse, le mini-jeu de cueillette et le poison ; pour toutes, le couteau. */
+/** Réglages des champignons et plantes (Systèmes › Flore) : pour chaque plante la repousse, le mini-jeu de cueillette, le butin et le poison ; pour toutes, le couteau. */
 public final class FloreReglages {
     /** Une semaine de vrai temps, au plus. */
     public static final int MINUTES_MAX = 7 * 24 * 60;
@@ -39,7 +41,7 @@ public final class FloreReglages {
     /**
      * Couteau de cueillette tenu en main. actif : il aide ; obligatoire : sans lui on ne cueille rien ; autres : les couteaux de cuisine
      * et de chasse comptent aussi. duree, zone, vitesse : en % des valeurs à mains nues ; craquements, temps : ajoutés (temps en secondes) ;
-     * usure : points perdus par plante (0 = ne s'use pas) ; chance : probabilité, en %, de cueillir deux plantes au lieu d'une.
+     * usure : points perdus par plante (0 = ne s'use pas) ; chance : probabilité, en %, de récupérer le double de butin.
      */
     public record Couteau(boolean actif, boolean obligatoire, boolean autres, int duree, int zone, int vitesse, int craquements, int temps,
                           int usure, int chance) {
@@ -75,13 +77,15 @@ public final class FloreReglages {
      * repousse : elle repousse de ses racines, en {@code minutes} ; racinesSiRate : les racines restent aussi quand la tige casse.
      * miniJeu : sans lui, un clic droit suffit ; zone, vitesse, resistance : en % ; craquements : à ce nombre la tige casse ;
      * temps : secondes pour y arriver. poison : elle empoisonne à {@code rayon} blocs, avec la {@code force} (1 à 3) et la durée données ;
-     * murs : le poison passe à travers les murs.
+     * murs : le poison passe à travers les murs. butin : ce qu'on récupère en la cueillant (voir {@link FloreButin}).
      */
     public record Plante(boolean repousse, int minutes, boolean racinesSiRate,
                          boolean miniJeu, int zone, int vitesse, int resistance, int craquements, int temps,
-                         boolean poison, int rayon, int force, int poisonSec, boolean murs) {
+                         boolean poison, int rayon, int force, int poisonSec, boolean murs,
+                         List<Butin.Drop> butin) {
         static Plante base(FloreBlock block) {
-            return new Plante(true, block.mushroom() ? 15 : 20, true, true, 100, 100, 100, 3, 30, block.toxic(), 4, 1, 5, false);
+            return new Plante(true, block.mushroom() ? 15 : 20, true, true, 100, 100, 100, 3, 30, block.toxic(), 4, 1, 5, false,
+                    FloreButin.base(block.plante()));
         }
 
         JsonObject toJson() {
@@ -100,6 +104,7 @@ public final class FloreReglages {
             o.addProperty("force", force);
             o.addProperty("poisonSec", poisonSec);
             o.addProperty("murs", murs);
+            o.add("butin", FloreButin.toJson(butin));
             return o;
         }
 
@@ -110,7 +115,8 @@ public final class FloreReglages {
                     Settings.num(o, "zone", d.zone, 40, 200), Settings.num(o, "vitesse", d.vitesse, 40, 200),
                     Settings.num(o, "resistance", d.resistance, 30, 400), Settings.num(o, "craquements", d.craquements, 1, 9),
                     Settings.num(o, "temps", d.temps, 10, 120), Settings.flag(o, "poison", d.poison), Settings.num(o, "rayon", d.rayon, 1, 16),
-                    Settings.num(o, "force", d.force, 1, 3), Settings.num(o, "poisonSec", d.poisonSec, 2, 60), Settings.flag(o, "murs", d.murs));
+                    Settings.num(o, "force", d.force, 1, 3), Settings.num(o, "poisonSec", d.poisonSec, 2, 60), Settings.flag(o, "murs", d.murs),
+                    o.has("butin") ? FloreButin.fromJson(o.getAsJsonArray("butin")) : d.butin);
         }
 
         /** Anciens réglages, communs à toutes les plantes : chacune part de là. */
@@ -227,7 +233,7 @@ public final class FloreReglages {
     public record AllPayload(String json) implements CustomPacketPayload {
         public static final Type<AllPayload> TYPE = id("flore_reglages");
         public static final StreamCodec<ByteBuf, AllPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(32767), AllPayload::json, AllPayload::new);
+                ByteBufCodecs.stringUtf8(1 << 18), AllPayload::json, AllPayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -239,7 +245,7 @@ public final class FloreReglages {
     public record SavePayload(String json) implements CustomPacketPayload {
         public static final Type<SavePayload> TYPE = id("flore_actualiser");
         public static final StreamCodec<ByteBuf, SavePayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.stringUtf8(32767), SavePayload::json, SavePayload::new);
+                ByteBufCodecs.stringUtf8(1 << 18), SavePayload::json, SavePayload::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
