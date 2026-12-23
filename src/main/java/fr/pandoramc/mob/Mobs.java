@@ -291,7 +291,7 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 100, 35, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
                     Comportement.settings(Comportement.FUYANT, 10, 10, 5, 5, 10, 20)),
-            new Def(RatonLaveur.ID, "Raton laveur", "Animal d'ambiance, fouille le sol et fuit les joueurs", 0xB8A78E, RATON_LAVEUR,
+            new Def(RatonLaveur.ID, "Raton laveur", "Animal d'ambiance, fouille le sol et fuit", 0xB8A78E, RATON_LAVEUR,
                     List.of(new Variant("Sauvage", 0x7A6E62)),
                     List.of(new Anim("idle", "Repos"), new Anim("cherche", "Cherche"), new Anim("renifle", "Renifle"),
                             new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("mort", "Mort")),
