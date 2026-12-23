@@ -117,6 +117,19 @@ public final class Mobs {
             PandoraMC.ITEMS.register("raton_laveur_spawn_egg",
                     () -> new DeferredSpawnEggItem(RATON_LAVEUR, 0x7A6E62, 0x1E1B1A, new Item.Properties()));
 
+    // --- Chenille ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Chenille>> CHENILLE =
+            ENTITIES.register(Chenille.ID, () -> EntityType.Builder.of(Chenille::new, MobCategory.CREATURE)
+                    .sized(0.5F, 0.28F)
+                    .eyeHeight(0.15F)
+                    .clientTrackingRange(8)
+                    .build(Chenille.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> CHENILLE_EGG =
+            PandoraMC.ITEMS.register("chenille_spawn_egg",
+                    () -> new DeferredSpawnEggItem(CHENILLE, 0x6B7A35, 0xC8702F, new Item.Properties()));
+
     // --- Veilleur ---
 
     public static final DeferredHolder<EntityType<?>, EntityType<Veilleur>> VEILLEUR =
@@ -206,6 +219,11 @@ public final class Mobs {
 
         /** Aperçu dans le menu : animation jouée, temps écoulé (en ticks) et couleur. */
         void preview(String anim, float ticks, int variant);
+
+        /** Agrandissement en plus dans l'aperçu, pour un modèle plus petit que sa boîte de collision. */
+        default float previewZoom() {
+            return 1F;
+        }
     }
 
     public static final List<Def> DEFS = List.of(
@@ -301,7 +319,21 @@ public final class Mobs {
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 9, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 100, 45, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 2, 1)),
-                    Comportement.settings(Comportement.FUYANT, 14, 12, 6, 6, 14, 24)));
+                    Comportement.settings(Comportement.FUYANT, 14, 12, 6, 6, 14, 24)),
+            // Très lente et peu méfiante : elle ne remarque un joueur que de près.
+            new Def(Chenille.ID, "Chenille", "Animal d'ambiance, très lent", 0xC8702F, CHENILLE,
+                    List.of(new Variant("Verte", 0x6B7A35), new Variant("Ourson", 0x9A5228), new Variant("Rayée", 0xD9B23C),
+                            new Variant("Épineuse", 0x2E3040), new Variant("Luisante", 0x5FE0D0), new Variant("Cornue", 0x3F8C7C)),
+                    List.of(new Anim("idle", "Repos"), new Anim("grignote", "Grignote"), new Anim("dresse", "Se dresse"),
+                            new Anim("boule", "Boule"), new Anim("marche", "Marche"), new Anim("course", "Fuite"),
+                            new Anim("mort", "Mort")),
+                    List.of(
+                            new Stat("vie", "Vie", "PV", 1, 100, 4, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 2, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 2, 100, 4, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
+                    Comportement.settings(Comportement.FUYANT, 5, 4, 2, 4, 6, 12)));
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();
@@ -337,6 +369,7 @@ public final class Mobs {
         event.put(RAT.get(), Rat.createAttributes().build());
         event.put(MULOT.get(), Mulot.createAttributes().build());
         event.put(RATON_LAVEUR.get(), RatonLaveur.createAttributes().build());
+        event.put(CHENILLE.get(), Chenille.createAttributes().build());
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
     }
@@ -348,6 +381,7 @@ public final class Mobs {
             event.accept(RAT_EGG.get());
             event.accept(MULOT_EGG.get());
             event.accept(RATON_LAVEUR_EGG.get());
+            event.accept(CHENILLE_EGG.get());
             event.accept(VEILLEUR_EGG.get());
             event.accept(BANDIT_EGG.get());
         }
