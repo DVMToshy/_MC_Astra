@@ -61,6 +61,7 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::wrap);
         fr.pandoramc.agriculture.client.AgricultureClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
         // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.
         modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::couleurs);

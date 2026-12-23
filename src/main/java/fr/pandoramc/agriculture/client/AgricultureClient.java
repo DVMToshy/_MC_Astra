@@ -2,8 +2,6 @@ package fr.pandoramc.agriculture.client;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.mojang.math.Axis;
-
 import fr.pandoramc.agriculture.AgriReglages;
 import fr.pandoramc.agriculture.ArrosoirItem;
 import fr.pandoramc.agriculture.BacBlockEntity;
@@ -32,10 +30,9 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Côté joueur : jauge des gestes, arrosoir penché et fiche du bac regardé. */
+/** Côté joueur : gestes tenus au clic droit, jauge de récolte et fiche du bac regardé. */
 public final class AgricultureClient {
     private static final int W = 138;
 
@@ -67,8 +64,17 @@ public final class AgricultureClient {
 
     public static void init() {
         Gestes.client = (be, g) -> {
-            if (!g.jauge() || jeu != null) return;
+            if (!g.tenu() || jeu != null) return;
             jeu = new Jeu(be.getBlockPos(), g, Util.getMillis(), 0.6F + (float) Math.random() * 0.24F);
+        };
+        Gestes.spectateur = v -> {
+            GestesAnimations.recevoir(v);
+            Minecraft mc = Minecraft.getInstance();
+            // Le serveur a fini mon geste (bac plein, sachet ou arrosoir vide) : il faut relâcher avant de recommencer.
+            if (!v.debut() && jeu != null && mc.player != null && v.joueur() == mc.player.getId()) {
+                jeu = null;
+                attend = true;
+            }
         };
     }
 
@@ -99,19 +105,22 @@ public final class AgricultureClient {
         boolean loin = be == null || !be.getBlockPos().equals(j.pos);
         if (j.geste.type() == Type.ARROSER) {
             if (appuie && !loin && ArrosoirItem.eau(mc.player.getMainHandItem()) > 0) return;
-            finir(1, appuie);
+            finir(0, appuie);
+            return;
+        }
+        if (j.geste.type() == Type.SEMER) {
+            if (!appuie || loin) finir(0, appuie);
             return;
         }
         if (loin) {   // regard ailleurs : geste abandonné
-            jeu = null;
-            attend = appuie;
+            finir(0, appuie);
             return;
         }
         long now = Util.getMillis();
         float v = j.valeur(now);
         if (appuie && v < 1) return;
         if (v < 0.22F) {   // simple clic : on explique, sans rien gâcher
-            jeu = null;
+            finir(0, false);
             conseilA = now;
             return;
         }
@@ -133,16 +142,6 @@ public final class AgricultureClient {
         attend = false;
     }
 
-    /** L'arrosoir se penche pendant qu'il verse. */
-    @SubscribeEvent
-    public static void onMain(RenderHandEvent event) {
-        Jeu j = jeu;
-        if (j == null || j.geste.type() != Type.ARROSER || !(event.getItemStack().getItem() instanceof ArrosoirItem)) return;
-        float t = Math.min(1, (Util.getMillis() - j.debut) / 220F);
-        event.getPoseStack().translate(-0.18F * t, 0.12F * t, -0.1F * t);
-        event.getPoseStack().mulPose(Axis.ZP.rotationDegrees(24 * t + (float) Math.sin(Util.getMillis() % 100000 / 130.0) * 1.5F));
-    }
-
     // ---- dessin ----
 
     @SubscribeEvent
@@ -157,7 +156,7 @@ public final class AgricultureClient {
         if (be == null && AgriReglages.oui("infos") && mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                 && mc.level.getBlockEntity(hit.getBlockPos()) instanceof MaterielBlockEntity m) materiel(g, mc.font, m, cx + 72, cy - 20);
         if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
-        if (j != null && j.geste.type() != Type.ARROSER) jauge(g, mc.font, j, now, cx - 40, cy - 32);
+        if (j != null && j.geste.jauge()) jauge(g, mc.font, j, now, cx - 40, cy - 32);
         else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
         else if (now - conseilA < 1800) centre(g, mc.font, "Reste appuyé, puis relâche dans le vert", Ui.TEXT, cx, cy + 14);
     }
@@ -177,7 +176,7 @@ public final class AgricultureClient {
         bande(g, x, y, w, h, j.vert - d, j.vert + d, j.note(v) == 3 ? 0xFF4FD58A : 0xFF2F8F5B);
         int ty = y + Math.round(h * (1 - v));
         g.fill(x - 3, ty - 1, x + w + 3, ty + 1, 0xFFFFFFFF);
-        centre(g, font, j.geste.type() == Type.SEMER ? "Semer" : "Récolter", Ui.TEXT, x + w / 2, y + h + 8);
+        centre(g, font, "Récolter", Ui.TEXT, x + w / 2, y + h + 8);
     }
 
     private static void bande(GuiGraphics g, int x, int y, int w, int h, float bas, float haut, int couleur) {
