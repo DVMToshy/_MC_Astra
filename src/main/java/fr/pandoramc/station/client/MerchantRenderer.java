@@ -40,6 +40,12 @@ public class MerchantRenderer extends HumanoidMobRenderer<MerchantNpc, PlayerMod
         return entity.isCustomNameVisible() && super.shouldShowName(entity);
     }
 
+    /** Mort : il s'écroule et prend une pose selon le sol et les murs, au lieu de basculer d'un bloc. */
+    @Override
+    protected void setupRotations(MerchantNpc entity, PoseStack poseStack, float bob, float yBodyRot, float partialTick, float scale) {
+        if (!fr.pandoramc.mob.client.MortsClient.placer(entity, poseStack, partialTick)) super.setupRotations(entity, poseStack, bob, yBodyRot, partialTick, scale);
+    }
+
     @Override
     public ResourceLocation getTextureLocation(MerchantNpc entity) {
         return SkinCache.texture(entity.skinSource(), entity.slimArms());

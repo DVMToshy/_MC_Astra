@@ -10,6 +10,7 @@ import fr.pandoramc.armes.client.MontageClient;
 import fr.pandoramc.blessures.client.SoinsAnimations;
 import fr.pandoramc.flore.client.CueilletteClient;
 import fr.pandoramc.loot.client.SearchAnimations;
+import fr.pandoramc.mob.client.MortsClient;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -33,5 +34,6 @@ public abstract class HumanoidModelMixin {
         MontageClient.pose((HumanoidModel<?>) (Object) this, entity);
         CueilletteClient.pose((HumanoidModel<?>) (Object) this, entity);
         SoinsAnimations.pose((HumanoidModel<?>) (Object) this, entity);
+        MortsClient.pose((HumanoidModel<?>) (Object) this, entity);
     }
 }
