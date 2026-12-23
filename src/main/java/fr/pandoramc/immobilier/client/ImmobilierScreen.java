@@ -434,7 +434,18 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
             text(g, fit(b.note, CRAYON, ns, CW), CRAYON, ns, 0, 0, 0xFF7A2216);
             g.pose().popPose();
         }
-        if (etat.peut(b, 0)) button(g, x, 187, 46, 12, "Modifier", ROUILLE, true, () -> modifier(b));
+        if (!etat.peut(b, 0)) return;
+        button(g, x, 187, 46, 12, "Modifier", ROUILLE, true, () -> modifier(b));
+        sonnette(g, b.id, x + 49, 187, 46, 12);
+    }
+
+    /** L'agent du bien reprend sa sonnette ; le livre se ferme pour qu'il aille la poser. */
+    private void sonnette(GuiGraphics g, int id, int x, int y, int w, int h) {
+        if (in(x, y, w, h)) tip = "Reprendre la sonnette de ce bien";
+        button(g, x, y, w, h, "Sonnette", 0, true, () -> {
+            onClose();
+            ClientImmo.action(ImmobilierNetwork.SONNETTE, id);
+        });
     }
 
     /** Bandeau « LOYER : 6 conserves + 4 bouteilles, par semaine » ; renvoie le y suivant. */
@@ -678,15 +689,10 @@ public class ImmobilierScreen extends LivreScreen implements ClientImmo.Vue {
         }
         y += (r + 2) / 3 * 21 + 4;
         text(g, "Terrain", PETIT, 0.62F, x, y, FAINT);
-        String t = e.terrain == null ? "Pas encore délimité." : e.terrain.largeur() + " × " + e.terrain.longueur() + " blocs, soit " + e.terrain.surface() + " m²";
+        String t = e.terrain == null ? "Pas encore mesuré :" : e.terrain.largeur() + " × " + e.terrain.longueur() + " blocs, soit " + e.terrain.surface() + " m²";
         text(g, t, TEXTE, 0.95F, x, y + 10, INK);
-        if (droit(Immobilier.DELIMITER)) {
-            button(g, x + 93, y - 1, 70, 13, e.terrain == null ? "Délimiter" : "Délimiter encore", ROUILLE, true, () -> {
-                int id = e.id;
-                onClose();
-                ClientImmo.action(ImmobilierNetwork.DELIMITER, id);
-            });
-        }
+        text(g, e.terrain == null ? "il faut le mètre ruban." : "Pour changer : le mètre ruban.", TEXTE, 0.95F, x, y + 20, ROUILLE);
+        sonnette(g, e.id, x + 93, y - 1, 70, 13);
         if (!droit(Immobilier.SUPPRIMER)) return;
         button(g, x + 93, y + 15, 70, 11, effacer ? "Confirmer ?" : "Supprimer le bien", effacer ? ROUILLE : 0, true, () -> {
             if (!effacer) {

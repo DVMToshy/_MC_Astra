@@ -189,7 +189,7 @@ public final class Viseur {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null) return;
         Metre.MesurePayload d = mesure();
-        if (p == null && d != null && d.etape() == Metre.PRET && mc.player.isShiftKeyDown() && event.getScrollDeltaY() != 0) {
+        if (p == null && agent() && (d == null || d.etape() != Metre.OPPOSE) && mc.player.isShiftKeyDown() && event.getScrollDeltaY() != 0) {
             event.setCanceled(true);
             ClientImmo.action(ImmobilierNetwork.HAUTEUR, event.getScrollDeltaY() > 0 ? 1 : -1);
             return;
@@ -252,15 +252,30 @@ public final class Viseur {
                 bulle(g, f, Ui.modernBold(x + " × " + z + " blocs, soit " + x * z + " m²" + (d.etape() == Metre.PRET ? ", hauteur " + d.haut() : "")), g.guiWidth() / 2, y, 0xE0141619, 0xFFE8B84A);
                 y += 19;
             }
-            bulle(g, f, Ui.modern((d.etape() == Metre.PRET ? "Maj + molette : hauteur  ·  " : "") + "Clic gauche sur un bloc : annuler"), g.guiWidth() / 2, y, 0xB0141619, 0xFFB4B8BE);
+            bulle(g, f, Ui.modern((d.etape() == Metre.PRET ? "Maj + molette : hauteur  ·  " : d.etape() == Metre.PREMIER ? "Maj + molette : autre bien  ·  " : "") + "Clic gauche sur un bloc : annuler"), g.guiWidth() / 2, y, 0xB0141619, 0xFFB4B8BE);
+        } else if (agent() && Minecraft.getInstance().screen == null) {
+            Font f = Minecraft.getInstance().font;
+            GuiGraphics g = event.getGuiGraphics();
+            bulle(g, f, Ui.modernBold("Nouveau bien : clic droit au sol, dans un coin (murs compris)"), g.guiWidth() / 2, 12, 0xE0141619, 0xFFFFFFFF);
+            bulle(g, f, Ui.modern("Maj + molette : mesurer un bien déjà créé"), g.guiWidth() / 2, 31, 0xB0141619, 0xFFB4B8BE);
         }
     }
 
-    /** La mesure en cours à montrer ; celle du mètre, seulement quand on le tient. */
+    /** La mesure en cours à montrer, seulement quand on tient le mètre. */
     private static Metre.MesurePayload mesure() {
         Metre.MesurePayload d = Metre.encours;
         Minecraft mc = Minecraft.getInstance();
-        return d == null || mc.player == null || d.metre() && !(mc.player.getMainHandItem().getItem() instanceof MetreItem) ? null : d;
+        return d == null || mc.player == null || !tientMetre() ? null : d;
+    }
+
+    private static boolean tientMetre() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && mc.player.getMainHandItem().getItem() instanceof MetreItem;
+    }
+
+    /** Il a le mètre en main et travaille pour une agence. */
+    private static boolean agent() {
+        return tientMetre() && (ImmobilierNetwork.metiers.staff() || !ImmobilierNetwork.metiers.agences().isEmpty());
     }
 
     /** x1, y1, z1, x2, y2, z2 de la boîte mesurée, jusqu'au bloc visé tant que le coin opposé n'est pas posé ; null si on ne vise rien. */

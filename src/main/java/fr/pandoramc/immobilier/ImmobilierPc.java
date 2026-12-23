@@ -182,9 +182,7 @@ public final class ImmobilierPc {
                 b.lieu = Catalogues.clean(t.getString("Lieu"), Immobilier.LIEU);
             }
             case "sonnette" -> {
-                if (b.terrain == null || b.terrain.haut() == 0) return "Mesure-le d'abord : « Délimiter » dans le livre.";
-                if (!b.sonnette.isEmpty()) return "Sa sonnette est déjà posée.";
-                return Metre.donnerSonnette(p, b) ? "Voici sa sonnette : pose-la devant l'entrée." : "Tu as déjà sa sonnette sur toi.";
+                return Metre.reprendreSonnette(p, b);
             }
             case "publier" -> b.montre = t.getBoolean("Montre");
             case "etat" -> {

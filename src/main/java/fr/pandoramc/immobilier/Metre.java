@@ -1,6 +1,8 @@
 package fr.pandoramc.immobilier;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,7 +39,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Mesure d'un logement : deux coins opposés, une hauteur, puis on valide. Avec le mètre, l'agent crée ainsi un nouveau bien et reçoit
- * sa sonnette ; depuis le livre (« Délimiter »), il mesure un bien qui existe déjà, avec ce qu'il a en main.
+ * sa sonnette ; avec Maj + molette, il choisit d'abord un bien déjà créé qui n'est pas encore mesuré.
  */
 public final class Metre {
     /** Côté le plus long et hauteur la plus grande d'un logement. */
@@ -45,8 +47,8 @@ public final class Metre {
     /** Où en est la mesure : rien, premier coin à poser, coin opposé à poser, prête à valider. */
     public static final int RIEN = 0, PREMIER = 1, OPPOSE = 2, PRET = 3;
 
-    /** {@code bien} 0 = un nouveau bien de l'agence {@code cle} ; {@code metre} : mesuré avec le mètre. */
-    private record Mesure(int bien, String cle, boolean metre, BlockPos a, BlockPos b, int haut) {
+    /** {@code bien} 0 = un nouveau bien de l'agence {@code cle}. */
+    private record Mesure(int bien, String cle, BlockPos a, BlockPos b, int haut) {
         int etape() {
             return a == null ? PREMIER : b == null ? OPPOSE : PRET;
         }
@@ -59,10 +61,10 @@ public final class Metre {
     private Metre() {}
 
     /** Serveur → client : la mesure en cours, à dessiner. */
-    public record MesurePayload(int etape, boolean metre, String nom, BlockPos a, BlockPos b, int haut) implements CustomPacketPayload {
+    public record MesurePayload(int etape, String nom, BlockPos a, BlockPos b, int haut) implements CustomPacketPayload {
         public static final Type<MesurePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "immobilier_mesure"));
         public static final StreamCodec<ByteBuf, MesurePayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, MesurePayload::etape,
-                ByteBufCodecs.BOOL, MesurePayload::metre, ByteBufCodecs.STRING_UTF8, MesurePayload::nom, BlockPos.STREAM_CODEC, MesurePayload::a,
+                ByteBufCodecs.STRING_UTF8, MesurePayload::nom, BlockPos.STREAM_CODEC, MesurePayload::a,
                 BlockPos.STREAM_CODEC, MesurePayload::b, ByteBufCodecs.VAR_INT, MesurePayload::haut, MesurePayload::new);
 
         @Override
@@ -75,8 +77,8 @@ public final class Metre {
         if (m == null) MESURES.remove(p.getUUID());
         else MESURES.put(p.getUUID(), m);
         Bien b = m == null || m.bien == 0 ? null : bien(p, m);
-        PacketDistributor.sendToPlayer(p, m == null ? new MesurePayload(RIEN, false, "", BlockPos.ZERO, BlockPos.ZERO, 0)
-                : new MesurePayload(m.etape(), m.metre, b == null ? "" : b.nom, m.a == null ? BlockPos.ZERO : m.a, m.b == null ? BlockPos.ZERO : m.b, m.haut));
+        PacketDistributor.sendToPlayer(p, m == null ? new MesurePayload(RIEN, "", BlockPos.ZERO, BlockPos.ZERO, 0)
+                : new MesurePayload(m.etape(), b == null ? "" : b.nom.isEmpty() ? "Bien n° " + b.id : b.nom, m.a == null ? BlockPos.ZERO : m.a, m.b == null ? BlockPos.ZERO : m.b, m.haut));
     }
 
     private static void dire(ServerPlayer p, String s) {
@@ -110,17 +112,31 @@ public final class Metre {
 
     // ---------------------------------------------------------------- mesure
 
-    /** « Délimiter » dans le livre ou le F6 : le droit est déjà vérifié. */
-    static void commencer(ServerPlayer p, String cle, Bien b) {
-        suivre(p, new Mesure(b.id, cle, false, null, null, 0));
+    /** Le mètre en main : les clics lui sont réservés. */
+    private static boolean concerne(Player p) {
+        return p.getMainHandItem().getItem() instanceof MetreItem;
     }
 
-    /** Le mètre en main, ou une mesure lancée depuis le livre : les clics lui sont réservés. */
-    private static boolean concerne(Player p) {
-        boolean metre = p.getMainHandItem().getItem() instanceof MetreItem;
-        if (p.level().isClientSide) return metre || encours != null && !encours.metre;
-        Mesure m = MESURES.get(p.getUUID());
-        return metre || m != null && !m.metre;
+    /** Jamais mesuré, ou délimité avant le mètre, sur toute la hauteur. */
+    private static boolean aMesurer(Bien b) {
+        return b.supprime == 0 && (b.terrain == null || b.terrain.haut() == 0);
+    }
+
+    /** Maj + molette avant le premier coin : un nouveau bien, puis chacun de ceux qui restent à mesurer. */
+    private static void choisir(ServerPlayer p, Mesure m, int sens) {
+        String cle = ImmobilierNetwork.pourPoser(p, "");
+        Etat e = cle == null ? null : ImmobilierData.get(p.server).agence(p.server, cle);
+        if (e == null) return;
+        List<Integer> ids = new ArrayList<>();
+        if (peutCreer(p, cle)) ids.add(0);
+        for (Bien b : e.ordre()) if (aMesurer(b) && ImmobilierNetwork.peut(p, b, Immobilier.DELIMITER)) ids.add(b.id);
+        if (ids.isEmpty() || ids.size() == 1 && ids.get(0) == 0) {
+            dire(p, "Tous tes biens sont déjà mesurés.");
+            return;
+        }
+        int i = ids.indexOf(m == null ? 0 : m.bien);
+        int id = ids.get(i < 0 ? 0 : Math.floorMod(i - Integer.signum(sens), ids.size()));
+        suivre(p, new Mesure(id, cle, null, null, 0));
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -137,17 +153,17 @@ public final class Metre {
             if (p.level().getBlockEntity(pos) instanceof SonnetteBlockEntity s) {
                 // Sur une sonnette : on mesure à nouveau son logement.
                 String cle = ImmobilierData.get(p.server).cleDuBien(s.bien());
-                Mesure n = cle == null ? null : new Mesure(s.bien(), cle, true, null, null, 0);
+                Mesure n = cle == null ? null : new Mesure(s.bien(), cle, null, null, 0);
                 if (n == null || !permis(p, n)) dire(p, "Tu ne t'occupes pas de ce logement.");
                 else suivre(p, n);
                 return;
             }
             String cle = agence(p);
             if (cle == null) {
-                dire(p, "Seul un agent immobilier sait s'en servir.");
+                dire(p, ImmobilierNetwork.pourPoser(p, "") == null ? "Seul un agent immobilier sait s'en servir." : "Maj + molette : choisis le bien à mesurer.");
                 return;
             }
-            m = new Mesure(0, cle, true, null, null, 0);
+            m = new Mesure(0, cle, null, null, 0);
         }
         if (!permis(p, m)) {
             suivre(p, null);
@@ -155,7 +171,7 @@ public final class Metre {
         }
         if (m.a == null) {
             son(p, 1.5F);
-            suivre(p, new Mesure(m.bien, m.cle, m.metre, pos, null, 0));
+            suivre(p, new Mesure(m.bien, m.cle, pos, null, 0));
         } else if (m.b == null) {
             int x = Math.abs(pos.getX() - m.a.getX()) + 1, z = Math.abs(pos.getZ() - m.a.getZ()) + 1;
             if (x > MAX_COTE || z > MAX_COTE || Math.abs(pos.getY() - m.a.getY()) >= MAX_HAUT) {
@@ -167,7 +183,7 @@ public final class Metre {
                 return;
             }
             son(p, 1.8F);
-            suivre(p, new Mesure(m.bien, m.cle, m.metre, m.a, pos, hauteur(p.level(), m.a, pos)));
+            suivre(p, new Mesure(m.bien, m.cle, m.a, pos, hauteur(p.level(), m.a, pos)));
         } else valider(p);
     }
 
@@ -183,18 +199,25 @@ public final class Metre {
         return HAUT_NORMAL;
     }
 
-    /** Maj + molette : plus haut ou plus bas. */
+    /** Maj + molette : plus haut ou plus bas ; avant de commencer, quel bien on mesure. */
     static void hauteur(ServerPlayer p, int sens) {
         Mesure m = MESURES.get(p.getUUID());
-        if (m == null || m.b == null) return;
-        suivre(p, new Mesure(m.bien, m.cle, m.metre, m.a, m.b, Math.clamp(m.haut + Integer.signum(sens), 3, MAX_HAUT)));
+        if (!concerne(p)) return;
+        if (m == null || m.a == null) {
+            choisir(p, m, sens);
+            return;
+        }
+        if (m.b == null) return;
+        suivre(p, new Mesure(m.bien, m.cle, m.a, m.b, Math.clamp(m.haut + Integer.signum(sens), 3, MAX_HAUT)));
     }
 
     /** Pourquoi ce terrain ne convient pas, ou null. */
     private static String refus(ServerPlayer p, Mesure m, Terrain t) {
+        Etat sienne = ImmobilierData.get(p.server).agences.get(m.cle);
         for (Etat e : ImmobilierData.get(p.server).agences.values()) {
             for (Bien b : e.biens) {
-                if (b.id != m.bien && b.supprime == 0 && b.terrain != null && b.terrain.empiete(t)) {
+                // Un ancien terrain de la même agence prend toute la hauteur : il ne gêne pas les autres étages.
+                if (b.id != m.bien && b.supprime == 0 && b.terrain != null && b.terrain.empiete(t) && !(aMesurer(b) && e == sienne)) {
                     return "Ça déborde sur « " + (b.nom.isEmpty() ? "un autre bien" : b.nom) + " ».";
                 }
             }
@@ -222,6 +245,13 @@ public final class Metre {
         }
         Terrain t = new Terrain(p.level().dimension().location().toString(), Math.min(m.a.getX(), m.b.getX()), Math.min(m.a.getZ(), m.b.getZ()),
                 Math.max(m.a.getX(), m.b.getX()), Math.max(m.a.getZ(), m.b.getZ()), Math.min(m.a.getY(), m.b.getY()), m.haut);
+        if (m.bien == 0) {
+            // Un seul bien délimité avant le mètre à cet endroit : c'est lui qu'on mesure à nouveau.
+            Etat e = ImmobilierData.get(p.server).agences.get(m.cle);
+            List<Bien> anciens = e == null ? List.of() : e.biens.stream().filter(x -> aMesurer(x) && x.terrain != null && x.terrain.empiete(t)
+                    && ImmobilierNetwork.peut(p, x, Immobilier.DELIMITER)).toList();
+            if (anciens.size() == 1) m = new Mesure(anciens.get(0).id, m.cle, m.a, m.b, m.haut);
+        }
         String non = refus(p, m, t);
         if (non != null) {
             dire(p, non);
@@ -276,6 +306,14 @@ public final class Metre {
         if (p.getInventory().contains(s -> s.getItem() instanceof MetreItem)) return false;
         donner(p, objet("metre_ruban"));
         return true;
+    }
+
+    /** Il redemande la sonnette de ce bien ; renvoie ce qu'il faut lui dire. */
+    static String reprendreSonnette(ServerPlayer p, Bien b) {
+        if (b.terrain == null || b.terrain.haut() == 0) return "Mesure d'abord ce logement avec le mètre ruban.";
+        BlockPos posee = SonnetteBlock.posee(p.server, b);
+        if (posee != null) return "Sa sonnette est déjà posée en " + posee.getX() + " " + posee.getY() + " " + posee.getZ() + ".";
+        return donnerSonnette(p, b) ? "Voici sa sonnette : pose-la devant l'entrée." : "Tu as déjà sa sonnette sur toi.";
     }
 
     /** La sonnette de ce bien, s'il ne l'a pas déjà sur lui. */
