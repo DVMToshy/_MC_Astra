@@ -57,9 +57,21 @@ public class TenteScreen extends Screen {
     }
 
     /** Tuile d'un emplacement sur le plan : x, y, largeur, hauteur. L'entrée (nord du modèle) est en bas. */
-    private int[] tuile(Tentes.Emplacement e) {
-        int w = e.type().equals("lampe") ? 22 : (int) (e.boite()[0] * 2) - 2, h = e.type().equals("lampe") ? 22 : (int) (e.boite()[2] * 2) - 2;
-        int cx = x0() + PLAN_X + PLAN_W / 2 - (int) ((e.x() - 8) * 2), cy = y0() + PLAN_Y + PLAN_H - (int) ((e.z() + 15) * 2) - 6;
+    private int[] tuile(List<Tentes.Emplacement> places, Tentes.Emplacement e) {
+        // Le plan est agrandi pour remplir son cadre : les emplacements restent écartés les uns des autres.
+        double x0 = 99, x1 = -99, z0 = 99, z1 = -99;
+        for (Tentes.Emplacement p : places) {
+            if (p.type().equals("lampe")) continue;
+            x0 = Math.min(x0, p.x() - p.boite()[0] / 2);
+            x1 = Math.max(x1, p.x() + p.boite()[0] / 2);
+            z0 = Math.min(z0, p.z() - p.boite()[2] / 2);
+            z1 = Math.max(z1, p.z() + p.boite()[2] / 2);
+        }
+        double k = Math.min((PLAN_W - 12) / (x1 - x0), (PLAN_H - 12) / (z1 - z0));
+        boolean lampe = e.type().equals("lampe");
+        int w = lampe ? 20 : (int) (e.boite()[0] * k) - 3, h = lampe ? 20 : (int) (e.boite()[2] * k) - 3;
+        int cx = x0() + PLAN_X + PLAN_W / 2 - (int) Math.round((e.x() - (x0 + x1) / 2) * k);
+        int cy = y0() + PLAN_Y + PLAN_H / 2 - (int) Math.round((e.z() - (z0 + z1) / 2) * k);
         return new int[] {cx - w / 2, cy - h / 2, w, h};
     }
 
@@ -95,7 +107,7 @@ public class TenteScreen extends Screen {
         Component entree = Ui.modern("Entrée");
         g.drawString(font, entree, x + PLAN_X + (PLAN_W - font.width(entree)) / 2, y + PLAN_Y + PLAN_H + 6, Ui.MUTED, false);
         for (int i = 0; i < places.size(); i++) {
-            int[] t = tuile(places.get(i));
+            int[] t = tuile(places, places.get(i));
             boolean sur = dans(mx, my, t[0], t[1], t[2], t[3]);
             if (i == choix) Ui.smoothRound(g, t[0] - 1, t[1] - 1, t[2] + 2, t[3] + 2, 5, CHOISI);
             Ui.smoothRound(g, t[0], t[1], t[2], t[3], 4, sur ? TUILE_SUR : TUILE);
@@ -157,7 +169,7 @@ public class TenteScreen extends Screen {
         if (tente == null || button != 0) return super.mouseClicked(mx, my, button);
         // La lampe est dessinée en dernier : elle passe devant.
         for (int i = tente.emplacements().size() - 1; i >= 0; i--) {
-            int[] t = tuile(tente.emplacements().get(i));
+            int[] t = tuile(tente.emplacements(), tente.emplacements().get(i));
             if (dans(mx, my, t[0], t[1], t[2], t[3])) {
                 choix = i;
                 defile = 0;
