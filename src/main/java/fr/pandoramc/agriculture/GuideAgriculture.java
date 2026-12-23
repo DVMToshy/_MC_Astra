@@ -56,6 +56,7 @@ final class GuideAgriculture {
             for (Trait t : Trait.values()) if (t.v("actif") > 0) l.add(new Ligne(List.of(t.donneur), t.nom, VIOLET, t.texte + ". " + t.reglage + " : " + texte("ogm", t.id(), "effet") + "."));
             return l;
         });
+        Guides.liste("agri.chenilles", Chenilles::menus);
         Guides.liste("agri.etats", () -> List.of(
                 etat("Feuilles molles et jaunies", "Trop sec. Arrose. Meurt après {mort_sec}.", "mort_sec", OCRE),
                 etat("Feuilles sombres, sol détrempé", "Trop d'eau. N'arrose plus. Meurt après {mort_noye}.", "mort_noye", BLEU),

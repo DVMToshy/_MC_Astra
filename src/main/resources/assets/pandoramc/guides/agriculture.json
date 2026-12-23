@@ -146,6 +146,15 @@
         {"note": "Une plante qui a souffert donne une récolte moins belle, même guérie."}
       ]
     },
+    { "titre": "Les chenilles", "icone": "chair_de_chenille", "si": "chenilles.tout.actif", "pages": [
+      "Une chenille sent les plantes à {chenilles.tout.portee}. Elle grimpe dans le bac et mange. Une plante entière y passe en {chenilles.tout.duree} environ.",
+      {"arbre": "Sur la plante, on voit", "branches": [["oui", "Quelques trous", "Chasse la chenille : les feuilles repoussent."], ["moyen", "Presque plus de feuilles", "Elle pousse mal, la récolte sera petite."], ["non", "Un trognon", "C'est fini. Arrache-le et ressème."]]},
+      {"sous": "Pour s'en débarrasser"},
+      {"points": ["Frappe-la : elle lâche la plante et se met en boule.", "Dépèce-la au couteau : elle donne de la chair et de la soie."]},
+      {"texte": "Le *purin de fougère* éloigne les chenilles du bac.", "si": "chenilles.tout.purin"},
+      {"sous": "Qui mange quoi"},
+      {"liste": "agri.chenilles"}
+    ] },
     {
       "titre": "La récolte", "icone": "courgette",
       "pages": [
@@ -219,7 +228,8 @@
           "*Plantes* : lumière, durée, eau, récolte, maladie de chacune.",
           "*Bacs, Lampes, Arrosage* : effet et courant de chaque appareil.",
           "*Engrais* : doses, effets, bêtes attirées.",
-          "*OGM* : réussite des greffes, stabilité, force de chaque trait."
+          "*OGM* : réussite des greffes, stabilité, force de chaque trait.",
+          "*Chenilles* : durée pour manger une plante, menu de chaque chenille."
         ]},
         {"sous": "Gagner du temps"},
         {"points": [
@@ -242,6 +252,7 @@
           "Rater exprès : à sec, noyé, sans lumière, deux lampes, deux engrais.",
           "Une cuve, une rampe et un asperseur sur le même générateur, puis couper le courant.",
           "Trois récoltes de suite dans le même bac, puis du compost.",
+          "Une chenille de chaque sorte près de ses plantes, puis la chasser à temps.",
           "Une greffe de chaque trait, et une lignée menée jusqu'à 100 %.",
           "Partir loin du bac, ou se déconnecter, puis revenir."
         ]},

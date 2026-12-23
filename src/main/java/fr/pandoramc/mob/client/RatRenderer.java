@@ -1,8 +1,10 @@
 package fr.pandoramc.mob.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.mob.Chenille;
 import fr.pandoramc.mob.Rat;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -48,6 +50,13 @@ public class RatRenderer extends MobRenderer<Rat, RatModel> {
     @Override
     public ResourceLocation getTextureLocation(Rat entity) {
         return textures[entity.getVariant() % textures.length];
+    }
+
+    /** La chenille qui monte le long d'un bac a le ventre contre la paroi. */
+    @Override
+    protected void setupRotations(Rat entity, PoseStack poseStack, float bob, float yBodyRot, float partialTick, float scale) {
+        super.setupRotations(entity, poseStack, bob, yBodyRot, partialTick, scale);
+        if (entity instanceof Chenille c && c.pente(partialTick) > 0) poseStack.mulPose(Axis.XP.rotationDegrees(90 * c.pente(partialTick)));
     }
 
     /** Les animaux de Minecraft basculent sur le côté en mourant ; lui a sa propre animation. */

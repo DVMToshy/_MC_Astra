@@ -45,6 +45,7 @@ public final class AgriReglages {
         public String texte(int v) {
             if (choix.length > 0) return choix[Math.clamp(v, 0, choix.length - 1)];
             if (v == 0 && id.startsWith("mort_")) return "jamais";
+            if (unite.equals(DUREE)) return v < 60 ? v + " s" : v / 60 + " min" + (v % 60 == 0 ? "" : " " + v % 60);
             if (unite.equals(LH) || unite.equals(SEC)) return v == 0 ? "aucun" : v / 10 + "," + v % 10 + unite;
             return v + unite;
         }
@@ -58,6 +59,8 @@ public final class AgriReglages {
     /** Unités comptées en dixièmes : « 4 » s'affiche « 0,4 L/h ». */
     public static final String LH = " L/h";
     public static final String SEC = " s";
+    /** Compté en secondes, affiché en minutes : « 1 min 30 ». */
+    public static final String DUREE = " secondes";
     public static final List<Page> PAGES = pages();
     private static final Map<String, Param> PARAMS = new LinkedHashMap<>();
     private static volatile Map<String, Integer> current;
@@ -172,6 +175,7 @@ public final class AgriReglages {
                 new Param("gain", "Stabilité par récolte", 10, 0, 100, 5, " %")))));
         for (Trait t : Trait.values()) ogm.add(new Fiche(t.id(), t.nom, t.donneur, List.of(oui("actif", "Peut se greffer", true), new Param("effet", t.reglage, t.effet, t.min, t.max, t.pas, t.unite))));
         l.add(new Page("ogm", "OGM", "table_de_greffe", List.copyOf(ogm)));
+        l.add(Chenilles.page());
         return List.copyOf(l);
     }
 
