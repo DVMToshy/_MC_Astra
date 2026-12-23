@@ -448,7 +448,7 @@ public final class ImmobilierApp {
             });
         }
         y += 21;
-        s.text(g, s.fit("Photos (" + b.photos.size() + "), terrain et description : avec le livre.", w, 0), x, y, MUTED, 0, false);
+        s.text(g, s.fit("Photos (" + b.photos.size() + ") et description : avec le livre. Terrain : avec le mètre.", w, 0), x, y, MUTED, 0, false);
     }
 
     private void etiquette(GuiGraphics g, String t, int x, int y) {

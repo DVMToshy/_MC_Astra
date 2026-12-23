@@ -543,11 +543,6 @@ public class CatalogueScreen extends LivreScreen {
         counts[s] = Math.clamp(by > 0 && step == 10 && counts[s] == 1 ? 10 : counts[s] + by * step, 1, Catalogues.MAX_QTE);
     }
 
-    @Override
-    protected boolean offersEverything() {
-        return false;
-    }
-
     private void picker(GuiGraphics g) {
         picker(g, PW + M, 0, CW, 8, this::pick);
         String where = target == 0 ? "Choisis l'objet que tu proposes" : "Choisis ce que tu veux en échange (" + target + " sur " + Catalogues.MAX_PRIX + ")";

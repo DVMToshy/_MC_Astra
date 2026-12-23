@@ -303,7 +303,7 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
         if (n > 1) vis(x, y, pw, ph, () -> photo = (photo + 1) % n);
         int ix = x + pw + 8, iw = w - pw - 8;
         String[][] infos = {{"Photos", n == 0 ? "Aucune" : n > 1 ? (photo + 1) + " sur " + n : "1"},
-                {"Terrain", b.terrain == null ? "Non délimité" : b.terrain.surface() + " m²"}, {"Loyer", lots(b.loyer, c == null ? "" : c.rythme())}, {"Cession", lots(b.cession, "")}};
+                {"Terrain", b.terrain == null ? "À mesurer au mètre" : b.terrain.surface() + " m²"}, {"Loyer", lots(b.loyer, c == null ? "" : c.rythme())}, {"Cession", lots(b.cession, "")}};
         for (int i = 0; i < infos.length; i++) {
             g.drawString(font, Ui.modern(infos[i][0]), ix, y + 1 + i * 17, PALE, false);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, infos[i][1], iw)), ix, y + 9 + i * 17, Ui.TEXT, false);
@@ -334,9 +334,9 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
             }, true);
         });
         bouton(g, "Ouvrir la fiche", x, y, d, 0xFF3A6EA5, mx, my, () -> ClientImmo.action(ImmobilierNetwork.OUVRIR, b.id));
-        bouton(g, "Délimiter", x + d + 4, y, w - d - 4, GRIS, mx, my, () -> {
+        bouton(g, "Sonnette", x + d + 4, y, w - d - 4, GRIS, mx, my, () -> {
             minecraft.setScreen(null);
-            ClientImmo.action(ImmobilierNetwork.DELIMITER, b.id);
+            ClientImmo.action(ImmobilierNetwork.SONNETTE, b.id);
         });
         y += 20;
         if (etat().serveur) bouton(g, "M'y téléporter", x, y, d, b.terrain == null ? 0x14FFFFFF : GRIS, mx, my, () -> {

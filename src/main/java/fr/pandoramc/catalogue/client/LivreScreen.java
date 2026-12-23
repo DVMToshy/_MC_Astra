@@ -18,7 +18,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -51,10 +50,7 @@ public abstract class LivreScreen extends Screen {
     // ---- choix d'un objet ----
     private static final int CELL = 19;
     protected Champ search = new Champ("", 40);
-    protected boolean everything;
     private int scroll, cols = 7, rows = 8;
-    private List<ItemStack> all;
-    private List<String> allNames;
     private List<ItemStack> choices = List.of();
     private String choicesFor;
 
@@ -265,24 +261,15 @@ public abstract class LivreScreen extends Screen {
 
     protected void openPicker() {
         search = new Champ("", 40);
-        choose(false);
+        scroll = 0;
+        choicesFor = null;
     }
 
-    /** Faux : on ne choisit que parmi les objets que le joueur a sur lui, sans onglets. */
-    protected boolean offersEverything() {
-        return true;
-    }
-
-    /** Onglets « sur moi / tous les objets » (voir {@link #offersEverything}), recherche et grille, en (x0, y0) sur {@code w} de large. */
+    /** Choix parmi les objets que le joueur a sur lui : recherche et grille, en (x0, y0) sur {@code w} de large. */
     protected void picker(GuiGraphics g, int x0, int y0, int w, int rows, Consumer<ItemStack> onPick) {
         this.rows = rows;
         cols = w / CELL;
-        if (offersEverything()) {
-            tab(g, x0 + 1, y0 + 10, 58, "SUR MOI", !everything, () -> choose(false));
-            tab(g, x0 + 62, y0 + 10, 73, "TOUS LES OBJETS", everything, () -> choose(true));
-        } else {
-            text(g, "SUR MOI", TITRE, 0.95F, x0 + 3, y0 + 17.8F, PALE);
-        }
+        text(g, "SUR MOI", TITRE, 0.95F, x0 + 3, y0 + 17.8F, PALE);
         field(g, search, TEXTE, 1F, INK, x0, y0 + 28, w, 12, 7, "Chercher un objet…");
         refreshChoices();
         int max = maxScroll(), y1 = y0 + 44;
@@ -304,14 +291,8 @@ public abstract class LivreScreen extends Screen {
             g.fill(x0 + w, top, x0 + w + 2, top + bar, accent);
         }
         if (choices.isEmpty()) {
-            centered(g, everything || !search.value().isEmpty() ? "Rien à ce nom." : "Tu n'as rien sur toi.", TEXTE, 1.1F, x0 + w / 2F, y0 + 100, w, FAINT);
+            centered(g, !search.value().isEmpty() ? "Rien à ce nom." : "Tu n'as rien sur toi.", TEXTE, 1.1F, x0 + w / 2F, y0 + 100, w, FAINT);
         }
-    }
-
-    private void choose(boolean all) {
-        everything = all;
-        scroll = 0;
-        choicesFor = null;
     }
 
     protected void scrollPicker(int by) {
@@ -323,34 +304,18 @@ public abstract class LivreScreen extends Screen {
     }
 
     private void refreshChoices() {
-        String q = plain(search.value()).strip(), key = everything + "|" + q;
-        if (key.equals(choicesFor)) return;
-        choicesFor = key;
+        String q = plain(search.value()).strip();
+        if (q.equals(choicesFor)) return;
+        choicesFor = q;
         scroll = 0;
-        Minecraft mc = Minecraft.getInstance();
         List<ItemStack> out = new ArrayList<>();
-        if (everything) {
-            if (all == null) {
-                // Ce que montrent les onglets du jeu : tous les mods, avec leurs variantes (armes, potions...).
-                CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), false, mc.level.registryAccess());
-                all = new ArrayList<>();
-                List<ItemStack> others = new ArrayList<>();
-                for (ItemStack s : CreativeModeTabs.searchTab().getDisplayItems()) {
-                    (s.getItem().builtInRegistryHolder().key().location().getNamespace().equals("minecraft") ? others : all).add(s);
-                }
-                all.addAll(others);
-                allNames = all.stream().map(s -> plain(name(s))).toList();
-            }
-            for (int i = 0; i < all.size(); i++) if (allNames.get(i).contains(q)) out.add(all.get(i));
-        } else {
-            Inventory inv = mc.player.getInventory();
-            for (int i = 0; i < inv.getContainerSize(); i++) {
-                ItemStack s = inv.getItem(i);
-                if (s.isEmpty() || !plain(name(s)).contains(q)) continue;
-                ItemStack same = out.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).findFirst().orElse(null);
-                if (same == null) out.add(s.copy());
-                else same.grow(s.getCount());
-            }
+        Inventory inv = Minecraft.getInstance().player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty() || !plain(name(s)).contains(q)) continue;
+            ItemStack same = out.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).findFirst().orElse(null);
+            if (same == null) out.add(s.copy());
+            else same.grow(s.getCount());
         }
         choices = out;
     }

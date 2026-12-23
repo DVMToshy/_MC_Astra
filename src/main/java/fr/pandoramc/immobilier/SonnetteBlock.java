@@ -63,6 +63,21 @@ public class SonnetteBlock extends ContentBlock implements EntityBlock {
         return null;
     }
 
+    /** Où est posée la sonnette de ce bien, ou null ; vérifie qu'elle y est toujours (bloc remplacé par une commande...). */
+    @Nullable
+    static BlockPos posee(MinecraftServer server, Bien b) {
+        int i = b.sonnette.indexOf('|');
+        if (i < 0) return null;
+        for (net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+            if (!level.dimension().location().toString().equals(b.sonnette.substring(0, i))) continue;
+            BlockPos pos = BlockPos.of(Long.parseLong(b.sonnette.substring(i + 1)));
+            if (level.getBlockEntity(pos) instanceof SonnetteBlockEntity be && be.bien() == b.id) return pos;
+        }
+        b.sonnette = "";
+        ImmobilierNetwork.change(server);
+        return null;
+    }
+
     // ---------------------------------------------------------------- pose
 
     @Override

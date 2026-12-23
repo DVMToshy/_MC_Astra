@@ -65,7 +65,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class ImmobilierNetwork {
     /** Ce qu'un joueur demande. {@code id} : le bien, la catégorie... */
-    public static final int LIRE = 0, OUVRIR = 1, AJOUTER = 2, ECRIRE = 3, SUPPRIMER = 4, RESTAURER = 5, DELIMITER = 6, VISER = 7, ALLER = 8,
+    public static final int LIRE = 0, OUVRIR = 1, AJOUTER = 2, ECRIRE = 3, SUPPRIMER = 4, RESTAURER = 5, SONNETTE = 6, VISER = 7, ALLER = 8,
             REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13, HABITER = 14, CONFIER = 15, HAUTEUR = 16;
     /** Ce que le client fait de l'état reçu : le garder, ouvrir le livre, ouvrir la fiche à modifier. */
     public static final int GARDER = 0, LIVRE = 1, FICHE = 2;
@@ -426,9 +426,8 @@ public final class ImmobilierNetwork {
                 b.supprime = 0;
                 change(p.server);
             }
-            case DELIMITER -> {
-                if (!peut(p, b, Immobilier.DELIMITER) || b.supprime > 0) return;
-                Metre.commencer(p, cle, b);
+            case SONNETTE -> {
+                if (peut(p, b, 0) && b.supprime == 0) dire(p, Metre.reprendreSonnette(p, b));
             }
             case VISER -> {
                 if (b != null) viser(p, b);
@@ -719,7 +718,7 @@ public final class ImmobilierNetwork {
             return "Il te faut un appareil photo : " + new ItemStack(appareil(etat.reglages)).getHoverName().getString() + ".";
         }
         if (etat.reglages.surTerrain()) {
-            if (b.terrain == null) return "Délimite d'abord le terrain de ce bien.";
+            if (b.terrain == null) return "Mesure d'abord ce bien avec le mètre ruban.";
             if (!b.terrain.contient(p, etat.reglages.marge())) return "Tu es trop loin de ce bien.";
         }
         return null;
@@ -834,7 +833,7 @@ public final class ImmobilierNetwork {
             }
         }
         if (!appareil) return;
-        if (b == null) dire(p, "Aucun de tes biens n'est délimité ici.");
+        if (b == null) dire(p, "Aucun de tes biens n'est mesuré ici.");
         else viser(p, b);
     }
 

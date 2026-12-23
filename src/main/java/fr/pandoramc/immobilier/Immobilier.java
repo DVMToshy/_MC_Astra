@@ -28,7 +28,7 @@ public final class Immobilier {
 
     /** Droits d'un agent (bits). */
     public static final int PHOTOS = 1, AJOUTER = 2, DELIMITER = 4, PRIX = 8, ETAT = 16, SUPPRIMER = 32, TOUS = 63;
-    public static final String[] DROITS = {"Prendre et retirer des photos", "Ajouter un bien", "Délimiter le terrain", "Changer le loyer et la cession",
+    public static final String[] DROITS = {"Prendre et retirer des photos", "Ajouter un bien", "Mesurer avec le mètre", "Changer le loyer et la cession",
             "Changer l'état", "Supprimer un bien"};
 
     /** Infos affichées sur une fiche ; la surface (la première) vient du terrain délimité. */

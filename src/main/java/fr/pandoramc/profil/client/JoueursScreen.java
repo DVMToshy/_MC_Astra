@@ -478,7 +478,7 @@ public class JoueursScreen extends FeuilleScreen {
         y += 22;
         y = ligne(g, "Où", b.lieu.isEmpty() ? "Non précisé" : b.lieu, x, y, w);
         y = ligne(g, "Type", c == null ? "Inconnu" : c.nom(), x, y, w);
-        y = ligne(g, "Surface", b.terrain == null ? "Non délimité" : b.info(0), x, y, w);
+        y = ligne(g, "Surface", b.terrain == null ? "Pas mesuré" : b.info(0), x, y, w);
         if (!b.loyer.isEmpty()) {
             StringBuilder s = new StringBuilder();
             for (Lot l : b.loyer) s.append(s.isEmpty() ? "" : " + ").append(l.qte()).append(' ').append(l.item().getHoverName().getString());
