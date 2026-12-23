@@ -9,6 +9,8 @@ import java.util.function.IntConsumer;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.dependance.Dependance;
+import fr.pandoramc.guide.Guides;
+import fr.pandoramc.guide.client.GuideScreen;
 import fr.pandoramc.labo.Effet;
 import fr.pandoramc.labo.Labo;
 import fr.pandoramc.labo.LaboReglages;
@@ -168,7 +170,16 @@ public class DrogueScreen extends Screen {
             nombre(g, c.nom, t, x + i % 2 * (col + 12), y + i / 2 * 31, col, v, c.base, c.min, c.max, c.pas, n -> regles.cles.put(c, n));
             i++;
         }
-        return y + (i + 1) / 2 * 31;
+        y += (i + 1) / 2 * 31;
+        if (page != 0) return y;
+        Component lire = Ui.modernBold("Lire le guide du labo"), recevoir = Ui.modernBold("Recevoir le livre");
+        int lw = font.width(lire) + 20, rw = font.width(recevoir) + 20;
+        bouton(g, lire, x, y + 2, lw, sur(x, y + 2, lw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> minecraft.setScreen(new GuideScreen("drogue").depuis(this)));
+        bouton(g, recevoir, x + lw + 6, y + 2, rw, sur(x + lw + 6, y + 2, rw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> {
+            PacketDistributor.sendToServer(new Guides.Donner("drogue"));
+            dire("Le livre est dans ton inventaire");
+        });
+        return y + 22;
     }
 
     private int drogues(GuiGraphics g, int x, int y, int w) {

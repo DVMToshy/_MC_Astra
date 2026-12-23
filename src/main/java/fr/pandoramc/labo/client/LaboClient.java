@@ -39,6 +39,23 @@ public final class LaboClient {
         Labo.coupeur = () -> {
             if (Minecraft.getInstance().screen instanceof LaboScreen s) s.coupure();
         };
+        fr.pandoramc.guide.client.GuideScreen.dessin("labo.cuve", 58, LaboClient::couleursCuve);
+    }
+
+    /** Guide du labo : le passage des couleurs de la cuve, et où s'arrêter pour chaque effet. */
+    private static void couleursCuve(fr.pandoramc.guide.client.GuideScreen s, net.minecraft.client.gui.GuiGraphics g, int x, int y, int w) {
+        for (int i = 0; i < w; i++) g.fill(x + i, y + 22, x + i + 1, y + 32, 0xFF000000 | Effet.tourbillon(i / (float) w));
+        g.renderOutline(x - 1, y + 21, w + 2, 12, 0xFF2C2621);
+        List<Effet> tous = java.util.Arrays.stream(Effet.values()).filter(Effet::actif).sorted(java.util.Comparator.comparing(Effet::place)).toList();
+        for (int i = 0; i < tous.size(); i++) {
+            // Une étiquette sur deux passe dessous, sur deux hauteurs, pour que les noms ne se touchent pas.
+            Effet e = tous.get(i);
+            int cx = x + Math.round(e.place() * w), rang = i / 2 % 2 * 8;
+            boolean haut = i % 2 == 0;
+            g.fill(cx, haut ? y + 8 + rang : y + 33, cx + 1, haut ? y + 21 : y + 38 + rang, 0xFF6E5A40);
+            float demi = 22, tx = Math.clamp(cx, x + demi, x + w - demi);
+            s.legende(g, e.nom(), tx, haut ? y + 6 + rang : y + 44 + rang, 44, 0xFF2C2621);
+        }
     }
 
     public static void couleurs(RegisterColorHandlersEvent.Item event) {

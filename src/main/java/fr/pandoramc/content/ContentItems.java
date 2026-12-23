@@ -320,6 +320,7 @@ public final class ContentItems {
         if (id.equals("livre_de_recettes")) return new fr.pandoramc.carnet.RecipeBookItem(props.stacksTo(1));
         if (id.equals("page_de_recette")) return new fr.pandoramc.carnet.RecipePageItem(props.stacksTo(1));
         if (id.equals("plan_d_arme")) return new fr.pandoramc.armes.PlanItem(props.stacksTo(1));
+        if (id.startsWith(fr.pandoramc.guide.GuideItem.PREFIXE)) return new fr.pandoramc.guide.GuideItem(props.stacksTo(1), id);
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
         if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));

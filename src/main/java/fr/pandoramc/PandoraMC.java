@@ -132,6 +132,8 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
         // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.
         fr.pandoramc.labo.Labo.register(modEventBus);
+        // Livres tutoriels (guide_<nom>).
+        modEventBus.addListener(fr.pandoramc.guide.Guides::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Labo.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.LaboReglages.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Drogues.class);
