@@ -42,7 +42,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Système Agriculture : bacs, semences, arrosoir. Réglages : F6 › Systèmes › Agriculture. */
 public final class Agriculture {
-    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>();
+    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>(), ENGRAIS_BLOCS = new ArrayList<>();
     /** Bacs chargés, par monde (côté serveur). */
     private static final Map<Level, Set<BacBlockEntity>> CHARGES = new WeakHashMap<>();
     /** Cuves à pompe chargées, par monde. */
@@ -55,12 +55,19 @@ public final class Agriculture {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MaterielBlockEntity>> MATERIEL = BLOCK_ENTITIES.register("materiel_de_culture",
             () -> BlockEntityType.Builder.of(MaterielBlockEntity::new, MATERIELS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EngraisBlockEntity>> ENGRAIS = BLOCK_ENTITIES.register("engrais_de_culture",
+            () -> BlockEntityType.Builder.of(EngraisBlockEntity::new, ENGRAIS_BLOCS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
     private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, PandoraMC.MODID);
     /** Eau d'un arrosoir, en %. */
     public static final Supplier<DataComponentType<Float>> EAU = COMPONENTS.registerComponentType("arrosoir_eau",
             b -> b.persistent(Codec.FLOAT).networkSynchronized(ByteBufCodecs.FLOAT));
     public static final Supplier<DataComponentType<Boolean>> EAU_SALE = COMPONENTS.registerComponentType("arrosoir_sale",
             b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
+    /** Doses qui restent dans un bloc d'engrais ramassé. */
+    public static final Supplier<DataComponentType<Integer>> DOSES = COMPONENTS.registerComponentType("engrais_doses",
+            b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     private Agriculture() {}
 
@@ -71,6 +78,11 @@ public final class Agriculture {
     /** Lampe ({@code "materiel": true}). */
     public static void addMateriel(DeferredBlock<? extends Block> block) {
         MATERIELS.add(block);
+    }
+
+    /** Composteur, fumier… ({@code "engrais": true}). */
+    public static void addEngrais(DeferredBlock<? extends Block> block) {
+        ENGRAIS_BLOCS.add(block);
     }
 
     static void charge(BacBlockEntity be, boolean la) {

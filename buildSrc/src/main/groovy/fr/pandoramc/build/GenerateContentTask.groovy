@@ -793,6 +793,8 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         // Lampe de culture (voir agriculture.Materiel : l'id du bloc dit laquelle).
         if (data.materiel == true) block.materiel = true
+        // Bloc qui garde des doses d'engrais (voir agriculture.Engrais).
+        if (data.engrais == true) block.engrais = true
         // Table sur laquelle on remplit les sachets de champignons séchés.
         if (data.ensachage == true) block.ensachage = true
         if (data.contenant != null) {

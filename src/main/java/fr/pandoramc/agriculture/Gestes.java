@@ -46,7 +46,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * et montre le geste à tous les joueurs autour.
  */
 public final class Gestes {
-    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR }
+    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR, ENGRAIS }
 
     /** Un geste et les emplacements touchés. {@code message} : pourquoi rien n'est possible. */
     public record Geste(Type type, List<Integer> places, @Nullable String message) {
@@ -65,7 +65,7 @@ public final class Gestes {
 
         /** Dure tant que le clic est tenu ; les autres gestes sont immédiats. */
         public boolean tenu() {
-            return type == Type.ARROSER || type == Type.SEMER || jauge();
+            return type == Type.ARROSER || type == Type.SEMER || type == Type.ENGRAIS || jauge();
         }
     }
 
@@ -74,6 +74,8 @@ public final class Gestes {
     public static final float VERT = 0.72F, DEMI = 0.09F;
     /** Un bac vide se remplit en tant de ticks. */
     static final int REMPLIR = 80;
+    /** Une dose d'engrais est versée en tant de ticks. */
+    private static final int VERSER = 26;
     private static final double PORTEE = 7;
 
     private static final class Session {
@@ -110,6 +112,13 @@ public final class Gestes {
         if (stack.getItem() instanceof ArrosoirItem) {
             return ArrosoirItem.eau(stack) > 0 ? new Geste(Type.ARROSER, List.of(), null) : Geste.non("L’arrosoir est vide : remplis-le dans de l’eau");
         }
+        Engrais engrais = Engrais.deDose(stack);
+        if (engrais != null) {
+            String refus = be.refuse(engrais);
+            int n = be.bloc().bac().blocs;
+            if (refus == null && stack.getCount() < n && !player.hasInfiniteMaterials()) refus = "Il faut " + n + " doses pour un bac de cette taille";
+            return refus != null ? Geste.non(refus) : new Geste(Type.ENGRAIS, List.of(), null);
+        }
         int premier = proches.getFirst();
         Plant vu = be.plant(premier);
         Plante semence = Plante.deSemence(stack);
@@ -137,6 +146,8 @@ public final class Gestes {
             if (g.message != null) p.displayClientMessage(Component.literal(g.message), true);
             return;
         }
+        Session avant = SESSIONS.get(p.getUUID());
+        if (avant != null && avant.geste.type == Type.ENGRAIS) return;   // la dose en cours se finit d'abord
         be.jardinier = p.getUUID();
         be.setChanged();
         Session s = new Session(p, be.getBlockPos(), g);
@@ -195,6 +206,7 @@ public final class Gestes {
                 s.lache = true;   // le premier plant est toujours semé, et un bocal ouvert se vide jusqu'au bout
                 return;
             }
+            if (s.geste.type == Type.ENGRAIS && valide(p, s)) return;   // une dose commencée est versée en entier
             SESSIONS.remove(p.getUUID());
             montrer(p, s.geste.type, false);
             if (s.geste.type != Type.RECOLTER || f.note() <= 0 || !valide(p, s)) return;
@@ -288,6 +300,25 @@ public final class Gestes {
         return s.fait < s.geste.places.size() && (s.plante.champignon || !main.isEmpty() && !s.lache);
     }
 
+    /** L'engrais tombe sur tout le bac, puis agit. Faux quand c'est fini. */
+    private static boolean engrais(ServerPlayer p, BacBlockEntity be, Session s, long age) {
+        Engrais e = Engrais.deDose(s.item);
+        ItemStack main = p.getMainHandItem();
+        int n = be.bloc().bac().blocs;
+        if (e == null || be.refuse(e) != null || main.getCount() < n && !p.hasInfiniteMaterials()) return false;
+        if (age > 5) {
+            Vec3 v = be.monde((int) (age * 7 % be.places()));
+            if (e == Engrais.PURIN_DE_FOUGERE) s.level.sendParticles(ParticleTypes.FALLING_SPORE_BLOSSOM, v.x, v.y + 0.5, v.z, 4, 0.12, 0.05, 0.12, 0);
+            else s.level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, s.item.copyWithCount(1)), v.x, v.y + 0.5, v.z, 3, 0.12, 0.03, 0.12, 0.01);
+            if (age % 6 == 0) s.level.playSound(null, s.pos, e == Engrais.PURIN_DE_FOUGERE ? SoundEvents.BOTTLE_EMPTY : SoundEvents.ROOTED_DIRT_PLACE, SoundSource.PLAYERS, 0.5F, 1.2F);
+        }
+        if (age < VERSER) return true;
+        main.consume(n, p);
+        p.displayClientMessage(Component.literal(be.fertiliser(e)), true);
+        for (int i = 0; i < be.places(); i++) terre(s.level, be.monde(i));
+        return false;
+    }
+
     private static void fini(ServerPlayer p, Session s) {
         montrer(p, s.geste.type, false);
         if (s.geste.type != Type.SEMER || !s.plante.champignon || s.semes == 0 || p.hasInfiniteMaterials()) return;
@@ -317,6 +348,13 @@ public final class Gestes {
             }
             if (s.geste.type == Type.SEMER) {
                 if (!semer(p, be, s, age)) {
+                    it.remove();
+                    fini(p, s);
+                }
+                continue;
+            }
+            if (s.geste.type == Type.ENGRAIS) {
+                if (!engrais(p, be, s, age)) {
                     it.remove();
                     fini(p, s);
                 }

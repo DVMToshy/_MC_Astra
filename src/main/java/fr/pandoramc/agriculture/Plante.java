@@ -56,6 +56,11 @@ public enum Plante {
         return name().toLowerCase(java.util.Locale.ROOT);
     }
 
+    /** Haricots, pois et lentilles nourrissent la terre au lieu de l'épuiser. */
+    public boolean legumineuse() {
+        return this == HARICOT || this == PETIT_POIS || this == LENTILLE;
+    }
+
     /** Sachet de graines ou bocal de mycélium. */
     public String semence() {
         return (champignon ? "mycelium_" : "graines_") + id();

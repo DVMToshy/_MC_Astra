@@ -1,13 +1,14 @@
 package fr.pandoramc.agriculture;
 
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /** Un plant dans un bac : son âge (0 à 1), ce dont il a souffert (en secondes) et ses notes. */
 public final class Plant {
     /** Ce qui se voit ; l'ordre est celui des noms de modèles. */
     public enum Etat {
         SAIN("sain", "En pleine forme", 0xFF7BD88F), SEC("sec", "Trop sec : arrose-le", 0xFFE0B060), NOYE("noye", "Trop d’eau : laisse sécher", 0xFF6FB3E0),
-        PALE("pale", "Manque de lumière", 0xFFE6E7B0), BRULE("brule", "Trop de lumière", 0xFFFF9A5A), MALADE("noye", "Moisissure : à soigner", 0xFFB9D08A), MORT("mort", "Mort : à arracher", 0xFFE57373);
+        PALE("pale", "Manque de lumière", 0xFFE6E7B0), BRULE("brule", "Brûlé (soleil ou engrais)", 0xFFFF9A5A), MALADE("noye", "Moisissure : à soigner", 0xFFB9D08A), MORT("mort", "Mort : à arracher", 0xFFE57373);
 
         public final String modele, texte;
         public final int couleur;
@@ -31,6 +32,9 @@ public final class Plant {
     boolean abime, estMalade, mort;
     /** Arrosé par une machine : bien, mais jamais parfait. */
     boolean auto;
+    /** Engrais reçu pendant cette pousse. */
+    @Nullable
+    public Engrais engrais;
 
     Plant(Plante plante) {
         this.plante = plante;
@@ -87,6 +91,7 @@ public final class Plant {
         t.putBoolean("EstMalade", estMalade);
         t.putBoolean("Mort", mort);
         t.putBoolean("Auto", auto);
+        if (engrais != null) t.putString("Engrais", engrais.id());
         return t;
     }
 
@@ -106,6 +111,7 @@ public final class Plant {
         x.estMalade = t.getBoolean("EstMalade");
         x.mort = t.getBoolean("Mort");
         x.auto = t.getBoolean("Auto");
+        x.engrais = Engrais.parId(t.getString("Engrais"));
         return x;
     }
 }
