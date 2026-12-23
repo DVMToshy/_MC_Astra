@@ -325,8 +325,6 @@ public final class ImmobilierApp {
         }
         List<Bien> l = new ArrayList<>();
         for (Bien b : etat.ordre()) if (etat.peut(b, 0)) l.add(b);
-        // La corbeille, à la fin.
-        for (Bien b : etat.biens) if (b.supprime > 0 && etat.admin) l.add(b);
         if (l.isEmpty()) {
             s.text(g, "Aucun bien à gérer.", x, ly + 4, MUTED, 0, false);
             return;
@@ -341,10 +339,10 @@ public final class ImmobilierApp {
         for (int k = scroll; k < l.size() && k < scroll + visible; k++) {
             Bien b = l.get(k);
             int ry = ly + (k - scroll) * LIGNE;
-            boolean on = b.id == bien, corbeille = b.supprime > 0;
+            boolean on = b.id == bien;
             round(g, x, ry, lw, LIGNE - 2, 4, on ? INK : s.over(x, ry, lw, LIGNE - 1) ? CLAIR : WHITE);
-            round(g, x + 5, ry + 5, 5, 5, 3, corbeille ? 0xFFB7BDC6 : on && b.etat == Immobilier.LIBRE ? WHITE : COULEURS[b.etat]);
-            s.text(g, s.fit(corbeille ? titre(b) + " (supprimé)" : titre(b), lw - 18, 0), x + 14, ry + 4, on ? WHITE : corbeille || !b.montre ? MUTED : INK, 0, false);
+            round(g, x + 5, ry + 5, 5, 5, 3, on && b.etat == Immobilier.LIBRE ? WHITE : COULEURS[b.etat]);
+            s.text(g, s.fit(titre(b), lw - 18, 0), x + 14, ry + 4, on ? WHITE : !b.montre ? MUTED : INK, 0, false);
             s.hit(x, ry, lw, LIGNE - 1, LaptopScreen.HitKind.CLICK, () -> choisir(b.id));
         }
         barre(g, x + lw + 2, ly, visible * LIGNE, l.size(), visible);
@@ -353,12 +351,6 @@ public final class ImmobilierApp {
 
     private void fiche(GuiGraphics g, Bien b, int x, int y, int w, int h) {
         Categorie c = etat.categorie(b.categorie);
-        if (b.supprime > 0) {
-            s.text(g, s.fit(titre(b), w, 2), x, y + 2, INK, 2, false);
-            s.text(g, "Ce bien est supprimé.", x, y + 20, MUTED, 0, false);
-            s.button(g, x, y + 36, 80, 18, "Restaurer", LaptopScreen.BLUE, WHITE, () -> envoyer("restaurer", b.id, new CompoundTag()));
-            return;
-        }
         // Un champ pas encore modifié suit le serveur.
         if (nom.value.equals(nomVu)) nom.value = b.nom;
         if (lieu.value.equals(lieuVu)) lieu.value = b.lieu;

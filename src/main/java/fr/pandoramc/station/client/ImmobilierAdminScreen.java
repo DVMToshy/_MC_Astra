@@ -421,7 +421,7 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
                     () -> ecrire(new Categorie(c.id(), c.nom(), c.couleur(), c.louer(), c.ceder(), c.periode(), c.photos(), c.infos() ^ bit)));
         }
         y += 41;
-        boolean vide = etat().biens.stream().noneMatch(b -> b.categorie == c.id());
+        boolean vide = etat().biens.stream().noneMatch(b -> b.supprime == 0 && b.categorie == c.id());
         if (!vide || etat().categories.size() < 2) return y;
         supprimer(g, "cat" + c.id(), "Supprimer la catégorie", x, y, w, mx, my, () -> ClientImmo.action(ImmobilierNetwork.SANS_CATEGORIE, c.id()));
         return y + 22;
@@ -549,7 +549,7 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
             y2 = regle(g, "Distance permise autour du terrain", r.marge() + (r.marge() > 1 ? " blocs" : " bloc"), x2, y2, d, mx, my,
                     s -> ecrire(new Reglages(r.agence(), r.appareil(), r.taille(), r.surTerrain(), Math.clamp(r.marge() + s, 0, 64), r.cacher(), r.main(), r.garde(), r.sale())));
         }
-        y2 = regle(g, "Garder un bien supprimé", r.garde() == 0 ? "Non" : r.garde() + (r.garde() > 1 ? " jours" : " jour"), x2, y2, d, mx, my,
+        if (etat().serveur) y2 = regle(g, "Garder un bien supprimé", r.garde() == 0 ? "Non" : r.garde() + (r.garde() > 1 ? " jours" : " jour"), x2, y2, d, mx, my,
                 s -> ecrire(new Reglages(r.agence(), r.appareil(), r.taille(), r.surTerrain(), r.marge(), r.cacher(), r.main(), Math.clamp(r.garde() + s, 0, 60), r.sale())));
         y2 = aide(g, x2, y2, d, "Les photos restent sur le serveur.", "Un joueur ne les reçoit que", "lorsqu'il ouvre la page du bien.");
         return Math.max(y, y2);
