@@ -331,8 +331,9 @@ public final class NpcDirectory {
         }
         Entity npc = level.getEntity(uuid);
         if (npc != null && !npc.isAlive()) {
-            // Cadavre de bandit encore au sol (le temps du dépeçage) : il bloquerait la réapparition, on l'enlève.
+            // Cadavre encore au sol : il bloquerait la réapparition, on l'enlève.
             if (npc instanceof fr.pandoramc.mob.Bandit) npc.discard();
+            else if (npc instanceof MerchantNpc) npc.remove(Entity.RemovalReason.KILLED);
             npc = null;
         }
         BlockPos at = BlockPos.containing(e.x, e.y, e.z);
@@ -387,8 +388,12 @@ public final class NpcDirectory {
             }
             Entity npc = s.level.getEntity(s.npc);
             if (npc != null && !npc.isAlive()) {
-                // Cadavre de bandit chargé avec sa zone : on l'enlève pour qu'il puisse réapparaître.
+                // Cadavre chargé avec sa zone : on l'enlève pour qu'il puisse réapparaître.
                 if (s.waitUntil > 0 && npc instanceof fr.pandoramc.mob.Bandit) npc.discard();
+                else if (s.waitUntil > 0 && npc instanceof MerchantNpc) {
+                    npc.remove(Entity.RemovalReason.KILLED);
+                    MerchantRespawns.reviveNow(s.level, s.npc);
+                }
                 npc = null;
             }
             if (s.waitUntil > 0) {

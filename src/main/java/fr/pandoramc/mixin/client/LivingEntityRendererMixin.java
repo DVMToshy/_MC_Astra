@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import fr.pandoramc.mob.Corps;
+import fr.pandoramc.mob.Morts;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.LivingEntity;
@@ -15,7 +16,7 @@ import net.minecraft.world.entity.LivingEntity;
 public abstract class LivingEntityRendererMixin {
     @Inject(method = "getOverlayCoords", at = @At("HEAD"), cancellable = true)
     private static void pandoramc$corps(LivingEntity entity, float u, CallbackInfoReturnable<Integer> cir) {
-        if (entity.deathTime > 10 && entity.hurtTime <= 0 && Corps.handles(entity)) {
+        if (entity.deathTime > 10 && entity.hurtTime <= 0 && (Corps.handles(entity) || entity instanceof Morts.Cadavre)) {
             cir.setReturnValue(OverlayTexture.pack(OverlayTexture.u(u), OverlayTexture.v(false)));
         }
     }
