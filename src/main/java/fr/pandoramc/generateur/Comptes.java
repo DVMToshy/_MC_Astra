@@ -50,7 +50,9 @@ public final class Comptes {
             {"reserve", "Coffre des PNJ marchands (Maj + clic droit)"},
             {"documents", "Écrire et imprimer des documents"},
             {"documents.gerer", "Supprimer les documents de la faction"},
-            {"immobilier", "Gérer l'agence immobilière"}};
+            {"immobilier.voir", "Voir les biens immobiliers"},
+            {"immobilier.agents", "Nommer les agents immobiliers"},
+            {"immobilier", "Gérer toute l'agence immobilière"}};
     public static final int MAX_ACCOUNTS = 64, MAX_GRADES = 12, MAX_NAME = 24;
 
     private Comptes() {}
@@ -178,7 +180,8 @@ public final class Comptes {
     static boolean hasGrade(Bases.Base b, int gradeId, String perm) {
         if (rank(b, gradeId) == 0) return true;   // dirigeant
         Grade g = grade(b, gradeId);
-        return g != null && g.perms.contains(perm);
+        // Gérer l'agence immobilière comprend voir les biens et nommer les agents.
+        return g != null && (g.perms.contains(perm) || perm.startsWith("immobilier.") && g.perms.contains("immobilier"));
     }
 
     static boolean has(Bases.Base b, Compte c, String perm) {
@@ -251,9 +254,9 @@ public final class Comptes {
         Grade chef = newGrade(b, "Dirigeant", 0xE5484D);
         for (String[] p : PERMS) chef.perms.add(p[0]);
         Grade off = newGrade(b, "Officier", 0xF5A524);
-        off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer", "immobilier"));
+        off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer", "immobilier.voir", "immobilier.agents", "immobilier"));
         Grade mem = newGrade(b, "Membre", 0x7B8CFF);
-        mem.perms.addAll(List.of("generateur", "gestion", "reserve", "documents"));
+        mem.perms.addAll(List.of("generateur", "gestion", "reserve", "documents", "immobilier.voir"));
         off.perms.add("membres");
         Membre m = new Membre();
         m.uuid = player.getStringUUID();
@@ -369,6 +372,10 @@ public final class Comptes {
             o.addProperty("gradeCouleur", g == null ? 0xB7BDC6 : g.couleur);
             JsonArray perms = new JsonArray();
             for (String[] p : PERMS) if (has(b, c, p[0])) perms.add(p[0]);
+            // Un agent immobilier ouvre l'appli même si son grade ne le permet pas.
+            if (has(b, c, "immobilier.voir") || has(b, c, "immobilier.agents") || fr.pandoramc.immobilier.ImmobilierNetwork.agent(player, key) != null) {
+                perms.add("immobilier.appli");
+            }
             o.add("perms", perms);
         }
         return o;
@@ -717,6 +724,11 @@ public final class Comptes {
         for (String k : new ArrayList<>(SESSIONS.keySet())) {
             if (k.endsWith(suffix)) LaptopNetwork.sendAccount(p, BlockPos.of(Long.parseLong(k.substring(0, k.indexOf('|')))));
         }
+    }
+
+    /** Les droits de ce joueur ont changé en dehors du PC (agent immobilier) : ses PC ouverts s'adaptent. */
+    public static void actualiser(MinecraftServer server, String uuid) {
+        refresh(server, uuid, null);
     }
 
     private static void send(ServerPlayer player, String key, Bases.Base b, Compte me, String msg) {

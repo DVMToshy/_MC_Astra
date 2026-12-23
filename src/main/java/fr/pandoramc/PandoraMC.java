@@ -145,6 +145,7 @@ public class PandoraMC {
         fr.pandoramc.catalogue.Catalogues.register(modEventBus);
         // Catalogue immobilier : biens, agents, photos prises en jeu (F6 › Systèmes › Immobilier).
         modEventBus.addListener(fr.pandoramc.immobilier.ImmobilierNetwork::register);
+        modEventBus.addListener(fr.pandoramc.immobilier.ImmobilierPc::register);
         fr.pandoramc.immobilier.ImmobilierBlockEntity.BLOCK_ENTITIES.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.immobilier.ImmobilierNetwork.class);
         modEventBus.addListener(fr.pandoramc.tableau.Tableaux::register);
