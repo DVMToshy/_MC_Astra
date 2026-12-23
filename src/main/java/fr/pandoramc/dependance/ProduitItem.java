@@ -1,5 +1,6 @@
 package fr.pandoramc.dependance;
 
+import fr.pandoramc.labo.LaboReglages;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -18,7 +19,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Item simple de la plateforme. S'il est dans la liste d'une dépendance (cigarette, drogue… ou médicament de la cure),
+ * Item simple de la plateforme. S'il est dans la liste d'une dépendance (cigarette, drogue… ou médicament de la cure) ou des drogues,
  * on le prend en gardant le clic droit enfoncé ; sinon il ne fait rien.
  */
 public class ProduitItem extends Item {
@@ -28,6 +29,11 @@ public class ProduitItem extends Item {
         super(properties);
     }
 
+    /** Produit ou cure d'une dépendance, ou drogue choisie dans F6 › Systèmes › Drogue. */
+    private boolean sePrend() {
+        return Dependance.listed(this) || LaboReglages.drogue(this) != null;
+    }
+
     /** Se fume : de la fumée au lieu du bruit de boisson. */
     private boolean smoked() {
         return BuiltInRegistries.ITEM.getKey(this).getPath().contains("cigar");
@@ -35,12 +41,12 @@ public class ProduitItem extends Item {
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return Dependance.listed(this) ? TICKS : super.getUseDuration(stack, entity);
+        return sePrend() ? TICKS : super.getUseDuration(stack, entity);
     }
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return Dependance.listed(this) ? UseAnim.DRINK : super.getUseAnimation(stack);
+        return sePrend() ? UseAnim.DRINK : super.getUseAnimation(stack);
     }
 
     @Override
@@ -50,11 +56,11 @@ public class ProduitItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        if (!Dependance.listed(this)) return super.use(level, player, hand);
+        if (!sePrend()) return super.use(level, player, hand);
         ItemStack stack = player.getItemInHand(hand);
         // Seul le serveur sait si ça sert à quelque chose : c'est lui qui lance le geste, le client suit.
         if (player instanceof ServerPlayer p) {
-            String refusal = Dependance.refusal(p, this);
+            String refusal = LaboReglages.drogue(this) != null ? null : Dependance.refusal(p, this);
             if (refusal != null) {
                 p.displayClientMessage(Component.literal(refusal), true);
                 return InteractionResultHolder.fail(stack);

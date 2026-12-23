@@ -134,6 +134,7 @@ public class PandoraMC {
         fr.pandoramc.labo.Labo.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Labo.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.LaboReglages.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Drogues.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.Trip.class);
 
         // Cuisine interactive : aliments posés sur un grill qui cuisent sous nos yeux.

@@ -86,6 +86,8 @@ public class LaboScreen extends Screen {
     private boolean sauve;
     // sachet
     private int dedans, touches;
+    /** Chapeaux à mettre dans le sachet. */
+    private final int par = Cle.SACHET_CHAPEAUX.val();
     private float chute = -1, chuteX, zip, zipFaute;
     private boolean zippe;
 
@@ -159,10 +161,10 @@ public class LaboScreen extends Screen {
                 }
             }
             case TABLE -> {
-                if (dedans < 3 && chute < 0) {
+                if (dedans < par && chute < 0) {
                     chute = 0;
                     chuteX = (float) x;
-                } else if (dedans >= 3 && !zippe && Math.abs(x - zipX(0)) < 22 && Math.abs(y - zipY()) < 18) {
+                } else if (dedans >= par && !zippe && Math.abs(x - zipX(0)) < 22 && Math.abs(y - zipY()) < 18) {
                     zippe = true;
                     zip = 0;
                 }
@@ -659,7 +661,7 @@ public class LaboScreen extends Screen {
     }
 
     private float sachetX() {
-        return width / 2F + (dedans < 3 && fin < 0 ? Mth.sin(temps * 0.9F) * 34 : 0);
+        return width / 2F + (dedans < par && fin < 0 ? Mth.sin(temps * 0.9F) * 34 : 0);
     }
 
     private float zipX(float t) {
@@ -672,8 +674,8 @@ public class LaboScreen extends Screen {
 
     private void tickSachet(float dt) {
         float s = tailleSachet(), haut = zipY() - s * 0.13F;
-        if (dedans < 3) {
-            dire("Clique pour lâcher le chapeau dans le sachet, sans toucher les bords (" + dedans + "/3)", BLANC);
+        if (dedans < par) {
+            dire("Clique pour lâcher le chapeau dans le sachet, sans toucher les bords (" + dedans + "/" + par + ")", BLANC);
             if (chute < 0) return;
             float avant = chute;
             chute += dt * 2.4F;
@@ -752,21 +754,21 @@ public class LaboScreen extends Screen {
         if (chute >= 0) {
             float t = chute, but = y + s * 0.12F, de = zipY() - s * 0.30F;
             objet(g, sec, Mth.lerp(Math.max(0, t - 0.35F) / 0.65F, chuteX, x), Mth.lerp(t * t, de, but), t < 0.4F ? 520 : 300, s * 0.32F, 20 + t * 40, t * 200);
-        } else if (dedans < 3 && fin < 0) {
+        } else if (dedans < par && fin < 0) {
             objet(g, sec, (float) mx, zipY() - s * 0.30F, 520, s * 0.32F, 20, 30);
         }
         g.flush();
         Lighting.setupForFlatItems();   // de face, le film et les bandes gardent leurs vraies couleurs
-        objet(g, new ItemStack(Labo.item(plein ? Labo.SACHET_PLEIN : Labo.SACHET)), x, y, 400, s * gonfle, 4, dedans < 3 ? Mth.sin(temps * 0.9F) * 6 : 0);
+        objet(g, new ItemStack(Labo.item(plein ? Labo.SACHET_PLEIN : Labo.SACHET)), x, y, 400, s * gonfle, 4, dedans < par ? Mth.sin(temps * 0.9F) * 6 : 0);
         g.flush();
         Lighting.setupFor3DItems();
         RenderSystem.clear(256, Minecraft.ON_OSX);
         g.pose().pushPose();
         g.pose().translate(0, 0, 900);
-        if (dedans < 3 && fin < 0) {
+        if (dedans < par && fin < 0) {
             int w = (int) (s * 0.27F * Cle.SACHET_LARGE.pct() * 0.55F), by = (int) (zipY() - s * 0.16F);
             Ui.smoothRound(g, (int) x - w, by, w * 2, 3, 1, 0xB07BD389);
-        } else if (dedans >= 3 && !plein && fin < 0) {
+        } else if (dedans >= par && !plein && fin < 0) {
             int a = (int) zipX(0), b = (int) zipX(1), zy = (int) zipY();
             int haut = Math.max(6, Math.round(s * 0.085F)), c = (int) zipX(zip), pulse = zippe ? 0 : (int) (2 * Mth.sin(temps * 6));
             Ui.smoothRound(g, a - 2, zy - haut / 2, b - a + 4, haut, 1, 0xFF2B5AA8);
@@ -796,7 +798,7 @@ public class LaboScreen extends Screen {
             case CUVE -> lance ? couleur() : 0;
             case PRESSE -> phase == 0 ? 0 : phase == 1 ? (remplis[0] + remplis[1] + remplis[2] + remplis[3]) / 8 : 0.5F + coups / 6F;
             case ALAMBIC -> lance ? avancee() : 0;
-            default -> (dedans + zip) / 4;
+            default -> (dedans + zip) / (par + 1F);
         };
         Ui.smoothRound(g, cx - 90, 40, 180, 5, 2, 0x40FFFFFF);
         if (p > 0.02F) Ui.smoothRound(g, cx - 90, 40, Math.max(5, (int) (180 * Math.min(1, p))), 5, 2, 0xFF8E9BFF);

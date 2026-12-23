@@ -91,6 +91,8 @@ public final class Hallucinations {
     private static PostChain chaine;
     private static boolean casse;
     private static int w, h, attente, coeur;
+    /** Au-delà, l'image deviendrait illisible. */
+    private static final float MAX = 1.5F;
     private static final Map<Effet, Float> FORCES = new EnumMap<>(Effet.class);
 
     private Hallucinations() {}
@@ -114,8 +116,10 @@ public final class Hallucinations {
         if (p == null || p.isSpectator()) return;
         float f = force(p.getId()) * Cle.FORCE.pct();
         if (f <= 0) return;
-        for (Effet e : Trip.VUS.get(p.getId()).effets()) FORCES.put(e, f);
-        FORCES.merge(Effet.LUEUR, f * 0.45F, Math::max);   // la base vient toujours des lampions bleus
+        Trip.Vu vu = Trip.VUS.get(p.getId());
+        f *= vu.force();
+        for (Effet e : vu.effets()) if (e.actif()) FORCES.put(e, Math.min(MAX, f * e.force()));
+        if (Effet.LUEUR.actif()) FORCES.merge(Effet.LUEUR, Math.min(MAX, f * Cle.FOND.pct()), Math::max);   // la base vient toujours des lampions bleus
     }
 
     /** Réglage de confort de Minecraft : « Effets de distorsion ». */
@@ -371,7 +375,7 @@ public final class Hallucinations {
             float k = Mth.lerp(g, 1, s < 0 ? 1 + 0.65F * s : 1 + 1.1F * s);
             ps.scale(k, k, k);
         }
-        if (e instanceof AbstractClientPlayer) tangue(ps, e, force(e.getId()));
+        if (e instanceof AbstractClientPlayer && Cle.YEUX.oui()) tangue(ps, e, force(e.getId()));
     }
 
     private static void tangue(PoseStack ps, LivingEntity e, float f) {
@@ -411,7 +415,7 @@ public final class Hallucinations {
         @Override
         public void render(PoseStack ps, MultiBufferSource buffers, int light, AbstractClientPlayer p, float limb, float limbAmount, float pt, float age, float yaw, float pitch) {
             float f = force(p.getId());
-            if (f <= 0.02F || p.isInvisible()) return;
+            if (f <= 0.02F || p.isInvisible() || !Cle.YEUX.oui()) return;
             int rgb = Effet.couleur(Trip.VUS.get(p.getId()).effets().stream().map(Effet::id).toList());
             int alpha = (int) (255 * f * (0.8F + 0.2F * Mth.sin(age * 0.15F)));
             ps.pushPose();
