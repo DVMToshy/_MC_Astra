@@ -16,7 +16,6 @@ import fr.pandoramc.immobilier.ImmobilierNetwork;
 import fr.pandoramc.immobilier.client.ClientImmo;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -26,8 +25,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Menu Systèmes › Immobilier : tous les biens du catalogue, ses catégories, les agents et leurs droits, et les photos.
- * Chaque changement s'applique tout de suite pour tout le serveur.
+ * Réglages d'une agence immobilière : ses biens, ses catégories, ses agents et leurs droits, ses photos. Un membre dont le grade gère
+ * l'agence de sa faction l'ouvre depuis le livre ; le staff, depuis Systèmes › Immobilier, avec en plus la liste de toutes les agences.
+ * Chaque changement s'applique tout de suite.
  */
 public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
     private static final int HEAD = 34, GAUCHE = 122, LIGNE = 20;
@@ -51,14 +51,25 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
     private Runnable champFin = () -> {};
     private Hit champHit;
 
-    public ImmobilierAdminScreen(Screen parent) {
+    /** Ouvert depuis le F6 (staff) plutôt que depuis le livre. */
+    private final boolean staff;
+    /** La liste des agences est affichée ; {@code confier} : clé de celle qu'on est en train de confier à une faction. */
+    private boolean liste;
+    private String confier;
+
+    public ImmobilierAdminScreen(Screen parent, boolean staff) {
         super(Component.literal("Immobilier"));
         this.parent = parent;
-        ClientImmo.lire();
+        this.staff = staff;
+        if (staff) ClientImmo.lireSienne();
+        else ClientImmo.lire();
     }
 
+    /** Son grade a changé : il ne gère plus l'agence. */
     @Override
-    public void rafraichir() {}
+    public void rafraichir() {
+        if (!staff && !etat().admin) onClose();
+    }
 
     private static Etat etat() {
         return ClientImmo.etat;
@@ -114,8 +125,8 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
         Ui.smoothRound(g, x0 + 8, y0 + 8, 18, 18, 6, back ? 0x33FFFFFF : 0x1AFFFFFF);
         Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
         hits.add(new Hit(x0 + 8, y0 + 8, 18, 18, this::onClose));
-        g.drawString(font, Ui.modern("Systèmes"), x0 + 33, y0 + 6, 0xFF8E9298, false);
-        g.drawString(font, Ui.modernTitle("Immobilier"), x0 + 33, y0 + 17, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(staff ? "Systèmes" : SystemsScreen.fit(font, etat().faction, W - 150)), x0 + 33, y0 + 6, 0xFF8E9298, false);
+        g.drawString(font, Ui.modernTitle(staff ? "Immobilier" : "Agence immobilière"), x0 + 33, y0 + 17, Ui.TEXT, false);
         Component act = Ui.modernBold("Actualiser");
         int bw = font.width(act) + 20;
         pill(g, act, x0 + W - bw - 10, y0 + 9, bw, 16, SystemsScreen.in(mx, my, x0 + W - bw - 10, y0 + 9, bw, 16) ? 0xFF3DBA6F : VERT, 0xFFFFFFFF);
@@ -124,6 +135,22 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
             ClientImmo.lire();
         }));
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
+        if (staff && etat().serveur) {
+            // Quelle agence on règle : un clic montre la liste.
+            int ax = x0 + 118, aw = W - bw - 10 - 118 - 6;
+            boolean h = SystemsScreen.in(mx, my, ax, y0 + 9, aw, 16);
+            pill(g, Ui.modernBold(liste ? "Fermer la liste" : SystemsScreen.fit(font, "Agence : " + nomAgence(), aw - 12)), ax, y0 + 9, aw, 16, h || liste ? 0x40FFFFFF : 0x24FFFFFF, 0xFFFFFFFF);
+            hits.add(new Hit(ax, y0 + 9, aw, 16, () -> {
+                finChamp();
+                liste = !liste;
+                confier = null;
+                scrollG = scrollD = 0;
+            }));
+        }
+        if (liste) {
+            agences(g, x0, W, mx, my);
+            return;
+        }
         int tw = (W - 22 - 12) / 4;
         for (int i = 0; i < 4; i++) {
             int o = i, tx = x0 + 11 + i * (tw + 4);
@@ -162,6 +189,60 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
         if (haut <= vue) return;
         int h = Math.max(12, vue * vue / haut);
         g.fill(x, top() + (vue - h) * scroll / (haut - vue), x + 2, top() + (vue - h) * scroll / (haut - vue) + h, 0x50FFFFFF);
+    }
+
+    // ---- agences (staff) ----
+
+    private static String nomAgence() {
+        return etat().cle.isEmpty() ? "sans faction" : etat().faction + (etat().fermee ? " (dissoute)" : "");
+    }
+
+    /** Toutes les agences ; celles que personne ne tient peuvent être confiées à une faction. */
+    private void agences(GuiGraphics g, int x0, int W, int mx, int my) {
+        int haut = y0() + HEAD + 5, x = x0 + 11, w = W - 26;
+        boolean dedans = my >= haut && my < bottom();
+        mx = dedans ? mx : -1;
+        g.enableScissor(x0, haut, x0 + W, bottom());
+        int y = haut + 4 - scrollD, debut = y;
+        Immobilier.Choix source = etat().agences.stream().filter(a -> a.cle().equals(confier)).findFirst().orElse(null);
+        y = aide(g, x, y, w, source == null ? "Chaque faction tient sa propre agence. Clique sur une agence pour la régler."
+                : "À quelle faction confier les " + source.nombre() + " biens de « " + source.nom() + " » ?") + 3;
+        for (Immobilier.Choix a : etat().agences) {
+            if (source != null && !a.faction()) continue;
+            boolean ici = source == null && a.cle().equals(etat().cle);
+            boolean donne = source == null && !a.faction() && a.nombre() > 0;
+            int lw = donne ? w - 112 : w;
+            Ui.smoothRound(g, x, y, lw, 22, 5, ici ? 0x3CFFFFFF : SystemsScreen.in(mx, my, x, y, lw, 22) ? 0x24FFFFFF : 0x12FFFFFF);
+            Ui.smoothRound(g, x + 4, y + 5, 4, 12, 2, a.faction() ? 0xFF3A6EA5 : 0xFF6E727A);
+            g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, a.nom(), lw - 18)), x + 12, y + 2, Ui.TEXT, false);
+            String sous = (a.nombre() == 0 ? "Aucun bien" : a.nombre() + (a.nombre() > 1 ? " biens" : " bien")) + (a.faction() ? "" : a.cle().isEmpty() ? ", tenue par le staff" : ", faction dissoute");
+            g.drawString(font, Ui.modern(sous), x + 12, y + 11, PALE, false);
+            visDans(x, y, lw, 22, haut, () -> {
+                scrollG = scrollD = 0;
+                if (source == null) {
+                    liste = false;
+                    ClientImmo.lire(a.cle());
+                    return;
+                }
+                CompoundTag t = new CompoundTag();
+                t.putString("Agence", source.cle());
+                t.putString("Vers", a.cle());
+                confier = null;
+                liste = false;
+                ClientImmo.action(ImmobilierNetwork.CONFIER, 0, t);
+            });
+            if (donne) {
+                pill(g, Ui.modernBold("Confier…"), x + lw + 4, y + 3, 108, 16, SystemsScreen.in(mx, my, x + lw + 4, y + 3, 108, 16) ? 0xFF3DBA6F : VERT, 0xFFFFFFFF);
+                visDans(x + lw + 4, y + 3, 108, 16, haut, () -> {
+                    confier = a.cle();
+                    scrollD = 0;
+                });
+            }
+            y += 25;
+        }
+        if (source != null && etat().agences.stream().noneMatch(Immobilier.Choix::faction)) y = aide(g, x, y, w, "Aucune faction n'a encore été créée.");
+        g.disableScissor();
+        scrollD = Math.clamp(scrollD, 0, Math.max(0, y - debut + 6 - (bottom() - haut)));
     }
 
     // ---- biens ----
@@ -258,12 +339,12 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
             ClientImmo.action(ImmobilierNetwork.DELIMITER, b.id);
         });
         y += 20;
-        bouton(g, "M'y téléporter", x, y, d, b.terrain == null ? 0x14FFFFFF : GRIS, mx, my, () -> {
+        if (etat().serveur) bouton(g, "M'y téléporter", x, y, d, b.terrain == null ? 0x14FFFFFF : GRIS, mx, my, () -> {
             if (b.terrain == null) return;
             minecraft.setScreen(null);
             ClientImmo.action(ImmobilierNetwork.ALLER, b.id);
         });
-        supprimer(g, "bien" + b.id, "Supprimer", x + d + 4, y, w - d - 4, mx, my, () -> ClientImmo.action(ImmobilierNetwork.SUPPRIMER, b.id));
+        supprimer(g, "bien" + b.id, "Supprimer", etat().serveur ? x + d + 4 : x, y, etat().serveur ? w - d - 4 : w, mx, my, () -> ClientImmo.action(ImmobilierNetwork.SUPPRIMER, b.id));
         return y + 22;
     }
 
@@ -376,20 +457,20 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
     private int unAgent(GuiGraphics g, int x, int y, int w, int mx, int my) {
         if (ajoutAgent || etat().agents.isEmpty()) {
             g.drawString(font, Ui.modernBig("Nommer un agent"), x, y, Ui.TEXT, false);
-            y = aide(g, x, y + 14, w, "Il présente des biens et prend leurs photos.", "Choisis un joueur connecté :") + 3;
+            y = aide(g, x, y + 14, w, "Il présente des biens et prend leurs photos.", etat().faction.isEmpty() || etat().fermee ? "Choisis un joueur connecté :" : "Choisis un membre de la faction :") + 3;
             boolean aucun = true;
-            for (PlayerInfo p : minecraft.getConnection().getOnlinePlayers()) {
-                UUID id = p.getProfile().getId();
+            for (Immobilier.Choix p : etat().candidats) {
+                UUID id = UUID.fromString(p.cle());
                 if (etat().agent(id) != null) continue;
                 aucun = false;
-                bouton(g, p.getProfile().getName(), x, y, w, GRIS, mx, my, () -> {
-                    ecrire(new Agent(id, p.getProfile().getName(), Immobilier.TOUS & ~Immobilier.SUPPRIMER, List.of(), 10));
+                bouton(g, p.nom(), x, y, w, GRIS, mx, my, () -> {
+                    ecrire(new Agent(id, p.nom(), Immobilier.TOUS & ~Immobilier.SUPPRIMER, List.of(), 10));
                     agent = id;
                     ajoutAgent = false;
                 });
                 y += 19;
             }
-            return aucun ? aide(g, x, y, w, "Tous les joueurs connectés sont déjà agents.") : y;
+            return aucun ? aide(g, x, y, w, etat().faction.isEmpty() || etat().fermee ? "Tous les joueurs connectés sont déjà agents." : "Tous les membres sont déjà agents.") : y;
         }
         Agent a = lAgent();
         if (a == null) return y;
@@ -598,7 +679,11 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
 
     /** Zone cliquable, coupée à la partie visible du menu. */
     private void vis(int x, int y, int w, int h, Runnable action) {
-        int haut = Math.max(y, top()), bas = Math.min(y + h, bottom());
+        visDans(x, y, w, h, top(), action);
+    }
+
+    private void visDans(int x, int y, int w, int h, int debut, Runnable action) {
+        int haut = Math.max(y, debut), bas = Math.min(y + h, bottom());
         if (bas > haut) hits.add(new Hit(x, haut, w, bas - haut, action));
     }
 
@@ -635,7 +720,7 @@ public class ImmobilierAdminScreen extends Screen implements ClientImmo.Vue {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int d = (int) Math.round(scrollY * 18);
-        if (onglet < 3 && mx < x0() + 11 + GAUCHE) scrollG = Math.max(0, scrollG - d);
+        if (!liste && onglet < 3 && mx < x0() + 11 + GAUCHE) scrollG = Math.max(0, scrollG - d);
         else scrollD = Math.max(0, scrollD - d);
         return true;
     }

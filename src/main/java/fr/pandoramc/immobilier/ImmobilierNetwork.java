@@ -2,6 +2,7 @@ package fr.pandoramc.immobilier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,9 +13,12 @@ import fr.pandoramc.carnet.Carnet;
 import fr.pandoramc.catalogue.Catalogues;
 import fr.pandoramc.catalogue.Catalogues.Lot;
 import fr.pandoramc.content.ItemEditsNetwork;
+import fr.pandoramc.generateur.Bases;
+import fr.pandoramc.generateur.Comptes;
 import fr.pandoramc.immobilier.Immobilier.Agent;
 import fr.pandoramc.immobilier.Immobilier.Bien;
 import fr.pandoramc.immobilier.Immobilier.Categorie;
+import fr.pandoramc.immobilier.Immobilier.Choix;
 import fr.pandoramc.immobilier.Immobilier.Etat;
 import fr.pandoramc.immobilier.Immobilier.Photo;
 import fr.pandoramc.immobilier.Immobilier.Reglages;
@@ -62,7 +66,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ImmobilierNetwork {
     /** Ce qu'un joueur demande. {@code id} : le bien, la catégorie... */
     public static final int LIRE = 0, OUVRIR = 1, AJOUTER = 2, ECRIRE = 3, SUPPRIMER = 4, RESTAURER = 5, DELIMITER = 6, VISER = 7, ALLER = 8,
-            REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13, HABITER = 14;
+            REGLAGES = 9, CATEGORIE = 10, SANS_CATEGORIE = 11, AGENT = 12, SANS_AGENT = 13, HABITER = 14, CONFIER = 15;
     /** Ce que le client fait de l'état reçu : le garder, ouvrir le livre, ouvrir la fiche à modifier. */
     public static final int GARDER = 0, LIVRE = 1, FICHE = 2;
 
@@ -75,9 +79,9 @@ public final class ImmobilierNetwork {
     public static Consumer<ImagePayload> surImage = p -> {};
     public static Consumer<ViserPayload> surViser = p -> {};
     public static Runnable surChange = () -> {};
-    /** Côté client : terrain en train d'être délimité (null = aucun) et droit de toucher au livre posé. */
+    /** Côté client : terrain en train d'être délimité (null = aucun) et agences où ce joueur travaille. */
     public static DelimPayload delim;
-    public static boolean dansLeMetier;
+    public static MetierPayload metiers = new MetierPayload(false, List.of());
 
     /** Terrain en cours : le bien, et le premier coin s'il est posé. */
     private record Delim(int bien, BlockPos coin) {}
@@ -121,10 +125,18 @@ public final class ImmobilierNetwork {
         }
     }
 
-    /** Serveur → client : le catalogue a changé (qui le regarde le redemande) ; {@code metier} = agent ou administrateur. */
-    public record ChangePayload(boolean metier) implements CustomPacketPayload {
-        public static final Type<ChangePayload> TYPE = genre("change");
-        public static final StreamCodec<ByteBuf, ChangePayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, ChangePayload::metier, ChangePayload::new);
+    /**
+     * Serveur → client : une agence a changé (qui la regarde la redemande) ; {@code staff} : administrateur, {@code agences} : celles
+     * où ce joueur travaille.
+     */
+    public record MetierPayload(boolean staff, List<String> agences) implements CustomPacketPayload {
+        public static final Type<MetierPayload> TYPE = genre("metier");
+        public static final StreamCodec<ByteBuf, MetierPayload> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, MetierPayload::staff,
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), MetierPayload::agences, MetierPayload::new);
+
+        boolean dans(String cle) {
+            return staff || agences.contains(cle);
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -216,8 +228,8 @@ public final class ImmobilierNetwork {
         r.playToClient(ImagePayload.TYPE, ImagePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surImage.accept(p)));
         r.playToClient(ViserPayload.TYPE, ViserPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> surViser.accept(p)));
         r.playToClient(DelimPayload.TYPE, DelimPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> delim = p.bien() == 0 ? null : p));
-        r.playToClient(ChangePayload.TYPE, ChangePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
-            dansLeMetier = p.metier();
+        r.playToClient(MetierPayload.TYPE, MetierPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            metiers = p;
             surChange.run();
         }));
         r.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -244,49 +256,144 @@ public final class ImmobilierNetwork {
 
     // ---------------------------------------------------------------- droits et envoi
 
-    private static Agent agent(ServerPlayer p) {
-        return ImmobilierData.get(p.server).etat.agent(p.getUUID());
+    /** Ce joueur gère-t-il cette agence : le staff partout, sinon le grade de sa faction en décide. */
+    private static boolean gerant(ServerPlayer p, String cle) {
+        return ItemEditsNetwork.canEdit(p) || !cle.isEmpty() && Comptes.droitMembre(p.server, cle, p.getStringUUID(), "immobilier");
     }
 
-    static boolean metier(ServerPlayer p) {
-        return ItemEditsNetwork.canEdit(p) || agent(p) != null;
+    /** Son rôle d'agent dans cette agence, ou null ; il se perd en quittant la faction. */
+    private static Agent agent(ServerPlayer p, String cle) {
+        Etat e = ImmobilierData.get(p.server).agences.get(cle);
+        Agent a = e == null ? null : e.agent(p.getUUID());
+        return a == null || Comptes.created(p.server, cle) && !Comptes.isMemberOf(p.server, p.getStringUUID(), cle) ? null : a;
+    }
+
+    /** Les agences où ce joueur travaille (comme gérant ou agent). */
+    private static MetierPayload metiers(ServerPlayer p) {
+        String sienne = Comptes.cleDe(p.server, p.getStringUUID());
+        List<String> out = new ArrayList<>();
+        if (!sienne.isEmpty() && (Comptes.droitMembre(p.server, sienne, p.getStringUUID(), "immobilier") || agent(p, sienne) != null)) out.add(sienne);
+        for (String k : ImmobilierData.get(p.server).agences.keySet()) if (!k.equals(sienne) && agent(p, k) != null) out.add(k);
+        return new MetierPayload(ItemEditsNetwork.canEdit(p), out);
+    }
+
+    /** Travaille-t-il pour l'agence de ce livre ? */
+    static boolean metier(ServerPlayer p, String cle) {
+        String k = ImmobilierData.get(p.server).suivre(p.server, cle);
+        return gerant(p, k) || agent(p, k) != null;
+    }
+
+    /**
+     * L'agence d'un livre qu'un joueur pose, ou null s'il ne peut pas le poser : celle du livre s'il y travaille ; un livre neuf prend
+     * celle de sa faction.
+     */
+    static String pourPoser(MetierPayload m, String cle) {
+        if (!cle.isEmpty()) return m.dans(cle) ? cle : null;
+        return !m.agences().isEmpty() ? m.agences().get(0) : m.staff() ? "" : null;
+    }
+
+    static String pourPoser(ServerPlayer p, String cle) {
+        String k = cle.isEmpty() ? "" : ImmobilierData.get(p.server).suivre(p.server, cle);
+        return pourPoser(metiers(p), k);
+    }
+
+    /** L'agence montrée par un livre tenu en main : la sienne si le livre est encore neuf. */
+    static String pourLire(ServerPlayer p, String cle) {
+        String sienne = cle.isEmpty() ? Comptes.cleDe(p.server, p.getStringUUID()) : cle;
+        return sienne.isEmpty() ? cle : sienne;
     }
 
     private static boolean peut(ServerPlayer p, Bien b, int droit) {
-        return b != null && Etat.peut(ItemEditsNetwork.canEdit(p), agent(p), b, droit);
+        String cle = b == null ? null : ImmobilierData.get(p.server).cleDuBien(b.id);
+        return cle != null && Etat.peut(gerant(p, cle), agent(p, cle), b, droit);
     }
 
-    /** La copie du catalogue pour ce joueur : sans les fiches cachées qui ne le regardent pas. */
-    private static CompoundTag vue(ServerPlayer p) {
-        Etat tout = ImmobilierData.get(p.server).etat, vu = new Etat();
-        vu.admin = ItemEditsNetwork.canEdit(p);
-        vu.moi = agent(p);
+    /** Nom de la faction qui tient cette agence, ou "". */
+    private static String faction(MinecraftServer server, String cle, Etat e) {
+        return cle.isEmpty() ? "" : e != null && !e.ancienne.isEmpty() ? e.ancienne : Bases.name(server, cle);
+    }
+
+    /** L'agence vue par ce joueur : sans les fiches cachées qui ne le regardent pas. */
+    private static CompoundTag vue(ServerPlayer p, String cle) {
+        MinecraftServer server = p.server;
+        ImmobilierData data = ImmobilierData.get(server);
+        cle = data.suivre(server, cle);
+        Etat tout = data.agence(server, cle), vu = new Etat();
+        vu.cle = cle;
+        vu.serveur = ItemEditsNetwork.canEdit(p);
+        vu.faction = faction(server, cle, tout);
+        vu.fermee = tout == null || !cle.isEmpty() && !Comptes.created(server, cle);
+        if (vu.serveur) vu.agences = agences(server, data);
+        if (tout == null || vu.fermee && !vu.serveur) return vu.save(p.registryAccess());
+        vu.admin = gerant(p, cle);
+        vu.moi = agent(p, cle);
         vu.reglages = tout.reglages;
         vu.categories.addAll(tout.categories);
-        if (vu.admin) vu.agents.addAll(tout.agents);
-        for (Bien b : tout.biens) if (visible(p, b)) vu.biens.add(b);
+        for (Bien b : tout.biens) if (b.montre && b.supprime == 0 || Etat.peut(vu.admin, vu.moi, b, 0)) vu.biens.add(b);
+        if (vu.admin) {
+            vu.agents.addAll(tout.agents);
+            vu.candidats = candidats(server, cle).entrySet().stream().filter(x -> tout.agent(x.getKey()) == null)
+                    .map(x -> new Choix(x.getKey().toString(), x.getValue(), 0, false)).toList();
+        }
         CompoundTag out = vu.save(p.registryAccess());
         // Qui habite où ne regarde que ceux qui tiennent la fiche.
         for (Tag t : out.getList("Biens", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) t;
-            if (peut(p, tout.bien(c.getInt("Id")), 0)) continue;
+            if (Etat.peut(vu.admin, vu.moi, tout.bien(c.getInt("Id")), 0)) continue;
             c.remove("Habitant");
             c.remove("HabitantNom");
         }
         return out;
     }
 
-    private static boolean visible(ServerPlayer p, Bien b) {
-        return b.montre && b.supprime == 0 || peut(p, b, 0);
+    /** Toutes les agences, pour le staff : celles des factions, celle du serveur, puis les fermées. */
+    private static List<Choix> agences(MinecraftServer server, ImmobilierData data) {
+        List<Choix> out = new ArrayList<>();
+        for (String k : Comptes.creees(server)) out.add(choix(server, data, k, true));
+        if (data.suivre(server, "").isEmpty()) out.add(choix(server, data, "", false));
+        for (String k : data.agences.keySet()) if (!k.isEmpty() && !Comptes.created(server, k)) out.add(choix(server, data, k, false));
+        return out;
     }
 
-    static void envoyer(ServerPlayer p, int mode, int bien) {
-        PacketDistributor.sendToPlayer(p, new EtatPayload(mode, bien, vue(p)));
+    private static Choix choix(MinecraftServer server, ImmobilierData data, String cle, boolean faction) {
+        Etat e = data.agences.get(cle);
+        int n = e == null ? 0 : (int) e.biens.stream().filter(b -> b.supprime == 0).count();
+        return new Choix(cle, cle.isEmpty() ? "Sans faction" : faction(server, cle, e), n, faction);
+    }
+
+    /** Qui peut devenir agent : les membres de la faction ; sans faction, les joueurs connectés. */
+    private static Map<UUID, String> candidats(MinecraftServer server, String cle) {
+        Map<UUID, String> out = new LinkedHashMap<>();
+        if (Comptes.created(server, cle)) {
+            Comptes.membres(server, cle).forEach((id, nom) -> {
+                try {
+                    out.put(UUID.fromString(id), nom);
+                } catch (IllegalArgumentException e) {
+                    PandoraMC.LOGGER.warn("PandoraMC : membre de faction illisible ({})", id);
+                }
+            });
+        } else for (ServerPlayer q : server.getPlayerList().getPlayers()) out.put(q.getUUID(), q.getGameProfile().getName());
+        return out;
+    }
+
+    static void envoyer(ServerPlayer p, int mode, int bien, String cle) {
+        PacketDistributor.sendToPlayer(p, new EtatPayload(mode, bien, vue(p, cle)));
     }
 
     private static void change(MinecraftServer server) {
         ImmobilierData.get(server).setDirty();
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) PacketDistributor.sendToPlayer(p, new ChangePayload(metier(p)));
+        droitsChanges(server);
+    }
+
+    /** Agences, grades ou membres ont changé : chacun reçoit la liste des agences où il travaille. */
+    public static void droitsChanges(MinecraftServer server) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) PacketDistributor.sendToPlayer(p, metiers(p));
+    }
+
+    /** Une faction est supprimée : son agence est mise de côté, le staff peut la confier à une autre. */
+    public static void fermer(MinecraftServer server, String cle, String nom) {
+        ImmobilierData.get(server).fermer(cle, nom);
+        droitsChanges(server);
     }
 
     private static void dire(ServerPlayer p, String s) {
@@ -297,18 +404,25 @@ public final class ImmobilierNetwork {
 
     private static void action(ServerPlayer p, ActionPayload a) {
         ImmobilierData data = ImmobilierData.get(p.server);
-        Etat etat = data.etat;
-        boolean admin = ItemEditsNetwork.canEdit(p);
+        // Un bien dit lui-même de quelle agence il est ; sinon, c'est celle que le joueur regarde.
+        String duBien = a.action() >= REGLAGES && a.action() != HABITER || a.action() == AJOUTER || a.action() == LIRE ? null : data.cleDuBien(a.id());
+        String cle = duBien != null ? duBien : data.suivre(p.server, a.data().getString("Agence"));
+        if (a.action() == LIRE) {
+            envoyer(p, GARDER, 0, a.data().getBoolean("Sienne") ? pourLire(p, "") : cle);
+            return;
+        }
+        Etat etat = data.agence(p.server, cle);
+        if (etat == null) return;
+        boolean staff = ItemEditsNetwork.canEdit(p), admin = gerant(p, cle);
         Bien b = etat.bien(a.id());
         switch (a.action()) {
-            case LIRE -> envoyer(p, GARDER, 0);
             case OUVRIR -> {
-                if (peut(p, b, 0) && b.supprime == 0) envoyer(p, FICHE, b.id);
+                if (peut(p, b, 0) && b.supprime == 0) envoyer(p, FICHE, b.id, cle);
             }
-            case AJOUTER -> ajouter(p, data, a.id());
+            case AJOUTER -> ajouter(p, data, cle, a.id());
             case ECRIRE -> {
                 if (!peut(p, b, 0) || b.supprime > 0) return;
-                ecrire(p, etat, b, Bien.load(a.data(), p.registryAccess()), a.data(), admin);
+                ecrire(p, cle, etat, b, Bien.load(a.data(), p.registryAccess()), a.data(), admin);
                 change(p.server);
             }
             case SUPPRIMER -> {
@@ -332,7 +446,7 @@ public final class ImmobilierNetwork {
                 if (b != null) viser(p, b);
             }
             case ALLER -> {
-                if (admin && b != null && b.terrain != null) aller(p, b.terrain);
+                if (staff && b != null && b.terrain != null) aller(p, b.terrain);
             }
             case HABITER -> {
                 if (!peut(p, b, Immobilier.ETAT) || b.supprime > 0) return;
@@ -369,9 +483,10 @@ public final class ImmobilierNetwork {
                 if (n == null) return;
                 Agent avant = etat.agent(n.id());
                 ServerPlayer lui = p.server.getPlayerList().getPlayer(n.id());
-                // On ne nomme qu'un joueur connecté ; ensuite, ses droits se changent même en son absence.
-                if (avant == null && lui == null) return;
-                String nom = lui != null ? Carnet.rpName(lui) : avant.nom();
+                // On ne nomme qu'un membre de la faction ; ensuite, ses droits se changent toujours.
+                String candidat = candidats(p.server, cle).get(n.id());
+                if (avant == null && candidat == null) return;
+                String nom = lui != null ? Carnet.rpName(lui) : avant != null ? avant.nom() : candidat;
                 Agent ok = new Agent(n.id(), nom, n.droits(), n.categories(), n.max());
                 if (avant == null) etat.agents.add(ok);
                 else etat.agents.set(etat.agents.indexOf(avant), ok);
@@ -387,6 +502,17 @@ public final class ImmobilierNetwork {
                 }
                 change(p.server);
             }
+            case CONFIER -> {
+                String vers = a.data().getString("Vers");
+                // Seulement une agence qu'aucune faction ne tient, vers une faction qui existe.
+                if (!staff || Comptes.created(p.server, cle) || !Comptes.created(p.server, vers)) return;
+                if (!data.confier(p.server, cle, vers)) {
+                    dire(p, "Impossible : " + Immobilier.MAX_BIENS + " biens au plus par agence.");
+                    return;
+                }
+                change(p.server);
+                envoyer(p, GARDER, 0, vers);
+            }
             default -> {}
         }
     }
@@ -395,10 +521,10 @@ public final class ImmobilierNetwork {
         return new Categorie(id, c.nom(), c.couleur(), c.louer(), c.ceder(), c.periode(), c.photos(), c.infos());
     }
 
-    private static void ajouter(ServerPlayer p, ImmobilierData data, int categorie) {
-        Etat etat = data.etat;
-        boolean admin = ItemEditsNetwork.canEdit(p);
-        Agent moi = agent(p);
+    private static void ajouter(ServerPlayer p, ImmobilierData data, String cle, int categorie) {
+        Etat etat = data.agence(p.server, cle);
+        boolean admin = gerant(p, cle);
+        Agent moi = agent(p, cle);
         if (!admin && (moi == null || (moi.droits() & Immobilier.AJOUTER) == 0)) return;
         // La catégorie demandée, sinon la première qu'il gère.
         Categorie cat = etat.categories.stream().filter(c -> c.id() == categorie && (admin || moi.gere(c.id()))).findFirst()
@@ -421,12 +547,12 @@ public final class ImmobilierNetwork {
         }
         etat.biens.add(b);
         change(p.server);
-        envoyer(p, FICHE, b.id);
+        envoyer(p, FICHE, b.id, cle);
     }
 
     /** Recopie dans {@code b} ce que le joueur a le droit de changer. */
-    private static void ecrire(ServerPlayer p, Etat etat, Bien b, Bien n, CompoundTag brut, boolean admin) {
-        Agent moi = agent(p);
+    private static void ecrire(ServerPlayer p, String cle, Etat etat, Bien b, Bien n, CompoundTag brut, boolean admin) {
+        Agent moi = agent(p, cle);
         boolean prix = peut(p, b, Immobilier.PRIX), statut = peut(p, b, Immobilier.ETAT), photos = peut(p, b, Immobilier.PHOTOS);
         b.nom = n.nom;
         b.lieu = n.lieu;
@@ -481,23 +607,26 @@ public final class ImmobilierNetwork {
      * ceux où personne n'habite.
      */
     public static void logements(ServerPlayer p, UUID joueur, CompoundTag out) {
-        Etat etat = ImmobilierData.get(p.server).etat;
         boolean admin = ItemEditsNetwork.canEdit(p);
         ListTag chez = new ListTag(), vides = new ListTag();
-        for (Bien b : etat.ordre()) {
-            if (joueur.equals(b.habitant)) {
-                CompoundTag t = b.save(p.registryAccess());
-                Categorie c = etat.categorie(b.categorie);
-                if (c != null) t.put("Categorie", c.save());
-                chez.add(t);
-            } else if (admin && b.habitant == null) {
-                CompoundTag t = new CompoundTag();
-                t.putInt("Id", b.id);
-                t.putString("Nom", b.nom);
-                t.putString("Lieu", b.lieu);
-                vides.add(t);
+        ImmobilierData.get(p.server).agences.forEach((cle, etat) -> {
+            String faction = faction(p.server, cle, etat);
+            for (Bien b : etat.ordre()) {
+                if (joueur.equals(b.habitant)) {
+                    CompoundTag t = b.save(p.registryAccess());
+                    Categorie c = etat.categorie(b.categorie);
+                    if (c != null) t.put("Categorie", c.save());
+                    chez.add(t);
+                } else if (admin && b.habitant == null) {
+                    CompoundTag t = new CompoundTag();
+                    t.putInt("Id", b.id);
+                    t.putString("Nom", b.nom);
+                    // Plusieurs agences : on dit aussi de laquelle il est.
+                    t.putString("Lieu", faction.isEmpty() ? b.lieu : b.lieu.isEmpty() ? faction : b.lieu + " (" + faction + ")");
+                    vides.add(t);
+                }
             }
-        }
+        });
         out.put("logements", chez);
         out.put("vides", vides);
         out.putBoolean("attribuer", admin);
@@ -530,19 +659,26 @@ public final class ImmobilierNetwork {
     /** Efface les biens supprimés depuis trop longtemps, avec leurs photos. */
     private static void purger(MinecraftServer server) {
         ImmobilierData data = ImmobilierData.get(server);
-        long limite = System.currentTimeMillis() - data.etat.reglages.garde() * 86_400_000L;
-        data.etat.biens.removeIf(b -> {
-            if (b.supprime == 0 || b.supprime > limite) return false;
-            for (Photo ph : b.photos) Photos.effacer(server, ph.id());
-            data.setDirty();
-            return true;
-        });
+        for (Etat e : data.agences.values()) {
+            long limite = System.currentTimeMillis() - e.reglages.garde() * 86_400_000L;
+            e.biens.removeIf(b -> {
+                if (b.supprime == 0 || b.supprime > limite) return false;
+                for (Photo ph : b.photos) Photos.effacer(server, ph.id());
+                data.setDirty();
+                return true;
+            });
+        }
     }
 
     // ---------------------------------------------------------------- photos
 
-    private static boolean estAppareil(ServerPlayer p, ItemStack s) {
-        return !s.isEmpty() && s.is(appareil(ImmobilierData.get(p.server).etat.reglages));
+    /** Le bien, et l'agence qui le tient. */
+    private record Trouve(String cle, Etat etat, Bien bien) {}
+
+    private static Trouve trouver(MinecraftServer server, int bien) {
+        ImmobilierData data = ImmobilierData.get(server);
+        String cle = data.cleDuBien(bien);
+        return cle == null ? null : new Trouve(cle, data.agences.get(cle), data.agences.get(cle).bien(bien));
     }
 
     public static Item appareil(Reglages r) {
@@ -551,13 +687,14 @@ public final class ImmobilierNetwork {
 
     /** Pourquoi ce joueur ne peut pas photographier ce bien, ou null s'il peut. */
     private static String refus(ServerPlayer p, Bien b) {
-        Etat etat = ImmobilierData.get(p.server).etat;
-        if (b == null || b.supprime > 0 || !peut(p, b, Immobilier.PHOTOS)) return "Tu n'as pas le droit de photographier ce bien.";
+        Trouve lieu = b == null ? null : trouver(p.server, b.id);
+        if (lieu == null || b.supprime > 0 || !peut(p, b, Immobilier.PHOTOS)) return "Tu n'as pas le droit de photographier ce bien.";
+        Etat etat = lieu.etat();
         Categorie c = etat.categorie(b.categorie);
         int max = c == null ? 1 : c.photos();
         if (b.photos.size() >= max) return "Déjà " + max + (max > 1 ? " photos" : " photo") + " : retires-en une d'abord.";
         // Un administrateur s'occupe du catalogue sans avoir l'objet sur lui.
-        if (!ItemEditsNetwork.canEdit(p) && !p.getInventory().contains(s -> estAppareil(p, s))) {
+        if (!ItemEditsNetwork.canEdit(p) && !p.getInventory().contains(s -> s.is(appareil(etat.reglages)))) {
             return "Il te faut un appareil photo : " + new ItemStack(appareil(etat.reglages)).getHoverName().getString() + ".";
         }
         if (etat.reglages.surTerrain()) {
@@ -573,13 +710,17 @@ public final class ImmobilierNetwork {
             dire(p, non);
             return;
         }
-        Etat etat = ImmobilierData.get(p.server).etat;
+        Trouve t = trouver(p.server, b.id);
+        Etat etat = t.etat();
         Reglages r = etat.reglages;
-        PacketDistributor.sendToPlayer(p, new ViserPayload(b.id, b.nom, b.photos.size(), etat.categorie(b.categorie).photos(), r.taille(), r.cacher(), r.main()));
+        // Le viseur se sert des réglages de cette agence, qui n'est pas forcément celle qu'il regardait.
+        envoyer(p, GARDER, 0, t.cle());
+        PacketDistributor.sendToPlayer(p, new ViserPayload(b.id, b.nom, b.photos.size(), etat.categorie(b.categorie) == null ? 1 : etat.categorie(b.categorie).photos(), r.taille(), r.cacher(), r.main()));
     }
 
     private static void morceau(ServerPlayer p, MorceauPayload m) {
-        Bien b = ImmobilierData.get(p.server).etat.bien(m.bien());
+        Trouve t = trouver(p.server, m.bien());
+        Bien b = t == null ? null : t.bien();
         if (m.rang() == 0) {
             ARRIVEES.remove(p.getUUID());
             String non = refus(p, b);
@@ -610,7 +751,8 @@ public final class ImmobilierNetwork {
             byte[] mini = Photos.miniature(a.octets);
             server.execute(() -> {
                 ImmobilierData data = ImmobilierData.get(server);
-                Bien b = data.etat.bien(a.bien);
+                Trouve t = trouver(server, a.bien);
+                Bien b = t == null ? null : t.bien();
                 String non = mini == null ? "Photo illisible." : refus(p, b);
                 if (non != null) {
                     dire(p, non);
@@ -640,9 +782,9 @@ public final class ImmobilierNetwork {
         }
         n[1] += d.mini() ? 1 : 10;
         if (n[1] > 60) return;
-        boolean vue = ImmobilierData.get(p.server).etat.biens.stream()
+        boolean vue = ImmobilierData.get(p.server).agences.values().stream().flatMap(e -> e.biens.stream())
                 .anyMatch(b -> b.photos.stream().anyMatch(ph -> ph.id() == d.photo())
-                        && (visible(p, b) || b.habitant != null && Staff.shown(p) != Grade.AUCUN));
+                        && (b.montre && b.supprime == 0 || peut(p, b, 0) || b.habitant != null && Staff.shown(p) != Grade.AUCUN));
         MinecraftServer server = p.server;
         Util.ioPool().execute(() -> PacketDistributor.sendToPlayer(p,
                 new ImagePayload(d.photo(), d.mini(), vue ? Photos.lire(server, d.photo(), d.mini()) : new byte[0])));
@@ -658,7 +800,8 @@ public final class ImmobilierNetwork {
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (client || event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer p)) return;
         Delim d = DELIMS.get(p.getUUID());
-        Bien b = ImmobilierData.get(p.server).etat.bien(d.bien());
+        Trouve ou = trouver(p.server, d.bien());
+        Bien b = ou == null ? null : ou.bien();
         BlockPos pos = event.getPos();
         if (!peut(p, b, Immobilier.DELIMITER) || b.supprime > 0) {
             finDelim(p, null);
@@ -678,7 +821,7 @@ public final class ImmobilierNetwork {
         b.terrain = t;
         finDelim(p, "Terrain délimité : " + t.largeur() + " × " + t.longueur() + " blocs, soit " + t.surface() + " m².");
         change(p.server);
-        envoyer(p, FICHE, b.id);
+        envoyer(p, FICHE, b.id, ou.cle());
     }
 
     /** Clic gauche : on abandonne la délimitation. */
@@ -699,18 +842,36 @@ public final class ImmobilierNetwork {
     /** Appareil photo en main, clic droit : on vise le bien le plus proche (le plus petit terrain à égalité). */
     @SubscribeEvent
     public static void surAppareil(PlayerInteractEvent.RightClickItem event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || !metier(p) || !estAppareil(p, event.getItemStack())) return;
-        Etat etat = ImmobilierData.get(p.server).etat;
-        int marge = etat.reglages.surTerrain() ? etat.reglages.marge() : 0;
-        Bien b = etat.biens.stream().filter(x -> x.supprime == 0 && x.terrain != null && x.terrain.contient(p, marge) && peut(p, x, Immobilier.PHOTOS))
-                .min(java.util.Comparator.comparingDouble((Bien x) -> x.terrain.distance(p)).thenComparingInt(x -> x.terrain.surface())).orElse(null);
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
+        // Les biens des agences où il travaille et dont cet objet est l'appareil photo.
+        boolean appareil = false;
+        Bien b = null;
+        for (Map.Entry<String, Etat> x : ImmobilierData.get(p.server).agences.entrySet()) {
+            Etat etat = x.getValue();
+            if (!event.getItemStack().is(appareil(etat.reglages))) continue;
+            boolean gerant = gerant(p, x.getKey());
+            Agent moi = agent(p, x.getKey());
+            if (!gerant && moi == null) continue;
+            appareil = true;
+            int marge = etat.reglages.surTerrain() ? etat.reglages.marge() : 0;
+            for (Bien y : etat.biens) {
+                if (y.supprime > 0 || y.terrain == null || !y.terrain.contient(p, marge) || !Etat.peut(gerant, moi, y, Immobilier.PHOTOS)) continue;
+                if (b == null || plusPres(y.terrain, b.terrain, p)) b = y;
+            }
+        }
+        if (!appareil) return;
         if (b == null) dire(p, "Aucun de tes biens n'est délimité ici.");
         else viser(p, b);
     }
 
+    private static boolean plusPres(Terrain a, Terrain b, ServerPlayer p) {
+        double x = a.distance(p), y = b.distance(p);
+        return x < y || x == y && a.surface() < b.surface();
+    }
+
     @SubscribeEvent
     public static void surConnexion(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) PacketDistributor.sendToPlayer(p, new ChangePayload(metier(p)));
+        if (event.getEntity() instanceof ServerPlayer p) PacketDistributor.sendToPlayer(p, metiers(p));
     }
 
     @SubscribeEvent
