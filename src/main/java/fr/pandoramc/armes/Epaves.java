@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Ce qu'il reste d'un montage raté : une arme détruite (son modèle dépend du type de l'arme) et de la ferraille
- * rouillée. Les deux nombres se règlent par arme dans F6 › Craft Arme.
+ * rouillée. Les deux nombres se règlent par arme dans F6 › Craft › Craft Arme.
  */
 public final class Epaves {
     private Epaves() {

@@ -1,7 +1,9 @@
 package fr.pandoramc.station.client;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
+import fr.pandoramc.armes.client.ArmurerieAdminScreen;
 import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,7 +16,8 @@ import net.minecraft.sounds.SoundEvents;
 /**
  * Menu Systèmes (F6 › Systèmes) : une tuile par système du serveur. Items ouvre l'éditeur
  * des items ; les systèmes pas encore faits affichent un petit message d'erreur.
- * Pour ajouter un système : une ligne dans {@link #SYSTEMS}.
+ * La tuile Craft ouvre le même menu avec les tuiles de {@link #CRAFTS}.
+ * Pour ajouter un système : une ligne dans {@link #SYSTEMS} ; un craft : une ligne dans {@link #CRAFTS}.
  */
 public class SystemsScreen extends Screen {
     private static final int W = 310;
@@ -23,31 +26,37 @@ public class SystemsScreen extends Screen {
     private static final int TILE_W = (W - 2 * PAD - 2 * GAP) / 3;
     private static final int TILE_H = 70;
     private static final int HEAD = 34;
-    private static final int VIEW_H = 2 * TILE_H + GAP;
-    private static final int H = HEAD + 10 + VIEW_H + 10;
     private static final int TOAST_MS = 2600;
 
-    private record Sys(String name, String desc, String icon, int color, boolean soon) {}
+    /** {@code open} : écran ouvert par la tuile (il reçoit ce menu comme parent), ou null si pas encore fait. */
+    private record Sys(String name, String desc, String icon, int color, UnaryOperator<Screen> open) {}
+
+    /** Tous les crafts, rangés dans la tuile Craft. */
+    private static final List<Sys> CRAFTS = List.of(
+            new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, ArmurerieAdminScreen::new),
+            new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, ComposantsAdminScreen::new));
 
     private static final List<Sys> SYSTEMS = List.of(
-            new Sys("Items", "Objets, armes, outils", "items", 0xFF8A65, false),
-            new Sys("Nourriture", "Plats, nutrition, péremption", "nourriture", 0xFFB340, false),
-            new Sys("Loot", "Catégories et fouille", "loot", 0xFFD60A, false),
-            new Sys("Mob", "Monstres, vie, dégâts", "mob", 0xFF6B6B, false),
-            new Sys("Médical", "Soins, blessures, saignement", "medical", 0x4CD9C0, false),
-            new Sys("Blessure", "Marques et saignement", "blessure", 0xFF6E8C, false),
-            new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, false),
-            new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, false),
-            new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, false),
-            new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, false),
-            new Sys("Craft", "Recettes et machines", "craft", 0x5FD38A, false),
-            new Sys("Flore", "Pousse et cueillette", "flore", 0xA6D85A, false),
-            new Sys("Drogue", "Effets et machines", "labo", 0x8E6BFF, false),
-            new Sys("Agriculture", "Bacs, plantes, arrosage", "agriculture", 0x7BD88F, false),
-            new Sys("Immobilier", "Biens, agents et photos", "immobilier", 0x8FB4E8, false),
-            new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, false));
+            new Sys("Items", "Objets, armes, outils", "items", 0xFF8A65, ItemsScreen::new),
+            new Sys("Nourriture", "Plats, nutrition, péremption", "nourriture", 0xFFB340, NourritureScreen::new),
+            new Sys("Loot", "Catégories et fouille", "loot", 0xFFD60A, LootScreen::new),
+            new Sys("Mob", "Monstres, vie, dégâts", "mob", 0xFF6B6B, MobScreen::new),
+            new Sys("Médical", "Soins, blessures, saignement", "medical", 0x4CD9C0, p -> new MedicalScreen(p, MedicalScreen.BLESSURES)),
+            new Sys("Blessure", "Marques et saignement", "blessure", 0xFF6E8C, p -> new MedicalScreen(p, MedicalScreen.SAIGNEMENT)),
+            new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, MerchantSystemScreen::new),
+            new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, FactionAdminScreen::new),
+            new Sys("Craft", "Armes et composants", "craft", 0x5FD38A, p -> new SystemsScreen(p, "Craft", "Choisis le craft à régler", CRAFTS)),
+            new Sys("Flore", "Pousse et cueillette", "flore", 0xA6D85A, FloreScreen::new),
+            new Sys("Drogue", "Effets et machines", "labo", 0x8E6BFF, DrogueScreen::new),
+            new Sys("Agriculture", "Bacs, plantes, arrosage", "agriculture", 0x7BD88F, AgricultureScreen::new),
+            new Sys("Immobilier", "Biens, agents et photos", "immobilier", 0x8FB4E8, p -> new ImmobilierAdminScreen(p, true)),
+            new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, null));
 
     private final Screen parent;
+    private final String subtitle;
+    private final List<Sys> systems;
+    /** Menu principal : tuile « + » à la fin. Sinon sous-menu, avec une flèche de retour. */
+    private final boolean root;
     private final long openedAt = Util.getMillis();
     private int scroll = 0;
     private long toastAt = -TOAST_MS;
@@ -55,8 +64,15 @@ public class SystemsScreen extends Screen {
     private String toastSub = "";
 
     public SystemsScreen(Screen parent) {
-        super(Component.literal("Systèmes"));
+        this(parent, "Systèmes", "Choisis ce que tu veux régler", SYSTEMS);
+    }
+
+    private SystemsScreen(Screen parent, String title, String subtitle, List<Sys> systems) {
+        super(Component.literal(title));
         this.parent = parent;
+        this.subtitle = subtitle;
+        this.systems = systems;
+        this.root = systems == SYSTEMS;
     }
 
     static ResourceLocation icon(String name) {
@@ -68,7 +84,7 @@ public class SystemsScreen extends Screen {
     }
 
     private int y0() {
-        return Math.max(4, (height - H) / 2 - 10);
+        return Math.max(4, (height - h()) / 2 - 10);
     }
 
     private int viewTop() {
@@ -76,12 +92,24 @@ public class SystemsScreen extends Screen {
     }
 
     private int tiles() {
-        return SYSTEMS.size() + 1; // + la tuile « + »
+        return systems.size() + (root ? 1 : 0); // + la tuile « + »
+    }
+
+    private int rows() {
+        return (tiles() + 2) / 3;
+    }
+
+    /** Hauteur visible des tuiles : deux rangées au plus. */
+    private int viewH() {
+        return Math.min(2, rows()) * (TILE_H + GAP) - GAP;
+    }
+
+    private int h() {
+        return HEAD + 10 + viewH() + 10;
     }
 
     private int maxScroll() {
-        int rows = (tiles() + 2) / 3;
-        return Math.max(0, rows * (TILE_H + GAP) - GAP - VIEW_H);
+        return Math.max(0, rows() * (TILE_H + GAP) - GAP - viewH());
     }
 
     @Override
@@ -103,9 +131,16 @@ public class SystemsScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(0, (1F - appear) * 6F, 0);
 
-        Ui.smoothRound(g, x0, y0, W, H, 9, 0xD8141619);
-        g.drawString(font, Ui.modernTitle("Systèmes"), x0 + PAD + 2, y0 + 8, Ui.TEXT, false);
-        g.drawString(font, Ui.modern("Choisis ce que tu veux régler"), x0 + PAD + 2, y0 + 21, 0xFFA2A6AD, false);
+        Ui.smoothRound(g, x0, y0, W, h(), 9, 0xD8141619);
+        int titleX = x0 + PAD + 2;
+        if (!root) {
+            boolean backHover = in(mouseX, mouseY, x0 + PAD, y0 + 7, 20, 20);
+            Ui.smoothRound(g, x0 + PAD, y0 + 7, 20, 20, 5, backHover ? 0x33FFFFFF : 0x18FFFFFF);
+            Ui.icon(g, icon("retour"), x0 + PAD + 5, y0 + 12, 10);
+            titleX = x0 + PAD + 27;
+        }
+        g.drawString(font, Ui.modernTitle(title.getString()), titleX, y0 + 8, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(subtitle), titleX, y0 + 21, 0xFFA2A6AD, false);
         // Croix de fermeture : icône centrée au pixel près dans un bouton de 20 px.
         boolean closeHover = in(mouseX, mouseY, x0 + W - PAD - 20, y0 + 7, 20, 20);
         Ui.smoothRound(g, x0 + W - PAD - 20, y0 + 7, 20, 20, 5, closeHover ? 0x33FFFFFF : 0x18FFFFFF);
@@ -113,39 +148,33 @@ public class SystemsScreen extends Screen {
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
 
         int top = viewTop();
-        g.enableScissor(x0 + PAD - 2, top - 2, x0 + W - PAD + 2, top + VIEW_H + 2);
+        g.enableScissor(x0 + PAD - 2, top - 2, x0 + W - PAD + 2, top + viewH() + 2);
         for (int i = 0; i < tiles(); i++) {
             int tx = x0 + PAD + (i % 3) * (TILE_W + GAP);
             int ty = top + (i / 3) * (TILE_H + GAP) - scroll;
-            boolean hover = in(mouseX, mouseY, tx, ty, TILE_W, TILE_H) && in(mouseX, mouseY, x0, top, W, VIEW_H);
-            if (i == SYSTEMS.size()) {
+            boolean hover = in(mouseX, mouseY, tx, ty, TILE_W, TILE_H) && in(mouseX, mouseY, x0, top, W, viewH());
+            if (i == systems.size()) {
                 Ui.smoothRound(g, tx, ty, TILE_W, TILE_H, 7, hover ? 0x14FFFFFF : 0x08FFFFFF);
                 Ui.dashed(g, tx + 2, ty + 2, TILE_W - 4, TILE_H - 4, hover ? 0x70FFFFFF : 0x40FFFFFF);
                 Ui.icon(g, icon("plus"), tx + TILE_W / 2 - 9, ty + TILE_H / 2 - 9, 18);
                 continue;
             }
-            Sys s = SYSTEMS.get(i);
+            Sys s = systems.get(i);
             Ui.smoothRound(g, tx, ty, TILE_W, TILE_H, 7, hover ? 0x26FFFFFF : 0x14FFFFFF);
             Ui.smoothRound(g, tx + 8, ty + 8, 22, 22, 6, Ui.alpha(s.color(), 0.2F));
             Ui.icon(g, icon(s.icon()), tx + 11, ty + 11, 16);
-            if (s.soon()) {
-                Component soon = Ui.modernBold("À venir");
-                int pw = font.width(soon) + 8;
-                Ui.smoothRound(g, tx + TILE_W - pw - 6, ty + 8, pw, 11, 5, 0x22FFFFFF);
-                g.drawString(font, soon, tx + TILE_W - pw - 2, ty + 10, 0xFFD5D7DB, false);
-            }
             g.drawString(font, Ui.modernBig(s.name()), tx + 8, ty + TILE_H - 24, Ui.TEXT, false);
             g.drawString(font, Ui.modern(fit(font, s.desc(), TILE_W - 24)), tx + 8, ty + TILE_H - 12, 0xFFA8ACB3, false);
             g.drawString(font, Ui.modernBold("›"), tx + TILE_W - 10 + (hover ? 1 : 0), ty + TILE_H - 16, hover ? Ui.TEXT : 0xFF6E727A, false);
         }
         g.disableScissor();
         if (maxScroll() > 0) {
-            int barH = Math.max(12, VIEW_H * VIEW_H / (VIEW_H + maxScroll()));
-            int barY = top + (VIEW_H - barH) * scroll / maxScroll();
+            int barH = Math.max(12, viewH() * viewH() / (viewH() + maxScroll()));
+            int barY = top + (viewH() - barH) * scroll / maxScroll();
             g.fill(x0 + W - 5, barY, x0 + W - 3, barY + barH, 0x50FFFFFF);
         }
         g.pose().popPose();
-        renderToast(g, x0 + W / 2, y0 + H + 6);
+        renderToast(g, x0 + W / 2, y0 + h() + 6);
     }
 
     private void renderToast(GuiGraphics g, int cx, int y) {
@@ -182,44 +211,23 @@ public class SystemsScreen extends Screen {
             onClose();
             return true;
         }
-        if (button == 0 && in(mouseX, mouseY, x0, top, W, VIEW_H)) {
+        if (button == 0 && !root && in(mouseX, mouseY, x0 + PAD, y0 + 7, 20, 20)) {
+            click();
+            onClose();
+            return true;
+        }
+        if (button == 0 && in(mouseX, mouseY, x0, top, W, viewH())) {
             for (int i = 0; i < tiles(); i++) {
                 int tx = x0 + PAD + (i % 3) * (TILE_W + GAP);
                 int ty = top + (i / 3) * (TILE_H + GAP) - scroll;
                 if (!in(mouseX, mouseY, tx, ty, TILE_W, TILE_H)) continue;
                 click();
-                if (i == SYSTEMS.size()) {
+                if (i == systems.size()) {
                     toast("Aucun autre système pour l’instant", "D’autres arrivent bientôt.");
-                } else if (SYSTEMS.get(i).name().equals("Items")) {
-                    minecraft.setScreen(new ItemsScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Nourriture")) {
-                    minecraft.setScreen(new NourritureScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Loot")) {
-                    minecraft.setScreen(new LootScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Mob")) {
-                    minecraft.setScreen(new MobScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Médical")) {
-                    minecraft.setScreen(new MedicalScreen(this, MedicalScreen.BLESSURES));
-                } else if (SYSTEMS.get(i).name().equals("Blessure")) {
-                    minecraft.setScreen(new MedicalScreen(this, MedicalScreen.SAIGNEMENT));
-                } else if (SYSTEMS.get(i).name().equals("PNJ")) {
-                    minecraft.setScreen(new MerchantSystemScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Craft Arme")) {
-                    minecraft.setScreen(new fr.pandoramc.armes.client.ArmurerieAdminScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Craft Composant")) {
-                    minecraft.setScreen(new ComposantsAdminScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Flore")) {
-                    minecraft.setScreen(new FloreScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Drogue")) {
-                    minecraft.setScreen(new DrogueScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Agriculture")) {
-                    minecraft.setScreen(new AgricultureScreen(this));
-                } else if (SYSTEMS.get(i).name().equals("Immobilier")) {
-                    minecraft.setScreen(new ImmobilierAdminScreen(this, true));
-                } else if (SYSTEMS.get(i).name().equals("Faction")) {
-                    minecraft.setScreen(new FactionAdminScreen(this));
+                } else if (systems.get(i).open() != null) {
+                    minecraft.setScreen(systems.get(i).open().apply(this));
                 } else {
-                    toast("Système « " + SYSTEMS.get(i).name() + " » pas encore disponible", "Il arrive dans une prochaine mise à jour.");
+                    toast("Système « " + systems.get(i).name() + " » pas encore disponible", "Il arrive dans une prochaine mise à jour.");
                 }
                 return true;
             }

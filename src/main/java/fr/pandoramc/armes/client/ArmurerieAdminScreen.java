@@ -29,7 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * F6 › Systèmes › Craft Arme : les admins ajoutent et règlent les crafts d'armes (pièces = ingrédients, morceaux du
+ * F6 › Systèmes › Craft › Craft Arme : les admins ajoutent et règlent les crafts d'armes (pièces = ingrédients, morceaux du
  * modèle 3D de chaque pièce, ordre de montage, serrages), puis « Actualiser » les envoie à tout le serveur.
  */
 public class ArmurerieAdminScreen extends Screen {

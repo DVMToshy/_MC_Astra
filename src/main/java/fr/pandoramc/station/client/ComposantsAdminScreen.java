@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Craft Composant : les pièces que fabrique la machine à composants, leurs ingrédients, le temps de travail
+ * Menu Systèmes › Craft › Craft Composant : les pièces que fabrique la machine à composants, leurs ingrédients, le temps de travail
  * et la quantité obtenue. « Actualiser » applique les recettes à tout le serveur.
  */
 public class ComposantsAdminScreen extends Screen {

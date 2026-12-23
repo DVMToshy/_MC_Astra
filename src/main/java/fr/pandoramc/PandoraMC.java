@@ -190,7 +190,7 @@ public class PandoraMC {
         fr.pandoramc.armes.Armurerie.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Armurerie.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Montage.class);
-        // Machine à composants : fabrique les pièces des armes (recettes dans F6 › Systèmes › Craft Composant).
+        // Machine à composants : fabrique les pièces des armes (recettes dans F6 › Systèmes › Craft › Craft Composant).
         modEventBus.addListener(fr.pandoramc.armes.Composants::registerPayloads);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Composants.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Usinage.class);

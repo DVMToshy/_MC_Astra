@@ -36,7 +36,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
  * Recettes de la machine à composants : chaque pièce d'arme (item), ce qu'il faut pour la fabriquer, combien on en obtient
- * et le temps de travail. Réglées dans F6 › Systèmes › Craft Composant, gardées dans la sauvegarde. Le travail lui-même
+ * et le temps de travail. Réglées dans F6 › Systèmes › Craft › Craft Composant, gardées dans la sauvegarde. Le travail lui-même
  * (qui est à la machine, fin du travail, objets pris et donnés) est dans {@link Usinage}.
  */
 public final class Composants {
