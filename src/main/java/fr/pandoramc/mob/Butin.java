@@ -112,14 +112,30 @@ public final class Butin {
     private static final List<Drop> HUMAN = List.of(skin("viande_humaine", 1, 3, 100), skin("os", 1, 2, 60));
 
     /** Butin de départ des mobs qui ont leurs items de dépeçage (cuir, viande, os, œil, tendons) ; modifiable en jeu. */
+    /** Parties du corps propres à chaque animal (ajoutées une fois aux réglages déjà enregistrés). */
+    private static final Map<String, List<Drop>> PARTS = Map.of(
+            Fossoyeur.ID, List.of(skin("griffe_de_fossoyeur", 1, 3, 60), skin("croc_de_fossoyeur", 1, 2, 50)),
+            Veilleur.ID, List.of(skin("doigt_de_veilleur", 1, 2, 60), skin("machoire_de_veilleur", 1, 1, 25)),
+            Rat.ID, List.of(skin("queue_de_rat", 1, 1, 70), skin("incisives_de_rat", 1, 1, 40)),
+            Mulot.ID, List.of(skin("queue_de_mulot", 1, 1, 70)),
+            RatonLaveur.ID, List.of(skin("peau_de_raton_laveur", 1, 1, 100), skin("queue_de_raton_laveur", 1, 1, 80),
+                    skin("patte_de_raton_laveur", 1, 2, 50)));
+
+    private static List<Drop> withParts(String mob, List<Drop> drops) {
+        List<Drop> out = new ArrayList<>(drops);
+        for (Drop p : PARTS.getOrDefault(mob, List.of()))
+            if (out.size() < MAX_DROPS && out.stream().noneMatch(d -> d.item().equals(p.item()))) out.add(p);
+        return List.copyOf(out);
+    }
+
     private static final Map<String, Entry> BASE = Map.of(
-            Fossoyeur.ID, new Entry(CORPS_DEF, COUPES_DEF, List.of(skin("cuir_fossoyeur", 1, 2, 100), skin("viande_de_fossoyeur", 2, 3, 100),
-                    skin("os", 1, 2, 70), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 50))),
-            Veilleur.ID, new Entry(CORPS_DEF, 5, List.of(skin("cuir_veilleur", 1, 2, 100), skin("viande_de_veilleur", 2, 4, 100),
-                    skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60))),
-            Rat.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30))),
-            Mulot.ID, new Entry(CORPS_DEF, 2, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))),
-            RatonLaveur.ID, new Entry(CORPS_DEF, 3, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50))),
+            Fossoyeur.ID, new Entry(CORPS_DEF, COUPES_DEF, withParts(Fossoyeur.ID, List.of(skin("cuir_fossoyeur", 1, 2, 100), skin("viande_de_fossoyeur", 2, 3, 100),
+                    skin("os", 1, 2, 70), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 50)))),
+            Veilleur.ID, new Entry(CORPS_DEF, 5, withParts(Veilleur.ID, List.of(skin("cuir_veilleur", 1, 2, 100), skin("viande_de_veilleur", 2, 4, 100),
+                    skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60)))),
+            Rat.ID, new Entry(CORPS_DEF, 2, withParts(Rat.ID, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30)))),
+            Mulot.ID, new Entry(CORPS_DEF, 2, withParts(Mulot.ID, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20)))),
+            RatonLaveur.ID, new Entry(CORPS_DEF, 3, withParts(RatonLaveur.ID, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50)))),
             Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN));
 
     public static Map<String, Entry> all() {
@@ -149,6 +165,10 @@ public final class Butin {
                     drops.addAll(HUMAN);
                     all.put(Bandit.ID, new Entry(bandit.corps(), bandit.coupes(), drops));
                 }
+                // Réglages enregistrés avant les parties du corps : chaque mob les reçoit une fois.
+                if (!root.has("parties"))
+                    for (Map.Entry<String, Entry> e : all.entrySet())
+                        e.setValue(new Entry(e.getValue().corps(), e.getValue().coupes(), withParts(e.getKey(), e.getValue().drops())));
             } catch (Exception ignored) {
                 // JSON abîmé : réglages de base plutôt que de planter.
             }
@@ -220,6 +240,7 @@ public final class Butin {
         JsonObject root = new JsonObject();
         root.addProperty("v", 2);
         root.addProperty("humain", true);
+        root.addProperty("parties", true);
         root.add("mobs", mobs);
         return root.toString();
     }
