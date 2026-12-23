@@ -155,7 +155,7 @@ public class AgricultureScreen extends Screen {
             if (c.interrupteur()) continue;
             String k = AgriReglages.cle(p.id(), f.id(), c.id());
             int v = valeurs.get(k);
-            String t = c.choix().length > 0 ? c.choix()[v] : v == 0 && c.id().startsWith("mort_") ? "jamais" : v + c.unite();
+            String t = c.choix().length > 0 ? c.choix()[v] : v == 0 && c.id().startsWith("mort_") ? "jamais" : c.unite().equals(AgriReglages.LH) ? v == 0 ? "aucun" : v / 10 + "," + v % 10 + c.unite() : v + c.unite();
             nombre(g, c.nom(), t, x + i % 2 * (col + 12), y + i / 2 * 31, col, v, c.base(), c.min(), c.max(), c.pas(), n -> valeurs.put(k, n));
             i++;
         }

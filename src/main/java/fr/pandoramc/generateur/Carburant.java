@@ -191,7 +191,8 @@ public final class Carburant {
     public static double totalConso(MinecraftServer server, String key) {
         return conso(server, key) + fr.pandoramc.food.Fridges.load(server, key)
                 + fr.pandoramc.station.MerchantSettings.load(server, key)
-                + fr.pandoramc.labo.Courant.load(server, key);
+                + fr.pandoramc.labo.Courant.load(server, key)
+                + fr.pandoramc.agriculture.Courant.load(server, key);
     }
 
     static int pannes(MinecraftServer server, String key) {
@@ -218,6 +219,7 @@ public final class Carburant {
         fr.pandoramc.food.Fridges.consumers(server, key, gp, list);
         fr.pandoramc.station.MerchantSettings.consumers(server, key, gp, list);
         fr.pandoramc.labo.Courant.consumers(server, key, gp, list);
+        fr.pandoramc.agriculture.Courant.consumers(server, key, gp, list);
         o.add("consos", list);
     }
 

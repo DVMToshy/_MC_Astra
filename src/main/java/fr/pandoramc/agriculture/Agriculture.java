@@ -1,13 +1,18 @@
 package fr.pandoramc.agriculture;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 import com.mojang.serialization.Codec;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.labo.Lot;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -20,6 +25,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
@@ -32,11 +38,16 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Système Agriculture : bacs, semences, arrosoir. Réglages : F6 › Systèmes › Agriculture. */
 public final class Agriculture {
-    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>();
+    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>();
+    /** Bacs chargés, par monde (côté serveur). */
+    private static final Map<Level, Set<BacBlockEntity>> CHARGES = new WeakHashMap<>();
 
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PandoraMC.MODID);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BacBlockEntity>> BAC = BLOCK_ENTITIES.register("bac_de_culture",
             () -> BlockEntityType.Builder.of(BacBlockEntity::new, BACS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MaterielBlockEntity>> MATERIEL = BLOCK_ENTITIES.register("materiel_de_culture",
+            () -> BlockEntityType.Builder.of(MaterielBlockEntity::new, MATERIELS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
 
     private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, PandoraMC.MODID);
     /** Eau d'un arrosoir, en %. */
@@ -49,6 +60,28 @@ public final class Agriculture {
 
     public static void addBac(DeferredBlock<? extends Block> block) {
         BACS.add(block);
+    }
+
+    /** Lampe ({@code "materiel": true}). */
+    public static void addMateriel(DeferredBlock<? extends Block> block) {
+        MATERIELS.add(block);
+    }
+
+    static void charge(BacBlockEntity be, boolean la) {
+        if (be.getLevel() == null || be.getLevel().isClientSide) return;
+        Set<BacBlockEntity> s = CHARGES.computeIfAbsent(be.getLevel(), l -> new HashSet<>());
+        if (la) s.add(be);
+        else s.remove(be);
+    }
+
+    /** Bacs chargés dont un emplacement est à {@code r} blocs ou moins de côté, au plus {@code bas} plus bas et {@code haut} plus haut. */
+    static List<BacBlockEntity> autour(Level level, BlockPos pos, int r, int bas, int haut) {
+        List<BacBlockEntity> l = new ArrayList<>();
+        for (BacBlockEntity b : CHARGES.getOrDefault(level, Set.of())) {
+            int dy = b.getBlockPos().getY() - pos.getY();
+            if (dy >= -bas && dy <= haut && b.distance(pos) <= r + 0.5) l.add(b);
+        }
+        return l;
     }
 
     public static void register(IEventBus bus) {

@@ -93,7 +93,7 @@ public final class Gestes {
             if (!libres.isEmpty()) return new Geste(Type.SEMER, libres, null);
         }
         if (vu != null && (vu.mort || player.isShiftKeyDown() && stack.isEmpty())) return new Geste(Type.ARRACHER, List.of(premier), null);
-        boolean lame = stack.is(net.minecraft.world.item.Items.SHEARS) || ArrosoirItem.est(stack, "ciseaux_medicaux") || ArrosoirItem.est(stack, "couteau_de_cueillette") || ArrosoirItem.est(stack, "scalpel");
+        boolean lame = stack.is(net.minecraft.world.item.Items.SHEARS) || ArrosoirItem.est(stack, "ciseaux") || ArrosoirItem.est(stack, "ciseaux_medicaux") || ArrosoirItem.est(stack, "couteau_de_cueillette") || ArrosoirItem.est(stack, "scalpel");
         if (vu != null && vu.etat() == Etat.MALADE) {
             return lame ? new Geste(Type.SOIGNER, List.of(premier), null) : stack.isEmpty() ? Geste.non("Coupe la moisissure avec des ciseaux ou un couteau") : Geste.non(null);
         }

@@ -281,7 +281,22 @@ abstract class GenerateContentTask extends DefaultTask {
                 return
             }
             Map variants = [:]
-            ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
+            if (block.materiel) {
+                // Matériel de culture : <id>_eteinte.bbmodel = modèle à l'arrêt, s'il change.
+                File arret = new File(bbmodel.parentFile, "${id}_eteinte.bbmodel")
+                BbModel off = arret.isFile() ? readModel(arret, "content/blocks/${arret.name}", true, true, false) : null
+                if (off != null) {
+                    writeTextures(off, out, modId, 'block', "${id}_eteinte")
+                    write(new File(out, "assets/${modId}/models/block/${id}_eteinte.json"), off.model("${modId}:block/${id}_eteinte", 'minecraft:block/block'))
+                }
+                ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
+                    [true, false].each { lit ->
+                        Map v = [model: "${modId}:block/${id}${!lit && off != null ? '_eteinte' : ''}".toString()]
+                        if (y) v.y = y
+                        variants["facing=${facing},lit=${lit}".toString()] = v
+                    }
+                }
+            } else ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
                 (model.tall ? [true, false] : [null]).each { haut ->
                     Map v = [model: "${modId}:block/${id}${haut == false ? '_bas' : ''}".toString()]
                     if (y) v.y = y
@@ -776,6 +791,8 @@ abstract class GenerateContentTask extends DefaultTask {
                          legumes    : number(b.legumes, 1, 0, 4, false, "${where} : \"bac.legumes\""),
                          champignons: number(b.champignons, 1, 0, 4, false, "${where} : \"bac.champignons\"")]
         }
+        // Lampe de culture (voir agriculture.Materiel : l'id du bloc dit laquelle).
+        if (data.materiel == true) block.materiel = true
         // Table sur laquelle on remplit les sachets de champignons séchés.
         if (data.ensachage == true) block.ensachage = true
         if (data.contenant != null) {

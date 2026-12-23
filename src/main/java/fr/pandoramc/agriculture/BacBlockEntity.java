@@ -1,12 +1,18 @@
 package fr.pandoramc.agriculture;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 
 import org.jetbrains.annotations.Nullable;
 
 import fr.pandoramc.agriculture.Plant.Etat;
+import fr.pandoramc.generateur.Bases;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -48,6 +54,15 @@ public class BacBlockEntity extends BlockEntity {
     int lumiere;
     /** Il fait nuit et aucune lampe n'éclaire : ce n'est pas un défaut, la pousse ralentit seulement. */
     boolean nuit, plein;
+    /** Lumière des lampes, gardée quand le bac n'est plus chargé. */
+    private int lampe;
+    /** Le bac a le courant qu'il lui faut (bacs hydroponiques). */
+    private boolean courant = true;
+    /** Ce que donnent les lampes autour, par position. */
+    private record Apport(int lumiere, int vitesse, int seche, long heure) {}
+
+    private final Map<BlockPos, Apport> apports = new HashMap<>();
+    private long charge;
     /** Dernier joueur à s'en être occupé : rien ne meurt pendant son absence. */
     @Nullable
     UUID jardinier;
@@ -93,6 +108,49 @@ public class BacBlockEntity extends BlockEntity {
         return BacBlock.monde(getBlockState(), worldPosition, p[0], p[1], p[2]);
     }
 
+    public boolean courant() {
+        return courant;
+    }
+
+    /** Distance de côté entre cette position et l'emplacement le plus proche, en blocs. */
+    double distance(BlockPos p) {
+        double d = Double.MAX_VALUE;
+        for (int i = 0; i < plants.length; i++) {
+            Vec3 v = monde(i);
+            d = Math.min(d, Math.max(Math.abs(v.x - p.getX() - 0.5), Math.abs(v.z - p.getZ() - 0.5)));
+        }
+        return Math.max(0, d - 0.5);
+    }
+
+    /** Lumière des autres lampes que celle-ci. */
+    int eclaireSans(BlockPos lampe) {
+        return apports.entrySet().stream().filter(e -> !e.getKey().equals(lampe)).mapToInt(e -> e.getValue().lumiere).sum() / bloc().bac().blocs;
+    }
+
+    /** Une lampe éclaire ce bac ; {@code lumiere} : force × blocs éclairés. */
+    void eclairer(BlockPos lampe, int lumiere, int vitesse, int seche) {
+        apports.put(lampe.immutable(), new Apport(lumiere, vitesse, seche, level.getGameTime()));
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        charge = level.getGameTime();
+        Agriculture.charge(this, true);
+    }
+
+    @Override
+    public void setRemoved() {
+        Agriculture.charge(this, false);
+        super.setRemoved();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        Agriculture.charge(this, false);
+        super.onChunkUnloaded();
+    }
+
     /** Emplacement visé. */
     public int vise(Vec3 point) {
         return proches(point).getFirst();
@@ -122,25 +180,45 @@ public class BacBlockEntity extends BlockEntity {
         dernier = now;
         setChanged();
         if (AgriReglages.oui("actif") && bloc().bac().v("actif") > 0) {
-            regarderLumiere(level);
             if (dt > 10) {
                 // Le bac n'était pas chargé : on rattrape, sans rien laisser mourir.
-                if (AgriReglages.oui("hors_ligne")) for (float t = Math.min(dt, 7 * 86400); t > 0; t -= 30) avancer(level, Math.min(30, t), true);
-            } else if (dt > 0) {
+                if (AgriReglages.oui("hors_ligne")) for (float t = Math.min(dt, 7 * 86400); t > 0; t -= 30) {
+                    long heure = Math.floorMod(level.getDayTime() - (long) (t * 20), 24000L);
+                    regarderLumiere(level, heure < 12500 || heure > 23500, false);
+                    avancer(level, Math.min(30, t), true);
+                }
+            }
+            lampes(now);
+            brancher(level);
+            regarderLumiere(level, level.isDay(), level.isRaining());
+            if (dt > 0 && dt <= 10) {
                 avancer(level, dt, false);
             }
         }
         montrer();
     }
 
-    private void regarderLumiere(ServerLevel level) {
+    /** Additionne les lampes ; juste après le chargement, on garde la valeur d'avant le temps qu'elles s'allument. */
+    private void lampes(long now) {
+        apports.values().removeIf(a -> now - a.heure > 50);
+        if (apports.isEmpty() && now - charge < 60) return;
+        lampe = apports.values().stream().mapToInt(Apport::lumiere).sum() / bloc().bac().blocs;
+    }
+
+    private void brancher(ServerLevel level) {
+        Bac bac = bloc().bac();
+        int conso = bac.v("conso");
+        courant = conso == 0 || Arrays.stream(plants).allMatch(Objects::isNull) || Bases.powered(level, worldPosition);
+        if (conso > 0 && courant && !Arrays.stream(plants).allMatch(Objects::isNull)) Courant.marque(level, worldPosition, bac.nom, conso);
+    }
+
+    private void regarderLumiere(ServerLevel level, boolean jour, boolean gris) {
         BlockPos haut = worldPosition.above();
         int ciel = level.getBrightness(LightLayer.SKY, haut);
         plein = level.canSeeSky(haut);
-        boolean gris = level.isRaining();
         int naturelle = plein ? gris ? 1 : 2 : ciel >= 8 ? 1 : 0;
-        nuit = !level.isDay() && naturelle > 0;
-        lumiere = naturelle;
+        nuit = !jour && naturelle > 0 && lampe == 0;
+        lumiere = jour ? Math.max(naturelle, lampe) : lampe > 0 ? lampe : naturelle;
     }
 
     /** Ce que vaut la lumière pour cette plante : -1 pas assez, 0 bien, 1 trop. */
@@ -171,13 +249,18 @@ public class BacBlockEntity extends BlockEntity {
             vivants++;
         }
         if (vivants > 0) {
-            float seche = bac.v("seche") / 100F * (plein && !nuit && !absent ? bac.v("soleil") / 100F : 1);
+            float seche = (courant || absent ? 1 : AgriReglages.g("sans_courant") / 100F) * (1 + bonus(Apport::seche)) * bac.v("seche") / 100F * (plein && !nuit && !absent ? bac.v("soleil") / 100F : 1);
             eau -= 100F / (AgriReglages.g("tenue") * 60F) * soif / vivants * seche * dt;
         }
         if (!absent && AgriReglages.oui("pluie") && plein && level.isRainingAt(worldPosition.above()) && eau < 75) verser(Math.min(75 - eau, 0.4F * dt), 0);
         eau = Mth.clamp(eau, 0, 100);
         boolean protege = absent || !AgriReglages.oui("mort_absent") && (jardinier == null || level.getServer().getPlayerList().getPlayer(jardinier) == null);
         for (Plant p : plants) if (p != null && !p.mort) pousser(level.random, p, bac, dt, protege);
+    }
+
+    /** Le plus fort effet des lampes, 0,2 pour 20 %. */
+    private float bonus(ToIntFunction<Apport> effet) {
+        return apports.values().stream().mapToInt(effet).max().orElse(0) / 100F;
     }
 
     private void pousser(RandomSource r, Plant p, Bac bac, float dt, boolean protege) {
@@ -196,7 +279,7 @@ public class BacBlockEntity extends BlockEntity {
             p.estMalade = true;
             p.malade = 0;
         }
-        float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p.plante)
+        float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p.plante) * (1 + bonus(Apport::vitesse))
                 * (p.estMalade || eau <= SEC ? 0 : eau < BAS ? 0.6F : eau > NOYE ? 0.4F : 1);
         p.age = Math.min(1, p.age + v * dt / duree);
     }
@@ -276,7 +359,7 @@ public class BacBlockEntity extends BlockEntity {
 
     /** N'envoie le bac aux joueurs que si quelque chose se voit. */
     private void montrer() {
-        int h = Math.round(eau / 2) * 31 + lumiere * 7 + (nuit ? 3 : 0) + 1;
+        int h = Math.round(eau / 2) * 31 + lumiere * 7 + (courant ? 0 : 5) + (nuit ? 3 : 0) + 1;
         for (Plant p : plants) h = h * 31 + (p == null ? 0 : p.modele().hashCode() + p.etat().ordinal() * 97 + (int) (p.age * 50) * 13);
         if (h == vu || level == null) return;
         vu = h;
@@ -298,6 +381,8 @@ public class BacBlockEntity extends BlockEntity {
         tag.putFloat("Sale", sale);
         tag.putInt("Lumiere", lumiere);
         tag.putBoolean("Nuit", nuit);
+        tag.putInt("Lampe", lampe);
+        tag.putBoolean("Courant", courant);
         tag.putLong("Dernier", dernier);
         if (jardinier != null) tag.putUUID("Jardinier", jardinier);
     }
@@ -305,7 +390,7 @@ public class BacBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        java.util.Arrays.fill(plants, null);
+        Arrays.fill(plants, null);
         for (Tag t : tag.getList("Plants", Tag.TAG_COMPOUND)) {
             int i = ((CompoundTag) t).getInt("Place");
             if (i >= 0 && i < plants.length) plants[i] = Plant.load((CompoundTag) t);
@@ -314,6 +399,8 @@ public class BacBlockEntity extends BlockEntity {
         sale = tag.getFloat("Sale");
         lumiere = tag.getInt("Lumiere");
         nuit = tag.getBoolean("Nuit");
+        lampe = tag.getInt("Lampe");
+        courant = !tag.contains("Courant") || tag.getBoolean("Courant");
         dernier = tag.getLong("Dernier");
         jardinier = tag.hasUUID("Jardinier") ? tag.getUUID("Jardinier") : null;
     }
