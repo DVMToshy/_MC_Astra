@@ -40,19 +40,20 @@ public final class FloreReglages {
 
     /**
      * Couteau de cueillette tenu en main. actif : il aide ; obligatoire : sans lui on ne cueille rien ; autres : les couteaux de cuisine
-     * et de chasse comptent aussi. duree, zone, vitesse : en % des valeurs à mains nues ; craquements, temps : ajoutés (temps en secondes) ;
+     * et de chasse comptent aussi. coupes : lignes à couper sur la tige ; zone, vitesse : en % des valeurs à mains nues ;
+     * craquements (coupes ratées), temps : ajoutés aux valeurs de la plante (temps en secondes) ;
      * usure : points perdus par plante (0 = ne s'use pas) ; chance : probabilité, en %, de récupérer le double de butin.
      */
-    public record Couteau(boolean actif, boolean obligatoire, boolean autres, int duree, int zone, int vitesse, int craquements, int temps,
+    public record Couteau(boolean actif, boolean obligatoire, boolean autres, int coupes, int zone, int vitesse, int craquements, int temps,
                           int usure, int chance) {
-        public static final Couteau DEFAULT = new Couteau(true, false, false, 50, 150, 80, 2, 10, 1, 0);
+        public static final Couteau DEFAULT = new Couteau(true, false, false, 3, 150, 80, 2, 10, 1, 0);
 
         JsonObject toJson() {
             JsonObject o = new JsonObject();
             o.addProperty("actif", actif);
             o.addProperty("obligatoire", obligatoire);
             o.addProperty("autres", autres);
-            o.addProperty("duree", duree);
+            o.addProperty("coupes", coupes);
             o.addProperty("zone", zone);
             o.addProperty("vitesse", vitesse);
             o.addProperty("craquements", craquements);
@@ -66,7 +67,7 @@ public final class FloreReglages {
             Couteau d = DEFAULT;
             if (o == null) return d;
             return new Couteau(Settings.flag(o, "actif", d.actif), Settings.flag(o, "obligatoire", d.obligatoire), Settings.flag(o, "autres", d.autres),
-                    Settings.num(o, "duree", d.duree, 10, 100), Settings.num(o, "zone", d.zone, 100, 250), Settings.num(o, "vitesse", d.vitesse, 40, 100),
+                    Settings.num(o, "coupes", d.coupes, 1, 8), Settings.num(o, "zone", d.zone, 100, 250), Settings.num(o, "vitesse", d.vitesse, 40, 100),
                     Settings.num(o, "craquements", d.craquements, 0, 9), Settings.num(o, "temps", d.temps, 0, 60),
                     Settings.num(o, "usure", d.usure, 0, 50), Settings.num(o, "chance", d.chance, 0, 100));
         }
