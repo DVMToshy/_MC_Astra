@@ -52,7 +52,8 @@ public final class Comptes {
             {"documents.gerer", "Supprimer les documents de la faction"},
             {"immobilier.voir", "Voir les biens immobiliers"},
             {"immobilier.agents", "Nommer les agents immobiliers"},
-            {"immobilier", "Gérer toute l'agence immobilière"}};
+            {"immobilier", "Gérer toute l'agence immobilière"},
+            {"immobilier.expulser", "Expulser un habitant"}};
     public static final int MAX_ACCOUNTS = 64, MAX_GRADES = 12, MAX_NAME = 24;
 
     private Comptes() {}
@@ -181,7 +182,7 @@ public final class Comptes {
         if (rank(b, gradeId) == 0) return true;   // dirigeant
         Grade g = grade(b, gradeId);
         // Gérer l'agence immobilière comprend voir les biens et nommer les agents.
-        return g != null && (g.perms.contains(perm) || perm.startsWith("immobilier.") && g.perms.contains("immobilier"));
+        return g != null && (g.perms.contains(perm) || (perm.equals("immobilier.voir") || perm.equals("immobilier.agents")) && g.perms.contains("immobilier"));
     }
 
     static boolean has(Bases.Base b, Compte c, String perm) {
@@ -254,7 +255,7 @@ public final class Comptes {
         Grade chef = newGrade(b, "Dirigeant", 0xE5484D);
         for (String[] p : PERMS) chef.perms.add(p[0]);
         Grade off = newGrade(b, "Officier", 0xF5A524);
-        off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer", "immobilier.voir", "immobilier.agents", "immobilier"));
+        off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer", "immobilier.voir", "immobilier.agents", "immobilier", "immobilier.expulser"));
         Grade mem = newGrade(b, "Membre", 0x7B8CFF);
         mem.perms.addAll(List.of("generateur", "gestion", "reserve", "documents", "immobilier.voir"));
         off.perms.add("membres");
@@ -373,7 +374,8 @@ public final class Comptes {
             JsonArray perms = new JsonArray();
             for (String[] p : PERMS) if (has(b, c, p[0])) perms.add(p[0]);
             // Un agent immobilier ouvre l'appli même si son grade ne le permet pas.
-            if (has(b, c, "immobilier.voir") || has(b, c, "immobilier.agents") || fr.pandoramc.immobilier.ImmobilierNetwork.agent(player, key) != null) {
+            if (has(b, c, "immobilier.voir") || has(b, c, "immobilier.agents") || has(b, c, "immobilier.expulser")
+                    || fr.pandoramc.immobilier.ImmobilierNetwork.agent(player, key) != null) {
                 perms.add("immobilier.appli");
             }
             o.add("perms", perms);

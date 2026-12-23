@@ -67,7 +67,7 @@ public final class DocumentDessin {
         if (seal) y = Math.max(y, SEAL_Y + SEAL_R + 3);
         g.fill(x, y, x + w, y + 1, INK);
         y += 6;
-        String kind = doc.quest() ? "AVIS DE QUÊTE" : "ANNONCE";
+        String kind = doc.expulsion() ? "AVIS D'EXPULSION" : doc.quest() ? "AVIS DE QUÊTE" : "ANNONCE";
         text(g, font, kind, x + (w - (int) (font.width(kind) * 1.1F)) / 2, y, INK, 1.1F);
         y += 14;
         // Titre (deux lignes au plus).
@@ -91,7 +91,7 @@ public final class DocumentDessin {
         int fy = PH - 40;
         dashed(g, x, fy - 4, w);
         if (!doc.reward().isEmpty()) {
-            text(g, font, (doc.quest() ? "Récompense : " : "Contact : ") + doc.reward(), x, fy, INK, 0.75F);
+            text(g, font, (doc.expulsion() ? "Départ : " : doc.quest() ? "Récompense : " : "Contact : ") + doc.reward(), x, fy, INK, 0.75F);
             fy += 9;
         }
         if (!doc.place().isEmpty()) text(g, font, "Lieu : " + doc.place(), x, fy, INK, 0.75F);

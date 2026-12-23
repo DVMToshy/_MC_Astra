@@ -325,6 +325,7 @@ public final class ImmobilierNetwork {
             CompoundTag c = (CompoundTag) t;
             c.remove("Tous");
             c.remove("Invites");
+            c.remove("Expulsion");
             if (Etat.peut(vu.admin, vu.moi, tout.bien(c.getInt("Id")), 0)) continue;
             c.remove("Habitant");
             c.remove("HabitantNom");
@@ -382,6 +383,8 @@ public final class ImmobilierNetwork {
         droitsChanges(server);
     }
 
+    static final String HABITE = "Ce logement est habité : il faut expulser son habitant, depuis le PC de faction.";
+
     private static void dire(ServerPlayer p, String s) {
         p.displayClientMessage(Component.literal(s), true);
     }
@@ -417,6 +420,10 @@ public final class ImmobilierNetwork {
             }
             case SUPPRIMER -> {
                 if (!peut(p, b, Immobilier.SUPPRIMER) || b.supprime > 0 && !staff) return;
+                if (!staff && b.supprime == 0 && Expulsions.habite(b)) {
+                    dire(p, HABITE);
+                    return;
+                }
                 // Déjà dans la corbeille : effacé pour de bon.
                 b.supprime = b.supprime > 0 ? 1 : System.currentTimeMillis();
                 purger(p.server);
@@ -440,6 +447,10 @@ public final class ImmobilierNetwork {
                 if (!peut(p, b, Immobilier.ETAT) || b.supprime > 0) return;
                 UUID qui = a.data().hasUUID("Joueur") ? a.data().getUUID("Joueur") : null;
                 if (qui != null && !Joueurs.connu(p.server, qui)) return;
+                if (!staff && Expulsions.habite(b) && !b.habitant.equals(qui)) {
+                    dire(p, HABITE);
+                    return;
+                }
                 loger(p.server, b, qui);
                 change(p.server);
             }
@@ -579,7 +590,9 @@ public final class ImmobilierNetwork {
         b.note = n.note;
         System.arraycopy(n.infos, 1, b.infos, 1, b.infos.length - 1);
         b.montre = n.montre;
-        if (statut) {
+        if (statut && Expulsions.habite(b) && !ItemEditsNetwork.canEdit(p)) {
+            if (n.etat != b.etat || !n.habitantNom.equalsIgnoreCase(b.habitantNom)) dire(p, HABITE);
+        } else if (statut) {
             b.etat = n.etat;
             if (!n.habitantNom.equalsIgnoreCase(b.habitantNom)) {
                 UUID qui = n.habitantNom.isEmpty() ? null : Joueurs.chercher(p.server, n.habitantNom);
@@ -622,6 +635,7 @@ public final class ImmobilierNetwork {
             // Nouvel habitant : les accès donnés par l'ancien ne valent plus.
             b.tous = 0;
             b.invites.clear();
+            b.expulsion = null;
         }
         b.habitant = qui;
         b.habitantNom = qui == null ? "" : Joueurs.pseudo(server, qui);

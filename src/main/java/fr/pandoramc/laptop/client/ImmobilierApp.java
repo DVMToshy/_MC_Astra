@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import fr.pandoramc.catalogue.Catalogues;
 import fr.pandoramc.catalogue.Catalogues.Lot;
+import fr.pandoramc.immobilier.Expulsions;
 import fr.pandoramc.immobilier.Immobilier;
 import fr.pandoramc.immobilier.Immobilier.Agent;
 import fr.pandoramc.immobilier.Immobilier.Bien;
@@ -37,7 +38,7 @@ public final class ImmobilierApp {
 
     /** Dernière réponse du serveur ; null = pas encore reçue. */
     private static Etat etat;
-    private static boolean voir, nommer, refus, change;
+    private static boolean voir, nommer, expulser, refus, change;
     private static String msg = "";
     private static long msgAt;
     /** Bien que le serveur demande de montrer (celui qu'on vient d'ajouter). */
@@ -52,6 +53,7 @@ public final class ImmobilierApp {
                 etat = Etat.load(p.etat(), mc.level.registryAccess());
                 voir = p.etat().getBoolean("Voir");
                 nommer = p.etat().getBoolean("Nommer");
+                expulser = p.etat().getBoolean("Expulser");
             }
             if (!p.msg().isEmpty()) dire(p.msg());
             if (p.bien() != 0) montrer = p.bien();
@@ -79,6 +81,9 @@ public final class ImmobilierApp {
     /** Prix en cours de réglage : 0 = aucun, 1 = loyer, 2 = cession ; et ses objets, envoyés avec « Valider ». */
     private int prix;
     private final List<Lot> lots = new ArrayList<>();
+    /** Bien dont on règle l'expulsion (0 = aucun), son délai en jours et son message. */
+    private int expulsion, jours = 3;
+    private final LaptopScreen.Field motif = new LaptopScreen.Field(Expulsions.MESSAGE, false, true, "Le message écrit sur l'avis…");
     private final LaptopScreen.Field nom = new LaptopScreen.Field(Immobilier.NOM, false, false, "Nom du bien");
     private final LaptopScreen.Field lieu = new LaptopScreen.Field(Immobilier.LIEU, false, false, "Lieu");
     private final LaptopScreen.Field habitant = new LaptopScreen.Field(Immobilier.PSEUDO, false, false, "Pseudo du joueur");
@@ -119,6 +124,7 @@ public final class ImmobilierApp {
         scroll = 0;
         arme = "";
         prix = 0;
+        expulsion = 0;
         s.focus = null;
     }
 
@@ -167,7 +173,10 @@ public final class ImmobilierApp {
         s.text(g, f, x + w - 10 - s.width(f, 1), y + 11, INK, 1, false);
         int cx = x + 10, cy = y + 30, cw = w - 20, ch = h - 34;
         s.clipBegin(g, x, cy, x + w, y + h);
-        switch (tab) {
+        Bien vise = expulsion == 0 ? null : etat.bien(expulsion);
+        if (vise == null || !expulser || !Expulsions.habite(vise)) expulsion = 0;
+        if (expulsion != 0) expulsion(g, vise, cx, cy, cw);
+        else switch (tab) {
             case GERER -> gerer(g, cx, cy, cw, ch);
             case AGENTS -> agents(g, cx, cy, cw, ch);
             default -> proprietes(g, cx, cy, cw, ch);
@@ -247,9 +256,14 @@ public final class ImmobilierApp {
             else s.text(g, "—", cLoyer, ry + 4, MUTED, 0, false);
             if (c != null && c.ceder()) objets(g, b.cession, cCession, ry + 1, cHab - cCession - 4);
             else s.text(g, "—", cCession, ry + 4, MUTED, 0, false);
-            String qui = b.habitantNom.isEmpty() ? "—" : b.habitantNom + (b.proprietaire(c) ? " (prop.)" : " (loc.)");
+            String qui = b.habitantNom.isEmpty() ? "—" : b.habitantNom + (b.expulsion != null ? " (expulsion)" : b.proprietaire(c) ? " (prop.)" : " (loc.)");
             s.text(g, s.fit(qui, x + w - cHab - 4, 0), cHab, ry + 4, b.habitantNom.isEmpty() ? MUTED : INK, 0, false);
-            if (etat.peut(b, 0)) s.hit(x, ry, w, LIGNE - 1, LaptopScreen.HitKind.CLICK, () -> {
+            boolean expulsable = expulser && Expulsions.habite(b);
+            if (etat.peut(b, 0) || expulsable) s.hit(x, ry, w, LIGNE - 1, LaptopScreen.HitKind.CLICK, () -> {
+                if (!etat.peut(b, 0)) {
+                    expulser(b);
+                    return;
+                }
                 aller(GERER);
                 choisir(b.id);
             });
@@ -374,7 +388,7 @@ public final class ImmobilierApp {
         for (int k = 0; k < 3; k++) {
             int e = k;
             if (statut) bouton(g, v + k * (bw + 4), y, bw, 15, Immobilier.ETATS[k], b.etat == k, () -> {
-                if (e == Immobilier.LIBRE && b.habitant != null && !confirme("libre", "Rendre le bien libre retire aussi " + b.habitantNom + ".")) return;
+                if (e == Immobilier.LIBRE && b.habitant != null && !Expulsions.habite(b) && !confirme("libre", "Rendre le bien libre retire aussi " + b.habitantNom + ".")) return;
                 envoyer("etat", t -> t.putInt("Etat", e));
                 arme = "";
             });
@@ -386,13 +400,16 @@ public final class ImmobilierApp {
         etiquette(g, b.etat == Immobilier.RESERVE ? "Réservé pour" : "Habitant", x, y);
         if (b.habitant != null) {
             boolean proprio = b.proprietaire(c);
-            int rw = statut ? 42 : 0, tw = 62;
+            // Un logement occupé ne se reprend pas d'un clic : il faut expulser son habitant.
+            boolean habite = Expulsions.habite(b), bouton = habite ? expulser : statut;
+            int rw = !bouton ? 0 : habite ? 52 : 42, tw = 62;
             s.text(g, s.fit(b.habitantNom, vw - rw - tw - 10, 1), v, y + 4, INK, 1, false);
             String r = proprio ? "Propriétaire" : "Locataire";
-            int rx = v + vw - rw - tw - (statut ? 4 : 0);
+            int rx = v + vw - rw - tw - (bouton ? 4 : 0);
             if (statut && louer && ceder) bouton(g, rx, y, tw, 15, r + " ›", false, () -> loger(b.habitantNom, !proprio));
             else s.text(g, r, rx + 4, y + 4, MUTED, 0, false);
-            if (statut) bouton(g, v + vw - rw, y, rw, 15, "Retirer", false, () -> loger("", false));
+            if (bouton && habite) s.button(g, v + vw - rw, y, rw, 15, b.expulsion == null ? "Expulser" : "Expulsion", RED, WHITE, () -> expulser(b));
+            else if (bouton) bouton(g, v + vw - rw, y, rw, 15, "Retirer", false, () -> loger("", false));
         } else if (statut) {
             int n = (louer ? 1 : 0) + (ceder ? 1 : 0), tw = 58, bx = v + vw - n * (tw + 3) + 3;
             s.field(g, habitant, v, y, bx - v - 4, 15, false, false);
@@ -441,6 +458,98 @@ public final class ImmobilierApp {
         }
         y += 21;
         s.text(g, s.fit("Photos (" + b.photos.size() + ") et description : avec le livre. Terrain : avec le mètre.", w, 0), x, y, MUTED, 0, false);
+    }
+
+    // --- Expulsion -----------------------------------------------------------------------------------
+
+    private static final String[][] MOTIFS = {
+            {"Loyer impayé", "Le loyer n'a pas été payé malgré nos rappels."},
+            {"Dégradations", "Le logement a été dégradé et n'est plus entretenu."},
+            {"Reprise", "La faction reprend ce logement pour son propre usage."}};
+
+    private void expulser(Bien b) {
+        expulsion = b.id;
+        arme = "";
+        jours = b.expulsion == null ? 3 : b.expulsion.jours();
+        motif.value = b.expulsion == null ? "" : b.expulsion.message();
+        s.focus = null;
+    }
+
+    /** Délai et message, puis l'avis à imprimer et à coller sur la sonnette. */
+    private void expulsion(GuiGraphics g, Bien b, int x, int y, int w) {
+        bouton(g, x + w - 50, y, 50, 15, "Retour", false, () -> expulsion = 0);
+        s.text(g, s.fit("Expulsion : " + titre(b), w - 60, 2), x, y + 2, INK, 2, false);
+        y += 18;
+        s.text(g, s.fit(role(b, etat.categorie(b.categorie)) + " " + b.habitantNom, w, 0), x, y, MUTED, 0, false);
+        y += 16;
+        if (b.expulsion != null) {
+            avis(g, b, x, y, w);
+            return;
+        }
+        int v = x + 62;
+        etiquette(g, "Délai", x, y);
+        bouton(g, v, y, 18, 15, "−", false, () -> jours = Math.max(Expulsions.JOURS_MIN, jours - (Screen.hasShiftDown() ? 7 : 1)));
+        s.textC(g, jours(jours), v + 50, y + 4, INK, 1, false);
+        bouton(g, v + 82, y, 18, 15, "+", false, () -> jours = Math.min(Expulsions.JOURS_MAX, jours + (Screen.hasShiftDown() ? 7 : 1)));
+        s.text(g, s.fit("jours réels, 1 au moins", x + w - v - 108, 0), v + 108, y + 4, MUTED, 0, false);
+        y += 21;
+        etiquette(g, "Message", x, y);
+        int mw = (x + w - v - 8) / 3;
+        for (int i = 0; i < MOTIFS.length; i++) {
+            String m = MOTIFS[i][1];
+            bouton(g, v + i * (mw + 4), y, mw, 15, MOTIFS[i][0], motif.value.equals(m), () -> motif.value = m);
+        }
+        y += 19;
+        s.field(g, motif, v, y, x + w - v, 48, false, false);
+        y += 54;
+        s.button(g, v, y, 130, 17, arme.equals("expulser") ? "Confirmer" : "Valider l'expulsion", RED, WHITE, () -> {
+            if (!confirme("expulser", "Clique encore pour expulser " + b.habitantNom + " sous " + jours(jours) + ".")) return;
+            arme = "";
+            envoyer("expulser", b.id, avec(jours, motif.value.replace('\n', ' ').strip()));
+        });
+        y += 23;
+        s.text(g, s.fit("Le délai part quand l'avis est collé sur la sonnette.", x + w - v, 0), v, y, MUTED, 0, false);
+    }
+
+    /** L'expulsion est décidée : ce qu'il reste à faire, ou le temps qu'il reste. */
+    private void avis(GuiGraphics g, Bien b, int x, int y, int w) {
+        long fin = b.expulsion.fin(), reste = Math.max(0, fin - System.currentTimeMillis());
+        if (fin == 0) {
+            s.text(g, "1. Imprime l'avis (" + jours(b.expulsion.jours()) + ").", x, y, INK, 1, false);
+            s.text(g, s.fit("2. Colle-le sur la sonnette du logement : le délai commence.", w, 1), x, y + 13, INK, 1, false);
+            if (b.sonnette.isEmpty()) s.text(g, s.fit("Attention : sa sonnette n'est pas posée.", w, 0), x, y + 27, RED, 0, false);
+            y += 42;
+            s.button(g, x, y, 110, 17, "Imprimer l'avis", LaptopScreen.BLUE, WHITE, () -> envoyer("avis", b.id, new CompoundTag()));
+        } else {
+            long h = (reste + 3_599_999L) / 3_600_000L;
+            s.text(g, "Avis affiché. Départ dans " + (h >= 24 ? h / 24 + " j " + h % 24 + " h" : h + " h") + " au plus tard.", x, y, INK, 1, false);
+            s.text(g, s.fit(b.habitantNom + " garde le logement jusque-là, puis il redevient libre.", w, 0), x, y + 14, MUTED, 0, false);
+            y += 42;
+        }
+        s.button(g, fin == 0 ? x + 116 : x, y, 110, 17, arme.equals("annuler") ? "Confirmer" : "Annuler l'expulsion", RED, WHITE, () -> {
+            if (!confirme("annuler", "Clique encore pour annuler l'expulsion.")) return;
+            arme = "";
+            envoyer("annuler", b.id, new CompoundTag());
+        });
+        y += 26;
+        if (b.expulsion.message().isEmpty()) return;
+        s.text(g, "Message", x, y, MUTED, 0, false);
+        y += 11;
+        for (net.minecraft.util.FormattedCharSequence l : s.wrap(b.expulsion.message(), w, 0)) {
+            g.drawString(Minecraft.getInstance().font, l, x, y, INK, false);
+            y += 10;
+        }
+    }
+
+    private static String jours(int n) {
+        return n + (n > 1 ? " jours" : " jour");
+    }
+
+    private static CompoundTag avec(int jours, String message) {
+        CompoundTag t = new CompoundTag();
+        t.putInt("Jours", jours);
+        t.putString("Message", message);
+        return t;
     }
 
     private void etiquette(GuiGraphics g, String t, int x, int y) {

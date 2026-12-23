@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.carnet.Carnet;
 import fr.pandoramc.content.ContentBlock;
+import fr.pandoramc.document.Documents;
 import fr.pandoramc.immobilier.Immobilier.Bien;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,7 +15,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -141,8 +144,21 @@ public class SonnetteBlock extends ContentBlock implements EntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        // Un avis affiché se lit en passant.
+        if (level.isClientSide && level.getBlockEntity(pos) instanceof SonnetteBlockEntity be && be.avis() != null) {
+            ItemStack avis = new ItemStack(Documents.DOCUMENT.get());
+            avis.set(Documents.DOC.get(), be.avis());
+            Documents.openDoc.accept(avis);
+        }
         if (player instanceof ServerPlayer p && level.getBlockEntity(pos) instanceof SonnetteBlockEntity be) sonner(p, level, pos, be);
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (Expulsions.numero(stack) == 0) return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        if (player instanceof ServerPlayer p && level.getBlockEntity(pos) instanceof SonnetteBlockEntity be) Expulsions.coller(p, stack, be);
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
 
     static void sonner(ServerPlayer p, Level level, BlockPos pos, SonnetteBlockEntity be) {

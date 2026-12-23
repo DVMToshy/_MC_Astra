@@ -25,6 +25,7 @@ public class DocumentItem extends Item {
         Documents.Doc d = stack.get(Documents.DOC.get());
         if (d == null) return super.getName(stack);
         String t = d.title().isBlank() ? "Sans titre" : d.title();
+        if (d.expulsion()) return Component.literal("Avis d'expulsion : " + t);
         return Component.literal((d.quest() ? "Quête : " : "Annonce : ") + t);
     }
 
@@ -45,6 +46,7 @@ public class DocumentItem extends Item {
         }
         if (!d.faction().isEmpty()) lines.add(Component.literal(d.emblem() + " " + d.faction()).withColor(d.color()));
         if (!d.author().isEmpty()) lines.add(Component.literal("Rédigé par " + d.author()).withStyle(ChatFormatting.GRAY));
+        if (d.expulsion()) lines.add(Component.literal("À coller sur la sonnette du logement").withStyle(ChatFormatting.GRAY));
         lines.add(Component.literal("Clic droit pour lire").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
     }
 }

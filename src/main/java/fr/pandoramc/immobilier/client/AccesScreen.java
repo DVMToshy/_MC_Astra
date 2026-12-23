@@ -37,6 +37,8 @@ public class AccesScreen extends LivreScreen {
     private final List<String> connectes = new ArrayList<>();
     private final Champ pseudo = new Champ("", Immobilier.PSEUDO);
     private int haut;
+    /** « Quitter le logement » cliqué une fois. */
+    private boolean part;
 
     private AccesScreen(CompoundTag etat) {
         super(Component.literal("Mon logement"), KAKI, ROUILLE);
@@ -132,7 +134,9 @@ public class AccesScreen extends LivreScreen {
         bandeau(g, 0, chez.isEmpty() ? "CHEZ MOI" : "CHEZ " + chez.toUpperCase(java.util.Locale.ROOT), "N° " + etat.getInt("Bien"));
         centered(g, nom.isEmpty() ? "Logement sans nom" : nom, TEXTE, 1.7F, PW / 2F, 40, CW, INK);
         boolean mesure = etat.getBoolean("Mesure");
-        centered(g, mesure ? "Protégé : personne d'autre n'y touche sans ton accord." : "Pas encore protégé : l'agent doit le mesurer à nouveau.",
+        String depart = etat.getString("Depart");
+        if (!depart.isEmpty()) centered(g, "Avis d'expulsion : départ le " + depart + " au plus tard.", PETIT, 0.68F, PW / 2F, 50, CW, ROUILLE);
+        else centered(g, mesure ? "Protégé : personne d'autre n'y touche sans ton accord." : "Pas encore protégé : l'agent doit le mesurer à nouveau.",
                 PETIT, 0.68F, PW / 2F, 50, CW, mesure ? VERT : ROUILLE);
 
         text(g, "TOUT LE MONDE PEUT", TITRE, 0.9F, M, 67, ROUILLE);
@@ -144,6 +148,8 @@ public class AccesScreen extends LivreScreen {
             text(g, NOMS[i], TEXTE, 1.15F, M + 16, y + 8F, INK);
             zone(M + 13, y - 1, CW - 13, 12, r);
         }
+
+        if (chez.isEmpty()) button(g, M + CW - 74, 191, 74, 10, part ? "Oui, je pars" : "Quitter le logement", part ? ROUILLE : 0, true, this::quitter);
 
         text(g, "AJOUTER QUELQU'UN", TITRE, 0.9F, M, 143, ROUILLE);
         field(g, pseudo, TEXTE, 1.1F, INK, M, 148, 112, 12, 7, "Son pseudo…");
@@ -161,11 +167,22 @@ public class AccesScreen extends LivreScreen {
                     x = M;
                     y += 13;
                 }
-                if (y > 180) break;
+                if (y > 178) break;
                 button(g, x, y, w, 11, s, 0, true, () -> ajouter(s));
                 x += Math.round(w) + 3;
             }
         }
+    }
+
+    /** L'habitant rend son logement : il faut cliquer deux fois. */
+    private void quitter() {
+        if (!part) {
+            part = true;
+            message = "Tu n'y auras plus accès. Clique encore pour partir.";
+            return;
+        }
+        envoyer(Logement.QUITTER, "", 0);
+        onClose();
     }
 
     private void droite(GuiGraphics g) {

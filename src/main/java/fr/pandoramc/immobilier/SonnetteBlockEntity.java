@@ -2,11 +2,14 @@ package fr.pandoramc.immobilier;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
+import fr.pandoramc.document.Documents.Doc;
 import fr.pandoramc.immobilier.Immobilier.Bien;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -28,6 +31,8 @@ public class SonnetteBlockEntity extends BlockEntity {
     private String nom = "", agence = "";
     /** -1 : le bien n'existe plus. */
     private int etat = -1;
+    /** L'avis d'expulsion affiché, ou null. */
+    private Doc avis;
     private long sonnee;
 
     public SonnetteBlockEntity(BlockPos pos, BlockState state) {
@@ -48,6 +53,10 @@ public class SonnetteBlockEntity extends BlockEntity {
 
     public int etat() {
         return etat;
+    }
+
+    public Doc avis() {
+        return avis;
     }
 
     String agence() {
@@ -80,11 +89,13 @@ public class SonnetteBlockEntity extends BlockEntity {
     }
 
     /** Recopie le nom et l'état du catalogue s'ils ont changé. */
-    private void suivre() {
+    void suivre() {
         Bien b = fiche();
         String n = b == null ? "" : b.nom, a = b == null ? agence : ImmobilierData.get(level.getServer()).cleDuBien(bien);
         int e = b == null || b.supprime > 0 ? -1 : b.etat;
-        if (n.equals(nom) && e == etat && a.equals(agence)) return;
+        Doc d = b == null || b.supprime > 0 || b.expulsion == null || b.expulsion.fin() == 0 ? null : Expulsions.texte(level.getServer(), a, b);
+        if (n.equals(nom) && e == etat && a.equals(agence) && Objects.equals(d, avis)) return;
+        avis = d;
         nom = n;
         etat = e;
         agence = a;
@@ -99,6 +110,7 @@ public class SonnetteBlockEntity extends BlockEntity {
         tag.putString("Nom", nom);
         tag.putString("Agence", agence);
         tag.putInt("Etat", etat);
+        if (avis != null) Doc.CODEC.encodeStart(NbtOps.INSTANCE, avis).result().ifPresent(t -> tag.put("Avis", t));
     }
 
     @Override
@@ -108,6 +120,7 @@ public class SonnetteBlockEntity extends BlockEntity {
         nom = tag.getString("Nom");
         agence = tag.getString("Agence");
         etat = tag.getInt("Etat");
+        avis = tag.contains("Avis") ? Doc.CODEC.parse(NbtOps.INSTANCE, tag.get("Avis")).result().orElse(null) : null;
     }
 
     @Override

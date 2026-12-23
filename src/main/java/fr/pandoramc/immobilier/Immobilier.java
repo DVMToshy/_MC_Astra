@@ -91,6 +91,22 @@ public final class Immobilier {
 
     public record Photo(int id, String legende) {}
 
+    /** Expulsion décidée : {@code numero} de l'avis imprimé, délai en jours réels, et sa fin (ms), 0 tant que l'avis n'est pas affiché. */
+    public record Expulsion(int numero, int jours, String message, long fin) {
+        CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putInt("Numero", numero);
+            t.putInt("Jours", jours);
+            t.putString("Message", message);
+            t.putLong("Fin", fin);
+            return t;
+        }
+
+        static Expulsion load(CompoundTag t) {
+            return new Expulsion(t.getInt("Numero"), t.getInt("Jours"), t.getString("Message"), t.getLong("Fin"));
+        }
+    }
+
     public static final class Bien {
         public int id;
         public String nom = "", lieu = "", desc = "", note = "";
@@ -108,6 +124,8 @@ public final class Immobilier {
         public final String[] infos = new String[INFOS.length];
         public final List<Lot> loyer = new ArrayList<>(), cession = new ArrayList<>();
         public Terrain terrain;
+        /** Expulsion de l'habitant en cours, ou null (voir {@link Expulsions}). */
+        public Expulsion expulsion;
         /** Où est posée sa sonnette (« dimension|position »), vide s'il n'en a pas. */
         public String sonnette = "";
         /** Accès réglés par l'habitant (voir {@link Logement}) : droits de tout le monde, et personnes ajoutées. Jamais envoyés avec le catalogue. */
@@ -156,6 +174,7 @@ public final class Immobilier {
             t.put("Cession", liste(cession, l -> l.save(registries)));
             if (terrain != null) t.put("Terrain", terrain.save());
             if (!sonnette.isEmpty()) t.putString("Sonnette", sonnette);
+            if (expulsion != null) t.put("Expulsion", expulsion.save());
             if (tous != 0) t.putInt("Tous", tous);
             if (!invites.isEmpty()) t.put("Invites", liste(invites, Invite::save));
             t.put("Photos", liste(photos, p -> {
@@ -190,6 +209,7 @@ public final class Immobilier {
             lots(t, "Cession", b.cession, registries);
             if (t.contains("Terrain", Tag.TAG_COMPOUND)) b.terrain = Terrain.load(t.getCompound("Terrain"));
             b.sonnette = t.getString("Sonnette");
+            if (t.contains("Expulsion", Tag.TAG_COMPOUND)) b.expulsion = Expulsion.load(t.getCompound("Expulsion"));
             b.tous = t.getInt("Tous") & Logement.TOUT;
             for (Tag x : t.getList("Invites", Tag.TAG_COMPOUND)) {
                 Invite i = Invite.load((CompoundTag) x);
