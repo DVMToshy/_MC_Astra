@@ -35,9 +35,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class MedicalScreen extends Screen {
     /** Pages au-dessus de la liste des objets. */
-    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3, JEUX = 4, GRAVITE = 5;
-    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin", "Mini-jeux de soin", "Gravité et fractures"};
-    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E, 0xFF2F7DB8, 0xFFC9A24B};
+    public static final int BLESSURES = 0, SAIGNEMENT = 1, MOBS = 2, ETAPES = 3, JEUX = 4, GRAVITE = 5, GARROT = 6;
+    private static final String[] PAGES = {"Marques", "Saignement", "Marque par mob", "Étapes de soin", "Mini-jeux de soin", "Gravité et fractures", "Garrot"};
+    private static final int[] PAGES_COULEUR = {0xFF6E5AC0, 0xFFD0303A, 0xFFB8652A, 0xFF30A55E, 0xFF2F7DB8, 0xFFC9A24B, 0xFF8A4A78};
 
     private static final String[] TYPES = {"Bleus", "Coupures", "Balles", "Morsures", "Fractures"};
     private static final int[] TYPES_COULEUR = {0xFF5A4A9A, 0xFFB3261E, 0xFF7A2438, 0xFFB8652A, 0xFF8A7440};
@@ -68,6 +68,7 @@ public class MedicalScreen extends Screen {
     private int guerison, intensite, duree, perte, gestes, soignee;
     private final int[] seul = new int[Blessure.TYPES], recoudre = new int[4];
     private Soins.Etats etats = Soins.Etats.DEFAULT;
+    private Soins.Garrot garrot = Soins.Garrot.DEFAULT;
     /** Gravité des blessures d'essai, de 1 à 4. */
     private int essai = 3;
     private Soins.Qte qte = Soins.Qte.NORMAL;
@@ -110,6 +111,7 @@ public class MedicalScreen extends Screen {
         soignee = s.soignee();
         qte = s.qte();
         etats = s.etats();
+        garrot = s.garrot();
         for (int t = 0; t < seul.length; t++) seul[t] = s.seul().get(t);
         for (int t = 0; t < recoudre.length; t++) recoudre[t] = s.recoudre().get(t);
         soins.clear();
@@ -123,7 +125,7 @@ public class MedicalScreen extends Screen {
         soins.entrySet().removeIf(e -> e.getValue().equals(Soins.base(e.getKey())));
         PacketDistributor.sendToServer(new Soins.SavePayload(new Soins.Settings(marques, guerison, saignement, intensite, duree,
                 perte, autrui, gants, tiers, List.of(seul[0], seul[1], seul[2], seul[3], seul[4]), desinfecter, extraire,
-                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, balle, etats, qte, Map.copyOf(soins)).toJson()));
+                List.of(recoudre[0], recoudre[1], recoudre[2], recoudre[3]), bouger, gestes, soignee, balle, etats, garrot, qte, Map.copyOf(soins)).toJson()));
         dirty = false;
         toast("Système médical actualisé pour tout le serveur");
     }
@@ -208,6 +210,7 @@ public class MedicalScreen extends Screen {
         else if (page == MOBS) y = renderMobs(g, ex, y, ew, hx, hy);
         else if (page == ETAPES) y = renderEtapes(g, ex, y, ew, hx, hy);
         else if (page == GRAVITE) y = renderGravite(g, ex, y, ew, hx, hy);
+        else if (page == GARROT) y = renderGarrot(g, ex, y, ew, hx, hy);
         else if (page == JEUX) y = renderJeux(g, ex, y, ew, hx, hy);
         else y = renderMarques(g, ex, y, ew, hx, hy);
         g.disableScissor();
@@ -407,6 +410,45 @@ public class MedicalScreen extends Screen {
         for (String l : List.of("Cœurs perdus en un coup, une fois l'armure déduite.",
                 "Fracture simple : une attelle. Os visible : éclats, désinfecter, recoudre, attelle.",
                 "Pansement à couper : guéri, il jaunit et reste jusqu'aux ciseaux.")) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
+            y += 11;
+        }
+        return y;
+    }
+
+    /** « Garrot » : temps avant que le membre noircisse, puis empoisonne ; essai de chaque étape. */
+    private int renderGarrot(GuiGraphics g, int ex, int y, int ew, int mx, int my) {
+        y = titre(g, "Garrot", ex, y, ew, "Un garrot oublié fait noircir le bras ou la jambe.",
+                "Seul le sérum anti-nécrose arrête le noir, même garrot retiré.");
+        apercu(g, ex, y);
+        Soins.Garrot o = garrot;
+        int x = ex + APERCU_W + 8, w = ew - APERCU_W - 8, yy = y;
+        yy = ouiNon(g, mx, my, x, yy, w, "Le membre noircit", o.actif(),
+                () -> garrot = new Soins.Garrot(!o.actif(), o.attente(), o.noir(), o.poison(), o.mortel(), o.saigne())) + 3;
+        yy = regle(g, "Commence à noircir après", o.attente() + " min", x, yy, w, mx, my,
+                d -> garrot = new Soins.Garrot(o.actif(), Math.clamp(o.attente() + d, 1, 120), o.noir(), o.poison(), o.mortel(), o.saigne()));
+        yy = regle(g, "Puis tout noir et poison après", o.noir() + " min", x, yy, w, mx, my,
+                d -> garrot = new Soins.Garrot(o.actif(), o.attente(), Math.clamp(o.noir() + d, 1, 120), o.poison(), o.mortel(), o.saigne()));
+        yy = regle(g, "Poison", o.poison() == 0 ? "Aucun" : Medical.format(o.poison() / 2D) + (o.poison() > 2 ? " cœurs/min" : " cœur/min"), x, yy, w, mx, my,
+                d -> garrot = new Soins.Garrot(o.actif(), o.attente(), o.noir(), Math.clamp(o.poison() + d, 0, 60), o.mortel(), o.saigne()));
+        y = Math.max(y + APERCU_H, yy) + 6;
+        int half = (ew - 6) / 2;
+        ouiNon(g, mx, my, ex, y, half, "Le poison peut tuer", o.mortel(),
+                () -> garrot = new Soins.Garrot(o.actif(), o.attente(), o.noir(), o.poison(), !o.mortel(), o.saigne()));
+        y = ouiNon(g, mx, my, ex + half + 6, y, half, "Resaigne une fois retiré", o.saigne(),
+                () -> garrot = new Soins.Garrot(o.actif(), o.attente(), o.noir(), o.poison(), o.mortel(), !o.saigne())) + 6;
+        g.drawString(font, Ui.modernBold("Essayer sur moi"), ex, y, Ui.TEXT, false);
+        y += 12;
+        String[] noms = {"Garrot posé", "Début", "À moitié", "Tout noir", "Enlever"};
+        int bw = (ew - 12) / 5;
+        for (int i = 0; i < noms.length; i++) {
+            int bx = ex + i * (bw + 3), essai = i == 4 ? -1 : 64 + i;
+            pill(g, Ui.modern(SystemsScreen.fit(font, noms[i], bw - 4)), bx, y, bw, 16, SystemsScreen.in(mx, my, bx, y, bw, 16) ? 0x38FFFFFF : 0x20FFFFFF, Ui.TEXT);
+            vis(bx, y, bw, 16, () -> PacketDistributor.sendToServer(new Soins.EssaiPayload(essai)));
+        }
+        y += 23;
+        for (String l : List.of("Retirer un garrot : accroupi, clic droit à main vide, sur soi ou sur le blessé.",
+                "Le temps ne compte que quand le joueur est connecté.")) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, l, ew)), ex, y, 0xFF8A8E95, false);
             y += 11;
         }

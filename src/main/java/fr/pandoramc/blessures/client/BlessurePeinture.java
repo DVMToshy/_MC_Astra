@@ -3,6 +3,7 @@ package fr.pandoramc.blessures.client;
 import java.util.List;
 
 import fr.pandoramc.blessures.Blessure;
+import fr.pandoramc.blessures.Garrots;
 import fr.pandoramc.blessures.Impact;
 
 /**
@@ -43,7 +44,14 @@ public final class BlessurePeinture {
 
     /** @param argb image carrée de {@code res} pixels (multiple de 64), modifiée ; {@code fin} = bras de 3 pixels */
     public static void peindre(int[] argb, int res, boolean fin, List<Blessure> marques) {
-        new BlessurePeinture(argb, res, fin).tout(marques);
+        peindre(argb, res, fin, marques, List.of());
+    }
+
+    public static void peindre(int[] argb, int res, boolean fin, List<Blessure> marques, List<Garrots.Membre> membres) {
+        BlessurePeinture p = new BlessurePeinture(argb, res, fin);
+        for (Garrots.Membre m : membres) if (m.noir() > 0) p.noircir(m.partie(), m.noir() / 100F);
+        p.tout(marques);
+        for (Garrots.Membre m : membres) if (m.serre()) p.garrot(m.partie());
     }
 
     /** Une plaie qui saigne dans la liste ? Alors {@link #saigner} a quelque chose à animer. */
@@ -345,16 +353,6 @@ public final class BlessurePeinture {
             trait(r, r, 0xFF7C6640, (x, y) -> 0.55F * doux(1.1F - dist(x, y) / r, 0.3F) * (0.45F + 0.75F * bruit(x * 1.3F, y * 1.3F, 23)));
             if (b.pansement() != Blessure.ATTELLE) trait(r, r, 0xFF5A2A1C, (x, y) -> 0.75F * doux(0.75F - dist(x, y) / r + (bruit(x * 1.6F, y * 1.6F, 24) - 0.5F) * 0.7F, 0.35F));
         }
-        if (b.a(Blessure.GARROT) && b.partie() >= Impact.BRAS_DROIT) {
-            dx = dy = 0;
-            // Même pour une plaie sur l'épaule ou sous le pied, la sangle fait le tour du membre.
-            if (b.face() > Impact.DOS) b = new Blessure(b.type(), b.taille(), b.partie(), Impact.DEVANT, 0.5F, 0.5F, b.graine(), b.stade(), b.saigne(), b.soins());
-            // Sangle noire serrée en haut du membre, avec sa barre.
-            float haut = 1.5F - b.v() * TEXTURE[b.partie()][5];
-            trait(TOUR, Math.abs(haut) + 1.5F, 0xFF17181B, (x, y) -> doux(1 - Math.abs(y - haut) / 0.62F, 0.2F));
-            trait(TOUR, Math.abs(haut) + 1.5F, 0xFF3A3D44, (x, y) -> 0.8F * doux(1 - Math.abs(y - haut + 0.3F) / 0.12F, 0.6F));
-            trait(2, Math.abs(haut) + 1.5F, 0xFFC4622A, (x, y) -> Math.abs(x) < 1.5F ? doux(1 - Math.abs(y - haut - x * 0.25F) / 0.27F, 0.4F) : 0);
-        }
     }
 
     /** Rayon de la marque, que le pansement doit couvrir. */
@@ -496,6 +494,36 @@ public final class BlessurePeinture {
     /** Distance au rectangle de demi-côtés a, b. */
     private static float rect(float x, float y, float a, float b) {
         return dist(Math.max(0, Math.abs(x) - a), Math.max(0, Math.abs(y) - b));
+    }
+
+    /** Un membre entier : dessine autour du milieu de sa face avant. */
+    private void membre(int partie, int face) {
+        b = new Blessure(Blessure.BLEU, 1, partie, face, 0.5F, 0.5F, 977 + partie, 0, false, 0);
+        dx = dy = 0;
+    }
+
+    /** Sang coupé : le noir part des doigts et remonte jusqu'au garrot, en veines puis d'un bloc. {@code n} de 0 à 1. */
+    private void noircir(int partie, float n) {
+        membre(partie, Impact.DEVANT);
+        Forme front = (x, y) -> {
+            float h = (y + 6) / 12;   // 0 en haut du membre, 1 au bout
+            if (h < 0.12F) return 0;
+            float veines = (float) Math.pow(1 - Math.abs(bruit(x * 0.9F, y * 0.35F, 31) - 0.5F) * 2, 5) * 0.55F;
+            return n * 1.75F - (1 - h) + (bruit(x * 0.8F, y * 0.6F, 30) - 0.5F) * 0.35F + veines * Math.min(1, n * 3);
+        };
+        trait(TOUR, 6.5F, 0xFF4B2440, (x, y) -> 0.8F * doux(front.a(x, y) + 0.12F, 0.45F));
+        trait(TOUR, 6.5F, 0xFF120E14, (x, y) -> 0.94F * doux(front.a(x, y) - 0.1F, 0.6F));
+        membre(partie, Impact.BAS);
+        trait(4, 4, 0xFF120E14, (x, y) -> Math.min(0.94F, 0.35F + 2 * n));
+    }
+
+    /** Sangle noire serrée en haut du membre, avec sa barre. */
+    private void garrot(int partie) {
+        membre(partie, Impact.DEVANT);
+        float haut = -4.5F;
+        trait(TOUR, 6, 0xFF17181B, (x, y) -> doux(1 - Math.abs(y - haut) / 0.62F, 0.2F));
+        trait(TOUR, 6, 0xFF3A3D44, (x, y) -> 0.8F * doux(1 - Math.abs(y - haut + 0.3F) / 0.12F, 0.6F));
+        trait(2, 6, 0xFFC4622A, (x, y) -> Math.abs(x) < 1.5F ? doux(1 - Math.abs(y - haut - x * 0.25F) / 0.27F, 0.4F) : 0);
     }
 
     // --- Outils -----------------------------------------------------------------------------------

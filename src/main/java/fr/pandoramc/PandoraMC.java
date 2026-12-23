@@ -119,6 +119,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.blessures.Soins::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Actes.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Garrots.class);
         BLOCKS.register(modEventBus);
         fr.pandoramc.flore.Flore.PARTICLES.register(modEventBus);
         modEventBus.addListener(fr.pandoramc.flore.Cueillette::register);
