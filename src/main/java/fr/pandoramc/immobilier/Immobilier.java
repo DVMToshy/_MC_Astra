@@ -256,14 +256,39 @@ public final class Immobilier {
         }
     }
 
-    /** Tout le catalogue : gardé par le serveur, ou la copie reçue par un joueur (seulement ce qu'il a le droit de voir). */
+    /** Une agence dans la liste du staff ({@code faction} : tenue par une faction qui existe), ou un joueur qu'on peut nommer agent. */
+    public record Choix(String cle, String nom, int nombre, boolean faction) {
+        CompoundTag save() {
+            CompoundTag t = new CompoundTag();
+            t.putString("Cle", cle);
+            t.putString("Nom", nom);
+            t.putInt("Nombre", nombre);
+            t.putBoolean("Faction", faction);
+            return t;
+        }
+
+        static List<Choix> load(ListTag l) {
+            List<Choix> out = new ArrayList<>();
+            for (Tag x : l) {
+                CompoundTag t = (CompoundTag) x;
+                out.add(new Choix(t.getString("Cle"), t.getString("Nom"), t.getInt("Nombre"), t.getBoolean("Faction")));
+            }
+            return out;
+        }
+    }
+
+    /** Une agence : gardée par le serveur, ou la copie reçue par un joueur (seulement ce qu'il a le droit de voir). */
     public static final class Etat {
         public Reglages reglages = Reglages.DEFAULT;
         public final List<Categorie> categories = new ArrayList<>();
         public final List<Bien> biens = new ArrayList<>();
         public final List<Agent> agents = new ArrayList<>();
-        // Côté client : ce que peut faire le joueur.
-        public boolean admin;
+        /** Nom gardé quand la faction qui la tenait n'existe plus. */
+        public String ancienne = "";
+        // Côté client : de quelle agence il s'agit, et ce que peut y faire le joueur (admin = la gérer, serveur = membre du staff).
+        public String cle = "", faction = "";
+        public boolean admin, serveur, fermee;
+        public List<Choix> agences = List.of(), candidats = List.of();
         public Agent moi;
 
         public Categorie categorie(int id) {
@@ -305,7 +330,14 @@ public final class Immobilier {
             t.put("Categories", liste(categories, Categorie::save));
             t.put("Biens", liste(biens, b -> b.save(registries)));
             t.put("Agents", liste(agents, Agent::save));
+            if (!ancienne.isEmpty()) t.putString("Ancienne", ancienne);
+            if (!cle.isEmpty()) t.putString("Cle", cle);
+            if (!faction.isEmpty()) t.putString("Faction", faction);
             if (admin) t.putBoolean("Admin", true);
+            if (serveur) t.putBoolean("Serveur", true);
+            if (fermee) t.putBoolean("Fermee", true);
+            if (!agences.isEmpty()) t.put("Agences", liste(agences, Choix::save));
+            if (!candidats.isEmpty()) t.put("Candidats", liste(candidats, Choix::save));
             if (moi != null) t.put("Moi", moi.save());
             return t;
         }
@@ -319,7 +351,14 @@ public final class Immobilier {
                 Agent agent = Agent.load((CompoundTag) a);
                 if (agent != null) e.agents.add(agent);
             }
+            e.ancienne = t.getString("Ancienne");
+            e.cle = t.getString("Cle");
+            e.faction = t.getString("Faction");
             e.admin = t.getBoolean("Admin");
+            e.serveur = t.getBoolean("Serveur");
+            e.fermee = t.getBoolean("Fermee");
+            e.agences = Choix.load(t.getList("Agences", Tag.TAG_COMPOUND));
+            e.candidats = Choix.load(t.getList("Candidats", Tag.TAG_COMPOUND));
             e.moi = t.contains("Moi", Tag.TAG_COMPOUND) ? Agent.load(t.getCompound("Moi")) : null;
             return e;
         }

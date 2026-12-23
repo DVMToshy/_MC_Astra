@@ -64,6 +64,8 @@ public final class ClientImmo {
     }
 
     public static void action(int action, int id, CompoundTag data) {
+        // L'agence que l'on regarde.
+        if (!data.contains("Agence")) data.putString("Agence", etat.cle);
         PacketDistributor.sendToServer(new ImmobilierNetwork.ActionPayload(action, id, data));
     }
 
@@ -73,6 +75,20 @@ public final class ClientImmo {
 
     public static void lire() {
         action(ImmobilierNetwork.LIRE, 0);
+    }
+
+    /** Montre une autre agence (staff). */
+    public static void lire(String cle) {
+        CompoundTag t = new CompoundTag();
+        t.putString("Agence", cle);
+        action(ImmobilierNetwork.LIRE, 0, t);
+    }
+
+    /** L'agence de sa faction, ou celle du serveur. */
+    public static void lireSienne() {
+        CompoundTag t = new CompoundTag();
+        t.putBoolean("Sienne", true);
+        action(ImmobilierNetwork.LIRE, 0, t);
     }
 
     private static void recu(ImmobilierNetwork.EtatPayload p) {
@@ -222,6 +238,6 @@ public final class ClientImmo {
         oublier();
         etat = new Etat();
         ImmobilierNetwork.delim = null;
-        ImmobilierNetwork.dansLeMetier = false;
+        ImmobilierNetwork.metiers = new ImmobilierNetwork.MetierPayload(false, java.util.List.of());
     }
 }

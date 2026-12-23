@@ -173,6 +173,8 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.Rat.ID, new String[] {"classique", "urbain", "albinos"}, 0.15F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.MULOT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Mulot.ID, fr.pandoramc.mob.Mulot.COLORS, 0.08F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.RATON_LAVEUR.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.RatonLaveur.ID, fr.pandoramc.mob.RatonLaveur.COLORS, 0.2F));
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);

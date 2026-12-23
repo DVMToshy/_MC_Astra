@@ -206,7 +206,7 @@ public class SystemsScreen extends Screen {
                 } else if (SYSTEMS.get(i).name().equals("Flore")) {
                     minecraft.setScreen(new FloreScreen(this));
                 } else if (SYSTEMS.get(i).name().equals("Immobilier")) {
-                    minecraft.setScreen(new ImmobilierAdminScreen(this));
+                    minecraft.setScreen(new ImmobilierAdminScreen(this, true));
                 } else if (SYSTEMS.get(i).name().equals("Faction")) {
                     minecraft.setScreen(new FactionAdminScreen(this));
                 } else {

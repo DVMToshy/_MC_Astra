@@ -14,7 +14,7 @@ import net.minecraft.util.Mth;
 
 /**
  * Modèle du rat : squelette et faces exportés de Blender ({@link MobGeo}), posés à chaque image
- * en mélangeant ses animations (repos, marche, course, reniflement, mort).
+ * en mélangeant ses animations (repos, marche, course, gestes à l'arrêt, mort).
  */
 public class RatModel extends EntityModel<Rat> {
     /** Distance parcourue pendant un cycle de marche et un cycle de course, en blocs (pour un rat de taille normale). */
@@ -32,7 +32,7 @@ public class RatModel extends EntityModel<Rat> {
     /** Une fois à terre, le corps n'est plus teinté en rouge. */
     private boolean plain = false;
 
-    /** {@code id} : le fichier du modèle (rat ou mulot, même squelette). */
+    /** {@code id} : le fichier du modèle (rat, mulot ou raton laveur, même squelette). */
     public RatModel(String id) {
         geo = MobGeo.get(id);
         pose = new float[geo.bones() * 7];
@@ -81,13 +81,16 @@ public class RatModel extends EntityModel<Rat> {
             }
         }
 
-        // Reniflement : seulement à l'arrêt, avec une entrée et une sortie en douceur.
-        MobGeo.Anim sniff = geo.anim("renifle");
-        float sniffFrame = (entity.tickCount - entity.sniffStart + partialTick) * FPS;
+        // Geste (renifler, fouiller le sol) : seulement à l'arrêt, avec une entrée et une sortie en douceur.
+        MobGeo.Anim sniff = geo.anim(entity.gesteAnim);
+        float busy = 0F;
+        float sniffFrame = (entity.tickCount - entity.gesteStart + partialTick) * FPS;
         if (sniff != null && sniffFrame >= 0F && sniffFrame <= sniff.frames() - 1) {
             float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) * (1F - moving);
             geo.sample(sniff, sniffFrame, false, other);
             geo.blend(pose, other, w);
+            // Museau au sol : la tête ne suit plus le regard.
+            if (entity.gesteAnim.equals("cherche")) busy = w;
         }
 
         // Mort : il tombe et reste couché sur le flanc.
@@ -104,7 +107,7 @@ public class RatModel extends EntityModel<Rat> {
         }
 
         // Regard : la tête suit ce qu'il regarde (plus du tout une fois mort).
-        float follow = 1F - dead;
+        float follow = (1F - dead) * (1F - busy);
         if (follow > 0F) {
             float yaw = Mth.clamp(netHeadYaw, -40F, 40F) * Mth.DEG_TO_RAD * follow;
             float pitch = Mth.clamp(headPitch, -25F, 25F) * Mth.DEG_TO_RAD * follow;

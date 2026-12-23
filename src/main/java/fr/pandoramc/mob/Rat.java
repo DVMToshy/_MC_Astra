@@ -40,11 +40,17 @@ import org.jetbrains.annotations.Nullable;
 public class Rat extends PathfinderMob implements Mobs.Custom {
     public static final String ID = "rat";
     private static final String[] COLORS = {"classique", "urbain", "albinos"};
-    /** Durée du reniflement, en ticks (l'animation est à 24 images par seconde). */
-    public static final int SNIFF_TICKS = 40;
+    /** Un geste fait à l'arrêt : son animation et sa durée en ticks (les animations sont à 24 images par seconde). */
+    public record Geste(String anim, int ticks) {
+        static final Geste RENIFLE = new Geste("renifle", 40);
+        static final Geste CHERCHE = new Geste("cherche", 80);
+    }
+
+    private static final Geste[] GESTES = {Geste.RENIFLE};
     /** La mort dure 50 ticks, puis le corps reste un moment au sol avant de disparaître. */
     public static final int DEATH_TICKS = 80;
-    private static final byte EVENT_SNIFF = 82;
+    /** Premier événement de geste ; le numéro du geste s'y ajoute. */
+    private static final byte EVENT_GESTE = 82;
     /** Un mob qui marche au sol avance de 43,17 × (attribut de vitesse)² blocs par seconde. */
     private static final double SPEED_K = 43.17;
 
@@ -55,8 +61,9 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     private double walkFactor = 0.45;
 
     // Côté client : ce que le modèle doit jouer.
-    /** Tick où le reniflement a commencé (-1000 = aucun). */
-    public int sniffStart = -1000;
+    /** Tick où le dernier geste a commencé (-1000 = aucun) et son animation. */
+    public int gesteStart = -1000;
+    public String gesteAnim = "renifle";
     /** Aperçu du menu Mob : animation imposée (null en jeu) et temps écoulé en ticks. */
     public @Nullable String previewAnim = null;
     public float previewTicks = 0F;
@@ -69,6 +76,16 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** Noms des pelages dans la sauvegarde, dans l'ordre des textures. */
     public String[] colors() {
         return COLORS;
+    }
+
+    /** Les gestes qu'il fait à l'arrêt, tirés au hasard. */
+    public Geste[] gestes() {
+        return GESTES;
+    }
+
+    /** À l'arrêt, une chance sur tant de commencer un geste. */
+    protected int gesteChance() {
+        return 140;
     }
 
     /** Taille par rapport au rat : règle la cadence des pattes. */
@@ -122,7 +139,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
                 return brain().validTarget(getTarget()) && super.canContinueToUse();
             }
         });
-        goalSelector.addGoal(5, new SniffGoal());
+        goalSelector.addGoal(5, new GesteGoal());
     }
 
     @Override
@@ -203,25 +220,28 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         for (int i = 0; i < names.length; i++) if (names[i].equals(color)) setVariant(i);
     }
 
-    // ---- reniflement ----
+    // ---- gestes à l'arrêt ----
 
     @Override
     public void handleEntityEvent(byte id) {
-        if (id == EVENT_SNIFF) sniffStart = tickCount;
-        else super.handleEntityEvent(id);
+        int geste = id - EVENT_GESTE;
+        if (geste >= 0 && geste < gestes().length) {
+            gesteStart = tickCount;
+            gesteAnim = gestes()[geste].anim();
+        } else super.handleEntityEvent(id);
     }
 
-    /** De temps en temps, à l'arrêt, il se dresse sur ses pattes arrière et renifle. La fuite passe avant. */
-    private class SniffGoal extends Goal {
+    /** De temps en temps, à l'arrêt, il fait un geste (se dresse et renifle, fouille le sol). La fuite passe avant. */
+    private class GesteGoal extends Goal {
         private int left = 0;
 
-        SniffGoal() {
+        GesteGoal() {
             setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         }
 
         @Override
         public boolean canUse() {
-            return getNavigation().isDone() && onGround() && getRandom().nextInt(140) == 0;
+            return getNavigation().isDone() && onGround() && getRandom().nextInt(gesteChance()) == 0;
         }
 
         @Override
@@ -231,9 +251,10 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
         @Override
         public void start() {
-            left = SNIFF_TICKS;
+            int geste = getRandom().nextInt(gestes().length);
+            left = gestes()[geste].ticks();
             getNavigation().stop();
-            level().broadcastEntityEvent(Rat.this, EVENT_SNIFF);
+            level().broadcastEntityEvent(Rat.this, (byte) (EVENT_GESTE + geste));
         }
 
         @Override

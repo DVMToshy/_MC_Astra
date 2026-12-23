@@ -49,7 +49,8 @@ public final class Comptes {
             {"gestion", "Voir la gestion (trocs, PNJ)"},
             {"reserve", "Coffre des PNJ marchands (Maj + clic droit)"},
             {"documents", "Écrire et imprimer des documents"},
-            {"documents.gerer", "Supprimer les documents de la faction"}};
+            {"documents.gerer", "Supprimer les documents de la faction"},
+            {"immobilier", "Gérer l'agence immobilière"}};
     public static final int MAX_ACCOUNTS = 64, MAX_GRADES = 12, MAX_NAME = 24;
 
     private Comptes() {}
@@ -250,7 +251,7 @@ public final class Comptes {
         Grade chef = newGrade(b, "Dirigeant", 0xE5484D);
         for (String[] p : PERMS) chef.perms.add(p[0]);
         Grade off = newGrade(b, "Officier", 0xF5A524);
-        off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer"));
+        off.perms.addAll(List.of("admin", "comptes", "generateur", "gestion", "caisse", "reserve", "documents", "documents.gerer", "immobilier"));
         Grade mem = newGrade(b, "Membre", 0x7B8CFF);
         mem.perms.addAll(List.of("generateur", "gestion", "reserve", "documents"));
         off.perms.add("membres");
@@ -429,7 +430,10 @@ public final class Comptes {
             } catch (Exception e) {
                 msg = "Opération impossible.";
             }
-            if (!str(o, "op").equals("etat")) Bases.edit(player.server, key);
+            if (!str(o, "op").equals("etat")) {
+                Bases.edit(player.server, key);
+                fr.pandoramc.immobilier.ImmobilierNetwork.droitsChanges(player.server);
+            }
             send(player, key, b, me, msg == null ? "" : msg);
         });
     }
@@ -637,6 +641,35 @@ public final class Comptes {
             return new Appartenance(Bases.name(server, e.getKey()), b.color, grade);
         }
         return null;
+    }
+
+    /** Clé de la faction dont ce joueur est membre, ou "". */
+    public static String cleDe(MinecraftServer server, String uuid) {
+        for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) {
+            if (e.getValue().creee && e.getValue().membres.containsKey(uuid)) return e.getKey();
+        }
+        return "";
+    }
+
+    /** Un membre de cette faction a-t-il ce droit, hors PC ? */
+    public static boolean droitMembre(MinecraftServer server, String key, String uuid, String perm) {
+        return isMemberOf(server, uuid, key) && hasByPlayer(server, key, uuid, perm);
+    }
+
+    /** Membres d'une faction : UUID → pseudo, dans l'ordre d'arrivée. */
+    public static Map<String, String> membres(MinecraftServer server, String key) {
+        Map<String, String> out = new LinkedHashMap<>();
+        Bases.Base b = Bases.get(server, key);
+        if (b != null && b.creee) for (Membre m : b.membres.values()) out.put(m.uuid, m.nom);
+        return out;
+    }
+
+    /** Clés des factions créées, triées par nom. */
+    public static List<String> creees(MinecraftServer server) {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, Bases.Base> e : Bases.Data.get(server).state.bases.entrySet()) if (e.getValue().creee) out.add(e.getKey());
+        out.sort((x, y) -> Bases.name(server, x).compareToIgnoreCase(Bases.name(server, y)));
+        return out;
     }
 
     /** Nom de l'autre faction dont ce joueur est déjà membre, ou null. */
