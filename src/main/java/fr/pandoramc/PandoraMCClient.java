@@ -87,6 +87,7 @@ public class PandoraMCClient {
         // Machine à composants : écran, parties qui tournent et gestes du joueur.
         fr.pandoramc.armes.client.UsinageClient.init();
         fr.pandoramc.atelier.client.AtelierScreen.brancher();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.atelier.client.AtelierClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.UsinageClient.class);
         modEventBus.addListener(fr.pandoramc.armes.client.UsinageClient::registerModels);
         NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.client.PlayerSkins.class);
@@ -158,6 +159,7 @@ public class PandoraMCClient {
                 if (event.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer player) {
                     player.addLayer(new fr.pandoramc.loot.client.SearchAnimations.HeldLayer(player));
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
+                    player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));
                 }
             }
