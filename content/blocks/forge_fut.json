@@ -4,5 +4,107 @@
   "sound": "metal",
   "hardness": 1.5,
   "light": 13,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "manivelle": {
+        "mouvement": "tourne",
+        "axe": "z",
+        "periode": 1.4,
+        "proche": true
+      },
+      "pince0": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 2.9
+      },
+      "pince1": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 3.5,
+        "periode": 3.5999999999999996
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:small_flame",
+        "point": [7, 15.8, 8],
+        "etendue": [9, 7],
+        "montee": 0.01,
+        "delai": 4
+      },
+      {
+        "type": "minecraft:flame",
+        "point": [7, 16.3, 8],
+        "etendue": [4.5, 3.5],
+        "montee": 0.012,
+        "delai": 22
+      },
+      {
+        "type": "minecraft:lava",
+        "point": [7, 16.3, 8],
+        "etendue": [5.3999999999999995, 4.2],
+        "montee": 0,
+        "delai": 60
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [7, 19, 8],
+        "etendue": [5.3999999999999995, 4.2],
+        "montee": 0.04,
+        "delai": 5
+      },
+      {
+        "type": "minecraft:small_flame",
+        "point": [7, 16.3, 8],
+        "etendue": [6.3, 4.8999999999999995],
+        "montee": 0.02,
+        "delai": 3,
+        "proche": true
+      },
+      {
+        "type": "minecraft:lava",
+        "point": [7, 16.3, 8],
+        "etendue": [3.6, 2.8000000000000003],
+        "montee": 0,
+        "delai": 20,
+        "proche": true
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.campfire.crackle",
+        "volume": 0.9,
+        "ton": 0.95,
+        "delai": 14,
+        "point": [7, 15.8, 8]
+      },
+      {
+        "son": "minecraft:block.fire.ambient",
+        "volume": 0.35,
+        "ton": 0.8,
+        "delai": 70,
+        "point": [7, 15.8, 8]
+      },
+      {
+        "son": "minecraft:block.fire.ambient",
+        "volume": 0.3,
+        "ton": 1,
+        "delai": 30,
+        "point": [7, 15.8, 8],
+        "proche": true
+      },
+      {
+        "son": "minecraft:entity.ender_dragon.flap",
+        "volume": 0.1,
+        "ton": 0.7,
+        "delai": 14,
+        "point": [8, 4, 7],
+        "rythme": true,
+        "proche": true
+      }
+    ]
+  }
 }

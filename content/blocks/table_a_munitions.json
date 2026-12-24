@@ -4,5 +4,57 @@
   "sound": "wood",
   "hardness": 1.5,
   "light": 5,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [8, 0, -10],
+    "mobiles": {
+      "levier": {
+        "mouvement": "levier",
+        "axe": "x",
+        "amplitude": -35,
+        "periode": 2.4,
+        "proche": true
+      },
+      "piston": {
+        "mouvement": "glisse",
+        "axe": "y",
+        "amplitude": 1.1,
+        "periode": 2.4,
+        "proche": true
+      },
+      "casque": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 1.5,
+        "periode": 3.4
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:small_flame",
+        "point": [6.7, 18.4, 8.4],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 14
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [6.7, 19.4, 8.4],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 90
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.iron_trapdoor.close",
+        "volume": 0.18,
+        "ton": 1.5,
+        "delai": 48,
+        "point": [12, 18, 4],
+        "rythme": true,
+        "proche": true
+      }
+    ]
+  }
 }

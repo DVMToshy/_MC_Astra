@@ -4,5 +4,82 @@
   "sound": "metal",
   "hardness": 1.5,
   "light": 7,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "palan": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 9,
+        "periode": 2.4
+      },
+      "poulie1": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 0.7,
+        "proche": true
+      },
+      "poulie2": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 0.4,
+        "proche": true
+      },
+      "cle0": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 2.3
+      },
+      "cle1": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 2.6999999999999997
+      },
+      "cle2": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 3.0999999999999996
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:smoke",
+        "point": [10, 24.6, 11],
+        "etendue": [6, 1],
+        "montee": 0.03,
+        "delai": 5,
+        "proche": true
+      },
+      {
+        "type": "minecraft:large_smoke",
+        "point": [14.6, 20, 5.2],
+        "etendue": [0.5, 0.5],
+        "montee": 0.02,
+        "delai": 14,
+        "proche": true
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.note_block.basedrum",
+        "volume": 0.1,
+        "ton": 0.6,
+        "delai": 4,
+        "point": [10, 18, 9],
+        "rythme": true,
+        "proche": true
+      },
+      {
+        "son": "minecraft:block.chain.step",
+        "volume": 0.12,
+        "ton": 1,
+        "delai": 170,
+        "point": [10, 27, 6]
+      }
+    ]
+  }
 }

@@ -95,7 +95,7 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     }
 
     /** Un point du modèle (pixels, tourné vers le nord) → en blocs depuis le coin du bloc posé, pour la direction index. */
-    private static Vec3 turned(int index, double x, double y, double z) {
+    protected static Vec3 turned(int index, double x, double y, double z) {
         return switch (index) {
             case 1 -> new Vec3(16 - z, y, x).scale(1 / 16.0);
             case 2 -> new Vec3(16 - x, y, 16 - z).scale(1 / 16.0);

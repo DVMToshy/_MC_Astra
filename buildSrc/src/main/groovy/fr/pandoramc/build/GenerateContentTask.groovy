@@ -256,6 +256,18 @@ abstract class GenerateContentTask extends DefaultTask {
                 }
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), model.modelWithoutMobiles(options, "${modId}:block/${id}", 'minecraft:block/block'))
                 block.mobiles = model.mobiles.collectEntries { String nom, Map m -> [nom, m.pivot] }
+            } else if (block.ambiance) {
+                // Bloc animé (tables de craft, forges) : ses pièces mobiles sont des modèles à part (dessinées par AmbianceRenderer), l'item garde tout.
+                Map pieces = (block.ambiance as Map).mobiles as Map
+                Set<String> groupes = model.mobiles.keySet()
+                if (model.tall || block.echelle) errors << "content/blocks/${id}.json : \"ambiance\" : pas pour un bloc agrandi ni un modèle de plus de 32 px de haut."
+                if (pieces.keySet() != groupes) errors << "content/blocks/${id}.json : \"ambiance.mobiles\" (${pieces.keySet().join(', ')}) ne correspond pas aux groupes « mobile_... » du modèle (${groupes.join(', ')})."
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.modelWithoutMobiles(groupes, "${modId}:block/${id}", 'minecraft:block/block'))
+                groupes.each { String nom ->
+                    write(new File(out, "assets/${modId}/models/block/mobile/${id}_${nom}.json"), model.mobileModel(nom, "${modId}:block/${id}"))
+                    if (pieces[nom]) (pieces[nom] as Map).pivot = model.mobiles[nom].pivot
+                }
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
             } else if (model.tall) {
                 // Le bloc du haut dessine tout le modèle ; le bloc du bas n'affiche rien. L'item garde le modèle recentré.
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
@@ -677,6 +689,44 @@ abstract class GenerateContentTask extends DefaultTask {
         return value
     }
 
+    /** Bloc animé : pièces mobiles (groupes « mobile_<nom> » du modèle), particules et sons. Points en pixels du modèle ; valeurs par défaut écrites ici. */
+    protected Map readAmbiance(Map data, String where) {
+        def liste = { def v, int taille, List defaut, String quoi ->
+            if (v == null && defaut != null) return defaut
+            if (v instanceof List && (v as List).size() == taille && (v as List).every { it instanceof Number }) return v
+            errors << "${where} : \"ambiance.${quoi}\" doit être une liste de ${taille} nombres (pixels du modèle).".toString()
+            return [0] * taille
+        }
+        def id = { def v, String quoi ->
+            if (v instanceof String && v ==~ /[a-z0-9_.-]+:[a-z0-9_.\/-]+/) return v
+            errors << "${where} : \"ambiance.${quoi}\" doit être un identifiant comme minecraft:flame.".toString()
+            return 'minecraft:flame'
+        }
+        Map mobiles = [:]
+        (data.mobiles instanceof Map ? data.mobiles as Map : [:]).each { def nom, def v ->
+            Map m = v instanceof Map ? v as Map : [:]
+            String ou = "${where} : \"ambiance.mobiles.${nom}"
+            if (!(m.mouvement in ['balance', 'tourne', 'levier', 'glisse'])) errors << "${ou}.mouvement\" doit être balance, tourne, levier ou glisse.".toString()
+            if (!(m.axe in ['x', 'y', 'z'])) errors << "${ou}.axe\" doit être x, y ou z.".toString()
+            mobiles[nom] = [mouvement: m.mouvement, axe: m.axe, amplitude: number(m.amplitude, 0, -180, 180, false, "${ou}.amplitude\""),
+                            periode  : number(m.periode, 3, 0.05, 60, false, "${ou}.periode\" (secondes)"), proche: m.proche == true]
+        }
+        return [devant    : liste(data.devant, 3, [8, 0, -10], 'devant'),
+                mobiles   : mobiles,
+                particules: (data.particules instanceof List ? data.particules as List : []).collect { def v ->
+                    Map m = v instanceof Map ? v as Map : [:]
+                    [type  : id(m.type, 'particules.type'), point: liste(m.point, 3, null, 'particules.point'), etendue: liste(m.etendue, 2, [0, 0], 'particules.etendue'),
+                     montee: number(m.montee, 0, -1, 1, false, "${where} : \"ambiance.particules.montee\""),
+                     delai : number(m.delai, 10, 1, 1200, true, "${where} : \"ambiance.particules.delai\" (ticks)"), proche: m.proche == true]
+                },
+                sons      : (data.sons instanceof List ? data.sons as List : []).collect { def v ->
+                    Map m = v instanceof Map ? v as Map : [:]
+                    [son   : id(m.son, 'sons.son'), point: liste(m.point, 3, [8, 8, 8], 'sons.point'),
+                     volume: number(m.volume, 0.5, 0, 2, false, "${where} : \"ambiance.sons.volume\""), ton: number(m.ton, 1, 0.5, 2, false, "${where} : \"ambiance.sons.ton\""),
+                     delai : number(m.delai, 20, 1, 1200, true, "${where} : \"ambiance.sons.delai\" (ticks)"), rythme: m.rythme == true, proche: m.proche == true]
+                }]
+    }
+
     protected Map readBlock(String id, Map data, String where, Set<String> tabIds, String defaultTab) {
         int before = errors.size()
         String name = data.name instanceof String ? (data.name as String).trim() : ''
@@ -698,6 +748,7 @@ abstract class GenerateContentTask extends DefaultTask {
                      flammesHauteur: data.flammesHauteur == null ? 0 : number(data.flammesHauteur, 0, 0, 32, false, "${where} : \"flammesHauteur\""),
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
+        if (data.ambiance != null) block.ambiance = readAmbiance(data.ambiance instanceof Map ? data.ambiance as Map : [:], where)
         // Champignons, plantes : se posent au sol, au mur et au plafond. "sol" = le modèle pousse depuis le bas, "plafond" = il pend du haut.
         if (data.surfaces != null) {
             if (data.surfaces in ['sol', 'plafond']) block.surfaces = data.surfaces

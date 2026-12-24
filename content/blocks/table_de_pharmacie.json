@@ -4,5 +4,86 @@
   "sound": "metal",
   "hardness": 1.5,
   "light": 5,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "herbe0": {
+        "mouvement": "balance",
+        "axe": "x",
+        "amplitude": 4,
+        "periode": 2.7
+      },
+      "herbe1": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 4,
+        "periode": 3.0500000000000003
+      },
+      "herbe2": {
+        "mouvement": "balance",
+        "axe": "x",
+        "amplitude": 4,
+        "periode": 3.4000000000000004
+      },
+      "herbe3": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 4,
+        "periode": 3.75
+      },
+      "balance": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.6,
+        "periode": 3.1
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:small_flame",
+        "point": [4.8, 17.6, 6.5],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 7
+      },
+      {
+        "type": "minecraft:white_smoke",
+        "point": [4.8, 23.8, 6.5],
+        "etendue": [0.6, 0.6],
+        "montee": 0.03,
+        "delai": 9
+      },
+      {
+        "type": "minecraft:bubble_pop",
+        "point": [4.8, 21, 6.5],
+        "etendue": [2, 2],
+        "montee": 0.02,
+        "delai": 9
+      },
+      {
+        "type": "minecraft:small_flame",
+        "point": [-2.4, 18.5, 12.4],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 14
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [-2.4, 19.5, 12.4],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 90
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.bubble_column.bubble_pop",
+        "volume": 0.35,
+        "ton": 1.2,
+        "delai": 11,
+        "point": [4.8, 20, 6.5]
+      }
+    ]
+  }
 }

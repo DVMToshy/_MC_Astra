@@ -115,6 +115,7 @@ public final class ContentItems {
             // Bloc agrandi au-delà de la taille max d'un modèle (draisine, cuve...) : le client agrandit son modèle.
             if (json.has("echelle") && json.get("echelle").getAsDouble() > 1.001) GiantBlocks.add(block, json.get("echelle").getAsFloat());
             if (json.has("labo")) fr.pandoramc.labo.Labo.addMachine(block);
+            if (json.has("ambiance")) fr.pandoramc.ambiance.Ambiance.add(block);
             if (json.has("bac")) fr.pandoramc.agriculture.Agriculture.addBac(block);
             if (json.has("materiel")) fr.pandoramc.agriculture.Agriculture.addMateriel(block);
             if (json.has("engrais")) fr.pandoramc.agriculture.Agriculture.addEngrais(block);
@@ -236,6 +237,7 @@ public final class ContentItems {
         if (json.has("engrais")) return fr.pandoramc.agriculture.EngraisBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("greffe")) return new fr.pandoramc.agriculture.GreffeBlock(props, box);
         if (json.has("labo")) return fr.pandoramc.labo.LaboBlock.fromJson(props, box, json);
+        if (json.has("ambiance")) return fr.pandoramc.ambiance.AmbianceBlock.fromJson(props, box, json.getAsJsonObject("ambiance"));
         if (json.has("imprimante")) {
             return fr.pandoramc.imprimante.PrinterBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("imprimante"));
         }
