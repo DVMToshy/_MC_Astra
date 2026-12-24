@@ -111,7 +111,7 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
     }
 
     /** Un point du modèle (pixels) dans le monde. */
-    static Vec3 point(BlockPos pos, BlockState state, double x, double y, double z) {
+    public static Vec3 point(BlockPos pos, BlockState state, double x, double y, double z) {
         return turned(shapeIndex(state), x, y, z).add(Vec3.atLowerCornerOf(pos));
     }
 

@@ -78,9 +78,10 @@ public class AtelierScreen extends Screen {
     private int page;
 
     private float yaw, pitch = 18;
-    private boolean rotating, touched;
-    /** Début du travail (0 = pas en cours), puis message du serveur. */
-    private long travailAt, msgAt;
+    private boolean rotating, touched, espace;
+    /** Mini-jeu en cours, ou null ; puis message du serveur. */
+    private Fabrication jeu;
+    private long msgAt;
     private String msg = "";
     private boolean msgOk;
 
@@ -102,6 +103,7 @@ public class AtelierScreen extends Screen {
         Atelier.onResult = p -> {
             if (Minecraft.getInstance().screen instanceof AtelierScreen s) s.resultat(p);
         };
+        Atelier.onVue = AtelierClient::recevoir;
     }
 
     private static ResourceLocation texture(String nom) {
@@ -109,14 +111,17 @@ public class AtelierScreen extends Screen {
     }
 
     private void recharger() {
+        Recette avant = recette;
         recettes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty()).toList();
         page = 0;
         for (int i = 0; i < recettes.size(); i++) if (recettes.get(i).item().equals(DERNIERE.get(dossier))) page = i;
         recette = recettes.isEmpty() ? null : recettes.get(page);
+        // un admin vient de changer ou de supprimer la recette en cours
+        if (jeu != null && !avant.equals(recette)) arreter();
     }
 
     private void resultat(Atelier.ResultPayload p) {
-        travailAt = 0;
+        jeu = null;
         msgOk = p.ok();
         msg = p.ok() ? "Fabriqué : " + p.text() : p.text();
         msgAt = Util.getMillis();
@@ -138,7 +143,7 @@ public class AtelierScreen extends Screen {
     public void removed() {
         super.removed();
         Atelier.LISTENERS.remove(listener);
-        if (travailAt != 0 && minecraft.getConnection() != null) PacketDistributor.sendToServer(new Atelier.ActionPayload(pos, ""));
+        if (jeu != null && minecraft.getConnection() != null) arreter();
     }
 
     /** Trop loin de la table (poussé, téléporté) : l'écran se ferme. */
@@ -194,14 +199,14 @@ public class AtelierScreen extends Screen {
 
     private static final Map<String, ItemStack> ICONES = new HashMap<>();
 
-    private static ItemStack icone(String id) {
+    static ItemStack icone(String id) {
         return ICONES.computeIfAbsent(id, i -> {
             ItemStack s = Composants.stack(i, 1);
             return s.isEmpty() ? new ItemStack(Items.BARRIER) : s;
         });
     }
 
-    private static void item(GuiGraphics g, ItemStack s, float x, float cy, float taille) {
+    static void item(GuiGraphics g, ItemStack s, float x, float cy, float taille) {
         g.pose().pushPose();
         g.pose().translate(x, cy - taille / 2, 0);
         g.pose().scale(taille / 16, taille / 16, 1);
@@ -299,16 +304,25 @@ public class AtelierScreen extends Screen {
         ecrire(g, n, false, (X0 + XM - font.width(texte(n, false))) / 2F, Y1 - 17, 60, 1, style.pale());
     }
 
+    /** Hauteur de l'ingrédient n° {@code i} ; jusqu'à 9 ingrédients, les lignes se resserrent pour tenir sur la feuille. */
+    private float ingredientY(int i) {
+        return Y0 + 53 + (style.pochoir() != null ? 12 : 0) + i * (i == 0 ? 0 : pasIngredient());
+    }
+
+    private float pasIngredient() {
+        int nb = recette.ingredients().size();
+        return nb < 2 ? 21 : Math.min(21, (Y1 - 15 - ingredientY(0)) / (nb - 1));
+    }
+
     private void recette(GuiGraphics g, boolean pochoir) {
         float x = XM + 9, droite = X1 - 10, y = Y0 + 34 + (pochoir ? 12 : 0);
         String n = (recette.nombre() > 1 ? recette.nombre() + " × " : "") + icone(recette.item()).getHoverName().getString();
         ecrire(g, n, true, x, Y0 + (pochoir ? 28 : 11), droite - x, 1, style.encre());
         ecrire(g, recette.ingredients().isEmpty() ? "Rien à apporter." : "Il te faut :", false, x, y, droite - x, 1, style.pale());
-        y += 19;
-        int nb = recette.ingredients().size();
-        // jusqu'à 9 ingrédients : les lignes se resserrent pour tenir sur la feuille
-        float pas = nb < 2 ? 21 : Math.min(21, (Y1 - 15 - y) / (nb - 1));
-        for (Ingredient i : recette.ingredients()) {
+        y = ingredientY(0);
+        float pas = pasIngredient();
+        for (int rang = 0; rang < recette.ingredients().size(); rang++) {
+            Ingredient i = recette.ingredients().get(rang);
             int a = Composants.compte(minecraft.player, i.item());
             boolean ok = a >= i.nombre();
             String c = Math.min(a, i.nombre()) + "/" + i.nombre();
@@ -316,6 +330,8 @@ public class AtelierScreen extends Screen {
             item(g, icone(i.item()), x + (16 - t) / 2, y, t);
             ecrire(g, c, false, droite - cw, y, cw, 1, ok ? style.ok() : style.manque());
             nom(g, icone(i.item()).getHoverName().getString(), x + 20, y, droite - x - 23 - cw, ok ? style.encre() : style.manque(), pas < 19);
+            // déjà posé sur la table : rayé de la liste
+            if (jeu != null && jeu.posee(rang)) g.fill(Math.round(x + 18), Math.round(y), Math.round(droite), Math.round(y) + 1, style.trait());
             y += pas;
         }
     }
@@ -326,14 +342,15 @@ public class AtelierScreen extends Screen {
         if (!touched && !rotating) yaw = Util.getMillis() % 12000 / 12000F * 360;
         float cx = OBJET[0] + OBJET[2] / 2F, cy = OBJET[1] + OBJET[3] / 2F;
         RenderSystem.enableBlend();
-        g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
-        piece3d(g, icone(recette.item()), cx, cy, 104 * taille(recette.item()), pret ? 1 : 0.5F);
+        if (jeu == null || jeu.travail()) g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
+        piece3d(g, icone(recette.item()), cx, cy, (jeu == null ? 104 : 78) * taille(recette.item()), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
-        boolean travail = travailAt != 0, frais = !msg.isEmpty() && Util.getMillis() - msgAt < 3500;
+        if (jeu != null) jeu.dessiner(g, (float) mx, (float) my);
+        boolean travail = jeu != null, frais = !msg.isEmpty() && Util.getMillis() - msgAt < 3500;
         int manque = Composants.manque(minecraft.player, recette);
-        String t = travail ? dossier.action + "…" : frais ? msg : manque == 0 ? "Tu as tout ce qu'il faut" : manque == 1 ? "Il manque 1 ingrédient" : "Il manque " + manque + " ingrédients";
-        int couleur = travail ? 0xFFFFE0A8 : (frais ? msgOk : manque == 0) ? 0xFFB0E28C : 0xFFFF9678;
+        String t = travail ? jeu.consigne() : frais ? msg : manque == 0 ? "Tu as tout ce qu'il faut" : manque == 1 ? "Il manque 1 ingrédient" : "Il manque " + manque + " ingrédients";
+        int couleur = travail ? jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8 : (frais ? msgOk : manque == 0) ? 0xFFB0E28C : 0xFFFF9678;
         Component c = Ui.modernBold(t);
         int tw = font.width(c), tx = Math.min(Math.round(cx - tw / 2F), W - 8 - tw);
         g.fill(tx - 5, 182, tx + tw + 5, 194, 0xBE0E0C0A);
@@ -342,11 +359,12 @@ public class AtelierScreen extends Screen {
         g.blit(texture(pret || travail ? "bouton" : "bouton_eteint"), b[0], b[1], b[2], b[3], 0, 0, 127, 21, 127, 21);
         if (travail) {
             // le bouton se remplit pendant le travail
-            float p = Math.min(1, (Util.getMillis() - travailAt) / (recette.temps() * 1000F));
+            float p = jeu.avance();
             g.fill(b[0] + 1, b[1] + 1, b[0] + 1 + Math.round((b[2] - 2) * p), b[1] + b[3] - 1, 0x66FFC060);
         } else if (pret && in(mx, my, b)) g.fill(b[0] + 1, b[1] + 1, b[0] + b[2] - 1, b[1] + b[3] - 1, 0x22FFFFFF);
         Component a = Ui.modernBig(travail ? "Arrêter" : dossier.action);
         g.drawString(font, a, Math.round(b[0] + (b[2] - font.width(a)) / 2F), b[1] + 7, pret || travail ? 0xFFFFF0D6 : 0xFF8C8880, true);
+        if (jeu != null) jeu.dessinerMain(g, (float) mx, (float) my);
         g.pose().popPose();
     }
 
@@ -414,7 +432,7 @@ public class AtelierScreen extends Screen {
 
     private void choisir(int i) {
         i = Math.clamp(i, 0, Math.max(0, recettes.size() - 1));
-        if (travailAt != 0 || i == page || recettes.isEmpty()) return;
+        if (jeu != null || i == page || recettes.isEmpty()) return;
         page = i;
         recette = recettes.get(i);
         DERNIERE.put(dossier, recette.item());
@@ -424,13 +442,22 @@ public class AtelierScreen extends Screen {
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
     }
 
+    private void arreter() {
+        jeu = null;
+        PacketDistributor.sendToServer(new Atelier.ActionPayload(pos, ""));
+    }
+
     private void fabriquer() {
-        if (travailAt == 0 && !pret()) return;
+        if (jeu == null && !pret()) return;
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F, 0.6F));
         msg = "";
-        boolean debut = travailAt == 0;
-        travailAt = debut ? Util.getMillis() : 0;
-        PacketDistributor.sendToServer(new Atelier.ActionPayload(pos, debut ? recette.item() : ""));
+        if (jeu != null) arreter();
+        else {
+            jeu = new Fabrication(dossier, recette, OBJET[0] + OBJET[2] / 2F, OBJET[1] + OBJET[3] / 2F - 6);
+            touched = false;
+            pitch = 18;
+            PacketDistributor.sendToServer(new Atelier.ActionPayload(pos, recette.item()));
+        }
     }
 
     @Override
@@ -439,6 +466,12 @@ public class AtelierScreen extends Screen {
         double mx = (realX - x0) / k, my = (realY - y0) / k;
         int premier = page / parPage() * parPage();
         if (in(mx, my, BOUTON)) fabriquer();
+        else if (jeu != null) {
+            float x = XM + 9, pas = pasIngredient();
+            for (int i = 0; i < recette.ingredients().size(); i++)
+                if (in(mx, my, x - 3, ingredientY(i) - pas / 2, X1 - XM - 12, pas)) jeu.prendre(i);
+            jeu.presser((float) mx, (float) my);
+        }
         else if (in(mx, my, OBJET)) rotating = touched = true;
         else if (in(mx, my, fleche(-1)) && premier > 0) choisir(premier - parPage());
         else if (in(mx, my, fleche(1)) && premier + parPage() < recettes.size()) choisir(premier + parPage());
@@ -459,7 +492,17 @@ public class AtelierScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         rotating = false;
+        if (jeu != null && button == 0) jeu.relacher((float) ((mx - x0) / k), (float) ((my - y0) / k));
         return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean keyReleased(int key, int scan, int mods) {
+        if (key == 32) {
+            espace = false;
+            if (jeu != null) jeu.relacher(Float.NaN, Float.NaN);
+        }
+        return super.keyReleased(key, scan, mods);
     }
 
     @Override
@@ -470,6 +513,11 @@ public class AtelierScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (key == 32) {
+            if (jeu != null && !espace) jeu.presser(Float.NaN, Float.NaN);
+            espace = true;
+            return true;
+        }
         if (key >= 262 && key <= 265) {
             choisir(page + (key == 262 || key == 264 ? 1 : -1));
             return true;

@@ -13,6 +13,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.ambiance.AmbianceBlock;
 import fr.pandoramc.armes.Composants;
 import fr.pandoramc.armes.Composants.Recette;
+import fr.pandoramc.armes.Montage;
 import fr.pandoramc.content.ItemEditsNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -29,8 +30,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -43,7 +44,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 /**
  * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 4 forges partagent le leur), réglé
  * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
- * Tout est décidé par le serveur : place du joueur, ingrédients, temps de travail ; rien n'est pris avant la fin.
+ * Fabriquer = poser les ingrédients à leur place puis réussir {@link #COUPS} gestes du métier (joués dans client.Fabrication) ; à
+ * {@link #ERREURS} erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
+ * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
  */
 public final class Atelier {
     /** {@code bloc} : la table montrée en icône dans F6 ; {@code son} : ce qu'on entend pendant le travail. */
@@ -78,9 +81,23 @@ public final class Atelier {
         }
     }
 
-    private record Travail(ServerLevel level, BlockPos pos, Dossier dossier, String item, int debut, int duree) {}
+    /** Gestes réussis pour finir un objet, et erreurs qui le ratent. */
+    public static final int COUPS = 4, ERREURS = 3;
+    /** Ce que fait le joueur : il pose les ingrédients, travaille, montre l'objet fini, ou plus rien. */
+    public static final int POSE = 0, TRAVAIL = 1, FINAL = 2, FIN = 3;
+    /** Messages du joueur : un ingrédient posé, un geste réussi, une erreur. */
+    public static final int POSER = 0, REUSSI = 1, ERREUR = 2;
 
-    private static final int COUP = 9;
+    /** {@code posees} : un bit par ingrédient posé. */
+    private record Travail(ServerLevel level, BlockPos pos, Dossier dossier, String item, int nombre, int debut, int duree, int posees, int coups, int erreurs) {
+        Travail avec(int posees, int coups, int erreurs) {
+            return new Travail(level, pos, dossier, item, nombre, debut, duree, posees, coups, erreurs);
+        }
+
+        boolean pose() {
+            return posees == (1 << nombre) - 1;
+        }
+    }
 
     private static volatile Map<Dossier, List<Recette>> recettes = Map.of();
     private static final Map<UUID, Travail> TRAVAUX = new HashMap<>();
@@ -89,6 +106,7 @@ public final class Atelier {
     public static final List<Runnable> LISTENERS = new ArrayList<>();
     public static BiConsumer<BlockPos, Dossier> opener = (p, d) -> {};
     public static Consumer<ResultPayload> onResult = p -> {};
+    public static Consumer<VuePayload> onVue = p -> {};
 
     private Atelier() {}
 
@@ -181,7 +199,77 @@ public final class Atelier {
         else if (r == null || Composants.stack(r.item(), 1).isEmpty()) refuse(player, "Cette recette n'existe plus.");
         else if (TRAVAUX.values().stream().anyMatch(t -> t.level() == player.level() && t.pos().equals(pos))) refuse(player, "Quelqu'un travaille déjà ici.");
         else if (Composants.manque(player, r) > 0) refuse(player, "Il te manque des ingrédients.");
-        else TRAVAUX.put(player.getUUID(), new Travail(player.serverLevel(), pos, d, item, player.server.getTickCount(), r.temps() * 20));
+        else {
+            TRAVAUX.put(player.getUUID(), new Travail(player.serverLevel(), pos, d, item, r.ingredients().size(), player.server.getTickCount(), r.temps() * 20, 0, 0, 0));
+            BlockState state = player.level().getBlockState(pos);
+            if (state.getBlock() instanceof AmbianceBlock b) Montage.placer(player, state, AmbianceBlock.point(pos, state, poste(b), 0, -5.8));
+            montrer(player);
+        }
+    }
+
+    /** Où l'on travaille sur la largeur de la table, en pixels du modèle : au milieu, mais devant l'enclume pour les forges. */
+    public static double poste(AmbianceBlock b) {
+        return b.atelier() == Dossier.FORGE ? -8 : b.reglages().devant()[0];
+    }
+
+    /** Arrêt sans rien perdre : fermeture de l'écran, bouton Arrêter, joueur éloigné. */
+    private static void arreter(ServerPlayer player) {
+        if (TRAVAUX.remove(player.getUUID()) != null) montrer(player);
+    }
+
+    private static VuePayload vue(ServerPlayer player) {
+        Travail t = TRAVAUX.get(player.getUUID());
+        return t == null ? new VuePayload(player.getId(), BlockPos.ZERO, "", "", FIN, 0, 0)
+                : new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), t.pose() ? TRAVAIL : POSE, t.posees(), t.coups());
+    }
+
+    /** Envoie ce que fait ce joueur à lui et à tous ceux qui le voient. */
+    private static void montrer(ServerPlayer player) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, vue(player));
+    }
+
+    @SubscribeEvent
+    public static void onStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getTarget() instanceof ServerPlayer target && event.getEntity() instanceof ServerPlayer viewer && TRAVAUX.containsKey(target.getUUID()))
+            PacketDistributor.sendToPlayer(viewer, vue(target));
+    }
+
+    private static void geste(ServerPlayer player, int type, int piece) {
+        Travail t = TRAVAUX.get(player.getUUID());
+        if (t == null || t.coups() >= COUPS) return;
+        if (type == POSER) {
+            if (piece < 0 || piece >= t.nombre() || (t.posees() >> piece & 1) != 0) return;
+            t = t.avec(t.posees() | 1 << piece, t.coups(), t.erreurs());
+        } else if (type == REUSSI) {
+            if (!t.pose()) return;
+            t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
+            t.level().playSound(null, t.pos(), t.dossier().son, SoundSource.BLOCKS, t.dossier() == Dossier.FORGE ? 0.35F : 0.7F, 0.9F + player.getRandom().nextFloat() * 0.3F);
+        } else if (type == ERREUR) {
+            t = t.avec(t.posees(), t.coups(), t.erreurs() + 1);
+            if (t.erreurs() >= ERREURS) {
+                rater(player, t);
+                return;
+            }
+        } else return;
+        TRAVAUX.put(player.getUUID(), t);
+        if (type != ERREUR) montrer(player);
+    }
+
+    /** Trop d'erreurs : un exemplaire d'un ingrédient au hasard est perdu, le reste est gardé. */
+    private static void rater(ServerPlayer player, Travail t) {
+        TRAVAUX.remove(player.getUUID());
+        montrer(player);
+        t.level().playSound(null, t.pos(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.6F, 0.8F);
+        Recette r = recette(t.dossier(), t.item());
+        List<Composants.Ingredient> la = r == null ? List.of() : r.ingredients().stream().filter(i -> Composants.compte(player, i.item()) > 0).toList();
+        if (la.isEmpty()) {
+            refuse(player, "Raté !");
+            return;
+        }
+        String perdu = la.get(player.getRandom().nextInt(la.size())).item();
+        String nom = Composants.stack(perdu, 1).getHoverName().getString();
+        Composants.prendre(player, new Recette(r.item(), r.nombre(), r.temps(), List.of(new Composants.Ingredient(perdu, 1))));
+        refuse(player, "Raté ! Tu perds : " + nom);
     }
 
     @SubscribeEvent
@@ -190,26 +278,21 @@ public final class Atelier {
         Travail t = TRAVAUX.get(player.getUUID());
         if (t == null) return;
         if (player.level() != t.level() || table(player, t.pos()) != t.dossier()) {
-            TRAVAUX.remove(player.getUUID());
+            arreter(player);
             refuse(player, "Travail interrompu : tu gardes tes ingrédients.");
             return;
         }
-        int ecoule = player.server.getTickCount() - t.debut();
-        if (ecoule >= t.duree()) finir(player, t);
-        else if (ecoule % COUP == 0) {
-            // les autres joueurs voient les gestes et entendent le travail
-            player.swing(InteractionHand.MAIN_HAND, true);
-            t.level().playSound(null, t.pos(), t.dossier().son, SoundSource.BLOCKS, t.dossier() == Dossier.FORGE ? 0.25F : 0.5F, 0.9F + player.getRandom().nextFloat() * 0.3F);
-        }
+        if (t.coups() >= COUPS && player.server.getTickCount() - t.debut() >= t.duree()) finir(player, t);
     }
 
-    /** Temps écoulé : les ingrédients sont pris et l'objet donné. */
+    /** Tous les gestes réussis et le temps écoulé : les ingrédients sont pris et l'objet donné. */
     private static void finir(ServerPlayer player, Travail t) {
         TRAVAUX.remove(player.getUUID());
         Recette r = recette(t.dossier(), t.item());
         ItemStack objet = r == null ? ItemStack.EMPTY : Composants.stack(r.item(), r.nombre());
         if (objet.isEmpty() || Composants.manque(player, r) > 0) {
             refuse(player, objet.isEmpty() ? "Cette recette n'existe plus." : "Il te manque des ingrédients.");
+            montrer(player);
             return;
         }
         Composants.prendre(player, r);
@@ -217,6 +300,7 @@ public final class Atelier {
         while (!objet.isEmpty()) player.getInventory().placeItemBackInInventory(objet.split(objet.getMaxStackSize()));
         t.level().playSound(null, t.pos(), SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.6F, 0.8F);
         PacketDistributor.sendToPlayer(player, new ResultPayload(true, nom));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), FINAL, 0, COUPS));
     }
 
     // ---- réseau ----
@@ -273,6 +357,37 @@ public final class Atelier {
         }
     }
 
+    /** Client → serveur : {@link #POSER} (l'ingrédient {@code piece}), {@link #REUSSI} ou {@link #ERREUR}. */
+    public record GestePayload(int geste, int piece) implements CustomPacketPayload {
+        public static final Type<GestePayload> TYPE = Atelier.type("atelier_geste");
+        public static final StreamCodec<FriendlyByteBuf, GestePayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, GestePayload::geste, ByteBufCodecs.VAR_INT, GestePayload::piece, GestePayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Serveur → clients : ce que fait ce joueur à la table ({@code phase} FIN = plus rien). */
+    public record VuePayload(int entity, BlockPos pos, String dossier, String item, int phase, int posees, int coups) implements CustomPacketPayload {
+        public static final Type<VuePayload> TYPE = Atelier.type("atelier_vue");
+        public static final StreamCodec<FriendlyByteBuf, VuePayload> STREAM_CODEC = StreamCodec.of((b, p) -> {
+            b.writeVarInt(p.entity());
+            b.writeBlockPos(p.pos());
+            b.writeUtf(p.dossier(), 32);
+            b.writeUtf(p.item(), 120);
+            b.writeVarInt(p.phase());
+            b.writeVarInt(p.posees());
+            b.writeVarInt(p.coups());
+        }, b -> new VuePayload(b.readVarInt(), b.readBlockPos(), b.readUtf(32), b.readUtf(120), b.readVarInt(), b.readVarInt(), b.readVarInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** Client → serveur (admin) : remplace les recettes d'un seul dossier. */
     public record EditPayload(String dossier, CompoundTag tag) implements CustomPacketPayload {
         public static final Type<EditPayload> TYPE = Atelier.type("atelier_modifier");
@@ -296,9 +411,13 @@ public final class Atelier {
             if (d != null) opener.accept(p.pos(), d);
         }));
         r.playToClient(ResultPayload.TYPE, ResultPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> onResult.accept(p)));
+        r.playToClient(VuePayload.TYPE, VuePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> onVue.accept(p)));
+        r.playToServer(GestePayload.TYPE, GestePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer player) geste(player, p.geste(), p.piece());
+        }));
         r.playToServer(ActionPayload.TYPE, ActionPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
-            if (p.item().isEmpty()) TRAVAUX.remove(player.getUUID());
+            if (p.item().isEmpty()) arreter(player);
             else commencer(player, p.pos().immutable(), p.item());
         }));
         r.playToServer(EditPayload.TYPE, EditPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {

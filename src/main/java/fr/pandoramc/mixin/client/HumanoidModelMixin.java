@@ -34,6 +34,7 @@ public abstract class HumanoidModelMixin {
         SearchAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         MontageClient.pose((HumanoidModel<?>) (Object) this, entity);
         UsinageClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.atelier.client.AtelierClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.agriculture.client.GestesAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         CueilletteClient.pose((HumanoidModel<?>) (Object) this, entity);
         SoinsAnimations.pose((HumanoidModel<?>) (Object) this, entity);
