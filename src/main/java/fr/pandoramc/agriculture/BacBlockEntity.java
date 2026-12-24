@@ -52,8 +52,8 @@ public class BacBlockEntity extends BlockEntity {
     /** Zone verte de la jauge d'eau, et limites (en %). */
     public static final float SEC = 12, BAS = 35, HAUT = 80, NOYE = 92;
 
-    /** Un plant à dessiner : modèle, point du bac (pixels), taille et quart de tour. */
-    public record Pose(String modele, float x, float y, float z, float taille, int tour) {}
+    /** Un plant à dessiner : modèle, point du bac (pixels), taille, quart de tour ; {@code fluo} : il brille dans le noir. */
+    public record Pose(String modele, float x, float y, float z, float taille, int tour, boolean fluo) {}
 
     public static final ModelProperty<List<Pose>> POSES = new ModelProperty<>();
 
@@ -262,7 +262,7 @@ public class BacBlockEntity extends BlockEntity {
         BlockPos haut = worldPosition.above();
         int ciel = level.getBrightness(LightLayer.SKY, haut);
         plein = level.canSeeSky(haut);
-        lueur = Arrays.stream(plants).filter(p -> p != null && !p.mort && p.etape() > 0).mapToInt(p -> Genes.effet(p.genes, Trait.LUMINEUX)).max().orElse(0);
+        lueur = Arrays.stream(plants).filter(p -> p != null && p.brille()).mapToInt(p -> Genes.effet(p.genes, Trait.LUMINEUX)).max().orElse(0);
         int lampe = Math.max(this.lampe, lueur > 0 ? 1 : 0);
         int naturelle = plein ? gris ? 1 : 2 : ciel >= 8 ? 1 : 0;
         nuit = !jour && naturelle > 0 && lampe == 0;
@@ -650,7 +650,7 @@ public class BacBlockEntity extends BlockEntity {
             if (p == null) continue;
             // Un quart de tour et une taille à peu près différents d'un plant à l'autre.
             int h = Mth.murmurHash3Mixer(worldPosition.hashCode() * 31 + i);
-            l.add(new Pose(p.modele(), pl[i][0], pl[i][1], pl[i][2], bloc().echelle(p.plante) * p.taille() * (p.trait(Trait.GEANT) > 0 ? 1.3F : 1) * (0.93F + (h >>> 4 & 7) * 0.02F), h & 3));
+            l.add(new Pose(p.modele(), pl[i][0], pl[i][1], pl[i][2], bloc().echelle(p.plante) * p.taille() * (p.trait(Trait.GEANT) > 0 ? 1.3F : 1) * (0.93F + (h >>> 4 & 7) * 0.02F), h & 3, p.brille()));
         }
         return l;
     }
