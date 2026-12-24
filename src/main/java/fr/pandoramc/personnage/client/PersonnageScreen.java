@@ -147,8 +147,8 @@ public class PersonnageScreen extends Screen {
     private record Pick(int part, Matrix4f matrix, float x0, float y0, float z0, float x1, float y1, float z1) {}
     private String error = "";
 
-    /** Faux si le joueur a déjà répondu aux questions (ou pour un PNJ). */
-    private final boolean interroge;
+    /** Questions tirées au sort par le serveur ; vide si le joueur y a déjà répondu (ou pour un PNJ). */
+    private final int[] tirage;
     private QuestionsEtape questions;
     /** Premier personnage d'un joueur : on ne peut pas fermer avant d'avoir fini, sauf un admin. */
     private boolean arrivee;
@@ -180,7 +180,7 @@ public class PersonnageScreen extends Screen {
         super(Component.literal("Création de personnage"));
         target = null;
         parent = null;
-        interroge = data.getBoolean("questions");
+        tirage = data.getIntArray("tirage");
         arrivee = data.getBoolean("arrivee");
         admin = data.getBoolean("admin");
         fields[0] = "";
@@ -199,7 +199,7 @@ public class PersonnageScreen extends Screen {
         super(Component.literal("Création de personnage"));
         this.target = target;
         this.parent = parent;
-        interroge = false;
+        tirage = new int[0];
         admin = false;
         java.util.Arrays.fill(fields, "");
         CharacterLook current = SkinCache.look(target.source());
@@ -232,7 +232,7 @@ public class PersonnageScreen extends Screen {
 
     /** Nombre d'étapes à remplir : les questions ne se posent qu'une fois. */
     private int steps() {
-        return interroge ? 3 : 2;
+        return tirage.length > 0 ? 3 : 2;
     }
 
     private String prenom() {
@@ -253,8 +253,8 @@ public class PersonnageScreen extends Screen {
             slimModel = new PlayerModel<>(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER_SLIM), true);
             loadTattooSheet();
             refresh();
-            if (interroge) {
-                if (questions == null) questions = new QuestionsEtape(this, wide, slimModel);
+            if (tirage.length > 0) {
+                if (questions == null) questions = new QuestionsEtape(this, tirage, wide, slimModel);
                 if (step == 2) questions.entrer(look, femme, prenom());
             }
         }

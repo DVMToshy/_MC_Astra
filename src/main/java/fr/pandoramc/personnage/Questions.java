@@ -9,42 +9,36 @@ import java.util.List;
 import com.google.gson.Gson;
 
 import fr.pandoramc.PandoraMC;
+import net.minecraft.util.RandomSource;
 
 /**
- * Questions posées à la création du personnage, lues dans assets/pandoramc/personnage/questions.json. C'est un arbre :
- * chaque réponse ouvre sa propre question. Le passé d'abord (enfance, adolescence, le jour où tout a basculé), puis le choix
- * de ce qu'il a envie de faire en jeu (sa « voie »), et les questions de cette voie, elles aussi en arbre.
+ * Questions posées à la création du personnage, lues dans assets/pandoramc/personnage/questions.json. Chaque âge (enfance,
+ * adolescence, le jour où tout a basculé) a une dizaine de petits arbres : une question de départ, puis chaque réponse ouvre
+ * sa propre question. Le serveur tire au sort un arbre par âge (le « tirage »), et le joueur y répond {@link #PAR_AGE} fois.
  *
- * <p>Tous les chemins ont la même longueur : un joueur répond toujours à {@link #NOMBRE} questions. Ses réponses sont la
- * suite des branches prises. Elles ne donnent encore rien en jeu : elles écrivent son histoire.
+ * <p>Chaque réponse penche vers une « voie », ce que le personnage fait aujourd'hui. On ne la demande jamais : c'est celle
+ * qui revient le plus souvent dans ses réponses. Elle ne donne encore rien en jeu.
  */
 public final class Questions {
-    /**
-     * {@code suite} : la question que cette réponse ouvre, null au bout d'une branche. {@code histoire} : la phrase à écrire
-     * dans l'histoire quand la réponse ne se comprend pas sans sa question (null sinon).
-     */
-    public record Reponse(String texte, String histoire, Question suite) {}
+    /** {@code suite} : la question que cette réponse ouvre, null au bout d'une branche. */
+    public record Reponse(String texte, String voie, Question suite) {}
 
     public record Question(String question, List<Reponse> reponses) {}
 
-    /** {@code haut}, {@code bas} : couleurs des habits montrés à l'écran. */
-    public record Voie(String id, String nom, String devise, String icone, String haut, String bas,
-            boolean tablier, Question question) {}
+    /** {@code haut}, {@code bas} : couleurs des habits montrés à l'écran. {@code phrase} : fin de l'histoire du personnage. */
+    public record Voie(String id, String nom, String devise, String icone, String haut, String bas, boolean tablier, String phrase) {}
 
-    /** {@code questions} : nombre de questions posées dans ce chapitre ; dans le dernier, le choix de la voie compte pour une. */
-    public record Chapitre(String nom, String scene, int questions) {}
+    /** {@code debut} : les mots qui ouvrent cet âge dans l'histoire. */
+    public record Chapitre(String nom, String scene, String debut, List<Question> arbres) {}
 
-    private record Fichier(List<Chapitre> chapitres, Question passe, String choix, List<Voie> voies) {}
-
-    /** Une question posée ; {@code question} est null pour le choix de la voie. */
-    public record Etape(int chapitre, Question question) {}
+    private record Fichier(List<Chapitre> chapitres, String aujourdhui, List<Voie> voies) {}
 
     private static final Fichier FICHIER = lire();
     public static final List<Chapitre> CHAPITRES = FICHIER.chapitres();
+    /** Questions posées à chaque âge : celle de départ, puis ses suites. */
+    public static final int PAR_AGE = 3;
     /** Nombre de questions posées à un joueur. */
-    public static final int NOMBRE = CHAPITRES.stream().mapToInt(Chapitre::questions).sum();
-    /** Place du choix de la voie : juste après le passé. */
-    public static final int CHOIX = CHAPITRES.isEmpty() ? 0 : NOMBRE - CHAPITRES.getLast().questions();
+    public static final int NOMBRE = CHAPITRES.size() * PAR_AGE;
 
     private Questions() {}
 
@@ -54,13 +48,13 @@ public final class Questions {
             return new Gson().fromJson(r, Fichier.class);
         } catch (Exception e) {
             PandoraMC.LOGGER.error("PandoraMC : questions illisibles", e);
-            return new Fichier(List.of(), null, "", List.of());
+            return new Fichier(List.of(), "", List.of());
         }
     }
 
-    /** La question du choix de la voie. */
-    public static String choix() {
-        return FICHIER.choix();
+    /** Titre de la scène de la dernière question, qui parle du présent. */
+    public static String aujourdhui() {
+        return FICHIER.aujourdhui();
     }
 
     public static List<Voie> voies() {
@@ -72,47 +66,75 @@ public final class Questions {
         return null;
     }
 
-    /** Le chapitre de la question numéro {@code n}. */
-    public static int chapitre(int n) {
-        int c = 0;
-        while (c < CHAPITRES.size() - 1 && n >= CHAPITRES.get(c).questions()) n -= CHAPITRES.get(c++).questions();
-        return c;
+    /** Tire au sort la question de départ de chaque âge. */
+    public static int[] tirer(RandomSource random) {
+        return CHAPITRES.stream().mapToInt(c -> random.nextInt(c.arbres().size())).toArray();
+    }
+
+    /** Ce tirage va-t-il avec le fichier des questions (qui a pu changer depuis) ? */
+    public static boolean valide(int[] tirage) {
+        if (tirage.length != CHAPITRES.size()) return false;
+        for (int c = 0; c < tirage.length; c++) if (tirage[c] < 0 || tirage[c] >= CHAPITRES.get(c).arbres().size()) return false;
+        return true;
     }
 
     /** Les questions du chemin pris, jusqu'à la première qui n'a pas (ou pas correctement) de réponse, comprise. */
-    public static List<Etape> chemin(int[] reponses) {
-        List<Etape> chemin = new ArrayList<>();
-        Question q = FICHIER.passe();
+    public static List<Question> chemin(int[] tirage, int[] reponses) {
+        List<Question> chemin = new ArrayList<>();
+        Question q = null;
         for (int n = 0; n < NOMBRE; n++) {
-            boolean choix = n == CHOIX;
-            chemin.add(new Etape(chapitre(n), choix ? null : q));
+            if (n % PAR_AGE == 0) q = CHAPITRES.get(n / PAR_AGE).arbres().get(tirage[n / PAR_AGE]);
+            if (q == null) break;
+            chemin.add(q);
             int r = n < reponses.length ? reponses[n] : -1;
-            if (r < 0 || r >= (choix ? voies().size() : q.reponses().size())) break;
-            q = choix ? voies().get(r).question() : q.reponses().get(r).suite();
-            if (q == null && n + 1 != CHOIX) break; // bout de la branche
+            if (r < 0 || r >= q.reponses().size()) break;
+            q = q.reponses().get(r).suite();
         }
         return chemin;
     }
 
-    public static boolean completes(int[] reponses) {
-        List<Etape> chemin = chemin(reponses);
-        if (NOMBRE == 0 || reponses.length != NOMBRE || chemin.size() != NOMBRE) return false;
-        int derniere = reponses[NOMBRE - 1];
-        return derniere >= 0 && derniere < chemin.getLast().question().reponses().size();
+    /** Les réponses données, dans l'ordre. */
+    private static List<Reponse> donnees(int[] tirage, int[] reponses) {
+        List<Question> chemin = chemin(tirage, reponses);
+        List<Reponse> donnees = new ArrayList<>();
+        for (int n = 0; n < chemin.size() && n < reponses.length; n++) {
+            List<Reponse> choix = chemin.get(n).reponses();
+            if (reponses[n] >= 0 && reponses[n] < choix.size()) donnees.add(choix.get(reponses[n]));
+        }
+        return donnees;
     }
 
-    /** L'histoire du personnage, écrite avec ses réponses ; vide si elles ne sont pas complètes. */
-    public static String histoire(int[] reponses, boolean femme) {
-        if (!completes(reponses)) return "";
-        List<Etape> chemin = chemin(reponses);
-        List<String> phrases = new ArrayList<>();
-        for (int n = 0; n <= CHOIX + 1; n++) {
-            // La fin de l'adolescence raconte un détail qui ne se lit qu'avec sa question ; la voie s'affiche à part.
-            if (n == CHOIX - 2 || n == CHOIX) continue;
-            Reponse r = chemin.get(n).question().reponses().get(reponses[n]);
-            phrases.add(accorder(r.histoire() != null ? r.histoire() : r.texte(), femme));
+    public static boolean completes(int[] tirage, int[] reponses) {
+        return NOMBRE > 0 && valide(tirage) && reponses.length == NOMBRE && donnees(tirage, reponses).size() == NOMBRE;
+    }
+
+    /** La voie qui revient le plus dans les réponses déjà données (à égalité, la plus récente) ; null sans réponse. */
+    public static Voie voie(int[] tirage, int[] reponses) {
+        List<Reponse> donnees = donnees(tirage, reponses);
+        String gagnante = null;
+        long max = 0;
+        for (Reponse r : donnees.reversed()) {
+            long points = donnees.stream().filter(d -> d.voie().equals(r.voie())).count();
+            if (points > max) {
+                max = points;
+                gagnante = r.voie();
+            }
         }
-        return String.join(" ", phrases);
+        return gagnante == null ? null : voie(gagnante);
+    }
+
+    /** L'histoire du personnage : les deux premières réponses de chaque âge, puis sa voie ; vide si les réponses sont incomplètes. */
+    public static String histoire(int[] tirage, int[] reponses, boolean femme) {
+        if (!completes(tirage, reponses)) return "";
+        List<Reponse> donnees = donnees(tirage, reponses);
+        List<String> phrases = new ArrayList<>();
+        for (int c = 0; c < CHAPITRES.size(); c++) {
+            String texte = donnees.get(c * PAR_AGE).texte();
+            phrases.add(CHAPITRES.get(c).debut() + texte.substring(0, 1).toLowerCase(java.util.Locale.FRENCH) + texte.substring(1));
+            phrases.add(donnees.get(c * PAR_AGE + 1).texte());
+        }
+        phrases.add(voie(tirage, reponses).phrase());
+        return accorder(String.join(" ", phrases), femme);
     }
 
     /** « Petit[e] » devient « Petite » ou « Petit ». */
