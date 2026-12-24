@@ -316,18 +316,26 @@ public class BacBlockEntity extends BlockEntity {
             float seche = (courant || absent ? 1 : AgriReglages.g("sans_courant") / 100F) * (1 + bonus(Apport::seche)) * bac.v("seche") / 100F * (plein && !nuit && !absent ? bac.v("soleil") / 100F : 1);
             eau -= 100F / (AgriReglages.g("tenue") * 60F) * soif / vivants * seche * dt;
         }
-        if (!absent && AgriReglages.oui("pluie") && ilPleut(level) && eau < HAUT) verser(Math.min(HAUT - eau, 100F / AgriReglages.g("pluie_duree") * dt), 0);
+        Biome.Precipitation ciel = absent ? Biome.Precipitation.NONE : meteo(level);
+        boolean pluie = ciel == Biome.Precipitation.RAIN, neige = ciel == Biome.Precipitation.SNOW;
+        // La pluie remplit la zone verte ; si elle dure trop, le bac déborde.
+        float plafond = Arrays.stream(plants).anyMatch(p -> p != null && !p.mort && p.trempe()) ? NOYE - 1 : HAUT;
+        if (pluie && AgriReglages.oui("pluie") && eau < plafond) verser(Math.min(plafond - eau, 100F / AgriReglages.g("pluie_duree") * dt), 0);
         eau = Mth.clamp(eau, 0, 100);
         purin = Math.max(0, purin - dt);
         boolean protege = absent || protege();
-        for (Plant p : plants) if (p != null && !p.mort) pousser(level.random, p, bac, dt, protege);
+        for (Plant p : plants) if (p != null && !p.mort) {
+            p.pluie = souffre(p.pluie, pluie, dt, "mort_pluie", p.trempe(), p, protege);
+            p.gel = souffre(p.gel, neige && AgriReglages.g("mort_gel") > 0, dt, "mort_gel", p, protege);
+            pousser(level.random, p, bac, dt, protege);
+        }
     }
 
-    /** Il pleut (ou il neige) sur ce bac, sans toit au-dessus. */
-    public boolean ilPleut(Level level) {
+    /** Ce qui tombe sur ce bac : pluie, neige, ou rien s'il fait beau ou s'il a un toit. */
+    public Biome.Precipitation meteo(Level level) {
         BlockPos haut = worldPosition.above();
         return level.isRaining() && level.canSeeSky(haut) && level.getHeight(Heightmap.Types.MOTION_BLOCKING, haut.getX(), haut.getZ()) <= haut.getY()
-                && level.getBiome(haut).value().getPrecipitationAt(haut) != Biome.Precipitation.NONE;
+                ? level.getBiome(haut).value().getPrecipitationAt(haut) : Biome.Precipitation.NONE;
     }
 
     /** Le jardinier n'est pas là : rien ne meurt, sauf si le réglage le permet. */
@@ -382,15 +390,20 @@ public class BacBlockEntity extends BlockEntity {
         float v = AgriReglages.g("vitesse") / 100F * bac.v("vitesse") / 100F * vitesseLumiere(p) * (1 + p.trait(Trait.RAPIDE)) * (1 + bonus(Apport::vitesse)) * (brumeux && p.plante.champignon ? 1 + Materiel.BRUMISATEUR.v("vitesse") / 100F : 1)
                 * (p.engrais == Engrais.ENGRAIS_CHIMIQUE ? 1 + p.engrais.v("effet") / 100F : 1)
                 * (1 - p.mange)
+                * (p.gel >= Plant.VISIBLE ? 0 : p.trempe() ? 0.4F : 1)
                 * (p.estMalade || eau <= SEC ? 0 : eau < BAS ? 0.6F : eau > NOYE ? 0.4F : 1);
         p.age = Math.min(1, p.age + v * dt / duree);
     }
 
     /** Temps passé avec un défaut : il monte tant que le défaut dure, redescend deux fois plus vite ensuite, et tue à la fin du délai réglé (0 = jamais). */
     private static float souffre(float s, boolean mal, float dt, String delai, Plant p, boolean protege) {
+        return souffre(s, mal, dt, delai, s + dt > Plant.VISIBLE, p, protege);
+    }
+
+    private static float souffre(float s, boolean mal, float dt, String delai, boolean visible, Plant p, boolean protege) {
         if (!mal) return Math.max(0, s - 2 * dt);
         float n = s + dt, max = AgriReglages.g(delai) * 60F;
-        if (n > Plant.VISIBLE) p.abime = true;
+        if (visible) p.abime = true;
         if (max > 0 && n >= max) {
             if (!protege) p.mort = true;
             else n = Math.max(Plant.VISIBLE, max - 30);   // au retour du joueur, il lui reste une demi-minute pour sauver le plant

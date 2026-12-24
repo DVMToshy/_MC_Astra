@@ -9,6 +9,7 @@ public final class Plant {
     public enum Etat {
         SAIN("sain", "En pleine forme", 0xFF7BD88F), SEC("sec", "Trop sec : arrose-le", 0xFFE0B060), NOYE("noye", "Trop d’eau : laisse sécher", 0xFF6FB3E0),
         PALE("pale", "Manque de lumière", 0xFFE6E7B0), BRULE("brule", "Brûlé (soleil ou engrais)", 0xFFFF9A5A), MALADE("noye", "Moisissure : à soigner", 0xFFB9D08A), MORT("mort", "Mort : à arracher", 0xFFE57373),
+        TREMPE("noye", "Trop de pluie : mets un toit", 0xFF6FB3E0), GEL("gel", "Gelé par la neige : mets un toit", 0xFF9FDCF5),
         GRIGNOTE("mange", "Grignoté par une chenille", 0xFFE0B060), MANGE("mange", "Mangé par une chenille : à arracher", 0xFFE57373);
 
         public final String modele, texte;
@@ -29,6 +30,8 @@ public final class Plant {
     public final Plante plante;
     public float age;
     float sec, noye, pale, brule, malade;
+    /** Temps passé sous la pluie et sous la neige. */
+    float pluie, gel;
     /** Temps passé avec la bonne quantité d'eau, et temps total. */
     float bon, total;
     /** Part mangée par les chenilles, 0 à 1 ; à 1 il ne reste que le trognon. */
@@ -74,10 +77,18 @@ public final class Plant {
 
     public Etat etat() {
         if (mort) return mange >= 1 ? Etat.MANGE : Etat.MORT;
+        if (gel >= VISIBLE) return Etat.GEL;
         if (estMalade) return Etat.MALADE;
+        if (trempe()) return Etat.TREMPE;
         float pire = Math.max(Math.max(sec, noye), Math.max(pale, brule));
         if (pire < VISIBLE) return mange > 0.03F ? Etat.GRIGNOTE : Etat.SAIN;
         return pire == sec ? Etat.SEC : pire == noye ? Etat.NOYE : pire == brule ? Etat.BRULE : Etat.PALE;
+    }
+
+    /** La pluie fait du bien ; elle ne noie que si elle dure, et cela se voit à la moitié du délai réglé. */
+    boolean trempe() {
+        int max = AgriReglages.g("mort_pluie") * 60;
+        return max > 0 && pluie >= max / 2F;
     }
 
     public String modele() {
@@ -109,6 +120,8 @@ public final class Plant {
         t.putFloat("Pale", pale);
         t.putFloat("Brule", brule);
         t.putFloat("Malade", malade);
+        t.putFloat("Pluie", pluie);
+        t.putFloat("Gel", gel);
         t.putFloat("Bon", bon);
         t.putFloat("Total", total);
         t.putFloat("Mange", mange);
@@ -131,6 +144,8 @@ public final class Plant {
         x.pale = t.getFloat("Pale");
         x.brule = t.getFloat("Brule");
         x.malade = t.getFloat("Malade");
+        x.pluie = t.getFloat("Pluie");
+        x.gel = t.getFloat("Gel");
         x.bon = t.getFloat("Bon");
         x.total = t.getFloat("Total");
         x.mange = t.getFloat("Mange");

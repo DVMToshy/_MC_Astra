@@ -69,7 +69,9 @@
           ["non", "Trop plein", "Elle se noie."]
         ]},
         {"texte": "Une eau *non filtrée* rend la jauge verdâtre et les maladies plus fréquentes. Pose un filtre à eau contre une cuve à pompe pour la nettoyer.", "si": "general.tout.eau_sale"},
-        {"texte": "La pluie remplit les bacs à ciel ouvert, sans jamais les noyer. De vide à plein : {general.tout.pluie_duree}.", "si": "general.tout.pluie"}
+        {"texte": "La pluie remplit les bacs à ciel ouvert. De vide à plein : {general.tout.pluie_duree}.", "si": "general.tout.pluie"},
+        {"texte": "Mais une pluie qui dure *noie* les plantes : {general.tout.mort_pluie}, et elles meurent. Un toit suffit à les protéger.", "si": "general.tout.mort_pluie"},
+        {"texte": "La neige n'arrose pas : elle *gèle* les plantes, qui meurent après {general.tout.mort_gel}. Sous un toit, elles dégèlent.", "si": "general.tout.mort_gel"}
       ]
     },
     {
