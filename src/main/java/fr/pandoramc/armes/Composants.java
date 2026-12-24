@@ -91,7 +91,7 @@ public final class Composants {
     }
 
     /** Retire les ingrédients ; à n'appeler que si rien ne manque. */
-    static void prendre(ServerPlayer player, Recette r) {
+    public static void prendre(ServerPlayer player, Recette r) {
         Inventory inv = player.getInventory();
         for (Ingredient i : r.ingredients()) {
             int reste = i.nombre();

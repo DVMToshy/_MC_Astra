@@ -86,6 +86,7 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.MontageClient.class);
         // Machine à composants : écran, parties qui tournent et gestes du joueur.
         fr.pandoramc.armes.client.UsinageClient.init();
+        fr.pandoramc.atelier.client.AtelierScreen.brancher();
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.UsinageClient.class);
         modEventBus.addListener(fr.pandoramc.armes.client.UsinageClient::registerModels);
         NeoForge.EVENT_BUS.register(fr.pandoramc.personnage.client.PlayerSkins.class);

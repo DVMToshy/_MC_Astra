@@ -44,6 +44,8 @@ abstract class GenerateContentTask extends DefaultTask {
 
     /** Mouvements possibles des particules d'une plante. */
     static final List<String> PARTICLES = ['monte', 'tombe', 'flotte', 'jet', 'goutte']
+    /** Dossiers de crafts des tables (voir fr.pandoramc.atelier.Atelier.Dossier). */
+    static final List<String> ATELIERS = ['fortune', 'munitions', 'menuisier', 'couture', 'pharmacie', 'electronique', 'mecanicien', 'forge']
     private static final List LABO = ['sechoir', 'broyeur', 'cuve', 'presse', 'alambic']
 
     @InputDirectory
@@ -749,6 +751,12 @@ abstract class GenerateContentTask extends DefaultTask {
                      // Vapeur (marmite sur le feu) : hauteur en pixels d'où elle sort, 0 = aucune.
                      vapeur     : data.vapeur == null ? 0 : number(data.vapeur, 0, 0, 32, false, "${where} : \"vapeur\" (hauteur de la vapeur)")]
         if (data.ambiance != null) block.ambiance = readAmbiance(data.ambiance instanceof Map ? data.ambiance as Map : [:], where)
+        // Dossier de crafts ouvert au clic droit (tables de craft, forges) ; recettes dans F6 › Systèmes › Craft.
+        if (data.atelier != null) {
+            if (!(data.atelier in ATELIERS)) errors << "${where} : \"atelier\" doit être ${ATELIERS.join(', ')}.".toString()
+            if (data.ambiance == null) errors << "${where} : \"atelier\" demande aussi \"ambiance\".".toString()
+            block.atelier = data.atelier
+        }
         // Champignons, plantes : se posent au sol, au mur et au plafond. "sol" = le modèle pousse depuis le bas, "plafond" = il pend du haut.
         if (data.surfaces != null) {
             if (data.surfaces in ['sol', 'plafond']) block.surfaces = data.surfaces

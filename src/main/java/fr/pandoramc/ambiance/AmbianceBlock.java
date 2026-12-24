@@ -10,11 +10,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.MapCodec;
 
+import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -24,6 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,13 +53,17 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
     private final Reglages reglages;
     private final MapCodec<AmbianceBlock> codec;
 
-    public AmbianceBlock(Properties properties, double[][] boxes, Reglages reglages) {
+    /** Dossier de crafts ouvert au clic droit (champ "atelier"), ou null. */
+    private final Atelier.Dossier atelier;
+
+    public AmbianceBlock(Properties properties, double[][] boxes, Reglages reglages, @Nullable Atelier.Dossier atelier) {
         super(properties, boxes);
         this.reglages = reglages;
-        this.codec = simpleCodec(p -> new AmbianceBlock(p, boxes, reglages));
+        this.atelier = atelier;
+        this.codec = simpleCodec(p -> new AmbianceBlock(p, boxes, reglages, atelier));
     }
 
-    public static AmbianceBlock fromJson(Properties properties, double[][] boxes, JsonObject json) {
+    public static AmbianceBlock fromJson(Properties properties, double[][] boxes, JsonObject json, @Nullable Atelier.Dossier atelier) {
         Map<String, Piece> pieces = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("mobiles").entrySet()) {
             JsonObject o = e.getValue().getAsJsonObject();
@@ -75,7 +84,7 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
             sons.add(new Son(ResourceLocation.parse(o.get("son").getAsString()), nombres(o, "point"), o.get("volume").getAsFloat(), o.get("ton").getAsFloat(),
                     o.get("delai").getAsInt(), o.get("rythme").getAsBoolean(), o.get("proche").getAsBoolean()));
         }
-        return new AmbianceBlock(properties, boxes, new Reglages(nombres(json, "devant"), pieces, particules, sons));
+        return new AmbianceBlock(properties, boxes, new Reglages(nombres(json, "devant"), pieces, particules, sons), atelier);
     }
 
     private static double[] nombres(JsonObject json, String champ) {
@@ -87,6 +96,18 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
 
     public Reglages reglages() {
         return reglages;
+    }
+
+    @Nullable
+    public Atelier.Dossier atelier() {
+        return atelier;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (atelier == null) return super.useWithoutItem(state, level, pos, player, hit);
+        if (player instanceof ServerPlayer sp) Atelier.ouvrir(sp, pos.immutable(), atelier);
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /** Un point du modèle (pixels) dans le monde. */
