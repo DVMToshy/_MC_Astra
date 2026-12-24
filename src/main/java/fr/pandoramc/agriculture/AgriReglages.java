@@ -85,6 +85,7 @@ public final class AgriReglages {
                 oui("mini_jeux", "Récolte à réussir", true),
                 oui("hors_ligne", "Pousse même loin du bac", true),
                 oui("pluie", "La pluie arrose", true),
+                new Param("pluie_duree", "La pluie remplit un bac en", 60, 10, 1800, 10, DUREE),
                 oui("eau_sale", "L’eau non filtrée rend malade", true),
                 oui("bocal", "Mycélium : bocal vide demandé", true),
                 oui("auto_note", "Arrosage auto : jamais parfait", true),

@@ -68,7 +68,7 @@
           ["non", "Trop plein", "Elle se noie."]
         ]},
         {"texte": "Une eau *non filtrée* rend la jauge verdâtre et les maladies plus fréquentes. Pose un filtre à eau contre une cuve à pompe pour la nettoyer.", "si": "general.tout.eau_sale"},
-        {"texte": "La pluie arrose les bacs à ciel ouvert, sans jamais les noyer.", "si": "general.tout.pluie"}
+        {"texte": "La pluie remplit les bacs à ciel ouvert, sans jamais les noyer. De vide à plein : {general.tout.pluie_duree}.", "si": "general.tout.pluie"}
       ]
     },
     {
