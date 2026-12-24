@@ -90,6 +90,11 @@ public final class Plant {
     }
 
     /** Note de l'eau : 1 à 3, selon le temps passé dans la zone verte de la jauge. */
+    /** OGM lumineux vivant : il est fluorescent et éclaire. */
+    boolean brille() {
+        return !mort && etape() > 0 && trait(Trait.LUMINEUX) > 0;
+    }
+
     float noteEau() {
         float n = total <= 0 ? 2 : 1 + 2 * Math.min(1, bon / total * 1.15F);
         return auto && AgriReglages.oui("auto_note") ? Math.min(2, n) : n;

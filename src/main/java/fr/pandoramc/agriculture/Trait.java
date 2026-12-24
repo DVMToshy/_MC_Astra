@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Ce qu'une greffe peut donner à une plante, et l'item qui l'apporte (F6 › Systèmes › Agriculture › OGM). */
 public enum Trait {
-    LUMINEUX("Lumineux", "chapeau_de_lampion", "Éclaire son bac, se voit de loin la nuit", "Lumière donnée", 10, 1, 15, 1, "", 0xFF6FD8FF),
+    LUMINEUX("Lumineux", "chapeau_de_lampion", "Fluorescent : brille dans le noir et éclaire son bac", "Lumière donnée", 10, 1, 15, 1, "", 0xFF6FD8FF),
     GEANT("Géant", "tranche_de_parasol", "Donne plus, mais boit deux fois plus", "Récolte en plus", 100, 0, 500, 10, " %", 0xFFE0A860),
     RAPIDE("Rapide", "petale_de_braise", "Pousse plus vite, mais pourrit deux fois plus vite", "Pousse plus vite de", 40, 0, 1000, 10, " %", 0xFFFF9A5A),
     SOBRE("Sobre", "feuille_de_fougere", "Boit moins, mais donne un quart de moins", "Eau économisée", 50, 0, 100, 5, " %", 0xFF7CC4FF),
