@@ -1,9 +1,11 @@
 package fr.pandoramc.station.client;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
 import fr.pandoramc.armes.client.ArmurerieAdminScreen;
+import fr.pandoramc.atelier.Atelier;
 import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -32,9 +34,29 @@ public class SystemsScreen extends Screen {
     private record Sys(String name, String desc, String icon, int color, UnaryOperator<Screen> open) {}
 
     /** Tous les crafts, rangés dans la tuile Craft. */
-    private static final List<Sys> CRAFTS = List.of(
+    private static final List<Sys> CRAFTS = crafts(
             new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, ArmurerieAdminScreen::new),
             new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, ComposantsAdminScreen::new));
+
+    /** Les crafts, puis un dossier par table de craft (icône = la table elle-même). */
+    private static List<Sys> crafts(Sys... debut) {
+        List<Sys> out = new ArrayList<>(List.of(debut));
+        for (Atelier.Dossier d : Atelier.Dossier.values()) {
+            Sys s = new Sys(d.nom, null, d.bloc, 0xC9A06A, p -> ComposantsAdminScreen.table(p, d));
+            out.add(s);
+        }
+        return List.copyOf(out);
+    }
+
+    /** Sous-titre d'une tuile ; pour un dossier de table : combien de crafts il contient. */
+    private static String desc(Sys s) {
+        if (s.desc() != null) return s.desc();
+        for (Atelier.Dossier d : Atelier.Dossier.values()) {
+            int n = Atelier.recettes(d).size();
+            if (d.bloc.equals(s.icon())) return n == 0 ? "Aucun craft" : n == 1 ? "1 craft" : n + " crafts";
+        }
+        return "";
+    }
 
     private static final List<Sys> SYSTEMS = List.of(
             new Sys("Items", "Objets, armes, outils", "items", 0xFF8A65, ItemsScreen::new),
@@ -45,7 +67,7 @@ public class SystemsScreen extends Screen {
             new Sys("Blessure", "Marques et saignement", "blessure", 0xFF6E8C, p -> new MedicalScreen(p, MedicalScreen.SAIGNEMENT)),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, MerchantSystemScreen::new),
             new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, FactionAdminScreen::new),
-            new Sys("Craft", "Armes et composants", "craft", 0x5FD38A, p -> new SystemsScreen(p, "Craft", "Choisis le craft à régler", CRAFTS)),
+            new Sys("Craft", "Armes, composants, tables", "craft", 0x5FD38A, p -> new SystemsScreen(p, "Craft", "Choisis le craft à régler", CRAFTS)),
             new Sys("Flore", "Pousse et cueillette", "flore", 0xA6D85A, FloreScreen::new),
             new Sys("Drogue", "Effets et machines", "labo", 0x8E6BFF, DrogueScreen::new),
             new Sys("Agriculture", "Bacs, plantes, arrosage", "agriculture", 0x7BD88F, AgricultureScreen::new),
@@ -162,9 +184,10 @@ public class SystemsScreen extends Screen {
             Sys s = systems.get(i);
             Ui.smoothRound(g, tx, ty, TILE_W, TILE_H, 7, hover ? 0x26FFFFFF : 0x14FFFFFF);
             Ui.smoothRound(g, tx + 8, ty + 8, 22, 22, 6, Ui.alpha(s.color(), 0.2F));
-            Ui.icon(g, icon(s.icon()), tx + 11, ty + 11, 16);
+            if (s.desc() == null) g.renderItem(ItemPicker.stack("pandoramc:" + s.icon()), tx + 11, ty + 11);
+            else Ui.icon(g, icon(s.icon()), tx + 11, ty + 11, 16);
             g.drawString(font, Ui.modernBig(s.name()), tx + 8, ty + TILE_H - 24, Ui.TEXT, false);
-            g.drawString(font, Ui.modern(fit(font, s.desc(), TILE_W - 24)), tx + 8, ty + TILE_H - 12, 0xFFA8ACB3, false);
+            g.drawString(font, Ui.modern(fit(font, desc(s), TILE_W - 24)), tx + 8, ty + TILE_H - 12, 0xFFA8ACB3, false);
             g.drawString(font, Ui.modernBold("›"), tx + TILE_W - 10 + (hover ? 1 : 0), ty + TILE_H - 16, hover ? Ui.TEXT : 0xFF6E727A, false);
         }
         g.disableScissor();

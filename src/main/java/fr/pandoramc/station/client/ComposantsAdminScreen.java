@@ -2,9 +2,12 @@ package fr.pandoramc.station.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import fr.pandoramc.armes.Composants;
+import fr.pandoramc.atelier.Atelier;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,13 +18,28 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Craft › Craft Composant : les pièces que fabrique la machine à composants, leurs ingrédients, le temps de travail
- * et la quantité obtenue. « Actualiser » applique les recettes à tout le serveur.
+ * Menu Systèmes › Craft : les recettes d'un dossier (machine à composants, ou une table de craft), leurs ingrédients, le temps
+ * de travail et la quantité obtenue. « Actualiser » applique les recettes à tout le serveur.
  */
 public class ComposantsAdminScreen extends Screen {
     private static final int HEAD = 34, TOAST_MS = 2600, LISTE = 128, LIGNE = 19;
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    /** Ce que l'écran règle : son titre, ses mots, d'où viennent les recettes, où elles partent et les recettes de base. */
+    private record Source(String titre, String ajouter, String choisir, String deja, String fait, String vide, List<Runnable> listeners,
+                          Supplier<List<Composants.Recette>> lire, Consumer<List<Composants.Recette>> envoyer, List<Composants.Recette> base) {}
+
+    private static final Source COMPOSANTS = new Source("Craft Composant", "+ Ajouter une pièce", "Pièce à fabriquer", "Cette pièce a déjà une recette",
+            "Composants actualisés pour tout le serveur", "Aucune pièce à fabriquer.", Composants.LISTENERS, Composants::recettes,
+            l -> PacketDistributor.sendToServer(new Composants.EditPayload(Composants.write(l))), Composants.defaults());
+
+    /** Le dossier d'une table de craft. */
+    static ComposantsAdminScreen table(Screen parent, Atelier.Dossier d) {
+        return new ComposantsAdminScreen(parent, new Source(d.nom, "+ Ajouter un craft", "Objet à fabriquer", "Cet objet a déjà un craft ici",
+                "Crafts actualisés pour tout le serveur", "Aucun craft : ajoute le premier avec le bouton vert.", Atelier.LISTENERS, () -> Atelier.recettes(d),
+                l -> PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Composants.write(l))), List.of()));
+    }
 
     /** Un ingrédient en cours de modification. */
     private static final class Ing {
@@ -60,6 +78,7 @@ public class ComposantsAdminScreen extends Screen {
         }
     }
 
+    private final Source source;
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
     private final List<Fiche> fiches = new ArrayList<>();
@@ -75,10 +94,15 @@ public class ComposantsAdminScreen extends Screen {
     };
 
     public ComposantsAdminScreen(Screen parent) {
-        super(Component.literal("Craft Composant"));
+        this(parent, COMPOSANTS);
+    }
+
+    private ComposantsAdminScreen(Screen parent, Source source) {
+        super(Component.literal(source.titre()));
+        this.source = source;
         this.parent = parent;
         reload();
-        Composants.LISTENERS.add(listener);
+        source.listeners().add(listener);
     }
 
     private static String nom(ItemStack icone, String item) {
@@ -88,14 +112,14 @@ public class ComposantsAdminScreen extends Screen {
     private void reload() {
         String garde = f == null ? "" : f.item;
         fiches.clear();
-        for (Composants.Recette r : Composants.recettes()) fiches.add(new Fiche(r));
+        for (Composants.Recette r : source.lire().get()) fiches.add(new Fiche(r));
         f = fiches.stream().filter(x -> x.item.equals(garde)).findFirst().orElse(fiches.isEmpty() ? null : fiches.get(0));
     }
 
     private void actualiser() {
-        PacketDistributor.sendToServer(new Composants.EditPayload(Composants.write(fiches.stream().map(Fiche::ecrire).toList())));
+        source.envoyer().accept(fiches.stream().map(Fiche::ecrire).toList());
         dirty = false;
-        toast("Composants actualisés pour tout le serveur");
+        toast(source.fait());
     }
 
     private void change(Runnable r) {
@@ -142,7 +166,7 @@ public class ComposantsAdminScreen extends Screen {
     @Override
     public void removed() {
         super.removed();
-        Composants.LISTENERS.remove(listener);
+        source.listeners().remove(listener);
     }
 
     // ---- dessin ----
@@ -171,6 +195,7 @@ public class ComposantsAdminScreen extends Screen {
                 g.fill(x0 + W - 5, by, x0 + W - 3, by + h, 0x50FFFFFF);
             }
         }
+        else g.drawString(font, Ui.modern(SystemsScreen.fit(font, source.vide(), W - LISTE - 20)), x0 + LISTE + 10, top() + 8, 0xFF8A8E95, false);
         renderToast(g);
         if (picker.open()) picker.render(g, font, width, height, realX, realY, pickerTitre);
     }
@@ -181,8 +206,8 @@ public class ComposantsAdminScreen extends Screen {
         Ui.smoothRound(g, x0 + 8, y0 + 8, 18, 18, 6, back ? 0x33FFFFFF : 0x1AFFFFFF);
         Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
         hits.add(new Hit(x0 + 8, y0 + 8, 18, 18, this::onClose));
-        g.drawString(font, Ui.modern("Systèmes"), x0 + 33, y0 + 6, 0xFF8E9298, false);
-        g.drawString(font, Ui.modernTitle("Craft Composant"), x0 + 33, y0 + 17, Ui.TEXT, false);
+        g.drawString(font, Ui.modern("Craft"), x0 + 33, y0 + 6, 0xFF8E9298, false);
+        g.drawString(font, Ui.modernTitle(source.titre()), x0 + 33, y0 + 17, Ui.TEXT, false);
         Component act = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser");
         int bw = font.width(act) + 20, bx = x0 + W() - bw - 10, by = y0 + 9;
         pill(g, act, bx, by, bw, 16, SystemsScreen.in(mx, my, bx, by, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, 0xFFFFFFFF);
@@ -196,7 +221,7 @@ public class ComposantsAdminScreen extends Screen {
         g.enableScissor(x0(), top(), x0() + LISTE, bottom());
         if (fiches.size() < Composants.MAX_RECETTES) {
             boolean hov = my >= top() && SystemsScreen.in(mx, my, x, y, w, 16);
-            pill(g, Ui.modernBold("+ Ajouter une pièce"), x, y, w, 16, hov ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
+            pill(g, Ui.modernBold(source.ajouter()), x, y, w, 16, hov ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
             vis(x, y, w, 16, this::ajouter);
             y += 20;
         }
@@ -216,14 +241,14 @@ public class ComposantsAdminScreen extends Screen {
     }
 
     private void ajouter() {
-        pickerTitre = "Pièce à fabriquer";
+        pickerTitre = source.choisir();
         picker.show(id -> {
             Fiche deja = fiches.stream().filter(q -> q.item.equals(id)).findFirst().orElse(null);
             if (deja == null) {
                 deja = new Fiche(new Composants.Recette(id, 1, 10, List.of()));
                 fiches.add(0, deja);
                 dirty = true;
-            } else toast("Cette pièce a déjà une recette");
+            } else toast(source.deja());
             f = deja;
             scroll = listeScroll = 0;
         });
@@ -242,7 +267,7 @@ public class ComposantsAdminScreen extends Screen {
         g.drawString(font, Ui.modernBig("Ingrédients"), x, y, Ui.TEXT, false);
         y += 15;
         if (q.ingredients.isEmpty()) {
-            g.drawString(font, Ui.modern("Aucun : la pièce se fabrique gratuitement."), x, y, 0xFF8A8E95, false);
+            g.drawString(font, Ui.modern("Aucun : l'objet se fabrique gratuitement."), x, y, 0xFF8A8E95, false);
             y += 13;
         }
         for (Ing i : List.copyOf(q.ingredients)) {
@@ -267,7 +292,7 @@ public class ComposantsAdminScreen extends Screen {
             y += 22;
         }
         boolean sur = Util.getMillis() - suppressionAt < 3000;
-        Composants.Recette base = Composants.defaults().stream().filter(r -> r.item().equals(q.item)).findFirst().orElse(null);
+        Composants.Recette base = source.base().stream().filter(r -> r.item().equals(q.item)).findFirst().orElse(null);
         int bx = x;
         if (base != null) bx += bouton(g, "Recette de base", Ui.TEXT, bx, y, mx, my, () -> change(() -> {
             f = new Fiche(base);

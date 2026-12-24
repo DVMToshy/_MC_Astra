@@ -195,6 +195,9 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.armes.Composants::registerPayloads);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Composants.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Usinage.class);
+        // Tables de craft et forges : un dossier de recettes par table (F6 › Systèmes › Craft).
+        modEventBus.addListener(fr.pandoramc.atelier.Atelier::registerPayloads);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.atelier.Atelier.class);
         // Bases : chaque générateur alimente les terminaux proches ; appli Gestion (PNJ marchands, ventes, caisse).
         modEventBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) ->
                 fr.pandoramc.generateur.Ressources.registerPayloads(event.registrar("1")));
