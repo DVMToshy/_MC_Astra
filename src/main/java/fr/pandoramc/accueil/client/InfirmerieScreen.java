@@ -14,12 +14,10 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /** L'infirmerie dans le noir : la lampe torche suit la souris, et le Veilleur n'est visible que hors de la lumière. */
 final class InfirmerieScreen extends AccueilScreen {
-    private static final ResourceLocation LIEN = Accueil.id("accueil_lien");
     private static final float RAYON = 320, TITRE_L = 1348 / 2F, TITRE_H = 320 / 2F;
     /** Lumière de la lampe, du centre au bord : distance puis force. */
     private static final float[][] FAISCEAU = {{0, 1}, {0.3F, 1}, {0.5F, 0.78F}, {0.7F, 0.38F}, {0.85F, 0.12F}, {1, 0}};
@@ -42,11 +40,9 @@ final class InfirmerieScreen extends AccueilScreen {
         // la pile faiblit un instant toutes les 7 secondes
         float force = c < 0.35F && Mth.sin(c * 55) > 0 ? 0.35F : 1;
         faisceau(g, force);
-        degrade(g, 0, vh - 190, vw, vh - 85, 0x00000406, 0x00000406, 0xEB000406, 0xEB000406, false);
-        rect(g, 0, vh - 85, vw, 85, 0xEB000406);
     }
 
-    /** La lampe suit la souris ; sans mouvement pendant 4 secondes, elle balaie la pièce toute seule. */
+    /** La lampe suit la souris ; sans mouvement pendant 4 secondes, elle balaie la pièce toute seule, à droite du menu. */
     private void viser(float mx, float my) {
         long ms = Util.getMillis();
         if (mx != sourisX || my != sourisY) {
@@ -57,8 +53,8 @@ final class InfirmerieScreen extends AccueilScreen {
         }
         float t = secondes(), x = mx, y = my;
         if (bouge == 0 || ms - bouge > 4000) {
-            x = dx + e * 1.2F * (380 + 170 * Mth.sin(t * 0.6F));
-            y = dy + e * 1.2F * (560 + 36 * Mth.sin(t * 0.9F));
+            x = dx + e * 1.2F * (930 + 230 * Mth.sin(t * 0.6F));
+            y = dy + e * 1.2F * (500 + 50 * Mth.sin(t * 0.9F));
         }
         if (Float.isNaN(lampeX)) {
             lampeX = x;
@@ -96,33 +92,12 @@ final class InfirmerieScreen extends AccueilScreen {
         b.addVertex(m, x, y, 0).setUv((x - dx) / (1920 * e), (y - dy) / (1080 * e)).setColor(alpha(0xFFFFFF, FAISCEAU[rang][1] * force));
     }
 
-    // --- Menu ----------------------------------------------------------------------------------
+    // --- Page ----------------------------------------------------------------------------------
 
     @Override
     void page(GuiGraphics g) {
+        fondMenu(g);
         dessin(g, "titre_infirmerie", 84, 60, TITRE_L, TITRE_H, -1, false);
-        mentions(g, vw - 60, 72, true, 0xFF9DB6BC);
-    }
-
-    @Override
-    void liens() {
-        boolean discord = !Accueil.reglage("discord").isEmpty();
-        String[] noms = discord ? new String[]{"Rejoindre le serveur", "Solo", "Options", "Discord", "Quitter"}
-                : new String[]{"Rejoindre le serveur", "Solo", "Options", "Quitter"};
-        Runnable[] actions = discord ? new Runnable[]{this::rejoindre, this::solo, this::options, this::discord, this::quitter}
-                : new Runnable[]{this::rejoindre, this::solo, this::options, this::quitter};
-        float total = 64 * (noms.length - 1);
-        for (int i = 0; i < noms.length; i++) total += largeur(noms[i], LIEN, i == 0 ? 54 : 38);
-        float x = (vw - total) / 2;
-        for (int i = 0; i < noms.length; i++) {
-            float taille = i == 0 ? 54 : 38, w = largeur(noms[i], LIEN, taille);
-            int couleur = i == 0 ? 0xFFFFFFFF : 0xFFC6DDE2;
-            // zone de clic plus large que le mot
-            lien(noms[i], x - 16, vh - 100, w + 32, 66, actions[i], (g, l, choisi) -> {
-                texte(g, l.nom, LIEN, taille, l.x + 16, l.y + 33, choisi ? 0xFF9CF0FF : couleur);
-                if (choisi) rect(g, l.x + 16, l.y + 33 + taille * 0.5F, l.w - 32, 3, 0xFF9CF0FF);
-            });
-            x += w + 64;
-        }
+        mentions(g);
     }
 }

@@ -3,12 +3,10 @@ package fr.pandoramc.accueil.client;
 import java.io.IOException;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /** Le refuge dans le tunnel : un film de 30 secondes en boucle, avec le feu, les ampoules et les braises en direct. */
 final class RefugeScreen extends AccueilScreen {
-    private static final ResourceLocation TEXTE = Accueil.id("accueil_texte");
     private static final float TITRE_L = 1360 / 2F, TITRE_H = 260 / 2F;
     /** Le brasero et les ampoules, en pixels du décor. */
     private static final float FEU_X = 1318, FEU_Y = 640;
@@ -97,39 +95,12 @@ final class RefugeScreen extends AccueilScreen {
         return ((h ^ h >>> 16) & 0xFFFF) / 65536F;
     }
 
-    // --- Menu ----------------------------------------------------------------------------------
-
-    private float haut() {
-        return (vh - 900) / 2;
-    }
+    // --- Page ----------------------------------------------------------------------------------
 
     @Override
     void page(GuiGraphics g) {
-        int a = 0xE0080503, b = 0x99080503, c = 0x00080503;
-        degrade(g, 0, 0, 410, vh, a, b, b, a, false);
-        degrade(g, 410, 0, 820, vh, b, c, c, b, false);
+        fondMenu(g);
         dessin(g, "titre_refuge", 80, haut() + 292, TITRE_L, TITRE_H, -1, false);
-        mentions(g, 84, vh - 50, false, 0xFFB9AA92);
-    }
-
-    @Override
-    void liens() {
-        float y = haut() + 450;
-        lien("Rejoindre le serveur", 84, y, largeur("Rejoindre le serveur", TEXTE, 32) + 64, 74, this::rejoindre, (g, l, choisi) -> {
-            if (choisi) rect(g, l.x - 4, l.y - 4, l.w + 8, l.h + 8, 0xFFFFF3DC);
-            rect(g, l.x, l.y, l.w, l.h, choisi ? 0xFFFFC27A : 0xFFF5A34A);
-            texte(g, l.nom, TEXTE, 32, l.x + 32, l.y + l.h / 2, 0xFF241305);
-        });
-        y += 88;
-        y = simple("Jouer en solo", y, this::solo);
-        y = simple("Options", y, this::options);
-        if (!Accueil.reglage("discord").isEmpty()) y = simple("Discord", y, this::discord);
-        simple("Quitter", y, this::quitter);
-    }
-
-    private float simple(String nom, float y, Runnable action) {
-        lien(nom, 84, y, largeur(nom, TEXTE, 32) + 24, 54, action, (g, l, choisi) ->
-                texte(g, l.nom, TEXTE, 32, l.x + (choisi ? 12 : 0), l.y + l.h / 2, choisi ? 0xFFFFB35A : 0xFFF3E6CD));
-        return y + 56;
+        mentions(g);
     }
 }

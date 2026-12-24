@@ -60,8 +60,6 @@ abstract class AccueilScreen extends TitleScreen {
 
     abstract void page(GuiGraphics g);
 
-    abstract void liens();
-
     @Override
     public void added() {
         super.added();
@@ -137,10 +135,11 @@ abstract class AccueilScreen extends TitleScreen {
     }
 
     /** Version du mod, et la mention demandée par Mojang. */
-    void mentions(GuiGraphics g, float xVersion, float yVersion, boolean droite, int couleur) {
+    void mentions(GuiGraphics g) {
+        int couleur = 0xFFB4B4B4;
         String v = "PandoraMC " + ModList.get().getModContainerById(PandoraMC.MODID).map(m -> m.getModInfo().getVersion().toString()).orElse("")
                 + " · Minecraft " + SharedConstants.getCurrentVersion().getName();
-        texte(g, v, TEXTE, 18, droite ? xVersion - largeur(v, TEXTE, 18) : xVersion, yVersion, couleur);
+        texte(g, v, TEXTE, 18, 84, vh - 50, couleur);
         String m = "Copyright Mojang AB. Do not distribute!";
         texte(g, m, TEXTE, 13, vw - 16 - largeur(m, TEXTE, 13), vh - 14, couleur & 0xFFFFFF | 0x90000000);
     }
@@ -243,6 +242,43 @@ abstract class AccueilScreen extends TitleScreen {
         g.pose().scale(z, z, 1);
         g.drawString(Minecraft.getInstance().font, ecrit(s, police), 0, 0, couleur, false);
         g.pose().popPose();
+    }
+
+    // --- Menu ----------------------------------------------------------------------------------
+
+    /** Haut d'une page de 900 centrée dans la fenêtre. */
+    float haut() {
+        return (vh - 900) / 2;
+    }
+
+    /** Ombre à gauche, pour que le menu se lise sur tous les décors. */
+    void fondMenu(GuiGraphics g) {
+        int a = 0xE0000000, b = 0x99000000, c = 0x00000000;
+        degrade(g, 0, 0, 410, vh, a, b, b, a, false);
+        degrade(g, 410, 0, 820, vh, b, c, c, b, false);
+    }
+
+    /** Le même menu, en noir et blanc, sur tous les écrans d'accueil. */
+    private void liens() {
+        float y = haut() + 450;
+        lien("Rejoindre le serveur", 84, y, largeur("Rejoindre le serveur", TEXTE, 32) + 64, 74, this::rejoindre, (g, l, choisi) -> {
+            if (choisi) rect(g, l.x - 4, l.y - 4, l.w + 8, l.h + 8, 0xFFFFFFFF);
+            rect(g, l.x, l.y, l.w, l.h, choisi ? 0xFF0A0A0A : 0xFFFFFFFF);
+            texte(g, l.nom, TEXTE, 32, l.x + 32, l.y + l.h / 2, choisi ? 0xFFFFFFFF : 0xFF0A0A0A);
+        });
+        y += 88;
+        y = simple("Jouer en solo", y, this::solo);
+        y = simple("Options", y, this::options);
+        if (!Accueil.reglage("discord").isEmpty()) y = simple("Discord", y, this::discord);
+        simple("Quitter", y, this::quitter);
+    }
+
+    private float simple(String nom, float y, Runnable action) {
+        lien(nom, 84, y, largeur(nom, TEXTE, 32) + 24, 54, action, (g, l, choisi) -> {
+            if (choisi) rect(g, l.x, l.y + 13, 5, 28, 0xFFFFFFFF);
+            texte(g, l.nom, TEXTE, 32, l.x + (choisi ? 18 : 0), l.y + l.h / 2, choisi ? 0xFFFFFFFF : 0xFFD6D6D6);
+        });
+        return y + 56;
     }
 
     // --- Liens du menu -------------------------------------------------------------------------
