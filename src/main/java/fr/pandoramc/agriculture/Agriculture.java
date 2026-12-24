@@ -152,7 +152,7 @@ public final class Agriculture {
         else if (note >= 2.75F) s.set(Lot.TYPE.get(), Lot.of(3, 1));
     }
 
-    /** Table de semis : un légume mûr donne des graines, un champignon et un bocal vide donnent un bocal de mycélium. */
+    /** Table de semis : un légume mûr et un sachet vide donnent des graines, un champignon et un bocal vide donnent un bocal de mycélium. */
     @SubscribeEvent
     public static void onTable(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != InteractionHand.MAIN_HAND || !AgriReglages.oui("actif")) return;
@@ -167,13 +167,15 @@ public final class Agriculture {
             p.displayClientMessage(Component.literal("Cette plante ne se sème pas pour l’instant"), true);
             return;
         }
-        if (plante.champignon && AgriReglages.oui("bocal") && !p.hasInfiniteMaterials()) {
-            ItemStack bocal = p.getInventory().items.stream().filter(s -> ArrosoirItem.est(s, "bocal")).findFirst().orElse(ItemStack.EMPTY);
-            if (bocal.isEmpty()) {
-                p.displayClientMessage(Component.literal("Il te faut un bocal vide dans l’inventaire"), true);
+        String contenant = plante.champignon ? "bocal" : "sachet";
+        if (AgriReglages.oui(contenant) && !p.hasInfiniteMaterials()) {
+            String item = plante.champignon ? "bocal" : "sachet_vide";
+            ItemStack vide = p.getInventory().items.stream().filter(s -> ArrosoirItem.est(s, item)).findFirst().orElse(ItemStack.EMPTY);
+            if (vide.isEmpty()) {
+                p.displayClientMessage(Component.literal("Il te faut un " + contenant + " vide dans l’inventaire"), true);
                 return;
             }
-            bocal.shrink(1);
+            vide.shrink(1);
         }
         Genes genes = Genes.de(event.getItemStack());
         event.getItemStack().consume(1, p);
