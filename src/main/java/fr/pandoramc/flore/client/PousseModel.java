@@ -34,12 +34,15 @@ import net.neoforged.neoforge.client.model.data.ModelData;
  */
 public class PousseModel extends BakedModelWrapper<BakedModel> {
     private static final Direction[] SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
+    /** Les champignons ne montrent pas leurs racines. */
+    private final boolean cachees;
     private final BakedModel plant;
     private final IQuadTransformer transformer;
     private final Map<BlockState, List<BakedQuad>> cache = new ConcurrentHashMap<>();
 
     private PousseModel(BakedModel roots, BakedModel plant, BlockState state) {
         super(roots);
+        this.cachees = ((FloreBlock) state.getBlock()).disparait();
         this.plant = plant;
         this.transformer = QuadTransformers.applying(new Transformation(size(state)));
     }
@@ -62,12 +65,33 @@ public class PousseModel extends BakedModelWrapper<BakedModel> {
                 .translate(-x, -y, -z);
     }
 
+    /** Ce qui reste d'un champignon cueilli : rien. */
+    private static final class Rien extends BakedModelWrapper<BakedModel> {
+        Rien(BakedModel roots) {
+            super(roots);
+        }
+
+        @Override
+        public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource rand) {
+            return List.of();
+        }
+
+        @Override
+        public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource rand, ModelData data, @Nullable RenderType type) {
+            return List.of();
+        }
+    }
+
     public static void wrap(ModelEvent.ModifyBakingResult event) {
         Map<ModelResourceLocation, BakedModel> models = event.getModels();
         for (Block block : BuiltInRegistries.BLOCK) {
-            if (!(block instanceof FloreBlock)) continue;
+            if (!(block instanceof FloreBlock flore)) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
                 int age = state.getValue(FloreBlock.AGE);
+                if (flore.disparait() && (age == 0 || state.getValue(FloreBlock.CUEILLIE))) {
+                    models.computeIfPresent(BlockModelShaper.stateToModelLocation(state), (k, m) -> m instanceof Rien ? m : new Rien(m));
+                    continue;
+                }
                 if (age == 0 || age == FloreBlock.MUR || state.getValue(FloreBlock.CUEILLIE)) continue;
                 ModelResourceLocation key = BlockModelShaper.stateToModelLocation(state);
                 BakedModel plant = models.get(key), roots = models.get(BlockModelShaper.stateToModelLocation(state.setValue(FloreBlock.AGE, 0)));
@@ -85,7 +109,7 @@ public class PousseModel extends BakedModelWrapper<BakedModel> {
     private List<BakedQuad> all(@Nullable BlockState state, RandomSource rand, ModelData data, @Nullable RenderType type) {
         List<BakedQuad> out = new ArrayList<>();
         for (Direction side : SIDES) {
-            out.addAll(originalModel.getQuads(state, side, rand, data, type));
+            if (!cachees) out.addAll(originalModel.getQuads(state, side, rand, data, type));
             for (BakedQuad quad : plant.getQuads(state, side, rand, data, type)) out.add(transformer.process(quad));
         }
         return out;
