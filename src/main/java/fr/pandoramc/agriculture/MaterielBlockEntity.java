@@ -1,7 +1,10 @@
 package fr.pandoramc.agriculture;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -41,6 +44,11 @@ public class MaterielBlockEntity extends BlockEntity {
     /** Rampe ou asperseur sans cuve en marche à portée. */
     private boolean sansCuve;
 
+    /** Ce qui est branché, pour dessiner les tuyaux : la cuve d'où vient l'eau, et les bacs reliés. */
+    @Nullable
+    private BlockPos source;
+    private List<BlockPos> relies = List.of();
+
     public MaterielBlockEntity(BlockPos pos, BlockState state) {
         super(Agriculture.MATERIEL.get(), pos, state);
     }
@@ -59,6 +67,44 @@ public class MaterielBlockEntity extends BlockEntity {
 
     public boolean courant() {
         return courant;
+    }
+
+    @Nullable
+    public BlockPos source() {
+        return source;
+    }
+
+    public List<BlockPos> bacsRelies() {
+        return relies;
+    }
+
+    /** Note ce qui est branché, même à l'arrêt : les tuyaux restent en place. */
+    private void brancher(ServerLevel level, Materiel m) {
+        MaterielBlockEntity c = m.reserve > 0 ? null : Agriculture.cuve(level, worldPosition);
+        source = c == null ? null : c.worldPosition;
+        List<BlockPos> l = new ArrayList<>();
+        if (m == Materiel.RAMPE_GOUTTEURS || m == Materiel.BIDON_GOUTTE_A_GOUTTE) {
+            int reste = m.v("bacs");
+            for (BacBlockEntity b : zone(level, m)) {
+                if (reste <= 0) break;
+                reste -= Math.min(reste, b.bloc().bac().blocs);
+                if (m == Materiel.BIDON_GOUTTE_A_GOUTTE || !mieuxPlacee(level, b)) l.add(b.getBlockPos());
+            }
+        }
+        relies = List.copyOf(l);
+    }
+
+    /** Une autre rampe de la même ligne est plus près de ce bac : c'est elle qui montre le tuyau. */
+    private boolean mieuxPlacee(ServerLevel level, BacBlockEntity b) {
+        Direction d = getBlockState().getValue(MaterielBlock.FACING).getClockWise();
+        double ici = b.distance(worldPosition);
+        for (int i = -8; i <= 8; i++) {
+            BlockPos p = worldPosition.relative(d, i);
+            if (i == 0 || !level.getBlockState(p).is(getBlockState().getBlock())) continue;
+            double e = b.distance(p) - ici;
+            if (e < 0 || e == 0 && p.asLong() < worldPosition.asLong()) return true;
+        }
+        return false;
     }
 
     public int servis() {
@@ -184,6 +230,7 @@ public class MaterielBlockEntity extends BlockEntity {
         servis = 0;
         sansCuve = false;
         if (m == Materiel.CUVE_A_POMPE) recueillir(level);
+        if (m.genre == Materiel.Genre.ARROSAGE) brancher(level, m);
         if (on && m.genre == Materiel.Genre.ARROSAGE) on = arroser(level, m);
         else if (on) {
             if (conso > 0) Courant.marque(level, worldPosition, m.nom, conso);
@@ -198,7 +245,7 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Ce qui se voit sur la fiche. */
     private int etat() {
-        return ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
+        return (relies.hashCode() * 31 + Objects.hashCode(source)) * 7 + ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
     }
 
     /** Cuve : la pluie la remplit (à ciel ouvert ou à côté d'un récupérateur), un filtre collé à elle nettoie son eau. */
@@ -290,6 +337,8 @@ public class MaterielBlockEntity extends BlockEntity {
         tag.putFloat("Eau", eau);
         tag.putFloat("Sale", sale);
         tag.putBoolean("SansCuve", sansCuve);
+        if (source != null) tag.putLong("Source", source.asLong());
+        tag.putLongArray("Relies", relies.stream().mapToLong(BlockPos::asLong).toArray());
     }
 
     @Override
@@ -302,6 +351,8 @@ public class MaterielBlockEntity extends BlockEntity {
         eau = tag.getFloat("Eau");
         sale = tag.getFloat("Sale");
         sansCuve = tag.getBoolean("SansCuve");
+        source = tag.contains("Source") ? BlockPos.of(tag.getLong("Source")) : null;
+        relies = Arrays.stream(tag.getLongArray("Relies")).mapToObj(BlockPos::of).toList();
     }
 
     @Override
