@@ -210,6 +210,7 @@ public final class AgricultureClient {
         float eau = be.eau();
         boolean bon = eau >= BacBlockEntity.BAS && eau <= BacBlockEntity.HAUT;
         String mot = eau < BacBlockEntity.SEC ? "à sec" : eau < BacBlockEntity.BAS ? "un peu sec" : bon ? "bien" : eau > BacBlockEntity.NOYE ? "noyé" : "très humide";
+        if (eau < BacBlockEntity.HAUT && AgriReglages.oui("pluie") && be.ilPleut(be.getLevel())) mot = "il pleut, ça monte";
         ligne(g, font, "Eau", mot, bon ? 0xFF7BD88F : 0xFFE0B060, x, y + 18);
         int bx = x + 8, bw = W - 16, by = y + 30;
         g.fill(bx, by, bx + bw, by + 5, 0xFF2A302C);

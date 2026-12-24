@@ -38,9 +38,11 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.client.model.data.ModelProperty;
@@ -314,11 +316,18 @@ public class BacBlockEntity extends BlockEntity {
             float seche = (courant || absent ? 1 : AgriReglages.g("sans_courant") / 100F) * (1 + bonus(Apport::seche)) * bac.v("seche") / 100F * (plein && !nuit && !absent ? bac.v("soleil") / 100F : 1);
             eau -= 100F / (AgriReglages.g("tenue") * 60F) * soif / vivants * seche * dt;
         }
-        if (!absent && AgriReglages.oui("pluie") && plein && level.isRainingAt(worldPosition.above()) && eau < 75) verser(Math.min(75 - eau, 0.4F * dt), 0);
+        if (!absent && AgriReglages.oui("pluie") && ilPleut(level) && eau < HAUT) verser(Math.min(HAUT - eau, 100F / AgriReglages.g("pluie_duree") * dt), 0);
         eau = Mth.clamp(eau, 0, 100);
         purin = Math.max(0, purin - dt);
         boolean protege = absent || protege();
         for (Plant p : plants) if (p != null && !p.mort) pousser(level.random, p, bac, dt, protege);
+    }
+
+    /** Il pleut (ou il neige) sur ce bac, sans toit au-dessus. */
+    public boolean ilPleut(Level level) {
+        BlockPos haut = worldPosition.above();
+        return level.isRaining() && level.canSeeSky(haut) && level.getHeight(Heightmap.Types.MOTION_BLOCKING, haut.getX(), haut.getZ()) <= haut.getY()
+                && level.getBiome(haut).value().getPrecipitationAt(haut) != Biome.Precipitation.NONE;
     }
 
     /** Le jardinier n'est pas là : rien ne meurt, sauf si le réglage le permet. */
