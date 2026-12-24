@@ -7,7 +7,6 @@ import net.minecraft.util.Mth;
 
 /** Le refuge dans le tunnel : un film de 30 secondes en boucle, avec le feu, les ampoules et les braises en direct. */
 final class RefugeScreen extends AccueilScreen {
-    private static final float TITRE_L = 1360 / 2F, TITRE_H = 260 / 2F;
     /** Le brasero et les ampoules, en pixels du décor. */
     private static final float FEU_X = 1318, FEU_Y = 640;
     private static final float[][] AMPOULES = {{961, 287, 260}, {915, 392, 170}, {895, 436, 120}};
@@ -93,14 +92,5 @@ final class RefugeScreen extends AccueilScreen {
         int h = a * 374761393 + b * 668265263;
         h = (h ^ h >>> 13) * 1274126177;
         return ((h ^ h >>> 16) & 0xFFFF) / 65536F;
-    }
-
-    // --- Page ----------------------------------------------------------------------------------
-
-    @Override
-    void page(GuiGraphics g) {
-        fondMenu(g);
-        dessin(g, "titre_refuge", 80, haut() + 292, TITRE_L, TITRE_H, -1, false);
-        mentions(g);
     }
 }

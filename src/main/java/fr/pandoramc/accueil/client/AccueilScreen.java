@@ -58,8 +58,6 @@ abstract class AccueilScreen extends TitleScreen {
 
     abstract void decor(GuiGraphics g, float mx, float my);
 
-    abstract void page(GuiGraphics g);
-
     @Override
     public void added() {
         super.added();
@@ -135,7 +133,7 @@ abstract class AccueilScreen extends TitleScreen {
     }
 
     /** Version du mod, et la mention demandée par Mojang. */
-    void mentions(GuiGraphics g) {
+    private void mentions(GuiGraphics g) {
         int couleur = 0xFFB4B4B4;
         String v = "PandoraMC " + ModList.get().getModContainerById(PandoraMC.MODID).map(m -> m.getModInfo().getVersion().toString()).orElse("")
                 + " · Minecraft " + SharedConstants.getCurrentVersion().getName();
@@ -247,15 +245,22 @@ abstract class AccueilScreen extends TitleScreen {
     // --- Menu ----------------------------------------------------------------------------------
 
     /** Haut d'une page de 900 centrée dans la fenêtre. */
-    float haut() {
+    private float haut() {
         return (vh - 900) / 2;
     }
 
     /** Ombre à gauche, pour que le menu se lise sur tous les décors. */
-    void fondMenu(GuiGraphics g) {
+    private void fondMenu(GuiGraphics g) {
         int a = 0xE0000000, b = 0x99000000, c = 0x00000000;
         degrade(g, 0, 0, 410, vh, a, b, b, a, false);
         degrade(g, 410, 0, 820, vh, b, c, c, b, false);
+    }
+
+    /** Le titre et le menu sont les mêmes sur tous les écrans d'accueil : seul le décor change. */
+    private void page(GuiGraphics g) {
+        fondMenu(g);
+        dessin(g, "titre", 80, haut() + 292, 680, 130, -1, false);
+        mentions(g);
     }
 
     /** Le même menu, en noir et blanc, sur tous les écrans d'accueil. */

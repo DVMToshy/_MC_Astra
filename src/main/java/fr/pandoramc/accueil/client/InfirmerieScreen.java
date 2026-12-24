@@ -18,7 +18,7 @@ import net.minecraft.util.Mth;
 
 /** L'infirmerie dans le noir : la lampe torche suit la souris, et le Veilleur n'est visible que hors de la lumière. */
 final class InfirmerieScreen extends AccueilScreen {
-    private static final float RAYON = 320, TITRE_L = 1348 / 2F, TITRE_H = 320 / 2F;
+    private static final float RAYON = 320;
     /** Lumière de la lampe, du centre au bord : distance puis force. */
     private static final float[][] FAISCEAU = {{0, 1}, {0.3F, 1}, {0.5F, 0.78F}, {0.7F, 0.38F}, {0.85F, 0.12F}, {1, 0}};
     private static final int COTES = 48;
@@ -90,14 +90,5 @@ final class InfirmerieScreen extends AccueilScreen {
         float a = cote * Mth.TWO_PI / COTES, r = RAYON * FAISCEAU[rang][0];
         float x = lampeX + r * Mth.cos(a), y = lampeY + r * Mth.sin(a);
         b.addVertex(m, x, y, 0).setUv((x - dx) / (1920 * e), (y - dy) / (1080 * e)).setColor(alpha(0xFFFFFF, FAISCEAU[rang][1] * force));
-    }
-
-    // --- Page ----------------------------------------------------------------------------------
-
-    @Override
-    void page(GuiGraphics g) {
-        fondMenu(g);
-        dessin(g, "titre_infirmerie", 84, 60, TITRE_L, TITRE_H, -1, false);
-        mentions(g);
     }
 }
