@@ -166,7 +166,7 @@ public final class Personnage {
         return player.getData(DATA).contains("reponses");
     }
 
-    /** Questions tirées au sort pour ce joueur ; les mêmes s'il se reconnecte avant d'avoir fini. */
+    /** Questions de départ tirées au sort pour ce joueur ; les mêmes s'il se reconnecte avant d'avoir fini. */
     private static int[] tirage(ServerPlayer player) {
         int[] tirage = player.getData(DATA).getIntArray("tirage");
         if (tirage.length > 0 && Questions.valide(tirage)) return tirage;
@@ -210,10 +210,11 @@ public final class Personnage {
             String nom = clean(in.getString("nom").replace('\n', ' '), MAX_NAME);
             if (prenom.isEmpty() || nom.isEmpty()) return;
             boolean femme = "femme".equals(in.getString("sexe"));
-            int[] tirage = tirage(player);
+            boolean repondu = aRepondu(player);
+            int[] tirage = repondu ? player.getData(DATA).getIntArray("tirage") : tirage(player);
             CompoundTag avant = player.getData(DATA);
-            int[] reponses = (aRepondu(player) ? avant : in).getIntArray("reponses");
-            if (!Questions.completes(tirage, reponses)) return;
+            int[] reponses = (repondu ? avant : in).getIntArray("reponses");
+            if (!repondu && !Questions.completes(tirage, reponses)) return;
             String histoire = avant.getString("histoire");
             if (histoire.isBlank()) histoire = Questions.histoire(tirage, reponses, femme);
             CompoundTag data = new CompoundTag();
@@ -226,7 +227,7 @@ public final class Personnage {
             // Gardées pour donner plus tard des compétences d'après ces réponses.
             data.putIntArray("tirage", tirage);
             data.putIntArray("reponses", reponses);
-            data.putString("voie", Questions.voies().get(reponses[tirage.length]).id());
+            data.putString("voie", repondu ? avant.getString("voie") : Questions.voie(tirage, reponses).id());
             int[] look = in.getIntArray("look");
             int[] safe = new int[CharacterLook.FIELDS];
             for (int i = 0; i < safe.length; i++) {
