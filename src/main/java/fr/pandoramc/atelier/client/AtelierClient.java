@@ -269,7 +269,7 @@ public final class AtelierClient {
         if (k <= 0) return;
         float leve = leve(v);
         Vec3 p = sur(v, state, joueur, mx, mz);
-        if (leve > 0) p = p.lerp(AmbianceBlock.point(v.pos(), state, mx, 21, -1.5), leve);
+        if (leve > 0) p = p.lerp(AmbianceBlock.point(v.pos(), state, mx, 23.5, 2.8), leve);
         objet(ps, buffers, v, state, cam, v.item(), p, 0.5F * k, 0, leve);
     }
 
