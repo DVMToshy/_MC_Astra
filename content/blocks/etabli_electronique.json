@@ -4,5 +4,64 @@
   "sound": "metal",
   "hardness": 1.5,
   "light": 7,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {},
+    "particules": [
+      {
+        "type": "minecraft:electric_spark",
+        "point": [-1, 16, 5.3],
+        "etendue": [5, 3],
+        "montee": 0.02,
+        "delai": 70
+      },
+      {
+        "type": "minecraft:electric_spark",
+        "point": [-1, 16, 5.3],
+        "etendue": [3, 2],
+        "montee": 0.03,
+        "delai": 9,
+        "proche": true
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [9.8, 22.4, 2.6],
+        "etendue": [0, 0],
+        "montee": 0.02,
+        "delai": 12
+      },
+      {
+        "type": "minecraft:small_flame",
+        "point": [-13.6, 18.5, 11.2],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 14
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [-13.6, 19.5, 11.2],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 90
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.redstone_torch.burnout",
+        "volume": 0.07,
+        "ton": 2,
+        "delai": 220,
+        "point": [-1, 16, 5]
+      },
+      {
+        "son": "minecraft:block.redstone_torch.burnout",
+        "volume": 0.07,
+        "ton": 2,
+        "delai": 45,
+        "point": [-1, 16, 5],
+        "proche": true
+      }
+    ]
+  }
 }

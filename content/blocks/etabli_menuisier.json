@@ -4,5 +4,69 @@
   "sound": "wood",
   "hardness": 1.5,
   "light": 5,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "lame": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 0.45,
+        "proche": true
+      },
+      "scie": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 1.2,
+        "periode": 3.3
+      },
+      "equerre": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 2.6
+      },
+      "hache": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 1.8,
+        "periode": 3
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:block",
+        "point": [8.35, 17.5, 4.5],
+        "etendue": [1, 2],
+        "montee": 0.05,
+        "delai": 9,
+        "proche": true
+      },
+      {
+        "type": "minecraft:small_flame",
+        "point": [14.2, 19.2, 12.2],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 14
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [14.2, 20.2, 12.2],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 90
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:ui.stonecutter.take_result",
+        "volume": 0.16,
+        "ton": 1.2,
+        "delai": 15,
+        "point": [8, 16, 7],
+        "rythme": true,
+        "proche": true
+      }
+    ]
+  }
 }

@@ -4,5 +4,33 @@
   "sound": "wood",
   "hardness": 1.5,
   "light": 5,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [8, 0, -10],
+    "mobiles": {
+      "bache": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 3.7
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:small_flame",
+        "point": [5.9, 17.7, 13.2],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 14
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [5.9, 18.7, 13.2],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 90
+      }
+    ],
+    "sons": []
+  }
 }

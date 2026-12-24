@@ -4,5 +4,88 @@
   "sound": "wood",
   "hardness": 1.5,
   "light": 5,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "volant": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 1.6,
+        "proche": true
+      },
+      "rouemachine": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 0.8,
+        "proche": true
+      },
+      "aiguille": {
+        "mouvement": "glisse",
+        "axe": "y",
+        "amplitude": 1.4,
+        "periode": 0.4,
+        "proche": true
+      },
+      "pedale": {
+        "mouvement": "levier",
+        "axe": "x",
+        "amplitude": 11,
+        "periode": 1.6,
+        "proche": true
+      },
+      "bielle": {
+        "mouvement": "glisse",
+        "axe": "y",
+        "amplitude": 1.2,
+        "periode": 1.6,
+        "proche": true
+      },
+      "gilet": {
+        "mouvement": "balance",
+        "axe": "x",
+        "amplitude": 1.2,
+        "periode": 3.8
+      },
+      "masque": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 3,
+        "periode": 3
+      },
+      "peau": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 1.5,
+        "periode": 4.3
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:small_flame",
+        "point": [-14.2, 18.9, 7.4],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 14
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [-14.2, 19.9, 7.4],
+        "etendue": [0, 0],
+        "montee": 0,
+        "delai": 90
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.wooden_button.click_on",
+        "volume": 0.13,
+        "ton": 1.9,
+        "delai": 8,
+        "point": [1, 17, 8],
+        "rythme": true,
+        "proche": true
+      }
+    ]
+  }
 }

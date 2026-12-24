@@ -4,5 +4,98 @@
   "sound": "metal",
   "hardness": 1.5,
   "light": 13,
-  "morceaux": true
+  "morceaux": true,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "ventilateur": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 0.6,
+        "proche": false
+      },
+      "chaine": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 3.5,
+        "periode": 2.8
+      },
+      "pince0": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 2.9
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:small_flame",
+        "point": [8, 14.4, 6.8],
+        "etendue": [7, 7],
+        "montee": 0.01,
+        "delai": 4
+      },
+      {
+        "type": "minecraft:flame",
+        "point": [8, 14.9, 6.8],
+        "etendue": [3.5, 3.5],
+        "montee": 0.012,
+        "delai": 22
+      },
+      {
+        "type": "minecraft:lava",
+        "point": [8, 14.9, 6.8],
+        "etendue": [4.2, 4.2],
+        "montee": 0,
+        "delai": 60
+      },
+      {
+        "type": "minecraft:campfire_cosy_smoke",
+        "point": [8, 31.6, 13.8],
+        "etendue": [1, 1],
+        "montee": 0.05,
+        "delai": 16
+      },
+      {
+        "type": "minecraft:small_flame",
+        "point": [8, 14.9, 6.8],
+        "etendue": [4.8999999999999995, 4.8999999999999995],
+        "montee": 0.02,
+        "delai": 3,
+        "proche": true
+      },
+      {
+        "type": "minecraft:lava",
+        "point": [8, 14.9, 6.8],
+        "etendue": [2.8000000000000003, 2.8000000000000003],
+        "montee": 0,
+        "delai": 20,
+        "proche": true
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.campfire.crackle",
+        "volume": 0.9,
+        "ton": 0.95,
+        "delai": 14,
+        "point": [8, 14.4, 6.8]
+      },
+      {
+        "son": "minecraft:block.fire.ambient",
+        "volume": 0.35,
+        "ton": 0.8,
+        "delai": 70,
+        "point": [8, 14.4, 6.8]
+      },
+      {
+        "son": "minecraft:block.fire.ambient",
+        "volume": 0.3,
+        "ton": 1,
+        "delai": 30,
+        "point": [8, 14.4, 6.8],
+        "proche": true
+      }
+    ]
+  }
 }

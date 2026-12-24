@@ -64,6 +64,7 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
         // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.
         modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
+        modEventBus.addListener(fr.pandoramc.ambiance.client.AmbianceRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::couleurs);
         modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::motifs);
         modEventBus.addListener(fr.pandoramc.labo.client.Hallucinations::couches);
@@ -201,6 +202,7 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.Chenille.ID, fr.pandoramc.mob.Chenille.COLORS, fr.pandoramc.mob.Chenille.MODELES, 0.12F));
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.ambiance.Ambiance.TYPE.get(), fr.pandoramc.ambiance.client.AmbianceRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.MATERIEL.get(), fr.pandoramc.agriculture.client.TuyauxRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.GREFFE.get(), fr.pandoramc.agriculture.client.GreffeRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
