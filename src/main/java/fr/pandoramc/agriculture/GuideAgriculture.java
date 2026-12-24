@@ -60,6 +60,8 @@ final class GuideAgriculture {
         Guides.liste("agri.etats", () -> List.of(
                 etat("Feuilles molles et jaunies", "Trop sec. Arrose. Meurt après {mort_sec}.", "mort_sec", OCRE),
                 etat("Feuilles sombres, sol détrempé", "Trop d'eau. N'arrose plus. Meurt après {mort_noye}.", "mort_noye", BLEU),
+                etat("Feuilles sombres, il pleut", "La pluie dure trop. Mets un toit. Meurt après {mort_pluie}.", "mort_pluie", BLEU),
+                etat("Plante bleue et givrée", "Il neige dessus. Mets un toit, elle dégèle. Meurt après {mort_gel}.", "mort_gel", 0x3F8FB0),
                 etat("Plante pâle et maigre", "Pas de lumière. Ajoute une lampe. Meurt après {mort_pale}.", "mort_pale", 0x8A8A4A),
                 etat("Bords bruns et secs", "Trop de lumière, ou deux engrais. Meurt après {mort_brule}.", "mort_brule", 0xB0522E),
                 etat("Taches de moisissure", "Malade. Coupe avec des ciseaux ou un couteau. Meurt après {mort_malade}.", "mort_malade", VERT)));

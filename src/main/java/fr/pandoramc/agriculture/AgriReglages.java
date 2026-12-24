@@ -86,6 +86,8 @@ public final class AgriReglages {
                 oui("hors_ligne", "Pousse même loin du bac", true),
                 oui("pluie", "La pluie arrose", true),
                 new Param("pluie_duree", "La pluie remplit un bac en", 60, 10, 1800, 10, DUREE),
+                new Param("mort_pluie", "Pluie : noie les plantes après", 12, 0, 240, 1, " min"),
+                new Param("mort_gel", "Neige : gèle les plantes après", 6, 0, 240, 1, " min"),
                 oui("eau_sale", "L’eau non filtrée rend malade", true),
                 oui("bocal", "Mycélium : bocal vide demandé", true),
                 oui("sachet", "Graines : sachet vide demandé", true),
