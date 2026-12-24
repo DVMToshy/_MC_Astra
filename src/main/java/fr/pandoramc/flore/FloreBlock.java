@@ -39,6 +39,7 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
@@ -137,6 +138,21 @@ public class FloreBlock extends ContentBlock {
         return hasCollision;
     }
 
+    /** Un champignon cueilli ne laisse rien voir (demande d'Ethan) ; il repousse quand même au même endroit. */
+    public boolean disparait() {
+        return mushroom && !stump();
+    }
+
+    private boolean invisible(BlockState state) {
+        return disparait() && state.getValue(AGE) == 0;
+    }
+
+    /** Là où un champignon a été cueilli, on peut poser un bloc. */
+    @Override
+    protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
+        return invisible(state) || super.canBeReplaced(state, context);
+    }
+
     /** Lumière du bloc : elle revient avec la pousse. */
     public static int light(BlockState state, int light) {
         return state.hasProperty(AGE) ? light * state.getValue(AGE) / MUR : light;
@@ -225,6 +241,7 @@ public class FloreBlock extends ContentBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (invisible(state)) return Shapes.empty();
         return shapes[state.getValue(AGE)][state.getValue(FACE).ordinal()][index(state.getValue(FACING))];
     }
 
