@@ -72,7 +72,7 @@ public final class Montage {
     }
 
     /** Pose le joueur à ce point, tourné vers la machine {@code state}. */
-    static void placer(ServerPlayer player, BlockState state, Vec3 at) {
+    public static void placer(ServerPlayer player, BlockState state, Vec3 at) {
         if (player.isPassenger()) return;
         AABB box = player.getBoundingBox().move(at.x - player.getX(), 0, at.z - player.getZ());
         boolean libre = player.level().noCollision(player, box) && !player.level().noCollision(player, box.move(0, -0.6, 0));
