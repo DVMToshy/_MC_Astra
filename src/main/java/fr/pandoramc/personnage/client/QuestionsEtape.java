@@ -20,7 +20,7 @@ import net.minecraft.world.entity.LivingEntity;
 
 /**
  * Dernière étape de la création : une question à la fois à droite, et à gauche le personnage à l'âge dont on parle
- * (enfant avec ses parents, adolescent, adulte). Les questions viennent de {@link Questions}, tirées au sort par le serveur.
+ * (enfant avec ses parents, adolescent, adulte). Chaque réponse ouvre sa propre question, voir {@link Questions}.
  */
 final class QuestionsEtape {
     /** Teinte du décor de chaque chapitre : souvenir chaud, soir, alerte, puis neutre. */
@@ -29,9 +29,9 @@ final class QuestionsEtape {
 
     private final PersonnageScreen ecran;
     private final Famille famille;
-    private final int[] tirage;
-    /** Une réponse par question, -1 tant qu'elle n'est pas donnée ; la voie choisie est après le tirage. */
+    /** Une réponse par question, -1 tant qu'elle n'est pas donnée ; la voie choisie est au rang {@link Questions#CHOIX}. */
     private final int[] reponses;
+    /** Les questions du chemin pris, jusqu'à la première sans réponse. */
     private List<Questions.Etape> etapes;
     private int numero;
     private int vise = -1;
@@ -40,13 +40,12 @@ final class QuestionsEtape {
     private boolean femme;
     private String prenom = "";
 
-    QuestionsEtape(PersonnageScreen ecran, int[] tirage, PlayerModel<LivingEntity> large, PlayerModel<LivingEntity> fin) {
+    QuestionsEtape(PersonnageScreen ecran, PlayerModel<LivingEntity> large, PlayerModel<LivingEntity> fin) {
         this.ecran = ecran;
-        this.tirage = tirage;
         famille = new Famille(large, fin);
-        reponses = new int[tirage.length + 1 + Questions.voies().getFirst().questions().size()];
+        reponses = new int[Questions.NOMBRE];
         Arrays.fill(reponses, -1);
-        etapes = Questions.etapes(tirage, -1);
+        etapes = Questions.chemin(reponses);
     }
 
     void fermer() {
@@ -89,11 +88,11 @@ final class QuestionsEtape {
 
     private void choisir(int i) {
         if (suivante != 0) return;
-        if (numero == tirage.length && reponses[numero] != i) { // autre voie : ses questions ne sont plus les mêmes
+        if (reponses[numero] != i) { // autre branche : la suite n'est plus la même
             Arrays.fill(reponses, numero + 1, reponses.length, -1);
-            etapes = Questions.etapes(tirage, i);
+            reponses[numero] = i;
+            etapes = Questions.chemin(reponses);
         }
-        reponses[numero] = i;
         if (numero < reponses.length - 1) suivante = Util.getMillis() + 260;
     }
 
@@ -130,7 +129,7 @@ final class QuestionsEtape {
         String place = "Question " + (numero + 1) + " sur " + reponses.length;
         ecran.text(g, place, MEDIUM, 13, x + w - ecran.width(place, MEDIUM, 13), TOP + 58, MUTED);
 
-        String question = Questions.accorder(e.question() == null ? chapitre.choix() : e.question().question(), femme);
+        String question = Questions.accorder(e.question() == null ? Questions.choix() : e.question().question(), femme);
         float y = TOP + 106;
         for (String ligne : ecran.couper(question, HUGE, 30, w)) {
             ecran.text(g, ligne, HUGE, 30, x, y, WHITE);
@@ -166,7 +165,7 @@ final class QuestionsEtape {
         float p = taille / 440F * plateau;
         image(g, PLATEAU, GX + GW / 2 - 220 * p, pieds - 56 * p, 440 * p, 180 * p, 880, 360);
         // Sur le choix de la voie, le personnage essaie les habits de celle qu'on regarde.
-        int voie = vise >= 0 ? vise : c == Questions.CHAPITRES.size() - 1 ? reponses[tirage.length] : -1;
+        int voie = vise >= 0 ? vise : c == Questions.CHAPITRES.size() - 1 ? reponses[Questions.CHOIX] : -1;
         famille.montrer(c, voie);
         RenderSystem.setShaderColor(jour, jour, jour, 1);
         // En famille, tout le monde fait face ; seul, le personnage est un peu de profil comme aux autres étapes.
@@ -181,7 +180,7 @@ final class QuestionsEtape {
         int n = reponses.length, chapitres = Questions.CHAPITRES.size();
         float un = (w - (n - 1) * 5 - (chapitres - 1) * 9) / n;
         for (int i = 0; i < n; i++) {
-            int c = etapes.get(Math.min(i, tirage.length)).chapitre();
+            int c = Questions.chapitre(i);
             float bx = x + i * (un + 5) + c * 9;
             boolean la = i == numero, faite = reponses[i] >= 0;
             rect(g, bx, y, un, 5, 2, la ? WHITE : faite ? 0xFF7D7D86 : 0xFF2C2C32);
@@ -258,8 +257,8 @@ final class QuestionsEtape {
 
     /** Écran de fin : la voie choisie et l'histoire écrite avec les réponses. */
     void resultat(GuiGraphics g, float x, float cy, float w) {
-        Questions.Voie v = Questions.voies().get(reponses[tirage.length]);
-        List<String> lignes = ecran.couper(Questions.histoire(tirage, reponses, femme), MEDIUM, 17, w - 64);
+        Questions.Voie v = Questions.voies().get(reponses[Questions.CHOIX]);
+        List<String> lignes = ecran.couper(Questions.histoire(reponses, femme), MEDIUM, 17, w - 64);
         float h = 168 + lignes.size() * 30 + 22;
         float y = cy - h / 2;
         rect(g, x, y, w, h, 24, CARD_EDGE);

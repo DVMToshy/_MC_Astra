@@ -156,25 +156,13 @@ public final class Personnage {
             data.putBoolean("arrivee", true);
             data.putBoolean("admin", Staff.isOp(player));
         }
-        if (aRepondu(player)) data.remove("tirage"); // sans tirage, le créateur ne pose pas de questions
-        else data.putIntArray("tirage", tirage(player));
+        data.putBoolean("questions", !aRepondu(player));
         PacketDistributor.sendToPlayer(player, new OpenPayload(data));
     }
 
     /** Les questions ne se posent qu'une fois : le passé d'un personnage ne change plus. */
     private static boolean aRepondu(ServerPlayer player) {
         return player.getData(DATA).contains("reponses");
-    }
-
-    /** Questions tirées au sort pour ce joueur ; les mêmes s'il se reconnecte avant d'avoir fini. */
-    private static int[] tirage(ServerPlayer player) {
-        int[] tirage = player.getData(DATA).getIntArray("tirage");
-        if (tirage.length > 0 && Questions.valide(tirage)) return tirage;
-        tirage = Questions.tirer(player.getRandom());
-        CompoundTag data = player.getData(DATA).copy();
-        data.putIntArray("tirage", tirage);
-        player.setData(DATA, data);
-        return tirage;
     }
 
     /** Efface le personnage (pas l'inventaire), puis rejoue l'arrivée d'un nouveau joueur. */
@@ -210,12 +198,12 @@ public final class Personnage {
             String nom = clean(in.getString("nom").replace('\n', ' '), MAX_NAME);
             if (prenom.isEmpty() || nom.isEmpty()) return;
             boolean femme = "femme".equals(in.getString("sexe"));
-            int[] tirage = tirage(player);
             CompoundTag avant = player.getData(DATA);
-            int[] reponses = (aRepondu(player) ? avant : in).getIntArray("reponses");
-            if (!Questions.completes(tirage, reponses)) return;
+            boolean repondu = aRepondu(player);
+            int[] reponses = (repondu ? avant : in).getIntArray("reponses");
+            if (!repondu && !Questions.completes(reponses)) return;
             String histoire = avant.getString("histoire");
-            if (histoire.isBlank()) histoire = Questions.histoire(tirage, reponses, femme);
+            if (histoire.isBlank()) histoire = Questions.histoire(reponses, femme);
             CompoundTag data = new CompoundTag();
             data.putString("prenom", prenom);
             data.putString("nom", nom);
@@ -224,9 +212,10 @@ public final class Personnage {
             data.putString("ville", clean(in.getString("ville").replace('\n', ' '), MAX_CITY));
             data.putString("histoire", histoire);
             // Gardées pour donner plus tard des compétences d'après ces réponses.
-            data.putIntArray("tirage", tirage);
             data.putIntArray("reponses", reponses);
-            data.putString("voie", Questions.voies().get(reponses[tirage.length]).id());
+            data.putString("voie", repondu ? avant.getString("voie") : Questions.voies().get(reponses[Questions.CHOIX]).id());
+            // Réponses d'avant l'arbre (v0.1.407) : elles ne se lisent qu'avec leur tirage.
+            if (repondu && avant.contains("tirage")) data.putIntArray("tirage", avant.getIntArray("tirage"));
             int[] look = in.getIntArray("look");
             int[] safe = new int[CharacterLook.FIELDS];
             for (int i = 0; i < safe.length; i++) {

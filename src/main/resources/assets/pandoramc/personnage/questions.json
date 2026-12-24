@@ -1,261 +1,3416 @@
 {
-  "chapitres": [
-    {"nom": "Enfance", "scene": "{prenom} à 8 ans, avec ses parents", "tirage": 3, "questions": [
-      {"question": "Enfant, tu passais tes journées où ?", "reponses": [
-        {"texte": "Je courais dehors jusqu’à la tombée de la nuit.", "competence": "endurci"},
-        {"texte": "Je traînais dans l’atelier, au milieu des outils.", "competence": "bricoleur"},
-        {"texte": "Je restais en cuisine, à goûter toutes les sauces.", "competence": "cuistot"},
-        {"texte": "J’avais une cachette que personne n’a jamais trouvée.", "competence": "silhouette"}]},
-      {"question": "Quel était ton jouet préféré ?", "reponses": [
-        {"texte": "J’avais une épée en bois et je défiais tout le quartier.", "competence": "lancier"},
-        {"texte": "J’avais une mallette de docteur et je soignais mes peluches.", "competence": "premiers_gestes"},
-        {"texte": "Je démontais tous mes jouets pour voir l’intérieur.", "competence": "decoupe_propre"},
-        {"texte": "Je remplissais une boîte de trésors ramassés par terre.", "competence": "oeil_de_fouille"}]},
-      {"question": "Un plus grand t’embêtait à l’école. Tu faisais quoi ?", "reponses": [
-        {"texte": "À l’école, je rendais les coups, même aux plus grands.", "competence": "poigne_ferme"},
-        {"texte": "À l’école, je connaissais tous les coins où disparaître.", "competence": "pas_leger"},
-        {"texte": "À l’école, j’encaissais sans jamais pleurer.", "competence": "dur_au_mal"},
-        {"texte": "À l’école, je partageais mon goûter pour avoir la paix.", "competence": "garde_manger"}]},
-      {"question": "De quoi avais-tu peur ?", "reponses": [
-        {"texte": "Petit[e], j’avais peur du noir, alors j’ai appris à ne plus bouger.", "competence": "immobile"},
-        {"texte": "Petit[e], j’avais peur du sang, jusqu’au jour où j’ai dû aider.", "competence": "garrot"},
-        {"texte": "Petit[e], j’avais peur d’avoir faim, alors je cachais du pain.", "competence": "garde_manger"},
-        {"texte": "Petit[e], je n’avais peur de rien et je me battais souvent.", "competence": "poigne_ferme"}]},
-      {"question": "Tes parents faisaient quoi ?", "reponses": [
-        {"texte": "Mes parents tenaient un petit restaurant.", "competence": "cuistot"},
-        {"texte": "Mes parents réparaient des voitures.", "competence": "mecano"},
-        {"texte": "Mes parents soignaient des gens.", "competence": "premiers_gestes"},
-        {"texte": "Mes parents n’étaient jamais là, je me débrouillais.", "competence": "endurci"}]},
-      {"question": "Quelle bêtise t’a valu la pire punition ?", "reponses": [
-        {"texte": "J’ai ouvert le grenier du voisin avec une épingle à cheveux.", "competence": "doigts_de_fee"},
-        {"texte": "J’ai démonté la radio du salon, et je l’ai presque remontée.", "competence": "bricoleur"},
-        {"texte": "J’ai fabriqué un lance-pierre et visé une fenêtre.", "competence": "mains_rapides"},
-        {"texte": "Je suis parti[e] en forêt toute une journée sans prévenir.", "competence": "bon_marcheur"}]},
-      {"question": "Tu croises un animal blessé. Tu fais quoi ?", "reponses": [
-        {"texte": "J’ai soigné un oiseau blessé dans une boîte à chaussures.", "competence": "diagnostic"},
-        {"texte": "J’ai construit une cabane pour un chien perdu.", "competence": "soudeur"},
-        {"texte": "J’ai suivi un chat errant des heures sans qu’il me voie.", "competence": "pas_leger"},
-        {"texte": "J’ai nourri un chien errant avec les restes du repas.", "competence": "garde_manger"}]},
-      {"question": "À table, tu étais comment ?", "reponses": [
-        {"texte": "Je mangeais de tout, même ce que les autres laissaient.", "competence": "estomac_solide"},
-        {"texte": "J’aidais à vider les poissons pendant que les autres râlaient.", "competence": "boucher"},
-        {"texte": "Je quittais la table sans que personne ne le remarque.", "competence": "silhouette"},
-        {"texte": "Je me battais pour la dernière part, et je l’avais.", "competence": "garde_haute"}]},
-      {"question": "Ton souvenir de vacances le plus fort ?", "reponses": [
-        {"texte": "L’été, je pêchais et je préparais mes prises.", "competence": "boucher"},
-        {"texte": "L’été, je marchais des jours entiers en montagne.", "competence": "bon_marcheur"},
-        {"texte": "L’été, je réparais de vieux vélos pour les revendre.", "competence": "mecano"},
-        {"texte": "L’été, je m’occupais des genoux écorchés de mes cousins.", "competence": "premiers_gestes"}]},
-      {"question": "Tu voulais faire quoi, plus tard ?", "reponses": [
-        {"texte": "Enfant, je voulais soigner les gens.", "competence": "diagnostic"},
-        {"texte": "Enfant, je voulais défendre les plus faibles.", "competence": "poigne_ferme"},
-        {"texte": "Enfant, je voulais construire des machines.", "competence": "soudeur"},
-        {"texte": "Enfant, je voulais partir explorer le monde.", "competence": "oeil_de_fouille"}]}]},
-    {"nom": "Adolescence", "scene": "{prenom} à 15 ans", "tirage": 3, "questions": [
-      {"question": "À quinze ans, on te trouvait où après les cours ?", "reponses": [
-        {"texte": "À quinze ans, j’étais à la salle de boxe.", "competence": "garde_haute"},
-        {"texte": "À quinze ans, j’étais au garage du coin, à aider le patron.", "competence": "mecano"},
-        {"texte": "À quinze ans, je marchais sur les toits pour avoir la paix.", "competence": "pas_leger"},
-        {"texte": "À quinze ans, je lavais la vaisselle d’un restaurant.", "competence": "cuistot"}]},
-      {"question": "Ton premier petit boulot ?", "reponses": [
-        {"texte": "Mon premier travail, c’était chez un boucher.", "competence": "boucher"},
-        {"texte": "Mon premier travail, c’était sur un chantier.", "competence": "soudeur"},
-        {"texte": "Mon premier travail, c’était de livrer des colis à pied.", "competence": "grandes_poches"},
-        {"texte": "Mon premier travail, c’était de veiller sur des malades.", "competence": "diagnostic"}]},
-      {"question": "Tu étais bon[ne] en quoi, en classe ?", "reponses": [
-        {"texte": "En classe, j’aimais les sciences et le corps humain.", "competence": "diagnostic"},
-        {"texte": "En classe, j’aimais surtout le sport.", "competence": "endurci"},
-        {"texte": "En classe, j’aimais la technologie et le travail du bois.", "competence": "decoupe_propre"},
-        {"texte": "En classe, je dormais au fond sans me faire prendre.", "competence": "immobile"}]},
-      {"question": "Tu faisais le mur la nuit. Pour quoi faire ?", "reponses": [
-        {"texte": "La nuit, je sortais me battre derrière le stade.", "competence": "poigne_ferme"},
-        {"texte": "La nuit, j’explorais des bâtiments abandonnés.", "competence": "oeil_de_fouille"},
-        {"texte": "La nuit, je rentrais sans faire craquer une seule marche.", "competence": "main_douce"},
-        {"texte": "La nuit, je cuisinais pour mes amis.", "competence": "cuistot"}]},
-      {"question": "Un ami se casse le bras devant toi. Que fais-tu ?", "reponses": [
-        {"texte": "J’ai bloqué le bras cassé d’un ami avec deux planches.", "competence": "attelle_rapide"},
-        {"texte": "J’ai porté un ami blessé sur mon dos jusqu’à l’hôpital.", "competence": "endurci"},
-        {"texte": "J’ai corrigé celui qui avait cassé le bras de mon ami.", "competence": "lancier"},
-        {"texte": "J’ai fabriqué une attelle avec de la récupération.", "competence": "bricoleur"}]},
-      {"question": "Tu gardais quoi au fond de ton sac ?", "reponses": [
-        {"texte": "J’avais toujours un tournevis au fond de mon sac.", "competence": "bricoleur"},
-        {"texte": "J’avais toujours des pansements au fond de mon sac.", "competence": "mains_propres"},
-        {"texte": "J’avais toujours un canif au fond de mon sac.", "competence": "lancier"},
-        {"texte": "J’avais toujours de quoi manger au fond de mon sac.", "competence": "garde_manger"}]},
-      {"question": "Comment les autres te voyaient ?", "reponses": [
-        {"texte": "Au lycée, personne ne remarquait quand j’entrais.", "competence": "silhouette"},
-        {"texte": "Au lycée, personne n’osait me chercher.", "competence": "garde_haute"},
-        {"texte": "Au lycée, on venait me confier ses problèmes.", "competence": "diagnostic"},
-        {"texte": "Au lycée, on m’appelait quand plus rien ne marchait.", "competence": "electricien"}]},
-      {"question": "Tu as fugué une fois. Comment as-tu tenu ?", "reponses": [
-        {"texte": "En fugue, j’ai marché trois jours sans presque rien boire.", "competence": "endurci"},
-        {"texte": "En fugue, j’ai dormi en cachette dans un wagon.", "competence": "ombre"},
-        {"texte": "En fugue, j’ai appris à cuisiner sur un feu de bois.", "competence": "fumoir"},
-        {"texte": "En fugue, j’ai réparé un vieux scooter pour rentrer.", "competence": "mecano"}]},
-      {"question": "Que faisais-tu de tes mercredis ?", "reponses": [
-        {"texte": "Le mercredi, je tirais à l’arc.", "competence": "tir_pose"},
-        {"texte": "Le mercredi, je courais jusqu’à ne plus sentir mes jambes.", "competence": "bon_marcheur"},
-        {"texte": "Le mercredi, j’escaladais des façades sans me faire voir.", "competence": "silhouette"},
-        {"texte": "Le mercredi, je réparais les vélos du quartier.", "competence": "bricoleur"}]},
-      {"question": "Ta première vraie responsabilité ?", "reponses": [
-        {"texte": "Très tôt, j’ai dû nourrir mes petits frères.", "competence": "cuistot"},
-        {"texte": "Très tôt, j’ai dû m’occuper d’un parent malade.", "competence": "bon_dosage"},
-        {"texte": "Très tôt, j’ai dû protéger ma famille.", "competence": "poigne_ferme"},
-        {"texte": "Très tôt, j’ai dû trouver de quoi finir le mois.", "competence": "oeil_de_fouille"}]}]},
-    {"nom": "Le jour où tout a basculé", "scene": "Le jour où tout a basculé", "tirage": 1, "questions": [
-      {"question": "L’alarme sonne. Tu as une minute. Tu attrapes quoi ?", "reponses": [
-        {"texte": "En partant, j’ai attrapé ma trousse de secours.", "competence": "garrot"},
-        {"texte": "En partant, j’ai attrapé ma boîte à outils.", "competence": "bricoleur"},
-        {"texte": "En partant, j’ai attrapé de l’eau et une couverture.", "competence": "endurci"},
-        {"texte": "En partant, j’ai attrapé la première arme venue.", "competence": "mains_rapides"}]},
-      {"question": "La première nuit sous terre, tu as fait quoi ?", "reponses": [
-        {"texte": "La première nuit, j’ai partagé ce que j’avais à manger.", "competence": "garde_manger"},
-        {"texte": "La première nuit, j’ai monté la garde devant les autres.", "competence": "garde_haute"},
-        {"texte": "La première nuit, j’ai écouté chaque bruit sans dormir.", "competence": "immobile"},
-        {"texte": "La première nuit, j’ai cherché une autre sortie.", "competence": "oeil_de_fouille"}]},
-      {"question": "Le courant saute pour de bon. Ta première idée ?", "reponses": [
-        {"texte": "Sans courant, j’ai remis une vieille lampe en marche.", "competence": "electricien"},
-        {"texte": "Sans courant, j’ai fait du feu et chauffé une soupe.", "competence": "cuistot"},
-        {"texte": "Sans courant, j’ai avancé dans le noir sans un bruit.", "competence": "pas_leger"},
-        {"texte": "Sans courant, j’ai fait le tour des blessés à tâtons.", "competence": "premiers_gestes"}]},
-      {"question": "Tu vois ta première créature. Tu réagis comment ?", "reponses": [
-        {"texte": "J’ai frappé ma première créature avec un tuyau.", "competence": "lancier"},
-        {"texte": "J’ai regardé passer ma première créature sans respirer.", "competence": "souffle_court"},
-        {"texte": "J’ai couru devant ma première créature jusqu’à l’épuisement.", "competence": "endurci"},
-        {"texte": "J’ai enfermé ma première créature derrière une grille.", "competence": "renfort"}]},
-      {"question": "Ce jour-là, qui as-tu sauvé ?", "reponses": [
-        {"texte": "Ce jour-là, j’ai arrêté le sang d’une inconnue.", "competence": "garrot"},
-        {"texte": "Ce jour-là, j’ai sorti un enfant des décombres.", "competence": "dur_au_mal"},
-        {"texte": "Ce jour-là, j’ai tiré pour couvrir les autres.", "competence": "tir_pose"},
-        {"texte": "Ce jour-là, je n’ai sauvé que moi.", "competence": "silhouette"}]}]},
-    {"nom": "Ta voie", "scene": "{prenom} aujourd’hui", "choix": "Et ici, tu as envie de faire quoi ?", "voies": [
-      {"id": "cultiver", "nom": "Cultiver", "devise": "Faire pousser de quoi vivre", "icone": "leaf", "haut": "#6d7f3a", "bas": "#4d4535", "tablier": false, "questions": [
-        {"question": "Tu veux faire pousser quoi ?", "reponses": [
-          {"texte": "Je veux cultiver des légumes pour nourrir tout le camp.", "competence": "garde_manger"},
-          {"texte": "Je veux cultiver des herbes qui donnent du goût.", "competence": "fines_herbes"},
-          {"texte": "Je veux cultiver des plantes qui soignent.", "competence": "bon_dosage"},
-          {"texte": "Je veux élever des bêtes plutôt que des plantes.", "competence": "boucher"}]},
-        {"question": "Ta récolte est perdue. Tu réagis comment ?", "reponses": [
-          {"texte": "Si ma récolte est perdue, je mets en bocal ce qui reste.", "competence": "conserves_maison"},
-          {"texte": "Si ma récolte est perdue, je répare l’arrosage et je replante.", "competence": "petit_debit"},
-          {"texte": "Si ma récolte est perdue, je mange moins et je recommence.", "competence": "reserves"},
-          {"texte": "Si ma récolte est perdue, je cherche qui l’a volée.", "competence": "garde_haute"}]},
-        {"question": "Où veux-tu installer ton champ ?", "reponses": [
-          {"texte": "Je veux cultiver sous des lampes, au fond d’un tunnel.", "competence": "electricien"},
-          {"texte": "Je veux cultiver dehors, même si c’est dangereux.", "competence": "bon_marcheur"},
-          {"texte": "Je veux cultiver dans un coin que personne ne connaît.", "competence": "silhouette"},
-          {"texte": "Je veux cultiver au milieu du camp, avec tout le monde.", "competence": "grande_tablee"}]}]},
-      {"id": "cuisiner", "nom": "Cuisiner", "devise": "Nourrir ceux qui rentrent", "icone": "chef_hat", "haut": "#e4e0d6", "bas": "#3a3a40", "tablier": true, "questions": [
-        {"question": "Quelle sera ta spécialité ?", "reponses": [
-          {"texte": "Ma spécialité, ce sera la viande bien cuite.", "competence": "boucher"},
-          {"texte": "Ma spécialité, ce sera les soupes et les plats mijotés.", "competence": "fines_herbes"},
-          {"texte": "Ma spécialité, ce sera les conserves qui durent.", "competence": "conserves_maison"},
-          {"texte": "Ma spécialité, ce sera de nourrir dix personnes avec rien.", "competence": "estomac_solide"}]},
-        {"question": "On te ramène une viande étrange. Tu fais quoi ?", "reponses": [
-          {"texte": "Une viande étrange, je la goûte avant tout le monde.", "competence": "reserves"},
-          {"texte": "Une viande étrange, je la fume longtemps avant de la servir.", "competence": "fumoir"},
-          {"texte": "Une viande étrange, je l’examine avant d’y toucher.", "competence": "diagnostic"},
-          {"texte": "Une viande étrange, je garde la peau et je jette le reste.", "competence": "tanneur"}]},
-        {"question": "Pour qui veux-tu cuisiner ?", "reponses": [
-          {"texte": "Je veux cuisiner pour tout le camp, à la même table.", "competence": "grande_tablee"},
-          {"texte": "Je veux cuisiner pour les blessés et les malades.", "competence": "mains_propres"},
-          {"texte": "Je veux cuisiner pour ceux qui partent explorer.", "competence": "garde_manger"},
-          {"texte": "Je veux cuisiner pour ceux qui ont de quoi échanger.", "competence": "flair"}]}]},
-      {"id": "soigner", "nom": "Soigner", "devise": "Garder les autres en vie", "icone": "stethoscope", "haut": "#dfe6e6", "bas": "#5f8791", "tablier": false, "questions": [
-        {"question": "Quels soins te ressemblent le plus ?", "reponses": [
-          {"texte": "Je veux arrêter le sang et courir vers les urgences.", "competence": "garrot"},
-          {"texte": "Je veux recoudre et opérer.", "competence": "points_de_suture"},
-          {"texte": "Je veux préparer et doser les médicaments.", "competence": "bon_dosage"},
-          {"texte": "Je veux remettre les os en place.", "competence": "attelle_rapide"}]},
-        {"question": "Une seule dose, deux malades. Tu fais quoi ?", "reponses": [
-          {"texte": "Avec une seule dose, je soigne le plus faible.", "competence": "diagnostic"},
-          {"texte": "Avec une seule dose, je donne mon propre sang à l’autre.", "competence": "donneur"},
-          {"texte": "Avec une seule dose, je choisis vite et j’assume.", "competence": "sang_froid"},
-          {"texte": "Avec une seule dose, je pars en chercher une deuxième.", "competence": "oeil_de_fouille"}]},
-        {"question": "Où veux-tu soigner ?", "reponses": [
-          {"texte": "Je veux soigner dans une infirmerie propre.", "competence": "mains_propres"},
-          {"texte": "Je veux soigner sur le terrain, même sous les tirs.", "competence": "garde_haute"},
-          {"texte": "Je veux soigner de camp en camp, à pied.", "competence": "bon_marcheur"},
-          {"texte": "Je veux soigner en secret ceux que personne n’accepte.", "competence": "silhouette"}]}]},
-      {"id": "reparer", "nom": "Réparer", "devise": "Remettre le monde en marche", "icone": "cog", "haut": "#4a6076", "bas": "#4a6076", "tablier": false, "questions": [
-        {"question": "Que veux-tu garder en marche ?", "reponses": [
-          {"texte": "Je veux garder les générateurs en marche.", "competence": "petit_debit"},
-          {"texte": "Je veux garder la lumière allumée partout.", "competence": "electricien"},
-          {"texte": "Je veux garder des portes solides entre nous et dehors.", "competence": "renfort"},
-          {"texte": "Je veux garder tout ce qui a des roues en état de rouler.", "competence": "soudeur"}]},
-        {"question": "Il te manque une pièce. Tu fais comment ?", "reponses": [
-          {"texte": "S’il me manque une pièce, je la fabrique.", "competence": "soudeur"},
-          {"texte": "S’il me manque une pièce, je la prends sur une épave.", "competence": "decoupe_propre"},
-          {"texte": "S’il me manque une pièce, je pars la chercher dehors.", "competence": "grandes_poches"},
-          {"texte": "S’il me manque une pièce, je l’emprunte sans le dire.", "competence": "doigts_de_fee"}]},
-        {"question": "Tu travailles comment ?", "reponses": [
-          {"texte": "Je travaille lentement, pour que ça dure.", "competence": "renfort"},
-          {"texte": "Je travaille la nuit, quand tout le monde dort.", "competence": "souffle_court"},
-          {"texte": "Je travaille vite, parce que quelqu’un attend toujours.", "competence": "mains_rapides"},
-          {"texte": "Je travaille avec trois outils et de la patience.", "competence": "bricoleur"}]}]},
-      {"id": "armer", "nom": "Fabriquer des armes", "devise": "Donner de quoi se défendre", "icone": "drafting_compass", "haut": "#3b3b3f", "bas": "#5a4a38", "tablier": true, "questions": [
-        {"question": "Quelles armes veux-tu fabriquer ?", "reponses": [
-          {"texte": "Je veux fabriquer des fusils qui tirent droit.", "competence": "canon_poli"},
-          {"texte": "Je veux fabriquer des pistolets qui ne lâchent jamais.", "competence": "armurier"},
-          {"texte": "Je veux fabriquer des lances et des lames.", "competence": "lancier"},
-          {"texte": "Je veux fabriquer de quoi se protéger.", "competence": "renfort"}]},
-        {"question": "Quelqu’un veut une arme. Tu lui demandes quoi ?", "reponses": [
-          {"texte": "À celui qui veut une arme, je demande contre qui.", "competence": "sang_froid"},
-          {"texte": "À celui qui veut une arme, je demande un bon échange.", "competence": "flair"},
-          {"texte": "À celui qui veut une arme, je demande de l’essayer devant moi.", "competence": "tir_pose"},
-          {"texte": "À celui qui veut une arme, je ne demande rien.", "competence": "souffle_court"}]},
-        {"question": "Ton arme s’enraye en plein combat. Tu fais quoi ?", "reponses": [
-          {"texte": "Si mon arme s’enraye, je la démonte sur place.", "competence": "decoupe_propre"},
-          {"texte": "Si mon arme s’enraye, j’en sors une autre aussitôt.", "competence": "degaine"},
-          {"texte": "Si mon arme s’enraye, je frappe avec.", "competence": "allonge"},
-          {"texte": "Si mon arme s’enraye, je disparais le temps de la réparer.", "competence": "silhouette"}]}]},
-      {"id": "combattre", "nom": "Se battre", "devise": "Tenir la porte, quoi qu’il arrive", "icone": "shield", "haut": "#4b5240", "bas": "#33363a", "tablier": false, "questions": [
-        {"question": "Qui veux-tu protéger ?", "reponses": [
-          {"texte": "Je veux protéger tout le camp.", "competence": "garde_haute"},
-          {"texte": "Je veux protéger les convois sur la route.", "competence": "bon_marcheur"},
-          {"texte": "Je veux protéger une seule personne, jusqu’au bout.", "competence": "sang_froid"},
-          {"texte": "Je veux protéger ceux qui soignent.", "competence": "premiers_gestes"}]},
-        {"question": "Avec quoi veux-tu te battre ?", "reponses": [
-          {"texte": "Je veux me battre au fusil, de loin.", "competence": "tir_pose"},
-          {"texte": "Je veux me battre à la lance.", "competence": "allonge"},
-          {"texte": "Je veux me battre au pistolet, plus vite que l’autre.", "competence": "degaine"},
-          {"texte": "Je veux me battre avec mes poings.", "competence": "dur_au_mal"}]},
-        {"question": "Quelqu’un approche dans le noir. Tu fais quoi ?", "reponses": [
-          {"texte": "Si quelqu’un approche, je préviens une fois, puis je tire.", "competence": "mains_rapides"},
-          {"texte": "Si quelqu’un approche, j’attends de voir son visage.", "competence": "immobile"},
-          {"texte": "Si quelqu’un approche, je le contourne dans le noir.", "competence": "ombre"},
-          {"texte": "Si quelqu’un approche, je bloque la porte.", "competence": "renfort"}]}]},
-      {"id": "explorer", "nom": "Explorer", "devise": "Aller là où personne ne va", "icone": "search", "haut": "#7a5a3a", "bas": "#474234", "tablier": false, "questions": [
-        {"question": "Que veux-tu ramener de dehors ?", "reponses": [
-          {"texte": "Je veux ramener de quoi manger.", "competence": "garde_manger"},
-          {"texte": "Je veux ramener des pièces et des outils.", "competence": "decoupe_propre"},
-          {"texte": "Je veux ramener des médicaments.", "competence": "bon_dosage"},
-          {"texte": "Je veux ramener ce que personne n’a jamais trouvé.", "competence": "flair"}]},
-        {"question": "Tu pars demain. Tu pars comment ?", "reponses": [
-          {"texte": "Je pars sans rien, pour courir longtemps.", "competence": "bon_marcheur"},
-          {"texte": "Je pars avec le plus grand sac possible.", "competence": "grandes_poches"},
-          {"texte": "Je pars avec une arme chargée.", "competence": "mains_rapides"},
-          {"texte": "Je pars la nuit, sans lumière.", "competence": "ombre"}]},
-        {"question": "Tu te perds dans un tunnel. Tu fais quoi ?", "reponses": [
-          {"texte": "Dans un tunnel inconnu, je continue tout droit, sans m’arrêter.", "competence": "reserves"},
-          {"texte": "Dans un tunnel inconnu, j’écoute avant chaque pas.", "competence": "souffle_court"},
-          {"texte": "Dans un tunnel inconnu, je laisse des marques sur les murs.", "competence": "oeil_de_fouille"},
-          {"texte": "Dans un tunnel inconnu, je remets la lumière.", "competence": "electricien"}]}]},
-      {"id": "trafiquer", "nom": "Trafiquer", "devise": "Faire passer ce qui ne passe pas", "icone": "key_round", "haut": "#2b2d33", "bas": "#26272b", "tablier": false, "questions": [
-        {"question": "Que veux-tu faire passer ?", "reponses": [
-          {"texte": "Je veux faire passer des armes.", "competence": "armurier"},
-          {"texte": "Je veux faire passer des médicaments.", "competence": "bon_dosage"},
-          {"texte": "Je veux faire passer de la nourriture.", "competence": "garde_manger"},
-          {"texte": "Je veux faire passer des messages.", "competence": "souffle_court"}]},
-        {"question": "Un garde veut fouiller ton sac. Tu fais quoi ?", "reponses": [
-          {"texte": "Face à un garde, je l’occupe pendant qu’un ami passe.", "competence": "diversion"},
-          {"texte": "Face à un garde, je lui offre un bon repas.", "competence": "cuistot"},
-          {"texte": "Face à un garde, je file avant qu’il n’ouvre mon sac.", "competence": "bon_marcheur"},
-          {"texte": "Face à un garde, je lui tiens tête.", "competence": "garde_haute"}]},
-        {"question": "Une porte est fermée à clé. Tu fais quoi ?", "reponses": [
-          {"texte": "Une porte fermée, je force sa serrure.", "competence": "doigts_de_fee"},
-          {"texte": "Une porte fermée, je découpe ses gonds.", "competence": "soudeur"},
-          {"texte": "Une porte fermée, je cherche un autre passage.", "competence": "oeil_de_fouille"},
-          {"texte": "Une porte fermée, j’attends que quelqu’un l’ouvre.", "competence": "ombre"}]}]}]}
+ "chapitres": [
+  {
+   "nom": "Enfance",
+   "scene": "{prenom} à 8 ans, avec ses parents",
+   "questions": 2
+  },
+  {
+   "nom": "Adolescence",
+   "scene": "{prenom} à 15 ans",
+   "questions": 2
+  },
+  {
+   "nom": "Le jour où tout a basculé",
+   "scene": "Le jour où tout a basculé",
+   "questions": 1
+  },
+  {
+   "nom": "Ta voie",
+   "scene": "{prenom} aujourd’hui",
+   "questions": 4
+  }
+ ],
+ "passe": {
+  "question": "Enfant, tu passais tes journées où ?",
+  "reponses": [
+   {
+    "texte": "Je courais dehors jusqu’à la nuit.",
+    "suite": {
+     "question": "Dehors, tu jouais à quoi ?",
+     "reponses": [
+      {
+       "texte": "Je grimpais partout, même là où c’était interdit.",
+       "suite": {
+        "question": "À quinze ans, tu grimpais encore. Où ça ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je passais mes nuits sur les toits.",
+          "suite": {
+           "question": "Tu faisais quoi, là-haut ?",
+           "reponses": [
+            {
+             "texte": "Je regardais la ville dormir, et je notais tout.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as vu quoi depuis ton toit ?",
+              "reponses": [
+               {
+                "texte": "J’ai vu la fumée avant tout le monde, et j’ai prévenu ma rue.",
+                "histoire": "Le jour où tout a basculé, j’ai vu la fumée avant tout le monde, et j’ai prévenu ma rue."
+               },
+               {
+                "texte": "J’ai vu par où fuir, et j’y suis allé[e] sans attendre.",
+                "histoire": "Le jour où tout a basculé, j’ai repéré par où fuir, et je suis parti[e] sans attendre."
+               },
+               {
+                "texte": "J’ai vu des formes bouger, et je n’ai rien dit à personne.",
+                "histoire": "Le jour où tout a basculé, j’ai vu des formes bouger, et je n’ai rien dit à personne."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je sautais d’un immeuble à l’autre.",
+             "suite": {
+              "question": "Le jour où tout a basculé, la rue était bloquée. Tu es passé[e] comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai fui par les toits, sans me retourner.",
+                "histoire": "Le jour où tout a basculé, j’ai fui par les toits, sans me retourner."
+               },
+               {
+                "texte": "J’ai tendu une corde pour faire passer les autres.",
+                "histoire": "Le jour où tout a basculé, j’ai tendu une corde pour faire passer les autres."
+               },
+               {
+                "texte": "J’ai raté un saut, et j’ai fini le chemin en boitant.",
+                "histoire": "Le jour où tout a basculé, j’ai raté un saut, et j’ai fini le chemin en boitant."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, j’escaladais les grues des chantiers.",
+          "suite": {
+           "question": "On t’a surpris[e] sur un chantier. Et après ?",
+           "reponses": [
+            {
+             "texte": "Le chef de chantier m’a donné du travail.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu étais au chantier. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai ouvert la clôture pour que tout le monde sorte.",
+                "histoire": "Le jour où tout a basculé, j’ai ouvert la clôture pour que tout le monde sorte."
+               },
+               {
+                "texte": "J’ai pris un casque et une masse, et j’ai foncé.",
+                "histoire": "Le jour où tout a basculé, j’ai pris un casque et une masse, et j’ai foncé."
+               },
+               {
+                "texte": "J’ai descendu le grutier, resté coincé là-haut.",
+                "histoire": "Le jour où tout a basculé, j’ai descendu le grutier, resté coincé là-haut."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai sauté la clôture et je suis revenu[e] le lendemain.",
+             "suite": {
+              "question": "Le jour où tout a basculé, la ville s’est fermée. Tu es sorti[e] comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai sauté la barrière avant l’arrivée des soldats.",
+                "histoire": "Le jour où tout a basculé, j’ai sauté la barrière avant l’arrivée des soldats."
+               },
+               {
+                "texte": "J’ai creusé sous le grillage pendant la nuit.",
+                "histoire": "Le jour où tout a basculé, j’ai creusé sous le grillage pendant la nuit."
+               },
+               {
+                "texte": "Je me suis glissé[e] dans un camion de ravitaillement.",
+                "histoire": "Le jour où tout a basculé, je me suis glissé[e] dans un camion de ravitaillement."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je grimpais en club, avec un baudrier.",
+          "suite": {
+           "question": "Un ami est tombé pendant une sortie. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je suis descendu[e] le chercher.",
+             "suite": {
+              "question": "Le jour où tout a basculé, quelqu’un criait au fond d’un trou. Et toi ?",
+              "reponses": [
+               {
+                "texte": "Je suis descendu[e] encore une fois, et j’ai remonté cette personne.",
+                "histoire": "Le jour où tout a basculé, je suis descendu[e] dans un trou pour remonter un inconnu."
+               },
+               {
+                "texte": "J’ai jeté ma corde et j’ai tiré de toutes mes forces.",
+                "histoire": "Le jour où tout a basculé, j’ai jeté ma corde à un inconnu et j’ai tiré de toutes mes forces."
+               },
+               {
+                "texte": "Cette fois, je n’ai pas osé descendre.",
+                "histoire": "Le jour où tout a basculé, quelqu’un criait au fond d’un trou, et je n’ai pas osé descendre."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai couru chercher de l’aide.",
+             "suite": {
+              "question": "Le jour où tout a basculé, il n’y avait plus d’aide à appeler. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai frappé à toutes les portes jusqu’à trouver quelqu’un.",
+                "histoire": "Le jour où tout a basculé, j’ai frappé à toutes les portes jusqu’à trouver quelqu’un."
+               },
+               {
+                "texte": "J’ai compris que l’aide, maintenant, c’était moi.",
+                "histoire": "Le jour où tout a basculé, j’ai compris que l’aide, maintenant, c’était moi."
+               },
+               {
+                "texte": "J’ai couru vers le métro, comme tout le monde.",
+                "histoire": "Le jour où tout a basculé, j’ai couru vers le métro, comme tout le monde."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "Je me battais avec des bâtons contre les autres enfants.",
+       "suite": {
+        "question": "À quinze ans, tu te battais toujours ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je boxais tous les soirs.",
+          "suite": {
+           "question": "Ton entraîneur t’a proposé un vrai combat. Tu as dit quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai accepté, et j’ai gagné.",
+             "suite": {
+              "question": "Le jour où tout a basculé, on t’a barré la route. Tu as réagi comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai frappé avant lui, comme sur le ring.",
+                "histoire": "Le jour où tout a basculé, on m’a barré la route, et j’ai frappé comme sur le ring."
+               },
+               {
+                "texte": "J’ai levé les poings, et ils ont préféré partir.",
+                "histoire": "Le jour où tout a basculé, on m’a barré la route, mais il a suffi que je lève les poings."
+               },
+               {
+                "texte": "J’ai encaissé les coups pour que les autres passent.",
+                "histoire": "Le jour où tout a basculé, j’ai encaissé les coups pour que les autres passent."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai refusé, je ne voulais blesser personne.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as dû choisir : frapper ou fuir ?",
+              "reponses": [
+               {
+                "texte": "J’ai frappé pour la première fois, et ma main tremblait.",
+                "histoire": "Le jour où tout a basculé, j’ai frappé pour la première fois, et ma main tremblait."
+               },
+               {
+                "texte": "J’ai fui en portant un enfant dans mes bras.",
+                "histoire": "Le jour où tout a basculé, j’ai fui en portant un enfant dans mes bras."
+               },
+               {
+                "texte": "J’ai parlé calmement, et ils ont baissé leurs armes.",
+                "histoire": "Le jour où tout a basculé, j’ai parlé calmement, et ils ont baissé leurs armes."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je défendais les plus petits.",
+          "suite": {
+           "question": "Un jour, ils étaient trop nombreux. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je suis resté[e] devant, et j’ai pris les coups.",
+             "suite": {
+              "question": "Le jour où tout a basculé, qui était derrière toi ?",
+              "reponses": [
+               {
+                "texte": "Mes voisins étaient derrière moi, et aucun n’est mort.",
+                "histoire": "Le jour où tout a basculé, mes voisins étaient derrière moi, et aucun n’est mort."
+               },
+               {
+                "texte": "Ma famille était derrière moi, et je n’ai pas pu tous les garder.",
+                "histoire": "Le jour où tout a basculé, ma famille était derrière moi, et je n’ai pas pu tous les garder."
+               },
+               {
+                "texte": "Des inconnus étaient derrière moi, et ils sont devenus les miens.",
+                "histoire": "Le jour où tout a basculé, des inconnus étaient derrière moi, et ils sont devenus les miens."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai appelé les autres, et on s’est tous levés.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton groupe t’a suivi[e]. Où ça ?",
+              "reponses": [
+               {
+                "texte": "J’ai mené mon groupe jusqu’à la station la plus proche.",
+                "histoire": "Le jour où tout a basculé, j’ai mené mon groupe jusqu’à la station la plus proche."
+               },
+               {
+                "texte": "J’ai mené mon groupe à l’armurerie avant qu’elle soit vide.",
+                "histoire": "Le jour où tout a basculé, j’ai mené mon groupe à l’armurerie avant qu’elle soit vide."
+               },
+               {
+                "texte": "J’ai mené mon groupe chez moi, et on a bloqué la porte.",
+                "histoire": "Le jour où tout a basculé, j’ai mené mon groupe chez moi, et on a bloqué la porte."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, j’avais arrêté, à cause d’un mauvais coup.",
+          "suite": {
+           "question": "Ce mauvais coup, tu l’avais donné ou reçu ?",
+           "reponses": [
+            {
+             "texte": "Je l’avais donné, et je m’en voulais encore.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as recroisé celui que tu avais blessé. Et alors ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai porté jusqu’au métro sans dire un mot.",
+                "histoire": "Le jour où tout a basculé, j’ai porté jusqu’au métro celui que j’avais blessé."
+               },
+               {
+                "texte": "Il m’a sauvé la vie, et je lui dois tout.",
+                "histoire": "Le jour où tout a basculé, celui que j’avais blessé m’a sauvé la vie."
+               },
+               {
+                "texte": "J’ai baissé les yeux, et je ne l’ai jamais revu.",
+                "histoire": "Le jour où tout a basculé, j’ai recroisé celui que j’avais blessé, et j’ai baissé les yeux."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je l’avais reçu, et je boitais un peu.",
+             "suite": {
+              "question": "Le jour où tout a basculé, il fallait courir. Tu as fait comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai serré les dents et j’ai couru quand même.",
+                "histoire": "Le jour où tout a basculé, j’ai serré les dents et j’ai couru quand même."
+               },
+               {
+                "texte": "Je me suis caché[e] jusqu’à ce que la foule passe.",
+                "histoire": "Le jour où tout a basculé, je me suis caché[e] jusqu’à ce que la foule passe."
+               },
+               {
+                "texte": "Quelqu’un m’a pris[e] sur son dos, et je n’ai jamais su son nom.",
+                "histoire": "Le jour où tout a basculé, quelqu’un m’a pris[e] sur son dos, et je n’ai jamais su son nom."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "Je partais explorer les terrains vagues.",
+       "suite": {
+        "question": "À quinze ans, tu explorais quoi ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, j’explorais les tunnels abandonnés.",
+          "suite": {
+           "question": "Sous terre, tu as trouvé une porte fermée. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai fini par l’ouvrir : c’était un vieil abri.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu t’es souvenu[e] de l’abri. Qui y est entré ?",
+              "reponses": [
+               {
+                "texte": "J’y ai fait entrer toute ma rue.",
+                "histoire": "Le jour où tout a basculé, j’ai fait entrer toute ma rue dans un vieil abri."
+               },
+               {
+                "texte": "J’y suis entré[e] seul[e], et j’ai gardé le secret.",
+                "histoire": "Le jour où tout a basculé, je suis entré[e] seul[e] dans un vieil abri, et j’ai gardé le secret."
+               },
+               {
+                "texte": "Quand j’y suis arrivé[e], d’autres l’avaient déjà pris.",
+                "histoire": "Le jour où tout a basculé, je connaissais un vieil abri, mais d’autres l’avaient déjà pris."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je l’ai marquée sur mon plan, sans l’ouvrir.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton plan des tunnels valait de l’or. Tu en as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai donné mon plan aux secours.",
+                "histoire": "Le jour où tout a basculé, j’ai donné mon plan aux secours."
+               },
+               {
+                "texte": "J’ai échangé mon plan contre une place à l’abri.",
+                "histoire": "Le jour où tout a basculé, j’ai échangé mon plan contre une place à l’abri."
+               },
+               {
+                "texte": "J’ai brûlé mon plan pour que personne ne nous suive.",
+                "histoire": "Le jour où tout a basculé, j’ai brûlé mon plan pour que personne ne nous suive."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je marchais des jours entiers en forêt.",
+          "suite": {
+           "question": "Une nuit, tu t’es perdu[e]. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai fait un feu et j’ai attendu le matin.",
+             "suite": {
+              "question": "Le jour où tout a basculé, la forêt était sûre. Tu es rentré[e] en ville ?",
+              "reponses": [
+               {
+                "texte": "Je suis rentré[e] chercher mes parents.",
+                "histoire": "Le jour où tout a basculé, je suis rentré[e] chercher mes parents."
+               },
+               {
+                "texte": "Je suis resté[e] en forêt, jusqu’à ce que le froid me chasse.",
+                "histoire": "Le jour où tout a basculé, je suis resté[e] en forêt, jusqu’à ce que le froid me chasse."
+               },
+               {
+                "texte": "J’ai fait un grand feu pour guider ceux qui fuyaient.",
+                "histoire": "Le jour où tout a basculé, j’ai fait un grand feu pour guider ceux qui fuyaient."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai suivi les étoiles et je suis rentré[e].",
+             "suite": {
+              "question": "Le jour où tout a basculé, le ciel est devenu noir. Tu t’es guidé[e] comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai suivi les rails jusqu’à la première station.",
+                "histoire": "Le jour où tout a basculé, j’ai suivi les rails jusqu’à la première station."
+               },
+               {
+                "texte": "J’ai suivi les cris, et j’y ai trouvé des survivants.",
+                "histoire": "Le jour où tout a basculé, j’ai suivi les cris, et j’y ai trouvé des survivants."
+               },
+               {
+                "texte": "J’ai suivi mon instinct, et il ne m’a pas trompé[e].",
+                "histoire": "Le jour où tout a basculé, j’ai suivi mon instinct, et il ne m’a pas trompé[e]."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je ramassais ce que les gens jetaient.",
+          "suite": {
+           "question": "Tu en faisais quoi ?",
+           "reponses": [
+            {
+             "texte": "Je le revendais au marché.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tout a changé de prix. Tu as gardé quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai gardé les conserves, et j’ai laissé l’argent.",
+                "histoire": "Le jour où tout a basculé, j’ai gardé les conserves, et j’ai laissé l’argent."
+               },
+               {
+                "texte": "J’ai gardé des piles, que tout le monde voulait.",
+                "histoire": "Le jour où tout a basculé, j’ai gardé des piles, que tout le monde voulait."
+               },
+               {
+                "texte": "J’ai gardé une montre qui ne valait rien, sauf pour moi.",
+                "histoire": "Le jour où tout a basculé, j’ai gardé une montre qui ne valait rien, sauf pour moi."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je le gardais, on ne sait jamais.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton bazar a servi. À quoi ?",
+              "reponses": [
+               {
+                "texte": "Mes vieilles couvertures ont réchauffé tout un wagon.",
+                "histoire": "Le jour où tout a basculé, mes vieilles couvertures ont réchauffé tout un wagon."
+               },
+               {
+                "texte": "Mon vieux poste de radio a capté le dernier message.",
+                "histoire": "Le jour où tout a basculé, mon vieux poste de radio a capté le dernier message."
+               },
+               {
+                "texte": "Mon vieux masque à gaz m’a sauvé la vie.",
+                "histoire": "Le jour où tout a basculé, mon vieux masque à gaz m’a sauvé la vie."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "texte": "Je traînais dans l’atelier, au milieu des outils.",
+    "suite": {
+     "question": "Dans l’atelier, tu faisais quoi ?",
+     "reponses": [
+      {
+       "texte": "Je démontais tout ce qui tombait en panne.",
+       "suite": {
+        "question": "À quinze ans, tu réparais quoi ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je réparais les mobylettes du quartier.",
+          "suite": {
+           "question": "Un client ne voulait pas te payer. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai gardé sa mobylette.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu avais encore cette mobylette. Tu es parti[e] où ?",
+              "reponses": [
+               {
+                "texte": "J’ai roulé jusqu’à la panne, puis j’ai marché.",
+                "histoire": "Le jour où tout a basculé, j’ai roulé en mobylette jusqu’à la panne, puis j’ai marché."
+               },
+               {
+                "texte": "J’ai fait trois allers-retours pour ramener des gens.",
+                "histoire": "Le jour où tout a basculé, j’ai fait trois allers-retours en mobylette pour ramener des gens."
+               },
+               {
+                "texte": "Je l’ai donnée à une mère et son fils.",
+                "histoire": "Le jour où tout a basculé, j’ai donné ma mobylette à une mère et son fils."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je l’ai laissé partir, et il m’a rendu service plus tard.",
+             "suite": {
+              "question": "Le jour où tout a basculé, cet homme a frappé à ta porte. Il voulait quoi ?",
+              "reponses": [
+               {
+                "texte": "Il m’a offert une place dans son abri.",
+                "histoire": "Le jour où tout a basculé, un ancien client m’a offert une place dans son abri."
+               },
+               {
+                "texte": "Il m’a demandé de réparer un camion pour fuir.",
+                "histoire": "Le jour où tout a basculé, un ancien client m’a demandé de réparer un camion pour fuir."
+               },
+               {
+                "texte": "Il était blessé, et je l’ai gardé chez moi.",
+                "histoire": "Le jour où tout a basculé, un ancien client a frappé chez moi, blessé, et je l’ai gardé."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je réparais les radios et les télés.",
+          "suite": {
+           "question": "Une nuit, tu as capté une voix étrange. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai répondu à la voix.",
+             "suite": {
+              "question": "Le jour où tout a basculé, la voix t’a reparlé. Elle disait quoi ?",
+              "reponses": [
+               {
+                "texte": "Elle me disait de descendre sous terre, et j’ai obéi.",
+                "histoire": "Le jour où tout a basculé, une voix à la radio m’a dit de descendre sous terre, et j’ai obéi."
+               },
+               {
+                "texte": "Elle appelait à l’aide, et je suis parti[e] la chercher.",
+                "histoire": "Le jour où tout a basculé, une voix à la radio appelait à l’aide, et je suis parti[e] la chercher."
+               },
+               {
+                "texte": "Elle a dit mon prénom, puis plus rien.",
+                "histoire": "Le jour où tout a basculé, une voix à la radio a dit mon prénom, puis plus rien."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai tout noté dans un carnet.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as rouvert ton carnet. Tu y as compris quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai compris que quelqu’un savait tout depuis des mois.",
+                "histoire": "Le jour où tout a basculé, j’ai compris que quelqu’un savait tout depuis des mois."
+               },
+               {
+                "texte": "J’ai compris où se trouvaient les abris.",
+                "histoire": "Le jour où tout a basculé, j’ai compris où se trouvaient les abris."
+               },
+               {
+                "texte": "Je n’ai rien compris, mais j’ai gardé le carnet.",
+                "histoire": "Le jour où tout a basculé, j’ai rouvert mon vieux carnet, sans rien y comprendre."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je réparais les machines de l’usine.",
+          "suite": {
+           "question": "Une machine a blessé un ouvrier. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai coupé le courant et je l’ai dégagé.",
+             "suite": {
+              "question": "Le jour où tout a basculé, l’usine a pris feu. Tu étais où ?",
+              "reponses": [
+               {
+                "texte": "J’étais dedans, et j’ai coupé le gaz à temps.",
+                "histoire": "Le jour où tout a basculé, l’usine brûlait, et j’ai coupé le gaz à temps."
+               },
+               {
+                "texte": "J’étais dehors, et j’ai défoncé la porte de secours.",
+                "histoire": "Le jour où tout a basculé, l’usine brûlait, et j’ai défoncé la porte de secours."
+               },
+               {
+                "texte": "J’étais chez moi, et je n’y suis arrivé[e] que trop tard.",
+                "histoire": "Le jour où tout a basculé, l’usine brûlait, et je suis arrivé[e] trop tard."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai dit au patron que la machine était dangereuse.",
+             "suite": {
+              "question": "Le jour où tout a basculé, le patron a fermé les portes de l’usine. Et toi ?",
+              "reponses": [
+               {
+                "texte": "J’ai forcé la serrure et j’ai fait sortir tout le monde.",
+                "histoire": "Le jour où tout a basculé, j’ai forcé les portes de l’usine et j’ai fait sortir tout le monde."
+               },
+               {
+                "texte": "Je suis resté[e] à l’abri dedans, avec les autres ouvriers.",
+                "histoire": "Le jour où tout a basculé, je suis resté[e] à l’abri dans l’usine, avec les autres ouvriers."
+               },
+               {
+                "texte": "Je lui ai pris les clés, de force.",
+                "histoire": "Le jour où tout a basculé, j’ai pris de force les clés de l’usine au patron."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "Je fabriquais mes propres jouets en bois.",
+       "suite": {
+        "question": "À quinze ans, tu fabriquais quoi ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je fabriquais des meubles.",
+          "suite": {
+           "question": "Ta plus belle pièce, tu l’as donnée à qui ?",
+           "reponses": [
+            {
+             "texte": "Je l’ai offerte à ma mère.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ta mère n’a rien voulu quitter. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai portée jusqu’au métro malgré ses cris.",
+                "histoire": "Le jour où tout a basculé, j’ai porté ma mère jusqu’au métro malgré ses cris."
+               },
+               {
+                "texte": "Je suis resté[e] avec elle jusqu’au bout.",
+                "histoire": "Le jour où tout a basculé, je suis resté[e] avec ma mère jusqu’au bout."
+               },
+               {
+                "texte": "Elle m’a poussé[e] dehors et elle a fermé la porte.",
+                "histoire": "Le jour où tout a basculé, ma mère m’a poussé[e] dehors et elle a fermé la porte."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je l’ai vendue pour partir de chez moi.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu vivais seul[e]. Tu as pensé à qui ?",
+              "reponses": [
+               {
+                "texte": "J’ai pensé à mes parents, et j’ai traversé la ville.",
+                "histoire": "Le jour où tout a basculé, j’ai pensé à mes parents, et j’ai traversé la ville."
+               },
+               {
+                "texte": "J’ai pensé à ma voisine âgée, et je suis monté[e] la chercher.",
+                "histoire": "Le jour où tout a basculé, j’ai pensé à ma voisine âgée, et je suis monté[e] la chercher."
+               },
+               {
+                "texte": "J’ai pensé à moi, et je n’en ai pas honte.",
+                "histoire": "Le jour où tout a basculé, j’ai pensé à moi, et je n’en ai pas honte."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je fabriquais des arcs et des lance-pierres.",
+          "suite": {
+           "question": "Tu t’en servais pour quoi ?",
+           "reponses": [
+            {
+             "texte": "Je chassais avec, le dimanche.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton arc était accroché au mur. Tu en as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai pris, et il nous a nourris tout l’hiver.",
+                "histoire": "Le jour où tout a basculé, j’ai pris mon arc, et il nous a nourris tout l’hiver."
+               },
+               {
+                "texte": "Je l’ai pris, et j’ai tiré sur autre chose qu’un lapin.",
+                "histoire": "Le jour où tout a basculé, j’ai pris mon arc, et j’ai tiré sur autre chose qu’un lapin."
+               },
+               {
+                "texte": "Je l’ai laissé, il faisait trop de peine à voir.",
+                "histoire": "Le jour où tout a basculé, j’ai laissé mon arc accroché au mur."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je les vendais aux copains en cachette.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tes copains sont venus te voir. Ils voulaient quoi ?",
+              "reponses": [
+               {
+                "texte": "Ils voulaient des armes, et j’en ai fabriqué toute la nuit.",
+                "histoire": "Le jour où tout a basculé, mes copains voulaient des armes, et j’en ai fabriqué toute la nuit."
+               },
+               {
+                "texte": "Ils voulaient partir ensemble, et on est encore six.",
+                "histoire": "Le jour où tout a basculé, je suis parti[e] avec mes copains, et on est encore six."
+               },
+               {
+                "texte": "Ils voulaient ma réserve, et ils l’ont prise de force.",
+                "histoire": "Le jour où tout a basculé, mes copains ont pris ma réserve de force."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je fabriquais des cabanes solides.",
+          "suite": {
+           "question": "Une tempête a emporté la dernière. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je l’ai reconstruite, en mieux.",
+             "suite": {
+              "question": "Le jour où tout a basculé, il fallait un abri avant la nuit. Tu as bâti quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai barricadé une rame de métro avec des bancs.",
+                "histoire": "Le jour où tout a basculé, j’ai barricadé une rame de métro avec des bancs."
+               },
+               {
+                "texte": "J’ai monté un toit de tôle pour dix personnes.",
+                "histoire": "Le jour où tout a basculé, j’ai monté un toit de tôle pour dix personnes."
+               },
+               {
+                "texte": "J’ai muré l’entrée de la cave derrière nous.",
+                "histoire": "Le jour où tout a basculé, j’ai muré l’entrée de la cave derrière nous."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai appris à dormir sans toit.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tout le monde cherchait un toit. Et toi ?",
+              "reponses": [
+               {
+                "texte": "J’ai laissé ma place à l’abri à une famille.",
+                "histoire": "Le jour où tout a basculé, j’ai laissé ma place à l’abri à une famille."
+               },
+               {
+                "texte": "J’ai dormi dehors, et j’ai vu ce qui rôde la nuit.",
+                "histoire": "Le jour où tout a basculé, j’ai dormi dehors, et j’ai vu ce qui rôde la nuit."
+               },
+               {
+                "texte": "J’ai appris aux autres à dormir dans le froid.",
+                "histoire": "Le jour où tout a basculé, j’ai appris aux autres à dormir dans le froid."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "Je tendais les outils à mon père sans parler.",
+       "suite": {
+        "question": "À quinze ans, ton père t’a appris quoi ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, il m’a appris à souder.",
+          "suite": {
+           "question": "Ta première soudure a cassé. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai recommencé jusqu’à la réussir.",
+             "suite": {
+              "question": "Le jour où tout a basculé, la grille du métro ne fermait plus. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai soudée, et elle tient encore aujourd’hui.",
+                "histoire": "Le jour où tout a basculé, j’ai soudé la grille du métro, et elle tient encore aujourd’hui."
+               },
+               {
+                "texte": "Je l’ai soudée, mais il restait des gens dehors.",
+                "histoire": "Le jour où tout a basculé, j’ai soudé la grille du métro, mais il restait des gens dehors."
+               },
+               {
+                "texte": "J’ai tenu la grille à mains nues jusqu’au dernier.",
+                "histoire": "Le jour où tout a basculé, j’ai tenu la grille du métro à mains nues jusqu’au dernier."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai laissé mon père la refaire.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton père n’était pas là. Tu as fait comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai pris ses outils et j’ai fait à sa façon.",
+                "histoire": "Le jour où tout a basculé, j’ai pris les outils de mon père et j’ai fait à sa façon."
+               },
+               {
+                "texte": "Je l’ai attendu trois jours devant l’atelier.",
+                "histoire": "Le jour où tout a basculé, j’ai attendu mon père trois jours devant l’atelier."
+               },
+               {
+                "texte": "Je suis parti[e] à sa recherche, et je cherche encore.",
+                "histoire": "Le jour où tout a basculé, je suis parti[e] à la recherche de mon père, et je cherche encore."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, il m’a appris à conduire son camion.",
+          "suite": {
+           "question": "Une nuit, tu l’as pris sans permission. Pour aller où ?",
+           "reponses": [
+            {
+             "texte": "Je suis allé[e] voir la mer.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu étais au volant. Tu as pris quelle direction ?",
+              "reponses": [
+               {
+                "texte": "J’ai pris la route de la mer, mais elle était coupée.",
+                "histoire": "Le jour où tout a basculé, j’ai pris la route de la mer, mais elle était coupée."
+               },
+               {
+                "texte": "J’ai pris le chemin du retour, pour ne laisser personne.",
+                "histoire": "Le jour où tout a basculé, j’ai pris le chemin du retour, pour ne laisser personne."
+               },
+               {
+                "texte": "J’ai pris tous ceux qui levaient la main au bord de la route.",
+                "histoire": "Le jour où tout a basculé, j’ai pris tous ceux qui levaient la main au bord de la route."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai conduit un voisin malade à l’hôpital.",
+             "suite": {
+              "question": "Le jour où tout a basculé, l’hôpital appelait des chauffeurs. Tu as répondu quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai dit oui, et j’ai roulé deux jours sans dormir.",
+                "histoire": "Le jour où tout a basculé, j’ai conduit une ambulance deux jours sans dormir."
+               },
+               {
+                "texte": "J’ai dit oui, puis j’ai gardé l’ambulance.",
+                "histoire": "Le jour où tout a basculé, j’ai conduit une ambulance, puis je l’ai gardée."
+               },
+               {
+                "texte": "J’ai dit non, ma famille passait d’abord.",
+                "histoire": "Le jour où tout a basculé, l’hôpital m’a appelé[e], mais ma famille passait d’abord."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, il m’a appris à me taire.",
+          "suite": {
+           "question": "Il cachait quelque chose. Tu l’as découvert ?",
+           "reponses": [
+            {
+             "texte": "Oui, et j’ai gardé son secret.",
+             "suite": {
+              "question": "Le jour où tout a basculé, son secret est ressorti. C’était quoi ?",
+              "reponses": [
+               {
+                "texte": "Il travaillait pour ceux qui ont tout déclenché.",
+                "histoire": "Le jour où tout a basculé, j’ai su que mon père travaillait pour ceux qui ont tout déclenché."
+               },
+               {
+                "texte": "Il avait creusé un abri sous l’atelier, pour nous.",
+                "histoire": "Le jour où tout a basculé, j’ai découvert l’abri que mon père avait creusé pour nous."
+               },
+               {
+                "texte": "Il avait une autre famille, et il est parti la rejoindre.",
+                "histoire": "Le jour où tout a basculé, mon père est parti rejoindre son autre famille."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Non, et je me pose encore la question.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton père t’a laissé un objet. Lequel ?",
+              "reponses": [
+               {
+                "texte": "Il m’a laissé une clé qui n’ouvre aucune porte.",
+                "histoire": "Le jour où tout a basculé, mon père m’a laissé une clé qui n’ouvre aucune porte."
+               },
+               {
+                "texte": "Il m’a laissé une lettre que je n’ai jamais ouverte.",
+                "histoire": "Le jour où tout a basculé, mon père m’a laissé une lettre que je n’ai jamais ouverte."
+               },
+               {
+                "texte": "Il m’a laissé son couteau, et je l’ai toujours.",
+                "histoire": "Le jour où tout a basculé, mon père m’a laissé son couteau, et je l’ai toujours."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "texte": "Je restais en cuisine, à goûter toutes les sauces.",
+    "suite": {
+     "question": "En cuisine, tu aidais qui ?",
+     "reponses": [
+      {
+       "texte": "J’aidais ma grand-mère, qui connaissait toutes les plantes.",
+       "suite": {
+        "question": "À quinze ans, tu faisais quoi de ce qu’elle t’avait appris ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je faisais pousser un potager.",
+          "suite": {
+           "question": "Des voleurs sont venus au potager. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je leur ai donné de quoi manger.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tout le quartier avait faim. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai partagé tout le potager en une seule soirée.",
+                "histoire": "Le jour où tout a basculé, j’ai partagé tout le potager en une seule soirée."
+               },
+               {
+                "texte": "J’ai gardé les graines, et je les ai encore.",
+                "histoire": "Le jour où tout a basculé, j’ai gardé les graines du potager, et je les ai encore."
+               },
+               {
+                "texte": "J’ai échangé mes légumes contre des places à l’abri.",
+                "histoire": "Le jour où tout a basculé, j’ai échangé mes légumes contre des places à l’abri."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai posé des pièges autour.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tes pièges ont servi. À quoi ?",
+              "reponses": [
+               {
+                "texte": "Ils ont arrêté des pillards devant chez nous.",
+                "histoire": "Le jour où tout a basculé, mes pièges ont arrêté des pillards devant chez nous."
+               },
+               {
+                "texte": "Ils ont attrapé quelque chose que je n’ai jamais su nommer.",
+                "histoire": "Le jour où tout a basculé, mes pièges ont attrapé quelque chose que je n’ai jamais su nommer."
+               },
+               {
+                "texte": "Ils ont blessé un innocent, et je l’ai soigné.",
+                "histoire": "Le jour où tout a basculé, mes pièges ont blessé un innocent, et je l’ai soigné."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je préparais des tisanes pour les malades.",
+          "suite": {
+           "question": "Une tisane a mal tourné. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai veillé le malade toute la nuit.",
+             "suite": {
+              "question": "Le jour où tout a basculé, il y avait des blessés partout. Tu as commencé par qui ?",
+              "reponses": [
+               {
+                "texte": "J’ai commencé par les enfants.",
+                "histoire": "Le jour où tout a basculé, j’ai soigné les enfants en premier."
+               },
+               {
+                "texte": "J’ai commencé par ceux qu’on pouvait encore sauver.",
+                "histoire": "Le jour où tout a basculé, j’ai soigné ceux qu’on pouvait encore sauver."
+               },
+               {
+                "texte": "J’ai commencé par ma famille.",
+                "histoire": "Le jour où tout a basculé, j’ai soigné ma famille en premier."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai étudié les plantes pour ne plus me tromper.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as sauvé un livre. Lequel ?",
+              "reponses": [
+               {
+                "texte": "J’ai sauvé le cahier de plantes de ma grand-mère.",
+                "histoire": "Le jour où tout a basculé, j’ai sauvé le cahier de plantes de ma grand-mère."
+               },
+               {
+                "texte": "J’ai sauvé un gros manuel de médecine.",
+                "histoire": "Le jour où tout a basculé, j’ai sauvé un gros manuel de médecine."
+               },
+               {
+                "texte": "Je n’ai sauvé aucun livre, tout était dans ma tête.",
+                "histoire": "Le jour où tout a basculé, je n’ai sauvé aucun livre, tout était dans ma tête."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je cueillais des champignons en forêt.",
+          "suite": {
+           "question": "Tu en as trouvé un inconnu. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je l’ai goûté, juste un peu.",
+             "suite": {
+              "question": "Le jour où tout a basculé, il ne restait que des boîtes sans étiquette. Et toi ?",
+              "reponses": [
+               {
+                "texte": "J’ai tout goûté le premier jour, pour les autres.",
+                "histoire": "Le jour où tout a basculé, j’ai goûté les boîtes sans étiquette, pour les autres."
+               },
+               {
+                "texte": "J’ai fait goûter quelqu’un d’autre, et je m’en veux.",
+                "histoire": "Le jour où tout a basculé, j’ai fait goûter une boîte sans étiquette, et je m’en veux."
+               },
+               {
+                "texte": "J’ai trié les boîtes à l’odeur, sans me tromper.",
+                "histoire": "Le jour où tout a basculé, j’ai trié les boîtes sans étiquette à l’odeur."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je l’ai dessiné et je l’ai laissé là.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as vu pousser quelque chose d’étrange. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’en ai pris un morceau, dans un bocal.",
+                "histoire": "Le jour où tout a basculé, j’ai mis dans un bocal un morceau d’une plante étrange."
+               },
+               {
+                "texte": "J’ai tout brûlé avant que ça s’étende.",
+                "histoire": "Le jour où tout a basculé, j’ai brûlé une plante étrange avant qu’elle s’étende."
+               },
+               {
+                "texte": "J’ai reculé, et j’ai prévenu tout le monde.",
+                "histoire": "Le jour où tout a basculé, j’ai vu pousser une plante étrange, et j’ai prévenu tout le monde."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "J’aidais au restaurant de mes parents.",
+       "suite": {
+        "question": "À quinze ans, tu faisais quoi au restaurant ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, j’étais déjà aux fourneaux.",
+          "suite": {
+           "question": "Un soir, la salle était pleine et il manquait de tout. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai inventé un plat avec les restes.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as cuisiné une dernière fois. Pour qui ?",
+              "reponses": [
+               {
+                "texte": "J’ai cuisiné pour toute la rue, sans faire payer.",
+                "histoire": "Le jour où tout a basculé, j’ai cuisiné pour toute la rue, sans faire payer."
+               },
+               {
+                "texte": "J’ai cuisiné pour des soldats, contre une place dans leur camion.",
+                "histoire": "Le jour où tout a basculé, j’ai cuisiné pour des soldats, contre une place dans leur camion."
+               },
+               {
+                "texte": "J’ai cuisiné pour mes parents, et c’était notre dernier repas.",
+                "histoire": "Le jour où tout a basculé, j’ai cuisiné pour mes parents, et c’était notre dernier repas."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai couru acheter ce qu’il manquait.",
+             "suite": {
+              "question": "Le jour où tout a basculé, les magasins se vidaient. Tu as pris quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai pris de la farine et du sel, de quoi tenir.",
+                "histoire": "Le jour où tout a basculé, j’ai pris de la farine et du sel, de quoi tenir."
+               },
+               {
+                "texte": "J’ai pris des médicaments, tout le monde les oubliait.",
+                "histoire": "Le jour où tout a basculé, j’ai pris des médicaments, tout le monde les oubliait."
+               },
+               {
+                "texte": "Je n’ai rien pris, j’ai aidé une femme tombée dans la foule.",
+                "histoire": "Le jour où tout a basculé, je n’ai rien pris, j’ai aidé une femme tombée dans la foule."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je servais les clients en salle.",
+          "suite": {
+           "question": "Un client parlait trop. Tu en as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai gardé ses secrets pour moi.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu savais déjà. Tu as fait quoi de ce secret ?",
+              "reponses": [
+               {
+                "texte": "J’ai prévenu ma famille la veille.",
+                "histoire": "Le jour où tout a basculé, je savais déjà tout, et j’avais prévenu ma famille la veille."
+               },
+               {
+                "texte": "Je n’ai rien dit, et je le regrette chaque nuit.",
+                "histoire": "Le jour où tout a basculé, je savais déjà tout, et je n’ai rien dit."
+               },
+               {
+                "texte": "J’ai voulu prévenir les gens, et on m’a ri au nez.",
+                "histoire": "Le jour où tout a basculé, je savais déjà tout, mais on m’a ri au nez."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai vendu l’information.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton acheteur est revenu. Il voulait quoi ?",
+              "reponses": [
+               {
+                "texte": "Il m’a payé[e] une dernière fois, avec un laissez-passer.",
+                "histoire": "Le jour où tout a basculé, on m’a payé[e] une dernière fois, avec un laissez-passer."
+               },
+               {
+                "texte": "Il voulait me faire taire, et j’ai fui par la cuisine.",
+                "histoire": "Le jour où tout a basculé, on a voulu me faire taire, et j’ai fui par la cuisine."
+               },
+               {
+                "texte": "Il voulait que je travaille pour lui, et j’ai dit oui.",
+                "histoire": "Le jour où tout a basculé, on m’a proposé un travail louche, et j’ai dit oui."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je tenais la caisse.",
+          "suite": {
+           "question": "Il manquait souvent de l’argent. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai couvert mon frère, qui se servait.",
+             "suite": {
+              "question": "Le jour où tout a basculé, ton frère a pris la caisse et s’est enfui. Et toi ?",
+              "reponses": [
+               {
+                "texte": "Je suis parti[e] avec lui.",
+                "histoire": "Le jour où tout a basculé, je suis parti[e] avec mon frère et la caisse."
+               },
+               {
+                "texte": "Je l’ai laissé partir, et j’attends de ses nouvelles.",
+                "histoire": "Le jour où tout a basculé, mon frère s’est enfui, et j’attends de ses nouvelles."
+               },
+               {
+                "texte": "Je l’ai rattrapé, et on ne s’est plus parlé.",
+                "histoire": "Le jour où tout a basculé, j’ai rattrapé mon frère, et on ne s’est plus parlé."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai trouvé le voleur en trois jours.",
+             "suite": {
+              "question": "Le jour où tout a basculé, quelqu’un vidait la réserve de l’abri. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai pris sur le fait, devant tout le monde.",
+                "histoire": "Le jour où tout a basculé, j’ai pris un voleur sur le fait, devant tout le monde."
+               },
+               {
+                "texte": "Je l’ai laissé finir, il avait des enfants.",
+                "histoire": "Le jour où tout a basculé, j’ai laissé partir un voleur, il avait des enfants."
+               },
+               {
+                "texte": "Je lui ai demandé la moitié pour me taire.",
+                "histoire": "Le jour où tout a basculé, j’ai surpris un voleur, et j’ai demandé la moitié pour me taire."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "J’aidais mon oncle, le boucher.",
+       "suite": {
+        "question": "À quinze ans, ton oncle te laissait faire quoi ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je découpais la viande sans son aide.",
+          "suite": {
+           "question": "Un jour, tu t’es coupé[e] profondément. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je me suis recousu[e] sans l’aide de personne.",
+             "suite": {
+              "question": "Le jour où tout a basculé, on t’a amené un blessé. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai recousu avec du fil de boucher, et il a vécu.",
+                "histoire": "Le jour où tout a basculé, j’ai recousu un blessé avec du fil de boucher, et il a vécu."
+               },
+               {
+                "texte": "Je l’ai recousu, mais je n’ai pas pu le sauver.",
+                "histoire": "Le jour où tout a basculé, j’ai recousu un blessé, mais je n’ai pas pu le sauver."
+               },
+               {
+                "texte": "J’ai dit que je n’étais pas médecin, et j’ai cherché quelqu’un.",
+                "histoire": "Le jour où tout a basculé, on m’a amené un blessé, et j’ai cherché un vrai médecin."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai fini le travail avant d’aller voir un docteur.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu étais blessé[e]. Tu l’as dit à qui ?",
+              "reponses": [
+               {
+                "texte": "Je ne l’ai dit à personne, pour ne pas ralentir le groupe.",
+                "histoire": "Le jour où tout a basculé, j’ai caché ma blessure pour ne pas ralentir le groupe."
+               },
+               {
+                "texte": "Je l’ai dit au groupe, et ils m’ont porté[e].",
+                "histoire": "Le jour où tout a basculé, j’étais blessé[e], et le groupe m’a porté[e]."
+               },
+               {
+                "texte": "Je l’ai dit à un médecin, et il m’a gardé[e] près de lui.",
+                "histoire": "Le jour où tout a basculé, j’étais blessé[e], et un médecin m’a gardé[e] près de lui."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je partais à la chasse avec lui.",
+          "suite": {
+           "question": "Tu as eu une bête énorme en face de toi. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai tiré sans trembler.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu avais le fusil de ton oncle. Tu en as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai gardé l’entrée de la station toute la nuit.",
+                "histoire": "Le jour où tout a basculé, j’ai gardé l’entrée de la station toute la nuit, au fusil."
+               },
+               {
+                "texte": "Je l’ai échangé contre des vivres pour deux mois.",
+                "histoire": "Le jour où tout a basculé, j’ai échangé un fusil contre des vivres pour deux mois."
+               },
+               {
+                "texte": "J’ai tiré une seule fois, et j’y pense encore.",
+                "histoire": "Le jour où tout a basculé, j’ai tiré une seule fois au fusil, et j’y pense encore."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je l’ai laissée partir.",
+             "suite": {
+              "question": "Le jour où tout a basculé, une créature t’a regardé[e] sans attaquer. Et toi ?",
+              "reponses": [
+               {
+                "texte": "Je suis resté[e] immobile, et elle est partie.",
+                "histoire": "Le jour où tout a basculé, une créature m’a regardé[e], je n’ai pas bougé, et elle est partie."
+               },
+               {
+                "texte": "J’ai reculé doucement jusqu’à la porte.",
+                "histoire": "Le jour où tout a basculé, une créature m’a regardé[e], et j’ai reculé jusqu’à la porte."
+               },
+               {
+                "texte": "Je l’ai suivie de loin, pour comprendre.",
+                "histoire": "Le jour où tout a basculé, j’ai suivi une créature de loin, pour comprendre."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je livrais la viande aux clients.",
+          "suite": {
+           "question": "Un client te faisait peur. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai continué à le livrer, sans poser de questions.",
+             "suite": {
+              "question": "Le jour où tout a basculé, cet homme avait tout prévu. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai frappé à sa porte, et il m’a laissé[e] entrer.",
+                "histoire": "Le jour où tout a basculé, l’homme qui me faisait peur m’a laissé[e] entrer chez lui."
+               },
+               {
+                "texte": "J’ai volé une partie de ses réserves.",
+                "histoire": "Le jour où tout a basculé, j’ai volé les réserves de l’homme qui me faisait peur."
+               },
+               {
+                "texte": "J’ai trouvé sa maison vide, et une trappe ouverte.",
+                "histoire": "Le jour où tout a basculé, j’ai trouvé une maison vide, et une trappe ouverte."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai fouillé chez lui pendant son absence.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as compris ce que tu avais vu chez lui. C’était quoi ?",
+              "reponses": [
+               {
+                "texte": "C’étaient des plans du métro, et j’avais tout retenu.",
+                "histoire": "Le jour où tout a basculé, j’ai compris que j’avais vu les plans du métro."
+               },
+               {
+                "texte": "C’étaient des cages vides, bien trop grandes.",
+                "histoire": "Le jour où tout a basculé, j’ai compris à quoi servaient des cages bien trop grandes."
+               },
+               {
+                "texte": "C’étaient des photos de nous tous.",
+                "histoire": "Le jour où tout a basculé, j’ai compris qu’un homme gardait des photos de nous tous."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "texte": "J’avais une cachette que personne n’a jamais trouvée.",
+    "suite": {
+     "question": "Dans ta cachette, tu faisais quoi ?",
+     "reponses": [
+      {
+       "texte": "Je lisais avec une lampe de poche.",
+       "suite": {
+        "question": "À quinze ans, tu lisais quoi ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je lisais des livres de médecine.",
+          "suite": {
+           "question": "Un camarade a fait un malaise en classe. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je l’ai mis sur le côté et j’ai pris son pouls.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu étais près d’un hôpital. Tu y as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’y ai aidé toute la nuit, sans être médecin.",
+                "histoire": "Le jour où tout a basculé, j’ai aidé toute la nuit à l’hôpital, sans être médecin."
+               },
+               {
+                "texte": "J’y ai rempli un sac de médicaments.",
+                "histoire": "Le jour où tout a basculé, j’ai rempli un sac de médicaments à l’hôpital."
+               },
+               {
+                "texte": "J’y ai cherché un proche, chambre après chambre.",
+                "histoire": "Le jour où tout a basculé, j’ai cherché un proche à l’hôpital, chambre après chambre."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Je n’ai pas bougé, et j’ai eu honte.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as eu une deuxième chance. Laquelle ?",
+              "reponses": [
+               {
+                "texte": "J’ai sauvé un inconnu, et ma honte est partie.",
+                "histoire": "Le jour où tout a basculé, j’ai sauvé un inconnu, et ma honte est partie."
+               },
+               {
+                "texte": "J’ai essayé de sauver quelqu’un, et j’ai échoué.",
+                "histoire": "Le jour où tout a basculé, j’ai essayé de sauver quelqu’un, et j’ai échoué."
+               },
+               {
+                "texte": "Je n’ai pas bougé, encore une fois.",
+                "histoire": "Le jour où tout a basculé, je n’ai pas bougé, et j’en ai encore honte."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je lisais des récits de survie.",
+          "suite": {
+           "question": "Tu as voulu essayer pour de vrai. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je suis parti[e] trois jours avec un couteau.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu étais prêt[e]. Tu as emmené qui ?",
+              "reponses": [
+               {
+                "texte": "J’ai emmené mes parents, qui se moquaient de moi avant.",
+                "histoire": "Le jour où tout a basculé, j’ai emmené mes parents, qui se moquaient de moi avant."
+               },
+               {
+                "texte": "J’ai emmené mon chien, et personne d’autre.",
+                "histoire": "Le jour où tout a basculé, j’ai emmené mon chien, et personne d’autre."
+               },
+               {
+                "texte": "J’ai emmené ceux qui voulaient bien m’écouter.",
+                "histoire": "Le jour où tout a basculé, j’ai emmené ceux qui voulaient bien m’écouter."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai rempli ma cave de conserves.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tes voisins savaient pour la cave. Ils ont fait quoi ?",
+              "reponses": [
+               {
+                "texte": "Ils ont frappé, et j’ai ouvert.",
+                "histoire": "Le jour où tout a basculé, mes voisins ont frappé à ma cave, et j’ai ouvert."
+               },
+               {
+                "texte": "Ils ont frappé, et j’ai éteint la lumière.",
+                "histoire": "Le jour où tout a basculé, mes voisins ont frappé à ma cave, et j’ai éteint la lumière."
+               },
+               {
+                "texte": "Ils ont tout pris pendant que je dormais.",
+                "histoire": "Le jour où tout a basculé, mes voisins ont vidé ma cave pendant que je dormais."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je lisais des romans policiers.",
+          "suite": {
+           "question": "Quelqu’un avait disparu dans le quartier. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai mené ma propre enquête.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as enfin trouvé la réponse. C’était quoi ?",
+              "reponses": [
+               {
+                "texte": "Le disparu vivait sous terre, avec d’autres gens.",
+                "histoire": "Le jour où tout a basculé, j’ai retrouvé un disparu, qui vivait sous terre."
+               },
+               {
+                "texte": "Le disparu avait vu les créatures avant nous.",
+                "histoire": "Le jour où tout a basculé, j’ai compris qu’un disparu avait vu les créatures avant nous."
+               },
+               {
+                "texte": "Le disparu n’avait jamais quitté sa maison.",
+                "histoire": "Le jour où tout a basculé, j’ai compris qu’un disparu n’avait jamais quitté sa maison."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai donné mes idées à la police.",
+             "suite": {
+              "question": "Le jour où tout a basculé, un policier s’est souvenu de toi. Il t’a confié quoi ?",
+              "reponses": [
+               {
+                "texte": "Il m’a confié son arme et sa radio.",
+                "histoire": "Le jour où tout a basculé, un policier m’a confié son arme et sa radio."
+               },
+               {
+                "texte": "Il m’a confié sa fille, et je la cherche encore.",
+                "histoire": "Le jour où tout a basculé, un policier m’a confié sa fille, et je la cherche encore."
+               },
+               {
+                "texte": "Il m’a confié un dossier que je n’aurais pas dû lire.",
+                "histoire": "Le jour où tout a basculé, un policier m’a confié un dossier que je n’aurais pas dû lire."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "J’écoutais les adultes parler.",
+       "suite": {
+        "question": "À quinze ans, tu écoutais qui ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, j’écoutais aux portes pour les autres.",
+          "suite": {
+           "question": "On te payait pour ça ?",
+           "reponses": [
+            {
+             "texte": "Oui, et plutôt bien.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as entendu quoi derrière la dernière porte ?",
+              "reponses": [
+               {
+                "texte": "J’ai entendu l’heure exacte où tout allait commencer.",
+                "histoire": "Le jour où tout a basculé, j’ai entendu l’heure exacte où tout allait commencer."
+               },
+               {
+                "texte": "J’ai entendu une liste de noms, et le mien y était.",
+                "histoire": "Le jour où tout a basculé, j’ai entendu une liste de noms, et le mien y était."
+               },
+               {
+                "texte": "J’ai entendu un code, et il ouvrait un abri.",
+                "histoire": "Le jour où tout a basculé, j’ai entendu un code, et il ouvrait un abri."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "Non, j’aimais juste savoir.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as su avant les autres. Tu l’as dit à qui ?",
+              "reponses": [
+               {
+                "texte": "Je l’ai dit à mon meilleur ami, et à lui seul.",
+                "histoire": "Le jour où tout a basculé, je savais déjà tout, et je ne l’ai dit qu’à mon meilleur ami."
+               },
+               {
+                "texte": "Je l’ai crié dans la rue.",
+                "histoire": "Le jour où tout a basculé, je savais déjà tout, et je l’ai crié dans la rue."
+               },
+               {
+                "texte": "Je ne l’ai dit à personne, et je suis descendu[e] sous terre.",
+                "histoire": "Le jour où tout a basculé, je savais déjà tout, et je suis descendu[e] sous terre sans un mot."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, j’écoutais les problèmes de tout le monde.",
+          "suite": {
+           "question": "Une amie t’a confié un lourd secret. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je l’ai gardé jusqu’au bout.",
+             "suite": {
+              "question": "Le jour où tout a basculé, cette amie t’a appelé[e]. Elle voulait quoi ?",
+              "reponses": [
+               {
+                "texte": "Elle voulait me dire au revoir.",
+                "histoire": "Le jour où tout a basculé, une amie m’a appelé[e] pour me dire au revoir."
+               },
+               {
+                "texte": "Elle voulait qu’on parte ensemble, et on l’a fait.",
+                "histoire": "Le jour où tout a basculé, une amie m’a appelé[e], et on est partis ensemble."
+               },
+               {
+                "texte": "Elle voulait que je garde son petit frère.",
+                "histoire": "Le jour où tout a basculé, une amie m’a confié son petit frère."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’en ai parlé pour la protéger.",
+             "suite": {
+              "question": "Le jour où tout a basculé, elle ne te parlait plus. Tu es allé[e] la chercher ?",
+              "reponses": [
+               {
+                "texte": "Oui, et elle m’a pardonné.",
+                "histoire": "Le jour où tout a basculé, je suis allé[e] chercher une amie, et elle m’a pardonné."
+               },
+               {
+                "texte": "Oui, mais sa maison était déjà vide.",
+                "histoire": "Le jour où tout a basculé, je suis allé[e] chercher une amie, mais sa maison était vide."
+               },
+               {
+                "texte": "Non, et je me demande où elle est.",
+                "histoire": "Le jour où tout a basculé, je ne suis pas allé[e] chercher une amie, et je me demande où elle est."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, j’écoutais les fréquences de la police.",
+          "suite": {
+           "question": "Une nuit, ils parlaient de ta rue. Tu as fait quoi ?",
+           "reponses": [
+            {
+             "texte": "Je suis sorti[e] prévenir les voisins.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tes voisins t’ont fait confiance. Tu les as menés où ?",
+              "reponses": [
+               {
+                "texte": "Je les ai menés au métro par une rue vide.",
+                "histoire": "Le jour où tout a basculé, j’ai mené mes voisins au métro par une rue vide."
+               },
+               {
+                "texte": "Je les ai menés à la mauvaise station, et on a dû se battre.",
+                "histoire": "Le jour où tout a basculé, j’ai mené mes voisins à la mauvaise station, et on a dû se battre."
+               },
+               {
+                "texte": "Je les ai menés chez moi, le temps que ça se calme.",
+                "histoire": "Le jour où tout a basculé, j’ai mis mes voisins à l’abri chez moi."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai éteint la lumière et j’ai attendu.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu as attendu combien de temps chez toi ?",
+              "reponses": [
+               {
+                "texte": "J’ai attendu une nuit, puis j’ai couru.",
+                "histoire": "Le jour où tout a basculé, j’ai attendu une nuit chez moi, puis j’ai couru."
+               },
+               {
+                "texte": "J’ai attendu dix jours, seul[e] dans le noir.",
+                "histoire": "Le jour où tout a basculé, j’ai attendu dix jours chez moi, seul[e] dans le noir."
+               },
+               {
+                "texte": "J’ai attendu qu’on vienne me chercher, et quelqu’un est venu.",
+                "histoire": "Le jour où tout a basculé, j’ai attendu chez moi, et quelqu’un est venu me chercher."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "texte": "Je cachais des choses que j’avais prises aux autres.",
+       "suite": {
+        "question": "À quinze ans, tu prenais encore des choses ?",
+        "reponses": [
+         {
+          "texte": "À quinze ans, je volais dans les magasins.",
+          "suite": {
+           "question": "Tu t’es fait prendre. Et après ?",
+           "reponses": [
+            {
+             "texte": "J’ai rendu ce que j’avais pris et j’ai arrêté.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tout le monde pillait. Et toi ?",
+              "reponses": [
+               {
+                "texte": "Je n’ai rien pris, j’avais promis.",
+                "histoire": "Le jour où tout a basculé, tout le monde pillait, mais je n’ai rien pris."
+               },
+               {
+                "texte": "J’ai pris de quoi manger, rien de plus.",
+                "histoire": "Le jour où tout a basculé, j’ai pris de quoi manger, rien de plus."
+               },
+               {
+                "texte": "J’ai recommencé, et j’ai rempli deux sacs.",
+                "histoire": "Le jour où tout a basculé, j’ai recommencé à voler, et j’ai rempli deux sacs."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai appris à courir plus vite.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu courais plus vite que tous. Tu as couru vers quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai couru vers la maison de ma petite sœur.",
+                "histoire": "Le jour où tout a basculé, j’ai couru vers la maison de ma petite sœur."
+               },
+               {
+                "texte": "J’ai couru vers la première bouche de métro.",
+                "histoire": "Le jour où tout a basculé, j’ai couru vers la première bouche de métro."
+               },
+               {
+                "texte": "J’ai couru vers la banque, par habitude.",
+                "histoire": "Le jour où tout a basculé, j’ai couru vers la banque, par habitude."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, j’ouvrais des serrures pour m’amuser.",
+          "suite": {
+           "question": "Un homme t’a proposé un vrai coup. Tu as dit quoi ?",
+           "reponses": [
+            {
+             "texte": "J’ai dit oui, et on a ouvert un coffre.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu étais sur un coup. Tu étais où ?",
+              "reponses": [
+               {
+                "texte": "J’étais dans une bijouterie, et j’ai tout laissé sur place.",
+                "histoire": "Le jour où tout a basculé, j’étais dans une bijouterie, et j’ai tout laissé sur place."
+               },
+               {
+                "texte": "J’étais dans une villa, et son abri nous a sauvés.",
+                "histoire": "Le jour où tout a basculé, j’étais dans une villa, et son abri nous a sauvés."
+               },
+               {
+                "texte": "J’étais dans une armurerie, et j’en suis sorti[e] équipé[e].",
+                "histoire": "Le jour où tout a basculé, j’étais dans une armurerie, et j’en suis sorti[e] équipé[e]."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai dit non, et il n’a pas aimé.",
+             "suite": {
+              "question": "Le jour où tout a basculé, cet homme tenait l’entrée de l’abri. Tu es entré[e] comment ?",
+              "reponses": [
+               {
+                "texte": "J’ai ouvert la porte de service pendant qu’il parlait.",
+                "histoire": "Le jour où tout a basculé, je suis entré[e] dans l’abri par la porte de service."
+               },
+               {
+                "texte": "J’ai payé le prix qu’il demandait.",
+                "histoire": "Le jour où tout a basculé, j’ai payé très cher ma place dans l’abri."
+               },
+               {
+                "texte": "J’ai cherché un autre abri, plus loin.",
+                "histoire": "Le jour où tout a basculé, j’ai cherché un autre abri, plus loin."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "texte": "À quinze ans, je rendais ce que d’autres avaient volé.",
+          "suite": {
+           "question": "Le voleur l’a appris. Il s’est passé quoi ?",
+           "reponses": [
+            {
+             "texte": "On s’est battus, puis on est devenus amis.",
+             "suite": {
+              "question": "Le jour où tout a basculé, vous étiez deux. Vous avez fait quoi ?",
+              "reponses": [
+               {
+                "texte": "On a tenu un couloir à deux contre dix.",
+                "histoire": "Le jour où tout a basculé, j’ai tenu un couloir avec un ami, à deux contre dix."
+               },
+               {
+                "texte": "On s’est séparés pour aller plus vite, et je l’attends encore.",
+                "histoire": "Le jour où tout a basculé, un ami et moi, on s’est séparés, et je l’attends encore."
+               },
+               {
+                "texte": "On a ouvert la réserve d’un magasin pour tout le monde.",
+                "histoire": "Le jour où tout a basculé, un ami et moi, on a ouvert la réserve d’un magasin pour tous."
+               }
+              ]
+             }
+            },
+            {
+             "texte": "J’ai dû changer de quartier.",
+             "suite": {
+              "question": "Le jour où tout a basculé, tu ne connaissais personne autour de toi. Tu as fait quoi ?",
+              "reponses": [
+               {
+                "texte": "J’ai suivi une famille qui avait l’air de savoir.",
+                "histoire": "Le jour où tout a basculé, j’ai suivi une famille qui avait l’air de savoir."
+               },
+               {
+                "texte": "J’ai aidé le premier venu, et on ne s’est plus quittés.",
+                "histoire": "Le jour où tout a basculé, j’ai aidé le premier venu, et on ne s’est plus quittés."
+               },
+               {
+                "texte": "Je me suis débrouillé[e] sans personne.",
+                "histoire": "Le jour où tout a basculé, je me suis débrouillé[e] sans personne."
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
   ]
+ },
+ "choix": "Et ici, tu as envie de faire quoi ?",
+ "voies": [
+  {
+   "id": "cultiver",
+   "nom": "Cultiver",
+   "devise": "Faire pousser de quoi vivre",
+   "icone": "leaf",
+   "haut": "#6d7f3a",
+   "bas": "#4d4535",
+   "tablier": false,
+   "question": {
+    "question": "Tu veux faire pousser quoi ?",
+    "reponses": [
+     {
+      "texte": "Je veux cultiver des légumes pour nourrir le camp.",
+      "suite": {
+       "question": "Des légumes, d’accord. Où installes-tu ton champ ?",
+       "reponses": [
+        {
+         "texte": "Je veux planter sous des lampes, au fond d’un tunnel.",
+         "suite": {
+          "question": "Les lampes s’éteignent une nuit sur deux. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je garderai un générateur rien que pour mes plantes."
+           },
+           {
+            "texte": "Je choisirai des légumes qui supportent le noir."
+           },
+           {
+            "texte": "Je dormirai à côté, pour tout surveiller."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je veux planter dehors, à la vraie lumière.",
+         "suite": {
+          "question": "Dehors, des créatures rôdent près du champ. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je monterai une clôture et je poserai des pièges."
+           },
+           {
+            "texte": "Je n’irai au champ qu’en plein jour."
+           },
+           {
+            "texte": "Je paierai quelqu’un pour monter la garde."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je veux planter au milieu du camp, avec tout le monde.",
+         "suite": {
+          "question": "Des gens se servent sans demander. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je les laisserai faire, c’est fait pour ça."
+           },
+           {
+            "texte": "Je leur demanderai une heure de travail en échange."
+           },
+           {
+            "texte": "Je fermerai le potager à clé."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux cultiver des plantes qui soignent.",
+      "suite": {
+       "question": "Qui aura droit à tes plantes ?",
+       "reponses": [
+        {
+         "texte": "Je les donnerai au médecin du camp.",
+         "suite": {
+          "question": "Le médecin en veut trois fois plus. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’agrandirai la serre et je chercherai de l’aide."
+           },
+           {
+            "texte": "Je lui apprendrai à en faire pousser aussi."
+           },
+           {
+            "texte": "Je lui dirai qu’une plante ne pousse pas plus vite."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je les échangerai contre ce dont j’ai besoin.",
+         "suite": {
+          "question": "Un malade n’a rien à t’échanger. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui donnerai la plante, il me revaudra ça."
+           },
+           {
+            "texte": "Je lui demanderai un service plus tard, par écrit."
+           },
+           {
+            "texte": "Je refuserai, sinon tout le monde viendra."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je garderai les plus rares pour mes recherches.",
+         "suite": {
+          "question": "Tu cherches quoi, au juste ?",
+          "reponses": [
+           {
+            "texte": "Je cherche un remède contre l’infection."
+           },
+           {
+            "texte": "Je cherche une plante qui pousse sans lumière."
+           },
+           {
+            "texte": "Je cherche ce qui a rendu les plantes étranges."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux élever des bêtes.",
+      "suite": {
+       "question": "Quelle sera ta première bête ?",
+       "reponses": [
+        {
+         "texte": "Je commencerai par des poules.",
+         "suite": {
+          "question": "Une poule disparaît chaque nuit. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je veillerai toute la nuit avec une lampe."
+           },
+           {
+            "texte": "Je poserai un piège devant le poulailler."
+           },
+           {
+            "texte": "Je déplacerai les poules près de mon lit."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je commencerai par des cochons.",
+         "suite": {
+          "question": "Un cochon tombe malade. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je l’isolerai et je le soignerai."
+           },
+           {
+            "texte": "Je l’abattrai avant qu’il contamine les autres."
+           },
+           {
+            "texte": "J’irai chercher quelqu’un qui s’y connaît."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "J’essaierai d’apprivoiser une bête sauvage.",
+         "suite": {
+          "question": "Elle t’a mordu[e]. Tu continues ?",
+          "reponses": [
+           {
+            "texte": "Je continuerai, elle finira par me connaître."
+           },
+           {
+            "texte": "Je continuerai, mais avec des gants et une cage."
+           },
+           {
+            "texte": "J’arrêterai, et je la relâcherai loin du camp."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "cuisiner",
+   "nom": "Cuisiner",
+   "devise": "Nourrir ceux qui rentrent",
+   "icone": "chef_hat",
+   "haut": "#e4e0d6",
+   "bas": "#3a3a40",
+   "tablier": true,
+   "question": {
+    "question": "Quelle sera ta spécialité ?",
+    "reponses": [
+     {
+      "texte": "Ma spécialité, ce sera la viande.",
+      "suite": {
+       "question": "D’où viendra ta viande ?",
+       "reponses": [
+        {
+         "texte": "Je l’achèterai aux chasseurs du camp.",
+         "suite": {
+          "question": "Un chasseur t’apporte une viande étrange. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je la cuirai longtemps et je goûterai avant les autres."
+           },
+           {
+            "texte": "Je la refuserai, même si on a faim."
+           },
+           {
+            "texte": "Je demanderai où il l’a trouvée avant de décider."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "J’irai la chercher sans attendre personne.",
+         "suite": {
+          "question": "Ta plus grosse prise est trop lourde. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je la découperai sur place, au couteau."
+           },
+           {
+            "texte": "Je la traînerai jusqu’au camp, même toute la nuit."
+           },
+           {
+            "texte": "J’en laisserai la moitié à ceux qui passent."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je l’élèverai derrière la cuisine.",
+         "suite": {
+          "question": "Les enfants ont donné un nom à ta bête. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je la garderai, et je cuisinerai autre chose."
+           },
+           {
+            "texte": "Je leur expliquerai, et je la cuisinerai quand même."
+           },
+           {
+            "texte": "Je l’échangerai contre une bête sans nom."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Ma spécialité, ce seront les soupes et les plats mijotés.",
+      "suite": {
+       "question": "Tu cuisineras pour qui ?",
+       "reponses": [
+        {
+         "texte": "Je cuisinerai pour tout le camp, à la même table.",
+         "suite": {
+          "question": "Il manque dix bols ce soir. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’ajouterai de l’eau, et tout le monde mangera."
+           },
+           {
+            "texte": "Je servirai les enfants d’abord."
+           },
+           {
+            "texte": "Je donnerai ma part, et je demanderai aux autres d’en faire autant."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je cuisinerai pour les blessés et les malades.",
+         "suite": {
+          "question": "Un blessé refuse de manger. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je resterai à côté jusqu’à la première cuillère."
+           },
+           {
+            "texte": "Je lui préparerai le plat de son enfance."
+           },
+           {
+            "texte": "Je préviendrai le médecin tout de suite."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je cuisinerai pour les voyageurs, contre un échange.",
+         "suite": {
+          "question": "Un voyageur veut payer avec une histoire. Tu acceptes ?",
+          "reponses": [
+           {
+            "texte": "J’accepterai, une bonne histoire vaut une soupe."
+           },
+           {
+            "texte": "J’accepterai si elle parle d’un endroit à fouiller."
+           },
+           {
+            "texte": "Je refuserai, une histoire ne remplit pas la marmite."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Ma spécialité, ce seront les conserves qui durent.",
+      "suite": {
+       "question": "Ta réserve est pleine. Qui a la clé ?",
+       "reponses": [
+        {
+         "texte": "Je serai la seule personne à avoir la clé.",
+         "suite": {
+          "question": "On t’accuse de cacher de la nourriture. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’ouvrirai la réserve pour que tout le monde compte."
+           },
+           {
+            "texte": "Je dirai que c’est pour l’hiver, et je tiendrai bon."
+           },
+           {
+            "texte": "Je partagerai une partie pour calmer les gens."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je donnerai une clé au chef du camp.",
+         "suite": {
+          "question": "Le chef se sert plus que les autres. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui en parlerai, sans témoin."
+           },
+           {
+            "texte": "Je le dirai devant tout le monde."
+           },
+           {
+            "texte": "Je changerai la serrure pendant la nuit."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je laisserai la réserve ouverte à tous.",
+         "suite": {
+          "question": "Des bocaux ont été empoisonnés. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je jetterai tout et je recommencerai."
+           },
+           {
+            "texte": "Je chercherai qui a fait ça, un nom après l’autre."
+           },
+           {
+            "texte": "Je testerai chaque bocal avant de servir."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "soigner",
+   "nom": "Soigner",
+   "devise": "Garder les autres en vie",
+   "icone": "stethoscope",
+   "haut": "#dfe6e6",
+   "bas": "#5f8791",
+   "tablier": false,
+   "question": {
+    "question": "Quels soins te ressemblent le plus ?",
+    "reponses": [
+     {
+      "texte": "Je veux courir vers les urgences.",
+      "suite": {
+       "question": "Deux blessés t’attendent. Tu choisis comment ?",
+       "reponses": [
+        {
+         "texte": "Je commencerai par le plus gravement touché.",
+         "suite": {
+          "question": "Il ne passera sûrement pas la nuit. Tu continues ?",
+          "reponses": [
+           {
+            "texte": "Je continuerai jusqu’à la dernière minute."
+           },
+           {
+            "texte": "Je calmerai sa douleur et j’irai voir l’autre."
+           },
+           {
+            "texte": "Je resterai à lui tenir la main."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je commencerai par celui que je peux sauver.",
+         "suite": {
+          "question": "La famille de l’autre t’en veut. Tu lui dis quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui dirai la vérité, sans détour."
+           },
+           {
+            "texte": "Je lui dirai qu’on ne pouvait plus rien faire."
+           },
+           {
+            "texte": "Je ne dirai rien, et je porterai ça sans en parler."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "J’apprendrai à quelqu’un à m’aider, pour soigner les deux.",
+         "suite": {
+          "question": "Ton élève a peur du sang. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui montrerai, encore et encore."
+           },
+           {
+            "texte": "Je lui confierai les pansements simples."
+           },
+           {
+            "texte": "Je chercherai un autre élève."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux recoudre et opérer.",
+      "suite": {
+       "question": "Tu dois opérer sans anesthésie. Tu fais comment ?",
+       "reponses": [
+        {
+         "texte": "J’irai vite, avec des gestes sûrs.",
+         "suite": {
+          "question": "Au milieu de l’opération, la lumière saute. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je finirai à la lampe frontale."
+           },
+           {
+            "texte": "Je finirai au toucher, les yeux fermés."
+           },
+           {
+            "texte": "Je ferai pression sur la plaie jusqu’au retour du courant."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je chercherai d’abord de quoi endormir le patient.",
+         "suite": {
+          "question": "Un trafiquant a ce qu’il te faut. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je paierai, peu importe le prix."
+           },
+           {
+            "texte": "Je soignerai un de ses hommes en échange."
+           },
+           {
+            "texte": "Je m’en passerai, je ne traite pas avec lui."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je demanderai à trois personnes de le tenir.",
+         "suite": {
+          "question": "Le patient te supplie d’arrêter. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je continuerai, il me remerciera plus tard."
+           },
+           {
+            "texte": "J’arrêterai et on en parlera."
+           },
+           {
+            "texte": "Je lui parlerai pendant que je termine."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux préparer et doser les médicaments.",
+      "suite": {
+       "question": "Il te reste une seule dose, pour deux malades. Tu fais quoi ?",
+       "reponses": [
+        {
+         "texte": "Je la donnerai au plus jeune.",
+         "suite": {
+          "question": "L’autre malade l’a appris. Tu lui dis quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui dirai que je cherche une autre dose."
+           },
+           {
+            "texte": "Je lui dirai que c’était mon choix, et que je l’assume."
+           },
+           {
+            "texte": "Je lui demanderai pardon."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je la couperai en deux.",
+         "suite": {
+          "question": "La demi-dose ne suffit pas. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je partirai fouiller la pharmacie la plus proche."
+           },
+           {
+            "texte": "J’essaierai un remède avec des plantes."
+           },
+           {
+            "texte": "Je les veillerai tous les deux."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je la garderai, et je tenterai autre chose.",
+         "suite": {
+          "question": "On découvre que tu as gardé la dose. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’expliquerai que le pire est à venir."
+           },
+           {
+            "texte": "Je la donnerai aussitôt."
+           },
+           {
+            "texte": "Je la cacherai mieux la prochaine fois."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "reparer",
+   "nom": "Réparer",
+   "devise": "Remettre le monde en marche",
+   "icone": "cog",
+   "haut": "#4a6076",
+   "bas": "#4a6076",
+   "tablier": false,
+   "question": {
+    "question": "Tu veux garder quoi en marche ?",
+    "reponses": [
+     {
+      "texte": "Je veux garder les générateurs en marche.",
+      "suite": {
+       "question": "Il n’y a presque plus de carburant. Tu coupes quoi ?",
+       "reponses": [
+        {
+         "texte": "Je couperai la lumière des chambres.",
+         "suite": {
+          "question": "Dans le noir, les gens ont peur. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je fabriquerai des petites lampes à piles."
+           },
+           {
+            "texte": "Je rallumerai une heure chaque soir."
+           },
+           {
+            "texte": "Je leur dirai qu’on s’habitue au noir."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je couperai les machines de l’atelier.",
+         "suite": {
+          "question": "Les ateliers réclament du courant. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je donnerai du courant à chacun son tour."
+           },
+           {
+            "texte": "Je leur demanderai de rapporter du carburant."
+           },
+           {
+            "texte": "Je monterai une roue à pédales pour les dépanner."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je ne couperai rien, j’irai chercher du carburant.",
+         "suite": {
+          "question": "Le dépôt est loin et mal gardé. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’irai de nuit, avec un seul bidon."
+           },
+           {
+            "texte": "J’irai en groupe, avec une draisine."
+           },
+           {
+            "texte": "Je creuserai jusqu’à la cuve par-dessous."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux garder les portes et les serrures solides.",
+      "suite": {
+       "question": "On te demande une porte que rien ne peut ouvrir. Tu la fais comment ?",
+       "reponses": [
+        {
+         "texte": "Je la ferai en acier, très épaisse.",
+         "suite": {
+          "question": "Elle est si lourde qu’elle se bloque. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui ajouterai un moteur."
+           },
+           {
+            "texte": "Je lui ajouterai un contrepoids, sans électricité."
+           },
+           {
+            "texte": "Je garderai une petite sortie de secours cachée."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je la ferai simple, avec une serrure unique.",
+         "suite": {
+          "question": "Quelqu’un a copié la clé. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je changerai la serrure dans la journée."
+           },
+           {
+            "texte": "Je mettrai un code en plus de la clé."
+           },
+           {
+            "texte": "Je laisserai la serrure, et j’attendrai le voleur."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je la ferai discrète, pour que personne ne la voie.",
+         "suite": {
+          "question": "Une personne du camp l’a trouvée. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui demanderai de garder le secret."
+           },
+           {
+            "texte": "Je lui en confierai la garde."
+           },
+           {
+            "texte": "Je murerai la porte et j’en ferai une autre."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux garder les véhicules et les draisines en état.",
+      "suite": {
+       "question": "Un moteur est mort. Tu fais quoi ?",
+       "reponses": [
+        {
+         "texte": "Je le démonterai jusqu’à la dernière vis.",
+         "suite": {
+          "question": "Il te manque une seule pièce. Tu la trouves où ?",
+          "reponses": [
+           {
+            "texte": "Je la fabriquerai à la machine."
+           },
+           {
+            "texte": "Je la prendrai sur une épave."
+           },
+           {
+            "texte": "Je l’échangerai au marché."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "J’en monterai un autre, pris sur une épave.",
+         "suite": {
+          "question": "L’épave est dans une zone dangereuse. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’irai sans bruit, avec mes outils."
+           },
+           {
+            "texte": "J’irai avec quelqu’un qui sait tirer."
+           },
+           {
+            "texte": "Je tirerai l’épave jusqu’ici avec un câble."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je construirai un véhicule qui roule sans moteur.",
+         "suite": {
+          "question": "Ton engin roule, mais personne n’ose monter. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je ferai le premier tour devant tout le monde."
+           },
+           {
+            "texte": "J’ajouterai des freins et une ceinture."
+           },
+           {
+            "texte": "Je le garderai pour moi."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "armer",
+   "nom": "Fabriquer des armes",
+   "devise": "Donner de quoi se défendre",
+   "icone": "drafting_compass",
+   "haut": "#3b3b3f",
+   "bas": "#5a4a38",
+   "tablier": true,
+   "question": {
+    "question": "Quelles armes veux-tu fabriquer ?",
+    "reponses": [
+     {
+      "texte": "Je veux fabriquer des armes à feu.",
+      "suite": {
+       "question": "Qui aura le droit de t’en acheter ?",
+       "reponses": [
+        {
+         "texte": "Je n’en vendrai qu’aux gardes du camp.",
+         "suite": {
+          "question": "Un garde a perdu la sienne. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je la chercherai avec lui jusqu’à la retrouver."
+           },
+           {
+            "texte": "Je ne lui en vendrai plus."
+           },
+           {
+            "texte": "Je graverai un numéro sur chaque arme."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "J’en vendrai à tous ceux qui paient.",
+         "suite": {
+          "question": "Une de tes armes a tué un innocent. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’arrêterai de vendre à des inconnus."
+           },
+           {
+            "texte": "Je retrouverai le tireur."
+           },
+           {
+            "texte": "Je continuerai, je ne suis que l’artisan."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je n’en vendrai pas, je les prêterai.",
+         "suite": {
+          "question": "On ne t’a pas rendu une arme. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’irai la reprendre en personne."
+           },
+           {
+            "texte": "Je ne prêterai plus rien à cette personne."
+           },
+           {
+            "texte": "Je demanderai un gage à chaque prêt."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux fabriquer des lances et des lames.",
+      "suite": {
+       "question": "Une bonne lame, c’est quoi pour toi ?",
+       "reponses": [
+        {
+         "texte": "Pour moi, une bonne lame est solide.",
+         "suite": {
+          "question": "Ta lame est solide, mais trop lourde. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je creuserai le métal pour l’alléger."
+           },
+           {
+            "texte": "Je la garderai pour les plus costauds."
+           },
+           {
+            "texte": "Je la monterai sur un long manche."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Pour moi, une bonne lame est légère.",
+         "suite": {
+          "question": "Ta lame s’est tordue au combat. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je la tremperai mieux la prochaine fois."
+           },
+           {
+            "texte": "J’en donnerai deux à chaque combattant."
+           },
+           {
+            "texte": "Je chercherai un meilleur acier dans les ruines."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Pour moi, une bonne lame est belle.",
+         "suite": {
+          "question": "On se moque de tes gravures. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je continuerai, on reconnaîtra mon travail partout."
+           },
+           {
+            "texte": "Je graverai leur nom sur leur lame."
+           },
+           {
+            "texte": "Je leur ferai essayer le tranchant."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux fabriquer des pièges et des explosifs.",
+      "suite": {
+       "question": "Où veux-tu les tester ?",
+       "reponses": [
+        {
+         "texte": "Je les testerai loin du camp.",
+         "suite": {
+          "question": "Le bruit attire quelque chose. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je poserai un deuxième piège et j’attendrai."
+           },
+           {
+            "texte": "Je rentrerai par un autre chemin."
+           },
+           {
+            "texte": "Je noterai ce qui est venu, ça servira."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je les testerai dans un vieux tunnel.",
+         "suite": {
+          "question": "Le tunnel s’est à moitié effondré. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je l’étaierai avec des poutres."
+           },
+           {
+            "texte": "Je m’en servirai pour bloquer un passage."
+           },
+           {
+            "texte": "Je diviserai la dose par deux."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je ne les testerai pas, je ferai mes calculs.",
+         "suite": {
+          "question": "Un de tes pièges n’a pas marché. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’irai le désamorcer sans l’aide de personne."
+           },
+           {
+            "texte": "Je referai tous mes calculs."
+           },
+           {
+            "texte": "Je préviendrai tout le monde de ne pas approcher."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "combattre",
+   "nom": "Se battre",
+   "devise": "Tenir la porte, quoi qu’il arrive",
+   "icone": "shield",
+   "haut": "#4b5240",
+   "bas": "#33363a",
+   "tablier": false,
+   "question": {
+    "question": "Tu veux protéger qui ?",
+    "reponses": [
+     {
+      "texte": "Je veux protéger tout le camp.",
+      "suite": {
+       "question": "On te confie la porte d’entrée. Qui laisses-tu passer ?",
+       "reponses": [
+        {
+         "texte": "Je laisserai passer ceux que je connais.",
+         "suite": {
+          "question": "Un inconnu blessé frappe à la porte. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je le ferai entrer, sans son arme."
+           },
+           {
+            "texte": "Je le ferai soigner devant la porte."
+           },
+           {
+            "texte": "Je lui dirai de passer son chemin."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je laisserai passer ceux qui déposent leurs armes.",
+         "suite": {
+          "question": "Un homme a caché un couteau. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je le mettrai dehors pour de bon."
+           },
+           {
+            "texte": "Je le garderai à l’œil sans rien dire."
+           },
+           {
+            "texte": "Je lui demanderai pourquoi il a peur."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je ne laisserai passer personne la nuit.",
+         "suite": {
+          "question": "Un ami arrive après la fermeture. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’ouvrirai, juste pour lui."
+           },
+           {
+            "texte": "Je resterai lui parler jusqu’au matin."
+           },
+           {
+            "texte": "La règle est la même pour tous."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux protéger les convois sur la route.",
+      "suite": {
+       "question": "Le convoi doit passer. Tu choisis quelle route ?",
+       "reponses": [
+        {
+         "texte": "Je prendrai la route courte et dangereuse.",
+         "suite": {
+          "question": "On vous attaque à mi-chemin. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je les retiendrai pendant que le convoi avance."
+           },
+           {
+            "texte": "Je ferai demi-tour avec tout le monde."
+           },
+           {
+            "texte": "Je chargerai le premier qui s’approche."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je prendrai la route longue et sûre.",
+         "suite": {
+          "question": "Les vivres s’abîment en chemin. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je les donnerai à ceux qu’on croise."
+           },
+           {
+            "texte": "Je ferai marcher le convoi la nuit."
+           },
+           {
+            "texte": "Je chasserai pour tenir jusqu’au bout."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je partirai en avant pour vérifier la route.",
+         "suite": {
+          "question": "Tu tombes sur un camp de bandits endormis. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je reviendrai prévenir le convoi."
+           },
+           {
+            "texte": "Je leur prendrai leurs armes sans bruit."
+           },
+           {
+            "texte": "J’attaquerai avant qu’ils se réveillent."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux affronter les créatures.",
+      "suite": {
+       "question": "Tu les affrontes comment ?",
+       "reponses": [
+        {
+         "texte": "Je les affronterai de près, à la lance.",
+         "suite": {
+          "question": "La créature est plus rapide que toi. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je l’attirerai dans un couloir étroit."
+           },
+           {
+            "texte": "Je planterai ma lance au sol et je l’attendrai."
+           },
+           {
+            "texte": "Je viserai les pattes d’abord."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je les affronterai de loin, au fusil.",
+         "suite": {
+          "question": "Il te reste une balle. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’attendrai qu’elle soit tout près."
+           },
+           {
+            "texte": "Je la garderai pour le chemin du retour."
+           },
+           {
+            "texte": "Je tirerai sur le bidon à côté d’elle."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je les étudierai avant de me battre.",
+         "suite": {
+          "question": "Tu comprends qu’elle ne supporte pas la lumière. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’équiperai tout le camp de lampes fortes."
+           },
+           {
+            "texte": "J’en capturerai une pour en savoir plus."
+           },
+           {
+            "texte": "Je garderai ça pour mon groupe."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "explorer",
+   "nom": "Explorer",
+   "devise": "Aller là où personne ne va",
+   "icone": "search",
+   "haut": "#7a5a3a",
+   "bas": "#474234",
+   "tablier": false,
+   "question": {
+    "question": "Que veux-tu ramener de dehors ?",
+    "reponses": [
+     {
+      "texte": "Je veux ramener de quoi manger et se soigner.",
+      "suite": {
+       "question": "Tu entres dans un magasin en ruine. Tu commences par quoi ?",
+       "reponses": [
+        {
+         "texte": "Je commencerai par la réserve, au fond.",
+         "suite": {
+          "question": "La porte de la réserve se referme sur toi. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je chercherai une grille d’aération."
+           },
+           {
+            "texte": "Je frapperai trois coups, comme convenu avec les miens."
+           },
+           {
+            "texte": "Je garderai mon calme et je forcerai la serrure."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je commencerai par les étages.",
+         "suite": {
+          "question": "Le plancher craque sous tes pieds. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je ramperai pour répartir mon poids."
+           },
+           {
+            "texte": "Je sauterai vers la fenêtre."
+           },
+           {
+            "texte": "Je redescendrai, rien ne vaut une jambe cassée."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je commencerai par écouter, sans bouger.",
+         "suite": {
+          "question": "Tu entends respirer derrière le comptoir. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je parlerai doucement, c’est peut-être quelqu’un."
+           },
+           {
+            "texte": "Je ressortirai sans faire de bruit."
+           },
+           {
+            "texte": "Je jetterai une boîte à l’autre bout du magasin."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux ramener des cartes et des informations.",
+      "suite": {
+       "question": "Tu découvres un tunnel qui n’est sur aucun plan. Tu fais quoi ?",
+       "reponses": [
+        {
+         "texte": "Je le suivrai jusqu’au bout.",
+         "suite": {
+          "question": "Au bout, il y a de la lumière. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’avancerai les mains en l’air."
+           },
+           {
+            "texte": "J’observerai toute une journée avant d’approcher."
+           },
+           {
+            "texte": "Je noterai l’endroit et je reviendrai avec du monde."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je le dessinerai et je reviendrai plus tard.",
+         "suite": {
+          "question": "À ton retour, l’entrée est bouchée. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je creuserai, quelqu’un y cache quelque chose."
+           },
+           {
+            "texte": "Je chercherai une autre entrée."
+           },
+           {
+            "texte": "Je vendrai ma carte au plus curieux."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "J’en parlerai au camp avant d’y aller.",
+         "suite": {
+          "question": "Le camp a peur et veut le murer. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je demanderai une seule nuit pour l’explorer."
+           },
+           {
+            "texte": "J’aiderai à le murer."
+           },
+           {
+            "texte": "J’irai quand même, en secret."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux ramener ce que personne n’a jamais trouvé.",
+      "suite": {
+       "question": "Tu cherches où en premier ?",
+       "reponses": [
+        {
+         "texte": "Je chercherai dans les vieux laboratoires.",
+         "suite": {
+          "question": "Un bocal bouge encore. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je le ramènerai, bien emballé."
+           },
+           {
+            "texte": "Je le laisserai où il est, et je noterai tout."
+           },
+           {
+            "texte": "Je le détruirai."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je chercherai au plus profond du métro.",
+         "suite": {
+          "question": "Ta lampe faiblit. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je continuerai à tâtons, en suivant le mur."
+           },
+           {
+            "texte": "Je remonterai avant qu’elle s’éteigne."
+           },
+           {
+            "texte": "Je l’éteindrai pour habituer mes yeux au noir."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je chercherai dans les maisons des riches.",
+         "suite": {
+          "question": "Tu trouves un coffre fermé et une photo de famille. Tu prends quoi ?",
+          "reponses": [
+           {
+            "texte": "Je prendrai le coffre, je l’ouvrirai plus tard."
+           },
+           {
+            "texte": "Je prendrai la photo, quelqu’un la cherche peut-être."
+           },
+           {
+            "texte": "Je ne prendrai rien, cette maison a encore une âme."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "trafiquer",
+   "nom": "Trafiquer",
+   "devise": "Faire passer ce qui ne passe pas",
+   "icone": "key_round",
+   "haut": "#2b2d33",
+   "bas": "#26272b",
+   "tablier": false,
+   "question": {
+    "question": "Que veux-tu faire passer ?",
+    "reponses": [
+     {
+      "texte": "Je veux faire passer des cigarettes et de l’alcool.",
+      "suite": {
+       "question": "Tu caches ta marchandise où ?",
+       "reponses": [
+        {
+         "texte": "Je la cacherai dans des caisses à double fond.",
+         "suite": {
+          "question": "Un garde tape sur la caisse et sourit. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui offrirai un paquet."
+           },
+           {
+            "texte": "Je parlerai d’autre chose, sans trembler."
+           },
+           {
+            "texte": "Je partirai en courant avec le plus précieux."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je la cacherai dans un tunnel que je serai seul[e] à connaître.",
+         "suite": {
+          "question": "Ta cachette a été vidée. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je tendrai un piège au prochain visiteur."
+           },
+           {
+            "texte": "Je mènerai l’enquête au marché."
+           },
+           {
+            "texte": "Je changerai de cachette toutes les semaines."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je la cacherai chez des gens de confiance.",
+         "suite": {
+          "question": "L’un d’eux veut arrêter. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je le laisserai partir, avec un cadeau."
+           },
+           {
+            "texte": "Je lui rappellerai ce qu’il me doit."
+           },
+           {
+            "texte": "Je doublerai sa part."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux faire passer des médicaments et des armes.",
+      "suite": {
+       "question": "Deux camps ennemis veulent acheter. Tu vends à qui ?",
+       "reponses": [
+        {
+         "texte": "Je vendrai aux deux.",
+         "suite": {
+          "question": "Ils l’ont appris le même jour. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je leur proposerai de se parler, chez moi."
+           },
+           {
+            "texte": "Je quitterai la région pour quelques semaines."
+           },
+           {
+            "texte": "Je dirai à chacun que l’autre a payé plus cher."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je vendrai à celui qui en a le plus besoin.",
+         "suite": {
+          "question": "Il n’a pas de quoi payer. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui ferai crédit."
+           },
+           {
+            "texte": "Je prendrai un service à la place."
+           },
+           {
+            "texte": "Je baisserai le prix, juste cette fois."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je vendrai à celui qui paie le mieux.",
+         "suite": {
+          "question": "L’autre camp met ta tête à prix. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "J’engagerai deux gardes du corps."
+           },
+           {
+            "texte": "Je lui vendrai quelque chose de mieux."
+           },
+           {
+            "texte": "Je ferai croire à ma mort."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "texte": "Je veux faire passer des gens et des messages.",
+      "suite": {
+       "question": "Quelqu’un te demande de passer une frontière. Tu fais comment ?",
+       "reponses": [
+        {
+         "texte": "Je passerai par les égouts.",
+         "suite": {
+          "question": "La personne panique dans le noir. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui tiendrai la main et je compterai les pas."
+           },
+           {
+            "texte": "Je lui raconterai une histoire tout le long."
+           },
+           {
+            "texte": "Je lui dirai de se taire ou de rentrer."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je passerai avec de faux papiers.",
+         "suite": {
+          "question": "Le garde connaît le vrai nom. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui glisserai un paquet de cigarettes."
+           },
+           {
+            "texte": "Je dirai que c’est un cousin."
+           },
+           {
+            "texte": "Je ferai diversion pour qu’on puisse courir."
+           }
+          ]
+         }
+        },
+        {
+         "texte": "Je paierai le garde de nuit.",
+         "suite": {
+          "question": "Ce soir, ce n’est pas le même garde. Tu fais quoi ?",
+          "reponses": [
+           {
+            "texte": "Je lui proposerai le même prix."
+           },
+           {
+            "texte": "J’attendrai demain, cachés sous un pont."
+           },
+           {
+            "texte": "Je passerai au culot, comme si tout était normal."
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
 }
