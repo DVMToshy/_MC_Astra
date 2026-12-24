@@ -4772,7 +4772,24 @@
    "haut": "#6d7f3a",
    "bas": "#4d4535",
    "tablier": false,
-   "phrase": "Aujourd’hui, je fais pousser de quoi vivre."
+   "phrase": "Aujourd’hui, je fais pousser de quoi vivre.",
+   "avantages": [
+    {
+     "competence": "Fines herbes",
+     "domaine": "Cuisine",
+     "effet": "Un ingrédient en plus donne un bonus plus fort."
+    },
+    {
+     "competence": "Eau claire",
+     "domaine": "Cuisine",
+     "effet": "Tu purifies l’eau sans gaspiller une goutte."
+    },
+    {
+     "competence": "Réserves",
+     "domaine": "Survie",
+     "effet": "Bien manger te cale 25 % plus longtemps."
+    }
+   ]
   },
   {
    "id": "cuisiner",
@@ -4782,7 +4799,24 @@
    "haut": "#e4e0d6",
    "bas": "#3a3a40",
    "tablier": true,
-   "phrase": "Aujourd’hui, je nourris ceux qui rentrent."
+   "phrase": "Aujourd’hui, je nourris ceux qui rentrent.",
+   "avantages": [
+    {
+     "competence": "Cuistot",
+     "domaine": "Cuisine",
+     "effet": "Tes plats nourrissent 15 % de plus et brûlent moins vite."
+    },
+    {
+     "competence": "Viande sûre",
+     "domaine": "Cuisine",
+     "effet": "Tu peux cuire la viande de créature sans risque."
+    },
+    {
+     "competence": "Conserves maison",
+     "domaine": "Cuisine",
+     "effet": "Tu peux mettre tes plats en bocal."
+    }
+   ]
   },
   {
    "id": "soigner",
@@ -4792,7 +4826,24 @@
    "haut": "#dfe6e6",
    "bas": "#5f8791",
    "tablier": false,
-   "phrase": "Aujourd’hui, je garde les autres en vie."
+   "phrase": "Aujourd’hui, je garde les autres en vie.",
+   "avantages": [
+    {
+     "competence": "Premiers gestes",
+     "domaine": "Médecine",
+     "effet": "Tu poses bandages et pansements 20 % plus vite."
+    },
+    {
+     "competence": "Points de suture",
+     "domaine": "Médecine",
+     "effet": "Les coupures que tu recouds ne se rouvrent plus."
+    },
+    {
+     "competence": "Mains propres",
+     "domaine": "Médecine",
+     "effet": "Tes soins n’infectent jamais une plaie."
+    }
+   ]
   },
   {
    "id": "reparer",
@@ -4802,7 +4853,24 @@
    "haut": "#4a6076",
    "bas": "#4a6076",
    "tablier": false,
-   "phrase": "Aujourd’hui, je remets le monde en marche."
+   "phrase": "Aujourd’hui, je remets le monde en marche.",
+   "avantages": [
+    {
+     "competence": "Bricoleur",
+     "domaine": "Artisanat",
+     "effet": "Tu rates moins souvent tes montages à l’établi."
+    },
+    {
+     "competence": "Mécano",
+     "domaine": "Artisanat",
+     "effet": "Tu remets en marche un générateur en panne plus vite."
+    },
+    {
+     "competence": "Soudeur",
+     "domaine": "Artisanat",
+     "effet": "Tu peux réparer les objets en métal."
+    }
+   ]
   },
   {
    "id": "armer",
@@ -4812,7 +4880,24 @@
    "haut": "#3b3b3f",
    "bas": "#5a4a38",
    "tablier": true,
-   "phrase": "Aujourd’hui, je fabrique de quoi se défendre."
+   "phrase": "Aujourd’hui, je fabrique de quoi se défendre.",
+   "avantages": [
+    {
+     "competence": "Armurier",
+     "domaine": "Artisanat",
+     "effet": "Tu lis les plans d’arme abîmés sans perdre de pièces."
+    },
+    {
+     "competence": "Canon poli",
+     "domaine": "Artisanat",
+     "effet": "Les armes que tu montes tirent plus droit."
+    },
+    {
+     "competence": "Maître armurier",
+     "domaine": "Artisanat",
+     "effet": "Un montage raté te rend la moitié des pièces."
+    }
+   ]
   },
   {
    "id": "combattre",
@@ -4822,7 +4907,24 @@
    "haut": "#4b5240",
    "bas": "#33363a",
    "tablier": false,
-   "phrase": "Aujourd’hui, je tiens la porte, quoi qu’il arrive."
+   "phrase": "Aujourd’hui, je tiens la porte, quoi qu’il arrive.",
+   "avantages": [
+    {
+     "competence": "Poigne ferme",
+     "domaine": "Combat",
+     "effet": "Le recul des armes à feu est réduit de 10 %."
+    },
+    {
+     "competence": "Lancier",
+     "domaine": "Combat",
+     "effet": "Les lances et la hache d’incendie frappent 15 % plus fort."
+    },
+    {
+     "competence": "Garde haute",
+     "domaine": "Combat",
+     "effet": "Tu prends moins de dégâts au corps à corps."
+    }
+   ]
   },
   {
    "id": "explorer",
@@ -4832,7 +4934,24 @@
    "haut": "#7a5a3a",
    "bas": "#474234",
    "tablier": false,
-   "phrase": "Aujourd’hui, je vais là où personne ne va."
+   "phrase": "Aujourd’hui, je vais là où personne ne va.",
+   "avantages": [
+    {
+     "competence": "Œil de fouille",
+     "domaine": "Survie",
+     "effet": "Tu fouilles les caisses et les casiers 20 % plus vite."
+    },
+    {
+     "competence": "Flair",
+     "domaine": "Survie",
+     "effet": "Tu trouves plus souvent des objets rares en fouillant."
+    },
+    {
+     "competence": "Bon marcheur",
+     "domaine": "Survie",
+     "effet": "Courir te donne moins faim."
+    }
+   ]
   },
   {
    "id": "trafiquer",
@@ -4842,7 +4961,24 @@
    "haut": "#2b2d33",
    "bas": "#26272b",
    "tablier": false,
-   "phrase": "Aujourd’hui, je fais passer ce qui ne passe pas."
+   "phrase": "Aujourd’hui, je fais passer ce qui ne passe pas.",
+   "avantages": [
+    {
+     "competence": "Main douce",
+     "domaine": "Discrétion",
+     "effet": "Tu ouvres les portes et les casiers sans bruit."
+    },
+    {
+     "competence": "Doigts de fée",
+     "domaine": "Discrétion",
+     "effet": "Tu forces les cadenas plus facilement."
+    },
+    {
+     "competence": "Pas léger",
+     "domaine": "Discrétion",
+     "effet": "Tes pas portent moins loin : les créatures t’entendent plus tard."
+    }
+   ]
   }
  ]
 }
