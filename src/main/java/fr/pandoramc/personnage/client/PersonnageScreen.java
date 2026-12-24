@@ -1371,6 +1371,7 @@ public class PersonnageScreen extends Screen {
             minecraft.setScreen(new PauseScreen(true));
             return;
         }
+        if (step == 3 && questions != null) Avantages.annoncer(questions.voie());
         Screen back = parent;
         // Si le menu du PNJ a été fermé entre-temps, on ne le rouvre pas.
         if (back instanceof AbstractContainerScreen<?> screen

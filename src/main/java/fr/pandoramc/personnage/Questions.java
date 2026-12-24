@@ -25,8 +25,15 @@ public final class Questions {
 
     public record Question(String question, List<Reponse> reponses) {}
 
-    /** {@code haut}, {@code bas} : couleurs des habits montrés à l'écran. {@code phrase} : fin de l'histoire du personnage. */
-    public record Voie(String id, String nom, String devise, String icone, String haut, String bas, boolean tablier, String phrase) {}
+    /**
+     * {@code haut}, {@code bas} : couleurs des habits montrés à l'écran. {@code phrase} : fin de l'histoire du personnage.
+     * {@code avantages} : annoncés dans le chat après la création.
+     */
+    public record Voie(String id, String nom, String devise, String icone, String haut, String bas, boolean tablier, String phrase,
+            List<Avantage> avantages) {}
+
+    /** Du texte seulement : aucun lien avec les compétences du profil (F7). */
+    public record Avantage(String competence, String domaine, String effet) {}
 
     /** {@code debut} : les mots qui ouvrent cet âge dans l'histoire. */
     public record Chapitre(String nom, String scene, String debut, List<Question> arbres) {}

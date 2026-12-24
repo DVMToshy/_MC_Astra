@@ -87,6 +87,11 @@ final class QuestionsEtape {
         }
     }
 
+    /** La voie vers laquelle les réponses penchent ; null sans réponse. */
+    Questions.Voie voie() {
+        return Questions.voie(tirage, reponses);
+    }
+
     int[] reponses() {
         return reponses.clone();
     }
@@ -170,7 +175,7 @@ final class QuestionsEtape {
         float p = taille / 440F * plateau;
         image(g, PLATEAU, GX + GW / 2 - 220 * p, pieds - 56 * p, 440 * p, 180 * p, 880, 360);
         // Aujourd'hui, il porte les habits de la voie vers laquelle ses réponses penchent.
-        famille.montrer(c, groupe ? -1 : Questions.voies().indexOf(Questions.voie(tirage, reponses)));
+        famille.montrer(c, groupe ? -1 : Questions.voies().indexOf(voie()));
         RenderSystem.setShaderColor(jour, jour, jour, 1);
         // En famille, tout le monde fait face ; seul, le personnage est un peu de profil comme aux autres étapes.
         famille.dessiner(g, GX + GW / 2, pieds, taille / 32F, groupe ? angle + 18 : angle);
@@ -240,7 +245,7 @@ final class QuestionsEtape {
 
     /** Écran de fin : la voie et l'histoire écrites par les réponses. */
     void resultat(GuiGraphics g, float x, float cy, float w) {
-        Questions.Voie v = Questions.voie(tirage, reponses);
+        Questions.Voie v = voie();
         List<String> lignes = ecran.couper(Questions.histoire(tirage, reponses, femme), MEDIUM, 17, w - 64);
         float h = 168 + lignes.size() * 30 + 22;
         float y = cy - h / 2;
