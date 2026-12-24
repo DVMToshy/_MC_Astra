@@ -283,10 +283,15 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     void prick(BlockState state, Level level, BlockPos pos, BlockPos cell, VoxelShape shape, Entity entity) {
         if (spikeDamage <= 0 || shape.isEmpty() || !(entity instanceof LivingEntity)) return;
         AABB body = entity.getBoundingBox().inflate(0.06);
-        boolean zone = false;
-        for (AABB z : spikeZones[shapeIndex(state)]) zone |= z.move(pos).intersects(body);
-        if (!zone || !Shapes.joinIsNotEmpty(shape, Shapes.create(body.move(-cell.getX(), -cell.getY(), -cell.getZ())),
-                net.minecraft.world.phys.shapes.BooleanOp.AND)) return;
+        // Il faut toucher le modèle DANS la zone : être appuyé au dos de la barricade, pieux de l'autre côté, ne blesse pas.
+        boolean touch = false;
+        for (AABB z : spikeZones[shapeIndex(state)]) {
+            AABB zone = z.move(pos);
+            if (!zone.intersects(body)) continue;
+            AABB common = zone.intersect(body).move(-cell.getX(), -cell.getY(), -cell.getZ());
+            if (touch = Shapes.joinIsNotEmpty(shape, Shapes.create(common), net.minecraft.world.phys.shapes.BooleanOp.AND)) break;
+        }
+        if (!touch) return;
         float fall = entity.fallDistance;
         entity.makeStuckInBlock(state, new Vec3(0.5, 0.6, 0.5));
         entity.fallDistance = fall;   // tomber sur des pieux n'amortit pas la chute
