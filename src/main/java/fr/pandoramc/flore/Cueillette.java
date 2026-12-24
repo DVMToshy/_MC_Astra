@@ -234,7 +234,7 @@ public final class Cueillette {
         if (!ok) {
             level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state));
             level.playSound(null, pos, SoundEvents.BAMBOO_BREAK, SoundSource.PLAYERS, 0.9F, 0.7F);
-            player.displayClientMessage(Component.literal(roots ? "La tige a cassé. Les racines vont repousser." : "La tige a cassé : la plante est perdue.").withColor(0xF0A0A4), true);
+            player.displayClientMessage(Component.literal(roots ? "La tige a cassé. La plante va repousser." : "La tige a cassé : la plante est perdue.").withColor(0xF0A0A4), true);
             return;
         }
         List<ItemStack> butin = FloreButin.roll(state, s.butin(), player.getRandom());
