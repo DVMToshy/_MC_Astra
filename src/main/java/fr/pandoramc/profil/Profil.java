@@ -3,6 +3,7 @@ package fr.pandoramc.profil;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.generateur.Comptes;
 import fr.pandoramc.personnage.Personnage;
+import fr.pandoramc.personnage.Questions;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -72,11 +73,13 @@ public final class Profil {
         return out;
     }
 
-    /** Ce qui s'affiche sur la fiche : prénom, nom, âge, sexe, ville et histoire. */
+    /** Ce qui s'affiche sur la fiche : prénom, nom, âge, sexe, ville, histoire et voie choisie. */
     static CompoundTag identite(CompoundTag data) {
         CompoundTag out = new CompoundTag();
         for (String cle : new String[]{"prenom", "nom", "sexe", "ville", "histoire"}) out.putString(cle, data.getString(cle));
         out.putInt("age", data.getInt("age"));
+        Questions.Voie voie = Questions.voie(data.getString("voie"));
+        if (voie != null) out.putString("voie", voie.nom());
         return out;
     }
 

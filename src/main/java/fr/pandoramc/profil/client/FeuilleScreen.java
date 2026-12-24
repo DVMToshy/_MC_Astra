@@ -329,6 +329,7 @@ abstract class FeuilleScreen extends Screen {
             y = ligne(g, "Sexe", "femme".equals(f.getString("sexe")) ? "Femme" : "Homme", x, y, w);
             y = ligne(g, "Origine", f.getString("ville").isEmpty() ? "Inconnue" : f.getString("ville"), x, y, w);
         }
+        if (!f.getString("voie").isEmpty()) y = ligne(g, "Voie", f.getString("voie"), x, y, w);
         y = ligne(g, "Faction", f.getString("faction").isEmpty() ? "Aucune" : f.getString("faction"), x, y, w);
         trait(g, x, y, w);
         if (!cree) {

@@ -28,6 +28,7 @@ import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.model.PlayerModel;
@@ -38,57 +39,56 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Création de personnage des joueurs, d'après les maquettes « Studio sombre » (1440 × 900) : identité et
- * histoire avec le plateau au centre, apparence en cases (« bento »).
+ * fin avec le plateau au centre, apparence en cases (« bento »).
  *
  * <p>Tout est dessiné dans un canevas virtuel de 1440 de large, avec les mêmes positions, tailles et
  * couleurs que la maquette, puis mis à l'échelle de la fenêtre : l'écran a donc le même aspect quelle que
- * soit l'échelle de l'interface choisie dans les options. Étapes : Identité, Apparence, Histoire,
- * puis « Bienvenue ». « Terminer » envoie le personnage et son skin au serveur.
+ * soit l'échelle de l'interface choisie dans les options. Étapes : Identité, Apparence, Questions
+ * (une seule fois par personnage, voir {@link QuestionsEtape}), puis « Bienvenue ». « Terminer » envoie le personnage, son
+ * skin et ses réponses au serveur.
  *
  * <p>Le même écran habille les PNJ et les bandits (voir {@link SkinTarget}) : il n'a alors que l'étape Apparence.
  */
 public class PersonnageScreen extends Screen {
     // Couleurs de la maquette.
     private static final int BG = 0xFF050506;
-    private static final int WHITE = 0xFFF5F5F7;
-    private static final int INK = 0xFF0B0B0C;
-    private static final int MUTED = 0xFF8E8E96;
+    static final int WHITE = 0xFFF5F5F7;
+    static final int INK = 0xFF0B0B0C;
+    static final int MUTED = 0xFF8E8E96;
     private static final int SOFT = 0xFFA0A0A8;
-    private static final int DIM = 0xFF6E6E76;
-    private static final int CHIP_TEXT = 0xFFD8D8DC;
+    static final int DIM = 0xFF6E6E76;
+    static final int CHIP_TEXT = 0xFFD8D8DC;
     private static final int GLASS = 0x0FFFFFFF;
     private static final int GLASS_EDGE = 0x17FFFFFF;
-    private static final int CHIP = 0x12FFFFFF;
-    private static final int CHIP_HOVER = 0x24FFFFFF;
+    static final int CHIP = 0x12FFFFFF;
+    static final int CHIP_HOVER = 0x24FFFFFF;
     private static final int TAB_ON = 0xFF2C2D33;
     private static final int RED = 0xFFE57373;
-    private static final int CARD = 0xFF141417;
-    private static final int CARD_EDGE = 0xFF1E1E22;
-    private static final int INPUT = 0xFF1F1F24;
-    private static final int INPUT_HOVER = 0xFF2A2A30;
+    static final int CARD = 0xFF141417;
+    static final int CARD_EDGE = 0xFF1E1E22;
+    static final int INPUT = 0xFF1F1F24;
+    static final int INPUT_HOVER = 0xFF2A2A30;
     private static final int SEG_ON = 0xFF34343B;
     private static final int LINE = 0x0DFFFFFF;
 
-    private static final ResourceLocation MEDIUM = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_medium");
-    private static final ResourceLocation SEMI = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_semibold");
-    private static final ResourceLocation HUGE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_huge");
+    static final ResourceLocation MEDIUM = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_medium");
+    static final ResourceLocation SEMI = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_semibold");
+    static final ResourceLocation HUGE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "ui_huge");
     private static final String TEX = "textures/gui/personnage/";
     private static final ResourceLocation FOND = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "fond.png");
-    private static final ResourceLocation PLATEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "plateau.png");
-    private static final ResourceLocation SCENE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "scene.png");
+    static final ResourceLocation PLATEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "plateau.png");
+    static final ResourceLocation SCENE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "scene.png");
 
     private static final float VW = 1440F;
-    private static final String[] STEPS = {"Identité", "Apparence", "Histoire"};
+    private static final String[] STEPS = {"Identité", "Apparence", "Questions"};
 
     /** Lignes « ‹ valeur › » de la case Visage. */
     private static final int[] VISAGE = {CharacterLook.FACE, CharacterLook.EYE, CharacterLook.EYE_COLOR,
@@ -147,8 +147,16 @@ public class PersonnageScreen extends Screen {
     private record Pick(int part, Matrix4f matrix, float x0, float y0, float z0, float x1, float y1, float z1) {}
     private String error = "";
 
-    // Identité. focus : 0 aucun, 1 prénom, 2 nom, 3 ville, 4 histoire.
-    private final String[] fields = new String[5];
+    /** Questions tirées au sort par le serveur ; vide si le joueur y a déjà répondu (ou pour un PNJ). */
+    private final int[] tirage;
+    private QuestionsEtape questions;
+    /** Premier personnage d'un joueur : on ne peut pas fermer avant d'avoir fini, sauf un admin. */
+    private boolean arrivee;
+    private long apparition;
+    private final boolean admin;
+
+    // Identité. focus : 0 aucun, 1 prénom, 2 nom, 3 ville.
+    private final String[] fields = new String[4];
     private int focus;
     private int age;
     private boolean femme;
@@ -164,18 +172,21 @@ public class PersonnageScreen extends Screen {
     private float sc = 1;
 
     public static void open(CompoundTag data) {
-        Minecraft.getInstance().setScreen(new PersonnageScreen(data));
+        if (data.getBoolean("arrivee")) Arrivee.demarrer(data);
+        else Minecraft.getInstance().setScreen(new PersonnageScreen(data));
     }
 
     public PersonnageScreen(CompoundTag data) {
         super(Component.literal("Création de personnage"));
         target = null;
         parent = null;
+        tirage = data.getIntArray("tirage");
+        arrivee = data.getBoolean("arrivee");
+        admin = data.getBoolean("admin");
         fields[0] = "";
         fields[1] = data.getString("prenom");
         fields[2] = data.getString("nom");
         fields[3] = data.getString("ville");
-        fields[4] = data.getString("histoire");
         age = data.contains("age") ? data.getInt("age") : 25;
         femme = "femme".equals(data.getString("sexe"));
         int[] values = data.getIntArray("look");
@@ -188,10 +199,40 @@ public class PersonnageScreen extends Screen {
         super(Component.literal("Création de personnage"));
         this.target = target;
         this.parent = parent;
+        tirage = new int[0];
+        admin = false;
         java.util.Arrays.fill(fields, "");
         CharacterLook current = SkinCache.look(target.source());
         look = current != null ? current : lastNpc.copy();
         step = 1;
+    }
+
+    /** Fin de l'intro : la lampe s'allume sur le personnage, puis le menu glisse à sa place. */
+    void apparaitre() {
+        apparition = Util.getMillis();
+    }
+
+    /** Avancement (0 à 1) d'un mouvement de l'apparition qui commence à {@code debut} secondes. */
+    private float apparu(float debut, float duree) {
+        float x = Math.clamp(((Util.getMillis() - apparition) / 1000F - debut) / duree, 0, 1);
+        return 1 - (1 - x) * (1 - x) * (1 - x);
+    }
+
+    /** Noir par-dessus le personnage : la lampe grésille deux fois avant de s'allumer (calé sur la musique de l'intro). */
+    private void lampe(GuiGraphics g) {
+        float t = (Util.getMillis() - apparition) / 1000F;
+        if (t > 1.4F) return;
+        float jour = t < 0.07F ? 0.75F : t < 0.24F ? 0.03F : t < 0.36F ? 0.55F : t < 0.62F ? 0.05F : 0.6F + 0.4F * Math.min(1, (t - 0.62F) / 0.7F);
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 500);
+        rect(g, 0, 0, VW, vh + 1, 0, Math.round((1 - jour) * 255) << 24);
+        g.pose().popPose();
+    }
+
+    /** Nombre d'étapes à remplir : les questions ne se posent qu'une fois. */
+    private int steps() {
+        return tirage.length > 0 ? 3 : 2;
     }
 
     private String prenom() {
@@ -212,6 +253,10 @@ public class PersonnageScreen extends Screen {
             slimModel = new PlayerModel<>(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER_SLIM), true);
             loadTattooSheet();
             refresh();
+            if (tirage.length > 0) {
+                if (questions == null) questions = new QuestionsEtape(this, tirage, wide, slimModel);
+                if (step == 2) questions.entrer(look, femme, prenom());
+            }
         }
     }
 
@@ -313,15 +358,21 @@ public class PersonnageScreen extends Screen {
             error = "Donne un prénom et un nom à ton personnage.";
             focus = prenom().isEmpty() ? 1 : 2;
         } else {
+            if (target == 2 && step != 2) questions.entrer(look, femme, prenom());
             step = target;
             error = "";
-            focus = target == 2 ? 4 : 0;
+            focus = 0;
         }
     }
 
-    private void finish() {
+    void finish() {
         if (prenom().isEmpty() || nom().isEmpty()) {
             go(1);
+            return;
+        }
+        if (questions != null && questions.manquantes() > 0) {
+            go(2);
+            questions.allerAuManque();
             return;
         }
         try {
@@ -336,7 +387,7 @@ public class PersonnageScreen extends Screen {
             data.putInt("age", age);
             data.putString("sexe", femme ? "femme" : "homme");
             data.putString("ville", fields[3].strip());
-            data.putString("histoire", fields[4].strip());
+            if (questions != null) data.putIntArray("reponses", questions.reponses());
             data.putIntArray("look", look.value.clone());
             data.putBoolean("slim", look.slim);
             if (look.base() != null) {
@@ -354,6 +405,8 @@ public class PersonnageScreen extends Screen {
             PacketDistributor.sendToServer(new Personnage.SavePayload(data, png));
             step = 3;
             focus = 0;
+            arrivee = false;
+            Arrivee.finir();
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : personnage non envoyé : {}", e.toString());
             error = "Impossible d'enregistrer le personnage.";
@@ -371,7 +424,7 @@ public class PersonnageScreen extends Screen {
     }
 
     /** Largeur d'un texte de {@code size} pixels de maquette. */
-    private float width(String text, ResourceLocation font, float size) {
+    float width(String text, ResourceLocation font, float size) {
         return font().width(styled(text, font)) * size / base(font);
     }
 
@@ -380,9 +433,9 @@ public class PersonnageScreen extends Screen {
     }
 
     /** Écrit un texte dont le milieu des lettres tombe sur {@code centerY}. */
-    private void text(GuiGraphics g, String text, ResourceLocation font, float size, float x, float centerY, int color) {
+    void text(GuiGraphics g, String text, ResourceLocation font, float size, float x, float centerY, int color) {
         float scale = size / base(font);
-        float mid = font == HUGE ? 18F : 5F;
+        float mid = font == HUGE ? -0.5F : 5F;
         g.pose().pushPose();
         g.pose().translate(x, centerY - mid * scale, 0);
         g.pose().scale(scale, scale, 1);
@@ -390,26 +443,46 @@ public class PersonnageScreen extends Screen {
         g.pose().popPose();
     }
 
-    private void textCentered(GuiGraphics g, String text, ResourceLocation font, float size, float cx, float cy, int color) {
+    void textCentered(GuiGraphics g, String text, ResourceLocation font, float size, float cx, float cy, int color) {
         text(g, text, font, size, cx - width(text, font, size) / 2, cy, color);
     }
 
-    private static void rect(GuiGraphics g, float x, float y, float w, float h, float r, int color) {
+    static void rect(GuiGraphics g, float x, float y, float w, float h, float r, int color) {
         Ui.smoothRound(g, Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r), color);
     }
 
-    private boolean hover(float x, float y, float w, float h) {
+    /** Coupe un texte en lignes de {@code max} pixels de maquette au plus. */
+    List<String> couper(String text, ResourceLocation font, float size, float max) {
+        List<String> lines = new ArrayList<>();
+        String line = "";
+        for (String word : text.replace(" ?", "\u00A0?").split(" ")) {
+            String longer = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && width(longer, font, size) > max) {
+                lines.add(line);
+                line = word;
+            } else line = longer;
+        }
+        lines.add(line);
+        return lines;
+    }
+
+    /** Zone où glisser la souris tourne les personnages. */
+    void saisir(float x, float y, float w, float h) {
+        hit(x, y, w, h, () -> dragging = true);
+    }
+
+    boolean hover(float x, float y, float w, float h) {
         float lx = (mx - ox) / sc;
         float ly = (my - oy) / sc;
         return lx >= x && lx < x + w && ly >= y && ly < y + h;
     }
 
     /** Ajoute une zone cliquable (coordonnées locales, converties en coordonnées de la maquette). */
-    private void hit(float x, float y, float w, float h, Runnable action) {
+    void hit(float x, float y, float w, float h, Runnable action) {
         hits.add(new Hit(ox + x * sc, oy + y * sc, w * sc, h * sc, action));
     }
 
-    private static void image(GuiGraphics g, ResourceLocation tex, float x, float y, float w, float h, int texW, int texH) {
+    static void image(GuiGraphics g, ResourceLocation tex, float x, float y, float w, float h, int texW, int texH) {
         Minecraft.getInstance().getTextureManager().getTexture(tex).setFilter(true, false);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -449,11 +522,16 @@ public class PersonnageScreen extends Screen {
         switch (step) {
             case 0 -> renderIdentity(g);
             case 1 -> renderLook(g);
-            case 2 -> renderStory(g);
+            case 2 -> questions.render(g, vh, yaw);
             default -> renderDone(g);
         }
         if (target != null) renderNpcTop(g);
-        else if (step < 3) renderTop(g);
+        else if (step < 3) {
+            g.pose().pushPose();
+            g.pose().translate(0, -140 * (1 - apparu(1.5F, 0.9F)), 0);
+            renderTop(g);
+            g.pose().popPose();
+        }
         g.pose().popPose();
         if (editor != null) {
             g.pose().pushPose();
@@ -573,8 +651,8 @@ public class PersonnageScreen extends Screen {
         float tx = 470;
         float ty = 40;
         rect(g, tx, ty, 500, 42, 14, GLASS);
-        float seg = 492F / STEPS.length;
-        for (int i = 0; i < STEPS.length; i++) {
+        float seg = 492F / steps();
+        for (int i = 0; i < steps(); i++) {
             float sx = tx + 4 + i * seg;
             boolean on = i == step;
             if (on) rect(g, sx, ty + 4, seg, 34, 10, TAB_ON);
@@ -585,16 +663,21 @@ public class PersonnageScreen extends Screen {
             hit(sx, ty + 4, seg, 34, () -> go(target));
         }
 
-        boolean last = step == 2;
-        String next = last ? "Terminer" : "Continuer";
-        float bw = width(next, SEMI, 14) + 52;
-        float bx = VW - 48 - bw;
-        rect(g, bx, 40, bw, 44, 22, hover(bx, 40, bw, 44) ? 0xFFFFFFFF : WHITE);
-        textCentered(g, next, SEMI, 14, bx + bw / 2, 62, INK);
-        hit(bx, 40, bw, 44, () -> {
-            if (last) finish();
-            else go(step + 1);
-        });
+        float right = VW - 48;
+        if (step < 2) { // les questions avancent toutes seules et ont leur propre bouton
+            boolean last = step == steps() - 1;
+            String next = last ? "Terminer" : "Continuer";
+            float bw = width(next, SEMI, 14) + 52;
+            right -= bw;
+            rect(g, right, 40, bw, 44, 22, hover(right, 40, bw, 44) ? 0xFFFFFFFF : WHITE);
+            textCentered(g, next, SEMI, 14, right + bw / 2, 62, INK);
+            hit(right, 40, bw, 44, () -> {
+                if (last) finish();
+                else go(step + 1);
+            });
+            right -= 10;
+        }
+        if (arrivee && admin) topChip(g, "Plus tard", right, this::plusTard);
         if (!error.isEmpty()) {
             text(g, error, MEDIUM, 13, VW - 48 - width(error, MEDIUM, 13), 104, RED);
         }
@@ -606,7 +689,12 @@ public class PersonnageScreen extends Screen {
         float panelH = 226;
         float panelY = vh - 84 - panelH;
         float feet = panelY - 80;
+        float tourne = yaw;
+        yaw -= 55 * (1 - apparu(0.6F, 2.2F));
         stage(g, 720, feet, Math.min(440, feet - 90), false);
+        yaw = tourne;
+        lampe(g);
+        panelY += (vh - panelY + 10) * (1 - apparu(1.3F, 0.9F));
 
         float px = 300;
         rect(g, px - 1, panelY - 1, 842, panelH + 2, 25, GLASS_EDGE);
@@ -667,60 +755,6 @@ public class PersonnageScreen extends Screen {
             }
         }
         hit(x, y, w, h, () -> focus = index);
-    }
-
-    // --- Histoire ------------------------------------------------------------------------------
-
-    private void renderStory(GuiGraphics g) {
-        float panelH = 226;
-        float panelY = vh - 84 - panelH;
-        float feet = panelY - 80;
-        stage(g, 720, feet, Math.min(440, feet - 90), false);
-
-        float px = 300;
-        rect(g, px - 1, panelY - 1, 842, panelH + 2, 25, GLASS_EDGE);
-        rect(g, px, panelY, 840, panelH, 24, 0xF0101114);
-        rect(g, px, panelY, 840, panelH, 24, GLASS);
-        text(g, "Son histoire (facultatif)", MEDIUM, 12, px + 24, panelY + 31, MUTED);
-        String count = fields[4].length() + " / " + Personnage.MAX_STORY;
-        text(g, count, MEDIUM, 12, px + 816 - width(count, MEDIUM, 12), panelY + 31, MUTED);
-
-        float ax = px + 24;
-        float ay = panelY + 46;
-        float aw = 792;
-        float ah = 120;
-        boolean active = focus == 4;
-        if (active) rect(g, ax - 1, ay - 1, aw + 2, ah + 2, 13, 0x40FFFFFF);
-        rect(g, ax, ay, aw, ah, 12, active ? 0xFF1E1F24 : CHIP);
-        hit(ax, ay, aw, ah, () -> focus = 4);
-        String value = fields[4];
-        float scale = 15 / 6.5F;
-        if (value.isEmpty() && !active) {
-            text(g, "Qui est ton personnage ? D'où vient-il, pourquoi arrive-t-il en ville ?", MEDIUM, 15, ax + 14, ay + 24, DIM);
-        } else {
-            List<FormattedCharSequence> lines = font().split(FormattedText.of(value, Style.EMPTY.withFont(MEDIUM)),
-                    (int) ((aw - 28) / scale));
-            int max = 4;
-            int first = Math.max(0, lines.size() - max);
-            float ly = ay + 24;
-            FormattedCharSequence lastLine = FormattedCharSequence.EMPTY;
-            for (int i = first; i < lines.size(); i++) {
-                g.pose().pushPose();
-                g.pose().translate(ax + 14, ly - 5 * scale, 0);
-                g.pose().scale(scale, scale, 1);
-                g.drawString(font(), lines.get(i), 0, 0, WHITE, false);
-                g.pose().popPose();
-                lastLine = lines.get(i);
-                ly += 24;
-            }
-            if (active && (Util.getMillis() / 500) % 2 == 0) {
-                boolean newLine = value.endsWith("\n") || lines.isEmpty();
-                float cx = ax + 14 + (newLine ? 0 : font().width(lastLine) * scale) + 2;
-                float cy = newLine ? ly : ly - 24;
-                g.fill(Math.round(cx), Math.round(cy - 9), Math.round(cx) + 1, Math.round(cy + 9), WHITE);
-            }
-        }
-        text(g, "Seuls toi et le staff pouvez lire ce texte.", MEDIUM, 12, px + 24, panelY + panelH - 26, DIM);
     }
 
     // --- Apparence : cases (« bento ») autour du personnage -----------------------------------
@@ -825,7 +859,7 @@ public class PersonnageScreen extends Screen {
 
         float cy = TOP + HAIR_H + GAP;
         float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP - TATTOO_H - GAP);
-        boolean next = target == null && nextH >= 96;
+        boolean next = target == null && steps() > 2 && nextH >= 96;
         card(g, rx, cy, COL, CORPS_H);
         header(g, rx, cy, "Corps", null);
         float ry = cy + 50;
@@ -848,7 +882,7 @@ public class PersonnageScreen extends Screen {
             float nh = colH - HAIR_H - GAP - CORPS_H - GAP - TATTOO_H - GAP;
             rect(g, rx, ny, COL, nh, 24, hover(rx, ny, COL, nh) ? 0xFFFFFFFF : WHITE);
             text(g, "Étape suivante", MEDIUM, 13, rx + 24, ny + 32, DIM);
-            text(g, "Son histoire", HUGE, 28, rx + 24, ny + nh - 40, INK);
+            text(g, "Son enfance", HUGE, 28, rx + 24, ny + nh - 40, INK);
             text(g, "→", MEDIUM, 28, rx + COL - 24 - width("→", MEDIUM, 28), ny + nh - 40, INK);
             hit(rx, ny, COL, nh, () -> go(2));
         }
@@ -1172,23 +1206,27 @@ public class PersonnageScreen extends Screen {
     // --- Fin -----------------------------------------------------------------------------------
 
     private void renderDone(GuiGraphics g) {
+        float cx = questions == null ? 720 : 370;
         float feet = vh - 260;
-        stage(g, 720, feet, Math.min(560, feet - 190), false);
+        stage(g, cx, feet, Math.min(560, feet - 190), false);
         textCentered(g, "Personnage créé", MEDIUM, 14, 720, 74, MUTED);
         String big = "Bienvenue, " + prenom() + ".";
         float size = Math.min(52, 52 * 1100 / Math.max(1, width(big, HUGE, 52)));
         textCentered(g, big, HUGE, size, 720, 128, WHITE);
+        if (questions != null) questions.resultat(g, 700, (190 + vh - 180) / 2, 640);
         textCentered(g, "Ce skin remplace celui de ton compte sur le serveur. Tout le monde le voit déjà.",
-                MEDIUM, 14, 720, vh - 160, SOFT);
+                MEDIUM, 14, 720, vh - 146, SOFT);
         String edit = "Modifier";
         String enter = "Entrer en ville";
         float w1 = width(edit, MEDIUM, 15) + 52;
         float w2 = width(enter, SEMI, 15) + 68;
         float x = 720 - (w1 + w2 + 10) / 2;
-        float y = vh - 124;
-        rect(g, x, y, w1, 50, 25, hover(x, y, w1, 50) ? CHIP_HOVER : CHIP);
-        textCentered(g, edit, MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
-        hit(x, y, w1, 50, () -> go(1));
+        float y = vh - 116;
+        if (questions == null) { // après les questions, on entre directement ; /personnage permet de modifier plus tard
+            rect(g, x, y, w1, 50, 25, hover(x, y, w1, 50) ? CHIP_HOVER : CHIP);
+            textCentered(g, edit, MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
+            hit(x, y, w1, 50, () -> go(1));
+        } else x -= (w1 + 10) / 2;
         float x2 = x + w1 + 10;
         rect(g, x2, y, w2, 50, 25, WHITE);
         textCentered(g, enter, SEMI, 15, x2 + w2 / 2, y + 25, INK);
@@ -1248,7 +1286,6 @@ public class PersonnageScreen extends Screen {
     private int maxLength(int index) {
         return switch (index) {
             case 3 -> Personnage.MAX_CITY;
-            case 4 -> Personnage.MAX_STORY;
             default -> Personnage.MAX_NAME;
         };
     }
@@ -1257,8 +1294,7 @@ public class PersonnageScreen extends Screen {
         if (focus == 0) return;
         StringBuilder clean = new StringBuilder();
         for (char c : text.toCharArray()) {
-            if (c == '\n' && focus == 4) clean.append(c);
-            else if (c >= ' ' && c != '\u00A7' && c != 127) clean.append(c);
+            if (c >= ' ' && c != '\u00A7' && c != 127) clean.append(c);
         }
         String value = fields[focus] + clean;
         if (value.length() > maxLength(focus)) value = value.substring(0, maxLength(focus));
@@ -1297,8 +1333,7 @@ public class PersonnageScreen extends Screen {
                 return true;
             }
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                if (focus == 4) type("\n");
-                else if (focus < 3) focus++;
+                if (focus < 3) focus++;
                 else go(1);
                 return true;
             }
@@ -1313,6 +1348,7 @@ public class PersonnageScreen extends Screen {
             // Les autres touches (lettres…) arrivent par charTyped ; on ne laisse pas passer l'inventaire.
             return true;
         }
+        if (step == 2 && questions.touche(keyCode)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
@@ -1321,8 +1357,20 @@ public class PersonnageScreen extends Screen {
         return false;
     }
 
+    /** Un admin reprendra la création à sa prochaine connexion, ou avec /personnage. */
+    private void plusTard() {
+        arrivee = false;
+        Arrivee.finir();
+        PacketDistributor.sendToServer(new Personnage.PlusTardPayload());
+        onClose();
+    }
+
     @Override
     public void onClose() {
+        if (arrivee) { // le menu Échap, pour pouvoir quitter ; l'écran revient quand il se ferme (voir Arrivee)
+            minecraft.setScreen(new PauseScreen(true));
+            return;
+        }
         Screen back = parent;
         // Si le menu du PNJ a été fermé entre-temps, on ne le rouvre pas.
         if (back instanceof AbstractContainerScreen<?> screen
@@ -1339,6 +1387,7 @@ public class PersonnageScreen extends Screen {
             minecraft.getTextureManager().release(textureId);
             minecraft.getTextureManager().release(tattooSheet);
             texture = null;
+            if (questions != null) questions.fermer();
         }
         super.removed();
     }
