@@ -88,6 +88,7 @@ public final class AgriReglages {
                 new Param("pluie_duree", "La pluie remplit un bac en", 60, 10, 1800, 10, DUREE),
                 oui("eau_sale", "L’eau non filtrée rend malade", true),
                 oui("bocal", "Mycélium : bocal vide demandé", true),
+                oui("sachet", "Graines : sachet vide demandé", true),
                 oui("auto_note", "Arrosage auto : jamais parfait", true),
                 oui("infos", "Fiche du bac à l’écran", true),
                 oui("mort_absent", "Mort possible joueur absent", false),
