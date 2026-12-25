@@ -42,7 +42,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
- * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 4 forges partagent le leur), réglé
+ * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur), réglé
  * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
  * Fabriquer = poser les ingrédients à leur place puis réussir {@link #COUPS} gestes du métier (joués dans client.Fabrication) ; à
  * {@link #ERREURS} erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
