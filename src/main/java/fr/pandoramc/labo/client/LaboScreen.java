@@ -12,6 +12,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
+import org.jetbrains.annotations.Nullable;
+
+import fr.pandoramc.agriculture.Ensachage;
+import fr.pandoramc.agriculture.Plante;
 import fr.pandoramc.labo.Effet;
 import fr.pandoramc.labo.Labo;
 import fr.pandoramc.labo.LaboBlockEntity;
@@ -33,6 +37,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -87,18 +93,30 @@ public class LaboScreen extends Screen {
     private boolean sauve;
     // sachet
     private int dedans, touches;
-    /** Chapeaux à mettre dans le sachet. */
-    private final int par = Cle.SACHET_CHAPEAUX.val();
+    /** Graines à mettre en sachet (agriculture) ; null : des chapeaux séchés. */
+    @Nullable
+    private final Plante graines;
+    /** Poignées à mettre dans le sachet, et largeur de son ouverture. */
+    private final int par;
+    private final float large;
     private float chute = -1, chuteX, zip, zipFaute;
     private boolean zippe;
 
     public static void open(Labo.Ouvre o) {
         Minecraft mc = Minecraft.getInstance();
-        mc.setScreen(new LaboScreen(o));
+        mc.setScreen(new LaboScreen(o, null));
     }
 
-    private LaboScreen(Labo.Ouvre o) {
-        super(Component.literal(Machine.values()[o.machine()].nom));
+    /** Des graines à mettre en sachet, sur la table de semis. */
+    public static void graines(net.minecraft.core.BlockPos pos, Plante plante) {
+        Minecraft.getInstance().setScreen(new LaboScreen(new Labo.Ouvre(pos, Machine.TABLE.ordinal(), -1, "", List.of()), plante));
+    }
+
+    private LaboScreen(Labo.Ouvre o, @Nullable Plante graines) {
+        super(Component.literal(graines == null ? Machine.values()[o.machine()].nom : "Graines : " + graines.nom.toLowerCase(java.util.Locale.ROOT)));
+        this.graines = graines;
+        this.par = graines == null ? Cle.SACHET_CHAPEAUX.val() : 3;
+        this.large = graines == null ? Cle.SACHET_LARGE.pct() : 1;
         this.pos = o.pos();
         this.machine = Machine.values()[o.machine()];
         this.cam = camera(machine);
@@ -676,11 +694,11 @@ public class LaboScreen extends Screen {
     private void tickSachet(float dt) {
         float s = tailleSachet(), haut = zipY() - s * 0.13F;
         if (dedans < par) {
-            dire("Clique pour le lâcher dans le sachet, sans toucher les bords (" + dedans + "/" + par + ")", BLANC);
+            dire((graines == null ? "Clique pour le lâcher" : "Clique pour lâcher les graines") + " dans le sachet, sans toucher les bords (" + dedans + "/" + par + ")", BLANC);
             if (chute < 0) return;
             float avant = chute;
             chute += dt * 2.4F;
-            float ouverture = s * 0.27F * Cle.SACHET_LARGE.pct(), ecart = Math.abs(chuteX - sachetX());
+            float ouverture = s * 0.27F * large, ecart = Math.abs(chuteX - sachetX());
             if (avant < 0.35F && chute >= 0.35F) {
                 if (ecart > ouverture * 1.25F) {   // à côté : il retombe sur la table
                     son(SoundEvents.WOOL_FALL, 1, 0.7F);
@@ -720,7 +738,7 @@ public class LaboScreen extends Screen {
         dire(droit ? "Doucement, jusqu'au bout" : "Reste sur la fermeture !", droit ? VERT : ORANGE);
         if (zip >= 0.985F) {
             son(SoundEvents.UI_STONECUTTER_TAKE_RESULT, 1.8F, 0.7F);
-            if (zipFaute > 0.35F) finir(1, "Fermé de travers : il va falloir le refermer.");
+            if (zipFaute > 0.35F) finir(1, graines == null ? "Fermé de travers : il va falloir le refermer." : "Fermé de travers : des graines sont perdues.");
             else finir(touches == 0 ? 3 : 2, touches == 0 ? "Sachet parfait !" : "Sachet fermé.");
         }
     }
@@ -743,31 +761,65 @@ public class LaboScreen extends Screen {
         ps.popPose();
     }
 
+    private ItemStack sachet(boolean plein) {
+        if (graines != null) return new ItemStack(Labo.item(plein ? graines.semence() : Labo.SACHET));
+        return (plein ? Objet.SACHET_SORTIE : Objet.SACHET_VIDE).pile();
+    }
+
+    /** Ce qu'on lâche dans le sachet : un chapeau séché, ou une pincée de graines. */
+    private void contenu(GuiGraphics g, float x, float y, float z, float taille, float tilt, float yaw) {
+        if (graines == null) {
+            objet(g, Objet.SACHET_ENTREE.pile(), x, y, z, taille, tilt, yaw);
+            return;
+        }
+        BlockState couleur = (switch (graines) {
+            case COURGETTE -> Blocks.WHITE_TERRACOTTA;
+            case POMME_DE_TERRE -> Blocks.PACKED_MUD;
+            case HARICOT -> Blocks.RED_TERRACOTTA;
+            case PETIT_POIS -> Blocks.LIME_TERRACOTTA;
+            case LENTILLE -> Blocks.ORANGE_TERRACOTTA;
+            default -> Blocks.SMOOTH_SANDSTONE;
+        }).defaultBlockState();
+        boolean rond = graines == Plante.PETIT_POIS || graines == Plante.HARICOT;
+        PoseStack ps = g.pose();
+        for (int i = 0; i < 9; i++) {
+            float a = i * 2.4F + yaw * Mth.DEG_TO_RAD, r = taille * 0.13F * Mth.sqrt(i), k = taille * 0.17F;
+            ps.pushPose();
+            ps.translate(x + Mth.cos(a) * r, y + Mth.sin(a) * r * 0.6F, z + i);
+            ps.scale(k, -k, k);
+            ps.mulPose(Axis.ZP.rotationDegrees(i * 47 + yaw));
+            ps.mulPose(Axis.XP.rotationDegrees(tilt + i * 13));
+            ps.scale(1, 0.72F, rond ? 0.72F : 0.35F);
+            ps.translate(-0.5F, -0.5F, -0.5F);
+            Minecraft.getInstance().getBlockRenderer().renderSingleBlock(couleur, ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            ps.popPose();
+        }
+    }
+
     private void dessinerSachet(GuiGraphics g) {
         float s = tailleSachet(), x = sachetX(), y = height / 2F + 40;
-        ItemStack sec = Objet.SACHET_ENTREE.pile();
         Ui.smoothRound(g, (int) (width / 2F - s * 0.75F), (int) (y + s * 0.36F), (int) (s * 1.5F), 16, 8, 0x50000000);
         Lighting.setupFor3DItems();
         boolean plein = fin >= 0 && note > 0;
         float gonfle = 1 + 0.02F * dedans;
         // Les chapeaux dedans, derrière le film
-        if (!plein) for (int i = 0; i < dedans; i++) objet(g, sec, x + (i - 1) * s * 0.13F, y + s * (0.2F - (i == 1 ? 0.1F : 0)), 300, s * 0.30F, 25, i * 70);
+        if (!plein) for (int i = 0; i < dedans; i++) contenu(g, x + (i - 1) * s * 0.13F, y + s * (0.2F - (i == 1 ? 0.1F : 0)), 300, s * 0.30F, 25, i * 70);
         if (chute >= 0) {
             float t = chute, but = y + s * 0.12F, de = zipY() - s * 0.30F;
-            objet(g, sec, Mth.lerp(Math.max(0, t - 0.35F) / 0.65F, chuteX, x), Mth.lerp(t * t, de, but), t < 0.4F ? 520 : 300, s * 0.32F, 20 + t * 40, t * 200);
+            contenu(g, Mth.lerp(Math.max(0, t - 0.35F) / 0.65F, chuteX, x), Mth.lerp(t * t, de, but), t < 0.4F ? 520 : 300, s * 0.32F, 20 + t * 40, t * 200);
         } else if (dedans < par && fin < 0) {
-            objet(g, sec, (float) mx, zipY() - s * 0.30F, 520, s * 0.32F, 20, 30);
+            contenu(g, (float) mx, zipY() - s * 0.30F, 520, s * 0.32F, 20, 30);
         }
         g.flush();
         Lighting.setupForFlatItems();   // de face, le film et les bandes gardent leurs vraies couleurs
-        objet(g, (plein ? Objet.SACHET_SORTIE : Objet.SACHET_VIDE).pile(), x, y, 400, s * gonfle, 4, dedans < par ? Mth.sin(temps * 0.9F) * 6 : 0);
+        objet(g, sachet(plein), x, y, 400, s * gonfle, 4, dedans < par ? Mth.sin(temps * 0.9F) * 6 : 0);
         g.flush();
         Lighting.setupFor3DItems();
         RenderSystem.clear(256, Minecraft.ON_OSX);
         g.pose().pushPose();
         g.pose().translate(0, 0, 900);
         if (dedans < par && fin < 0) {
-            int w = (int) (s * 0.27F * Cle.SACHET_LARGE.pct() * 0.55F), by = (int) (zipY() - s * 0.16F);
+            int w = (int) (s * 0.27F * large * 0.55F), by = (int) (zipY() - s * 0.16F);
             Ui.smoothRound(g, (int) x - w, by, w * 2, 3, 1, 0xB07BD389);
         } else if (dedans >= par && !plein && fin < 0) {
             int a = (int) zipX(0), b = (int) zipX(1), zy = (int) zipY();
@@ -951,9 +1003,14 @@ public class LaboScreen extends Screen {
     private void conclure() {
         if (!envoye) {
             envoye = true;
-            PacketDistributor.sendToServer(new Labo.Fin(pos, note, machine == Machine.BROYEUR ? perdus : detail, motif));
+            envoyerFin();
         }
         onClose();
+    }
+
+    private void envoyerFin() {
+        if (graines != null) PacketDistributor.sendToServer(new Ensachage.Fin(note));
+        else PacketDistributor.sendToServer(new Labo.Fin(pos, note, machine == Machine.BROYEUR ? perdus : detail, motif));
     }
 
     /** Plus de courant : le serveur a déjà arrêté la machine. */
@@ -967,7 +1024,8 @@ public class LaboScreen extends Screen {
         // Échap : une machine lancée ne s'oublie pas, l'alambic refroidit et la cuve tourne trop longtemps.
         if (!envoye) {
             envoye = true;
-            if (fin >= 0) PacketDistributor.sendToServer(new Labo.Fin(pos, note, machine == Machine.BROYEUR ? perdus : detail, motif));
+            if (fin >= 0) envoyerFin();
+            else if (graines != null) PacketDistributor.sendToServer(new Ensachage.Fin(-1));
             else if (lance && machine == Machine.ALAMBIC) PacketDistributor.sendToServer(new Labo.Fin(pos, alerte >= 0 ? 0 : 1, 0, motif));
             else if (lance && machine == Machine.CUVE) PacketDistributor.sendToServer(new Labo.Fin(pos, 1, 1000, motif));
             else if (machine != Machine.TABLE) {

@@ -19,11 +19,9 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.labo.Lot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -138,9 +136,11 @@ public final class Agriculture {
         GuideAgriculture.init();
         bus.addListener(AgriReglages::register);
         bus.addListener(Gestes::register);
+        bus.addListener(Ensachage::register);
         NeoForge.EVENT_BUS.register(Agriculture.class);
         NeoForge.EVENT_BUS.register(AgriReglages.class);
         NeoForge.EVENT_BUS.register(Gestes.class);
+        NeoForge.EVENT_BUS.register(Ensachage.class);
     }
 
     /**
@@ -158,8 +158,7 @@ public final class Agriculture {
         if (event.getHand() != InteractionHand.MAIN_HAND || !AgriReglages.oui("actif")) return;
         Plante plante = Plante.deRecolte(event.getItemStack());
         if (plante == null) return;
-        if (!BuiltInRegistries.BLOCK.getKey(event.getLevel().getBlockState(event.getPos()).getBlock())
-                .equals(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "table_de_semis"))) return;
+        if (!Ensachage.table(event.getLevel(), event.getPos())) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
@@ -167,25 +166,39 @@ public final class Agriculture {
             p.displayClientMessage(Component.literal("Cette plante ne se sème pas pour l’instant"), true);
             return;
         }
-        String contenant = plante.champignon ? "bocal" : "sachet";
-        if (AgriReglages.oui(contenant) && !p.hasInfiniteMaterials()) {
-            String item = plante.champignon ? "bocal" : "sachet_vide";
-            ItemStack vide = p.getInventory().items.stream().filter(s -> ArrosoirItem.est(s, item)).findFirst().orElse(ItemStack.EMPTY);
+        if (!plante.champignon) {
+            boolean demande = Ensachage.sachetDemande(p);
+            ItemStack vide = demande ? Ensachage.sachet(p) : ItemStack.EMPTY;
+            if (demande && vide.isEmpty()) {
+                p.displayClientMessage(Component.literal("Il te faut un sachet vide dans l’inventaire"), true);
+                return;
+            }
+            if (AgriReglages.oui("sachet_jeu")) {
+                Ensachage.ouvrir(p, event.getPos(), plante);
+                return;
+            }
+            if (demande) vide.shrink(1);
+        } else if (AgriReglages.oui("bocal") && !p.hasInfiniteMaterials()) {
+            ItemStack vide = p.getInventory().items.stream().filter(s -> ArrosoirItem.est(s, "bocal")).findFirst().orElse(ItemStack.EMPTY);
             if (vide.isEmpty()) {
-                p.displayClientMessage(Component.literal("Il te faut un " + contenant + " vide dans l’inventaire"), true);
+                p.displayClientMessage(Component.literal("Il te faut un bocal vide dans l’inventaire"), true);
                 return;
             }
             vide.shrink(1);
         }
-        Genes genes = Genes.de(event.getItemStack());
-        event.getItemStack().consume(1, p);
-        int n = plante.champignon ? 1 : AgriReglages.g("graines");
+        Gestes.geste(p, Gestes.Type.TABLE);
+        semence(p, event.getPos(), event.getItemStack(), plante, plante.champignon ? 1 : AgriReglages.g("graines"), "");
+    }
+
+    /** Change une récolte en {@code n} semences, qui gardent ses gènes. */
+    static void semence(ServerPlayer p, BlockPos pos, ItemStack recolte, Plante plante, int n, String avis) {
+        Genes genes = Genes.de(recolte);
+        recolte.consume(1, p);
         ItemStack semence = new ItemStack(Plante.item(plante.semence()), n);
         Genes.mettre(semence, genes);
         Gestes.donner(p, semence);
-        Gestes.geste(p, Gestes.Type.TABLE);
-        p.level().playSound(null, event.getPos(), plante.champignon ? SoundEvents.BOTTLE_FILL : SoundEvents.SHEEP_SHEAR, SoundSource.BLOCKS, 0.7F, 1.2F);
-        p.displayClientMessage(Component.literal(plante.nom + (plante.champignon ? " : bocal de mycélium prêt" : " : " + n + (n > 1 ? " graines" : " graine"))), true);
+        p.level().playSound(null, pos, plante.champignon ? SoundEvents.BOTTLE_FILL : SoundEvents.SHEEP_SHEAR, SoundSource.BLOCKS, 0.7F, 1.2F);
+        p.displayClientMessage(Component.literal(plante.nom + (plante.champignon ? " : bocal de mycélium prêt" : " : " + n + (n > 1 ? " graines" : " graine") + avis)), true);
     }
 
     /** Une récolte nourrissante rend plus de faim. */

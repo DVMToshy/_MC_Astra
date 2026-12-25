@@ -91,6 +91,8 @@ public final class AgriReglages {
                 oui("eau_sale", "L’eau non filtrée rend malade", true),
                 oui("bocal", "Mycélium : bocal vide demandé", true),
                 oui("sachet", "Graines : sachet vide demandé", true),
+                oui("sachet_jeu", "Graines : sachet à remplir", true),
+                new Param("sachet_bonus", "Sachet parfait : graines en plus", 1, 0, 16, 1, ""),
                 oui("auto_note", "Arrosage auto : jamais parfait", true),
                 oui("infos", "Fiche du bac à l’écran", true),
                 oui("mort_absent", "Mort possible joueur absent", false),
