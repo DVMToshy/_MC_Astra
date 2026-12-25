@@ -1,184 +1,290 @@
 package fr.pandoramc.agriculture.client;
 
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
-import fr.pandoramc.agriculture.AgriReglages;
 import fr.pandoramc.agriculture.ArrosoirItem;
+import fr.pandoramc.agriculture.FuiteBlockEntity;
 import fr.pandoramc.agriculture.Serrage;
 import fr.pandoramc.agriculture.TuyauBlock;
-import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Mini-jeu de la clé à molette : l'aiguille tourne autour du boulon, clic droit quand elle passe dans le vert. */
+/**
+ * Resserrer une vis à la souris : la caméra s'en approche, la clé se pose dessus, et on la fait tourner en gardant le clic. Aucun
+ * texte ni jauge à l'écran : c'est la vraie vis du tuyau qui tourne et s'enfonce.
+ */
 public final class SerrageClient {
-    /** Un tour d'aiguille, en millisecondes ; moitié de la zone verte, en degrés. */
-    private static final float TOUR = 1700, DEMI = 24;
-    private static final int RAYON = 36;
+    /** Du milieu du tuyau au dessous de la tête serrée, et de combien la vis desserrée ressort, en pixels. */
+    static final float BAS = 3.2F, SORTIE = 1.9F;
+    /** Champ de vision de près ; taille de la clé ; degrés par milliseconde au plus. */
+    private static final float CHAMP = 50, TAILLE = 0.8F, VITE = 0.72F;
+    private static final long APPROCHE = 450, ARRET = 500;
+
+    /** Où se place la caméra. */
+    public record Vue(Vec3 oeil, float yaw, float pitch) {}
 
     @Nullable
     private static BlockPos pos;
-    private static int tours;
-    private static float vert;
-    private static long debut, coupA, rateA, finA;
+    /** Le collier : milieu de la tête de vis, le long du tuyau, vers l'extérieur, et le troisième axe. */
+    private static Vec3 tete = Vec3.ZERO, ax = Vec3.ZERO, ay = Vec3.ZERO, az = Vec3.ZERO;
+    private static Vue vue = new Vue(Vec3.ZERO, 0, 0);
+    private static float serre, angle, avant;
+    private static int envoye, cran;
+    private static boolean prise, dedans, ferme;
+    private static long ouvert, fermeA, finA, image;
 
     private SerrageClient() {}
 
     public static void init() {
-        Serrage.ouvreur = p -> {
-            pos = p;
-            tours = 0;
-            debut = Util.getMillis();
-            coupA = rateA = finA = 0;
-            vert = 200;
-        };
+        Serrage.ouvreur = SerrageClient::ouvrir;
     }
 
     static boolean actif() {
         return pos != null;
     }
 
-    private static float aiguille(long now) {
-        return (now - debut) % (long) TOUR * 360 / TOUR;
+    static boolean sur(BlockPos p) {
+        return p.equals(pos);
     }
 
-    private static float demi() {
-        return Math.min(150, DEMI * AgriReglages.g("zone") / 100F);
+    static float serre() {
+        return serre;
     }
 
-    private static void frapper() {
+    private static void ouvrir(BlockPos p) {
+        Minecraft mc = Minecraft.getInstance();
+        BlockState s = mc.level == null ? null : mc.level.getBlockState(p);
+        if (mc.player == null || mc.screen != null || !TuyauBlock.fuit(s) || !(mc.level.getBlockEntity(p) instanceof FuiteBlockEntity f)) {
+            PacketDistributor.sendToServer(new Serrage.Tourne(-1));
+            return;
+        }
+        Direction[] c = TuyauBlock.collier(mc.level, p, s);
+        ax = Vec3.atLowerCornerOf(c[0].getNormal());
+        ay = Vec3.atLowerCornerOf(c[1].getNormal());
+        az = ax.cross(ay);
+        tete = Vec3.atLowerCornerOf(p).add(TuyauBlock.noeud(s).add(ay.scale(BAS + 0.8)).scale(1 / 16.0));
+        // La caméra se met au-dessus de la vis, un peu du côté du joueur.
+        Vec3 cote = mc.player.getEyePosition().subtract(tete);
+        cote = cote.subtract(ay.scale(cote.dot(ay)));
+        cote = cote.lengthSqr() < 0.01 ? az : cote.normalize();
+        Vec3 oeil = tete.add(ay.scale(1.15)).add(cote.scale(0.6));
+        HitResult mur = mc.level.clip(new ClipContext(tete.add(ay.scale(0.1)), oeil, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
+        if (mur.getType() != HitResult.Type.MISS) oeil = mur.getLocation().lerp(tete, 0.12);
+        Vec3 v = tete.subtract(oeil).normalize();
+        float yaw = v.horizontalDistanceSqr() < 1.0E-4 ? mc.player.getYRot() : (float) (Mth.atan2(v.z, v.x) * Mth.RAD_TO_DEG) - 90;
+        vue = new Vue(oeil, yaw, (float) (-Mth.atan2(v.y, v.horizontalDistance()) * Mth.RAD_TO_DEG));
+        // Le manche part vers le joueur, sur sa droite ; la mâchoire reste sur deux plats de la vis.
+        angle = Math.round((Mth.atan2(cote.dot(ax), cote.dot(az)) * Mth.RAD_TO_DEG + 30) / 60) * 60;
+        serre = f.serre() / 100F;
+        envoye = f.serre();
+        cran = (int) (serre * Serrage.tours() * 12);
+        prise = dedans = ferme = false;
+        finA = fermeA = 0;
+        ouvert = image = Util.getMillis();
+        pos = p;
+        mc.setScreen(new Atelier());
+    }
+
+    /** De 0 (vue normale) à 1 (de près). */
+    private static float approche() {
+        if (pos == null) return 0;
         long now = Util.getMillis();
-        if (finA > 0 || now - debut < 250 || now - coupA < 200) return;
+        float k = Mth.clamp((now - ouvert) / (float) APPROCHE, 0, 1);
+        if (ferme) k = Math.min(k, 1 - (now - fermeA) / (float) APPROCHE);
+        if (k <= 0 && ferme) pos = null;
+        k = Math.max(0, k);
+        return k * k * (3 - 2 * k);
+    }
+
+    /** Appelé quand la caméra est placée ({@link fr.pandoramc.mixin.client.CameraMixin}). */
+    @Nullable
+    public static Vue camera(Vec3 oeil, float yaw, float pitch) {
+        if (pos == null) return null;
+        float k = approche();
+        if (k <= 0) return null;
+        return new Vue(oeil.lerp(vue.oeil, k), yaw + Mth.wrapDegrees(vue.yaw - yaw) * k, Mth.lerp(k, pitch, vue.pitch));
+    }
+
+    /** La clé, posée sur la tête de vis ; elle arrive d'en haut et s'enlève à la fin. */
+    static void cle(PoseStack ps, MultiBufferSource buffer, Level level, int light, int overlay) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || !ArrosoirItem.est(p.getMainHandItem(), Serrage.CLE)) return;
+        long now = Util.getMillis();
+        float pose = Mth.clamp((now - ouvert - 200) / 350F, 0, 1);
+        if (finA > 0) pose = Math.min(pose, 1 - Mth.clamp((now - finA - 250) / 300F, 0, 1));
+        else if (ferme) pose = Math.min(pose, 1 - Mth.clamp((now - fermeA) / 200F, 0, 1));
+        if (pose <= 0) return;
+        float haut = (1 - pose) * (1 - pose) * 9;
+        ps.pushPose();
+        // Le repère tourne déjà avec la vis : la clé aussi.
+        ps.mulPose(Axis.YP.rotationDegrees(angle));
+        ps.translate(0, (0.85F + haut) / 16, 0);
+        ps.mulPose(Axis.XP.rotationDegrees(-90 + haut * 3));
+        ps.scale(TAILLE, TAILLE, TAILLE);
+        ps.translate(0, -5 / 16F, 0);   // la mâchoire tient la vis en (8, 13)
+        Minecraft.getInstance().getItemRenderer().renderStatic(p.getMainHandItem(), ItemDisplayContext.NONE, light, overlay, ps, buffer, level, 0);
+        ps.popPose();
+    }
+
+    /** L'angle de la souris autour de la vis, en degrés, ou NaN si elle est trop près du milieu. */
+    private static float souris(Minecraft mc) {
+        Camera c = mc.gameRenderer.getMainCamera();
+        double h = Math.tan(CHAMP * Mth.DEG_TO_RAD / 2), w = mc.getWindow().getScreenWidth(), e = mc.getWindow().getScreenHeight();
+        double sx = (mc.mouseHandler.xpos() / w * 2 - 1) * h * w / e, sy = (1 - mc.mouseHandler.ypos() / e * 2) * h;
+        Vector3f d = new Vector3f(c.getLookVector()).add(new Vector3f(c.getLeftVector()).mul((float) -sx)).add(new Vector3f(c.getUpVector()).mul((float) sy));
+        Vec3 dir = new Vec3(d), o = c.getPosition().subtract(tete);
+        double pente = dir.dot(ay);
+        if (Math.abs(pente) < 1.0E-3) return Float.NaN;
+        Vec3 q = o.add(dir.scale(-o.dot(ay) / pente));
+        double x = q.dot(ax), z = q.dot(az);
+        return x * x + z * z < 0.0035 ? Float.NaN : (float) (Mth.atan2(x, z) * Mth.RAD_TO_DEG);
+    }
+
+    /** À chaque image : la clé suit la souris tant que le clic est gardé, et la vis résiste de plus en plus. */
+    private static void suivre(Minecraft mc) {
+        long now = Util.getMillis();
+        float dt = Math.min(100, now - image);
+        image = now;
+        if (!prise || ferme || finA > 0 || now - ouvert < APPROCHE) {
+            dedans = false;
+            return;
+        }
+        float a = souris(mc);
+        if (Float.isNaN(a)) {
+            dedans = false;
+            return;
+        }
+        if (dedans) tourner(Mth.clamp(-Mth.wrapDegrees(a - avant), -VITE * dt, VITE * dt));
+        avant = a;
+        dedans = true;
+    }
+
+    /** {@code degres} : dans le sens des aiguilles d'une montre, on serre. */
+    private static void tourner(float degres) {
+        float dur = 1 - 0.55F * serre * serre * serre;
+        serre = Mth.clamp(serre + degres * dur / (360 * Serrage.tours()), 0, 1);
         var sons = Minecraft.getInstance().getSoundManager();
-        if (Math.abs(Mth.wrapDegrees(aiguille(now) - vert)) > demi()) {
-            rateA = now;
-            sons.play(SimpleSoundInstance.forUI(SoundEvents.SHIELD_BLOCK, 1.6F, 0.4F));
-            return;
-        }
-        coupA = now;
-        tours++;
-        // La zone suivante est plus loin devant l'aiguille : on a le temps de la voir venir.
-        vert = Mth.wrapDegrees(aiguille(now) + 130 + (float) Math.random() * 120);
-        PacketDistributor.sendToServer(new Serrage.Coup(true));
-        if (tours >= Serrage.TOURS) {
-            finA = now;
-            sons.play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.5F, 0.5F));
-        }
+        int c = (int) (serre * Serrage.tours() * 12);
+        if (c != cran) sons.play(SimpleSoundInstance.forUI(SoundEvents.CHAIN_STEP, 0.75F + serre * 0.7F, 0.5F));
+        cran = c;
+        if (serre < 1) return;
+        finA = Util.getMillis();
+        sons.play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_LAND, 1.9F, 0.18F));
     }
 
-    // ---- les clics ----
-
-    @SubscribeEvent
-    public static void onSouris(InputEvent.MouseButton.Pre event) {
+    private static void fermer() {
+        if (ferme) return;
+        ferme = true;
+        fermeA = Util.getMillis();
         Minecraft mc = Minecraft.getInstance();
-        if (pos == null || mc.screen != null || event.getAction() != InputConstants.PRESS || !mc.options.keyUse.matchesMouse(event.getButton())) return;
-        event.setCanceled(true);
-        frapper();
+        if (mc.screen instanceof Atelier) mc.setScreen(null);
+        if (mc.getConnection() != null) PacketDistributor.sendToServer(new Serrage.Tourne(-1));
     }
 
-    @SubscribeEvent
-    public static void onTouche(InputEvent.Key event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (pos != null && mc.screen == null && event.getAction() == InputConstants.PRESS && mc.options.keyUse.matches(event.getKey(), event.getScanCode())) frapper();
-    }
+    /** Un écran sans rien dessus : il rend juste la souris au joueur pour attraper la clé. */
+    private static final class Atelier extends Screen {
+        private int ticks;
 
-    /** Pendant le mini-jeu, le clic ne fait rien d'autre. */
-    @SubscribeEvent
-    public static void onClic(InputEvent.InteractionKeyMappingTriggered event) {
-        if (pos == null || !event.isUseItem()) return;
-        event.setCanceled(true);
-        event.setSwingHand(false);
-    }
-
-    @SubscribeEvent
-    public static void onTick(ClientTickEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (pos == null) return;
-        if (finA > 0) {
-            if (Util.getMillis() - finA > 700) pos = null;
-            return;
+        private Atelier() {
+            super(Component.translatable("item.pandoramc." + Serrage.CLE));
         }
-        boolean la = mc.player != null && mc.level != null && mc.player.isAlive() && ArrosoirItem.est(mc.player.getMainHandItem(), Serrage.CLE)
-                && mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) <= Serrage.PORTEE - 0.5 && TuyauBlock.fuit(mc.level.getBlockState(pos))
-                && mc.player.getLookAngle().dot(Vec3.atCenterOf(pos).subtract(mc.player.getEyePosition()).normalize()) > 0.75;
-        if (la) return;
-        pos = null;
-        if (mc.getConnection() != null) PacketDistributor.sendToServer(new Serrage.Coup(false));
+
+        @Override
+        public void render(GuiGraphics g, int x, int y, float partiel) {
+            suivre(minecraft);
+        }
+
+        @Override
+        public boolean isPauseScreen() {
+            return false;
+        }
+
+        @Override
+        public boolean mouseClicked(double x, double y, int bouton) {
+            prise = true;
+            return true;
+        }
+
+        @Override
+        public boolean mouseReleased(double x, double y, int bouton) {
+            prise = false;
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(int touche, int scan, int mods) {
+            if (touche != GLFW.GLFW_KEY_ESCAPE && !minecraft.options.keyInventory.matches(touche, scan)) return false;
+            fermer();
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            LocalPlayer p = minecraft.player;
+            ticks++;
+            boolean fuit = pos != null && minecraft.level != null && TuyauBlock.fuit(minecraft.level.getBlockState(pos));
+            int n = (int) (serre * 100);
+            // La vis est serrée quand le serveur l'a dit ; on lui redit tant qu'il ne l'a pas fait.
+            if (fuit && ticks % 2 == 0 && (n != envoye || n == 100)) PacketDistributor.sendToServer(new Serrage.Tourne(envoye = n));
+            boolean la = p != null && p.isAlive() && ArrosoirItem.est(p.getMainHandItem(), Serrage.CLE) && p.getEyePosition().distanceTo(tete) <= Serrage.PORTEE - 0.3;
+            if (!la || finA == 0 && !fuit || finA > 0 && Util.getMillis() - finA > (fuit ? 4000 : ARRET)) fermer();
+        }
+
+        @Override
+        public void removed() {
+            fermer();
+        }
+    }
+
+    // ---- la vue de près ----
+
+    @SubscribeEvent
+    public static void onFov(ViewportEvent.ComputeFov event) {
+        float k = approche();
+        if (k > 0) event.setFOV(Mth.lerp(k, event.getFOV(), CHAMP));
+    }
+
+    @SubscribeEvent
+    public static void onMain(RenderHandEvent event) {
+        if (pos != null) event.setCanceled(true);
+    }
+
+    /** Ni viseur ni barres pendant qu'on serre. */
+    @SubscribeEvent
+    public static void onGui(RenderGuiEvent.Pre event) {
+        if (pos != null) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         pos = null;
-    }
-
-    // ---- le dessin ----
-
-    @SubscribeEvent
-    public static void onGui(RenderGuiEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (pos == null || mc.screen != null || mc.player == null) return;
-        GuiGraphics g = event.getGuiGraphics();
-        long now = Util.getMillis();
-        int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
-        boolean fini = finA > 0, rate = now - rateA < 250;
-        Ui.smoothRound(g, cx - RAYON - 9, cy - RAYON - 9, 2 * RAYON + 18, 2 * RAYON + 18, RAYON + 9, 0xB0141619);
-        float d = demi(), a = aiguille(now);
-        boolean dedans = Math.abs(Mth.wrapDegrees(a - vert)) <= d;
-        for (int i = 0; i < 120; i++) {
-            float x = i * 3;
-            boolean v = !fini && Math.abs(Mth.wrapDegrees(x - vert)) <= d;
-            trait(g, cx, cy, x, RAYON - 3, RAYON + 3, 1.1F, fini ? 0xFF4FD58A : v ? dedans ? 0xFF6BF0A6 : 0xFF3FB574 : rate ? 0xFFB5504A : 0xFF3A4046);
-        }
-        if (!fini) trait(g, cx, cy, a, RAYON - 7, RAYON + 6, 1.2F, 0xFFFFFFFF);
-        // Le boulon et la clé tournent d'un sixième de tour à chaque réussite, et la clé glisse un peu quand c'est raté.
-        float t = Mth.clamp((now - coupA) / 180F, 0, 1), angle = (tours - 1 + (coupA == 0 ? 1 : t * t * (3 - 2 * t))) * 60 + (rate ? 6 * Mth.sin((now - rateA) / 12F) : 0);
-        PoseStack ps = g.pose();
-        ps.pushPose();
-        ps.translate(cx, cy, 0);
-        ps.mulPose(Axis.ZP.rotationDegrees(angle));
-        for (int i = 0; i < 3; i++) {
-            ps.pushPose();
-            ps.mulPose(Axis.ZP.rotationDegrees(60 * i + 15));
-            ps.scale(0.62F, 0.62F, 1);
-            g.fill(-12, -7, 12, 7, 0xFFC99A2E);
-            ps.popPose();
-        }
-        ps.scale(3.4F, 3.4F, 1);
-        ps.translate(-12, -4, -100);
-        g.renderItem(mc.player.getMainHandItem(), 0, 0);
-        ps.popPose();
-        Component c = Ui.modernBold(fini ? "Serré !" : "Clic droit dans le vert  " + tours + " / " + Serrage.TOURS);
-        int w = mc.font.width(c), y = cy + RAYON + 16;
-        Ui.smoothRound(g, cx - w / 2 - 7, y - 4, w + 14, 16, 6, 0xC0141619);
-        g.drawString(mc.font, c, cx - w / 2, y, fini ? 0xFF7BD88F : Ui.TEXT, false);
-    }
-
-    /** Un petit trait vers l'extérieur, à cet angle (0 en haut, dans le sens de l'horloge). */
-    private static void trait(GuiGraphics g, int cx, int cy, float angle, float de, float a, float demi, int couleur) {
-        PoseStack ps = g.pose();
-        ps.pushPose();
-        ps.translate(cx, cy, 0);
-        ps.mulPose(Axis.ZP.rotationDegrees(angle));
-        ps.translate(-demi, -a, 0);
-        ps.scale(2 * demi, a - de, 1);
-        g.fill(0, 0, 1, 1, couleur);
-        ps.popPose();
     }
 }

@@ -18,6 +18,10 @@ public class FuiteBlockEntity extends BlockEntity {
     private static final int SECHER = 400;
 
     private long debut = Long.MIN_VALUE, fin = -1;
+    /** La vis : 0 desserrée, 100 serrée à fond. */
+    private int serre;
+    /** Côté client : la vis telle qu'on la voit, qui suit {@link #serre} en douceur, 0 à 1. */
+    public float vue = -1;
 
     public FuiteBlockEntity(BlockPos pos, BlockState state) {
         super(Agriculture.FUITE.get(), pos, state);
@@ -36,16 +40,27 @@ public class FuiteBlockEntity extends BlockEntity {
         return (float) Math.sqrt(Math.clamp(ticks / duree, 0, 1));
     }
 
+    public int serre() {
+        return serre;
+    }
+
+    void serrer(int n) {
+        serre = n;
+        change();
+    }
+
     /** La fuite commence ; si l'ancienne flaque n'a pas fini de sécher, elle repart de là. */
     void couler() {
         float t = taille(0), duree = AgriReglages.v("arrosage", TuyauBlock.FICHE, "flaque") * 1200F;
         debut = level.getGameTime() - Math.round(t * t * duree);
         fin = -1;
+        serre = 0;
         change();
     }
 
     void secher() {
         fin = level.getGameTime();
+        serre = 100;
         change();
     }
 
@@ -63,6 +78,7 @@ public class FuiteBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putLong("Debut", debut);
         tag.putLong("Fin", fin);
+        tag.putInt("Serre", serre);
     }
 
     @Override
@@ -70,6 +86,7 @@ public class FuiteBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         debut = tag.getLong("Debut");
         fin = tag.getLong("Fin");
+        serre = tag.getInt("Serre");
     }
 
     @Override

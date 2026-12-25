@@ -25,57 +25,79 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
- * Resserrer un tuyau qui fuit avec la clé à molette : {@link #TOURS} clics quand l'aiguille passe dans le vert. Le serveur compte
- * les tours et vérifie la distance et l'outil ; les autres joueurs voient le bras tourner et entendent la clé.
+ * Resserrer un tuyau qui fuit avec la clé à molette : le joueur tourne la clé à la souris (voir SerrageClient) et envoie où en est
+ * la vis. Le serveur vérifie la distance, l'outil et la vitesse, et montre la vis qui s'enfonce aux autres joueurs.
  */
 public final class Serrage {
     public static final String CLE = "cle_a_molette";
-    public static final int TOURS = 3;
     public static final double PORTEE = 6;
-    /** Deux tours ne peuvent pas être plus rapprochés, en ticks. */
-    private static final int MINIMUM = 3;
+    /** Un tour de clé ne peut pas aller plus vite, en ticks. */
+    private static final float TOUR = 8;
+    /** Sans nouvelles pendant une minute, un autre joueur peut prendre la place. */
+    private static final int OUBLI = 1200;
 
-    private record Essai(ServerLevel level, BlockPos pos, int tours, long heure) {}
+    private record Essai(ServerLevel level, BlockPos pos, long heure) {}
 
     private static final Map<UUID, Essai> ESSAIS = new HashMap<>();
-    /** Côté client : commence le mini-jeu (branché par SerrageClient). */
+    /** Côté client : approche la caméra de la vis (branché par SerrageClient). */
     public static Consumer<BlockPos> ouvreur = p -> {};
 
     private Serrage() {}
 
+    /** Tours de clé pour serrer une vis à fond. */
+    public static int tours() {
+        return Math.max(1, AgriReglages.v("arrosage", TuyauBlock.FICHE, "tours"));
+    }
+
     static void commencer(ServerPlayer p, BlockPos pos) {
+        ServerLevel level = p.serverLevel();
         if (!AgriReglages.oui("arrosage", TuyauBlock.FICHE, "serrage")) {
             Gestes.geste(p, Gestes.Type.SERRER);
-            reparer(p, p.serverLevel(), pos);
+            reparer(level, pos);
             return;
         }
-        ESSAIS.put(p.getUUID(), new Essai(p.serverLevel(), pos.immutable(), 0, p.level().getGameTime()));
+        long h = level.getGameTime();
+        for (Map.Entry<UUID, Essai> e : ESSAIS.entrySet()) {
+            if (e.getKey().equals(p.getUUID()) || e.getValue().level != level || !e.getValue().pos.equals(pos) || h - e.getValue().heure > OUBLI) continue;
+            p.displayClientMessage(Component.literal("Quelqu’un resserre déjà cette vis"), true);
+            return;
+        }
+        ESSAIS.put(p.getUUID(), new Essai(level, pos.immutable(), h));
         Gestes.montrer(p, Gestes.Type.SERRER, true);
         PacketDistributor.sendToPlayer(p, new Ouvre(pos));
     }
 
-    private static void reparer(ServerPlayer p, ServerLevel level, BlockPos pos) {
+    private static void reparer(ServerLevel level, BlockPos pos) {
         TuyauBlock.fuite(level, pos, false);
         level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.7F, 1.5F);
-        p.displayClientMessage(Component.literal("Boulons resserrés, le tuyau ne fuit plus"), true);
     }
 
-    private static void coup(ServerPlayer p, boolean reussi) {
+    /** {@code serre} : 0 à 100, ou négatif si le joueur s'en va. */
+    private static void tourner(ServerPlayer p, int serre) {
         Essai e = ESSAIS.get(p.getUUID());
         if (e == null) return;
-        long h = e.level.getGameTime();
-        if (reussi && h - e.heure < MINIMUM) return;
-        boolean valide = reussi && p.isAlive() && p.serverLevel() == e.level && p.getEyePosition().distanceTo(Vec3.atCenterOf(e.pos)) <= PORTEE
+        boolean valide = serre >= 0 && p.isAlive() && p.serverLevel() == e.level && p.getEyePosition().distanceTo(Vec3.atCenterOf(e.pos)) <= PORTEE
                 && ArrosoirItem.est(p.getMainHandItem(), CLE) && e.level.isLoaded(e.pos) && TuyauBlock.fuit(e.level.getBlockState(e.pos));
-        int tours = e.tours + 1;
-        if (valide && tours < TOURS) {
-            ESSAIS.put(p.getUUID(), new Essai(e.level, e.pos, tours, h));
-            e.level.playSound(null, e.pos, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.8F, 0.8F + tours * 0.2F);
+        if (!valide || !(e.level.getBlockEntity(e.pos) instanceof FuiteBlockEntity f)) {
+            finir(p);
             return;
         }
+        long h = e.level.getGameTime();
+        // Plus vite que la main ne peut tourner : la vis n'avance que de ce qui est possible.
+        int avance = Math.round(Math.min(60, h - e.heure + 3) * 100 / (TOUR * tours())), avant = f.serre();
+        int n = Math.min(Math.min(serre, 100), avant + avance);
+        ESSAIS.put(p.getUUID(), new Essai(e.level, e.pos, h));
+        if (n == avant) return;
+        f.serrer(n);
+        if (n / 10 != avant / 10) e.level.playSound(p, e.pos, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.6F, 0.7F + n * 0.006F);
+        if (n < 100) return;
+        finir(p);
+        reparer(e.level, e.pos);
+    }
+
+    private static void finir(ServerPlayer p) {
         ESSAIS.remove(p.getUUID());
         Gestes.montrer(p, Gestes.Type.SERRER, false);
-        if (valide) reparer(p, e.level, e.pos);
     }
 
     /** Serveur → client : à toi de serrer. */
@@ -89,10 +111,10 @@ public final class Serrage {
         }
     }
 
-    /** Client → serveur : un tour réussi, ou le geste abandonné. */
-    public record Coup(boolean reussi) implements CustomPacketPayload {
-        public static final Type<Coup> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "agriculture_serrage_coup"));
-        public static final StreamCodec<ByteBuf, Coup> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Coup::reussi, Coup::new);
+    /** Client → serveur : où en est la vis, 0 à 100 ; négatif : le joueur arrête. */
+    public record Tourne(int serre) implements CustomPacketPayload {
+        public static final Type<Tourne> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "agriculture_serrage_tourne"));
+        public static final StreamCodec<ByteBuf, Tourne> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Tourne::serre, Tourne::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -102,8 +124,8 @@ public final class Serrage {
 
     static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").playToClient(Ouvre.TYPE, Ouvre.STREAM_CODEC, (o, ctx) -> ctx.enqueueWork(() -> ouvreur.accept(o.pos())))
-                .playToServer(Coup.TYPE, Coup.STREAM_CODEC, (c, ctx) -> ctx.enqueueWork(() -> {
-                    if (ctx.player() instanceof ServerPlayer p) coup(p, c.reussi());
+                .playToServer(Tourne.TYPE, Tourne.STREAM_CODEC, (c, ctx) -> ctx.enqueueWork(() -> {
+                    if (ctx.player() instanceof ServerPlayer p) tourner(p, c.serre());
                 }));
     }
 
