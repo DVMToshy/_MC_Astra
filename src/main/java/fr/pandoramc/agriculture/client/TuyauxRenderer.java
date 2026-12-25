@@ -99,7 +99,7 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
         switch (be.materiel()) {
             case RAMPE_GOUTTEURS -> {
                 raccords(be, t, new Vec3(8, 24.6, 14.4), new Vec3(8, 24.6, 12.6));
-                gouttes(be, l, List.of(modele(be, 3.8, 22.6, 12.6), modele(be, 11.6, 22.6, 12.6)));
+                gouttes(be, l, List.of(modele(be, 4, 21.2, 12.6), modele(be, 12, 21.2, 12.6)));
             }
             case ASPERSEUR -> raccords(be, t, new Vec3(8, 14.2, 8));
             case BIDON_GOUTTE_A_GOUTTE -> gouttes(be, l, List.of(modele(be, 8, 8.4, 2.3)));
