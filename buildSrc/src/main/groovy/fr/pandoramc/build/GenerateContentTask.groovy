@@ -35,6 +35,7 @@ import java.nio.file.StandardCopyOption
 abstract class GenerateContentTask extends DefaultTask {
 
     static final List<String> TYPES = ['simple', 'food', 'sword', 'pickaxe', 'axe', 'shovel', 'hoe']
+    static final List<String> SONS_LUMIERE = ['bouton', 'flamme', 'fusee', 'baton', 'bocal']
     static final List<String> TOOL_TYPES = ['sword', 'pickaxe', 'axe', 'shovel', 'hoe']
     /** Cases d'équipement de l'inventaire RP (en plus de l'armure). */
     static final List<String> EQUIPMENTS = ['cagoule', 'collier', 'gilet', 'sac', 'montre']
@@ -145,6 +146,15 @@ abstract class GenerateContentTask extends DefaultTask {
                     writeTextures(m, out, modId, 'item', autre)
                     write(new File(out, "assets/${modId}/models/item/${autre}.json"), m.model("${modId}:item/${autre}", null))
                     itemModel.overrides = (itemModel.overrides ?: []) + [[predicate: [("${modId}:motif".toString()): i + 1], model: "${modId}:item/${autre}".toString()]]
+                }
+                if (item.lumiere) {
+                    // Lumière portable : le modèle allumé, <id>_allume.bbmodel, choisi par la propriété « allume ».
+                    String autre = "${id}_allume"
+                    BbModel m = readModel(new File(itemsDir, "${autre}.bbmodel"), "content/items/${autre}.bbmodel", false, (data as Map).keepDisplay == true)
+                    if (m == null) return
+                    writeTextures(m, out, modId, 'item', autre)
+                    write(new File(out, "assets/${modId}/models/item/${autre}.json"), m.model("${modId}:item/${autre}", null))
+                    itemModel.overrides = (itemModel.overrides ?: []) + [[predicate: [("${modId}:allume".toString()): 1], model: "${modId}:item/${autre}".toString()]]
                 }
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), itemModel)
                 item.model = true
@@ -1034,6 +1044,21 @@ abstract class GenerateContentTask extends DefaultTask {
                          thirst      : number(f.thirst, f.drink == true ? 4 : 0, 0, 20, true, "${where} : \"food.thirst\" (soif rendue)"),
                          expiryDays  : number(f.expiryDays, 3, 0, 3650, false, "${where} : \"food.expiryDays\" (jours de jeu)"),
                          effects     : effects]
+        }
+
+        if (data.lumiere != null) {
+            // Lumière portable qu'on allume et éteint au clic droit (voir fr.pandoramc.lumiere).
+            Map l = data.lumiere instanceof Map ? data.lumiere as Map : [:]
+            String son = l.son ?: 'bouton'
+            if (type != 'simple') errors << "${where} : seul un item simple peut éclairer."
+            if (!(son in SONS_LUMIERE)) errors << "${where} : \"lumiere.son\" doit être ${SONS_LUMIERE.join(', ')}."
+            item.lumiere = [force   : number(l.force, 14, 1, 15, true, "${where} : \"lumiere.force\""),
+                            rayon   : number(l.rayon, 8, 1, 15, false, "${where} : \"lumiere.rayon\" (blocs)"),
+                            faisceau: number(l.faisceau, 0, 0, 48, false, "${where} : \"lumiere.faisceau\" (blocs)"),
+                            flamme  : l.flamme == true,
+                            tete    : l.tete == true,
+                            son     : son]
+            item.stack = 1
         }
 
         if (data.cuisson != null) {

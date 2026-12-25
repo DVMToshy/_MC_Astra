@@ -88,6 +88,9 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.labo.client.Hallucinations.class);
         modEventBus.addListener(fr.pandoramc.laptop.client.LaptopRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.computer.client.ComputerRenderer::registerModels);
+        // Lumières portables : lumière autour des joueurs, touche de la lampe frontale.
+        fr.pandoramc.lumiere.client.LumiereClient.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.lumiere.client.LumiereClient.class);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.TaczNotice.class);
