@@ -71,6 +71,7 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::modeles);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::filtres);
+        modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::recharger);
         modEventBus.addListener(fr.pandoramc.ambiance.client.AmbianceRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::couleurs);
         modEventBus.addListener(fr.pandoramc.labo.client.LaboClient::motifs);

@@ -3,13 +3,11 @@ package fr.pandoramc.atelier.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
-import fr.pandoramc.atelier.Atelier.Dossier;
-import fr.pandoramc.atelier.Etapes;
 import net.minecraft.Util;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 
-/** Le travail par étapes vu par les autres : les gestes des bras et l'outil dans la main, différents à chaque étape ({@link Etapes}). */
+/** Le travail par étapes vu par les autres : les gestes des bras et l'outil dans la main, différents à chaque étape ({@link fr.pandoramc.atelier.Etapes}). */
 final class EtabliVue {
     private EtabliVue() {
     }
@@ -21,10 +19,6 @@ final class EtabliVue {
     private static float doux(float t) {
         t = Mth.clamp(t, 0F, 1F);
         return t * t * (3F - 2F * t);
-    }
-
-    static String etape(Dossier d, int coups) {
-        return Etapes.de(d).get(Etapes.rang(d, coups)).icone();
     }
 
     /** Le marteau, de la table (0) à levé (1). */
@@ -98,7 +92,25 @@ final class EtabliVue {
             case "trier" -> new float[] {60 + 6 * Mth.sin(t * 5), 14 + 16 * Mth.sin(t * 1.7F), 0, 60 + 6 * Mth.sin(t * 4 + 2), 18 + 12 * Mth.sin(t * 1.3F + 1), 42, 12 * Mth.sin(t * 1.5F)};
             case "redresser" -> new float[] {60 + 50 * marteau(t), 12, 0, 60, 26, 38, 0};
             case "percer" -> new float[] {84 + 3 * Mth.sin(t * 9), 20, 0, 70 + 9 * Mth.cos(t * 9), 24 + 7 * Mth.sin(t * 9), 40, 0};
-            case "enrouler" -> new float[] {62 + 13 * Mth.cos(t * 5), 16 + 12 * Mth.sin(t * 5), 0, 62 - 6 * Mth.cos(t * 5), 20, 34, 2 * s};
+            case "cisailler" -> new float[] {64 + 7 * Mth.sin(t * 5), 24 - 22 * doux(t % 3 / 3), 0, 60, 24, 42, 10 * Mth.cos(t)};
+            case "tailler" -> {
+                // de grands coups qui s'éloignent du corps
+                float p = t % 1.1F / 1.1F, k = p < 0.4F ? doux(p / 0.4F) : 1 - doux((p - 0.4F) / 0.6F);
+                yield new float[] {56 + 26 * k, 20 - 18 * k, 0, 58, 26, 40, 4 * s};
+            }
+            case "tronconner", "limer" -> new float[] {56 + 15 * Mth.sin(t * 6), 6, 0, 62, 24, 40, -4};
+            case "poncer", "polir", "derouiller" -> new float[] {60 + 9 * Mth.cos(t * 7), 14 + 14 * Mth.sin(t * 7), 0, 58, 26, 40, 4 * s};
+            case "affuter" -> new float[] {60 + 14 * Mth.sin(t * 4), 18, 0, 60 + 14 * Mth.sin(t * 4), 18, 40, 0};
+            case "coller" -> new float[] {66 + 2 * s, 22 - 26 * doux(t % 4 / 4), 0, 58, 26, 42, 8 * Mth.cos(t * 1.57F)};
+            case "boulonner" -> {
+                float k = t % 1.6F / 1.6F;
+                yield new float[] {56 + 8 * k, 28 - 38 * (k < 0.7F ? doux(k / 0.7F) : 1 - doux((k - 0.7F) / 0.3F)), 0, 60, 26, 40, 0};
+            }
+            case "monter" -> {
+                float k = doux(0.5F + 0.7F * Mth.sin(t * 2.2F));
+                yield new float[] {58 + 14 * k, 6 + 22 * k, 0, 58, 24, 44, 3 * s};
+            }
+            case "bander", "enrouler" -> new float[] {62 + 13 * Mth.cos(t * 5), 16 + 12 * Mth.sin(t * 5), 0, 62 - 6 * Mth.cos(t * 5), 20, 34, 2 * s};
             case "nouer" -> new float[] {60 + 12 * Mth.sin(t * 3), 20 - 14 * Mth.cos(t * 3), 0, 60 - 12 * Mth.sin(t * 3), 20 - 14 * Mth.cos(t * 3), 42, 0};
             default -> new float[] {60, 18, 0, 60, 20, 36, 0};
         };
@@ -107,14 +119,46 @@ final class EtabliVue {
     /** {@code ps} dans la main droite, pouce vers le haut : +y vers les doigts tendus, +z vers le sol, en pixels / 16. */
     static void dansLaMain(PoseStack ps, MultiBufferSource buffers, int light, String etape) {
         switch (etape) {
-            case "tracer" -> tenu(ps, buffers, light, Modeles.CRAYON, 0.55F, 6, 42, 0);
-            case "vernir" -> tenu(ps, buffers, light, Modeles.PINCEAU, 0.6F, 7.5F, 34, 0);
+            case "tracer" -> outil(ps, buffers, light, "crayon", 0.7F, 8, 20);
+            case "vernir" -> outil(ps, buffers, light, "pinceau", 0.6F, 9, 34);
+            case "tailler" -> outil(ps, buffers, light, "couteau", 0.55F, 11.5F, 10);
+            case "limer" -> outil(ps, buffers, light, "lime", 0.6F, 12.4F, -20);
+            case "scier" -> outil(ps, buffers, light, "scie_guichet", 0.7F, 14.6F, -25);
+            case "tronconner" -> outil(ps, buffers, light, "scie_metaux", 0.6F, 11.6F, 0);
+            case "coller" -> outil(ps, buffers, light, "colle", 0.55F, 8, 50);
+            case "boulonner" -> outil(ps, buffers, light, "cle", 0.6F, 15, -25);
+            case "visser" -> {
+                ps.mulPose(Axis.XP.rotationDegrees(56));
+                ps.mulPose(Axis.YP.rotationDegrees(temps() * 240 % 360));
+                outil(ps, buffers, light, "tournevis", 0.5F, 15, 0);
+            }
+            case "poncer" -> sousLaPaume(ps, buffers, light, "ponceuse", 0.65F, 2.4F);
+            case "polir" -> sousLaPaume(ps, buffers, light, "chiffon", 0.65F, 1.4F);
+            case "derouiller" -> outil(ps, buffers, light, "brosse", 0.6F, 13.4F, -25);
+            case "redresser", "clouer" -> {
+                // la tête devant, la frappe vers la table
+                ps.mulPose(Axis.XP.rotationDegrees(90));
+                ps.mulPose(Axis.ZP.rotationDegrees(180));
+                ps.scale(0.62F, 0.62F, 0.62F);
+                ps.translate(0, -3.4F / 16, -13F / 16);
+                Maille.de("marteau").dessiner(ps, buffers, light);
+            }
+            case "cisailler" -> {
+                ps.mulPose(Axis.XP.rotationDegrees(190));
+                ps.scale(0.5F, 0.5F, 0.5F);
+                ps.translate(0, -9.5F / 16, 0);
+                for (int i = -1; i <= 1; i += 2) {
+                    ps.pushPose();
+                    ps.mulPose(Axis.ZP.rotationDegrees(i * (9 + 7 * Mth.sin(temps() * 5))));
+                    Maille.de(i < 0 ? "cisaille_b" : "cisaille_a").dessiner(ps, buffers, light);
+                    ps.popPose();
+                }
+            }
+            case "bander" -> tenu(ps, buffers, light, Modeles.ROULEAU, 0.55F, 1, -90, temps() * 300 % 360);
             case "epingler" -> tenu(ps, buffers, light, Modeles.EPINGLE, 0.6F, 4.5F, 60, 0);
             case "coudre" -> tenu(ps, buffers, light, Modeles.AIGUILLE, 0.55F, 6, 24, 0);
-            case "scier" -> tenu(ps, buffers, light, Modeles.SCIE, 0.8F, 1.5F, 14, 0);
             case "raboter" -> tenu(ps, buffers, light, Modeles.RABOT, 0.7F, 3, 0, 0);
             case "repasser" -> tenu(ps, buffers, light, Modeles.FER, 0.7F, 1.5F, 0, 0);
-            case "clouer" -> tenu(ps, buffers, light, Modeles.MARTEAU, 0.74F, 4.5F, 0, 90);
             case "peser" -> tenu(ps, buffers, light, Modeles.CUILLERE, 0.6F, 7, 10, 90 + 60 * doux(0.5F + 0.6F * Mth.sin(temps() * 2)));
             case "verser" -> tenu(ps, buffers, light, Modeles.FLACON_AMBRE, 0.46F, 3, 60, 0);
             case "broyer" -> tenu(ps, buffers, light, Modeles.PILON, 0.5F, 7, -70, 0);
@@ -126,10 +170,8 @@ final class EtabliVue {
             case "souder" -> tenu(ps, buffers, light, Modeles.FER_SOUDER, 0.45F, 8, 214, 0);
             case "cabler" -> tenu(ps, buffers, light, Modeles.FICHE, 0.6F, 4, 200, 0);
             case "engrenages" -> tenu(ps, buffers, light, Modeles.ENGRENAGE, 0.45F, 2.5F, -90, 0);
-            case "visser" -> tenu(ps, buffers, light, Modeles.TOURNEVIS, 0.5F, 9, 236, temps() * 240 % 360);
             case "serrer" -> tenu(ps, buffers, light, Modeles.CLE, 0.55F, 9, 190, 0);
             case "demarrer" -> tenu(ps, buffers, light, Modeles.POIGNEE, 0.6F, 1, 0, 0);
-            case "redresser" -> tenu(ps, buffers, light, Modeles.MARTEAU, 0.62F, 2, 0, -90);
             case "percer" -> {
                 // la main tient la poignée, tout en haut de la perceuse
                 ps.translate(0, 1.5F / 16, 0);
@@ -155,6 +197,23 @@ final class EtabliVue {
                 // à la machine, au réchaud, au filtre, à la presse ou pour nouer, les mains sont libres
             }
         }
+    }
+
+    /** Un modèle en triangles : la pointe à l'origine, le manche vers +y, tenu à la distance {@code prise}. */
+    private static void outil(PoseStack ps, MultiBufferSource buffers, int light, String nom, float taille, float prise, float penche) {
+        ps.mulPose(Axis.XP.rotationDegrees(penche + 180));
+        ps.scale(taille, taille, taille);
+        ps.translate(0, -prise / 16, 0);
+        Maille.de(nom).dessiner(ps, buffers, light);
+    }
+
+    /** Un bloc ou un chiffon à plat sous la main. */
+    private static void sousLaPaume(PoseStack ps, MultiBufferSource buffers, int light, String nom, float taille, float haut) {
+        ps.translate(0, 2F / 16, 0);
+        ps.mulPose(Axis.XP.rotationDegrees(-90));
+        ps.scale(taille, taille, taille);
+        ps.translate(0, -(1.6F / taille + haut) / 16, 0);
+        Maille.de(nom).dessiner(ps, buffers, light);
     }
 
     /** {@code avance} : de combien l'outil dépasse vers l'avant ; {@code penche} : la pointe vers la table. */

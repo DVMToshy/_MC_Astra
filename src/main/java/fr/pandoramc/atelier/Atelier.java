@@ -44,7 +44,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur), réglé
  * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
  * Fabriquer = poser les ingrédients à leur place puis réussir les gestes du métier (joués dans client.Fabrication ; à la forge,
- * les étapes de {@link Forge}, aux autres tables celles de {@link Etapes}) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
+ * les étapes de {@link Forge}, aux autres tables celles de {@link Etapes}, choisies d'après la recette) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
  * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
  */
 public final class Atelier {
@@ -71,11 +71,12 @@ public final class Atelier {
             return name().toLowerCase(java.util.Locale.ROOT);
         }
 
-        /** Gestes réussis pour finir un objet, et erreurs qui le ratent. */
-        public int coups() {
-            return this == FORGE ? Forge.COUPS : Etapes.coups(this);
+        /** Gestes réussis pour finir cet objet. */
+        public int coups(Recette r) {
+            return this == FORGE ? Forge.COUPS : Etapes.coups(Etapes.pour(this, r));
         }
 
+        /** Erreurs qui ratent l'objet. */
         public int erreurs() {
             return Forge.ERREURS;
         }
@@ -92,10 +93,15 @@ public final class Atelier {
     /** Messages du joueur : un ingrédient posé, un geste réussi, une erreur. */
     public static final int POSER = 0, REUSSI = 1, ERREUR = 2;
 
-    /** {@code posees} : un bit par ingrédient posé. */
-    private record Travail(ServerLevel level, BlockPos pos, Dossier dossier, String item, int nombre, int debut, int duree, int posees, int coups, int erreurs) {
+    /** {@code etapes} : celles de la recette au début du travail ; {@code posees} : un bit par ingrédient posé. */
+    private record Travail(ServerLevel level, BlockPos pos, Dossier dossier, String item, List<Etapes.Etape> etapes, int total, int nombre, int debut, int duree, int posees, int coups, int erreurs) {
         Travail avec(int posees, int coups, int erreurs) {
-            return new Travail(level, pos, dossier, item, nombre, debut, duree, posees, coups, erreurs);
+            return new Travail(level, pos, dossier, item, etapes, total, nombre, debut, duree, posees, coups, erreurs);
+        }
+
+        /** Le nom de l'étape en cours, pour ceux qui regardent (vide à la forge). */
+        String etape() {
+            return etapes.isEmpty() ? "" : etapes.get(Etapes.rang(etapes, coups)).icone();
         }
 
         boolean pose() {
@@ -225,7 +231,7 @@ public final class Atelier {
         else if (TRAVAUX.values().stream().anyMatch(t -> t.level() == player.level() && t.pos().equals(pos))) refuse(player, "Quelqu'un travaille déjà ici.");
         else if (Composants.manque(player, r) > 0) refuse(player, "Il te manque des ingrédients.");
         else {
-            TRAVAUX.put(player.getUUID(), new Travail(player.serverLevel(), pos, d, item, r.ingredients().size(), player.server.getTickCount(), r.temps() * 20, 0, 0, 0));
+            TRAVAUX.put(player.getUUID(), new Travail(player.serverLevel(), pos, d, item, Etapes.pour(d, r), d.coups(r), r.ingredients().size(), player.server.getTickCount(), r.temps() * 20, 0, 0, 0));
             BlockState state = player.level().getBlockState(pos);
             if (state.getBlock() instanceof AmbianceBlock b) Montage.placer(player, state, AmbianceBlock.point(pos, state, poste(b), 0, -5.8));
             montrer(player);
@@ -244,8 +250,8 @@ public final class Atelier {
 
     private static VuePayload vue(ServerPlayer player) {
         Travail t = TRAVAUX.get(player.getUUID());
-        return t == null ? new VuePayload(player.getId(), BlockPos.ZERO, "", "", FIN, 0, 0)
-                : new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), t.pose() ? TRAVAIL : POSE, t.posees(), t.coups());
+        return t == null ? new VuePayload(player.getId(), BlockPos.ZERO, "", "", "", FIN, 0, 0)
+                : new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), t.etape(), t.pose() ? TRAVAIL : POSE, t.posees(), t.coups());
     }
 
     /** Envoie ce que fait ce joueur à lui et à tous ceux qui le voient. */
@@ -261,7 +267,7 @@ public final class Atelier {
 
     private static void geste(ServerPlayer player, int type, int piece) {
         Travail t = TRAVAUX.get(player.getUUID());
-        if (t == null || t.coups() >= t.dossier().coups()) return;
+        if (t == null || t.coups() >= t.total()) return;
         if (type == POSER) {
             if (piece < 0 || piece >= t.nombre() || (t.posees() >> piece & 1) != 0) return;
             t = t.avec(t.posees() | 1 << piece, t.coups(), t.erreurs());
@@ -272,7 +278,7 @@ public final class Atelier {
                 Forge f = Forge.etape(t.coups());
                 t.level().playSound(null, t.pos(), f.son, SoundSource.BLOCKS, f.volume, f.ton * hasard);
             } else {
-                Etapes.Etape e = Etapes.de(t.dossier()).get(Etapes.rang(t.dossier(), t.coups()));
+                Etapes.Etape e = t.etapes().get(Etapes.rang(t.etapes(), t.coups()));
                 t.level().playSound(null, t.pos(), e.son(), SoundSource.BLOCKS, e.volume(), e.ton() * hasard);
             }
             t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
@@ -314,7 +320,7 @@ public final class Atelier {
             refuse(player, "Travail interrompu : tu gardes tes ingrédients.");
             return;
         }
-        if (t.coups() >= t.dossier().coups() && player.server.getTickCount() - t.debut() >= t.duree()) finir(player, t);
+        if (t.coups() >= t.total() && player.server.getTickCount() - t.debut() >= t.duree()) finir(player, t);
     }
 
     /** Tous les gestes réussis et le temps écoulé : les ingrédients sont pris et l'objet donné. */
@@ -332,7 +338,7 @@ public final class Atelier {
         while (!objet.isEmpty()) player.getInventory().placeItemBackInInventory(objet.split(objet.getMaxStackSize()));
         t.level().playSound(null, t.pos(), SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.6F, 0.8F);
         PacketDistributor.sendToPlayer(player, new ResultPayload(true, nom));
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), FINAL, 0, t.dossier().coups()));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), t.etape(), FINAL, 0, t.total()));
     }
 
     // ---- réseau ----
@@ -401,18 +407,19 @@ public final class Atelier {
         }
     }
 
-    /** Serveur → clients : ce que fait ce joueur à la table ({@code phase} FIN = plus rien). */
-    public record VuePayload(int entity, BlockPos pos, String dossier, String item, int phase, int posees, int coups) implements CustomPacketPayload {
+    /** Serveur → clients : ce que fait ce joueur à la table ({@code etape} : {@link Etapes}, {@code phase} FIN = plus rien). */
+    public record VuePayload(int entity, BlockPos pos, String dossier, String item, String etape, int phase, int posees, int coups) implements CustomPacketPayload {
         public static final Type<VuePayload> TYPE = Atelier.type("atelier_vue");
         public static final StreamCodec<FriendlyByteBuf, VuePayload> STREAM_CODEC = StreamCodec.of((b, p) -> {
             b.writeVarInt(p.entity());
             b.writeBlockPos(p.pos());
             b.writeUtf(p.dossier(), 32);
             b.writeUtf(p.item(), 120);
+            b.writeUtf(p.etape(), 32);
             b.writeVarInt(p.phase());
             b.writeVarInt(p.posees());
             b.writeVarInt(p.coups());
-        }, b -> new VuePayload(b.readVarInt(), b.readBlockPos(), b.readUtf(32), b.readUtf(120), b.readVarInt(), b.readVarInt(), b.readVarInt()));
+        }, b -> new VuePayload(b.readVarInt(), b.readBlockPos(), b.readUtf(32), b.readUtf(120), b.readUtf(32), b.readVarInt(), b.readVarInt(), b.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

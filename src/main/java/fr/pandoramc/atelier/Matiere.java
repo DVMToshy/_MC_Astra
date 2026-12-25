@@ -1,0 +1,82 @@
+package fr.pandoramc.atelier;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Ce qu'est un ingrédient, deviné d'après les mots de son identifiant : c'est ce qui choisit les outils et les étapes ({@link Etapes}). Un
+ * objet ajouté plus tard est reconnu s'il porte un de ces mots (« planche_de_chene » : du bois) ; sinon c'est une {@link #PIECE} à monter.
+ */
+enum Matiere {
+    // l'ordre compte : le premier qui reconnaît un mot gagne
+    CLOUS("clou*", "nail*"),
+    VIS("vis", "screw*"),
+    BOULONS("ecrou*", "boulon*", "rivet*", "bolt*"),
+    COLLE("colle", "resine", "goudron", "glue", "slime*", "resin*"),
+    ADHESIF("adhesif", "scotch", "chatterton", "sparadrap", "tape"),
+    AIGUILLE("aiguille", "suture", "needle"),
+    POUDRE_NOIRE("canon&poudre", "gunpowder"),
+    DOUILLE("balle&usagee", "douille*", "casing*"),
+    CABLE("fil&electrique", "cable*", "wire*"),
+    CIRCUIT("circuit*", "fusible", "interrupteur", "antenne", "ecran", "camera", "telecommande", "parleur", "aimant", "redstone", "repeater", "comparator"),
+    PILE("pile", "batterie", "battery"),
+    LUMIERE("ampoule", "lampe", "phare", "neon", "glowstone", "lantern"),
+    ROUAGE("engrenage", "roulement", "ressort", "courroie", "poulie", "moteur", "ventilateur", "piston", "pompe", "gear*", "spring"),
+    CAOUTCHOUC("caoutchouc", "pneu", "rubber"),
+    TUYAU("tuyau*", "tube*", "pipe*", "canon"),
+    LAME("lame", "couteau*", "croc*", "griffe*", "corne*", "incisives", "epines", "silex", "flint", "scalpel"),
+    VERRE("verre", "vitre", "glass*", "bocal", "fiole"),
+    CORDE("bobine&fer", "corde", "ficelle", "lacet*", "liane", "tendons", "rope*", "lead"),
+    FIL("bobine", "fil", "soie", "string", "thread*"),
+    FERRAILLE("ferraille", "rouille*", "conserve", "canette*", "scrap*"),
+    TOLE("tole", "plaque", "acier", "fer", "cuivre", "metal", "lingot*", "iron", "copper", "steel", "ingot"),
+    BRANCHE("buche*", "branche*", "baton*", "manche*", "tige", "stick", "log", "logs"),
+    BOIS("planche*", "bois", "palette*", "contreplaque", "plank*", "wood*", "ecorce"),
+    CUIR("cuir*", "peau*", "leather", "hide"),
+    TISSU("tissu*", "bache*", "toile*", "drap*", "laine", "coton", "vetement*", "bandage*", "compresse*", "wool", "carpet", "cloth"),
+    LIQUIDE("eau", "desinfectant", "alcool", "bourbon", "biere", "serum", "vaccin", "morphine", "huile", "miel", "bouteille*", "sang", "lait", "water", "potion", "goutte"),
+    PLANTE("feuille", "fleur", "petale", "racine*", "brins", "champignon*", "chapeau", "marguerite", "trefle", "fougere", "mousse", "bulbe", "clochette", "spores", "mures", "morille",
+            "cepe*", "coulemelle*", "girolle*", "pleurote*", "shiitake*", "polypore", "quenouille", "graines", "mycelium", "flower", "leaves", "seeds"),
+    SEC("poudre*", "sel", "sucre", "cendre*", "charbon", "engrais", "platre", "ciment", "doliprane", "antibiotiques", "vitamines", "medicaments", "pastille*", "farine", "coal", "sugar", "dust"),
+    PIECE;
+
+    /** Tous ces mots ({@code &}), ou un mot qui commence ainsi ({@code *}). */
+    private final String[][] mots;
+
+    private static final Map<String, Matiere> MEMOIRE = new ConcurrentHashMap<>();
+    private static final List<String> LAMES = List.of("couteau", "hache", "scie", "scalpel", "ciseaux", "machette", "epee", "rasoir", "pioche", "sword", "axe", "pickaxe", "shears");
+
+    Matiere(String... mots) {
+        this.mots = Arrays.stream(mots).map(m -> m.split("&")).toArray(String[][]::new);
+    }
+
+    static Matiere de(String id) {
+        return MEMOIRE.computeIfAbsent(id, i -> {
+            List<String> l = mots(i);
+            for (Matiere m : values()) for (String[] tous : m.mots) if (Arrays.stream(tous).allMatch(mot -> l.stream().anyMatch(x -> reconnait(mot, x)))) return m;
+            return PIECE;
+        });
+    }
+
+    private static List<String> mots(String id) {
+        return List.of(id.substring(id.indexOf(':') + 1).toLowerCase(Locale.ROOT).split("[_/.-]+"));
+    }
+
+    private static boolean reconnait(String mot, String x) {
+        return mot.endsWith("*") ? x.startsWith(mot.substring(0, mot.length() - 1)) : x.equals(mot);
+    }
+
+    /** Une matière qu'on découpe ou qu'on taille à la forme de l'objet. */
+    boolean forme() {
+        return this == BOIS || this == BRANCHE || this == TISSU || this == CUIR || this == CAOUTCHOUC || this == TOLE;
+    }
+
+    /** L'objet fabriqué coupe : il faudra l'affûter. */
+    static boolean lame(String id) {
+        List<String> l = mots(id);
+        return l.stream().anyMatch(LAMES::contains) || l.contains("lance") && !l.contains("arrosage") && !l.contains("roquettes");
+    }
+}
