@@ -152,6 +152,8 @@ public class PandoraMC {
         // Livres de comptes : le marchand y écrit après les ventes.
         fr.pandoramc.comptes.Ledgers.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.ambiance.Ambiance.BLOCK_ENTITIES.register(modEventBus);
+        // Jeux de plateau à deux : échecs et dames.
+        fr.pandoramc.plateau.Plateaux.register(modEventBus);
         fr.pandoramc.tente.Tentes.BLOCK_ENTITIES.register(modEventBus);
         // Catalogues de troc : articles présentés par un joueur, lus par tous une fois le livre posé.
         fr.pandoramc.catalogue.Catalogues.register(modEventBus);

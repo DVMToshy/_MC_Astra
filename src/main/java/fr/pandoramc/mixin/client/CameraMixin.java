@@ -7,12 +7,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import fr.pandoramc.agriculture.client.SerrageClient;
+import fr.pandoramc.plateau.client.PlateauVue;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 
-/** La caméra s'approche de la vis qu'on resserre. */
+/** La caméra s'approche de la vis qu'on resserre, ou se penche au-dessus de l'échiquier. */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
     @Shadow
@@ -31,8 +32,14 @@ public abstract class CameraMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void pandoramc$approche(BlockGetter level, Entity entity, boolean detached, boolean reverse, float partial, CallbackInfo ci) {
         SerrageClient.Vue v = SerrageClient.camera(position, yRot, xRot);
-        if (v == null) return;
-        setPosition(v.oeil());
-        setRotation(v.yaw(), v.pitch());
+        if (v != null) {
+            setPosition(v.oeil());
+            setRotation(v.yaw(), v.pitch());
+            return;
+        }
+        PlateauVue.Camera p = PlateauVue.camera(position, yRot, xRot);
+        if (p == null) return;
+        setPosition(p.oeil());
+        setRotation(p.yaw(), p.pitch());
     }
 }

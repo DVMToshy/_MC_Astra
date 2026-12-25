@@ -70,6 +70,10 @@ public class PandoraMCClient {
         // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.
         modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::modeles);
+        // Échecs et dames : pièces, caméra penchée sur le plateau, bras de celui qui joue.
+        modEventBus.addListener(fr.pandoramc.plateau.client.PlateauRenderer::registerModels);
+        fr.pandoramc.plateau.client.PlateauVue.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.plateau.client.PlateauVue.class);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::filtres);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::recharger);
         modEventBus.addListener(fr.pandoramc.ambiance.client.AmbianceRenderer::registerModels);
@@ -219,6 +223,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.GREFFE.get(), fr.pandoramc.agriculture.client.GreffeRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.plateau.Plateaux.TYPE.get(), fr.pandoramc.plateau.client.PlateauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.immobilier.SonnetteBlockEntity.TYPE.get(), fr.pandoramc.immobilier.client.SonnetteRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.catalogue.Catalogues.CATALOGUE.get(), fr.pandoramc.catalogue.client.CatalogueRenderer::new);
