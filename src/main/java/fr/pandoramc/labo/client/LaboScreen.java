@@ -778,9 +778,13 @@ public class LaboScreen extends Screen {
             case HARICOT -> Blocks.RED_TERRACOTTA;
             case PETIT_POIS -> Blocks.LIME_TERRACOTTA;
             case LENTILLE -> Blocks.ORANGE_TERRACOTTA;
+            case CAROTTE -> Blocks.BROWN_TERRACOTTA;
+            case OIGNON -> Blocks.BLACK_TERRACOTTA;
+            case LAITUE -> Blocks.LIGHT_GRAY_TERRACOTTA;
+            case MAIS -> Blocks.YELLOW_TERRACOTTA;
             default -> Blocks.SMOOTH_SANDSTONE;
         }).defaultBlockState();
-        boolean rond = graines == Plante.PETIT_POIS || graines == Plante.HARICOT;
+        boolean rond = graines == Plante.PETIT_POIS || graines == Plante.HARICOT || graines == Plante.MAIS;
         PoseStack ps = g.pose();
         for (int i = 0; i < 9; i++) {
             float a = i * 2.4F + yaw * Mth.DEG_TO_RAD, r = taille * 0.13F * Mth.sqrt(i), k = taille * 0.17F;

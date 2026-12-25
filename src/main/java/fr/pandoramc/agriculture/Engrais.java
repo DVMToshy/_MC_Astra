@@ -11,8 +11,8 @@ import org.jetbrains.annotations.Nullable;
 /** Les engrais : un bloc qui garde des doses, et ce qu'une dose fait dans un bac (F6 › Systèmes › Agriculture › Engrais). */
 public enum Engrais {
     COMPOSTEUR("Composteur", "dose_de_compost", "Aliments pourris, légumes", 8, 0, 2, 10, 100, 0, false),
-    SEAU_DE_CENDRE("Seau de cendre", "dose_de_cendre", "Charbon", 8, 8, 1, 0, 25, 0, false, Plante.TOMATE, Plante.COURGETTE),
-    FUMIER("Brouette de fumier", "dose_de_fumier", "Des bêtes à côté", 12, 12, 0, 10, 25, 24, false, Plante.POMME_DE_TERRE, Plante.HARICOT, Plante.PETIT_POIS, Plante.LENTILLE),
+    SEAU_DE_CENDRE("Seau de cendre", "dose_de_cendre", "Charbon", 8, 8, 1, 0, 25, 0, false, Plante.TOMATE, Plante.COURGETTE, Plante.CAROTTE, Plante.OIGNON),
+    FUMIER("Brouette de fumier", "dose_de_fumier", "Des bêtes à côté", 12, 12, 0, 10, 25, 24, false, Plante.POMME_DE_TERRE, Plante.HARICOT, Plante.PETIT_POIS, Plante.LENTILLE, Plante.LAITUE, Plante.CONCOMBRE, Plante.MAIS),
     ENGRAIS_CHIMIQUE("Engrais chimique", "dose_d_engrais_chimique", "Rien : sac à racheter", 16, 16, 0, 0, 100, 0, true),
     PURIN_DE_FOUGERE("Tonnelet de purin", "dose_de_purin", "Feuilles de fougère", 8, 0, 3, 5, 120, 24, true);
 

@@ -22,6 +22,11 @@ public enum Plante {
     HARICOT("Haricot vert", false, "haricot_vert", 1, 60, 25, 2, 3, 6),
     PETIT_POIS("Petit pois", false, "petits_pois", 1, 60, 25, 2, 3, 6),
     LENTILLE("Lentille", false, "lentilles", 1, 60, 25, 2, 3, 6),
+    CAROTTE("Carotte", false, "carotte", 1, 90, 30, 2, 4, 6),
+    OIGNON("Oignon", false, "oignon", 2, 60, 30, 2, 3, 4),
+    LAITUE("Laitue", false, "laitue", 1, 130, 15, 1, 2, 8),
+    CONCOMBRE("Concombre", false, "concombre", 2, 160, 30, 2, 3, 10),
+    MAIS("Maïs", false, "epi_de_mais", 2, 140, 35, 2, 3, 6),
     CHAMPIGNON_DE_PARIS("Champignon de Paris", true, "champignon", 0, 100, 20, 1, 3, 4),
     CEPE("Cèpe", true, "cepe_frais", 0, 100, 20, 1, 2, 6),
     GIROLLES("Girolle", true, "girolle", 0, 100, 20, 1, 2, 6),
@@ -67,6 +72,13 @@ public enum Plante {
     }
 
     public String etape(int i) {
+        // Ceux-là se récoltent avant de fleurir.
+        if (i == 2) switch (this) {
+            case CAROTTE: return "La racine grossit";
+            case OIGNON: return "Le bulbe grossit";
+            case LAITUE: return "La pomme se forme";
+            default: break;
+        }
         return (champignon ? ETAPES_CHAMPI : ETAPES)[Math.clamp(i, 0, 3)];
     }
 
@@ -79,6 +91,11 @@ public enum Plante {
             case HARICOT -> 0xE4FF86;
             case PETIT_POIS -> 0x9CFFE0;
             case LENTILLE -> 0xFFD680;
+            case CAROTTE -> 0xFFB866;
+            case OIGNON -> 0xFFEB8C;
+            case LAITUE -> 0xBCFF9C;
+            case CONCOMBRE -> 0x8AFFCC;
+            case MAIS -> 0xFFE480;
             case CHAMPIGNON_DE_PARIS -> 0x9CD2FF;
             case CEPE -> 0xFFCB7A;
             case GIROLLES -> 0xFFE67C;
