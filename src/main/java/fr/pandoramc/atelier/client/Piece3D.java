@@ -38,6 +38,8 @@ final class Piece3D {
     private final Maille dressee;
     /** Le contour vu de dessus, dans le sens direct, objet couché : x, z. */
     final List<float[]> contour;
+    /** Le même, pixel par pixel : c'est lui qui coupe la matière. */
+    private final List<float[]> marches = new ArrayList<>();
     /** Plaque brute autour du contour : x0, z0, x1, z1. */
     final float[] plaque;
 
@@ -71,7 +73,7 @@ final class Piece3D {
         // plat, ou long et fin comme un manche : couché
         debout = petit > 0.55F * moyen && moyen > 0.45F * grand;
         Matrix3f plat = couche(d);
-        contour = contour(faces, plat, longueur);
+        contour = contour(faces, plat, longueur, marches);
         Matrix3f face = new Matrix3f().rotateY((float) Math.PI);
         poser(maille, faces, debout && !travail ? face : plat, debout && !travail, longueur);
         dressee = debout && travail ? new Maille(0, false, false) : maille;
@@ -83,6 +85,34 @@ final class Piece3D {
         }
         plaque = new float[] {-x - 1.3F, -z - 1.1F, x + 1.3F, z + 1.1F};
         decouper();
+    }
+
+    /** Hauteur de l'objet terminé, tel que {@link #fini} le montre. */
+    float haut() {
+        return dressee.max.y;
+    }
+
+    /** La couleur moyenne d'un objet : celle de sa poudre ou de son liquide. */
+    static float[] couleur(ItemStack stack) {
+        double[] c = new double[4];
+        for (Face f : faces(stack)) {
+            NativeImage img = f.sprite.contents().getOriginalImage();
+            double aire = new Vector3f(f.p[1]).sub(f.p[0]).cross(new Vector3f(f.p[3]).sub(f.p[0])).length();
+            for (int i = 0; i < 9; i++) {
+                float a = (i % 3 + 0.5F) / 3, b = (i / 3 + 0.5F) / 3;
+                float u = Mth.lerp(a, f.uv[0][0], f.uv[2][0]), v = Mth.lerp(b, f.uv[0][1], f.uv[2][1]);
+                int x = Mth.clamp((int) (f.sprite.getUOffset(u) * img.getWidth()), 0, img.getWidth() - 1), y = Mth.clamp((int) (f.sprite.getVOffset(v) * img.getHeight()), 0, img.getHeight() - 1), p = img.getPixelRGBA(x, y);
+                int r = p & 255, g = p >> 8 & 255, bl = p >> 16 & 255;
+                if ((p >>> 24) < 128) continue;
+                // les couleurs vives comptent plus que le blanc de l'étiquette
+                double k = aire * (0.08 + (Math.max(r, Math.max(g, bl)) - Math.min(r, Math.min(g, bl))) / 255.0);
+                c[0] += r * k * (f.couleur >> 16 & 255) / 255;
+                c[1] += g * k * (f.couleur >> 8 & 255) / 255;
+                c[2] += bl * k * (f.couleur & 255) / 255;
+                c[3] += k;
+            }
+        }
+        return c[3] == 0 ? new float[] {0.8F, 0.8F, 0.75F} : new float[] {(float) (c[0] / c[3] / 255), (float) (c[1] / c[3] / 255), (float) (c[2] / c[3] / 255)};
     }
 
     // ---- modèle ----
@@ -180,7 +210,7 @@ final class Piece3D {
 
     // ---- silhouette ----
 
-    private static List<float[]> contour(List<Face> faces, Matrix3f r, float longueur) {
+    private static List<float[]> contour(List<Face> faces, Matrix3f r, float longueur, List<float[]> marches) {
         Vector3f[] b = bornes(faces, r);
         float k = echelle(b, false, longueur), cx = (b[0].x + b[1].x) / 2, cz = (b[0].z + b[1].z) / 2;
         float demi = longueur * 0.56F, pas = 2 * demi / GRILLE;
@@ -199,6 +229,12 @@ final class Piece3D {
         plein = gonfler(gonfler(plein, false), false);
         plein = principal(plein);
         List<float[]> bord = suivre(plein);
+        int c = bord.size();
+        for (int i = 0; i < c; i++) {
+            float[] a = bord.get((i + c - 1) % c), p = bord.get(i), q = bord.get((i + 1) % c);
+            // seulement les angles
+            if (p[0] - a[0] != q[0] - p[0] || p[1] - a[1] != q[1] - p[1]) marches.add(new float[] {p[0] * pas - demi, p[1] * pas - demi});
+        }
         List<float[]> out = new ArrayList<>();
         for (float[] p : lisser(bord)) out.add(new float[] {p[0] * pas - demi, p[1] * pas - demi});
         return out;
@@ -315,18 +351,18 @@ final class Piece3D {
 
     private void decouper() {
         float w = plaque[2] - plaque[0], h = plaque[3] - plaque[1];
-        int n = contour.size();
+        int n = marches.size();
         for (int j = 0; j < MASQUE; j++) for (int i = 0; i < MASQUE; i++) {
             float x = plaque[0] + (i + 0.5F) / MASQUE * w, z = plaque[1] + (j + 0.5F) / MASQUE * h, d2 = 1e9F;
             boolean dedans = false;
             for (int k = 0; k < n; k++) {
-                float[] a = contour.get(k), b = contour.get((k + 1) % n);
+                float[] a = marches.get(k), b = marches.get((k + 1) % n);
                 float dx = b[0] - a[0], dz = b[1] - a[1], t = Mth.clamp(((x - a[0]) * dx + (z - a[1]) * dz) / Math.max(1e-6F, dx * dx + dz * dz), 0, 1), ex = x - a[0] - t * dx, ez = z - a[1] - t * dz;
                 d2 = Math.min(d2, ex * ex + ez * ez);
                 if (a[1] > z != b[1] > z && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) dedans = !dedans;
             }
             float d = (float) Math.sqrt(d2) * (dedans ? 1 : -1);
-            masque.setPixelRGBA(i, j, 0xFF000000 | Math.round(255 * Mth.clamp(0.5F + d / 0.8F, 0, 1)));
+            masque.setPixelRGBA(i, j, 0xFF000000 | Math.round(255 * Mth.clamp(0.5F + d / 0.4F, 0, 1)));
         }
     }
 
@@ -436,17 +472,11 @@ final class Piece3D {
     /** La tranche de la coupe, entre deux points du contour (0 à 1), épaisse de {@code y0} à {@code y1}. */
     Maille tranche(Maille m, float y0, float y1, float de, float a, float k) {
         m.vider();
-        int n = contour.size();
+        int n = marches.size();
         for (int i = Math.round(de * n); i < Math.round(a * n); i++) {
-            float[] p = contour.get(i % n), q = contour.get((i + 1) % n), avant = contour.get((i + n - 1) % n), apres = contour.get((i + 2) % n);
-            float[] na = normale(avant, q), nb = normale(p, apres);
-            float u0 = i * k * 0.4F, u1 = u0 + (float) Math.hypot(q[0] - p[0], q[1] - p[1]) * k, v = (y1 - y0) * k;
-            m.sommet(p[0], y1, p[1], u0, 0, -1, na[0], 0, na[1]);
-            m.sommet(q[0], y1, q[1], u1, 0, -1, nb[0], 0, nb[1]);
-            m.sommet(q[0], y0, q[1], u1, v, -1, nb[0], 0, nb[1]);
-            m.sommet(p[0], y1, p[1], u0, 0, -1, na[0], 0, na[1]);
-            m.sommet(q[0], y0, q[1], u1, v, -1, nb[0], 0, nb[1]);
-            m.sommet(p[0], y0, p[1], u0, v, -1, na[0], 0, na[1]);
+            float[] p = marches.get(i % n), q = marches.get((i + 1) % n), no = normale(p, q);
+            float u0 = (p[0] + p[1]) * k, u1 = u0 + (float) Math.hypot(q[0] - p[0], q[1] - p[1]) * k, v = (y1 - y0) * k;
+            m.face(new Vector3f(p[0], y1, p[1]), new Vector3f(q[0], y1, q[1]), new Vector3f(q[0], y0, q[1]), new Vector3f(p[0], y0, p[1]), new Vector3f(no[0], 0, no[1]), new float[] {u0, 0, u1, v});
         }
         return m;
     }

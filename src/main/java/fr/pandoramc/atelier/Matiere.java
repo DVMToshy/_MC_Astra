@@ -37,7 +37,7 @@ enum Matiere {
     BOIS("planche*", "bois", "palette*", "contreplaque", "plank*", "wood*", "ecorce"),
     CUIR("cuir*", "peau*", "leather", "hide"),
     TISSU("tissu*", "bache*", "toile*", "drap*", "laine", "coton", "vetement*", "bandage*", "compresse*", "wool", "carpet", "cloth"),
-    LIQUIDE("eau", "desinfectant", "alcool", "bourbon", "biere", "serum", "vaccin", "morphine", "huile", "miel", "bouteille*", "sang", "lait", "water", "potion", "goutte"),
+    LIQUIDE("eau", "burette", "graisse", "desinfectant", "alcool", "bourbon", "biere", "serum", "vaccin", "morphine", "huile", "miel", "bouteille*", "sang", "lait", "water", "potion", "goutte"),
     PLANTE("feuille", "fleur", "petale", "racine*", "brins", "champignon*", "chapeau", "marguerite", "trefle", "fougere", "mousse", "bulbe", "clochette", "spores", "mures", "morille",
             "cepe*", "coulemelle*", "girolle*", "pleurote*", "shiitake*", "polypore", "quenouille", "graines", "mycelium", "flower", "leaves", "seeds"),
     SEC("poudre*", "sel", "sucre", "cendre*", "charbon", "engrais", "platre", "ciment", "doliprane", "antibiotiques", "vitamines", "medicaments", "pastille*", "farine", "coal", "sugar", "dust"),
@@ -48,6 +48,8 @@ enum Matiere {
 
     private static final Map<String, Matiere> MEMOIRE = new ConcurrentHashMap<>();
     private static final List<String> LAMES = List.of("couteau", "hache", "scie", "scalpel", "ciseaux", "machette", "epee", "rasoir", "pioche", "sword", "axe", "pickaxe", "shears");
+
+    private static final List<String> MACHINES = List.of("moteur", "ventilateur", "pompe", "generateur", "tronconneuse", "perceuse", "compresseur", "treuil", "engine", "motor", "fan");
 
     Matiere(String... mots) {
         this.mots = Arrays.stream(mots).map(m -> m.split("&")).toArray(String[][]::new);
@@ -78,5 +80,44 @@ enum Matiere {
     static boolean lame(String id) {
         List<String> l = mots(id);
         return l.stream().anyMatch(LAMES::contains) || l.contains("lance") && !l.contains("arrosage") && !l.contains("roquettes");
+    }
+
+    /** Une roue à monter sur un axe (engrenage, roulement). */
+    static boolean dents(String id) {
+        return mots(id).stream().anyMatch(m -> m.startsWith("engrenage") || m.equals("roulement") || m.startsWith("gear") || m.equals("poulie"));
+    }
+
+    /** Une carte électronique, sur laquelle on soude des pièces. */
+    static boolean carte(String id) {
+        return mots(id).stream().anyMatch(m -> m.startsWith("circuit") || m.equals("redstone") || m.equals("repeater") || m.equals("comparator"));
+    }
+
+    static boolean huile(String id) {
+        return mots(id).stream().anyMatch(m -> m.equals("huile") || m.equals("graisse") || m.equals("oil") || m.equals("burette"));
+    }
+
+    /** L'objet fabriqué tourne : on le lance à la fin. */
+    static boolean machine(String id) {
+        return mots(id).stream().anyMatch(m -> MACHINES.stream().anyMatch(m::startsWith));
+    }
+
+    private static boolean un(String id, String... mots) {
+        return mots(id).stream().anyMatch(m -> Arrays.stream(mots).anyMatch(m::startsWith));
+    }
+
+    /** L'objet fabriqué est fait de balles ou de cartouches. */
+    static boolean munition(String id) {
+        return un(id, "balle", "munition", "cartouche", "bullet", "ammo", "round") && !un(id, "cigarette");
+    }
+
+    /** 0 pistolet, 1 fusil, 2 chasse. */
+    static int calibre(String id) {
+        if (un(id, "cartouche", "chasse", "pompe", "plomb", "shell", "shotgun")) return 2;
+        return un(id, "fusil", "ak", "sniper", "mitrailleuse", "rifle", "long", "lourd", "762", "556") ? 1 : 0;
+    }
+
+    /** L'objet fabriqué est fait de cachets. */
+    static boolean cachets(String id) {
+        return un(id, "doliprane", "antibiotique", "vitamine", "medicament", "pastille", "comprime", "cachet", "pilule", "gelule", "pill");
     }
 }

@@ -37,6 +37,11 @@ final class Chantier extends Metier {
     private Tache tache;
     private float sortie, montre;
     private boolean fini;
+    private String dernierDecor;
+    /** À la forge : la force du feu, la chaleur du métal, et s'il est trempé. */
+    float feu, chaleur;
+    boolean froid;
+    private Metal metal;
     private float[] onde = {ForgeScene.W / 2F, ForgeScene.H / 2F};
 
     final Scene3D scene = new Scene3D();
@@ -56,7 +61,15 @@ final class Chantier extends Metier {
     final List<Reste> restes = new ArrayList<>();
     private final List<Piece3D> objets = new ArrayList<>();
 
-    record Reste(Maille m, Matrix4f ou, float brillance) {
+    record Reste(Maille m, Matrix4f ou, float brillance, float[] teinte) {
+        Reste(Maille m, Matrix4f ou, float brillance) {
+            this(m, ou, brillance, null);
+        }
+
+        void poser(Scene3D s, Matrix4f piece) {
+            Scene3D.Pose p = s.pose(m, new Matrix4f(piece).mul(ou)).matiere(brillance, 0);
+            if (teinte != null) p.teinte(teinte[0], teinte[1], teinte[2]).relief(0);
+        }
     }
 
     Chantier(Fabrication f, Dossier dossier, Recette recette) {
@@ -87,6 +100,7 @@ final class Chantier extends Metier {
 
     private void liberer() {
         if (piece != null) piece.liberer();
+        if (metal != null) metal.liberer();
         objets.forEach(Piece3D::liberer);
         for (Maille m : new Maille[] {plaque, bloc, tranche}) if (m != null) m.close();
         for (Reste r : restes) if (r.m.image == image("blanc")) r.m.close();
@@ -94,12 +108,22 @@ final class Chantier extends Metier {
         restes.clear();
     }
 
+    /** Le métal qu'on forge. */
+    Metal metal() {
+        if (metal == null) metal = new Metal(piece);
+        return metal;
+    }
+
     static int image(String nom) {
         return Maille.image(nom);
     }
 
     private Tache tache() {
-        if (piece == null) piece = new Piece3D(AtelierScreen.icone(recette.item()));
+        if (piece == null) {
+            piece = new Piece3D(AtelierScreen.icone(recette.item()));
+            // un appareil ou une machine : on travaille sur l'objet lui-même
+            if (etat == FORME && Etapes.appareil(dossier, recette)) piece.toutFait();
+        }
         if (tache == null) tache = Taches.creer(this, etapes.get(rang));
         return tache;
     }
@@ -121,6 +145,11 @@ final class Chantier extends Metier {
 
     int coups() {
         return etapes.get(rang).coups();
+    }
+
+    /** Les gestes d'une autre étape de cet objet, 0 si elle n'existe pas. */
+    int coups(String icone) {
+        return etapes.stream().filter(x -> x.icone().equals(icone)).mapToInt(Etape::coups).findFirst().orElse(0);
     }
 
     /** Un geste réussi, montré en ce lieu. */
@@ -186,6 +215,12 @@ final class Chantier extends Metier {
         else tache.avancer(dt);
     }
 
+    /** À quelle distance regarder la pièce pour qu'elle remplisse l'image. */
+    float pres() {
+        float[] p = piece.plaque;
+        return Mth.clamp(0.45F + 0.55F * Math.max((p[2] - p[0]) / 22, (p[3] - p[1]) / 12), 0.7F, 1);
+    }
+
     /** La caméra glisse vers ce que regarde l'étape, et suit un peu la souris. */
     private void cadrer(float dt) {
         float[] v = fini ? new float[] {0, piece.debout ? 4.5F : 1.5F, 0, 0.86F} : tache().vue();
@@ -212,7 +247,14 @@ final class Chantier extends Metier {
             cadrer(0);
         }
         float t = (float) temps;
-        scene.pose(dossier.id().equals("forge") ? "forge" : dossier.id(), new Matrix4f());
+        if (!fini) dernierDecor = tache().decor();
+        // le dessus du tapis est à la hauteur zéro, pas celui de la table
+        float tapis = switch (dossier) {
+            case COUTURE, ELECTRONIQUE -> 0.31F;
+            case MUNITIONS -> 0.36F;
+            default -> 0;
+        };
+        scene.pose(fini ? dernierDecor : tache().decor(), new Matrix4f().translate(0, -tapis, 0));
         if (fini) {
             float k = Mth.clamp(montre * 1.4F, 0, 1), haut = 0.6F + 1.6F * k + 0.25F * Mth.sin(t * 2);
             piece.fini(scene, new Matrix4f().translate(0, haut, 0).rotateY(0.12F * Mth.sin(t * 0.8F) - (piece.debout ? 0.35F : 0)).rotateX(piece.debout ? 0 : 0.32F * k));
@@ -276,18 +318,32 @@ final class Chantier extends Metier {
             if (tranche.vide()) piece.tranche(tranche, 0, epaisseur, 0, 1, 1 / 16F);
             piece.coupee(scene, plaque(), tranche, ou, true, brillance);
         } else piece.objet(scene, ou, matiere);
-        for (Reste r : restes) scene.pose(r.m, new Matrix4f(ou).mul(r.ou)).matiere(r.brillance, 0);
+        for (Reste r : restes) r.poser(scene, ou);
     }
 
     void dessinerPiece() {
         dessinerPiece(new Matrix4f());
     }
 
+    /** La pièce plate devient l'objet, avec ses couleurs ; les coutures sont maintenant dans son modèle. */
+    void former() {
+        if (etat != FORME) {
+            for (Reste r : restes) if (r.m.image == image("blanc")) r.m.close();
+            restes.clear();
+        }
+        etat = FORME;
+        piece.toutFait();
+    }
+
     /** La plaque découpée, encore rugueuse là où elle n'est pas poncée. */
     void dessinerRugueux(String rugueux) {
+        dessinerRugueux(rugueux, new Matrix4f());
+    }
+
+    void dessinerRugueux(String rugueux, Matrix4f ou) {
         tranche.image = image(matiere);
         if (tranche.vide()) piece.tranche(tranche, 0, epaisseur, 0, 1, 1 / 16F);
-        piece.coupee(scene, plaque(), tranche, new Matrix4f(), true, brillance).brut(rugueux);
+        piece.coupee(scene, plaque(), tranche, ou, true, brillance).brut(rugueux);
     }
 
     /** Les chutes de la découpe, écartées de {@code k} (0 à 1). */
@@ -320,13 +376,13 @@ final class Chantier extends Metier {
         }
         BRAS[droite ? 0 : 1].image = Minecraft.getInstance().getTextureManager().getTexture(skin.texture()).getId();
         Vector3f d = new Vector3f(c).sub(m).normalize();
-        scene.pose(BRAS[droite ? 0 : 1], new Matrix4f().translate(m).rotate(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), d)).rotateY((float) Math.toRadians(tourne))).matiere(0.1F, 0).relief(0.15F);
+        scene.pose(BRAS[droite ? 0 : 1], new Matrix4f().translate(m).rotate(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), d)).rotateY((float) Math.toRadians(tourne))).matiere(0, 0).relief(0);
     }
 
     /** La main droite ou gauche au point voulu, le coude hors de l'image, en bas. */
     void main(boolean droite, float x, float y, float z) {
         float s = droite ? 1 : -1;
-        main(droite, new Vector3f(x, y, z), new Vector3f(x * 0.55F + s * 9, y + 5.5F, z + 21), droite ? -12 : 12);
+        main(droite, new Vector3f(x, y, z), new Vector3f(x * 0.55F + s * 9, y * 0.55F + 4.5F, z + 21), droite ? -12 : 12);
     }
 
     private float retrait;
@@ -337,43 +393,35 @@ final class Chantier extends Metier {
         main(false, Mth.lerp(k, bord, -16.5F), Mth.lerp(k, y, 1.2F), Mth.lerp(k, z, 7.5F));
     }
 
-    /** Un bras de la peau du joueur, avec sa manche, la main en bas ; les angles sont cassés. */
+    /** Un pixel de la peau du joueur, en unités de la scène. */
+    private static final float PIXEL = 0.8F;
+
+    /** Le bras de Minecraft : 4 × 12 × 4 pixels et sa manche, la main en bas ; plus haut, la manche continue hors de l'image. */
     private static Maille bras(PlayerSkin skin, boolean droite) {
-        boolean fin = skin.model() == PlayerSkin.Model.SLIM;
+        int w = skin.model() == PlayerSkin.Model.SLIM ? 3 : 4;
         Maille m = new Maille(0, false, false);
-        float k = 0.6F;
-        couche(m, droite ? 40 : 32, droite ? 16 : 48, fin ? 3 : 4, k, 0);
-        couche(m, droite ? 40 : 48, droite ? 32 : 48, fin ? 3 : 4, k, 0.16F);
+        couche(m, droite ? 40 : 32, droite ? 16 : 48, w, 0);
+        couche(m, droite ? 40 : 48, droite ? 32 : 48, w, 0.25F);
         return m;
     }
 
-    private static void couche(Maille m, int u, int v, int w, float k, float plus) {
-        float a = w * k / 2 + plus, d = 2 * k + plus, y0 = -1.7F * k - plus, l = 27, c = 0.3F;
-        // les quatre faces : dehors, devant, dedans, derrière ; largeur de peau, début
+    private static void couche(Maille m, int u, int v, int w, float plus) {
+        float a = (w / 2F + plus) * PIXEL, d = (2 + plus) * PIXEL, y0 = -(2 + plus) * PIXEL;
+        // les quatre faces : dehors, devant, dedans, derrière ; début et largeur sur la peau
         float[][] coins = {{-a, -d}, {-a, d}, {a, d}, {a, -d}};
         int[][] peau = {{u, 4}, {u + 4, w}, {u + 4 + w, 4}, {u + 8 + w, w}};
         for (int i = 0; i < 4; i++) {
             float[] p = coins[i], q = coins[(i + 1) % 4];
-            float dx = Math.signum(q[0] - p[0]), dz = Math.signum(q[1] - p[1]), nx = -dz * 1F, nz = dx * 1F;
-            if (nx * (p[0] + q[0]) + nz * (p[1] + q[1]) < 0) {
-                nx = -nx;
-                nz = -nz;
+            Vector3f n = new Vector3f(p[0] + q[0], 0, p[1] + q[1]).normalize();
+            float u0 = (peau[i][0] + 0.03F) / 64F, u1 = (peau[i][0] + peau[i][1] - 0.03F) / 64F;
+            // le haut de la manche se répète
+            for (int j = 0; j < 7; j++) {
+                float b0 = j == 0 ? y0 : (10 + 3 * (j - 1)) * PIXEL, b1 = (10 + 3 * j) * PIXEL;
+                float[] k = {b0, b1, j == 0 ? v + 15.97F : j % 2 == 0 ? v + 6.97F : v + 4.03F, j % 2 == 0 ? v + 4.03F : v + 6.97F};
+                m.face(new Vector3f(p[0], k[1], p[1]), new Vector3f(q[0], k[1], q[1]), new Vector3f(q[0], k[0], q[1]), new Vector3f(p[0], k[0], p[1]), n, new float[] {u0, k[3] / 64F, u1, k[2] / 64F});
             }
-            Vector3f n = new Vector3f(nx, 0, nz);
-            float u0 = peau[i][0] / 64F, u1 = (peau[i][0] + peau[i][1]) / 64F, ha = (v + 4) / 64F, ba = (v + 16) / 64F, e = 1.2F / 64;
-            Vector3f b0 = new Vector3f(p[0] + dx * c, y0 + c, p[1] + dz * c), b1 = new Vector3f(q[0] - dx * c, y0 + c, q[1] - dz * c), t0 = new Vector3f(b0).setComponent(1, y0 + l), t1 = new Vector3f(b1).setComponent(1, y0 + l);
-            m.face(t0, t1, b1, b0, n, new float[] {u0, ha, u1, ba - e * 0.3F});
-            // l'angle cassé vers la face suivante, puis vers le bout de la main
-            float[] r = coins[(i + 2) % 4];
-            float ex = Math.signum(r[0] - q[0]), ez = Math.signum(r[1] - q[1]);
-            Vector3f s0 = new Vector3f(q[0] + ex * c, y0 + c, q[1] + ez * c), s1 = new Vector3f(s0).setComponent(1, y0 + l);
-            float un = peau[(i + 1) % 4][0] / 64F;
-            m.face(t1, s1, s0, b1, new Vector3f(n.x + dx, 0, n.z + dz).normalize(), new float[] {u1 - e * 0.5F, ha, u1 - e * 0.1F, ba - e * 0.3F});
-            Vector3f f0 = new Vector3f(b0.x - nx * c, y0, b0.z - nz * c), f1 = new Vector3f(b1.x - nx * c, y0, b1.z - nz * c);
-            m.face(b0, b1, f1, f0, new Vector3f(nx, -1, nz).normalize(), new float[] {u0, ba - e, u1, ba - e * 0.2F});
         }
-        float a2 = a - c, d2 = d - c;
-        m.face(new Vector3f(-a2, y0, -d2), new Vector3f(a2, y0, -d2), new Vector3f(a2, y0, d2), new Vector3f(-a2, y0, d2), new Vector3f(0, -1, 0), new float[] {(u + 4 + w) / 64F, v / 64F, (u + 4 + 2 * w) / 64F, (v + 4) / 64F});
+        m.face(new Vector3f(-a, y0, -d), new Vector3f(a, y0, -d), new Vector3f(a, y0, d), new Vector3f(-a, y0, d), new Vector3f(0, -1, 0), new float[] {(u + 4 + w) / 64F, v / 64F, (u + 4 + 2 * w) / 64F, (v + 4) / 64F});
     }
 
     /**

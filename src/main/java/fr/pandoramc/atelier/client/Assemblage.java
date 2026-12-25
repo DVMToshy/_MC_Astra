@@ -36,6 +36,11 @@ final class Assemblage {
         }
 
         @Override
+        float[] vue() {
+            return new float[] {0, 0, 0, 1};
+        }
+
+        @Override
         Vector3f cible(int i) {
             float[] p = tole.point(i * 2 % 3, 3);
             return new Vector3f(p[0], tole.maille.max.y + 0.3F + 1.4F * tordu, p[1]);
@@ -382,7 +387,7 @@ final class Assemblage {
                 float[] p = point(d);
                 l.add(new Vector3f(p[0], Math.max(y * 0.6F, e.dessus(p[0], p[1])) + 0.06F, p[1]));
             }
-            s.pose(colle.tube(l, 0.34F, 8, 1), new Matrix4f()).teinte(0.93F, 0.88F, 0.72F).matiere(0.8F, 0).relief(0);
+            s.pose(colle.tube(l, 0.34F, 1), new Matrix4f()).teinte(0.93F, 0.88F, 0.72F).matiere(0.8F, 0).relief(0);
             float[] p = point(fait);
             float x = tient ? p[0] : e.x, z = tient ? p[1] : e.z;
             Matrix4f m = Chantier.outil(x, Math.max(y * 0.6F, e.dessus(x, z)) + (tient ? 0.35F : 1.6F), z, 58, 52, 0, 0.72F);
@@ -446,7 +451,7 @@ final class Assemblage {
         }
 
         private Maille serre(Maille m, List<Vector3f> l) {
-            if (!ruban) return m.tube(l, 0.22F, 8, 0.5F);
+            if (!ruban) return m.tube(l, 0.22F, 0.5F);
             m.vider();
             for (int k = 1; k < l.size(); k++) {
                 Vector3f a = l.get(k - 1), b = l.get(k), d = new Vector3f(b).sub(a), n = new Vector3f(1, 0, 0).cross(d).normalize();
@@ -554,7 +559,7 @@ final class Assemblage {
         void finir() {
             List<Vector3f> l = new ArrayList<>();
             for (int i = 0; i < e.coups() * POINTS; i++) l.add(trou(i));
-            e.restes.add(new Chantier.Reste(new Maille(Chantier.image("fil"), false, false).tube(l, 0.11F, 6, 1), new Matrix4f(), 0.1F));
+            e.restes.add(new Chantier.Reste(new Maille(Chantier.image("fil"), false, false).tube(l, 0.11F, 1), new Matrix4f(), 0.1F));
         }
 
         @Override
@@ -579,7 +584,7 @@ final class Assemblage {
                 l.add(new Vector3f(chas).add(2, -1, 3));
                 l.add(new Vector3f(chas).add(5, -2.4F, 9));
             }
-            s.pose(fil.tube(l, 0.11F, 6, 1), new Matrix4f()).matiere(0.1F, 0);
+            s.pose(fil.tube(l, 0.11F, 1), new Matrix4f()).matiere(0.1F, 0);
             Vector3f main = Chantier.lieu(m, 0, 7.2F, 0);
             e.main(true, main.x + 0.7F, main.y + 0.4F, main.z + 0.7F);
             e.main(false, e.x - 7, hauteur() + 1.2F, 2.8F);

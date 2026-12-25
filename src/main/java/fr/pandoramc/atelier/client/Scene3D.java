@@ -55,7 +55,14 @@ final class Scene3D {
         }
 
         Pose teinte(float r, float v, float b) {
-            teinte.set(r, v, b, 1);
+            teinte.set(r, v, b, teinte.w);
+            return this;
+        }
+
+        /** Du verre ou un liquide : {@code opaque} de 0 à 1. Dessiné après le reste, sans ombre, dans l'ordre où il est posé. */
+        Pose verre(float opaque) {
+            teinte.w = opaque;
+            ombre = false;
             return this;
         }
 
@@ -95,6 +102,8 @@ final class Scene3D {
     final Vector3f oeil = new Vector3f(0, 35, 33), cible = new Vector3f(0, -2.6F, -1.4F);
     float fov = 29;
     final Vector4f lampe = new Vector4f(-24, 32, -13, 38), lampeCouleur = new Vector4f(1, 0.66F, 0.38F, 2.5F), ciel = new Vector4f(0.46F, 0.55F, 0.66F, 0.42F);
+    /** Un feu dans la scène : sa place et sa force, à redire à chaque image. */
+    final Vector4f feu = new Vector4f();
     private final Matrix4f vue = new Matrix4f(), perspective = new Matrix4f(), tout = new Matrix4f(), inverse = new Matrix4f();
 
     static void filtre(RegisterShadersEvent event) throws IOException {
@@ -247,6 +256,8 @@ final class Scene3D {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         poses.clear();
+        feu.set(0);
+        lampeCouleur.w = 2.5F;
     }
 
     private void passe(int toile, int w, int h, Matrix4f projection, Matrix4f vue, Matrix4f deLampe, Matrix4f duHaut, boolean ombres) {
@@ -266,21 +277,30 @@ final class Scene3D {
         s.safeGetUniform("Lampe").set(lampe);
         s.safeGetUniform("LampeCouleur").set(lampeCouleur);
         s.safeGetUniform("Ciel").set(ciel);
+        s.safeGetUniform("Feu").set(feu);
         s.safeGetUniform("Oeil").set(oeil.x, oeil.y, oeil.z, 1F);
-        for (Pose p : poses) {
-            if (ombres && !p.ombre) continue;
-            VertexBuffer v = p.m.vbo();
-            if (v == null) continue;
-            RenderSystem.setShaderTexture(0, p.m.image);
-            RenderSystem.setShaderTexture(3, p.masque);
-            RenderSystem.setShaderTexture(4, p.brut);
-            s.safeGetUniform("ModeleMat").set(p.ou);
-            s.safeGetUniform("Teinte").set(p.teinte);
-            s.safeGetUniform("Matiere").set(p.matiere);
-            s.safeGetUniform("Chaleur").set(p.chaleur);
-            s.safeGetUniform("Cadre").set(p.cadre);
-            s.safeGetUniform("Coupe").set(p.coupe);
-            v.drawWithShader(vue, projection, s);
-        }
+        for (Pose p : poses) if (p.teinte.w > 0.99F && (!ombres || p.ombre)) dessiner(p, vue, projection, s);
+        if (ombres) return;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.depthMask(false);
+        for (Pose p : poses) if (p.teinte.w <= 0.99F) dessiner(p, vue, projection, s);
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+    }
+
+    private static void dessiner(Pose p, Matrix4f vue, Matrix4f projection, ShaderInstance s) {
+        VertexBuffer v = p.m.vbo();
+        if (v == null) return;
+        RenderSystem.setShaderTexture(0, p.m.image);
+        RenderSystem.setShaderTexture(3, p.masque);
+        RenderSystem.setShaderTexture(4, p.brut);
+        s.safeGetUniform("ModeleMat").set(p.ou);
+        s.safeGetUniform("Teinte").set(p.teinte);
+        s.safeGetUniform("Matiere").set(p.matiere);
+        s.safeGetUniform("Chaleur").set(p.chaleur);
+        s.safeGetUniform("Cadre").set(p.cadre);
+        s.safeGetUniform("Coupe").set(p.coupe);
+        v.drawWithShader(vue, projection, s);
     }
 }
