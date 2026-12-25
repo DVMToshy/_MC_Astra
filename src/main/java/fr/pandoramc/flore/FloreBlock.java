@@ -39,7 +39,6 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
@@ -86,7 +85,7 @@ public class FloreBlock extends ContentBlock {
         this.particles = particles;
         for (AttachFace face : AttachFace.values()) {
             double[] full = face == AttachFace.WALL ? wallBox : boxes[0];
-            double[] roots = !hangs ? new double[]{2, 0, 2, 14, 2, 14} : face == AttachFace.WALL ? new double[]{1, 12, 12, 15, 16, 16} : new double[]{2, 13, 2, 14, 16, 14};
+            double[] roots = !hangs ? new double[]{2, 0, 2, 14, mushroom ? 0.5 : 2, 14} : face == AttachFace.WALL ? new double[]{1, 12, 12, 15, 16, 16} : new double[]{2, 13, 2, 14, 16, 14};
             for (int age = 0; age <= MUR; age++) {
                 double[] b = new double[6];
                 // Une souche reste entière : seuls ses champignons repoussent.
@@ -138,19 +137,15 @@ public class FloreBlock extends ContentBlock {
         return hasCollision;
     }
 
-    /** Un champignon cueilli ne laisse rien voir (demande d'Ethan) ; il repousse quand même au même endroit. */
-    public boolean disparait() {
-        return mushroom && !stump();
-    }
-
-    private boolean invisible(BlockState state) {
-        return disparait() && state.getValue(AGE) == 0;
+    /** Un champignon cueilli ne laisse que des fils de mycélium à plat (demande d'Ethan) ; il repousse au même endroit. */
+    private boolean trace(BlockState state) {
+        return mushroom && !stump() && state.getValue(AGE) == 0;
     }
 
     /** Là où un champignon a été cueilli, on peut poser un bloc. */
     @Override
     protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
-        return invisible(state) || super.canBeReplaced(state, context);
+        return trace(state) || super.canBeReplaced(state, context);
     }
 
     /** Lumière du bloc : elle revient avec la pousse. */
@@ -241,7 +236,6 @@ public class FloreBlock extends ContentBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        if (invisible(state)) return Shapes.empty();
         return shapes[state.getValue(AGE)][state.getValue(FACE).ordinal()][index(state.getValue(FACING))];
     }
 
