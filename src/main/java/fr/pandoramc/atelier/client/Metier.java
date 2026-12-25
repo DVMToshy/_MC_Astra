@@ -12,7 +12,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Un travail par étapes, qui occupe tout l'écran de la table (448×252) : décor, pièce et outils en 3D, étincelles et poussières,
- * repères, bandeau des étapes et fondu. La forge ({@link Forgeage}) et les tables ({@link Etabli}) y jouent leurs règles.
+ * repères, bandeau des étapes et fondu. Les règles sont dans {@link Chantier}.
  */
 abstract class Metier extends Geste {
     static final float ENTREE = 0.45F;

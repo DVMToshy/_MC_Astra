@@ -3,7 +3,6 @@ package fr.pandoramc.atelier.client;
 import java.io.IOException;
 
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -12,7 +11,6 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.Minecraft;
@@ -26,14 +24,11 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
 
 /**
- * Tout ce qui se dessine à la forge et aux autres tables, sur le plan 448×252 de l'écran : décors, lueurs, flammes, outils en 3D,
- * jauges. Les images sont dans textures/gui/atelier/forge/ et metiers/. Les règles du jeu sont dans {@link Forgeage} et {@link Etabli}.
+ * Les images posées par-dessus la scène en 3D des tables et de la forge, sur le plan 448×252 de l'écran : lueurs, jauges, bandeau
+ * des étapes (textures/gui/atelier/forge/ et metiers/).
  */
 final class ForgeScene {
     static final int W = 448, H = 252;
-    /** Inclinaison du plan de travail : la caméra regarde de haut, l'objet est couché. */
-    static final float COUCHE = -40;
-
     /** Le filtre des images normales efface tout ce qui est transparent à plus de 90 % : les halos auraient un bord net. */
     private static ShaderInstance LUEUR;
 
@@ -92,21 +87,6 @@ final class ForgeScene {
             return this;
         }
 
-        /** Une bande debout : deux côtés verticaux, une couleur en haut et une en bas. */
-        Lot quad(float x0, float haut0, float bas0, float x1, float haut1, float bas1, int cHaut, int cBas, float u0, float v0, float u1, float v1) {
-            b.addVertex(m, x0, haut0, 0).setUv(u0, v0).setColor(cHaut);
-            b.addVertex(m, x0, bas0, 0).setUv(u0, v1).setColor(cBas);
-            b.addVertex(m, x1, bas1, 0).setUv(u1, v1).setColor(cBas);
-            b.addVertex(m, x1, haut1, 0).setUv(u1, v0).setColor(cHaut);
-            return this;
-        }
-
-        /** Un morceau d'une image posée dans {@code cadre} (x, y, large, haut) : quatre coins, dans l'ordre, décalés de (dx, dy). */
-        Lot morceau(float[] cadre, float[][] coins, float dx, float dy, int couleur) {
-            for (float[] p : coins) b.addVertex(m, p[0] + dx, p[1] + dy, 0).setUv((p[0] - cadre[0]) / cadre[2], (p[1] - cadre[1]) / cadre[3]).setColor(couleur);
-            return this;
-        }
-
         private void coin(float x, float y, float dx, float dy, float c, float s, float u, float v, int couleur) {
             b.addVertex(m, x + dx * c - dy * s, y + dx * s + dy * c, 0).setUv(u, v).setColor(couleur);
         }
@@ -129,36 +109,8 @@ final class ForgeScene {
         new Lot(g, nom, lumiere).pose(x, y, w, h, angle, couleur).fin();
     }
 
-    static void decor(GuiGraphics g, String nom, float alpha) {
-        if (alpha > 0.004F) image(g, nom, W / 2F, H / 2F, W, H, 0, voile(0xFFFFFF, alpha), false);
-    }
-
     static void halo(GuiGraphics g, float x, float y, float large, float haut, int rgb, float force) {
         if (force > 0.004F) image(g, "halo", x, y, large, haut, 0, voile(rgb, force), true);
-    }
-
-    static void ombre(GuiGraphics g, float x, float y, float large, float haut, float force) {
-        if (force > 0.004F) image(g, "halo", x, y, large, haut, 0, voile(0, force), false);
-    }
-
-    /**
-     * Dessine seulement sur l'objet qu'on vient de rendre : l'image est placée derrière lui et devant le décor, et ne garde que les
-     * points cachés par l'objet.
-     */
-    static void surLaPiece(GuiGraphics g, Runnable dessin) {
-        g.flush();
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 40);
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(516); // GL_GREATER
-        dessin.run();
-        RenderSystem.depthFunc(515); // GL_LEQUAL
-        g.pose().popPose();
-    }
-
-    /** Lumière du métal, du froid (0) au blanc (1). */
-    static float[] lueur(float chaleur) {
-        return degrade(chaleur, new float[][] {{0, 0, 0}, {0.30F, 0.02F, 0}, {0.80F, 0.15F, 0.02F}, {1, 0.45F, 0.09F}, {1, 0.88F, 0.55F}});
     }
 
     static float[] degrade(float v, float[][] c) {
@@ -166,60 +118,6 @@ final class ForgeScene {
         int i = Math.min(c.length - 2, (int) t);
         float k = t - i;
         return new float[] {Mth.lerp(k, c[i][0], c[i + 1][0]), Mth.lerp(k, c[i][1], c[i + 1][1]), Mth.lerp(k, c[i][2], c[i + 1][2])};
-    }
-
-    // ---- feu ----
-
-    /** Les flammes montent du lit de braises, se tordent et s'éteignent ; {@code devant} : celles qui passent devant la pièce. */
-    static void flammes(GuiGraphics g, float force, double t, boolean devant) {
-        if (force < 0.12F) return;
-        int n = devant ? 7 : 15;
-        for (int s = 0; s < 3; s++) {
-            Lot lot = new Lot(g, "flamme" + s, true);
-            for (int i = s; i < n; i += 3) {
-                double c = t * (0.75 + i % 4 * 0.13) + i * 0.618;
-                float p = (float) (c % 1), tour = (float) Math.floor(c) * 1.7F + i * 2.4F;
-                float x = 224 + (devant ? 120 : 112) * Mth.sin(tour * 1.31F + i) + 5 * Mth.sin((float) (t * 4 % 6283) + i), bas = devant ? 156 : 104 + 26 * (0.5F + 0.5F * Mth.sin(tour * 2.1F));
-                float h = (24 + 78 * force) * (devant ? 0.55F : 1) * (0.45F + 0.75F * Mth.sin(p * 2.4F)), w = h * (0.62F - 0.2F * p), a = Mth.sin(p * Mth.PI) * (0.2F + 0.6F * force) * (devant ? 0.6F : 1), angle = 0.12F * Mth.sin((float) (t * 3 % 6283) + i * 2);
-                lot.pose(x, bas - h * (0.42F + 0.16F * p), w, h, angle, couleur(new float[] {1, 0.30F + 0.16F * force, 0.05F}, a));
-                lot.pose(x, bas - h * (0.30F + 0.12F * p), w * 0.55F, h * 0.62F, angle, couleur(new float[] {1, 0.72F, 0.30F}, a * 0.85F));
-            }
-            lot.fin();
-        }
-    }
-
-    /** Ne garde qu'une bande de l'écran, entre deux hauteurs du {@code plan} 448×252. */
-    static void clip(GuiGraphics g, Matrix4f plan, float haut, float bas, Runnable r) {
-        var a = plan.transformPosition(0, haut, 0, new org.joml.Vector3f());
-        var b = plan.transformPosition(W, bas, 0, new org.joml.Vector3f());
-        g.flush();
-        g.enableScissor(Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y));
-        r.run();
-        g.flush();
-        g.disableScissor();
-    }
-
-    // ---- outils en 3D ----
-
-    interface Modele {
-        void dessine(PoseStack ps);
-    }
-
-    /** Un modèle en (x, y), {@code taille} points par pixel de modèle, incliné comme le décor. */
-    static void outil(GuiGraphics g, float x, float y, float z, float taille, float incline, float clair, Modele m) {
-        PoseStack ps = g.pose();
-        g.flush();
-        ps.pushPose();
-        ps.translate(x, y, z);
-        ps.scale(16 * taille, -16 * taille, 16 * taille);
-        ps.mulPose(Axis.XP.rotationDegrees(incline));
-        Lighting.setupFor3DItems();
-        RenderSystem.enableDepthTest();
-        RenderSystem.setShaderColor(clair, clair, clair, 1);
-        m.dessine(ps);
-        g.flush();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        ps.popPose();
     }
 
     // ---- jauges et repères ----

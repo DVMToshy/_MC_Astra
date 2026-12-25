@@ -35,14 +35,6 @@ final class Dessin {
         quad(g, c, x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny);
     }
 
-    static void pointilles(GuiGraphics g, float x1, float y1, float x2, float y2, float epaisseur, int c) {
-        float l = (float) Math.hypot(x2 - x1, y2 - y1);
-        for (float a = 0; a < l; a += 6) {
-            float b = Math.min(l, a + 3.5F);
-            ligne(g, x1 + (x2 - x1) * a / l, y1 + (y2 - y1) * a / l, x1 + (x2 - x1) * b / l, y1 + (y2 - y1) * b / l, epaisseur, c);
-        }
-    }
-
     static void arc(GuiGraphics g, float cx, float cy, float r, float epaisseur, double de, double a, int c) {
         int n = Math.max(2, (int) Math.ceil(Math.abs(a - de) / 0.2));
         float r1 = Math.max(0, r - epaisseur / 2), r2 = r + epaisseur / 2;

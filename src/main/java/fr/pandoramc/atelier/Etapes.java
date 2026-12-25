@@ -16,9 +16,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 
 /**
- * Les étapes du travail à chaque table, dans l'ordre (la forge a les siennes, {@link Forge}). Aux tables de {@link #NOUVELLES}, elles se
- * déduisent de l'objet et de ses ingrédients ({@link Matiere}) : une recette ajoutée au F6 a tout de suite les siennes. Les règles de
- * chaque étape sont dans client.Taches (tables nouvelles) et client.Etabli.
+ * Les étapes du travail à chaque table et à la forge, dans l'ordre. Elles se déduisent de l'objet et de ses ingrédients
+ * ({@link Matiere}) : une recette ajoutée au F6 a tout de suite les siennes. Les règles de chaque étape sont dans client.Taches.
  */
 public final class Etapes {
     /**
@@ -26,62 +25,11 @@ public final class Etapes {
      * la table ; {@code sujet} : l'ingrédient travaillé, ou vide.
      */
     public record Etape(String icone, String nom, int coups, SoundEvent son, float volume, float ton, String sujet) {
-        Etape(String icone, String nom, int coups, SoundEvent son, float volume, float ton) {
-            this(icone, nom, coups, son, volume, ton, "");
-        }
     }
 
-    /** Les tables où les étapes dépendent de l'objet fabriqué. */
-    private static final Set<Dossier> NOUVELLES = EnumSet.of(Dossier.MENUISIER, Dossier.COUTURE, Dossier.FORTUNE, Dossier.MECANICIEN, Dossier.ELECTRONIQUE, Dossier.PHARMACIE, Dossier.MUNITIONS);
     private static final int MIN = 3, MAX = 6, MAX_FORGE = 9;
 
-    private static final Map<Dossier, List<Etape>> TOUTES = new EnumMap<>(Dossier.class);
-
-    static {
-        TOUTES.put(Dossier.COUTURE, List.of(
-                new Etape("couper", "Couper le tissu", 2, SoundEvents.SHEEP_SHEAR, 0.7F, 1),
-                new Etape("epingler", "Épingler", 3, SoundEvents.WOOL_PLACE, 0.7F, 1.5F),
-                new Etape("piquer", "Piquer à la machine", 2, SoundEvents.WOOL_HIT, 0.8F, 1.2F),
-                new Etape("coudre", "Finir à la main", 3, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.7F, 1.4F),
-                new Etape("repasser", "Repasser", 1, SoundEvents.FIRE_EXTINGUISH, 0.4F, 1.4F)));
-        TOUTES.put(Dossier.PHARMACIE, List.of(
-                new Etape("peser", "Peser les poudres", 2, SoundEvents.SAND_PLACE, 0.6F, 1.4F),
-                new Etape("broyer", "Broyer", 2, SoundEvents.GRINDSTONE_USE, 0.4F, 1.5F),
-                new Etape("verser", "Verser les solutions", 3, SoundEvents.BOTTLE_FILL, 0.8F, 1),
-                new Etape("chauffer", "Chauffer le mélange", 1, SoundEvents.BREWING_STAND_BREW, 0.8F, 1),
-                new Etape("filtrer", "Filtrer", 2, SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 1, 1.2F)));
-        TOUTES.put(Dossier.MUNITIONS, List.of(
-                new Etape("ecouvillonner", "Nettoyer les douilles", 2, SoundEvents.BRUSH_GENERIC, 0.8F, 1.2F),
-                new Etape("amorcer", "Placer les amorces", 3, SoundEvents.LEVER_CLICK, 0.7F, 1.6F),
-                new Etape("doser", "Doser la poudre", 3, SoundEvents.SAND_PLACE, 0.6F, 1.2F),
-                new Etape("poser", "Poser les ogives", 3, SoundEvents.CHAIN_PLACE, 0.7F, 1.5F),
-                new Etape("sertir", "Sertir à la presse", 2, SoundEvents.PISTON_EXTEND, 0.4F, 1.3F)));
-        TOUTES.put(Dossier.ELECTRONIQUE, List.of(
-                new Etape("denuder", "Dénuder les fils", 3, SoundEvents.WOOL_BREAK, 0.6F, 1.6F),
-                new Etape("composants", "Placer les pièces", 3, SoundEvents.LEVER_CLICK, 0.6F, 1.8F),
-                new Etape("souder", "Souder", 3, SoundEvents.LAVA_EXTINGUISH, 0.25F, 1.8F),
-                new Etape("cabler", "Brancher les fils", 3, SoundEvents.COMPARATOR_CLICK, 0.8F, 1.3F),
-                new Etape("tester", "Régler le signal", 2, SoundEvents.NOTE_BLOCK_BIT.value(), 0.6F, 1.4F)));
-        TOUTES.put(Dossier.MECANICIEN, List.of(
-                new Etape("degripper", "Enlever la rouille", 1, SoundEvents.BRUSH_GRAVEL, 0.9F, 1.2F),
-                new Etape("engrenages", "Monter les engrenages", 3, SoundEvents.CHAIN_PLACE, 0.8F, 0.8F),
-                new Etape("visser", "Visser le couvercle", 3, SoundEvents.CHAIN_STEP, 0.9F, 1.4F),
-                new Etape("serrer", "Serrer les boulons", 3, SoundEvents.ANVIL_PLACE, 0.2F, 1.8F),
-                new Etape("demarrer", "Lancer le moteur", 2, SoundEvents.MINECART_RIDING, 0.6F, 1.2F)));
-        TOUTES.put(Dossier.FORTUNE, List.of(
-                new Etape("trier", "Trier la ferraille", 3, SoundEvents.CHAIN_HIT, 0.7F, 1.2F),
-                new Etape("redresser", "Redresser la tôle", 3, SoundEvents.ANVIL_LAND, 0.2F, 1.6F),
-                new Etape("percer", "Percer", 2, SoundEvents.GRINDSTONE_USE, 0.4F, 1.3F),
-                new Etape("enrouler", "Bander le montage", 2, SoundEvents.WOOL_PLACE, 0.8F, 1.3F),
-                new Etape("nouer", "Attacher", 2, SoundEvents.LEASH_KNOT_PLACE, 0.9F, 1)));
-    }
-
     private Etapes() {
-    }
-
-    /** Les étapes de cette table (vide pour la forge). */
-    public static List<Etape> de(Dossier d) {
-        return TOUTES.getOrDefault(d, List.of());
     }
 
     static int coups(List<Etape> l) {
@@ -94,11 +42,6 @@ public final class Etapes {
         return l.size() - 1;
     }
 
-    /** Gestes réussis avant le début de cette étape. */
-    public static int debut(Dossier d, int rang) {
-        return coups(de(d).subList(0, rang));
-    }
-
     // ---- étapes selon l'objet ----
 
     /** Toutes les étapes possibles ; le nombre est l'importance : s'il y en a trop, les plus petites sautent. */
@@ -108,7 +51,7 @@ public final class Etapes {
     private static final Map<String, Modele> MODELES = new HashMap<>();
 
     private static void modele(int poids, String icone, String nom, int coups, SoundEvent son, float volume, float ton) {
-        MODELES.put(icone, new Modele(new Etape(icone, nom, coups, son, volume, ton), poids));
+        MODELES.put(icone, new Modele(new Etape(icone, nom, coups, son, volume, ton, ""), poids));
     }
 
     static {
@@ -199,13 +142,9 @@ public final class Etapes {
         }
     }
 
-    /** Les étapes pour fabriquer cet objet à cette table (vide pour la forge) : les mêmes pour le serveur et pour le joueur. */
+    /** Les étapes pour fabriquer cet objet à cette table : les mêmes pour le serveur et pour le joueur. */
     public static List<Etape> pour(Dossier d, Recette r) {
-        return NOUVELLES.contains(d) ? atelier(d, r) : de(d);
-    }
-
-    public static boolean nouvelle(Dossier d) {
-        return NOUVELLES.contains(d);
+        return atelier(d, r);
     }
 
     /** L'étape découpe-t-elle l'objet dans une plaque ? */
