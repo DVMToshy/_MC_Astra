@@ -15,7 +15,12 @@ import fr.pandoramc.content.GiantPartBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -26,8 +31,12 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -48,7 +57,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * les cuves à pompe aux rampes et aux asperseurs : l'eau ne passe que par là. Un tuyau n'a que deux bouts ; pour partager l'eau, il
  * faut un raccord ({@link Raccord}), qui s'ouvre de tous les côtés.
  */
-public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
+public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, EntityBlock {
+    /** Ses réglages, dans la page « arrosage » du F6. */
+    public static final String FICHE = "tuyau_d_arrosage";
+    /** Boulons desserrés : l'eau goutte (voir {@link FuiteBlockEntity} et {@link Serrage}). */
+    public static final BooleanProperty FUITE = BooleanProperty.create("fuite");
     /** Côté du bloc contre lequel le tuyau est fixé. */
     public static final DirectionProperty SUPPORT = DirectionProperty.create("support");
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
@@ -85,7 +98,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
     private TuyauBlock(Properties properties, double[][] boxes) {
         super(properties.noCollission().dynamicShape(), boxes);
         this.codec = simpleCodec(p -> new TuyauBlock(p, boxes));
-        registerDefaultState(defaultBlockState().setValue(SUPPORT, Direction.DOWN).setValue(LIENS, 0).setValue(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(SUPPORT, Direction.DOWN).setValue(LIENS, 0).setValue(FUITE, false).setValue(WATERLOGGED, false));
     }
 
     @Override
@@ -96,7 +109,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(SUPPORT, LIENS, WATERLOGGED);
+        builder.add(SUPPORT, LIENS, FUITE, WATERLOGGED);
     }
 
     // ---- la pose ----
@@ -135,10 +148,16 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
     /** Un raccord sur un tuyau dont les deux bouts sont pris : il prend sa place, et le tuyau revient au joueur. */
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (ArrosoirItem.est(stack, Serrage.CLE) && hand == InteractionHand.MAIN_HAND) {
+            if (level.isClientSide) return ItemInteractionResult.CONSUME;
+            if (fuit(state)) Serrage.commencer((ServerPlayer) player, pos);
+            else player.displayClientMessage(Component.literal("Les boulons sont bien serrés"), true);
+            return ItemInteractionResult.CONSUME;
+        }
         if (libre(state) || !(stack.getItem() instanceof BlockItem b) || !(b.getBlock() instanceof Raccord r)) return super.useItemOn(stack, state, level, pos, player, hand, hit);
         if (!player.mayBuild()) return ItemInteractionResult.FAIL;
         if (!level.isClientSide) {
-            level.setBlock(pos, r.withPropertiesOf(state).setValue(LIENS, 0), Block.UPDATE_ALL);
+            level.setBlock(pos, r.withPropertiesOf(state).setValue(LIENS, 0).setValue(FUITE, false), Block.UPDATE_ALL);
             level.playSound(null, pos, getSoundType(state, level, pos, player).getPlaceSound(), SoundSource.BLOCKS, 1, 0.9F);
             if (!player.hasInfiniteMaterials()) {
                 stack.shrink(1);
@@ -288,6 +307,50 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
         return f;
     }
 
+    // ---- les fuites ----
+
+    public static boolean fuit(BlockState s) {
+        return s.getBlock() instanceof TuyauBlock && s.getValue(FUITE);
+    }
+
+    /** Desserre ou resserre ce tuyau. */
+    static void fuite(ServerLevel level, BlockPos pos, boolean oui) {
+        BlockState s = level.getBlockState(pos);
+        if (!(s.getBlock() instanceof TuyauBlock) || s.getValue(FUITE) == oui) return;
+        level.setBlock(pos, s.setValue(FUITE, oui), Block.UPDATE_ALL);
+        if (!(level.getBlockEntity(pos) instanceof FuiteBlockEntity f)) return;
+        if (oui) f.couler();
+        else f.secher();
+    }
+
+    /** Seul un tuyau qui fuit a une flaque ; elle reste le temps de sécher. */
+    @Nullable
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return state.getValue(FUITE) ? new FuiteBlockEntity(pos, state) : null;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide || type != Agriculture.FUITE.get()) return null;
+        BlockEntityTicker<FuiteBlockEntity> t = FuiteBlockEntity::serverTick;
+        return (BlockEntityTicker<T>) t;
+    }
+
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        super.animateTick(state, level, pos, random);
+        if (!fuit(state)) return;
+        Vec3 n = noeud(state).scale(1 / 16.0).add(Vec3.atLowerCornerOf(pos));
+        for (int i = 0; i < 3; i++) {
+            double x = n.x + (random.nextDouble() - 0.5) * 0.24, z = n.z + (random.nextDouble() - 0.5) * 0.24;
+            level.addParticle(ParticleTypes.FALLING_WATER, x, n.y - 0.02, z, 0, 0, 0);
+            level.addParticle(ParticleTypes.SPLASH, x, n.y + 0.12, z, (random.nextDouble() - 0.5) * 0.1, 0.05, (random.nextDouble() - 0.5) * 0.1);
+        }
+        if (random.nextInt(3) == 0) level.playLocalSound(n.x, n.y, n.z, SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, SoundSource.BLOCKS, 0.7F, 0.9F + random.nextFloat() * 0.3F, false);
+    }
+
     // ---- l'eau ----
 
     /** Les cases d'une machine : son bloc, et le morceau du dessus si elle est haute. */
@@ -296,13 +359,16 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
         return h.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(h, p.above()).equals(p) ? List.of(p, p.above()) : List.of(p);
     }
 
+    /** Ce qui est au bout des tuyaux d'une machine : les cuves, de la plus proche à la plus loin, et les tuyaux traversés. */
+    record Reseau(List<BlockPos> cuves, List<BlockPos> tuyaux) {}
+
     /**
-     * Les cuves reliées à cette machine par des tuyaux, de la plus proche à la plus loin. L'eau traverse aussi les rampes et les
+     * Suit les tuyaux depuis cette machine. L'eau traverse aussi les rampes et les
      * asperseurs, et passe d'une rampe à celle posée bout à bout. Les cases non chargées ne sont pas visitées.
      */
-    static List<BlockPos> cuves(Level level, BlockPos depart, int max) {
+    static Reseau reseau(Level level, BlockPos depart, int max) {
         record Etape(BlockPos p, int loin) {}
-        List<BlockPos> cuves = new ArrayList<>();
+        List<BlockPos> cuves = new ArrayList<>(), tuyaux = new ArrayList<>();
         Set<BlockPos> vus = new LinkedHashSet<>();
         ArrayDeque<Etape> file = new ArrayDeque<>();
         file.add(new Etape(depart, 0));
@@ -311,6 +377,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
             Etape e = file.poll();
             BlockState s = level.getBlockState(e.p);
             boolean tuyau = s.getBlock() instanceof TuyauBlock;
+            if (tuyau) tuyaux.add(e.p);
             for (BlockPos c : tuyau ? List.of(e.p) : cases(level, e.p)) for (Direction d : Direction.values()) {
                 BlockPos q = c.relative(d);
                 if (!level.isLoaded(q) || tuyau && !relie(level, c, d)) continue;
@@ -330,6 +397,6 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock {
                 else file.add(new Etape(m, e.loin));
             }
         }
-        return cuves;
+        return new Reseau(cuves, tuyaux);
     }
 }

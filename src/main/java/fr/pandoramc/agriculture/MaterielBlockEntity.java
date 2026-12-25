@@ -48,8 +48,10 @@ public class MaterielBlockEntity extends BlockEntity {
     @Nullable
     private BlockPos source;
     private List<BlockPos> relies = List.of();
-    /** Cuves au bout des tuyaux, de la plus proche à la plus loin, et quand on les a cherchées. */
-    private List<BlockPos> cuves = List.of();
+    /** Ce qui est au bout des tuyaux, et quand on l'a cherché. */
+    private TuyauBlock.Reseau reseau = new TuyauBlock.Reseau(List.of(), List.of());
+    /** Cuve : tuyaux qui fuient, et secondes de pompage avant la prochaine fuite (-1 : à tirer). */
+    private int fuites, prochaine = -1;
     private int vuVersion = -1;
     private long vuHeure;
 
@@ -101,19 +103,45 @@ public class MaterielBlockEntity extends BlockEntity {
     /** La cuve qui alimente cette machine par les tuyaux : la plus proche en marche, sinon la plus proche ; null si rien n'est branché. */
     @Nullable
     private MaterielBlockEntity cuve(ServerLevel level) {
-        long h = level.getGameTime();
-        if (vuVersion != TuyauBlock.version || Math.abs(h - vuHeure) >= 200) {
-            cuves = TuyauBlock.cuves(level, worldPosition, Materiel.CUVE_A_POMPE.v("longueur"));
-            vuVersion = TuyauBlock.version;
-            vuHeure = h;
-        }
+        chercher(level);
         MaterielBlockEntity premiere = null;
-        for (BlockPos p : cuves) {
+        for (BlockPos p : reseau.cuves()) {
             if (!level.isLoaded(p) || !(level.getBlockEntity(p) instanceof MaterielBlockEntity c) || c.materiel() != Materiel.CUVE_A_POMPE) continue;
             if (c.pompe()) return c;
             if (premiere == null) premiere = c;
         }
         return premiere;
+    }
+
+    private void chercher(ServerLevel level) {
+        long h = level.getGameTime();
+        if (vuVersion != TuyauBlock.version || Math.abs(h - vuHeure) >= 200) {
+            reseau = TuyauBlock.reseau(level, worldPosition, Materiel.CUVE_A_POMPE.v("longueur"));
+            fuites = (int) reseau.tuyaux().stream().filter(p -> TuyauBlock.fuit(level.getBlockState(p))).count();
+            vuVersion = TuyauBlock.version;
+            vuHeure = h;
+        }
+    }
+
+    /** Cuve, une fois par seconde : l'eau s'échappe des tuyaux qui fuient, et un autre se desserre de temps en temps sous la pression. */
+    private void fuir(ServerLevel level) {
+        chercher(level);
+        if (!pompe() || !AgriReglages.oui("actif")) return;
+        eau = Math.max(0, eau - fuites * AgriReglages.v("arrosage", TuyauBlock.FICHE, "perte") / 60F);
+        int toutes = AgriReglages.v("arrosage", TuyauBlock.FICHE, "fuite") * 60;
+        if (toutes == 0 || reseau.tuyaux().isEmpty()) return;
+        // Un peu avant ou un peu après le temps réglé ; un réglage raccourci compte tout de suite.
+        if (prochaine < 0 || prochaine > toutes * 5 / 4) prochaine = Math.round(toutes * (0.75F + level.random.nextFloat() * 0.5F));
+        if (prochaine > 0) prochaine--;
+        if (prochaine > 0 || fuites >= AgriReglages.v("arrosage", TuyauBlock.FICHE, "max")) return;
+        List<BlockPos> sains = reseau.tuyaux().stream().filter(p -> level.isLoaded(p) && !TuyauBlock.fuit(level.getBlockState(p))).toList();
+        if (sains.isEmpty()) return;
+        prochaine = -1;
+        TuyauBlock.fuite(level, sains.get(level.random.nextInt(sains.size())), true);
+    }
+
+    public int fuites() {
+        return fuites;
     }
 
     /** Une autre rampe de la même ligne est plus près de ce bac : c'est elle qui montre le tuyau. */
@@ -245,7 +273,10 @@ public class MaterielBlockEntity extends BlockEntity {
         int avant = etat();
         servis = 0;
         sansCuve = false;
-        if (m == Materiel.CUVE_A_POMPE) recueillir(level);
+        if (m == Materiel.CUVE_A_POMPE) {
+            recueillir(level);
+            fuir(level);
+        }
         if (m.genre == Materiel.Genre.ARROSAGE) brancher(level, m);
         if (on && m.genre == Materiel.Genre.ARROSAGE) on = arroser(level, m);
         else if (on) {
@@ -261,7 +292,7 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Ce qui se voit sur la fiche. */
     private int etat() {
-        return (relies.hashCode() * 31 + Objects.hashCode(source)) * 7 + ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
+        return fuites * 7919 + (relies.hashCode() * 31 + Objects.hashCode(source)) * 7 + ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
     }
 
     /** Cuve : la pluie la remplit (à ciel ouvert ou à côté d'un récupérateur), un filtre collé à elle nettoie son eau. */
@@ -353,6 +384,8 @@ public class MaterielBlockEntity extends BlockEntity {
         tag.putFloat("Eau", eau);
         tag.putFloat("Sale", sale);
         tag.putBoolean("SansCuve", sansCuve);
+        tag.putInt("Fuites", fuites);
+        tag.putInt("Prochaine", prochaine);
         if (source != null) tag.putLong("Source", source.asLong());
         tag.putLongArray("Relies", relies.stream().mapToLong(BlockPos::asLong).toArray());
     }
@@ -367,6 +400,8 @@ public class MaterielBlockEntity extends BlockEntity {
         eau = tag.getFloat("Eau");
         sale = tag.getFloat("Sale");
         sansCuve = tag.getBoolean("SansCuve");
+        fuites = tag.getInt("Fuites");
+        prochaine = tag.contains("Prochaine") ? tag.getInt("Prochaine") : -1;
         source = tag.contains("Source") ? BlockPos.of(tag.getLong("Source")) : null;
         relies = Arrays.stream(tag.getLongArray("Relies")).mapToObj(BlockPos::of).toList();
     }
