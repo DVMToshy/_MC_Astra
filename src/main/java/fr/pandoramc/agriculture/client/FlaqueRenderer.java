@@ -5,10 +5,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 
 import fr.pandoramc.agriculture.FuiteBlockEntity;
+import fr.pandoramc.agriculture.Serrage;
+import fr.pandoramc.agriculture.TuyauBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -17,17 +24,20 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * La flaque d'un tuyau qui fuit, pixel par pixel : chaque pixel a un seuil (sa distance au centre, avec un bord irrégulier) et se
+ * Un tuyau qui fuit : son collier avec la vis à resserrer, et la flaque, pixel par pixel : chaque pixel a un seuil (sa distance au centre, avec un bord irrégulier) et se
  * mouille quand la flaque l'atteint. Elle s'arrête au bord du sol et contre les murs.
  */
 public class FlaqueRenderer implements BlockEntityRenderer<FuiteBlockEntity> {
@@ -51,6 +61,7 @@ public class FlaqueRenderer implements BlockEntityRenderer<FuiteBlockEntity> {
     public void render(FuiteBlockEntity be, float partiel, PoseStack ps, MultiBufferSource buffer, int light, int overlay) {
         Level level = be.getLevel();
         if (level == null) return;
+        vis(be, level, partiel, ps, buffer, light, overlay);
         // La forme n'est refaite que lorsqu'elle change, ou de temps en temps si le sol a changé.
         int pas = Math.round(be.taille(partiel) * 90);
         if (pas <= 0) return;
@@ -69,6 +80,55 @@ public class FlaqueRenderer implements BlockEntityRenderer<FuiteBlockEntity> {
             point(ps, vc, s, r, r.x1, r.z);
         }
         ps.popPose();
+    }
+
+    /** Le collier, sa vis plus ou moins sortie et, pour celui qui la resserre, la clé posée dessus. */
+    private static void vis(FuiteBlockEntity be, Level level, float partiel, PoseStack ps, MultiBufferSource buffer, int light, int overlay) {
+        BlockState state = be.getBlockState();
+        if (!(state.getBlock() instanceof TuyauBlock)) return;
+        boolean moi = SerrageClient.sur(be.getBlockPos());
+        float cible = be.serre() / 100F;
+        be.vue = moi ? SerrageClient.serre() : be.vue < 0 ? cible : be.vue + (cible - be.vue) * Math.min(1, Minecraft.getInstance().getTimer().getRealtimeDeltaTicks() * 0.4F);
+        float s = be.vue, lache = (1 - s) * (moi ? 0 : 1), t = level.getGameTime() % 24000 + partiel;
+        ps.pushPose();
+        repere(ps, level, be.getBlockPos(), state);
+        ps.pushPose();
+        ps.translate(-0.5F, -0.5F, -0.5F);
+        modele(ps, buffer, "tuyau_fuite", light, overlay);
+        ps.popPose();
+        ps.translate(0, (SerrageClient.BAS + SerrageClient.SORTIE * (1 - s)) / 16F, 0);
+        // Desserrée, la vis penche et tremble sous la pression de l'eau.
+        ps.mulPose(Axis.ZP.rotationDegrees(lache * (6 + 1.5F * Mth.sin(t * 1.3F))));
+        ps.mulPose(Axis.XP.rotationDegrees(lache * 2.5F * Mth.sin(t * 0.9F)));
+        ps.mulPose(Axis.YP.rotationDegrees(-s * 360 * Serrage.tours()));
+        ps.pushPose();
+        ps.translate(-0.5F, -0.5F, -0.5F);
+        modele(ps, buffer, "boulon_tige", light, overlay);
+        ps.popPose();
+        for (int i = 0; i < 3; i++) {
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(60 * i));
+            ps.scale(1, 1 + 0.004F * i, 1);
+            ps.translate(-0.5F, -0.5F, -0.5F);
+            modele(ps, buffer, "boulon_tranche", light, overlay);
+            ps.popPose();
+        }
+        if (moi) SerrageClient.cle(ps, buffer, level, light, overlay);
+        ps.popPose();
+    }
+
+    /** Au milieu du tuyau : x le long du tuyau, y vers la vis. */
+    static void repere(PoseStack ps, Level level, BlockPos pos, BlockState state) {
+        Vec3 n = TuyauBlock.noeud(state).scale(1 / 16.0);
+        Direction[] c = TuyauBlock.collier(level, pos, state);
+        Vector3f x = c[0].step(), y = c[1].step();
+        ps.translate(n.x, n.y, n.z);
+        ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(x, y, x.cross(y, new Vector3f()))));
+    }
+
+    private static void modele(PoseStack ps, MultiBufferSource buffer, String nom, int light, int overlay) {
+        BakedModel m = BacModel.modele(nom);
+        if (m != null) Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(ps.last(), buffer.getBuffer(Sheets.cutoutBlockSheet()), null, m, 1, 1, 1, light, overlay);
     }
 
     private static void point(PoseStack ps, VertexConsumer vc, TextureAtlasSprite s, Rang r, int x, int z) {

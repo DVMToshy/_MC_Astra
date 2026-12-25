@@ -313,6 +313,27 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
         return s.getBlock() instanceof TuyauBlock && s.getValue(FUITE);
     }
 
+    /** Le collier d'un tuyau qui fuit : le sens du tuyau, et le côté dégagé où sort la vis. */
+    public static Direction[] collier(BlockGetter level, BlockPos pos, BlockState s) {
+        Direction libre = s.getValue(SUPPORT).getOpposite();
+        List<Direction> departs = new ArrayList<>();
+        for (Direction d : Direction.values()) if (relie(level, pos, d)) departs.add(branche(level, pos, s, d).get(0).vers());
+        if (departs.isEmpty()) departs.addAll(List.of(seul(s)));
+        // Le long d'un tuyau qui ne part pas du support si possible : la vis est alors à l'opposé du support.
+        Direction x = departs.stream().filter(d -> d.getAxis() != libre.getAxis()).findFirst().orElse(departs.get(0)), haut = null;
+        List<Direction> choix = new ArrayList<>(List.of(libre));
+        choix.addAll(List.of(Direction.values()));
+        for (Direction d : choix) {
+            if (d.getAxis() == x.getAxis() || departs.contains(d)) continue;
+            BlockPos q = pos.relative(d);
+            if (haut == null) haut = d;
+            if (d == libre.getOpposite() || level.getBlockState(q).isFaceSturdy(level, q, d.getOpposite())) continue;
+            haut = d;
+            break;
+        }
+        return new Direction[] {x, haut != null ? haut : x.getAxis() == libre.getAxis() ? Direction.NORTH : libre};
+    }
+
     /** Desserre ou resserre ce tuyau. */
     static void fuite(ServerLevel level, BlockPos pos, boolean oui) {
         BlockState s = level.getBlockState(pos);
@@ -342,11 +363,12 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         super.animateTick(state, level, pos, random);
         if (!fuit(state)) return;
-        Vec3 n = noeud(state).scale(1 / 16.0).add(Vec3.atLowerCornerOf(pos));
+        // L'eau sort au pied de la vis et coule le long du tuyau, de moins en moins quand on la resserre.
+        int serre = level.getBlockEntity(pos) instanceof FuiteBlockEntity f ? f.serre() : 0;
+        if (random.nextInt(100) < serre) return;
+        Vec3 n = noeud(state).relative(collier(level, pos, state)[1], 2.6).scale(1 / 16.0).add(Vec3.atLowerCornerOf(pos));
         for (int i = 0; i < 3; i++) {
-            double x = n.x + (random.nextDouble() - 0.5) * 0.24, z = n.z + (random.nextDouble() - 0.5) * 0.24;
-            level.addParticle(ParticleTypes.FALLING_WATER, x, n.y - 0.02, z, 0, 0, 0);
-            level.addParticle(ParticleTypes.SPLASH, x, n.y + 0.12, z, (random.nextDouble() - 0.5) * 0.1, 0.05, (random.nextDouble() - 0.5) * 0.1);
+            level.addParticle(ParticleTypes.FALLING_WATER, n.x + (random.nextDouble() - 0.5) * 0.36, n.y, n.z + (random.nextDouble() - 0.5) * 0.36, 0, 0, 0);
         }
         if (random.nextInt(3) == 0) level.playLocalSound(n.x, n.y, n.z, SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, SoundSource.BLOCKS, 0.7F, 0.9F + random.nextFloat() * 0.3F, false);
     }

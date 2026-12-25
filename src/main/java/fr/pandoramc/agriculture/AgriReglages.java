@@ -154,7 +154,8 @@ public final class AgriReglages {
                 new Param("max", "Fuites en même temps, au plus", 3, 1, 32, 1, ""),
                 new Param("perte", "Eau perdue par fuite et par minute", 20, 0, 1000, 10, " % d’un bac"),
                 new Param("flaque", "Flaque au plus large après", 10, 1, 240, 1, " min"),
-                oui("serrage", "Boulons à resserrer (mini-jeu)", true))));
+                oui("serrage", "Vis à resserrer à la souris", true),
+                new Param("tours", "Tours de clé pour la resserrer", 2, 1, 10, 1, ""))));
         l.add(new Page("arrosage", "Arrosage", "cuve_a_pompe", List.copyOf(arrosage)));
         l.add(new Page("engrais", "Engrais", "fumier", Arrays.stream(Engrais.values()).map(e -> {
             List<Param> p = new ArrayList<>(List.of(oui("actif", "Utilisable", true), new Param("doses", "Doses gardées", e.doses, 1, 64, 1, "")));

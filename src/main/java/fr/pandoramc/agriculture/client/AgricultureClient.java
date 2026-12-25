@@ -177,8 +177,8 @@ public final class AgricultureClient {
         if (be == null && AgriReglages.oui("infos") && vise(mc) instanceof GreffeBlockEntity e) greffe(g, mc.font, e, cx + 72, cy - 20);
         if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
         if (j != null && j.geste.jauge()) jauge(g, mc.font, j, now, cx - 40, cy - 32);
-        else if (AgriReglages.oui("infos") && mc.hitResult instanceof BlockHitResult h && TuyauBlock.fuit(mc.level.getBlockState(h.getBlockPos())) && !SerrageClient.actif())
-            centre(g, mc.font, ArrosoirItem.est(mc.player.getMainHandItem(), Serrage.CLE) ? "Ça fuit : clic droit pour resserrer" : "Ça fuit : il faut une clé à molette", 0xFFE0B060, cx, cy + 14);
+        else if (AgriReglages.oui("infos") && mc.hitResult instanceof BlockHitResult h && TuyauBlock.fuit(mc.level.getBlockState(h.getBlockPos())) && !ArrosoirItem.est(mc.player.getMainHandItem(), Serrage.CLE))
+            centre(g, mc.font, "Ça fuit : il faut une clé à molette", 0xFFE0B060, cx, cy + 14);
         else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
         else if (now - conseilA < 1800) centre(g, mc.font, "Reste appuyé, puis relâche dans le vert", Ui.TEXT, cx, cy + 14);
     }
