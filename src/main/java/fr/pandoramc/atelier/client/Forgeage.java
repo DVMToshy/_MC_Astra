@@ -1,7 +1,5 @@
 package fr.pandoramc.atelier.client;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Random;
 
 import com.mojang.blaze3d.platform.Lighting;
@@ -24,32 +22,24 @@ import net.minecraft.world.item.ItemStack;
  * brosser. La pièce part d'une masse épaisse, rougit, s'étire sous le marteau, puis redevient de l'acier propre. Le jeu occupe tout
  * l'écran de la table (448×252) : devant le foyer, à l'enclume, puis devant la cuve d'eau ({@link Trempe}) ({@link ForgeScene}).
  */
-final class Forgeage extends Geste {
+final class Forgeage extends Metier {
     /** Le milieu du plan de travail. */
     private static final float X = 216, Y = 118;
     /** Où tombent les coups de l'affinage : demi-largeur du va-et-vient, tolérance autour de la bosse. */
     private static final float LARGE = 84, PRES = 14;
-    private static final float FEU_BAS = 0.58F, FEU_HAUT = 0.84F, CHAUD = 0.70F, BRULE = 0.88F, ENTREE = 0.45F;
+    private static final float FEU_BAS = 0.58F, FEU_HAUT = 0.84F, CHAUD = 0.70F, BRULE = 0.88F;
 
     private Forge etape = Forge.SOUFFLER;
-    /** Pause au début d'une étape, le temps de voir ce qui change. */
-    private float entree = ENTREE;
     private boolean tient;
-    private float feu = 0.15F, tenu, soufflet = 1, chaleur, choc;
+    private float feu = 0.15F, tenu, soufflet = 1, chaleur;
     private Trempe trempe;
-    /** Depuis le début, puis lueur verte d'un geste réussi, puis marteau en l'air (1) ou sur la pièce (0). */
-    private float age, bravo, leve = 1;
-    /** Le décor d'avant, le temps du fondu. */
-    private boolean change = true;
+    /** Marteau en l'air (1) ou sur la pièce (0). */
+    private float leve = 1;
     // marteau
     private float x, y, r, attente, repere, bosse, mx, my;
     // brosse
     private final float[][] taches = new float[13][];
     private float dernierX = Float.NaN, dernierY;
-    /** Étincelles, braises et vapeur : x, y, vx, vy, vie, durée, couleur, taille, poids. */
-    private final List<float[]> grains = new ArrayList<>();
-    private final List<Integer> teintes = new ArrayList<>();
-
     Forgeage(Fabrication f) {
         super(f, X, Y);
         Random r = new Random();
@@ -163,30 +153,14 @@ final class Forgeage extends Geste {
         return LARGE * Mth.sin(repere);
     }
 
-    private void grain(float x, float y, float vx, float vy, float vie, int couleur, float taille, float poids) {
-        if (grains.size() > 260) return;
-        grains.add(new float[] {x, y, vx, vy, vie, vie, taille, poids});
-        teintes.add(couleur);
-    }
-
     // ---- avancer ----
 
-    private void avancer(float dt, float mx, float my) {
-        age += dt;
-        choc = Math.max(0, choc - dt * 4);
-        bravo = Math.max(0, bravo - dt * 1.8F);
+    @Override
+    void avancer(float dt, float mx, float my) {
+        this.mx = Mth.clamp(mx, 30, ForgeScene.W - 60);
+        this.my = Mth.clamp(my, 50, 200);
         leve = Math.min(1, leve + dt * 2.6F);
         soufflet = Math.min(1, soufflet + dt * 3.2F);
-        for (int i = grains.size() - 1; i >= 0; i--) {
-            float[] p = grains.get(i);
-            p[0] += p[2] * dt;
-            p[1] += p[3] * dt;
-            p[3] += p[7] * dt;
-            if ((p[4] -= dt) <= 0) {
-                grains.remove(i);
-                teintes.remove(i);
-            }
-        }
         if (fini()) return;
         ambiance(dt);
         if (entree > 0) {
@@ -266,7 +240,8 @@ final class Forgeage extends Geste {
         return s / taches.length;
     }
 
-    private boolean fini() {
+    @Override
+    boolean fini() {
         return f.coups() >= Forge.COUPS;
     }
 
@@ -306,33 +281,20 @@ final class Forgeage extends Geste {
 
     // ---- la scène ----
 
-    /** Tout le travail, à la place de la table : décor, pièce, outils, lueurs, repères. {@code taille} : celle de l'objet couché. */
-    void scene(GuiGraphics g, Minecraft mc, ItemStack stack, float taille, float mx, float my, long now) {
-        avancer(pas(now), mx, my);
-        this.mx = Mth.clamp(mx, 30, ForgeScene.W - 60);
-        this.my = Mth.clamp(my, 50, 200);
-        double t = (now % 1_000_000L) / 1000.0;
-        PoseStack ps = g.pose();
-        ps.pushPose();
-        // l'enclume tremble sous le coup
-        if (choc > 0.4F) ps.translate(0, 2.2F * (choc - 0.4F) * Mth.sin(choc * 40), 0);
+    @Override
+    void tableau(GuiGraphics g, Minecraft mc, ItemStack stack, float taille, double t) {
         switch (decor(etape)) {
             case 0 -> foyer(g, mc, stack, taille, t);
             case 2 -> bac(g, mc, stack, taille, t);
             default -> enclume(g, mc, stack, taille, t);
         }
-        ps.translate(0, 0, 400);
-        grains(g);
-        ps.popPose();
-        ps.pushPose();
-        ps.translate(0, 0, 420);
-        if (!fini()) reperes(g, t);
-        ForgeScene.etapes(g, etape, fini(), Math.max(0, entree / ENTREE), t);
-        // fondu quand on change d'endroit
-        float noir = Math.max(1 - age / 0.4F, change ? entree / ENTREE : 0);
-        if (noir > 0) g.fill(0, 0, ForgeScene.W, ForgeScene.H, ForgeScene.voile(0x080504, noir));
-        ps.popPose();
-        g.flush();
+    }
+
+    private static final String[] ICONES = {"icone_souffler", "icone_chauffer", "icone_degrossir", "icone_rechauffer", "icone_affiner", "icone_tremper", "icone_brosser"};
+
+    @Override
+    void bandeau(GuiGraphics g, float neuf, double t) {
+        ForgeScene.etapes(g, ICONES, etape.nom, etape.ordinal(), fini(), neuf, t);
     }
 
     private void foyer(GuiGraphics g, Minecraft mc, ItemStack stack, float taille, double t) {
@@ -348,12 +310,12 @@ final class Forgeage extends Geste {
             ForgeScene.outil(g, 106 + bouge, 172 - bouge * 0.5F, 170, 6.2F, -24, 1.12F, p -> {
                 p.mulPose(Axis.ZP.rotationDegrees(-66));
                 p.mulPose(Axis.YP.rotationDegrees(62));
-                ForgeModele.soufflet(p, g.bufferSource(), LightTexture.FULL_BRIGHT, o);
+                Modeles.soufflet(p, g.bufferSource(), LightTexture.FULL_BRIGHT, o);
             });
             // le souffle qui sort du bec
             if (o < 0.6F) {
                 float a = 1 - o / 0.6F;
-                ps(g, 300, () -> {
+                devant(g, 300, () -> {
                     for (int i = 0; i < 3; i++) ForgeScene.image(g, "fumee" + i, 200 + 26 * i + 60 * o, 128 - 8 * i - 10 * o, 30 + 22 * i, 22 + 14 * i, i + o, ForgeScene.voile(0xFFE0B0, 0.3F * a), true);
                 });
             }
@@ -362,18 +324,10 @@ final class Forgeage extends Geste {
             piece(g, mc, stack, cx + 14, cy + haut, taille, COUCHE);
             pinces(g, cx + 14, cy + haut);
         }
-        ps(g, 260, () -> ForgeScene.flammes(g, k, t, true));
+        devant(g, 260, () -> ForgeScene.flammes(g, k, t, true));
     }
 
     private static final float COUCHE = ForgeScene.COUCHE;
-
-    /** Un effet placé devant les outils. */
-    private static void ps(GuiGraphics g, float z, Runnable r) {
-        g.pose().pushPose();
-        g.pose().translate(0, 0, z);
-        r.run();
-        g.pose().popPose();
-    }
 
     private void enclume(GuiGraphics g, Minecraft mc, ItemStack stack, float taille, double t) {
         ForgeScene.decor(g, "enclume", 1);
@@ -403,7 +357,7 @@ final class Forgeage extends Geste {
                 q.mulPose(Axis.XP.rotationDegrees(-22));
                 q.mulPose(Axis.YP.rotationDegrees(180));
                 q.translate(0, -4.6F / 16, 0);
-                ForgeModele.BROSSE.dessiner(q, g.bufferSource(), LightTexture.FULL_BRIGHT);
+                Modeles.BROSSE.dessiner(q, g.bufferSource(), LightTexture.FULL_BRIGHT);
             });
             return;
         }
@@ -420,9 +374,9 @@ final class Forgeage extends Geste {
             q.mulPose(Axis.XP.rotationDegrees(54 * l));
             q.translate(0, 11.2F / 16, 0);
             q.mulPose(Axis.YP.rotationDegrees(-90));
-            ForgeModele.MASSE.dessiner(q, g.bufferSource(), LightTexture.FULL_BRIGHT);
+            Modeles.MASSE.dessiner(q, g.bufferSource(), LightTexture.FULL_BRIGHT);
         });
-        if (choc > 0) ps(g, 390, () -> {
+        if (choc > 0) devant(g, 390, () -> {
             ForgeScene.halo(g, visee[0], visee[1], 230 * choc, 170 * choc, 0xFFB040, choc);
             ForgeScene.halo(g, visee[0], visee[1], 80, 60, 0xFFF4D0, choc * choc);
         });
@@ -449,9 +403,9 @@ final class Forgeage extends Geste {
         ForgeScene.outil(g, px - bout, py + (barre ? 5 : 8), 152, barre ? 6.8F : 6, COUCHE, 1.05F, q -> {
             q.mulPose(Axis.ZP.rotationDegrees(-72));
             q.translate(0, -10.6F / 16, 0);
-            ForgeModele.tenailles(q, g.bufferSource(), LightTexture.FULL_BRIGHT, barre ? 9 - 5 * e : 3);
+            Modeles.tenailles(q, g.bufferSource(), LightTexture.FULL_BRIGHT, barre ? 9 - 5 * e : 3);
         });
-        if (chaleur > 0.3F) ps(g, 230, () -> ForgeScene.halo(g, px - bout, py + 4, 70, 50, 0xFF6A1C, 0.5F * chaleur));
+        if (chaleur > 0.3F) devant(g, 230, () -> ForgeScene.halo(g, px - bout, py + 4, 70, 50, 0xFF6A1C, 0.5F * chaleur));
     }
 
     /** La pièce, couchée ou droite ; le métal chaud est éclairé de l'intérieur. */
@@ -471,7 +425,7 @@ final class Forgeage extends Geste {
                 q.mulPose(Axis.ZP.rotationDegrees(-84));
                 q.scale(1.1F - 0.25F * l + 0.12F * choc, 0.95F + 0.42F * l, 0.9F - 0.35F * l - 0.2F * choc);
                 RenderSystem.setShaderColor(c[0], c[1], c[2], 1);
-                ForgeModele.LINGOT.dessiner(q, g.bufferSource(), LightTexture.FULL_BRIGHT, 0.48F, 0.475F, 0.47F);
+                Modeles.LINGOT.dessiner(q, g.bufferSource(), LightTexture.FULL_BRIGHT, 0.48F, 0.475F, 0.47F);
             });
         } else {
             // la calamine ternit la pièce jusqu'au brossage
@@ -500,35 +454,11 @@ final class Forgeage extends Geste {
         });
     }
 
-    // ---- étincelles, vapeur, repères ----
+    // ---- repères ----
 
-    private void grains(GuiGraphics g) {
-        for (int s = 0; s < 3; s++) {
-            ForgeScene.Lot lot = new ForgeScene.Lot(g, "fumee" + s, false);
-            for (int i = 0; i < grains.size(); i++) {
-                float[] p = grains.get(i);
-                if (p[6] <= 3 || (int) Math.abs(p[2] * 7) % 3 != s) continue;
-                float k = p[4] / p[5], l = p[6] * (3.4F - 2 * k);
-                lot.pose(p[0], p[1], l, l, p[2] * 0.2F + (1 - k), ForgeScene.voile(teintes.get(i), (teintes.get(i) >>> 24) / 255F * Mth.sin(k * Mth.PI) * 1.5F));
-            }
-            lot.fin();
-        }
-        for (int i = 0; i < grains.size(); i++) {
-            float[] p = grains.get(i);
-            if (p[6] > 3) continue;
-            // les étincelles laissent un trait
-            float k = Math.min(1, 1.6F * p[4] / p[5]);
-            Dessin.ligne(g, p[0], p[1], p[0] - p[2] * 0.045F, p[1] - p[3] * 0.045F - 0.6F, p[6] * 1.1F * k, ForgeScene.voile(teintes.get(i), k));
-        }
-        ForgeScene.Lot lot = new ForgeScene.Lot(g, "halo", true);
-        for (int i = 0; i < grains.size(); i++) {
-            float[] p = grains.get(i);
-            if (p[6] <= 3 && (teintes.get(i) >> 16 & 255) > 128) lot.pose(p[0], p[1], 13 * p[6], 13 * p[6], 0, ForgeScene.voile(teintes.get(i), 0.7F * Math.min(1, 1.4F * p[4] / p[5])));
-        }
-        lot.fin();
-    }
-
-    private void reperes(GuiGraphics g, double t) {
+    @Override
+    void reperes(GuiGraphics g, double t) {
+        if (fini()) return;
         boolean pret = attente <= 0 && entree <= 0;
         switch (etape) {
             case SOUFFLER -> {
@@ -573,23 +503,10 @@ final class Forgeage extends Geste {
                 ForgeScene.jauge(g, chaleur, 0, 0.06F, false, t);
                 g.pose().popPose();
             }
-            case BROSSER -> {
-                float p = 1 - reste();
-                Dessin.disque(g, 404, 62, 14, 0xC00E0B09);
-                Dessin.arc(g, 404, 62, 11, 3, 0, Math.PI * 2, 0xFF3A342E);
-                Dessin.arc(g, 404, 62, 11, 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p, VERT);
-                ForgeScene.image(g, "icone_brosser", 404, 62, 13, 13, 0, 0xFFE8DCC0, false);
-            }
+            case BROSSER -> ForgeScene.cadran(g, 404, 62, "icone_brosser", 1 - reste(), 0xFFE8DCC0);
         }
         g.flush();
-        if (bravo > 0) {
-            float px = etape.marteau() || choc > 0 ? visee[0] : 224, py = etape.marteau() || choc > 0 ? visee[1] : 118, l = 50 + 190 * (1 - bravo);
-            ForgeScene.image(g, "onde", px, py, l, l * 0.77F, 0, ForgeScene.voile(VERT, bravo), true);
-        }
-    }
-
-    @Override
-    void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-        // tout est dans scene()
+        boolean coup = etape.marteau() || choc > 0;
+        onde(g, coup ? visee[0] : 224, coup ? visee[1] : 118);
     }
 }

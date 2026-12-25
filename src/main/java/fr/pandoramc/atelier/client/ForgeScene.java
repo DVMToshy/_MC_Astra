@@ -14,7 +14,6 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 
-import fr.pandoramc.atelier.Forge;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -27,8 +26,8 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
 
 /**
- * Tout ce qui se dessine à la forge, sur le plan 448×252 de l'écran : décors, lueurs, flammes, outils en 3D, jauges. Les images
- * sont dans textures/gui/atelier/forge/. Les règles du jeu sont dans {@link Forgeage}.
+ * Tout ce qui se dessine à la forge et aux autres tables, sur le plan 448×252 de l'écran : décors, lueurs, flammes, outils en 3D,
+ * jauges. Les images sont dans textures/gui/atelier/forge/ et metiers/. Les règles du jeu sont dans {@link Forgeage} et {@link Etabli}.
  */
 final class ForgeScene {
     static final int W = 448, H = 252;
@@ -45,8 +44,9 @@ final class ForgeScene {
         event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath("pandoramc", "lueur"), DefaultVertexFormat.POSITION_TEX_COLOR), s -> LUEUR = s);
     }
 
+    /** Une image de la forge, ou d'un autre dossier ("metiers/…"). */
     static ResourceLocation texture(String nom) {
-        return ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/atelier/forge/" + nom + ".png");
+        return ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/gui/atelier/" + (nom.indexOf('/') < 0 ? "forge/" : "") + nom + ".png");
     }
 
     static int couleur(float[] c, float alpha) {
@@ -98,6 +98,12 @@ final class ForgeScene {
             b.addVertex(m, x0, bas0, 0).setUv(u0, v1).setColor(cBas);
             b.addVertex(m, x1, bas1, 0).setUv(u1, v1).setColor(cBas);
             b.addVertex(m, x1, haut1, 0).setUv(u1, v0).setColor(cHaut);
+            return this;
+        }
+
+        /** Un morceau d'une image posée dans {@code cadre} (x, y, large, haut) : quatre coins, dans l'ordre, décalés de (dx, dy). */
+        Lot morceau(float[] cadre, float[][] coins, float dx, float dy, int couleur) {
+            for (float[] p : coins) b.addVertex(m, p[0] + dx, p[1] + dy, 0).setUv((p[0] - cadre[0]) / cadre[2], (p[1] - cadre[1]) / cadre[3]).setColor(couleur);
             return this;
         }
 
@@ -251,6 +257,15 @@ final class ForgeScene {
         for (int i = 0; i < 6; i++) Dessin.ligne(g, x - 8 - i, y - i * 0.7F, x - 8 - i, y + i * 0.7F + 0.5F, 1.2F, bon ? Geste.VERT : 0xFFFFD9A0);
     }
 
+    /** Un cadran qui se remplit, en haut à droite : part du travail de l'étape déjà faite. */
+    static void cadran(GuiGraphics g, float x, float y, String icone, float part, int couleur) {
+        Dessin.disque(g, x, y, 14, 0xC00E0B09);
+        Dessin.arc(g, x, y, 11, 3, 0, Math.PI * 2, 0xFF3A342E);
+        Dessin.arc(g, x, y, 11, 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Mth.clamp(part, 0, 1), Geste.VERT);
+        g.flush();
+        image(g, icone, x, y, 13, 13, 0, couleur, false);
+    }
+
     /** Un cercle couché sur le plan de travail, avec sa lueur. */
     static void cercle(GuiGraphics g, float x, float y, float r, float trait, int rgb, float force) {
         PoseStack ps = g.pose();
@@ -264,23 +279,21 @@ final class ForgeScene {
         ps.popPose();
     }
 
-    private static final String[] ICONES = {"souffler", "chauffer", "degrossir", "rechauffer", "affiner", "tremper", "brosser"};
-
     /** Le bandeau du haut : une icône par étape, puis le nom de celle en cours. */
-    static void etapes(GuiGraphics g, Forge etape, boolean fini, float neuf, double t) {
+    static void etapes(GuiGraphics g, String[] icones, String nom, int etape, boolean fini, float neuf, double t) {
         image(g, "bandeau", 224, 17, 260, 26, 0, 0xFFFFFFFF, false);
-        for (int i = 0; i < ICONES.length; i++) {
-            float x = 224 + (i - 3) * 34;
-            boolean fait = fini || i < etape.ordinal(), ici = !fini && i == etape.ordinal();
+        for (int i = 0; i < icones.length; i++) {
+            float x = 224 + (i - (icones.length - 1) / 2F) * 34;
+            boolean fait = fini || i < etape, ici = !fini && i == etape;
             if (i > 0) Dessin.ligne(g, x - 24, 17, x - 10, 17, 1.4F, fait || ici ? 0xC08EE070 : 0x50FFFFFF);
             g.flush();
             if (ici) halo(g, x, 17, 44, 44, 0xFF8A20, 0.62F + 0.14F * Mth.sin((float) (t * 4 % 6283)));
             float l = 15 + (ici ? 3 + 9 * neuf : 0);
-            image(g, "icone_" + ICONES[i], x + 0.6F, 17.9F, l, l, 0, 0xC00A0806, false);
-            image(g, "icone_" + ICONES[i], x, 17, l, l, 0, fait ? Geste.VERT : ici ? 0xFFFFD48A : 0xFF8A857C, false);
+            image(g, icones[i], x + 0.6F, 17.9F, l, l, 0, 0xC00A0806, false);
+            image(g, icones[i], x, 17, l, l, 0, fait ? Geste.VERT : ici ? 0xFFFFD48A : 0xFF8A857C, false);
         }
         Font font = Minecraft.getInstance().font;
-        Component c = Ui.modernBold(fini ? "Pièce terminée" : "Étape " + (etape.ordinal() + 1) + " : " + etape.nom);
+        Component c = Ui.modernBold(fini ? "Pièce terminée" : "Étape " + (etape + 1) + " : " + nom);
         int w = font.width(c), x = Math.round(224 - w / 2F);
         g.fill(x - 7, 31, x + w + 7, 43, 0xB00C0A09);
         g.drawString(font, c, x, 33, 0xFFFFE0A8, false);

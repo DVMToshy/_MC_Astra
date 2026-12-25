@@ -24,7 +24,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * réussir les gestes du métier ({@link Geste}). Chaque étape est envoyée au serveur, qui compte et décide (voir {@link Atelier}).
  */
 final class Fabrication {
-    private static final Map<Dossier, String> OUTILS = Map.of(Dossier.FORGE, "marteau", Dossier.MENUISIER, "scie", Dossier.COUTURE, "aiguille",
+    private static final Map<Dossier, String> OUTILS = Map.of(Dossier.FORGE, "marteau",
             Dossier.PHARMACIE, "seringue", Dossier.ELECTRONIQUE, "tournevis", Dossier.MECANICIEN, "tournevis", Dossier.FORTUNE, "corde");
     private static final float SLOT = 24;
     private static final int GLISSE_MS = 450;
@@ -80,14 +80,14 @@ final class Fabrication {
         return coups >= dossier.coups();
     }
 
-    /** Le travail du métal, qui prend tout l'écran, ou null (autre table, ou ingrédients pas encore posés). */
-    Forgeage forgeage() {
-        return travail() && geste instanceof Forgeage f && Util.getMillis() - travailAt > GLISSE_MS ? f : null;
+    /** Le travail par étapes, qui prend tout l'écran, ou null (table sans étapes, ou ingrédients pas encore posés). */
+    Metier metier() {
+        return travail() && geste instanceof Metier f && Util.getMillis() - travailAt > GLISSE_MS ? f : null;
     }
 
-    /** L'écran s'assombrit avant de passer devant le foyer. */
+    /** L'écran s'assombrit avant de passer au travail. */
     float noir() {
-        return travail() && dossier == Dossier.FORGE ? Math.min(1, (Util.getMillis() - travailAt) / (float) GLISSE_MS) : 0;
+        return travail() && geste instanceof Metier ? Math.min(1, (Util.getMillis() - travailAt) / (float) GLISSE_MS) : 0;
     }
 
     int coups() {
@@ -112,7 +112,7 @@ final class Fabrication {
     String consigne() {
         if (erreurRecente()) return erreur;
         if (!travail()) return main >= 0 ? "Pose-le sur sa silhouette" : "Prends un ingrédient dans la liste";
-        return fini() ? "Dernières finitions…" : geste.consigne();
+        return fini() && !(geste instanceof Metier m && !m.fini()) ? "Dernières finitions…" : geste.consigne();
     }
 
     // ---- étapes ----

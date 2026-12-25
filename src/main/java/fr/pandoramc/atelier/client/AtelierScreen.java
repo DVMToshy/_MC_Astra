@@ -45,7 +45,7 @@ import org.joml.Vector3f;
  */
 public class AtelierScreen extends Screen {
     private static final int W = 448, H = 252, X0 = 14, Y0 = 36, X1 = 214, Y1 = 226, XM = 106;
-    private static final int[] BOUTON = {270, 198, 127, 21}, BOUTON_FORGE = {160, 225, 127, 21}, OBJET = {262, 62, 142, 118};
+    private static final int[] BOUTON = {270, 198, 127, 21}, BOUTON_TRAVAIL = {160, 225, 127, 21}, OBJET = {262, 62, 142, 118};
     private static final float PAS = 21.5F;
 
     /** Encre, encre pâle (recettes pas choisies), possédé, manquant, trait de sélection ; {@code pochoir} : titres peints en haut, ou null. */
@@ -122,8 +122,8 @@ public class AtelierScreen extends Screen {
     }
 
     private void resultat(Atelier.ResultPayload p) {
-        // à la forge, on admire la pièce finie avant de revenir à la liste
-        if (p.ok() && annonce == null && jeu != null && jeu.forgeage() != null) {
+        // on admire la pièce finie avant de revenir à la liste
+        if (p.ok() && annonce == null && jeu != null && jeu.metier() != null) {
             annonce = p;
             annonceAt = Util.getMillis();
             return;
@@ -238,10 +238,10 @@ public class AtelierScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(x0, y0, 0);
         g.pose().scale(k, k, 1);
-        Forgeage forge = jeu == null ? null : jeu.forgeage();
-        if (forge != null) {
+        Metier metier = jeu == null ? null : jeu.metier();
+        if (metier != null) {
             g.enableScissor(x0, y0, Math.round(x0 + W * k), Math.round(y0 + H * k));
-            forge(g, forge, mx, my);
+            travail(g, metier, mx, my);
             g.disableScissor();
             g.pose().popPose();
             return;
@@ -381,9 +381,11 @@ public class AtelierScreen extends Screen {
         g.pose().popPose();
     }
 
-    /** À la forge, le travail du métal prend toute la place : la consigne et le bouton passent en bas. */
-    private void forge(GuiGraphics g, Forgeage forge, double mx, double my) {
-        forge.scene(g, minecraft, icone(recette.item()), 150 * taille(recette.item()), (float) mx, (float) my, Util.getMillis());
+    /** Le travail par étapes prend toute la place : la consigne et le bouton passent en bas. */
+    private void travail(GuiGraphics g, Metier metier, double mx, double my) {
+        // le temps de voir l'objet fini compte à partir de son apparition
+        if (annonce != null && !metier.fini()) annonceAt = Util.getMillis();
+        metier.scene(g, minecraft, icone(recette.item()), 150 * taille(recette.item()), (float) mx, (float) my, Util.getMillis());
         g.pose().pushPose();
         g.pose().translate(0, 0, 600);
         ForgeScene.image(g, "consigne", W / 2F, 211, 250, 18, 0, 0xFFFFFFFF, false);
@@ -396,7 +398,7 @@ public class AtelierScreen extends Screen {
     }
 
     private int[] zoneBouton() {
-        return jeu != null && jeu.forgeage() != null ? BOUTON_FORGE : BOUTON;
+        return jeu != null && jeu.metier() != null ? BOUTON_TRAVAIL : BOUTON;
     }
 
     private void bouton(GuiGraphics g, boolean pret, boolean travail, double mx, double my) {

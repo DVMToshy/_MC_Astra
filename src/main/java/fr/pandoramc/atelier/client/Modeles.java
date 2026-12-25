@@ -17,20 +17,29 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 
 /**
- * Les outils du forgeron (models/forge/*.json), les mêmes à l'écran et dans les mains du personnage. Ce ne sont pas des objets : on
+ * Les outils du forgeron (models/forge/*.json) et des autres métiers (models/metiers/*.json), les mêmes à l'écran et dans les mains du personnage. Ce ne sont pas des objets : on
  * ne peut pas les ramasser. Une unité = un pixel de modèle, l'origine est dans la main, y vers l'avant de l'outil.
  */
-enum ForgeModele {
-    TENAILLE, SOUFFLET_FLASQUE, SOUFFLET_PEAU, SOUFFLET_BEC, BROSSE, MASSE, LINGOT, SEAU;
+enum Modeles {
+    TENAILLE, SOUFFLET_FLASQUE, SOUFFLET_PEAU, SOUFFLET_BEC, BROSSE, MASSE, LINGOT, SEAU,
+    CRAYON("metiers"), SCIE("metiers"), RABOT("metiers"), MARTEAU("metiers"), CLOU("metiers"), PINCEAU("metiers"),
+    CISEAU("metiers"), EPINGLE("metiers"), AIGUILLE("metiers"), FER("metiers");
 
     /** Le rivet des tenailles et la charnière du soufflet, le long de l'outil. */
     private static final float RIVET = 5.9F, CHARNIERE = 7;
 
-    private final ModelResourceLocation cle = ModelResourceLocation.standalone(
-            ResourceLocation.fromNamespaceAndPath("pandoramc", "forge/" + name().toLowerCase(Locale.ROOT)));
+    private final ModelResourceLocation cle;
+
+    Modeles() {
+        this("forge");
+    }
+
+    Modeles(String dossier) {
+        cle = ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath("pandoramc", dossier + "/" + name().toLowerCase(Locale.ROOT)));
+    }
 
     static void enregistrer(ModelEvent.RegisterAdditional event) {
-        for (ForgeModele m : values()) event.register(m.cle);
+        for (Modeles m : values()) event.register(m.cle);
     }
 
     void dessiner(PoseStack ps, MultiBufferSource buffers, int light) {
@@ -57,6 +66,17 @@ enum ForgeModele {
             ps.mulPose(Axis.ZP.rotationDegrees(angle));
             ps.translate(0, -RIVET / 16, 0);
             TENAILLE.dessiner(ps, buffers, light);
+            ps.popPose();
+        }
+    }
+
+    /** Les deux lames des ciseaux, ouvertes de {@code angle} degrés chacune autour de la vis. */
+    static void ciseaux(PoseStack ps, MultiBufferSource buffers, int light, float angle) {
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(180 * i));
+            ps.mulPose(Axis.ZP.rotationDegrees(-angle));
+            CISEAU.dessiner(ps, buffers, light);
             ps.popPose();
         }
     }
