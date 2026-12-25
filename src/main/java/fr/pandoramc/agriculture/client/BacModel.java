@@ -40,12 +40,18 @@ import net.neoforged.neoforge.common.util.TriState;
 
 /** Bac de culture : son modèle, plus ses plants. Ils font partie du monde comme des blocs : un champ entier ne ralentit pas le jeu. */
 public class BacModel extends BakedModelWrapper<BakedModel> {
-    private static final Direction[] SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
+    static final Direction[] SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
     /** Modèles des plants (content/cultures), par nom : ex. tomate_2_sain. */
     private static volatile Map<String, BakedModel> plants = Map.of();
 
     private BacModel(BakedModel bac) {
         super(bac);
+    }
+
+    /** Un modèle de content/cultures, ou null. */
+    @Nullable
+    static BakedModel modele(String nom) {
+        return plants.get(nom);
     }
 
     private static ModelResourceLocation cle(String id) {

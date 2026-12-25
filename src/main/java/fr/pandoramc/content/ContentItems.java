@@ -233,6 +233,7 @@ public final class ContentItems {
             return fr.pandoramc.carburant.FuelSourceBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("carburant"));
         }
         if (json.has("bac")) return fr.pandoramc.agriculture.BacBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("bac"));
+        if (json.has("tuyau")) return fr.pandoramc.agriculture.TuyauBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("materiel")) return fr.pandoramc.agriculture.MaterielBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("engrais")) return fr.pandoramc.agriculture.EngraisBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("greffe")) return new fr.pandoramc.agriculture.GreffeBlock(props, box);

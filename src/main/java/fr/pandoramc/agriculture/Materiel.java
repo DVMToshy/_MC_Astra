@@ -55,6 +55,11 @@ public enum Materiel {
         return this == ASPERSEUR || genre == Genre.LAMPE && this != REFLECTEUR_SOLAIRE;
     }
 
+    /** Se branche sur un tuyau d'arrosage. */
+    public boolean prise() {
+        return this == CUVE_A_POMPE || this == RAMPE_GOUTTEURS || this == ASPERSEUR;
+    }
+
     public int v(String param) {
         return AgriReglages.v(genre == Genre.LAMPE ? "lampes" : "arrosage", id(), param);
     }

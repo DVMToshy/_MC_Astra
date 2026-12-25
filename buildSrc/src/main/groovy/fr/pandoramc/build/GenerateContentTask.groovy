@@ -852,6 +852,8 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         // Lampe de culture (voir agriculture.Materiel : l'id du bloc dit laquelle).
         if (data.materiel == true) block.materiel = true
+        // Tuyau d'arrosage posé par les joueurs.
+        if (data.tuyau == true) block.tuyau = true
         // Bloc qui garde des doses d'engrais (voir agriculture.Engrais).
         if (data.engrais == true) block.engrais = true
         // Table de greffe des OGM.

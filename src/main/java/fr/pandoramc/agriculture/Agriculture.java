@@ -45,8 +45,6 @@ public final class Agriculture {
     private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>(), ENGRAIS_BLOCS = new ArrayList<>(), GREFFES = new ArrayList<>();
     /** Bacs chargés, par monde (côté serveur). */
     private static final Map<Level, Set<BacBlockEntity>> CHARGES = new WeakHashMap<>();
-    /** Cuves à pompe chargées, par monde. */
-    private static final Map<Level, Set<MaterielBlockEntity>> CUVES = new WeakHashMap<>();
 
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PandoraMC.MODID);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BacBlockEntity>> BAC = BLOCK_ENTITIES.register("bac_de_culture",
@@ -101,10 +99,6 @@ public final class Agriculture {
         charge(CHARGES, be, la);
     }
 
-    static void charge(MaterielBlockEntity be, boolean la) {
-        if (be.materiel() == Materiel.CUVE_A_POMPE) charge(CUVES, be, la);
-    }
-
     private static <T extends BlockEntity> void charge(Map<Level, Set<T>> charges, T be, boolean la) {
         if (be.getLevel() == null || be.getLevel().isClientSide) return;
         Set<T> s = charges.computeIfAbsent(be.getLevel(), l -> new HashSet<>());
@@ -120,14 +114,6 @@ public final class Agriculture {
             if (dy >= -bas && dy <= haut && b.distance(pos) <= r + 0.5) l.add(b);
         }
         return l;
-    }
-
-    /** La cuve en marche la plus proche, avec de l'eau si possible ; null s'il n'y en a pas à portée de tuyau. */
-    @Nullable
-    static MaterielBlockEntity cuve(Level level, BlockPos pos) {
-        double r = Materiel.CUVE_A_POMPE.v("portee");
-        return CUVES.getOrDefault(level, Set.of()).stream().filter(c -> c.getBlockPos().distSqr(pos) <= r * r)
-                .min(Comparator.comparing((MaterielBlockEntity c) -> !c.pompe()).thenComparingDouble(c -> c.getBlockPos().distSqr(pos))).orElse(null);
     }
 
     public static void register(IEventBus bus) {

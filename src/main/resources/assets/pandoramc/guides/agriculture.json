@@ -104,14 +104,18 @@
       "titre": "Arrosage automatique", "icone": "cuve_a_pompe",
       "pages": [
         {"fiche": "bidon_goutte_a_goutte", "titre": "Bidon", "texte": "Le plus simple, sans courant. Blocs de bac arrosés juste à côté : {arrosage.bidon_goutte_a_goutte.bacs}."},
-        {"fiche": "cuve_a_pompe", "titre": "Cuve à pompe", "texte": "La réserve pour la rampe et l'asperseur. Elle les alimente jusqu'à {arrosage.cuve_a_pompe.portee} et contient de quoi remplir {arrosage.cuve_a_pompe.reserve}. Courant : {arrosage.cuve_a_pompe.conso}."},
+        {"fiche": "cuve_a_pompe", "titre": "Cuve à pompe", "texte": "La réserve pour la rampe et l'asperseur. Elle contient de quoi remplir {arrosage.cuve_a_pompe.reserve}. Courant : {arrosage.cuve_a_pompe.conso}."},
+        {"fiche": "tuyau_d_arrosage", "titre": "Tuyau d'arrosage", "texte": "C'est toi qui le poses, de la cuve à la rampe ou à l'asperseur : {arrosage.cuve_a_pompe.longueur} au plus. Il se fabrique à l'établi de mécanicien."},
+        {"fiche": "raccord_de_tuyaux", "titre": "Raccord", "texte": "Un tuyau n'a que deux bouts. Le raccord partage l'eau entre plusieurs tuyaux. Clic droit sur un tuyau posé : il prend sa place."},
         {"fiche": "rampe_goutteurs", "titre": "Rampe de goutteurs", "texte": "Arrose les bacs le long de sa barre, sans perte."},
         {"fiche": "asperseur", "titre": "Asperseur", "texte": "Au plafond. Arrose tout en dessous, sur 5 blocs, mais perd beaucoup d'eau."},
         {"fiche": "brumisateur", "titre": "Brumisateur", "texte": "Les champignons poussent plus vite ({arrosage.brumisateur.vitesse}). Les légumes tombent malades."},
         {"etapes": [
           "Pose une *cuve à pompe* près du générateur.",
           "Remplis-la au seau ou à l'arrosoir. La pluie la remplit aussi.",
-          "Pose une rampe ou un asperseur à portée : il se branche tout seul, et les *tuyaux* se posent jusqu'aux bacs."
+          "Pose une rampe derrière les bacs, ou un asperseur au plafond.",
+          "Relie-les à la cuve avec des *tuyaux*, au sol, au mur ou au plafond. Chaque côté de la cuve a une prise.",
+          "Plusieurs rampes bout à bout : une seule a besoin d'un tuyau."
         ]},
         "L'arrosage garde l'eau à {general.tout.auto_niveau}.",
         {"note": "Une machine arrose bien, mais jamais parfaitement : la note de l'eau s'arrête à 2. Pour une note de 3, arrose à la main.", "si": "general.tout.auto_note"}
