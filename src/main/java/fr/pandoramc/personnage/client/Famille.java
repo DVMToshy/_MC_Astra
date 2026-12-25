@@ -29,7 +29,7 @@ import net.minecraft.world.entity.LivingEntity;
 final class Famille {
     private static final int RES = CharacterLook.RES;
     /** Chapitres du fichier des questions. */
-    private static final int ENFANCE = 0, ADOLESCENCE = 1, BASCULE = 2;
+    static final int ENFANCE = 0, ADOLESCENCE = 1;
 
     private static final int JEAN = 0x3F4E6B, CHAUSSURES = 0x2B2623;
     private static final int[] HAUTS_ENFANT = {0xB5483A, 0x3F6FA0, 0xC79A3A, 0x5B8A5A};
@@ -107,7 +107,7 @@ final class Famille {
         voie = nouveauVoie;
         if (chapitre == ENFANCE) moi.habiller(HAUTS_ENFANT[hasard() % 4], JEAN, true, false);
         else if (chapitre == ADOLESCENCE) moi.habiller(0x8A4038, 0x2F3440, false, false);
-        else if (chapitre == BASCULE || voie < 0) moi.habiller(0x5D6B45, 0x3B3F4A, false, false);
+        else if (voie < 0) moi.habiller(0x5D6B45, 0x3B3F4A, false, false);
         else {
             Questions.Voie m = Questions.voies().get(voie);
             moi.habiller(couleur(m.haut()), couleur(m.bas()), false, m.tablier());
@@ -282,11 +282,6 @@ final class Famille {
                 figure(g, pere, -15.5F, 6, 12, 1, 1, 0.05F, 0.06F, 0xFFB4B4B8);
                 figure(g, mere, 15.5F, 6, -12, 0.95F, 0.97F, 0.06F, 0.05F, 0xFFB4B4B8);
                 figure(g, moi, 0, -3, 0, 0.84F, 0.9F, 0.07F, 0.07F, -1);
-            }
-            case BASCULE -> { // il ne reste d'eux que des ombres
-                figure(g, pere, -14.5F, 9, 12, 1, 1, 0.05F, 0.06F, 0xFF1C1B20);
-                figure(g, mere, 14.5F, 9, -12, 0.95F, 0.97F, 0.06F, 0.05F, 0xFF1C1B20);
-                figure(g, moi, 0, -3, 0, 1, 1, 0.06F, 0.06F, 0xFFD2C6C2);
             }
             default -> figure(g, moi, 0, 0, 0, 1, 1, 0.06F, 0.06F, -1);
         }

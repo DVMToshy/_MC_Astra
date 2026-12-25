@@ -4,6 +4,8 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 import com.google.gson.Gson;
@@ -12,8 +14,9 @@ import fr.pandoramc.PandoraMC;
 import net.minecraft.util.RandomSource;
 
 /**
- * Questions posées à la création du personnage, lues dans assets/pandoramc/personnage/questions.json. Chaque âge (enfance,
- * adolescence, le jour où tout a basculé) a une dizaine de petits arbres : une question de départ, puis chaque réponse ouvre
+ * Questions posées à la création du personnage, lues dans assets/pandoramc/personnage/questions.json. Elles portent sur son
+ * caractère, avec de petites anecdotes sans conséquence : elles ne doivent jamais lui imposer un passé (famille, métier,
+ * drame…), que le joueur invente lui-même. Chaque âge (enfance, adolescence, aujourd'hui) a une dizaine de petits arbres : une question de départ, puis chaque réponse ouvre
  * sa propre question. Le serveur tire au sort un arbre par âge (le « tirage »), et le joueur y répond {@link #PAR_AGE} fois.
  *
  * <p>Chaque réponse penche vers une « voie », ce que le personnage fait aujourd'hui. On ne la demande jamais : c'est celle
@@ -26,19 +29,20 @@ public final class Questions {
     public record Question(String question, List<Reponse> reponses) {}
 
     /**
-     * {@code haut}, {@code bas} : couleurs des habits montrés à l'écran. {@code phrase} : fin de l'histoire du personnage.
+     * {@code haut}, {@code bas} : couleurs des habits montrés à l'écran. {@code traits} : phrases de caractère,
+     * la principale, une plus discrète, puis une petite manie (voir {@link #caractere}).
      * {@code avantages} : annoncés dans le chat après la création.
      */
-    public record Voie(String id, String nom, String devise, String icone, String haut, String bas, boolean tablier, String phrase,
+    public record Voie(String id, String nom, String devise, String icone, String haut, String bas, boolean tablier, List<String> traits,
             List<Avantage> avantages) {}
 
     /** Du texte seulement : aucun lien avec les compétences du profil (F7). */
     public record Avantage(String competence, String domaine, String effet) {}
 
-    /** {@code debut} : les mots qui ouvrent cet âge dans l'histoire. */
-    public record Chapitre(String nom, String scene, String debut, List<Question> arbres) {}
+    /** {@code scene} : titre de l'image, avec {prenom}. */
+    public record Chapitre(String nom, String scene, List<Question> arbres) {}
 
-    private record Fichier(List<Chapitre> chapitres, String aujourdhui, List<Voie> voies) {}
+    private record Fichier(List<Chapitre> chapitres, List<Voie> voies) {}
 
     private static final Fichier FICHIER = lire();
     public static final List<Chapitre> CHAPITRES = FICHIER.chapitres();
@@ -55,13 +59,8 @@ public final class Questions {
             return new Gson().fromJson(r, Fichier.class);
         } catch (Exception e) {
             PandoraMC.LOGGER.error("PandoraMC : questions illisibles", e);
-            return new Fichier(List.of(), "", List.of());
+            return new Fichier(List.of(), List.of());
         }
-    }
-
-    /** Titre de la scène de la dernière question, qui parle du présent. */
-    public static String aujourdhui() {
-        return FICHIER.aujourdhui();
     }
 
     public static List<Voie> voies() {
@@ -115,33 +114,27 @@ public final class Questions {
         return NOMBRE > 0 && valide(tirage) && reponses.length == NOMBRE && donnees(tirage, reponses).size() == NOMBRE;
     }
 
-    /** La voie qui revient le plus dans les réponses déjà données (à égalité, la plus récente) ; null sans réponse. */
-    public static Voie voie(int[] tirage, int[] reponses) {
-        List<Reponse> donnees = donnees(tirage, reponses);
-        String gagnante = null;
-        long max = 0;
-        for (Reponse r : donnees.reversed()) {
-            long points = donnees.stream().filter(d -> d.voie().equals(r.voie())).count();
-            if (points > max) {
-                max = points;
-                gagnante = r.voie();
-            }
-        }
-        return gagnante == null ? null : voie(gagnante);
+    /** Les voies présentes dans les réponses déjà données, de la plus fréquente à la moins fréquente (à égalité, la plus récente d'abord). */
+    private static List<Voie> voies(int[] tirage, int[] reponses) {
+        List<String> donnees = donnees(tirage, reponses).reversed().stream().map(Reponse::voie).toList();
+        return donnees.stream().distinct()
+                .sorted(Comparator.comparingInt(v -> -Collections.frequency(donnees, v)))
+                .map(Questions::voie).toList();
     }
 
-    /** L'histoire du personnage : les deux premières réponses de chaque âge, puis sa voie ; vide si les réponses sont incomplètes. */
-    public static String histoire(int[] tirage, int[] reponses, boolean femme) {
+    /** La voie qui revient le plus dans les réponses déjà données ; null sans réponse. */
+    public static Voie voie(int[] tirage, int[] reponses) {
+        List<Voie> voies = voies(tirage, reponses);
+        return voies.isEmpty() ? null : voies.getFirst();
+    }
+
+    /** Quelques phrases sur le caractère du personnage, d'après ses trois premières voies ; vide si les réponses sont incomplètes. */
+    public static String caractere(int[] tirage, int[] reponses) {
         if (!completes(tirage, reponses)) return "";
-        List<Reponse> donnees = donnees(tirage, reponses);
+        List<Voie> voies = voies(tirage, reponses);
         List<String> phrases = new ArrayList<>();
-        for (int c = 0; c < CHAPITRES.size(); c++) {
-            String texte = donnees.get(c * PAR_AGE).texte();
-            phrases.add(CHAPITRES.get(c).debut() + texte.substring(0, 1).toLowerCase(java.util.Locale.FRENCH) + texte.substring(1));
-            phrases.add(donnees.get(c * PAR_AGE + 1).texte());
-        }
-        phrases.add(voie(tirage, reponses).phrase());
-        return accorder(String.join(" ", phrases), femme);
+        for (int i = 0; i < Math.min(3, voies.size()); i++) phrases.add((i == 2 ? "Petite manie : " : "") + voies.get(i).traits().get(i));
+        return String.join(" ", phrases);
     }
 
     /** « Petit[e] » devient « Petite » ou « Petit ». */

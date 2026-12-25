@@ -336,10 +336,10 @@ abstract class FeuilleScreen extends Screen {
             paragraphe(g, vide, MAIN, 28, 33, x, y + 14, w, ENCRE);
             return;
         }
-        texte(g, "Son histoire", TEXTE, 15, x, y + 28, ENCRE2, false);
+        texte(g, "À son sujet", TEXTE, 15, x, y + 28, ENCRE2, false);
         y += 42;
-        String histoire = f.getString("histoire").isBlank() ? ("femme".equals(f.getString("sexe")) ? "Elle" : "Il") + " ne parle pas de son passé." : f.getString("histoire");
-        // une longue histoire s'écrit plus petit pour tenir sur la feuille
+        String histoire = f.getString("histoire").isBlank() ? ("femme".equals(f.getString("sexe")) ? "Elle" : "Il") + " cache bien son jeu." : f.getString("histoire");
+        // un long texte s'écrit plus petit pour tenir sur la feuille
         float bas = y0 + 568, t = 28;
         List<String> lignes = couper(histoire, MAIN, t, w);
         while (t > 14 && lignes.size() * t * 1.18F > bas - y) lignes = couper(histoire, MAIN, --t, w);
