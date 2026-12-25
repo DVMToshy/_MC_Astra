@@ -30,7 +30,7 @@ public class ProfilScreen extends FeuilleScreen {
         bouton(g, "", "ui_droite", cx + 124, 830, 56, 48, 15, false, () -> vise += 45);
 
         String pseudo = minecraft.player == null ? "" : minecraft.player.getGameProfile().getName();
-        fiche(g, fiche, pseudo, 24, 132, "Ton personnage n’est pas encore créé. Écris /personnage dans le chat pour lui donner un nom et une histoire.");
+        fiche(g, fiche, pseudo, 24, 132, "Ton personnage n’est pas encore créé. Écris /personnage dans le chat pour lui donner un nom et un caractère.");
 
         int acquises = 0, total = 0;
         for (Branche b : Exemples.BRANCHES) {

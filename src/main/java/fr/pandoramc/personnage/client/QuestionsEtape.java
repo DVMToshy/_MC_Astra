@@ -23,8 +23,8 @@ import net.minecraft.world.entity.LivingEntity;
  * (enfant avec ses parents, adolescent, adulte). Chaque réponse ouvre sa propre question, voir {@link Questions}.
  */
 final class QuestionsEtape {
-    /** Teinte du décor de chaque scène : souvenir chaud, soir, alerte, puis neutre. */
-    private static final float[][] LUMIERES = {{1.5F, 1.12F, 0.78F}, {0.85F, 1.02F, 1.4F}, {1.45F, 0.6F, 0.55F}, {1, 1, 1}};
+    /** Teinte du décor de chaque scène : souvenir chaud, soir, puis neutre. */
+    private static final float[][] LUMIERES = {{1.5F, 1.12F, 0.78F}, {0.85F, 1.02F, 1.4F}, {1, 1, 1}};
     private static final float TOP = 112, GX = 40, GW = 700, DX = 760, DW = 640, MARGE = 32;
 
     private final PersonnageScreen ecran;
@@ -32,7 +32,7 @@ final class QuestionsEtape {
     private final int[] tirage;
     /** Une réponse par question, -1 tant qu'elle n'est pas donnée. */
     private final int[] reponses;
-    /** Les questions du chemin pris, jusqu'à la première sans réponse. */
+    /** Les questions du chemin pris ; null pour celles qui dépendent d'une réponse pas encore donnée. */
     private List<Questions.Question> chemin;
     private int numero;
     private long suivante;
@@ -49,9 +49,9 @@ final class QuestionsEtape {
         chemin = Questions.chemin(tirage, reponses);
     }
 
-    /** Une scène par âge, puis « aujourd'hui » pour la toute dernière question. */
+    /** Une scène par âge. */
     private static int scene(int n) {
-        return n == Questions.NOMBRE - 1 ? Questions.CHAPITRES.size() : n / Questions.PAR_AGE;
+        return n / Questions.PAR_AGE;
     }
 
     void fermer() {
@@ -98,8 +98,8 @@ final class QuestionsEtape {
 
     private void choisir(int i) {
         if (suivante != 0) return;
-        if (reponses[numero] != i) { // autre branche : on reprend à partir d'ici
-            Arrays.fill(reponses, numero + 1, reponses.length, -1);
+        if (reponses[numero] != i) { // autre branche : les questions suivantes de cet âge changent, les autres âges restent
+            Arrays.fill(reponses, numero + 1, (numero / Questions.PAR_AGE + 1) * Questions.PAR_AGE, -1);
             reponses[numero] = i;
             chemin = Questions.chemin(tirage, reponses);
         }
@@ -166,12 +166,11 @@ final class QuestionsEtape {
         image(g, SCENE, GX, TOP, GW, h, 600, 780);
         g.flush();
         RenderSystem.setShaderColor(1, 1, 1, 1);
-        boolean groupe = c < Questions.CHAPITRES.size();
-        String titre = groupe ? Questions.CHAPITRES.get(c).scene() : Questions.aujourdhui();
-        ecran.textCentered(g, titre.replace("{prenom}", prenom), HUGE, 26, GX + GW / 2, TOP + 48, WHITE);
+        boolean groupe = c <= Famille.ADOLESCENCE;
+        ecran.textCentered(g, Questions.CHAPITRES.get(c).scene().replace("{prenom}", prenom), HUGE, 26, GX + GW / 2, TOP + 48, WHITE);
         float pieds = TOP + h - 96;
         float taille = Math.min(430, pieds - TOP - 110);
-        float plateau = c <= 1 ? 1.55F : 1;
+        float plateau = groupe ? 1.55F : 1;
         float p = taille / 440F * plateau;
         image(g, PLATEAU, GX + GW / 2 - 220 * p, pieds - 56 * p, 440 * p, 180 * p, 880, 360);
         // Aujourd'hui, il porte les habits de la voie vers laquelle ses réponses penchent.
@@ -192,7 +191,7 @@ final class QuestionsEtape {
             float bx = x + i * (un + 5) + c * 9;
             boolean la = i == numero, faite = reponses[i] >= 0;
             rect(g, bx, y, un, 5, 2, la ? WHITE : faite ? 0xFF7D7D86 : 0xFF2C2C32);
-            if (!la && (faite || i > 0 && reponses[i - 1] >= 0)) {
+            if (!la && chemin.get(i) != null && (faite || i > 0 && reponses[i - 1] >= 0)) {
                 int cible = i;
                 ecran.hit(bx, y - 8, un, 21, () -> aller(cible));
             }
@@ -243,10 +242,10 @@ final class QuestionsEtape {
         RenderSystem.setShaderColor(1, 1, 1, 1);
     }
 
-    /** Écran de fin : la voie et l'histoire écrites par les réponses. */
+    /** Écran de fin : la voie et le caractère dessinés par les réponses. */
     void resultat(GuiGraphics g, float x, float cy, float w) {
         Questions.Voie v = voie();
-        List<String> lignes = ecran.couper(Questions.histoire(tirage, reponses, femme), MEDIUM, 17, w - 64);
+        List<String> lignes = ecran.couper(Questions.caractere(tirage, reponses), MEDIUM, 17, w - 64);
         float h = 168 + lignes.size() * 30 + 22;
         float y = cy - h / 2;
         rect(g, x, y, w, h, 24, CARD_EDGE);
@@ -255,7 +254,7 @@ final class QuestionsEtape {
         icone(g, v.icone(), x + 62, y + 60, 34, INK);
         ecran.text(g, v.nom(), HUGE, 28, x + 110, y + 48, WHITE);
         ecran.text(g, v.devise(), MEDIUM, 14, x + 110, y + 78, MUTED);
-        ecran.text(g, "Ton histoire", SEMI, 14, x + 32, y + 128, MUTED);
+        ecran.text(g, "Ton caractère", SEMI, 14, x + 32, y + 128, MUTED);
         for (int i = 0; i < lignes.size(); i++) ecran.text(g, lignes.get(i), MEDIUM, 17, x + 32, y + 162 + i * 30, WHITE);
     }
 }

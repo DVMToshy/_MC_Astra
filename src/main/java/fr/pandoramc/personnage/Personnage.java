@@ -41,10 +41,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * Personnage RP de chaque joueur : identité (prénom, nom, âge, sexe, ville, histoire), choix d'apparence
+ * Personnage RP de chaque joueur : identité (prénom, nom, âge, sexe, ville, caractère), choix d'apparence
  * et skin fabriqué avec le créateur. Le skin remplace celui du compte Minecraft, pour tout le monde.
  *
- * <p>Un joueur qui n'a pas de personnage le crée en arrivant : intro, créateur, puis questions sur son passé (voir
+ * <p>Un joueur qui n'a pas de personnage le crée en arrivant : intro, créateur, puis questions sur son caractère (voir
  * {@link Questions}). {@code /création [joueur]} (OP) efface le personnage et rejoue cette arrivée. {@code /creer personnage} (ou {@code /personnage}) ouvre le créateur ; un OP peut
  * l'ouvrir à un autre joueur avec {@code /creer personnage <joueur>}.
  */
@@ -161,7 +161,7 @@ public final class Personnage {
         PacketDistributor.sendToPlayer(player, new OpenPayload(data));
     }
 
-    /** Les questions ne se posent qu'une fois : le passé d'un personnage ne change plus. */
+    /** Les questions ne se posent qu'une fois : le caractère d'un personnage ne change plus. */
     private static boolean aRepondu(ServerPlayer player) {
         return player.getData(DATA).contains("reponses");
     }
@@ -215,8 +215,8 @@ public final class Personnage {
             CompoundTag avant = player.getData(DATA);
             int[] reponses = (repondu ? avant : in).getIntArray("reponses");
             if (!repondu && !Questions.completes(tirage, reponses)) return;
-            String histoire = avant.getString("histoire");
-            if (histoire.isBlank()) histoire = Questions.histoire(tirage, reponses, femme);
+            String histoire = avant.getString("histoire"); // clé d'origine ; c'est maintenant son caractère
+            if (histoire.isBlank()) histoire = Questions.caractere(tirage, reponses);
             CompoundTag data = new CompoundTag();
             data.putString("prenom", prenom);
             data.putString("nom", nom);
