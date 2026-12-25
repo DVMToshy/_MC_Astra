@@ -80,8 +80,12 @@ public final class FloreReglages {
      */
     public record Contact(boolean blesse, int degats, int delai, boolean coupures, boolean immobile, boolean accroupi, boolean animaux, int ralentit) {
         static Contact base(String plante) {
-            boolean ronces = plante.equals("ronces");
-            return new Contact(ronces, 1, 10, true, false, false, true, ronces ? 40 : 0);
+            return switch (plante) {
+                case "ronces" -> new Contact(true, 1, 10, true, false, false, true, 40);
+                case "chardon" -> new Contact(true, 1, 15, true, false, false, true, 20);
+                case "orties" -> new Contact(true, 1, 15, false, false, false, true, 10); // ça brûle, sans coupure
+                default -> new Contact(false, 1, 10, true, false, false, true, 0);
+            };
         }
 
         JsonObject toJson() {

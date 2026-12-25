@@ -41,7 +41,20 @@ public final class FloreButin {
             Map.entry("lianes_lumineuses", List.of(drop("tige_de_liane", 1, 3, 100), drop("bulbe_lumineux", 2, 4, 80))),
             Map.entry("ronces", List.of(drop("mures", 2, 5, 100), drop("tige_de_ronce", 1, 2, 60))),
             Map.entry("gueule_verte", List.of(drop("croc_vegetal", 1, 3, 100), drop("glande_acide", 1, 1, 50))),
-            Map.entry("lys_fantome", List.of(drop("clochette_fantome", 1, 3, 100), drop("feuille_de_lys", 1, 2, 80))));
+            Map.entry("lys_fantome", List.of(drop("clochette_fantome", 1, 3, 100), drop("feuille_de_lys", 1, 2, 80))),
+            Map.entry("hautes_herbes", List.of(drop("brins_d_herbe", 1, 3, 100))),
+            Map.entry("orties", List.of(drop("feuille_d_ortie", 2, 4, 100))),
+            Map.entry("chardon", List.of(drop("fleur_de_chardon", 1, 3, 100))),
+            Map.entry("roseaux", List.of(drop("quenouille", 1, 3, 100), drop("brins_d_herbe", 1, 2, 60))),
+            Map.entry("pissenlits", List.of(drop("fleur_de_pissenlit", 1, 3, 100))),
+            Map.entry("coquelicots", List.of(drop("petale_de_coquelicot", 1, 3, 100))),
+            Map.entry("marguerites", List.of(drop("marguerite", 2, 4, 100))),
+            Map.entry("trefles", List.of(drop("trefle", 2, 5, 100))),
+            Map.entry("tapis_de_mousse", List.of(drop("touffe_de_mousse", 1, 2, 100))),
+            Map.entry("lierre", List.of(drop("feuille_de_lierre", 2, 4, 100), drop("tige_de_liane", 1, 1, 40))),
+            Map.entry("buisson", List.of(drop("petite_branche", 1, 3, 100))),
+            Map.entry("buisson_sec", List.of(drop("petite_branche", 2, 4, 100))),
+            Map.entry("jeune_bouleau", List.of(drop("petite_branche", 2, 4, 100), drop("ecorce_de_bouleau", 1, 2, 80))));
 
     /** Butin de départ d'une plante : ses morceaux et, une fois sur cinq, la plante entière à replanter. */
     public static List<Butin.Drop> base(String plante) {
