@@ -29,6 +29,18 @@ public final class Etapes {
                 new Etape("piquer", "Piquer à la machine", 2, SoundEvents.WOOL_HIT, 0.8F, 1.2F),
                 new Etape("coudre", "Finir à la main", 3, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.7F, 1.4F),
                 new Etape("repasser", "Repasser", 1, SoundEvents.FIRE_EXTINGUISH, 0.4F, 1.4F)));
+        TOUTES.put(Dossier.PHARMACIE, List.of(
+                new Etape("peser", "Peser les poudres", 2, SoundEvents.SAND_PLACE, 0.6F, 1.4F),
+                new Etape("broyer", "Broyer", 2, SoundEvents.GRINDSTONE_USE, 0.4F, 1.5F),
+                new Etape("verser", "Verser les solutions", 3, SoundEvents.BOTTLE_FILL, 0.8F, 1),
+                new Etape("chauffer", "Chauffer le mélange", 1, SoundEvents.BREWING_STAND_BREW, 0.8F, 1),
+                new Etape("filtrer", "Filtrer", 2, SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 1, 1.2F)));
+        TOUTES.put(Dossier.MUNITIONS, List.of(
+                new Etape("ecouvillonner", "Nettoyer les douilles", 2, SoundEvents.BRUSH_GENERIC, 0.8F, 1.2F),
+                new Etape("amorcer", "Placer les amorces", 3, SoundEvents.LEVER_CLICK, 0.7F, 1.6F),
+                new Etape("doser", "Doser la poudre", 3, SoundEvents.SAND_PLACE, 0.6F, 1.2F),
+                new Etape("poser", "Poser les ogives", 3, SoundEvents.CHAIN_PLACE, 0.7F, 1.5F),
+                new Etape("sertir", "Sertir à la presse", 2, SoundEvents.PISTON_EXTEND, 0.4F, 1.3F)));
     }
 
     private Etapes() {

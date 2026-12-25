@@ -57,6 +57,25 @@ final class EtabliVue {
                 yield new float[] {58 + 34 * k, 20 - 14 * k, 0, 60, 26, 44, 0};
             }
             case "repasser" -> new float[] {58 + 9 * Mth.sin(t * 2.2F), 10 + 18 * Mth.sin(t * 1.4F), 0, 54, 30, 38, 6 * Mth.sin(t * 1.4F)};
+            case "peser" -> new float[] {76 + 2 * Mth.sin(t * 14), 16, 10 + 10 * doux(0.5F + 0.6F * s), 56, 22, 34, 0};
+            case "broyer" -> new float[] {62 + 7 * Mth.cos(t * 7), 16 + 9 * Mth.sin(t * 7), 0, 58, 24, 40, 0};
+            case "verser" -> new float[] {80 + 2 * s, 18, 12 + 22 * doux(0.5F + 0.7F * Mth.sin(t * 1.5F)), 60, 20, 32, 0};
+            case "chauffer" -> new float[] {52 + 5 * Mth.sin(t * 1.8F), 24 + 6 * Mth.sin(t * 1.8F), 0, 48, 14, 36 + 3 * s, 0};
+            case "filtrer" -> new float[] {60, 12 + 14 * Mth.sin(t * 1.5F), 0, 60, 12 - 14 * Mth.sin(t * 1.5F), 38, 9 * Mth.sin(t * 1.5F)};
+            case "ecouvillonner" -> new float[] {60 + 3 * Mth.sin(t * 8), 8 + 17 * Mth.sin(t * 8), 0, 60, 28, 40, 0};
+            case "amorcer" -> {
+                float k = doux(0.5F + 0.7F * Mth.sin(t * 2.2F));
+                yield new float[] {58 + 12 * k, 10 + 20 * k, 0, 58, 24, 44, 0};
+            }
+            case "doser" -> new float[] {76 + 1.5F * Mth.sin(t * 20), 10 + 10 * Mth.sin(t * 0.9F), 0, 60, 22, 38, 0};
+            case "poser" -> {
+                float k = doux(0.5F + 0.7F * Mth.sin(t * 2.6F));
+                yield new float[] {56 + 22 * k, 16, 0, 58, 24, 42, 0};
+            }
+            case "sertir" -> {
+                float k = doux(0.5F + 0.6F * Mth.sin(t * 2.8F));
+                yield new float[] {50 + 62 * k, -8, 0, 58, 18, 30, 0};
+            }
             default -> new float[] {60, 18, 0, 60, 20, 36, 0};
         };
     }
@@ -72,6 +91,13 @@ final class EtabliVue {
             case "raboter" -> tenu(ps, buffers, light, Modeles.RABOT, 0.7F, 3, 0, 0);
             case "repasser" -> tenu(ps, buffers, light, Modeles.FER, 0.7F, 1.5F, 0, 0);
             case "clouer" -> tenu(ps, buffers, light, Modeles.MARTEAU, 0.74F, 4.5F, 0, 90);
+            case "peser" -> tenu(ps, buffers, light, Modeles.CUILLERE, 0.6F, 7, 10, 90 + 60 * doux(0.5F + 0.6F * Mth.sin(temps() * 2)));
+            case "verser" -> tenu(ps, buffers, light, Modeles.FLACON_AMBRE, 0.46F, 3, 60, 0);
+            case "broyer" -> tenu(ps, buffers, light, Modeles.PILON, 0.5F, 7, -70, 0);
+            case "ecouvillonner" -> tenu(ps, buffers, light, Modeles.ECOUVILLON, 0.55F, 7, 8, 0);
+            case "amorcer" -> tenu(ps, buffers, light, Modeles.PINCE, 0.42F, 7.5F, 226, 0);
+            case "doser" -> tenu(ps, buffers, light, Modeles.MESURE, 0.5F, 2, -90, 0);
+            case "poser" -> tenu(ps, buffers, light, Modeles.BALLE, 0.7F, 1, -90, 0);
             case "couper" -> {
                 ps.translate(0, 4F / 16, 0);
                 ps.scale(0.5F, 0.5F, 0.5F);
@@ -79,7 +105,7 @@ final class EtabliVue {
                 Modeles.ciseaux(ps, buffers, light, 9 + 8 * Mth.sin(temps() * 9));
             }
             default -> {
-                // à la machine, les deux mains guident le tissu
+                // à la machine, au réchaud, au filtre et à la presse, les mains sont libres
             }
         }
     }

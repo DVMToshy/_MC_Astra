@@ -25,7 +25,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 final class Fabrication {
     private static final Map<Dossier, String> OUTILS = Map.of(Dossier.FORGE, "marteau",
-            Dossier.PHARMACIE, "seringue", Dossier.ELECTRONIQUE, "tournevis", Dossier.MECANICIEN, "tournevis", Dossier.FORTUNE, "corde");
+            Dossier.ELECTRONIQUE, "tournevis", Dossier.MECANICIEN, "tournevis", Dossier.FORTUNE, "corde");
     private static final float SLOT = 24;
     private static final int GLISSE_MS = 450;
 

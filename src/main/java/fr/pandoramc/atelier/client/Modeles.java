@@ -23,7 +23,9 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 enum Modeles {
     TENAILLE, SOUFFLET_FLASQUE, SOUFFLET_PEAU, SOUFFLET_BEC, BROSSE, MASSE, LINGOT, SEAU,
     CRAYON("metiers"), SCIE("metiers"), RABOT("metiers"), MARTEAU("metiers"), CLOU("metiers"), PINCEAU("metiers"),
-    CISEAU("metiers"), EPINGLE("metiers"), AIGUILLE("metiers"), FER("metiers");
+    CISEAU("metiers"), EPINGLE("metiers"), AIGUILLE("metiers"), FER("metiers"),
+    PILON("metiers"), CUILLERE("metiers"), FLACON_AMBRE("metiers"), FLACON_VERT("metiers"), FLACON_BLEU("metiers"),
+    ECOUVILLON("metiers"), PINCE("metiers"), AMORCE("metiers"), MESURE("metiers"), BALLE("metiers"), LEVIER("metiers");
 
     /** Le rivet des tenailles et la charnière du soufflet, le long de l'outil. */
     private static final float RIVET = 5.9F, CHARNIERE = 7;

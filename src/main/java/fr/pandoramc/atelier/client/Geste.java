@@ -29,10 +29,10 @@ abstract class Geste {
     static Geste pour(Dossier d, Fabrication f) {
         return switch (d) {
             case FORTUNE -> new Enrouler(f);
-            case MUNITIONS -> new Presser(f);
+            case MUNITIONS -> new Munitions(f);
             case MENUISIER -> new Menuiserie(f);
             case COUTURE -> new Couture(f);
-            case PHARMACIE -> new Verser(f);
+            case PHARMACIE -> new Pharmacie(f);
             case ELECTRONIQUE -> new Souder(f);
             case MECANICIEN -> new Serrer(f);
             case FORGE -> new Forgeage(f);
@@ -103,120 +103,6 @@ abstract class Geste {
                 }
                 Dessin.disque(g, x, y, 3, fait ? 0xFF8A9296 : 0xFF544C42);
             }
-        }
-    }
-
-    /** Munitions : maintenir pour baisser le levier de la presse, lâcher dans la zone verte. */
-    private static final class Presser extends Geste {
-        private float v, zone = 0.6F;
-        private boolean tient;
-
-        Presser(Fabrication f) {
-            super(f);
-        }
-
-        @Override
-        String consigne() {
-            return "Maintiens, puis lâche dans le vert";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            if (v < 0.05F) tient = true;
-        }
-
-        @Override
-        void relacher() {
-            if (!tient) return;
-            tient = false;
-            if (v < 0.12F) return; // simple clic
-            if (v >= zone && v <= zone + 0.22F) f.reussi();
-            else f.rate(v < zone ? "Pas assez serré" : "Trop serré");
-            zone = 0.42F + hasard.nextFloat() * 0.32F;
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            float dt = pas(now);
-            if (tient) {
-                v += dt * (0.62F + 0.08F * f.coups());
-                if (v >= 1) {
-                    tient = false;
-                    f.rate("Trop serré");
-                }
-            } else v = Math.max(0, v - dt * 3.5F);
-            float x = cx + 58, haut = cy - 44, h = 88;
-            Dessin.ligne(g, x, haut - 3, x, haut + h + 3, 13, OMBRE);
-            Dessin.ligne(g, x, haut, x, haut + h, 8, 0xFF4A443C);
-            if (v == 0 || tient) Dessin.ligne(g, x, haut + h * zone, x, haut + h * (zone + 0.22F), 8, VERT);
-            float y = haut + h * v;
-            // le levier et sa poignée
-            Dessin.ligne(g, x - 34, y - 9 + 14 * v, x, y, 7, OMBRE);
-            Dessin.ligne(g, x - 34, y - 9 + 14 * v, x, y, 4, 0xFFB4382A);
-            Dessin.disque(g, x, y, 7.5F, OMBRE);
-            Dessin.disque(g, x, y, 5.5F, 0xFFE8DCC0);
-        }
-    }
-
-    /** Pharmacie : maintenir pour verser, lâcher au niveau du trait ; quatre doses. */
-    private static final class Verser extends Geste {
-        private static final float DOSE = 0.225F, HAUT = 0.04F, BAS = 0.035F;
-        private float niveau;
-        private boolean tient;
-
-        Verser(Fabrication f) {
-            super(f);
-        }
-
-        private float cible() {
-            return DOSE * (f.coups() + 1);
-        }
-
-        @Override
-        String consigne() {
-            return "Maintiens pour verser, lâche sur le trait";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            tient = true;
-        }
-
-        @Override
-        void relacher() {
-            tient = false;
-            if (niveau >= cible() - BAS) {
-                niveau = cible();
-                f.reussi();
-            }
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            float dt = pas(now);
-            if (tient) niveau += dt * (0.17F + 0.02F * f.coups());
-            if (niveau > cible() + HAUT) {
-                tient = false;
-                niveau = DOSE * f.coups();
-                f.rate("Trop versé");
-            }
-            float x = cx + 50, bas0 = cy + 46, h = 92, l = 24;
-            Dessin.ligne(g, x, bas0 - h - 2, x, bas0 + 3, l + 6, OMBRE);
-            Dessin.ligne(g, x, bas0 - h, x, bas0, l, 0x50D8ECF0);
-            float y = bas0 - h * niveau;
-            if (niveau > 0) {
-                Dessin.ligne(g, x, y, x, bas0, l, 0xE03AA898);
-                Dessin.ligne(g, x - l / 2, y, x + l / 2, y, 1.5F, 0xFF9CF0DC);
-            }
-            if (tient) Dessin.ligne(g, x, bas0 - h - 14, x, y, 2.6F, 0xF04CC4B0);
-            for (int i = 0; i < Atelier.COUPS; i++) {
-                float t = bas0 - h * DOSE * (i + 1);
-                boolean actif = i == f.coups();
-                if (actif) Dessin.ligne(g, x, t - h * HAUT, x, t + h * BAS, l, 0x708EE070);
-                Dessin.ligne(g, x - l / 2, t, x + (actif ? l / 2 : 0), t, actif ? 1.6F : 1, actif ? 0xFFF4FFE8 : 0xA0F4EAD0);
-            }
-            for (int s = -1; s <= 1; s += 2) Dessin.ligne(g, x + s * (l / 2 + 1), bas0 - h, x + s * (l / 2 + 1), bas0 + 1, 2, 0xE0E8F4F4);
-            Dessin.ligne(g, x - l / 2 - 1, bas0 + 1, x + l / 2 + 1, bas0 + 1, 2, 0xE0E8F4F4);
         }
     }
 

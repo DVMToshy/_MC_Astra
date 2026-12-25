@@ -429,4 +429,335 @@ final class Mecaniques {
             ForgeScene.cercle(g, c[0], c[1], bon ? 8 : 9 + 3 * bat, 2, bon ? Geste.VERT : Geste.CRAIE, 1);
         }
     }
+
+    /** Garder le bouton pour verser, lâcher dans la zone : ce qui est déjà en l'air tombe encore un peu. */
+    abstract static class Doser extends Jeu {
+        private final float debit;
+        /** Part versée, débit du moment (0 à 1), attente avant de lire la mesure. */
+        float dose, coule, calme;
+
+        /** {@code debit} : part versée par seconde. */
+        Doser(Etabli e, float debit) {
+            super(e);
+            this.debit = debit;
+        }
+
+        /** Du début à la fin de la bonne mesure, pour le geste numéro {@code i}. */
+        abstract float[] zone(int i);
+
+        abstract String tropPlein();
+
+        void tombe(float force) {
+        }
+
+        final float[] zone() {
+            return zone(Math.min(e.faits(), e.coups() - 1));
+        }
+
+        @Override
+        void suivant() {
+            dose = coule = 0;
+        }
+
+        /** Où montrer que c'est réussi. */
+        abstract float[] centre();
+
+        @Override
+        void avancer(float dt, float mx, float my) {
+            coule = Mth.clamp(coule + dt * (tient ? 2.6F : -3.4F), 0, 1);
+            dose += coule * debit * dt;
+            if (coule > 0.02F) {
+                tombe(coule);
+                calme = 0;
+                if (dose <= zone()[1] + 0.03F) return;
+                rate(tropPlein());
+                dose = coule = 0;
+                return;
+            }
+            if (tient) return;
+            calme += dt;
+            if (calme > 0.25F && dose >= zone()[0] && dose <= zone()[1] + 0.005F) {
+                float[] c = centre();
+                e.reussi(c[0], c[1]);
+            }
+        }
+
+        @Override
+        void reperes(GuiGraphics g, double t) {
+            ForgeScene.jauge(g, dose, zone()[0], zone()[1], false, t);
+        }
+    }
+
+    /** Tourner en rond en gardant le bouton, à la bonne vitesse. */
+    abstract static class Tourner extends Jeu {
+        final float x, y;
+        private final float tours, vite;
+        /** Travail fait, vitesse (1 : trop vite), angle de l'outil, en radians. */
+        float fait, allure, angle;
+        private float avant = Float.NaN;
+
+        /** {@code tours} : tours à faire dans le vert ; {@code vite} : tours par seconde à ne pas dépasser. */
+        Tourner(Etabli e, float x, float y, float tours, float vite) {
+            super(e);
+            this.x = x;
+            this.y = y;
+            this.tours = tours;
+            this.vite = vite;
+        }
+
+        abstract String tropVite();
+
+        float milieuX() {
+            return x;
+        }
+
+        float milieuY() {
+            return y;
+        }
+
+        /** 1 : seulement dans le sens des aiguilles d'une montre ; 0 : les deux. */
+        int sens() {
+            return 0;
+        }
+
+        void mord(float force) {
+        }
+
+        @Override
+        void suivant() {
+            fait = allure = 0;
+            avant = Float.NaN;
+        }
+
+        boolean bon() {
+            return allure >= 0.34F && allure <= 0.8F;
+        }
+
+        @Override
+        void avancer(float dt, float mx, float my) {
+            float dx = mx - milieuX(), dy = (my - milieuY()) / 0.77F, d = 0;
+            if (Math.hypot(dx, dy) > 7) {
+                float a = (float) Math.atan2(dy, dx);
+                if (tient && !Float.isNaN(avant)) d = (float) Math.toRadians(Mth.wrapDegrees(Math.toDegrees(a - avant)));
+                avant = a;
+                if (tient || sens() == 0) angle = a;
+            }
+            if (sens() != 0) d = Math.max(0, d * sens());
+            if (dt <= 0) return;
+            allure = Mth.lerp(Math.min(1, dt * 4), allure, Math.abs(d) / dt / Mth.TWO_PI / vite);
+            if (!tient) return;
+            if (bon()) {
+                fait += Math.abs(d) / Mth.TWO_PI / tours;
+                mord(allure);
+            }
+            if (allure > 1) {
+                allure = 0.4F;
+                rate(tropVite());
+            } else if (fait >= 1) {
+                fait = 1;
+                tient = false;
+                e.reussi(milieuX(), milieuY());
+            }
+        }
+
+        @Override
+        void reperes(GuiGraphics g, double t) {
+            ForgeScene.jauge(g, allure, 0.34F, 0.8F, false, t);
+            ForgeScene.cadran(g, 376, 62, e.icone(), fait, 0xFFE8DCC0);
+        }
+
+        /** Deux flèches qui tournent autour du centre. */
+        final void fleches(GuiGraphics g, double t, float r) {
+            g.pose().pushPose();
+            g.pose().translate(milieuX(), milieuY(), 0);
+            g.pose().scale(1, 0.77F, 1);
+            for (int i = 0; i < 2; i++) {
+                double a = t * 2.4 % (Math.PI * 2) + i * Math.PI;
+                float px = r * (float) Math.cos(a), py = r * (float) Math.sin(a), vx = -(float) Math.sin(a), vy = (float) Math.cos(a);
+                Dessin.arc(g, 0, 0, r, 2.4F, a - 1.5, a, 0xB0F4EAD0);
+                for (int s = -1; s <= 1; s += 2) Dessin.ligne(g, px + vx * 5, py + vy * 5, px - vx * 3 + s * vy * 6, py - vy * 3 - s * vx * 6, 2.4F, 0xF0F4EAD0);
+            }
+            g.flush();
+            g.pose().popPose();
+        }
+    }
+
+    /** Garder une valeur dans une zone qui bouge, en tenant ou en lâchant le bouton. */
+    abstract static class Tenir extends Jeu {
+        private final float duree, monte, descend, large;
+        float valeur, fait, zone = 0.55F;
+        private float elan, temps;
+
+        /** {@code duree} : secondes à passer dans la zone ; {@code large} : sa hauteur. */
+        Tenir(Etabli e, float duree, float monte, float descend, float large) {
+            super(e);
+            this.duree = duree;
+            this.monte = monte;
+            this.descend = descend;
+            this.large = large;
+        }
+
+        abstract String tropHaut();
+
+        abstract float[] centre();
+
+        boolean bon() {
+            return Math.abs(valeur - zone) <= large / 2;
+        }
+
+        @Override
+        void suivant() {
+            fait = valeur = elan = 0;
+        }
+
+        @Override
+        void avancer(float dt, float mx, float my) {
+            temps += dt;
+            zone = 0.56F + 0.13F * Mth.sin(temps * 0.7F) + 0.06F * Mth.sin(temps * 1.7F);
+            // la valeur a de l'élan : il faut anticiper
+            elan = Mth.lerp(Math.min(1, dt * 3.4F), elan, tient ? monte : -descend);
+            valeur += elan * dt;
+            if (valeur <= 0) {
+                valeur = 0;
+                elan = Math.max(0, elan);
+            }
+            if (bon()) fait += dt / duree;
+            else fait = Math.max(0, fait - dt * 0.12F);
+            if (valeur >= 1) {
+                valeur = 0.62F;
+                elan = 0;
+                rate(tropHaut());
+            } else if (fait >= 1) {
+                fait = 1;
+                tient = false;
+                float[] c = centre();
+                e.reussi(c[0], c[1]);
+            }
+        }
+
+        @Override
+        void reperes(GuiGraphics g, double t) {
+            ForgeScene.jauge(g, valeur, zone - large / 2, zone + large / 2, false, t);
+            ForgeScene.cadran(g, 376, 62, e.icone(), fait, 0xFFE8DCC0);
+        }
+    }
+
+    /** Cliquer quand la pièce qui se balance passe juste au-dessus de sa place. */
+    abstract static class Viser extends Jeu {
+        private final float ample, precis;
+        private float temps = e.hasard.nextFloat() * 6, pause = 0.3F;
+        /** Écart avec la place, et descente de la pièce lâchée (0 à 1). */
+        float ecart, tombe;
+
+        Viser(Etabli e, float ample, float precis) {
+            super(e);
+            this.ample = ample;
+            this.precis = precis;
+        }
+
+        abstract float[] cible(int i);
+
+        abstract String aCote();
+
+        final float[] cible() {
+            return cible(Math.min(e.faits(), e.coups() - 1));
+        }
+
+        boolean bon() {
+            return Math.abs(ecart) <= precis;
+        }
+
+        @Override
+        void presser(float x, float y) {
+            if (pause <= 0 && tombe == 0) tombe = 0.001F;
+        }
+
+        @Override
+        void suivant() {
+            tombe = 0;
+            pause = 0.3F;
+        }
+
+        @Override
+        void avancer(float dt, float mx, float my) {
+            pause -= dt;
+            if (tombe == 0) {
+                temps += dt * (1.9F + 0.35F * e.faits());
+                ecart = ample * (0.78F * Mth.sin(temps) + 0.22F * Mth.sin(temps * 2.3F + 1));
+                return;
+            }
+            tombe = Math.min(1, tombe + dt * 5.5F);
+            if (tombe < 1) return;
+            if (bon()) {
+                float[] c = cible();
+                e.reussi(c[0], c[1]);
+            } else {
+                rate(aCote());
+                suivant();
+            }
+        }
+
+        @Override
+        void reperes(GuiGraphics g, double t) {
+            float[] c = cible();
+            ForgeScene.halo(g, c[0], c[1], 54, 42, bon() ? Geste.VERT : 0xFFE8C0, bon() ? 0.8F : 0.35F);
+            ForgeScene.cercle(g, c[0], c[1], precis + 7, 2.2F, bon() ? Geste.VERT : Geste.CRAIE, 1);
+        }
+    }
+
+    /** Tirer un levier vers le bas et lâcher dans la zone. */
+    abstract static class Levier extends Jeu {
+        private float depart;
+        /** Du repos (0) à fond (1). */
+        float force;
+
+        Levier(Etabli e) {
+            super(e);
+        }
+
+        abstract float[] zone(int i);
+
+        abstract String tropFort();
+
+        abstract float[] centre();
+
+        final float[] zone() {
+            return zone(Math.min(e.faits(), e.coups() - 1));
+        }
+
+        @Override
+        void presser(float x, float y) {
+            tient = true;
+            depart = Math.min(y, 110) - force * 95;
+        }
+
+        @Override
+        void relacher() {
+            if (!tient) return;
+            tient = false;
+            if (force >= zone()[0]) {
+                float[] c = centre();
+                e.reussi(c[0], c[1]);
+            }
+        }
+
+        @Override
+        void animer(float dt) {
+            if (!tient) force = Math.max(0, force - dt * 1.7F);
+        }
+
+        @Override
+        void avancer(float dt, float mx, float my) {
+            if (!tient) return;
+            // plus on appuie, plus ça résiste
+            force = Mth.lerp(Math.min(1, dt * (8 - 5 * force)), force, Mth.clamp((my - depart) / 95, 0, 1.1F));
+            if (force <= zone()[1]) return;
+            rate(tropFort());
+        }
+
+        @Override
+        void reperes(GuiGraphics g, double t) {
+            ForgeScene.jauge(g, force, zone()[0], zone()[1], false, t);
+        }
+    }
 }

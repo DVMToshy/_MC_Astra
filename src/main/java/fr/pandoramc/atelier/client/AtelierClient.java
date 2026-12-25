@@ -155,20 +155,6 @@ public final class AtelierClient {
             head = p[5];
             headY = p[6];
         } else if (v.phase() == Atelier.TRAVAIL) switch (v.dossier()) {
-            case MUNITIONS -> {
-                float k = smooth(0.5F + 0.6F * Mth.sin(t * 3.2F));
-                rx = 50 + 60 * k;
-                ry = -8;
-                lx = 58;
-                ly = 18;
-            }
-            case PHARMACIE -> {
-                rx = 74 + 2 * Mth.sin(t * 2);
-                ry = 16;
-                rz = 14 + 14 * smooth(0.5F + 0.6F * Mth.sin(t * 1.6F));
-                lx = 60;
-                ly = 18;
-            }
             case ELECTRONIQUE -> {
                 rx = 60 + 1.5F * Mth.sin(t * 7);
                 ry = 14 + 9 * Mth.sin(t * 1.3F);

@@ -156,6 +156,11 @@ abstract class Etabli extends Metier {
 
     /** L'objet fabriqué ; {@code clair} : 1, sa vraie couleur. */
     void objet(GuiGraphics g, float x, float y, float incline, float clair) {
+        objet(g, x, y, incline, clair, 1);
+    }
+
+    void objet(GuiGraphics g, float x, float y, float incline, float clair, float echelle) {
+        float taille = this.taille * echelle;
         PoseStack ps = g.pose();
         g.flush();
         ps.pushPose();
