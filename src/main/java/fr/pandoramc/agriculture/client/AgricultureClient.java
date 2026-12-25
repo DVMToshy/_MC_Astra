@@ -18,7 +18,9 @@ import fr.pandoramc.agriculture.Gestes.Geste;
 import fr.pandoramc.agriculture.Gestes.Type;
 import fr.pandoramc.agriculture.Materiel;
 import fr.pandoramc.agriculture.MaterielBlockEntity;
+import fr.pandoramc.agriculture.Ensachage;
 import fr.pandoramc.agriculture.Plant;
+import fr.pandoramc.agriculture.Plante;
 import fr.pandoramc.content.GiantPartBlock;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -72,6 +74,7 @@ public final class AgricultureClient {
     private AgricultureClient() {}
 
     public static void init() {
+        Ensachage.ouvreur = o -> fr.pandoramc.labo.client.LaboScreen.graines(o.pos(), Plante.values()[Math.clamp(o.plante(), 0, Plante.values().length - 1)]);
         Gestes.client = (be, g) -> {
             if (!g.tenu() || jeu != null) return;
             jeu = new Jeu(be.getBlockPos(), g, Util.getMillis(), 0.6F + (float) Math.random() * 0.24F);

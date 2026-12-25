@@ -175,7 +175,7 @@ public final class Gestes {
     /** Côté client : anime le geste d'un joueur (branché par AgricultureClient). */
     public static Consumer<Vue> spectateur = v -> {};
 
-    private static void montrer(ServerPlayer p, Type type, boolean debut) {
+    static void montrer(ServerPlayer p, Type type, boolean debut) {
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new Vue(p.getId(), type.ordinal(), debut));
     }
 

@@ -27,6 +27,13 @@
       "pages": [
         {"fiche": "table_de_semis", "titre": "Table de semis", "texte": "Elle change une récolte en graines. Clic droit avec un légume mûr : graines obtenues, {general.tout.graines}."},
         {"texte": "Garde des *sachets vides* dans l'inventaire : chaque légume en utilise un.", "si": "general.tout.sachet"},
+        {"texte": "Le sachet se remplit à la main : clique pour lâcher les graines *dedans*, puis tire le curseur pour le fermer.", "si": "general.tout.sachet_jeu"},
+        {"arbre": "Le sachet est fermé", "si": "general.tout.sachet_jeu", "branches": [
+          ["oui", "Aucun bord touché", "Parfait : {general.tout.sachet_bonus} graine en plus."],
+          ["moyen", "Un ou deux bords touchés", "Le nombre normal de graines."],
+          ["non", "Fermé de travers", "Une graine de perdue."],
+          ["non", "Trois bords touchés", "Le sachet se déchire. Tu gardes le légume."]
+        ]},
         {"chaine": "tomate > table_de_semis > graines_tomate"},
         {"sous": "Le mycélium"},
         "Les champignons ne se sèment pas en graines mais en *mycélium*. Clic droit sur la table avec un champignon, et un bocal vide dans l'inventaire.",
