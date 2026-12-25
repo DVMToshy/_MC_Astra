@@ -1,6 +1,5 @@
 package fr.pandoramc.station.client;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
@@ -34,28 +33,17 @@ public class SystemsScreen extends Screen {
     private record Sys(String name, String desc, String icon, int color, UnaryOperator<Screen> open) {}
 
     /** Tous les crafts, rangés dans la tuile Craft. */
-    private static final List<Sys> CRAFTS = crafts(
+    private static final List<Sys> CRAFTS = List.of(
             new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, ArmurerieAdminScreen::new),
-            new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, ComposantsAdminScreen::new));
+            new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, ComposantsAdminScreen::new),
+            new Sys("Tables de craft", null, "etabli_menuisier", 0xC9A06A, TablesAdminScreen::new));
 
-    /** Les crafts, puis un dossier par table de craft (icône = la table elle-même). */
-    private static List<Sys> crafts(Sys... debut) {
-        List<Sys> out = new ArrayList<>(List.of(debut));
-        for (Atelier.Dossier d : Atelier.Dossier.values()) {
-            Sys s = new Sys(d.nom, null, d.bloc, 0xC9A06A, p -> ComposantsAdminScreen.table(p, d));
-            out.add(s);
-        }
-        return List.copyOf(out);
-    }
-
-    /** Sous-titre d'une tuile ; pour un dossier de table : combien de crafts il contient. */
+    /** Sous-titre d'une tuile ; pour les tables de craft (icône = une table) : combien de crafts en tout. */
     private static String desc(Sys s) {
         if (s.desc() != null) return s.desc();
-        for (Atelier.Dossier d : Atelier.Dossier.values()) {
-            int n = Atelier.recettes(d).size();
-            if (d.bloc.equals(s.icon())) return n == 0 ? "Aucun craft" : n == 1 ? "1 craft" : n + " crafts";
-        }
-        return "";
+        int n = 0;
+        for (Atelier.Dossier d : Atelier.Dossier.values()) n += Atelier.recettes(d).size();
+        return n == 0 ? "Aucun craft" : n == 1 ? "1 craft" : n + " crafts";
     }
 
     private static final List<Sys> SYSTEMS = List.of(
