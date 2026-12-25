@@ -73,6 +73,10 @@ public final class Agriculture {
     public static final Supplier<DataComponentType<Integer>> DOSES = COMPONENTS.registerComponentType("engrais_doses",
             b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /** Le robinet auquel est attaché un tuyau à eau. */
+    public static final Supplier<DataComponentType<BlockPos>> ROBINET = COMPONENTS.registerComponentType("lance_robinet",
+            b -> b.persistent(BlockPos.CODEC).networkSynchronized(BlockPos.STREAM_CODEC));
+
     /** Gènes d'une plante greffée (graines, bocal de mycélium et récolte). */
     public static final Supplier<DataComponentType<Genes>> GENES = COMPONENTS.registerComponentType("genes",
             b -> b.persistent(Genes.CODEC).networkSynchronized(Genes.STREAM_CODEC));
@@ -137,6 +141,7 @@ public final class Agriculture {
         NeoForge.EVENT_BUS.register(Gestes.class);
         NeoForge.EVENT_BUS.register(Ensachage.class);
         NeoForge.EVENT_BUS.register(Serrage.class);
+        NeoForge.EVENT_BUS.register(Lance.class);
     }
 
     /**

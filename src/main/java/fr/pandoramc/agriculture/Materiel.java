@@ -13,7 +13,9 @@ public enum Materiel {
     CUVE_A_POMPE("Cuve à pompe", 0, 3, 40, 0),
     RAMPE_GOUTTEURS("Rampe de goutteurs", 8, 0, 0, 0),
     ASPERSEUR("Asperseur de plafond", 16, 2, 0, 100),
-    BRUMISATEUR("Brumisateur", 8, 2, 8, 0);
+    BRUMISATEUR("Brumisateur", 8, 2, 8, 0),
+    /** Remplit les arrosoirs, et porte le tuyau à eau (voir {@link Lance}). */
+    ROBINET_D_ARROSAGE("Robinet d'arrosage", 0, 0, 0, 0);
 
     public enum Genre { LAMPE, ARROSAGE }
 
@@ -57,7 +59,7 @@ public enum Materiel {
 
     /** Se branche sur un tuyau d'arrosage. */
     public boolean prise() {
-        return this == CUVE_A_POMPE || this == RAMPE_GOUTTEURS || this == ASPERSEUR;
+        return this == CUVE_A_POMPE || this == RAMPE_GOUTTEURS || this == ASPERSEUR || this == ROBINET_D_ARROSAGE;
     }
 
     public int v(String param) {

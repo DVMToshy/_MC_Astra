@@ -108,6 +108,7 @@ public final class Gestes {
     /** Le geste possible avec cet item ; même calcul chez le joueur et sur le serveur. */
     public static Geste choisir(BacBlockEntity be, Player player, ItemStack stack, Vec3 vise) {
         if (!AgriReglages.oui("actif") || be.bloc().bac().v("actif") == 0) return Geste.non(null);
+        if (stack.getItem() instanceof Lance) return Geste.non(null);   // le jet part, il ne cueille pas
         List<Integer> proches = be.proches(vise);
         if (stack.getItem() instanceof ArrosoirItem) {
             return ArrosoirItem.eau(stack) > 0 ? new Geste(Type.ARROSER, List.of(), null) : Geste.non("L’arrosoir est vide : remplis-le dans de l’eau");

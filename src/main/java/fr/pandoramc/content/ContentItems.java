@@ -93,7 +93,8 @@ public final class ContentItems {
                 JsonObject c = json.getAsJsonObject("cuisson");
                 fr.pandoramc.cuisine.Cuisine.addRecipe(id, c.get("resultat").getAsString(), c.get("duree").getAsDouble());
             }
-            ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
+            // La lance d'arrosage n'existe qu'attachée à son robinet : pas dans le créatif.
+            if (!id.equals(fr.pandoramc.agriculture.Lance.ID)) ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>()).add(item);
             count++;
         }
         int blocks = 0;
@@ -335,6 +336,7 @@ public final class ContentItems {
         if (id.equals("plan_d_arme")) return new fr.pandoramc.armes.PlanItem(props.stacksTo(1));
         if (id.startsWith(fr.pandoramc.guide.GuideItem.PREFIXE)) return new fr.pandoramc.guide.GuideItem(props.stacksTo(1), id);
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
+        if (id.equals(fr.pandoramc.agriculture.Lance.ID)) return new fr.pandoramc.agriculture.Lance(props.stacksTo(1));
         if (id.equals("arrosoir")) return new fr.pandoramc.agriculture.ArrosoirItem(props.stacksTo(1));
         // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
         if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));
