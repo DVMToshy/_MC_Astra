@@ -70,6 +70,28 @@ public enum Plante {
         return (champignon ? ETAPES_CHAMPI : ETAPES)[Math.clamp(i, 0, 3)];
     }
 
+    /** Couleur des lueurs qui flottent autour quand elle est un OGM lumineux. */
+    int lueur() {
+        return switch (this) {
+            case TOMATE -> 0xFF8E62;
+            case COURGETTE -> 0xD2FF7C;
+            case POMME_DE_TERRE -> 0xFF9CE2;
+            case HARICOT -> 0xE4FF86;
+            case PETIT_POIS -> 0x9CFFE0;
+            case LENTILLE -> 0xFFD680;
+            case CHAMPIGNON_DE_PARIS -> 0x9CD2FF;
+            case CEPE -> 0xFFCB7A;
+            case GIROLLES -> 0xFFE67C;
+            case PLEUROTES -> 0xD2B4FF;
+            case SHIITAKES -> 0x80FADA;
+            case COULEMELLE -> 0xB8FF96;
+            case MORILLES -> 0xFFAE74;
+            case LAMPIONS_BLEUS -> 0x66F0E4;
+            case AMANITE_ROUGE -> 0xFF94B8;
+            case VESSE_TOXIQUE -> 0xE2FF72;
+        };
+    }
+
     /** Un réglage de cette plante (voir {@link AgriReglages}). */
     public int v(String param) {
         return AgriReglages.v("plantes", id(), param);

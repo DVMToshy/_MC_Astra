@@ -52,8 +52,8 @@ public class BacBlockEntity extends BlockEntity {
     /** Zone verte de la jauge d'eau, et limites (en %). */
     public static final float SEC = 12, BAS = 35, HAUT = 80, NOYE = 92;
 
-    /** Un plant à dessiner : modèle, point du bac (pixels), taille, quart de tour ; {@code fluo} : il brille dans le noir. */
-    public record Pose(String modele, float x, float y, float z, float taille, int tour, boolean fluo) {}
+    /** Un plant à dessiner : modèle, point du bac (pixels), taille, quart de tour. */
+    public record Pose(String modele, float x, float y, float z, float taille, int tour) {}
 
     public static final ModelProperty<List<Pose>> POSES = new ModelProperty<>();
 
@@ -663,7 +663,7 @@ public class BacBlockEntity extends BlockEntity {
             if (p == null) continue;
             // Un quart de tour et une taille à peu près différents d'un plant à l'autre.
             int h = Mth.murmurHash3Mixer(worldPosition.hashCode() * 31 + i);
-            l.add(new Pose(p.modele(), pl[i][0], pl[i][1], pl[i][2], bloc().echelle(p.plante) * p.taille() * (p.trait(Trait.GEANT) > 0 ? 1.3F : 1) * (0.93F + (h >>> 4 & 7) * 0.02F), h & 3, p.brille()));
+            l.add(new Pose(p.modele(), pl[i][0], pl[i][1], pl[i][2], bloc().echelle(p.plante) * p.taille() * (p.trait(Trait.GEANT) > 0 ? 1.3F : 1) * (0.93F + (h >>> 4 & 7) * 0.02F), h & 3));
         }
         return l;
     }

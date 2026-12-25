@@ -8,6 +8,7 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -126,6 +127,18 @@ public class BacBlock extends ContentBlock implements EntityBlock {
     public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
         AuxiliaryLightManager m = level.getAuxLightManager(pos);
         return m == null ? 0 : m.getLightAt(pos);
+    }
+
+    /** Petites lueurs qui montent des plants lumineux. */
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        super.animateTick(state, level, pos, random);
+        if (!(level.getBlockEntity(pos) instanceof BacBlockEntity be)) return;
+        int i = random.nextInt(places.length);
+        Plant p = be.plant(i);
+        if (p == null || !p.luit()) return;
+        double haut = 0.1 + random.nextDouble() * (p.plante.champignon ? 0.35 : 0.7) * echelle(p.plante) * (p.etape() + 1) / 4;
+        fr.pandoramc.flore.client.FloreParticle.lueur(level, be.monde(i).add((random.nextDouble() - 0.5) * 0.4, haut, (random.nextDouble() - 0.5) * 0.4), p.plante.lueur(), random);
     }
 
     @Override
