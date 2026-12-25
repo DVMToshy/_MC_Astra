@@ -63,7 +63,7 @@ final class Maille implements AutoCloseable {
         return FICHIERS.computeIfAbsent(nom, Maille::lire);
     }
 
-    /** Une image de textures/mailles/, avec ses réductions : lisse de près comme de loin. */
+    /** Une image de textures/mailles/, aux pixels nets de près, réduite de loin. */
     static int image(String nom) {
         return IMAGES.computeIfAbsent(nom, k -> {
             try (var in = Minecraft.getInstance().getResourceManager().open(ResourceLocation.fromNamespaceAndPath("pandoramc", "textures/mailles/" + k + ".png")); NativeImage img = NativeImage.read(in)) {
@@ -75,12 +75,12 @@ final class Maille implements AutoCloseable {
     }
 
     static int envoyer(NativeImage img, boolean repete) {
-        int id = TextureUtil.generateTextureId(), niveaux = 5;
+        int id = TextureUtil.generateTextureId(), niveaux = 3;
         TextureUtil.prepareImage(id, niveaux, img.getWidth(), img.getHeight());
         img.upload(0, 0, 0, 0, 0, img.getWidth(), img.getHeight(), true, false);
         GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST_MIPMAP_LINEAR);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
         int bord = repete ? GL11.GL_REPEAT : GL30.GL_CLAMP_TO_EDGE;
         GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, bord);
         GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, bord);
@@ -175,9 +175,10 @@ final class Maille implements AutoCloseable {
         return this;
     }
 
-    /** Un tube rond le long d'une ligne de points (corde, fil, câble), refait à chaque appel ; {@code k} : longueur de texture par unité. */
-    Maille tube(List<Vector3f> pts, float r, int cotes, float k) {
+    /** Un tube carré, comme une laisse de Minecraft, le long d'une ligne de points (corde, fil, câble), refait à chaque appel ; {@code k} : longueur de texture par unité. */
+    Maille tube(List<Vector3f> pts, float r, float k) {
         vider();
+        int cotes = 4;
         int m = pts.size();
         if (m < 2) return this;
         List<Vector3f[]> ronds = new ArrayList<>();
@@ -201,21 +202,15 @@ final class Maille implements AutoCloseable {
             if (i > 0) l[i] = l[i - 1] + pts.get(i).distance(pts.get(i - 1));
         }
         for (int i = 1; i < m; i++) for (int j = 0; j < cotes; j++) {
-            Vector3f a = pts.get(i - 1), b = pts.get(i);
             Vector3f[] p = ronds.get(i - 1), q = ronds.get(i);
-            float v0 = j / (float) cotes, v1 = (j + 1) / (float) cotes, u0 = l[i - 1] * k, u1 = l[i] * k;
-            bord(a, p[j], r, u0, v0);
-            bord(b, q[j], r, u1, v0);
-            bord(b, q[j + 1], r, u1, v1);
-            bord(a, p[j], r, u0, v0);
-            bord(b, q[j + 1], r, u1, v1);
-            bord(a, p[j + 1], r, u0, v1);
+            Vector3f no = new Vector3f(p[j]).add(p[j + 1]).add(q[j]).add(q[j + 1]).normalize();
+            face(bord(pts.get(i - 1), p[j], r), bord(pts.get(i), q[j], r), bord(pts.get(i), q[j + 1], r), bord(pts.get(i - 1), p[j + 1], r), no, new float[] {l[i - 1] * k, j / 4F, l[i] * k, (j + 1) / 4F});
         }
         return this;
     }
 
-    private void bord(Vector3f c, Vector3f d, float r, float u, float v) {
-        sommet(c.x + d.x * r, c.y + d.y * r, c.z + d.z * r, u, v, -1, d.x, d.y, d.z);
+    private static Vector3f bord(Vector3f c, Vector3f d, float r) {
+        return new Vector3f(d).mul(r * 1.2F).add(c);
     }
 
     /** Le point le plus haut du modèle à la verticale de (x, z), 0 s'il n'y a rien. */

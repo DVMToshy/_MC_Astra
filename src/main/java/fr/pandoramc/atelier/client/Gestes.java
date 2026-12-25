@@ -457,6 +457,11 @@ final class Gestes {
         }
 
         @Override
+        float[] vue() {
+            return new float[] {0, 0, 0, 1};
+        }
+
+        @Override
         float hauteur() {
             return porte ? cible().y : 0;
         }
@@ -695,6 +700,70 @@ final class Gestes {
         @Override
         void reperes(GuiGraphics g, float t) {
             ForgeScene.jauge(g, dose, zone()[0], zone()[1], false, t);
+        }
+    }
+
+    /** Viser un point, y garder le bouton le temps qu'il faut, puis lâcher : une goutte, une soudure. */
+    abstract static class Viser extends Doser {
+        private final float rayon;
+
+        Viser(Chantier e, float debit, float rayon) {
+            super(e, debit);
+            this.rayon = rayon;
+        }
+
+        abstract Vector3f cible(int i);
+
+        abstract String aCote();
+
+        final Vector3f cible() {
+            return cible(Math.min(e.faits(), e.coups() - 1));
+        }
+
+        final float loin() {
+            Vector3f c = cible();
+            return (float) Math.hypot(e.x - c.x, e.z - c.z);
+        }
+
+        @Override
+        Vector3f centre() {
+            return cible();
+        }
+
+        @Override
+        float hauteur() {
+            return cible().y;
+        }
+
+        @Override
+        float[] zone(int i) {
+            return new float[] {0.55F, 0.86F};
+        }
+
+        @Override
+        void presser() {
+            float d = loin();
+            if (d <= rayon) tient = true;
+            else if (d < 5) rate(aCote());
+        }
+
+        @Override
+        void avancer(float dt) {
+            if (tient && loin() > rayon * 2.2F) {
+                rate(aCote());
+                dose = coule = 0;
+                return;
+            }
+            super.avancer(dt);
+        }
+
+        @Override
+        void reperes(GuiGraphics g, float t) {
+            super.reperes(g, t);
+            Vector3f c = cible();
+            boolean bon = loin() <= rayon;
+            e.halo(g, c.x, c.y, c.z, 1.8F, bon ? Geste.VERT : 0xFFE8C0, bon ? 0.6F : 0.4F);
+            e.cercle(g, c.x, c.y, c.z, rayon + (bon ? 0 : 0.2F * bat(t)), 1.8F, bon ? Geste.VERT : Geste.CRAIE, 1);
         }
     }
 

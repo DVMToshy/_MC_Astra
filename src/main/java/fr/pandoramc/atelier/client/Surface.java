@@ -69,6 +69,11 @@ final class Surface {
             e.etat = Chantier.FORME;
         }
 
+        @Override
+        float[] vue() {
+            return new float[] {0, 0, 0, 1};
+        }
+
         private boolean surLePot() {
             return Math.hypot(e.x + 15.5F, e.z + 1) < 3.4F;
         }
@@ -126,6 +131,11 @@ final class Surface {
 
         Derouiller(Chantier e, String sujet) {
             super(e, e.objet(sujet, 17), 2.2F, 7);
+        }
+
+        @Override
+        float[] vue() {
+            return new float[] {0, 0, 0, 1};
         }
 
         @Override
@@ -194,6 +204,11 @@ final class Surface {
         Affuter(Chantier e) {
             super(e, 5, 9);
             e.etat = Chantier.FORME;
+        }
+
+        @Override
+        float[] vue() {
+            return new float[] {0, 0, 0, 1};
         }
 
         @Override

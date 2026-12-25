@@ -282,10 +282,11 @@ final class ForgeScene {
     /** Le bandeau du haut : une icône par étape, puis le nom de celle en cours. */
     static void etapes(GuiGraphics g, String[] icones, String nom, int etape, boolean fini, float neuf, double t) {
         image(g, "bandeau", 224, 17, 260, 26, 0, 0xFFFFFFFF, false);
+        float pas = Math.min(34, 232F / icones.length);
         for (int i = 0; i < icones.length; i++) {
-            float x = 224 + (i - (icones.length - 1) / 2F) * 34;
+            float x = 224 + (i - (icones.length - 1) / 2F) * pas;
             boolean fait = fini || i < etape, ici = !fini && i == etape;
-            if (i > 0) Dessin.ligne(g, x - 24, 17, x - 10, 17, 1.4F, fait || ici ? 0xC08EE070 : 0x50FFFFFF);
+            if (i > 0) Dessin.ligne(g, x - pas + 10, 17, x - 10, 17, 1.4F, fait || ici ? 0xC08EE070 : 0x50FFFFFF);
             g.flush();
             if (ici) halo(g, x, 17, 44, 44, 0xFF8A20, 0.62F + 0.14F * Mth.sin((float) (t * 4 % 6283)));
             float l = 15 + (ici ? 3 + 9 * neuf : 0);

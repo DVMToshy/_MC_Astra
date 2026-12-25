@@ -8,7 +8,7 @@ uniform sampler2D Sampler3; // découpe de la pièce (r) et travail déjà fait 
 uniform sampler2D Sampler4; // matière brute
 
 uniform float Passe;     // 1 : seulement la profondeur, pour les ombres
-uniform vec4 Teinte;
+uniform vec4 Teinte;     // la transparence : 1 pour tout sauf le verre et les liquides
 uniform vec4 Matiere;    // brillance, métal, relief, codes de matière dans la transparence
 uniform vec4 Chaleur;    // lueur propre
 uniform vec4 Cadre;      // place de la découpe : x, z, 1 / largeur, 1 / profondeur
@@ -16,6 +16,7 @@ uniform vec4 Coupe;      // 1 : garde le dedans, 2 : garde le dehors, 3 et 4 : g
 uniform vec4 Lampe;      // place et portée
 uniform vec4 LampeCouleur;
 uniform vec4 Ciel;
+uniform vec4 Feu;        // un feu ou un métal chaud : place et force
 uniform vec4 Oeil;
 
 in vec2 uv;
@@ -96,6 +97,9 @@ void main() {
         if (Coupe.x < 3.5 ? local.x > Cadre.x : local.x <= Cadre.x) discard;
     } else if (Coupe.x > 0.5 || Coupe.y > 1.5) {
         vec4 m = texture(Sampler3, (local.xz - Cadre.xy) * Cadre.zw);
+        // le travail avance pixel par pixel
+        vec2 pixel = (floor(local.xz * 4.0) + 0.5) / 4.0;
+        m.g = step(0.08 + 0.84 * hasard(pixel * 37.0), texture(Sampler3, (pixel - Cadre.xy) * Cadre.zw).g);
         if (Coupe.x > 0.5 && (Coupe.x < 1.5 ? m.r < Coupe.z : m.r >= Coupe.z)) discard;
         fait = m.g;
     }
@@ -124,7 +128,7 @@ void main() {
 
     // relief : la texture claire dépasse, la sombre s'enfonce
     vec3 dx = dFdx(lieu), dy = dFdy(lieu);
-    float h = dot(c.rgb, vec3(0.33)) * Matiere.z;
+    float h = dot(c.rgb, vec3(0.33)) * Matiere.z * 0.35;
     float hx = clamp(dFdx(h), -0.05, 0.05), hy = clamp(dFdy(h), -0.05, 0.05);
     vec3 r1 = cross(dy, n), r2 = cross(n, dx);
     float det = dot(dx, r1);
@@ -145,6 +149,11 @@ void main() {
     // une fenêtre au fond à gauche, sans ombre nette
     ambiance += Ciel.rgb * 0.20 * max(0.0, dot(nb, normalize(vec3(-0.45, 0.55, -0.55)))) * ao;
     vec3 lum = LampeCouleur.rgb * eclaire;
+    if (Feu.w > 0.0) {
+        vec3 f = Feu.xyz - lieu;
+        float q = length(f);
+        lum += vec3(1.0, 0.40, 0.11) * Feu.w * max(0.0, 0.65 * dot(nb, f / q) + 0.35) * ao / (1.0 + q * q * 0.016);
+    }
     vec3 couleur = albedo * (1.0 - 0.72 * metal) * (lum * 1.15 + ambiance);
 
     // reflets
@@ -157,10 +166,13 @@ void main() {
     couleur += fr * reflet(reflect(-v, nb), 1.0 - brillance) * brillance * mix(0.35, 1.0, metal) * mix(ao, 1.0, 0.3) * (1.0 + metal * 1.1);
 
     couleur = mix(couleur, albedo * 1.9, lueur);
-    couleur += Chaleur.rgb * Chaleur.a * (0.72 + 0.28 * nv);
+    couleur += Chaleur.rgb * Chaleur.a * (0.42 + 0.58 * pow(nv, 1.5)) * (0.45 + 2.6 * dot(c.rgb, vec3(0.33)));
 
     // image : contraste doux, blancs qui ne brûlent pas
     couleur *= 1.25;
     couleur = couleur * (2.51 * couleur + 0.03) / (couleur * (2.43 * couleur + 0.59) + 0.14);
-    fragColor = vec4(pow(clamp(couleur, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+    // le verre se voit surtout à ses bords et à ses reflets
+    float eclat = dot(lum * pow(max(0.0, dot(nb, demi)), dur), vec3(0.4));
+    float alpha = Teinte.a > 0.99 ? 1.0 : clamp(Teinte.a + pow(1.0 - nv, 2.5) * 0.55 + eclat * brillance, 0.0, 1.0);
+    fragColor = vec4(pow(clamp(couleur, 0.0, 1.0), vec3(1.0 / 2.2)), alpha);
 }

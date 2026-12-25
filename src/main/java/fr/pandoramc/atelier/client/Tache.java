@@ -14,14 +14,19 @@ abstract class Tache {
 
     abstract String consigne();
 
+    /** Le lieu où se fait cette étape : le nom de son décor. */
+    String decor() {
+        return e.dossier == fr.pandoramc.atelier.Atelier.Dossier.FORGE ? "mecanicien" : e.dossier.id();
+    }
+
     /** La souris vise toujours le point {@code e.x}, {@code e.z} à cette hauteur au-dessus de l'établi. */
     float hauteur() {
         return 0;
     }
 
-    /** Ce que regarde la caméra : x, y, z, puis la distance (1 : tout l'établi). */
+    /** Ce que regarde la caméra : x, y, z, puis la distance (1 : tout l'établi) ; plus près quand la pièce est petite. */
     float[] vue() {
-        return new float[] {0, 0, 0, 1};
+        return new float[] {0, 0, 0, e.pres()};
     }
 
     void presser() {
