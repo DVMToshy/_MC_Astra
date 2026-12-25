@@ -84,28 +84,35 @@ public final class Questions {
         return true;
     }
 
-    /** Les questions du chemin pris, jusqu'à la première qui n'a pas (ou pas correctement) de réponse, comprise. */
+    /**
+     * Les {@link #NOMBRE} questions du chemin pris. À chaque âge, celles qui suivent une question sans réponse (ou sans
+     * réponse correcte) sont null : on ne les connaît pas encore.
+     */
     public static List<Question> chemin(int[] tirage, int[] reponses) {
         List<Question> chemin = new ArrayList<>();
         Question q = null;
         for (int n = 0; n < NOMBRE; n++) {
             if (n % PAR_AGE == 0) q = CHAPITRES.get(n / PAR_AGE).arbres().get(tirage[n / PAR_AGE]);
-            if (q == null) break;
             chemin.add(q);
-            int r = n < reponses.length ? reponses[n] : -1;
-            if (r < 0 || r >= q.reponses().size()) break;
-            q = q.reponses().get(r).suite();
+            Reponse r = donnee(q, reponses, n);
+            q = r == null ? null : r.suite();
         }
         return chemin;
+    }
+
+    /** La réponse donnée à la question {@code n} ; null s'il n'y en a pas (ou pas une correcte). */
+    private static Reponse donnee(Question q, int[] reponses, int n) {
+        if (q == null || n >= reponses.length || reponses[n] < 0 || reponses[n] >= q.reponses().size()) return null;
+        return q.reponses().get(reponses[n]);
     }
 
     /** Les réponses données, dans l'ordre. */
     private static List<Reponse> donnees(int[] tirage, int[] reponses) {
         List<Question> chemin = chemin(tirage, reponses);
         List<Reponse> donnees = new ArrayList<>();
-        for (int n = 0; n < chemin.size() && n < reponses.length; n++) {
-            List<Reponse> choix = chemin.get(n).reponses();
-            if (reponses[n] >= 0 && reponses[n] < choix.size()) donnees.add(choix.get(reponses[n]));
+        for (int n = 0; n < chemin.size(); n++) {
+            Reponse r = donnee(chemin.get(n), reponses, n);
+            if (r != null) donnees.add(r);
         }
         return donnees;
     }

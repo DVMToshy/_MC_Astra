@@ -375,11 +375,21 @@ public class PersonnageScreen extends Screen {
             questions.allerAuManque();
             return;
         }
+        if (questions == null) enregistrer();
+        else { // dernier coup d'œil : tout reste modifiable jusqu'à « Entrer en ville »
+            step = 3;
+            focus = 0;
+            error = "";
+        }
+    }
+
+    /** Envoie le personnage au serveur ; faux si ce n'est pas possible (voir {@link #error}). */
+    private boolean enregistrer() {
         try {
             byte[] png = SkinPng.encode(pixels, CharacterLook.RES, CharacterLook.RES);
             if (png.length > SkinLibrary.MAX_BYTES) {
                 error = "Skin trop lourd, essaie d'autres choix.";
-                return;
+                return false;
             }
             CompoundTag data = new CompoundTag();
             data.putString("prenom", prenom());
@@ -394,7 +404,7 @@ public class PersonnageScreen extends Screen {
                 byte[] base = look.base().pack();
                 if (png.length + base.length > SkinLibrary.MAX_BYTES) { // le tout part en un seul paquet
                     error = "Skin trop lourd, essaie d'autres choix.";
-                    return;
+                    return false;
                 }
                 data.putByteArray("base", base);
                 data.putInt("garde", look.kept());
@@ -407,10 +417,20 @@ public class PersonnageScreen extends Screen {
             focus = 0;
             arrivee = false;
             Arrivee.finir();
+            return true;
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : personnage non envoyé : {}", e.toString());
             error = "Impossible d'enregistrer le personnage.";
+            return false;
         }
+    }
+
+    private void entrerEnVille() {
+        if (questions != null) {
+            if (!enregistrer()) return;
+            Avantages.annoncer(questions.voie());
+        }
+        fermer();
     }
 
     // --- Texte (police Inter mise à la taille de la maquette) ----------------------------------
@@ -677,6 +697,8 @@ public class PersonnageScreen extends Screen {
             });
             right -= 10;
         }
+        if (step == 1) right = topChip(g, "Retour", right, () -> go(0)) - 10;
+        else if (step == 2) right = topChip(g, "Modifier le personnage", right, () -> go(1)) - 10;
         if (arrivee && admin) topChip(g, "Plus tard", right, this::plusTard);
         if (!error.isEmpty()) {
             text(g, error, MEDIUM, 13, VW - 48 - width(error, MEDIUM, 13), 104, RED);
@@ -1209,28 +1231,32 @@ public class PersonnageScreen extends Screen {
         float cx = questions == null ? 720 : 370;
         float feet = vh - 260;
         stage(g, cx, feet, Math.min(560, feet - 190), false);
-        textCentered(g, "Personnage créé", MEDIUM, 14, 720, 74, MUTED);
+        textCentered(g, questions == null ? "Personnage créé" : "Ton personnage est prêt", MEDIUM, 14, 720, 74, MUTED);
         String big = "Bienvenue, " + prenom() + ".";
         float size = Math.min(52, 52 * 1100 / Math.max(1, width(big, HUGE, 52)));
         textCentered(g, big, HUGE, size, 720, 128, WHITE);
         if (questions != null) questions.resultat(g, 700, (190 + vh - 180) / 2, 640);
-        textCentered(g, "Ce skin remplace celui de ton compte sur le serveur. Tout le monde le voit déjà.",
-                MEDIUM, 14, 720, vh - 146, SOFT);
-        String edit = "Modifier";
+        String info = questions == null ? "Ce skin remplace celui de ton compte sur le serveur. Tout le monde le voit déjà."
+                : "Tu peux encore tout changer. Ton personnage sera enregistré quand tu entreras en ville.";
+        textCentered(g, error.isEmpty() ? info : error, MEDIUM, 14, 720, vh - 146, error.isEmpty() ? SOFT : RED);
         String enter = "Entrer en ville";
-        float w1 = width(edit, MEDIUM, 15) + 52;
+        String[] edits = questions == null ? new String[] {"Modifier"} : new String[] {"Modifier le personnage", "Modifier mes réponses"};
         float w2 = width(enter, SEMI, 15) + 68;
-        float x = 720 - (w1 + w2 + 10) / 2;
+        float total = w2;
+        for (String edit : edits) total += width(edit, MEDIUM, 15) + 52 + 10;
+        float x = 720 - total / 2;
         float y = vh - 116;
-        if (questions == null) { // après les questions, on entre directement ; /personnage permet de modifier plus tard
+        for (int i = 0; i < edits.length; i++) {
+            float w1 = width(edits[i], MEDIUM, 15) + 52;
+            int etape = i + 1;
             rect(g, x, y, w1, 50, 25, hover(x, y, w1, 50) ? CHIP_HOVER : CHIP);
-            textCentered(g, edit, MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
-            hit(x, y, w1, 50, () -> go(1));
-        } else x -= (w1 + 10) / 2;
-        float x2 = x + w1 + 10;
-        rect(g, x2, y, w2, 50, 25, WHITE);
-        textCentered(g, enter, SEMI, 15, x2 + w2 / 2, y + 25, INK);
-        hit(x2, y, w2, 50, this::onClose);
+            textCentered(g, edits[i], MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
+            hit(x, y, w1, 50, () -> go(etape));
+            x += w1 + 10;
+        }
+        rect(g, x, y, w2, 50, 25, WHITE);
+        textCentered(g, enter, SEMI, 15, x + w2 / 2, y + 25, INK);
+        hit(x, y, w2, 50, this::entrerEnVille);
     }
 
     // --- Entrées -------------------------------------------------------------------------------
@@ -1371,7 +1397,14 @@ public class PersonnageScreen extends Screen {
             minecraft.setScreen(new PauseScreen(true));
             return;
         }
-        if (step == 3 && questions != null) Avantages.annoncer(questions.voie());
+        if (step == 3 && questions != null) { // rien n'est encore enregistré : on revient aux questions
+            go(2);
+            return;
+        }
+        fermer();
+    }
+
+    private void fermer() {
         Screen back = parent;
         // Si le menu du PNJ a été fermé entre-temps, on ne le rouvre pas.
         if (back instanceof AbstractContainerScreen<?> screen

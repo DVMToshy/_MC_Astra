@@ -32,7 +32,7 @@ final class QuestionsEtape {
     private final int[] tirage;
     /** Une réponse par question, -1 tant qu'elle n'est pas donnée. */
     private final int[] reponses;
-    /** Les questions du chemin pris, jusqu'à la première sans réponse. */
+    /** Les questions du chemin pris ; null pour celles qui dépendent d'une réponse pas encore donnée. */
     private List<Questions.Question> chemin;
     private int numero;
     private long suivante;
@@ -98,8 +98,8 @@ final class QuestionsEtape {
 
     private void choisir(int i) {
         if (suivante != 0) return;
-        if (reponses[numero] != i) { // autre branche : on reprend à partir d'ici
-            Arrays.fill(reponses, numero + 1, reponses.length, -1);
+        if (reponses[numero] != i) { // autre branche : les questions suivantes de cet âge changent, les autres âges restent
+            Arrays.fill(reponses, numero + 1, (numero / Questions.PAR_AGE + 1) * Questions.PAR_AGE, -1);
             reponses[numero] = i;
             chemin = Questions.chemin(tirage, reponses);
         }
@@ -191,7 +191,7 @@ final class QuestionsEtape {
             float bx = x + i * (un + 5) + c * 9;
             boolean la = i == numero, faite = reponses[i] >= 0;
             rect(g, bx, y, un, 5, 2, la ? WHITE : faite ? 0xFF7D7D86 : 0xFF2C2C32);
-            if (!la && (faite || i > 0 && reponses[i - 1] >= 0)) {
+            if (!la && chemin.get(i) != null && (faite || i > 0 && reponses[i - 1] >= 0)) {
                 int cible = i;
                 ecran.hit(bx, y - 8, un, 21, () -> aller(cible));
             }
