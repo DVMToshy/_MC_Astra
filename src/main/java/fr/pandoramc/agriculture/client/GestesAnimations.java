@@ -10,6 +10,7 @@ import com.mojang.math.Axis;
 
 import fr.pandoramc.agriculture.Gestes;
 import fr.pandoramc.agriculture.Gestes.Type;
+import fr.pandoramc.agriculture.Lance;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -88,7 +89,12 @@ public final class GestesAnimations {
 
     /** Appelé à la fin de HumanoidModel.setupAnim : les bras suivent le regard, vers le bac. */
     public static void pose(HumanoidModel<?> model, LivingEntity entity) {
-        if (VUES.isEmpty() || !(entity instanceof AbstractClientPlayer)) return;
+        if (!(entity instanceof AbstractClientPlayer)) return;
+        if (entity.getMainHandItem().getItem() instanceof Lance) {
+            lance(model, entity);
+            return;
+        }
+        if (VUES.isEmpty()) return;
         Vue v = vue(entity);
         if (v == null) return;
         long now = Util.getMillis();
@@ -136,6 +142,18 @@ public final class GestesAnimations {
             case REMPLIR -> bras(main, k, tete - 52 + 5 * onde(s, 9), y - c * 8, 0);
             default -> {}
         }
+        if (model instanceof PlayerModel<?> pm) {
+            pm.leftSleeve.copyFrom(model.leftArm);
+            pm.rightSleeve.copyFrom(model.rightArm);
+        }
+    }
+
+    /** Tuyau à eau : les deux mains sur la lance, qui recule et tremble quand l'eau part. */
+    private static void lance(HumanoidModel<?> model, LivingEntity entity) {
+        boolean droite = entity.getMainArm() == HumanoidArm.RIGHT, jet = Lance.arrose(entity);
+        float c = droite ? 1 : -1, tete = model.head.xRot / DEG, y = model.head.yRot / DEG, s = Util.getMillis() % 100000 / 1000F, t = jet ? 1.6F * onde(s, 34) : 0;
+        bras(droite ? model.rightArm : model.leftArm, 1, jet ? tete - 72 + t : -38, y - c * 12, 0);
+        bras(droite ? model.leftArm : model.rightArm, 1, jet ? tete - 78 + t : -52, y + c * 38, 0);
         if (model instanceof PlayerModel<?> pm) {
             pm.leftSleeve.copyFrom(model.leftArm);
             pm.rightSleeve.copyFrom(model.rightArm);

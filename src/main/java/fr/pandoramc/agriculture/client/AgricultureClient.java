@@ -308,7 +308,8 @@ public final class AgricultureClient {
         boolean bien = m.marche() && m.courant() && !m.grille() && !m.sansCuve() && niveau != 0;
         ligne(g, font, "État", etat, bien ? 0xFF7BD88F : 0xFFE0B060, x, y + 19);
         y += 31;
-        if (!cuve) {
+        if (mat == Materiel.ROBINET_D_ARROSAGE) ligne(g, font, "Tuyau à eau", m.porteur() >= 0 ? "utilisé" : "main vide", Ui.TEXT, x, y);
+        else if (!cuve) {
             ligne(g, font, m.grille() ? "À changer" : lampe ? "Bacs éclairés" : "Bacs arrosés", m.grille() ? "ampoule neuve" : m.servis() + " / " + mat.v("bacs"), Ui.TEXT, x, y);
             y += 12;
         }

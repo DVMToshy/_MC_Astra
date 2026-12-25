@@ -64,6 +64,7 @@ public class PandoraMCClient {
         fr.pandoramc.agriculture.client.AgricultureClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.LanceRenderer.class);
         fr.pandoramc.agriculture.client.SerrageClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.SerrageClient.class);
         // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.

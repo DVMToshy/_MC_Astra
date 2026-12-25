@@ -143,6 +143,12 @@ public final class AgriReglages {
             if (m.reserve > 0) p.add(new Param("reserve", "Réserve pleine", m.reserve, 1, 500, 1, " bacs"));
             if (m.bacs > 0) p.add(new Param("perte", "Eau perdue", m.perte, 0, 500, 10, " %"));
             if (m == Materiel.CUVE_A_POMPE) p.add(new Param("longueur", "Tuyaux, longueur max", 64, 4, 512, 4, " blocs"));
+            if (m == Materiel.ROBINET_D_ARROSAGE) {
+                p.add(new Param("longueur", "Longueur du tuyau à eau", 12, 3, 28, 1, " blocs"));
+                p.add(new Param("portee", "Le jet va jusqu’à", 8, 2, 16, 1, " blocs"));
+                p.add(new Param("vitesse", "Débit, par rapport à l’arrosoir", 300, 50, 2000, 50, " %"));
+                p.add(new Param("largeur", "Arrose autour du jet", 1, 0, 4, 1, " blocs"));
+            }
             if (m == Materiel.BRUMISATEUR) {
                 p.add(new Param("vitesse", "Champignons plus vite de", 20, 0, 500, 5, " %"));
                 p.add(new Param("malade", "Légumes : maladie en plus", 200, 0, 1000, 25, " %"));

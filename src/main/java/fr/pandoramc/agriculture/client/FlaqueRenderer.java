@@ -126,7 +126,7 @@ public class FlaqueRenderer implements BlockEntityRenderer<FuiteBlockEntity> {
         ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(x, y, x.cross(y, new Vector3f()))));
     }
 
-    private static void modele(PoseStack ps, MultiBufferSource buffer, String nom, int light, int overlay) {
+    static void modele(PoseStack ps, MultiBufferSource buffer, String nom, int light, int overlay) {
         BakedModel m = BacModel.modele(nom);
         if (m != null) Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(ps.last(), buffer.getBuffer(Sheets.cutoutBlockSheet()), null, m, 1, 1, 1, light, overlay);
     }

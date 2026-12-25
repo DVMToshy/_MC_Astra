@@ -107,6 +107,8 @@
         {"fiche": "cuve_a_pompe", "titre": "Cuve à pompe", "texte": "La réserve pour la rampe et l'asperseur. Elle contient de quoi remplir {arrosage.cuve_a_pompe.reserve}. Courant : {arrosage.cuve_a_pompe.conso}."},
         {"fiche": "tuyau_d_arrosage", "titre": "Tuyau d'arrosage", "texte": "C'est toi qui le poses, de la cuve à la rampe ou à l'asperseur : {arrosage.cuve_a_pompe.longueur} au plus. Il se fabrique à l'établi de mécanicien."},
         {"fiche": "raccord_de_tuyaux", "titre": "Raccord", "texte": "Un tuyau n'a que deux bouts. Le raccord partage l'eau entre plusieurs tuyaux. Clic droit sur un tuyau posé : il prend sa place."},
+        {"fiche": "robinet_d_arrosage", "titre": "Robinet", "texte": "Relie-le à la cuve avec des tuyaux. Clic droit avec l'arrosoir : il se remplit. Clic droit main vide : tu prends le *tuyau à eau*."},
+        {"fiche": "lance_d_arrosage", "titre": "Tuyau à eau", "texte": "Garde le clic droit : le jet va jusqu'à {arrosage.robinet_d_arrosage.portee}, à {arrosage.robinet_d_arrosage.longueur} du robinet au plus. Il ne noie jamais une plante. Clic droit sur le robinet pour le ranger."},
         {"fiche": "rampe_goutteurs", "titre": "Rampe de goutteurs", "texte": "Arrose les bacs le long de sa barre, sans perte."},
         {"fiche": "asperseur", "titre": "Asperseur", "texte": "Au plafond. Arrose tout en dessous, sur 5 blocs, mais perd beaucoup d'eau."},
         {"fiche": "brumisateur", "titre": "Brumisateur", "texte": "Les champignons poussent plus vite ({arrosage.brumisateur.vitesse}). Les légumes tombent malades."},

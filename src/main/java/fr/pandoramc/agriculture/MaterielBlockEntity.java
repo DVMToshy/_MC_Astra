@@ -1,7 +1,6 @@
 package fr.pandoramc.agriculture;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +19,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -44,10 +44,10 @@ public class MaterielBlockEntity extends BlockEntity {
     /** Rampe ou asperseur sans cuve en marche à portée. */
     private boolean sansCuve;
 
-    /** Ce qui est branché, pour dessiner les tuyaux : la cuve d'où vient l'eau, et les bacs reliés. */
+    /** La cuve d'où vient l'eau. */
     @Nullable
     private BlockPos source;
-    private List<BlockPos> relies = List.of();
+    private int porteur = -1;
     /** Ce qui est au bout des tuyaux, et quand on l'a cherché. */
     private TuyauBlock.Reseau reseau = new TuyauBlock.Reseau(List.of(), List.of());
     /** Cuve : tuyaux qui fuient, et secondes de pompage avant la prochaine fuite (-1 : à tirer). */
@@ -80,24 +80,20 @@ public class MaterielBlockEntity extends BlockEntity {
         return source;
     }
 
-    public List<BlockPos> bacsRelies() {
-        return relies;
+    /** Robinet : le numéro du joueur qui tient son tuyau, ou -1. */
+    public int porteur() {
+        return porteur;
     }
 
-    /** Note ce qui est branché, même à l'arrêt : les tuyaux restent en place. */
+    void porteur(int joueur) {
+        porteur = joueur;
+        change();
+    }
+
+    /** Note ce qui est branché, même à l'arrêt. */
     private void brancher(ServerLevel level, Materiel m) {
         MaterielBlockEntity c = m.reserve > 0 ? null : cuve(level);
         source = c == null ? null : c.worldPosition;
-        List<BlockPos> l = new ArrayList<>();
-        if (m == Materiel.RAMPE_GOUTTEURS || m == Materiel.BIDON_GOUTTE_A_GOUTTE) {
-            int reste = m.v("bacs");
-            for (BacBlockEntity b : zone(level, m)) {
-                if (reste <= 0) break;
-                reste -= Math.min(reste, b.bloc().bac().blocs);
-                if (m == Materiel.BIDON_GOUTTE_A_GOUTTE || !mieuxPlacee(level, b)) l.add(b.getBlockPos());
-            }
-        }
-        relies = List.copyOf(l);
     }
 
     /** La cuve qui alimente cette machine par les tuyaux : la plus proche en marche, sinon la plus proche ; null si rien n'est branché. */
@@ -144,19 +140,6 @@ public class MaterielBlockEntity extends BlockEntity {
         return fuites;
     }
 
-    /** Une autre rampe de la même ligne est plus près de ce bac : c'est elle qui montre le tuyau. */
-    private boolean mieuxPlacee(ServerLevel level, BacBlockEntity b) {
-        Direction d = getBlockState().getValue(MaterielBlock.FACING).getClockWise();
-        double ici = b.distance(worldPosition);
-        for (int i = -8; i <= 8; i++) {
-            BlockPos p = worldPosition.relative(d, i);
-            if (i == 0 || !level.getBlockState(p).is(getBlockState().getBlock())) continue;
-            double e = b.distance(p) - ici;
-            if (e < 0 || e == 0 && p.asLong() < worldPosition.asLong()) return true;
-        }
-        return false;
-    }
-
     public int servis() {
         return servis;
     }
@@ -182,6 +165,46 @@ public class MaterielBlockEntity extends BlockEntity {
     /** Cuve qui peut envoyer de l'eau. */
     boolean pompe() {
         return marche && courant && eau > 0 && materiel().v("actif") > 0;
+    }
+
+    /** Robinet : remplit l'arrosoir avec l'eau de la cuve. */
+    void robinet(ServerPlayer p, ItemStack arrosoir) {
+        MaterielBlockEntity c = cuve(p.serverLevel());
+        String refus = refus(c);
+        float a = ArrosoirItem.eau(arrosoir), bacs = AgriReglages.g("arrosoir");
+        if (refus == null && a >= 99.5F) refus = "L’arrosoir est déjà plein";
+        if (refus != null) {
+            p.displayClientMessage(Component.literal(refus), true);
+            return;
+        }
+        float pris = Math.min(c.eau, (100 - a) * bacs);
+        ArrosoirItem.remplir(arrosoir, a + pris / bacs, c.sale() || ArrosoirItem.sale(arrosoir) && a > 0);
+        c.eau -= pris;
+        c.change();
+        Gestes.geste(p, Gestes.Type.REMPLIR);
+        level.playSound(null, worldPosition, SoundEvents.BUCKET_FILL, SoundSource.BLOCKS, 0.8F, 1.1F);
+        p.displayClientMessage(Component.literal(c.sale() ? "Arrosoir rempli, eau non filtrée" : "Arrosoir rempli, eau propre"), true);
+    }
+
+    /** Pourquoi rien ne coule au robinet, ou null. */
+    @Nullable
+    String refus(@Nullable MaterielBlockEntity c) {
+        if (!AgriReglages.oui("actif") || materiel().v("actif") == 0) return "Ce robinet ne marche pas pour l’instant";
+        return c == null ? "Relie le robinet à une cuve à pompe avec des tuyaux" : c.eau <= 0 ? "La cuve est vide" : !c.pompe() ? "La pompe de la cuve est à l’arrêt" : null;
+    }
+
+    @Nullable
+    MaterielBlockEntity cuve() {
+        return cuve((ServerLevel) level);
+    }
+
+    /** Prend de l'eau à la cuve pour un bac. */
+    void donner(BacBlockEntity b, float quantite) {
+        float q = Math.min(quantite, eau);
+        if (q <= 0) return;
+        b.verser(q, sale);
+        eau -= q;
+        setChanged();
     }
 
     private void verser(float quantite, float salete) {
@@ -218,7 +241,7 @@ public class MaterielBlockEntity extends BlockEntity {
             player.setItemInHand(hand, ItemUtils.createFilledResult(stack, player, new ItemStack(Items.BUCKET)));
             dit = "Réserve : " + Math.round(niveau() * 100) + " %";
         }
-        if (player instanceof net.minecraft.server.level.ServerPlayer p) Gestes.geste(p, Gestes.Type.REMPLIR);
+        if (player instanceof ServerPlayer p) Gestes.geste(p, Gestes.Type.REMPLIR);
         level.playSound(null, worldPosition, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.7F, 1.1F);
         player.displayClientMessage(Component.literal(dit), true);
         change();
@@ -292,7 +315,7 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Ce qui se voit sur la fiche. */
     private int etat() {
-        return fuites * 7919 + (relies.hashCode() * 31 + Objects.hashCode(source)) * 7 + ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
+        return fuites * 7919 + Objects.hashCode(source) * 7 + ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
     }
 
     /** Cuve : la pluie la remplit (à ciel ouvert ou à côté d'un récupérateur), un filtre collé à elle nettoie son eau. */
@@ -315,7 +338,7 @@ public class MaterielBlockEntity extends BlockEntity {
         sansCuve = source == null || source != this && !source.pompe();
         if (sansCuve || source.eau <= 0) return false;
         if (conso > 0) Courant.marque(level, worldPosition, m.nom, conso);
-        if (m == Materiel.CUVE_A_POMPE) return true;
+        if (m == Materiel.CUVE_A_POMPE || m == Materiel.ROBINET_D_ARROSAGE) return true;
         int max = m.v("bacs"), reste = max;
         float but = AgriReglages.g("auto_niveau"), perte = 1 + m.v("perte") / 100F;
         boolean coule = false;
@@ -387,7 +410,6 @@ public class MaterielBlockEntity extends BlockEntity {
         tag.putInt("Fuites", fuites);
         tag.putInt("Prochaine", prochaine);
         if (source != null) tag.putLong("Source", source.asLong());
-        tag.putLongArray("Relies", relies.stream().mapToLong(BlockPos::asLong).toArray());
     }
 
     @Override
@@ -403,12 +425,14 @@ public class MaterielBlockEntity extends BlockEntity {
         fuites = tag.getInt("Fuites");
         prochaine = tag.contains("Prochaine") ? tag.getInt("Prochaine") : -1;
         source = tag.contains("Source") ? BlockPos.of(tag.getLong("Source")) : null;
-        relies = Arrays.stream(tag.getLongArray("Relies")).mapToObj(BlockPos::of).toList();
+        porteur = tag.contains("Porteur") ? tag.getInt("Porteur") : -1;
     }
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return saveWithoutMetadata(registries);
+        CompoundTag tag = saveWithoutMetadata(registries);
+        tag.putInt("Porteur", porteur);   // jamais gardé dans le monde : personne ne le tient après un redémarrage
+        return tag;
     }
 
     @Nullable

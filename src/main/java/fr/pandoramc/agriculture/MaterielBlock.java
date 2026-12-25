@@ -8,6 +8,8 @@ import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -19,7 +21,9 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -90,6 +94,15 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
         return false;
     }
 
+    /** L'eau tombe des goutteurs de la rampe et du robinet du bidon. */
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        super.animateTick(state, level, pos, random);
+        if (!state.getValue(LIT) || materiel != Materiel.RAMPE_GOUTTEURS && materiel != Materiel.BIDON_GOUTTE_A_GOUTTE) return;
+        Vec3 v = materiel == Materiel.BIDON_GOUTTE_A_GOUTTE ? BacBlock.monde(state, pos, 8, 6.4, 2.3) : BacBlock.monde(state, pos, random.nextBoolean() ? 4 : 12, 20.8, 12.6);
+        level.addParticle(ParticleTypes.FALLING_WATER, v.x, v.y, v.z, 0, 0, 0);
+    }
+
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return materiel.plafond() && !plafond(context, materiel.nom) ? null : super.getStateForPlacement(context);
@@ -106,6 +119,14 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
                                               InteractionHand hand, BlockHitResult hit) {
         // Tuyau en main : on le pose contre la machine au lieu de l'allumer.
         if (stack.getItem() instanceof BlockItem b && b.getBlock() instanceof TuyauBlock) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        if (materiel == Materiel.ROBINET_D_ARROSAGE && level.getBlockEntity(pos) instanceof MaterielBlockEntity r) {
+            if (hand != InteractionHand.MAIN_HAND) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            if (player instanceof ServerPlayer p) {
+                if (stack.getItem() instanceof ArrosoirItem) r.robinet(p, stack);
+                else Lance.clic(p, r);
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if (level.getBlockEntity(pos) instanceof MaterielBlockEntity m && m.capacite() > 0 && (stack.getItem() instanceof ArrosoirItem || stack.is(Items.WATER_BUCKET))) {
             if (!level.isClientSide) m.remplir(player, hand, stack);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -124,7 +145,7 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (materiel == Materiel.REFLECTEUR_SOLAIRE || !(level.getBlockEntity(pos) instanceof MaterielBlockEntity be)) return InteractionResult.PASS;
+        if (materiel == Materiel.REFLECTEUR_SOLAIRE || materiel == Materiel.ROBINET_D_ARROSAGE || !(level.getBlockEntity(pos) instanceof MaterielBlockEntity be)) return InteractionResult.PASS;
         if (!level.isClientSide) {
             String refus = be.basculer();
             level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.5F, be.marche() ? 1.3F : 1);
