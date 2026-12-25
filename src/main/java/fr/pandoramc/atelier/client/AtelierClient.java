@@ -226,6 +226,18 @@ public final class AtelierClient {
         }
     }
 
+    public static void modeles(net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) {
+        ForgeModele.enregistrer(event);
+    }
+
+    public static void filtres(net.neoforged.neoforge.client.event.RegisterShadersEvent event) {
+        try {
+            ForgeScene.filtre(event);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     /** L'outil du métier dans la main droite pendant le travail. */
     public static final class OutilLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
         public OutilLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
@@ -237,7 +249,7 @@ public final class AtelierClient {
                            float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
             Vue v = VUES.get(player.getId());
             if (v == null || v.phase() != Atelier.TRAVAIL) return;
-            if (v.forge() && !Forge.etape(v.coups()).marteau()) {
+            if (v.forge()) {
                 pose.pushPose();
                 getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
                 pose.translate(-1F / 16F, 9F / 16F, 0);

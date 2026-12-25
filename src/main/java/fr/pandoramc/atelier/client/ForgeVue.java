@@ -2,7 +2,6 @@ package fr.pandoramc.atelier.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
 import fr.pandoramc.ambiance.AmbianceBlock;
@@ -12,12 +11,10 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -33,13 +30,8 @@ import net.minecraft.world.phys.Vec3;
 final class ForgeVue {
     /** Le seau de trempe, posé à droite du forgeron (pixels du modèle de la forge). */
     private static final double SEAU_X = -17, SEAU_Z = -1.5;
-    private static final ResourceLocation BOIS = bloc("spruce_planks"), CUIR = bloc("brown_wool"), FER = bloc("anvil"), POIL = bloc("iron_block"), CHAUD = bloc("white_concrete"), EAU = bloc("light_blue_concrete");
 
     private ForgeVue() {
-    }
-
-    private static ResourceLocation bloc(String nom) {
-        return ResourceLocation.withDefaultNamespace("textures/block/" + nom + ".png");
     }
 
     private static float temps() {
@@ -97,75 +89,45 @@ final class ForgeVue {
                 yield new float[] {64 + 15 * k, 20, 0, 64 - 9 * k, 20, 20, 0};
             }
             case CHAUFFER, RECHAUFFER -> new float[] {75 + 3 * Mth.sin(t * 2.4F), 10 + 4 * Mth.sin(t * 1.7F), 0, 52, 30, 24, 4 * Mth.sin(t * 1.1F)};
-            case DEGROSSIR, AFFINER -> new float[] {52 + 88 * marteau(t), 14, 0, 58, 24, 30, 0};
+            case DEGROSSIR, AFFINER -> new float[] {68 + 74 * marteau(t), 14, 0, 58, 24, 30, 0};
             case TREMPER -> new float[] {36 + 7 * Mth.sin(t * 2.6F), 24, 0, 30, 14, 38, 0};
-            case BROSSER -> new float[] {58 + 5 * Mth.sin(t * 13), 16 + 13 * Mth.sin(t * 13), 0, 60, 24, 38, 3 * Mth.sin(t * 2)};
+            case BROSSER -> new float[] {68 + 4 * Mth.sin(t * 13), 16 + 13 * Mth.sin(t * 13), 0, 60, 24, 38, 3 * Mth.sin(t * 2)};
         };
     }
 
     // ---- dans les mains ----
 
-    /** Une boîte texturée, en pixels. */
-    private static void boite(PoseStack ps, MultiBufferSource buffers, ResourceLocation tex, int light, float x0, float y0, float z0, float x1, float y1, float z1) {
-        boite(ps, buffers, tex, light, -1, x0, y0, z0, x1, y1, z1);
-    }
-
-    private static void boite(PoseStack ps, MultiBufferSource buffers, ResourceLocation tex, int light, int couleur, float x0, float y0, float z0, float x1, float y1, float z1) {
-        VertexConsumer v = buffers.getBuffer(RenderType.entityCutoutNoCull(tex));
-        float[][] p = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
-        int[][] f = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {3, 2, 6, 7}, {4, 5, 1, 0}};
-        float[][] n = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
-        for (int i = 0; i < 6; i++) {
-            float l = (float) dist(p[f[i][0]], p[f[i][1]]) / 16, h = (float) dist(p[f[i][1]], p[f[i][2]]) / 16;
-            float[][] uv = {{0, 0}, {l, 0}, {l, h}, {0, h}};
-            for (int j = 0; j < 4; j++) {
-                float[] q = p[f[i][j]];
-                v.addVertex(ps.last().pose(), q[0] / 16, q[1] / 16, q[2] / 16).setColor(couleur).setUv(uv[j][0], uv[j][1])
-                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(ps.last(), n[i][0], n[i][1], n[i][2]);
-            }
-        }
-    }
-
-    private static double dist(float[] a, float[] b) {
-        return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-    }
-
-    /** {@code ps} dans la main droite, pouce vers le haut : +y vers les doigts tendus, en pixels / 16. */
+    /** {@code ps} dans la main droite, pouce vers le haut : +y vers les doigts tendus, +z vers le sol, en pixels / 16. */
     static void dansLaMain(PoseStack ps, MultiBufferSource buffers, int light, int coups, long ms, ItemStack piece) {
         Forge e = Forge.etape(coups);
-        if (e == Forge.SOUFFLER) {
-            // tenu à deux mains devant le ventre, le bec en avant
-            float k = 1 + 13 * soufflet(temps());
-            ps.translate(2.5F / 16, 0, 0);
-            for (int s = -1; s <= 1; s += 2) {
+        switch (e) {
+            case SOUFFLER -> {
+                // tenu à deux mains devant le ventre, le bec en avant
+                ps.translate(2.5F / 16, 3F / 16, 0);
+                ps.scale(0.68F, 0.68F, 0.68F);
+                ForgeModele.soufflet(ps, buffers, light, soufflet(temps()));
+            }
+            case BROSSER -> {
+                ps.translate(0, 0.5F / 16, 0);
+                ps.scale(0.62F, 0.62F, 0.62F);
+                ForgeModele.BROSSE.dessiner(ps, buffers, light);
+            }
+            case DEGROSSIR, AFFINER -> {
+                ps.translate(0, 4.5F / 16, 0);
+                ps.scale(0.72F, 0.72F, 0.72F);
+                ps.mulPose(Axis.YP.rotationDegrees(90));
+                ForgeModele.MASSE.dessiner(ps, buffers, light);
+            }
+            default -> {
                 ps.pushPose();
-                ps.translate(0, 9F / 16, 0);
-                ps.mulPose(Axis.XP.rotationDegrees(s * k));
-                boite(ps, buffers, BOIS, light, -2.6F, -9, s < 0 ? -1.1F : 0.4F, 2.6F, 0, s < 0 ? -0.4F : 1.1F);
-                boite(ps, buffers, BOIS, light, -0.7F, -12, s < 0 ? -1.1F : 0.4F, 0.7F, -9, s < 0 ? -0.4F : 1.1F);
-                boite(ps, buffers, CUIR, light, -2.2F, -8.4F, s < 0 ? -0.4F : 0, 2.2F, 0, s < 0 ? 0 : 0.4F);
+                ps.translate(0, 3F / 16, 0);
+                ps.scale(0.66F, 0.66F, 0.66F);
+                ForgeModele.tenailles(ps, buffers, light, Forgeage.lingot(coups) ? 5 : 2);
                 ps.popPose();
+                ps.translate(0, 13F / 16, 0);
+                piece(ps, buffers, light, piece, coups, ms, e == Forge.TREMPER ? 0.2F : 0.34F);
             }
-            for (int i = 0; i < 6; i++) {
-                float y = 0.4F + i * 1.5F, o = (9 - y) * Mth.sin(k * Mth.DEG_TO_RAD);
-                boite(ps, buffers, CUIR, light, -2.1F, y, -o - 0.3F, 2.1F, y + 1.1F, o + 0.3F);
-            }
-            boite(ps, buffers, FER, light, -0.6F, 8.6F, -0.6F, 0.6F, 14, 0.6F);
-            return;
         }
-        if (e == Forge.BROSSER) {
-            boite(ps, buffers, BOIS, light, -0.8F, -3, -0.6F, 0.8F, 7, 0.6F);
-            boite(ps, buffers, POIL, light, -0.7F, 2.4F, 0.6F, 0.7F, 6.8F, 2);
-            return;
-        }
-        for (int s = -1; s <= 1; s += 2) {
-            ps.pushPose();
-            ps.mulPose(Axis.ZP.rotationDegrees(s * 4));
-            boite(ps, buffers, FER, light, s * 0.7F - 0.35F, -4, -0.35F, s * 0.7F + 0.35F, 10, 0.35F);
-            ps.popPose();
-        }
-        ps.translate(0, 13F / 16, 0);
-        piece(ps, buffers, light, piece, coups, ms, e == Forge.TREMPER ? 0.2F : 0.34F);
     }
 
     // ---- la pièce ----
@@ -175,9 +137,11 @@ final class ForgeVue {
         float c = chaleur(Forge.etape(coups), ms), e = Forgeage.etire(coups), t = taille * (0.62F + 0.38F * e);
         float[] k = Forgeage.teinte(c);
         if (Forgeage.lingot(coups)) {
-            int rgb = 0xFF000000 | Math.min(255, (int) (95 * k[0])) << 16 | Math.min(255, (int) (92 * k[1])) << 8 | Math.min(255, (int) (90 * k[2]));
-            float l = 2.6F + 3 * e, w = 1.3F - 0.5F * e;
-            boite(ps, buffers, CHAUD, c > 0.3F ? LightTexture.FULL_BRIGHT : light, rgb, -w, -l, -w, w, l, w);
+            float gris = 0.45F + 0.25F * c;
+            ps.pushPose();
+            ps.scale(taille * (1.05F - 0.3F * e), taille * (0.95F + 0.55F * e), taille * (1.05F - 0.45F * e));
+            ForgeModele.LINGOT.dessiner(ps, buffers, c > 0.3F ? LightTexture.FULL_BRIGHT : light, Math.min(1, gris * k[0]), Math.min(1, gris * k[1]), Math.min(1, gris * k[2]));
+            ps.popPose();
             return;
         }
         ps.scale(t, t, taille * (1.9F - 0.9F * e));
@@ -211,13 +175,7 @@ final class ForgeVue {
         Vec3 p = AmbianceBlock.point(pos, state, SEAU_X, 0, SEAU_Z);
         ps.pushPose();
         ps.translate(p.x - cam.x, p.y - cam.y, p.z - cam.z);
-        for (int i = 0; i < 4; i++) {
-            ps.mulPose(Axis.YP.rotationDegrees(90));
-            boite(ps, buffers, FER, light, -3.5F, 0, 3, 3.5F, 7.5F, 3.5F);
-            boite(ps, buffers, POIL, light, -3.7F, 7, 2.9F, 3.7F, 7.7F, 3.7F);
-        }
-        boite(ps, buffers, FER, light, -3, 0, -3, 3, 0.5F, 3);
-        boite(ps, buffers, EAU, light, -3, 6, -3, 3, 6.2F, 3);
+        ForgeModele.SEAU.dessiner(ps, buffers, light);
         ps.popPose();
     }
 
@@ -240,7 +198,7 @@ final class ForgeVue {
                     jet(level, i < 3 ? ParticleTypes.SMALL_FLAME : ParticleTypes.ELECTRIC_SPARK, AmbianceBlock.point(pos, state, enclume, haut, 7), i < 3 ? 0.06 : 0.5, i < 3 ? 0.04 : 0.25);
             }
             case TREMPER -> {
-                if (r.nextInt(3) == 0) jet(level, ParticleTypes.CLOUD, AmbianceBlock.point(pos, state, SEAU_X - 2 + 4 * r.nextDouble(), 8, SEAU_Z - 2 + 4 * r.nextDouble()), 0.02, 0.05 + 0.04 * r.nextDouble());
+                if (r.nextInt(3) == 0) jet(level, ParticleTypes.WHITE_SMOKE, AmbianceBlock.point(pos, state, SEAU_X - 2 + 4 * r.nextDouble(), 8, SEAU_Z - 2 + 4 * r.nextDouble()), 0.02, 0.05 + 0.04 * r.nextDouble());
             }
             case BROSSER -> {
             }

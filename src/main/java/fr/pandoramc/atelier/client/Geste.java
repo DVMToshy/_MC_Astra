@@ -17,9 +17,13 @@ abstract class Geste {
     final Random hasard = new Random();
 
     Geste(Fabrication f) {
+        this(f, f.cx, f.cy);
+    }
+
+    Geste(Fabrication f, float cx, float cy) {
         this.f = f;
-        this.cx = f.cx;
-        this.cy = f.cy;
+        this.cx = cx;
+        this.cy = cy;
     }
 
     static Geste pour(Dossier d, Fabrication f) {
@@ -41,15 +45,6 @@ abstract class Geste {
     abstract void presser(float x, float y);
 
     void relacher() {
-    }
-
-    /** Le décor derrière l'objet. */
-    void fond(GuiGraphics g, long now) {
-    }
-
-    /** L'outil du métier est dans la main. */
-    boolean outil() {
-        return true;
     }
 
     abstract void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now);

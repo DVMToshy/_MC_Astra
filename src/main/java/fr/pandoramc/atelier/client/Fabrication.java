@@ -80,9 +80,14 @@ final class Fabrication {
         return coups >= dossier.coups();
     }
 
-    /** Le travail du métal en cours, ou null (autre table, ou ingrédients pas encore posés). */
+    /** Le travail du métal, qui prend tout l'écran, ou null (autre table, ou ingrédients pas encore posés). */
     Forgeage forgeage() {
-        return travail() && geste instanceof Forgeage f ? f : null;
+        return travail() && geste instanceof Forgeage f && Util.getMillis() - travailAt > GLISSE_MS ? f : null;
+    }
+
+    /** L'écran s'assombrit avant de passer devant le foyer. */
+    float noir() {
+        return travail() && dossier == Dossier.FORGE ? Math.min(1, (Util.getMillis() - travailAt) / (float) GLISSE_MS) : 0;
     }
 
     int coups() {
@@ -91,7 +96,7 @@ final class Fabrication {
 
     /** L'objet apparaît peu à peu : pâle au début, entier au dernier geste. */
     float solidite() {
-        return fini() || travail() && dossier == Dossier.FORGE ? 1 : (travail() ? 0.45F : 0.16F) + 0.13F * coups;
+        return fini() ? 1 : (travail() ? 0.45F : 0.16F) + 0.13F * coups;
     }
 
     float avance() {
@@ -184,10 +189,6 @@ final class Fabrication {
 
     // ---- dessin ----
 
-    void fond(GuiGraphics g) {
-        if (gesteActif()) geste.fond(g, Util.getMillis());
-    }
-
     void dessiner(GuiGraphics g, float mx, float my) {
         long now = Util.getMillis();
         // une fois tout posé, les ingrédients glissent vers le milieu et deviennent l'objet
@@ -212,9 +213,13 @@ final class Fabrication {
         g.pose().pushPose();
         g.pose().translate(0, 0, 40);
         if (gesteActif()) geste.dessiner(g, mx, my, bas, now);
-        // erreurs : des croix, rouges quand elles sont perdues
-        for (int i = 0; i < dossier.erreurs(); i++) croix(g, cx + (i - (dossier.erreurs() - 1) / 2F) * 12, 175, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
+        croix(g, cx, 175);
         g.pose().popPose();
+    }
+
+    /** Les erreurs : des croix, rouges quand elles sont perdues. */
+    void croix(GuiGraphics g, float x, float y) {
+        for (int i = 0; i < dossier.erreurs(); i++) croix(g, x + (i - (dossier.erreurs() - 1) / 2F) * 12, y, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
     }
 
     private static void croix(GuiGraphics g, float x, float y, int couleur) {
@@ -229,7 +234,7 @@ final class Fabrication {
         g.pose().pushPose();
         g.pose().translate(0, 0, 60);
         if (main >= 0) AtelierScreen.item(g, AtelierScreen.icone(recette.ingredients().get(main).item()), mx - SLOT / 2, my, SLOT);
-        else if (gesteActif() && !outil.isEmpty() && geste.outil() && Math.abs(mx - cx) < 90 && Math.abs(my - cy) < 66) {
+        else if (gesteActif() && !outil.isEmpty() && Math.abs(mx - cx) < 90 && Math.abs(my - cy) < 66) {
             // l'outil bouge avec le geste ; la pointe de la souris reste visible
             g.pose().translate(mx + 5, my - 5 + (bas ? 3 : 0), 0);
             g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(bas ? -18 : 0));
