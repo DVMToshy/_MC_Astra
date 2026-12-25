@@ -3,6 +3,8 @@ package fr.pandoramc.content;
 import com.mojang.serialization.MapCodec;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -76,6 +78,27 @@ public class GiantPartBlock extends Block {
         }
         // Morceau orphelin (bloc posé disparu) : un cube, pour pouvoir le casser.
         return Shapes.block();
+    }
+
+    /** Le bloc posé n'existe plus (modèle retiré du mod) : le morceau ne doit pas laisser un mur invisible. */
+    private static boolean orphan(BlockState state, BlockGetter level, BlockPos pos) {
+        return !(level.getBlockState(main(state, pos)).getBlock() instanceof ContentBlock block) || block.parts() == null;
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return orphan(state, level, pos) ? Shapes.empty() : super.getCollisionShape(state, level, pos, context);
+    }
+
+    @Override
+    protected boolean isRandomlyTicking(BlockState state) {
+        return true;
+    }
+
+    /** Un morceau orphelin disparaît tout seul. */
+    @Override
+    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (level.isLoaded(main(state, pos)) && orphan(state, level, pos)) level.removeBlock(pos, false);
     }
 
     @Override
