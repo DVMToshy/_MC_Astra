@@ -32,6 +32,8 @@ final class Fabrication {
     private final List<float[]> places = new ArrayList<>();
     private final boolean[] posees;
     private final Geste geste;
+    /** Gestes à réussir pour finir. */
+    private final int total;
     private int main = -1, coups, erreurs;
     private long travailAt, erreurAt, posePourAt;
     private int dernierePosee = -1;
@@ -53,7 +55,8 @@ final class Fabrication {
             double a = Math.PI * 2 * ordre.get(i) / n - Math.PI / 2;
             places.add(new float[] {cx + 62 * (float) Math.cos(a), cy + 42 * (float) Math.sin(a)});
         }
-        geste = Geste.pour(dossier, this);
+        total = dossier.coups(recette);
+        geste = Geste.pour(dossier, recette, this);
         if (n == 0) travailAt = Util.getMillis();
     }
 
@@ -66,7 +69,7 @@ final class Fabrication {
     }
 
     private boolean fini() {
-        return coups >= dossier.coups();
+        return coups >= total;
     }
 
     /** Le travail par étapes, qui prend tout l'écran, ou null (table sans étapes, ou ingrédients pas encore posés). */
@@ -91,7 +94,7 @@ final class Fabrication {
     float avance() {
         int n = 0;
         for (boolean b : posees) if (b) n++;
-        return (n + coups * 2F) / (posees.length + dossier.coups() * 2F);
+        return (n + coups * 2F) / (posees.length + total * 2F);
     }
 
     boolean erreurRecente() {
@@ -117,7 +120,7 @@ final class Fabrication {
     /** Un geste réussi. */
     void reussi() {
         coups++;
-        son(SoundEvents.NOTE_BLOCK_PLING.value(), 1.1F + coups * 0.6F / dossier.coups(), 0.35F);
+        son(SoundEvents.NOTE_BLOCK_PLING.value(), 1.1F + coups * 0.6F / total, 0.35F);
         envoyer(Atelier.REUSSI, 0);
     }
 

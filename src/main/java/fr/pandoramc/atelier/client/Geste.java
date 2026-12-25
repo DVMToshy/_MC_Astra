@@ -2,7 +2,9 @@ package fr.pandoramc.atelier.client;
 
 import java.util.Random;
 
+import fr.pandoramc.armes.Composants.Recette;
 import fr.pandoramc.atelier.Atelier.Dossier;
+import fr.pandoramc.atelier.Etapes;
 import net.minecraft.client.gui.GuiGraphics;
 
 /** Le mini-jeu d'une table, joué par étapes ({@link Metier}). Coordonnées sur le plan 448×252 de l'écran. */
@@ -23,16 +25,15 @@ abstract class Geste {
         this.cy = cy;
     }
 
-    static Geste pour(Dossier d, Fabrication f) {
-        return switch (d) {
+    static Geste pour(Dossier d, Recette r, Fabrication f) {
+        return Etapes.nouvelle(d) ? new Chantier(f, d, r) : switch (d) {
             case FORTUNE -> new Bricolage(f);
             case MUNITIONS -> new Munitions(f);
-            case MENUISIER -> new Menuiserie(f);
             case COUTURE -> new Couture(f);
             case PHARMACIE -> new Pharmacie(f);
             case ELECTRONIQUE -> new Electronique(f);
             case MECANICIEN -> new Mecanique(f);
-            case FORGE -> new Forgeage(f);
+            default -> new Forgeage(f);
         };
     }
 

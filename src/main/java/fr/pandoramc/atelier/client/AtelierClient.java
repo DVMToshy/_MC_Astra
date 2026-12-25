@@ -47,7 +47,7 @@ public final class AtelierClient {
     private static final double LOIN = 32 * 32;
     private static final int FINAL_MS = 1500;
 
-    private record Vue(BlockPos pos, Dossier dossier, String item, int phase, int posees, int coups, long at, long poseAt) {
+    private record Vue(BlockPos pos, Dossier dossier, String item, String etape, int phase, int posees, int coups, long at, long poseAt) {
         /** Au travail du métal, les ingrédients déjà posés. */
         boolean forge() {
             return dossier == Dossier.FORGE && phase == Atelier.TRAVAIL;
@@ -72,7 +72,7 @@ public final class AtelierClient {
         }
         Vue old = VUES.get(p.entity());
         long now = Util.getMillis();
-        VUES.put(p.entity(), new Vue(p.pos(), d, p.item(), p.phase(), p.posees(), p.coups(), now,
+        VUES.put(p.entity(), new Vue(p.pos(), d, p.item(), p.etape(), p.phase(), p.posees(), p.coups(), now,
                 p.posees() != 0 && (old == null || old.posees() != p.posees()) ? now : old == null ? 0 : old.poseAt()));
     }
 
@@ -144,7 +144,7 @@ public final class AtelierClient {
         float lx = 61 + 4 * Mth.sin(t * 5 + 2), ly = 20 + 6 * Mth.sin(t * 3.4F + 1);
         float head = 34, headY = 5 * Mth.sin(t * 1.4F);
         if (v.forge() || v.etapes()) {
-            float[] p = v.forge() ? ForgeVue.pose(v.coups()) : EtabliVue.pose(EtabliVue.etape(v.dossier(), v.coups()));
+            float[] p = v.forge() ? ForgeVue.pose(v.coups()) : EtabliVue.pose(v.etape());
             rx = p[0];
             ry = p[1];
             rz = p[2];
@@ -185,9 +185,14 @@ public final class AtelierClient {
     public static void filtres(net.neoforged.neoforge.client.event.RegisterShadersEvent event) {
         try {
             ForgeScene.filtre(event);
+            Scene3D.filtre(event);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
+    }
+
+    public static void recharger(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) m -> Maille.oublier());
     }
 
     /** L'outil du métier dans la main droite pendant le travail. */
@@ -205,7 +210,7 @@ public final class AtelierClient {
             getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
             pose.translate(-1F / 16F, 9F / 16F, 0);
             if (v.forge()) ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
-            else EtabliVue.dansLaMain(pose, buffers, light, EtabliVue.etape(v.dossier(), v.coups()));
+            else EtabliVue.dansLaMain(pose, buffers, light, v.etape());
             pose.popPose();
         }
     }
@@ -229,10 +234,11 @@ public final class AtelierClient {
 
     private static void plateau(PoseStack ps, MultiBufferSource buffers, Vue v, BlockState state, Player joueur, Vec3 cam) {
         double mx = Atelier.poste((AmbianceBlock) state.getBlock()), mz = v.dossier() == Dossier.FORGE ? 7 : 4.5;
-        List<Composants.Ingredient> l = Atelier.recettes(v.dossier()).stream().filter(r -> r.item().equals(v.item())).findFirst()
-                .map(Composants.Recette::ingredients).orElse(List.of());
+        Composants.Recette recette = Atelier.recettes(v.dossier()).stream().filter(r -> r.item().equals(v.item())).findFirst().orElse(null);
+        List<Composants.Ingredient> l = recette == null ? List.of() : recette.ingredients();
+        int total = recette == null ? 10 : Math.max(1, v.dossier().coups(recette));
         // les ingrédients disparaissent un à un, l'objet grandit à leur place
-        int partis = v.phase() == Atelier.FINAL ? l.size() : v.forge() ? l.size() : l.size() * v.coups() / v.dossier().coups();
+        int partis = v.phase() == Atelier.FINAL ? l.size() : v.forge() ? l.size() : Math.min(l.size(), l.size() * v.coups() / total);
         for (int i = partis; i < l.size(); i++) {
             if ((v.posees() >> i & 1) == 0) continue;
             double a = Math.PI * 2 * i / l.size();
@@ -244,7 +250,7 @@ public final class AtelierClient {
             ForgeVue.seau(ps, buffers, v.pos(), state, cam, v.coups(), light);
             return;
         }
-        float k = v.phase() == Atelier.FINAL ? 1 : v.phase() == Atelier.TRAVAIL ? 0.35F + 0.65F * v.coups() / v.dossier().coups() : 0;
+        float k = v.phase() == Atelier.FINAL ? 1 : v.phase() == Atelier.TRAVAIL ? 0.35F + 0.65F * Math.min(1F, v.coups() / (float) total) : 0;
         if (k <= 0) return;
         float leve = leve(v);
         Vec3 p = sur(v, state, joueur, mx, mz);
