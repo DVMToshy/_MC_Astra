@@ -43,8 +43,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 /**
  * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur), réglé
  * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
- * Fabriquer = poser les ingrédients à leur place puis réussir les gestes du métier (joués dans client.Fabrication ; à la forge,
- * les étapes de {@link Forge}, aux autres tables celles de {@link Etapes}, choisies d'après la recette) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
+ * Fabriquer = poser les ingrédients à leur place puis réussir les gestes du métier (joués dans client.Fabrication : les
+ * étapes de {@link Etapes}, choisies d'après la recette) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
  * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
  */
 public final class Atelier {
@@ -73,12 +73,12 @@ public final class Atelier {
 
         /** Gestes réussis pour finir cet objet. */
         public int coups(Recette r) {
-            return this == FORGE ? Forge.COUPS : Etapes.coups(Etapes.pour(this, r));
+            return Etapes.coups(Etapes.pour(this, r));
         }
 
         /** Erreurs qui ratent l'objet. */
         public int erreurs() {
-            return Forge.ERREURS;
+            return 4;
         }
 
         /** Le dossier de cet identifiant, ou null. */
@@ -99,9 +99,9 @@ public final class Atelier {
             return new Travail(level, pos, dossier, item, etapes, total, nombre, debut, duree, posees, coups, erreurs);
         }
 
-        /** Le nom de l'étape en cours, pour ceux qui regardent (vide à la forge). */
+        /** Le nom de l'étape en cours, pour ceux qui regardent. */
         String etape() {
-            return etapes.isEmpty() ? "" : etapes.get(Etapes.rang(etapes, coups)).icone();
+            return etapes.get(Etapes.rang(etapes, coups)).icone();
         }
 
         boolean pose() {
@@ -274,13 +274,8 @@ public final class Atelier {
         } else if (type == REUSSI) {
             if (!t.pose()) return;
             float hasard = 0.9F + player.getRandom().nextFloat() * 0.3F;
-            if (t.dossier() == Dossier.FORGE) {
-                Forge f = Forge.etape(t.coups());
-                t.level().playSound(null, t.pos(), f.son, SoundSource.BLOCKS, f.volume, f.ton * hasard);
-            } else {
-                Etapes.Etape e = t.etapes().get(Etapes.rang(t.etapes(), t.coups()));
-                t.level().playSound(null, t.pos(), e.son(), SoundSource.BLOCKS, e.volume(), e.ton() * hasard);
-            }
+            Etapes.Etape e = t.etapes().get(Etapes.rang(t.etapes(), t.coups()));
+            t.level().playSound(null, t.pos(), e.son(), SoundSource.BLOCKS, e.volume(), e.ton() * hasard);
             t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
         } else if (type == ERREUR) {
             t = t.avec(t.posees(), t.coups(), t.erreurs() + 1);

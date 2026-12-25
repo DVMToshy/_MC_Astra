@@ -47,15 +47,15 @@ public final class AtelierClient {
     private static final double LOIN = 32 * 32;
     private static final int FINAL_MS = 1500;
 
-    private record Vue(BlockPos pos, Dossier dossier, String item, String etape, int phase, int posees, int coups, long at, long poseAt) {
+    private record Vue(BlockPos pos, Dossier dossier, String item, String avant, String etape, int phase, int posees, int coups, long at, long poseAt) {
         /** Au travail du métal, les ingrédients déjà posés. */
         boolean forge() {
-            return dossier == Dossier.FORGE && phase == Atelier.TRAVAIL;
+            return dossier == Dossier.FORGE && phase == Atelier.TRAVAIL && ForgeVue.concerne(etape);
         }
 
         /** Au travail à une table qui a des étapes. */
         boolean etapes() {
-            return phase == Atelier.TRAVAIL && dossier != Dossier.FORGE;
+            return phase == Atelier.TRAVAIL && !forge();
         }
     }
 
@@ -72,7 +72,7 @@ public final class AtelierClient {
         }
         Vue old = VUES.get(p.entity());
         long now = Util.getMillis();
-        VUES.put(p.entity(), new Vue(p.pos(), d, p.item(), p.etape(), p.phase(), p.posees(), p.coups(), now,
+        VUES.put(p.entity(), new Vue(p.pos(), d, p.item(), old == null ? "" : old.etape(), p.etape(), p.phase(), p.posees(), p.coups(), now,
                 p.posees() != 0 && (old == null || old.posees() != p.posees()) ? now : old == null ? 0 : old.poseAt()));
     }
 
@@ -115,11 +115,11 @@ public final class AtelierClient {
                 p.yBodyRot = p.yBodyRotO = ArmurierBlock.regard(state);
                 if (v.forge()) {
                     long ms = Util.getMillis() - v.at();
-                    p.yBodyRot += ForgeVue.cap(v.coups(), ms);
-                    p.yBodyRotO += ForgeVue.cap(v.coups(), Math.max(0, ms - 50));
+                    p.yBodyRot += ForgeVue.cap(v.avant(), v.etape(), ms);
+                    p.yBodyRotO += ForgeVue.cap(v.avant(), v.etape(), Math.max(0, ms - 50));
                     if (p.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition()) < LOIN) {
                         double x = Atelier.poste((AmbianceBlock) state.getBlock());
-                        ForgeVue.particules(mc.level, v.pos(), state, v.coups(), x, 16);
+                        ForgeVue.particules(mc.level, v.pos(), state, v.etape(), x, 16);
                     }
                 }
             }
@@ -144,7 +144,7 @@ public final class AtelierClient {
         float lx = 61 + 4 * Mth.sin(t * 5 + 2), ly = 20 + 6 * Mth.sin(t * 3.4F + 1);
         float head = 34, headY = 5 * Mth.sin(t * 1.4F);
         if (v.forge() || v.etapes()) {
-            float[] p = v.forge() ? ForgeVue.pose(v.coups()) : EtabliVue.pose(v.etape());
+            float[] p = v.forge() ? ForgeVue.pose(v.etape()) : EtabliVue.pose(v.etape());
             rx = p[0];
             ry = p[1];
             rz = p[2];
@@ -209,7 +209,7 @@ public final class AtelierClient {
             pose.pushPose();
             getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
             pose.translate(-1F / 16F, 9F / 16F, 0);
-            if (v.forge()) ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
+            if (v.forge()) ForgeVue.dansLaMain(pose, buffers, light, v.etape(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
             else EtabliVue.dansLaMain(pose, buffers, light, v.etape());
             pose.popPose();
         }
@@ -246,8 +246,8 @@ public final class AtelierClient {
         }
         if (v.forge()) {
             int light = LevelRenderer.getLightColor(joueur.level(), v.pos().above());
-            ForgeVue.surLEnclume(ps, buffers, state, cam, sur(v, state, joueur, mx, mz), AtelierScreen.icone(v.item()), v.coups(), Util.getMillis() - v.at(), light);
-            ForgeVue.seau(ps, buffers, v.pos(), state, cam, v.coups(), light);
+            ForgeVue.surLEnclume(ps, buffers, state, cam, sur(v, state, joueur, mx, mz), AtelierScreen.icone(v.item()), v.etape(), Util.getMillis() - v.at(), light);
+            ForgeVue.seau(ps, buffers, v.pos(), state, cam, v.etape(), light);
             return;
         }
         float k = v.phase() == Atelier.FINAL ? 1 : v.phase() == Atelier.TRAVAIL ? 0.35F + 0.65F * Math.min(1F, v.coups() / (float) total) : 0;
