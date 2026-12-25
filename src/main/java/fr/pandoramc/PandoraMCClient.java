@@ -63,6 +63,8 @@ public class PandoraMCClient {
         fr.pandoramc.agriculture.client.AgricultureClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
+        fr.pandoramc.agriculture.client.SerrageClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.SerrageClient.class);
         // Labo : pièces mobiles des machines, mini-jeux, teinte des produits et hallucinations.
         modEventBus.addListener(fr.pandoramc.labo.client.LaboRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.ambiance.client.AmbianceRenderer::registerModels);
@@ -207,6 +209,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.ambiance.Ambiance.TYPE.get(), fr.pandoramc.ambiance.client.AmbianceRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.FUITE.get(), fr.pandoramc.agriculture.client.FlaqueRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.MATERIEL.get(), fr.pandoramc.agriculture.client.TuyauxRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.GREFFE.get(), fr.pandoramc.agriculture.client.GreffeRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);

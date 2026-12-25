@@ -42,7 +42,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Système Agriculture : bacs, semences, arrosoir. Réglages : F6 › Systèmes › Agriculture. */
 public final class Agriculture {
-    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>(), ENGRAIS_BLOCS = new ArrayList<>(), GREFFES = new ArrayList<>();
+    private static final List<DeferredBlock<? extends Block>> BACS = new ArrayList<>(), MATERIELS = new ArrayList<>(), TUYAUX = new ArrayList<>(), ENGRAIS_BLOCS = new ArrayList<>(), GREFFES = new ArrayList<>();
     /** Bacs chargés, par monde (côté serveur). */
     private static final Map<Level, Set<BacBlockEntity>> CHARGES = new WeakHashMap<>();
 
@@ -52,6 +52,9 @@ public final class Agriculture {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MaterielBlockEntity>> MATERIEL = BLOCK_ENTITIES.register("materiel_de_culture",
             () -> BlockEntityType.Builder.of(MaterielBlockEntity::new, MATERIELS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FuiteBlockEntity>> FUITE = BLOCK_ENTITIES.register("fuite_de_tuyau",
+            () -> BlockEntityType.Builder.of(FuiteBlockEntity::new, TUYAUX.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EngraisBlockEntity>> ENGRAIS = BLOCK_ENTITIES.register("engrais_de_culture",
             () -> BlockEntityType.Builder.of(EngraisBlockEntity::new, ENGRAIS_BLOCS.stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
@@ -83,6 +86,11 @@ public final class Agriculture {
     /** Lampe ({@code "materiel": true}). */
     public static void addMateriel(DeferredBlock<? extends Block> block) {
         MATERIELS.add(block);
+    }
+
+    /** Tuyau et raccord ({@code "tuyau": true}). */
+    public static void addTuyau(DeferredBlock<? extends Block> block) {
+        TUYAUX.add(block);
     }
 
     /** Composteur, fumier… ({@code "engrais": true}). */
@@ -123,10 +131,12 @@ public final class Agriculture {
         bus.addListener(AgriReglages::register);
         bus.addListener(Gestes::register);
         bus.addListener(Ensachage::register);
+        bus.addListener(Serrage::register);
         NeoForge.EVENT_BUS.register(Agriculture.class);
         NeoForge.EVENT_BUS.register(AgriReglages.class);
         NeoForge.EVENT_BUS.register(Gestes.class);
         NeoForge.EVENT_BUS.register(Ensachage.class);
+        NeoForge.EVENT_BUS.register(Serrage.class);
     }
 
     /**

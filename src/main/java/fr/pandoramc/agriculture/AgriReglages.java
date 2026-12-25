@@ -44,7 +44,7 @@ public final class AgriReglages {
         /** Cette valeur comme on la lit : « 1,5 L/h », « Forte », « jamais ». */
         public String texte(int v) {
             if (choix.length > 0) return choix[Math.clamp(v, 0, choix.length - 1)];
-            if (v == 0 && id.startsWith("mort_")) return "jamais";
+            if (v == 0 && (id.startsWith("mort_") || id.equals("fuite"))) return "jamais";
             if (unite.equals(DUREE)) return v < 60 ? v + " s" : v / 60 + " min" + (v % 60 == 0 ? "" : " " + v % 60);
             if (unite.equals(LH) || unite.equals(SEC)) return v == 0 ? "aucun" : v / 10 + "," + v % 10 + unite;
             return v + unite;
@@ -137,7 +137,7 @@ public final class AgriReglages {
                 new Param("vitesse", "Pousse plus vite de", m.vitesse, 0, 500, 5, " %"),
                 new Param("seche", "Sèche plus vite de", m.seche, 0, 500, 5, " %"),
                 new Param("grille", "Grille, risque par heure", m.grille, 0, 100, 1, " %")))).toList()));
-        l.add(new Page("arrosage", "Arrosage", "cuve_a_pompe", materiels(Materiel.Genre.ARROSAGE).map(m -> {
+        List<Fiche> arrosage = new ArrayList<>(materiels(Materiel.Genre.ARROSAGE).map(m -> {
             List<Param> p = new ArrayList<>(List.of(oui("actif", "Utilisable", true), new Param("conso", "Courant", m.conso, 0, 200, 1, LH)));
             if (m.bacs > 0) p.add(new Param("bacs", "Blocs de bac arrosés", m.bacs, 1, 64, 1, ""));
             if (m.reserve > 0) p.add(new Param("reserve", "Réserve pleine", m.reserve, 1, 500, 1, " bacs"));
@@ -148,7 +148,14 @@ public final class AgriReglages {
                 p.add(new Param("malade", "Légumes : maladie en plus", 200, 0, 1000, 25, " %"));
             }
             return new Fiche(m.id(), m.nom, m.id(), List.copyOf(p));
-        }).toList()));
+        }).toList());
+        arrosage.add(new Fiche(TuyauBlock.FICHE, "Tuyaux", TuyauBlock.FICHE, List.of(
+                new Param("fuite", "Une fuite toutes les", 45, 0, 1440, 5, " min"),
+                new Param("max", "Fuites en même temps, au plus", 3, 1, 32, 1, ""),
+                new Param("perte", "Eau perdue par fuite et par minute", 20, 0, 1000, 10, " % d’un bac"),
+                new Param("flaque", "Flaque au plus large après", 10, 1, 240, 1, " min"),
+                oui("serrage", "Boulons à resserrer (mini-jeu)", true))));
+        l.add(new Page("arrosage", "Arrosage", "cuve_a_pompe", List.copyOf(arrosage)));
         l.add(new Page("engrais", "Engrais", "fumier", Arrays.stream(Engrais.values()).map(e -> {
             List<Param> p = new ArrayList<>(List.of(oui("actif", "Utilisable", true), new Param("doses", "Doses gardées", e.doses, 1, 64, 1, "")));
             if (e.dechets > 0) p.add(new Param("dechets", "Déchets pour une dose", e.dechets, 1, 64, 1, ""));
@@ -197,6 +204,11 @@ public final class AgriReglages {
         Map<String, Integer> m = new HashMap<>();
         PARAMS.forEach((k, p) -> m.put(k, p.base));
         return m;
+    }
+
+    /** Un interrupteur d'une fiche. */
+    public static boolean oui(String page, String fiche, String param) {
+        return v(page, fiche, param) > 0;
     }
 
     public static int v(String page, String fiche, String param) {

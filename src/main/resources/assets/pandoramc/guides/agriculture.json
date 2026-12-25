@@ -117,6 +117,9 @@
           "Relie-les à la cuve avec des *tuyaux*, au sol, au mur ou au plafond. Chaque côté de la cuve a une prise.",
           "Plusieurs rampes bout à bout : une seule a besoin d'un tuyau."
         ]},
+        {"sous": "Les fuites"},
+        "Sous la pression, un tuyau se desserre toutes les {arrosage.tuyau_d_arrosage.fuite} environ. Il goutte, une *flaque* grossit dessous et la cuve se vide.",
+        {"fiche": "cle_a_molette", "titre": "Clé à molette", "texte": "Clic droit sur le tuyau qui fuit, puis clic droit quand l'aiguille passe dans le vert. Trois fois, et c'est resserré."},
         "L'arrosage garde l'eau à {general.tout.auto_niveau}.",
         {"note": "Une machine arrose bien, mais jamais parfaitement : la note de l'eau s'arrête à 2. Pour une note de 3, arrose à la main.", "si": "general.tout.auto_note"}
       ]

@@ -35,7 +35,7 @@ public class ArrosoirItem extends Item {
         super(properties);
     }
 
-    static boolean est(ItemStack s, String id) {
+    public static boolean est(ItemStack s, String id) {
         return !s.isEmpty() && s.is(Plante.item(id));
     }
 

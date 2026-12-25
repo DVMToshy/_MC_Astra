@@ -21,6 +21,8 @@ import fr.pandoramc.agriculture.MaterielBlockEntity;
 import fr.pandoramc.agriculture.Ensachage;
 import fr.pandoramc.agriculture.Plant;
 import fr.pandoramc.agriculture.Plante;
+import fr.pandoramc.agriculture.Serrage;
+import fr.pandoramc.agriculture.TuyauBlock;
 import fr.pandoramc.content.GiantPartBlock;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -175,6 +177,8 @@ public final class AgricultureClient {
         if (be == null && AgriReglages.oui("infos") && vise(mc) instanceof GreffeBlockEntity e) greffe(g, mc.font, e, cx + 72, cy - 20);
         if (be != null && AgriReglages.oui("infos")) fiche(g, mc.font, be, mc.hitResult.getLocation(), cx + 72, cy - 34);
         if (j != null && j.geste.jauge()) jauge(g, mc.font, j, now, cx - 40, cy - 32);
+        else if (AgriReglages.oui("infos") && mc.hitResult instanceof BlockHitResult h && TuyauBlock.fuit(mc.level.getBlockState(h.getBlockPos())) && !SerrageClient.actif())
+            centre(g, mc.font, ArrosoirItem.est(mc.player.getMainHandItem(), Serrage.CLE) ? "Ça fuit : clic droit pour resserrer" : "Ça fuit : il faut une clé à molette", 0xFFE0B060, cx, cy + 14);
         else if (now - finA < 700) centre(g, mc.font, derniere == 3 ? "Parfait" : derniere == 2 ? "Correct" : "Raté", derniere == 3 ? 0xFF7BD88F : derniere == 2 ? 0xFFF1D27A : 0xFFE57373, cx, cy + 14);
         else if (now - conseilA < 1800) centre(g, mc.font, "Reste appuyé, puis relâche dans le vert", Ui.TEXT, cx, cy + 14);
     }
@@ -297,7 +301,7 @@ public final class AgricultureClient {
         boolean lampe = mat.genre == Materiel.Genre.LAMPE, solaire = mat == Materiel.REFLECTEUR_SOLAIRE, cuve = mat == Materiel.CUVE_A_POMPE;
         float niveau = m.niveau();
         x = Math.min(x, g.guiWidth() - W - 6);
-        Ui.smoothRound(g, x, y, W, niveau < 0 || cuve ? 46 : 58, 7, 0xC8141619);
+        Ui.smoothRound(g, x, y, W, (niveau < 0 || cuve ? 46 : 58) + (m.fuites() > 0 && cuve ? 12 : 0), 7, 0xC8141619);
         g.drawString(font, Ui.modernBold(mat.nom), x + 8, y + 6, Ui.TEXT, false);
         String etat = m.grille() ? "grillée" : !m.marche() ? lampe ? "éteinte" : "arrêt" : !m.courant() ? solaire ? "pas de soleil" : "pas de courant"
                 : m.sansCuve() ? m.source() == null ? "aucun tuyau" : "cuve à l’arrêt" : niveau == 0 ? "réserve vide" : solaire ? "au soleil" : lampe ? "allumée" : "en marche";
@@ -308,6 +312,7 @@ public final class AgricultureClient {
             ligne(g, font, m.grille() ? "À changer" : lampe ? "Bacs éclairés" : "Bacs arrosés", m.grille() ? "ampoule neuve" : m.servis() + " / " + mat.v("bacs"), Ui.TEXT, x, y);
             y += 12;
         }
+        if (cuve && m.fuites() > 0) ligne(g, font, "Tuyaux", m.fuites() + (m.fuites() > 1 ? " fuites" : " fuite"), 0xFFE57373, x, y + 12);
         if (niveau >= 0) ligne(g, font, m.sale() ? "Eau non filtrée" : "Eau propre", Math.round(niveau * 100) + " %", m.sale() ? 0xFFB9C27A : 0xFF7CC4FF, x, y);
     }
 

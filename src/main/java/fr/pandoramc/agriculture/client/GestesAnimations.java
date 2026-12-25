@@ -65,7 +65,7 @@ public final class GestesAnimations {
         }
         Vue u = VUES.get(v.joueur());
         // Un geste d'un instant dure quand même assez pour être vu.
-        if (u != null && u.fin == JAMAIS) u.fin = u.type == Type.ARROSER || u.type == Type.SEMER || u.type == Type.ENGRAIS ? Util.getMillis() : Math.max(Util.getMillis() + 250, u.debut + (u.type == Type.GREFFER ? 2 * COURT : COURT));
+        if (u != null && u.fin == JAMAIS) u.fin = u.type == Type.ARROSER || u.type == Type.SEMER || u.type == Type.ENGRAIS || u.type == Type.SERRER && u.debut + COURT < Util.getMillis() ? Util.getMillis() : Math.max(Util.getMillis() + 250, u.debut + (u.type == Type.GREFFER ? 2 * COURT : COURT));
     }
 
     private static Vue vue(LivingEntity entity) {
@@ -128,6 +128,11 @@ public final class GestesAnimations {
                 bras(main, k, tete - 80 + 5 * onde(s, 7), y - c * (22 + 4 * onde(s, 22)), 0);
                 bras(autre, k, tete - 76, y + c * 24, 0);
             }
+            case SERRER -> {
+                float tour = 26 * onde(s, 5);   // la clé fait des quarts de tour
+                bras(main, k, tete - 72 + tour * 0.5F, y - c * 16, c * tour);
+                bras(autre, k, tete - 78, y + c * 20, 0);
+            }
             case REMPLIR -> bras(main, k, tete - 52 + 5 * onde(s, 9), y - c * 8, 0);
             default -> {}
         }
@@ -167,6 +172,7 @@ public final class GestesAnimations {
             case TABLE -> autour(ps, prise, k, -c * 0.25F, 0.1F + 0.05F * onde(s, 16), -0.12F, -15, 0, 0);
             case ENGRAIS -> autour(ps, prise, k, -c * (0.26F + 0.16F * onde(s, 5)), 0.24F + 0.02F * onde(s, 14), -0.12F, -38 + 6 * onde(s, 14), 0, c * 24);
             case GREFFER -> autour(ps, prise, k, -c * (0.34F + 0.02F * onde(s, 22)), 0.2F + 0.04F * onde(s, 7), -0.16F, -34, 0, c * 10);
+            case SERRER -> autour(ps, prise, k, -c * 0.02F, -0.06F, -0.12F, -14, 0, c * (8 + 16 * onde(s, 5)));
             case REMPLIR -> autour(ps, prise, k, -c * 0.12F, -0.12F * Mth.sin(Math.min(1, s / 0.7F) * Mth.PI), -0.15F, -14, 0, c * 14);
             default -> {}
         }

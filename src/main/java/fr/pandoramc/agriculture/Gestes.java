@@ -46,7 +46,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * et montre le geste à tous les joueurs autour.
  */
 public final class Gestes {
-    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR, ENGRAIS, GREFFER }
+    public enum Type { RIEN, SEMER, ARROSER, RECOLTER, ARRACHER, SOIGNER, TABLE, REMPLIR, ENGRAIS, GREFFER, SERRER }
 
     /** Un geste et les emplacements touchés. {@code message} : pourquoi rien n'est possible. */
     public record Geste(Type type, List<Integer> places, @Nullable String message) {

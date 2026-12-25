@@ -117,6 +117,7 @@ public final class ContentItems {
             if (json.has("labo")) fr.pandoramc.labo.Labo.addMachine(block);
             if (json.has("ambiance")) fr.pandoramc.ambiance.Ambiance.add(block);
             if (json.has("bac")) fr.pandoramc.agriculture.Agriculture.addBac(block);
+            if (json.has("tuyau")) fr.pandoramc.agriculture.Agriculture.addTuyau(block);
             if (json.has("materiel")) fr.pandoramc.agriculture.Agriculture.addMateriel(block);
             if (json.has("engrais")) fr.pandoramc.agriculture.Agriculture.addEngrais(block);
             if (json.has("greffe")) fr.pandoramc.agriculture.Agriculture.addGreffe(block);

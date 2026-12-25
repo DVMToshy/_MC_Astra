@@ -113,6 +113,10 @@ public class TuyauModel extends BakedModelWrapper<BakedModel> {
             if (bout.vers() != d) l.add(coude(bout.fin()));   // décalage au bord : un angle de chaque côté
             else if (!(level.getBlockState(pos.relative(d)).getBlock() instanceof TuyauBlock) || d.getAxisDirection() == Direction.AxisDirection.POSITIVE) l.add(bague(bout.fin(), d));
         }
+        if (TuyauBlock.fuit(state)) {
+            Direction d = departs.isEmpty() ? TuyauBlock.seul(state)[0] : departs.get(0);
+            l.add(new Morceau("tuyau_fuite", n, d, d.getAxis() == support.getAxis() ? travers(d) : support, 1));
+        }
         if (state.getBlock() instanceof TuyauBlock.Raccord) {
             l.add(new Morceau("tuyau_raccord", n, Direction.EAST, Direction.DOWN, 1));
             return l;
