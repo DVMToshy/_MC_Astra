@@ -3,7 +3,6 @@ package fr.pandoramc.atelier.client;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 
@@ -24,8 +23,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * réussir les gestes du métier ({@link Geste}). Chaque étape est envoyée au serveur, qui compte et décide (voir {@link Atelier}).
  */
 final class Fabrication {
-    private static final Map<Dossier, String> OUTILS = Map.of(Dossier.FORGE, "marteau",
-            Dossier.ELECTRONIQUE, "tournevis", Dossier.MECANICIEN, "tournevis", Dossier.FORTUNE, "corde");
     private static final float SLOT = 24;
     private static final int GLISSE_MS = 450;
 
@@ -35,7 +32,6 @@ final class Fabrication {
     private final List<float[]> places = new ArrayList<>();
     private final boolean[] posees;
     private final Geste geste;
-    private final ItemStack outil;
     private int main = -1, coups, erreurs;
     private long travailAt, erreurAt, posePourAt;
     private int dernierePosee = -1;
@@ -58,14 +54,7 @@ final class Fabrication {
             places.add(new float[] {cx + 62 * (float) Math.cos(a), cy + 42 * (float) Math.sin(a)});
         }
         geste = Geste.pour(dossier, this);
-        outil = outil(dossier);
         if (n == 0) travailAt = Util.getMillis();
-    }
-
-    /** L'outil du métier, vide si on travaille à mains nues. */
-    static ItemStack outil(Dossier d) {
-        String id = OUTILS.get(d);
-        return id == null ? ItemStack.EMPTY : fr.pandoramc.armes.Composants.stack("pandoramc:" + id, 1);
     }
 
     boolean posee(int i) {
@@ -229,17 +218,11 @@ final class Fabrication {
         Dessin.ligne(g, x - 2.4F, y + 2.4F, x + 2.4F, y - 2.4F, 1.5F, couleur);
     }
 
-    /** Ce que tient la souris : l'ingrédient, puis l'outil du métier. */
+    /** L'ingrédient que tient la souris. */
     void dessinerMain(GuiGraphics g, float mx, float my) {
         g.pose().pushPose();
         g.pose().translate(0, 0, 60);
         if (main >= 0) AtelierScreen.item(g, AtelierScreen.icone(recette.ingredients().get(main).item()), mx - SLOT / 2, my, SLOT);
-        else if (gesteActif() && !outil.isEmpty() && Math.abs(mx - cx) < 90 && Math.abs(my - cy) < 66) {
-            // l'outil bouge avec le geste ; la pointe de la souris reste visible
-            g.pose().translate(mx + 5, my - 5 + (bas ? 3 : 0), 0);
-            g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(bas ? -18 : 0));
-            AtelierScreen.item(g, outil, 0, -8, 20);
-        }
         g.pose().popPose();
     }
 }

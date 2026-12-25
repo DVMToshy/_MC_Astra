@@ -25,7 +25,10 @@ enum Modeles {
     CRAYON("metiers"), SCIE("metiers"), RABOT("metiers"), MARTEAU("metiers"), CLOU("metiers"), PINCEAU("metiers"),
     CISEAU("metiers"), EPINGLE("metiers"), AIGUILLE("metiers"), FER("metiers"),
     PILON("metiers"), CUILLERE("metiers"), FLACON_AMBRE("metiers"), FLACON_VERT("metiers"), FLACON_BLEU("metiers"),
-    ECOUVILLON("metiers"), PINCE("metiers"), AMORCE("metiers"), MESURE("metiers"), BALLE("metiers"), LEVIER("metiers");
+    ECOUVILLON("metiers"), PINCE("metiers"), AMORCE("metiers"), MESURE("metiers"), BALLE("metiers"), LEVIER("metiers"),
+    PINCE_DENUDER("metiers"), PUCE("metiers"), CONDENSATEUR("metiers"), RESISTANCE("metiers"), FER_SOUDER("metiers"), FICHE("metiers"),
+    ENGRENAGE("metiers"), VIS("metiers"), TOURNEVIS("metiers"), BOULON("metiers"), CLE("metiers"), POIGNEE("metiers"),
+    RESSORT("metiers"), ECROU("metiers"), CANETTE("metiers"), PILE("metiers"), CHIGNOLE("metiers"), MECHE("metiers"), ROUE("metiers"), ROULEAU("metiers");
 
     /** Le rivet des tenailles et la charnière du soufflet, le long de l'outil. */
     private static final float RIVET = 5.9F, CHARNIERE = 7;

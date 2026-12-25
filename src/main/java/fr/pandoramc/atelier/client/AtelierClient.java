@@ -12,7 +12,6 @@ import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Composants;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
-import fr.pandoramc.atelier.Etapes;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -29,7 +28,6 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -57,7 +55,7 @@ public final class AtelierClient {
 
         /** Au travail à une table qui a des étapes. */
         boolean etapes() {
-            return phase == Atelier.TRAVAIL && !Etapes.de(dossier).isEmpty();
+            return phase == Atelier.TRAVAIL && dossier != Dossier.FORGE;
         }
     }
 
@@ -154,31 +152,7 @@ public final class AtelierClient {
             ly = p[4];
             head = p[5];
             headY = p[6];
-        } else if (v.phase() == Atelier.TRAVAIL) switch (v.dossier()) {
-            case ELECTRONIQUE -> {
-                rx = 60 + 1.5F * Mth.sin(t * 7);
-                ry = 14 + 9 * Mth.sin(t * 1.3F);
-                lx = 60;
-                ly = 24;
-                head = 44;
-            }
-            case MECANICIEN -> {
-                rx = 60 + 6 * Mth.cos(t * 7);
-                ry = 16 + 9 * Mth.sin(t * 7);
-                lx = 62;
-                ly = 24;
-            }
-            case FORTUNE -> {
-                // les deux mains tournent l'une autour de l'autre pour enrouler la corde
-                rx = 60 + 13 * Mth.cos(t * 6);
-                ry = 16 + 11 * Mth.sin(t * 6);
-                lx = 60 - 8 * Mth.cos(t * 6);
-                ly = 18 - 6 * Mth.sin(t * 6);
-            }
-            default -> {
-            }
-        }
-        else if (v.phase() == Atelier.FINAL) {
+        } else if (v.phase() == Atelier.FINAL) {
             float k = leve(v);
             rx = lx = 58 + 22 * k;
             ry = ly = 14 + 8 * k;
@@ -227,24 +201,11 @@ public final class AtelierClient {
                            float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
             Vue v = VUES.get(player.getId());
             if (v == null || v.phase() != Atelier.TRAVAIL) return;
-            if (v.forge() || v.etapes()) {
-                pose.pushPose();
-                getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
-                pose.translate(-1F / 16F, 9F / 16F, 0);
-                if (v.forge()) ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
-                else EtabliVue.dansLaMain(pose, buffers, light, EtabliVue.etape(v.dossier(), v.coups()));
-                pose.popPose();
-                return;
-            }
-            ItemStack outil = Fabrication.outil(v.dossier());
-            if (outil.isEmpty()) return;
             pose.pushPose();
             getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
-            pose.mulPose(Axis.XP.rotationDegrees(-90F));
-            pose.mulPose(Axis.YP.rotationDegrees(180F));
-            pose.translate(1F / 16F, 0.125F, -0.625F);
-            Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().renderItem(
-                    player, outil, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, pose, buffers, light);
+            pose.translate(-1F / 16F, 9F / 16F, 0);
+            if (v.forge()) ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
+            else EtabliVue.dansLaMain(pose, buffers, light, EtabliVue.etape(v.dossier(), v.coups()));
             pose.popPose();
         }
     }

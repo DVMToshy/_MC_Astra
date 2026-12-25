@@ -2,13 +2,10 @@ package fr.pandoramc.atelier.client;
 
 import java.util.Random;
 
-import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
 
-/** Les gestes des métiers, joués autour de l'objet : {@link Atelier#COUPS} réussites pour finir (les tables qui ont des étapes ont leur fichier, {@link Metier}). Coordonnées sur le plan 448×252 de l'écran. */
+/** Le mini-jeu d'une table, joué par étapes ({@link Metier}). Coordonnées sur le plan 448×252 de l'écran. */
 abstract class Geste {
     static final int VERT = 0xFF8EE070, OMBRE = 0xB4100C08, CRAIE = 0xFFF4EAD0;
 
@@ -28,13 +25,13 @@ abstract class Geste {
 
     static Geste pour(Dossier d, Fabrication f) {
         return switch (d) {
-            case FORTUNE -> new Enrouler(f);
+            case FORTUNE -> new Bricolage(f);
             case MUNITIONS -> new Munitions(f);
             case MENUISIER -> new Menuiserie(f);
             case COUTURE -> new Couture(f);
             case PHARMACIE -> new Pharmacie(f);
-            case ELECTRONIQUE -> new Souder(f);
-            case MECANICIEN -> new Serrer(f);
+            case ELECTRONIQUE -> new Electronique(f);
+            case MECANICIEN -> new Mecanique(f);
             case FORGE -> new Forgeage(f);
         };
     }
@@ -56,220 +53,5 @@ abstract class Geste {
         float dt = avant == 0 ? 0 : Math.min(0.1F, (now - avant) / 1000F);
         avant = now;
         return dt;
-    }
-
-    /** Mécanicien : quatre boulons, cliquer quand l'aiguille passe dans la zone verte. */
-    private static final class Serrer extends Geste {
-        private double angle, zone;
-
-        Serrer(Fabrication f) {
-            super(f);
-            zone = hasard.nextDouble() * Math.PI * 2;
-        }
-
-        private double demi() {
-            return 0.56 - 0.05 * f.coups();
-        }
-
-        @Override
-        String consigne() {
-            return "Serre quand l'aiguille est dans le vert";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            if (Math.abs(Mth.wrapDegrees(Math.toDegrees(angle - zone))) <= Math.toDegrees(demi()) + 3) f.reussi();
-            else f.rate("Le boulon a glissé");
-            zone = angle + 2 + hasard.nextDouble() * 2.4;
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            angle += pas(now) * (2.9 + 0.45 * f.coups());
-            for (int i = 0; i < Atelier.COUPS; i++) {
-                float x = cx + (i == 0 || i == 3 ? -40 : 40), y = cy + (i < 2 ? -26 : 26);
-                boolean fait = i < f.coups(), actif = i == f.coups();
-                if (actif) {
-                    Dessin.disque(g, x, y, 21, 0xA0100C08);
-                    Dessin.anneau(g, x, y, 17, 4, 0x60FFFFFF, 0);
-                    Dessin.arc(g, x, y, 17, 5, zone - demi(), zone + demi(), VERT);
-                    Dessin.ligne(g, x, y, x + 20 * (float) Math.cos(angle), y + 20 * (float) Math.sin(angle), 1.8F, 0xFFFFF4DC);
-                }
-                // tête hexagonale, tournée tant qu'elle n'est pas serrée
-                double t = fait ? 0 : actif ? angle * 0.25 : 0.4;
-                for (int c = 0; c < 6; c++) {
-                    double a = t + c * Math.PI / 3, b = a + Math.PI / 3;
-                    Dessin.ligne(g, x + 4 * (float) Math.cos((a + b) / 2), y + 4 * (float) Math.sin((a + b) / 2), x, y, 8.4F, fait ? 0xFFB8C0C4 : 0xFF7C7468);
-                }
-                Dessin.disque(g, x, y, 3, fait ? 0xFF8A9296 : 0xFF544C42);
-            }
-        }
-    }
-
-    /** Électronicien : suivre la piste du circuit avec le fer, sans la quitter. */
-    private static final class Souder extends Geste {
-        private final float[] px = new float[6], py = new float[6];
-        private float fait;
-        private boolean tient;
-
-        Souder(Fabrication f) {
-            super(f);
-            piste();
-        }
-
-        /** Une piste en marches d'escalier, différente à chaque fois. */
-        private void piste() {
-            float y1 = hasard.nextInt(57) - 28, y2 = y1 > 0 ? y1 - 30 - hasard.nextInt(12) : y1 + 30 + hasard.nextInt(12), y3 = hasard.nextInt(57) - 28;
-            float a = -30 + hasard.nextInt(17), b = 12 + hasard.nextInt(19);
-            float[] x = {-62, a, a, b, b, 62}, y = {y1, y1, y2, y2, y3, y3};
-            for (int i = 0; i < 6; i++) {
-                px[i] = cx + x[i];
-                py[i] = cy + y[i];
-            }
-            fait = 0;
-        }
-
-        private float longueur(int i) {
-            return (float) Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]);
-        }
-
-        private float total() {
-            float t = 0;
-            for (int i = 0; i < 5; i++) t += longueur(i);
-            return t;
-        }
-
-        private float[] point(float d) {
-            for (int i = 0; i < 5; i++) {
-                float l = longueur(i);
-                if (d <= l && l > 0) return new float[] {px[i] + (px[i + 1] - px[i]) * d / l, py[i] + (py[i + 1] - py[i]) * d / l};
-                d -= l;
-            }
-            return new float[] {px[5], py[5]};
-        }
-
-        @Override
-        String consigne() {
-            return "Maintiens et suis la piste avec le fer";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            if (Float.isNaN(mx)) return;
-            float[] p = point(fait);
-            tient = Math.hypot(p[0] - mx, p[1] - my) <= 10;
-        }
-
-        @Override
-        void relacher() {
-            tient = false;
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            if (tient) {
-                // le point de la piste le plus proche du fer, un peu plus loin que le dernier soudé
-                float mieux = fait;
-                double loin = 99;
-                for (float d = fait; d <= Math.min(total(), fait + 26); d += 1) {
-                    float[] p = point(d);
-                    double e = Math.hypot(p[0] - mx, p[1] - my);
-                    if (e < loin) {
-                        loin = e;
-                        mieux = d;
-                    }
-                }
-                fait = mieux;
-                if (loin > 9) {
-                    tient = false;
-                    fait = 0;
-                    f.rate("Le fer a quitté la piste");
-                }
-            }
-            for (int i = 0; i < 5; i++) Dessin.ligne(g, px[i], py[i], px[i + 1], py[i + 1], 9, OMBRE);
-            for (int i = 0; i < 5; i++) Dessin.ligne(g, px[i], py[i], px[i + 1], py[i + 1], 4.4F, 0xFFC87838);
-            float d = fait;
-            for (int i = 0; i < 5 && d > 0; i++) {
-                float l = longueur(i), k = l <= 0 ? 0 : Math.min(1, d / l);
-                Dessin.ligne(g, px[i], py[i], px[i] + (px[i + 1] - px[i]) * k, py[i] + (py[i + 1] - py[i]) * k, 4.8F, 0xFFE4ECF0);
-                d -= l;
-            }
-            for (int i = 0; i < 6; i += 5) {
-                Dessin.disque(g, px[i], py[i], 7.5F, OMBRE);
-                Dessin.disque(g, px[i], py[i], 5.5F, i == 0 && fait > 0 ? 0xFFE4ECF0 : 0xFFE0A050);
-                Dessin.disque(g, px[i], py[i], 2, 0xFF201810);
-            }
-            float[] p = point(fait);
-            Dessin.anneau(g, p[0], p[1], 9.5F, 1.8F, tient ? 0xFFFFB040 : VERT, tient ? 0 : 8);
-            if (tient) Dessin.disque(g, p[0], p[1], 3.6F, 0xFFFFE8A0);
-            if (tient && fait >= total() - 2) {
-                tient = false;
-                piste();
-                f.reussi();
-            }
-        }
-    }
-
-    /** Fortune : tourner autour de l'objet pour l'attacher, sans aller trop vite. */
-    private static final class Enrouler extends Geste {
-        private static final double PAR_COUP = 1.5 * Math.PI * 2, LIMITE = 2.6 * Math.PI * 2;
-        private double dernier = Double.NaN, tours, vite;
-
-        Enrouler(Fabrication f) {
-            super(f);
-        }
-
-        @Override
-        String consigne() {
-            return "Maintiens et tourne autour, sans tirer trop fort";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            dernier = Double.NaN;
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            float dt = pas(now);
-            double a = Math.atan2(my - cy, mx - cx), r = Math.hypot(mx - cx, my - cy), v = 0;
-            boolean tient = bas && r > 14 && r < 84;
-            if (tient && !Double.isNaN(dernier)) {
-                double d = Math.toRadians(Mth.wrapDegrees(Math.toDegrees(a - dernier)));
-                tours += d;
-                if (dt > 0) v = Math.abs(d) / dt;
-            }
-            dernier = tient ? a : Double.NaN;
-            vite += (v - vite) * Math.min(1, dt * 5);
-            if (vite > LIMITE) {
-                vite = 0;
-                dernier = Double.NaN;
-                tours = 0;
-                f.rate("La corde a lâché");
-            }
-            // tours de corde déjà faits, puis celui en cours
-            double complet = Math.min(1, Math.abs(tours) / PAR_COUP);
-            for (int i = 0; i <= f.coups(); i++) {
-                double p = i < f.coups() ? 1 : complet;
-                if (p <= 0) continue;
-                double fin = Math.PI * 2 * p * (tours < 0 && i == f.coups() ? -1 : 1);
-                float ray = 25 + i * 4.6F;
-                Dessin.arc(g, cx, cy, ray, 5.2F, -Math.PI / 2, -Math.PI / 2 + fin, OMBRE);
-                Dessin.arc(g, cx, cy, ray, 3.4F, -Math.PI / 2, -Math.PI / 2 + fin, 0xFFC8A468);
-            }
-            Dessin.anneau(g, cx, cy, 52, 1.6F, tient ? VERT : CRAIE, 20);
-            if (tient) {
-                Dessin.ligne(g, cx + 25 * (float) Math.cos(a), cy + 25 * (float) Math.sin(a), mx, my, 4, OMBRE);
-                Dessin.ligne(g, cx + 25 * (float) Math.cos(a), cy + 25 * (float) Math.sin(a), mx, my, 2.4F, 0xFFC8A468);
-            }
-            // tension de la corde
-            float t = (float) Math.min(1, vite / LIMITE), x = cx + 66, y = cy + 38;
-            Dessin.ligne(g, x, y + 1.5F, x, y - 77.5F, 7.5F, OMBRE);
-            if (t > 0.01F) Dessin.ligne(g, x, y, x, y - 76 * t, 4.6F, t > 0.75F ? 0xFFFF5A40 : t > 0.55F ? 0xFFFFB040 : VERT);
-            if (Math.abs(tours) >= PAR_COUP) {
-                tours = 0;
-                f.reussi();
-            }
-        }
     }
 }

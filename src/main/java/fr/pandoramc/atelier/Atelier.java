@@ -27,7 +27,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
@@ -49,25 +48,23 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
  */
 public final class Atelier {
-    /** {@code bloc} : la table montrée en icône dans F6 ; {@code son} : ce qu'on entend pendant le travail. */
+    /** {@code bloc} : la table montrée en icône dans F6. */
     public enum Dossier {
-        FORTUNE("Table de fortune", "table_de_fortune", "Assembler", SoundEvents.WOOD_HIT),
-        MUNITIONS("Table à munitions", "table_a_munitions", "Sertir", SoundEvents.LEVER_CLICK),
-        MENUISIER("Établi de menuisier", "etabli_menuisier", "Tailler", SoundEvents.AXE_STRIP),
-        COUTURE("Table de couture", "table_de_couture", "Coudre", SoundEvents.WOOL_HIT),
-        PHARMACIE("Table de pharmacie", "table_de_pharmacie", "Préparer", SoundEvents.BOTTLE_FILL),
-        ELECTRONIQUE("Établi d'électronicien", "etabli_electronique", "Souder", SoundEvents.REDSTONE_TORCH_BURNOUT),
-        MECANICIEN("Établi de mécanicien", "etabli_mecanicien", "Monter", SoundEvents.CHAIN_PLACE),
-        FORGE("Forge", "forge_four", "Forger", SoundEvents.ANVIL_PLACE);
+        FORTUNE("Table de fortune", "table_de_fortune", "Assembler"),
+        MUNITIONS("Table à munitions", "table_a_munitions", "Sertir"),
+        MENUISIER("Établi de menuisier", "etabli_menuisier", "Tailler"),
+        COUTURE("Table de couture", "table_de_couture", "Coudre"),
+        PHARMACIE("Table de pharmacie", "table_de_pharmacie", "Préparer"),
+        ELECTRONIQUE("Établi d'électronicien", "etabli_electronique", "Souder"),
+        MECANICIEN("Établi de mécanicien", "etabli_mecanicien", "Monter"),
+        FORGE("Forge", "forge_four", "Forger");
 
         public final String nom, bloc, action;
-        final SoundEvent son;
 
-        Dossier(String nom, String bloc, String action, SoundEvent son) {
+        Dossier(String nom, String bloc, String action) {
             this.nom = nom;
             this.bloc = bloc;
             this.action = action;
-            this.son = son;
         }
 
         public String id() {
@@ -76,11 +73,11 @@ public final class Atelier {
 
         /** Gestes réussis pour finir un objet, et erreurs qui le ratent. */
         public int coups() {
-            return this == FORGE ? Forge.COUPS : Etapes.de(this).isEmpty() ? COUPS : Etapes.coups(this);
+            return this == FORGE ? Forge.COUPS : Etapes.coups(this);
         }
 
         public int erreurs() {
-            return this == FORGE || !Etapes.de(this).isEmpty() ? Forge.ERREURS : ERREURS;
+            return Forge.ERREURS;
         }
 
         /** Le dossier de cet identifiant, ou null. */
@@ -90,8 +87,6 @@ public final class Atelier {
         }
     }
 
-    /** Gestes et erreurs des tables sans étapes ({@link Etapes}, {@link Forge}). */
-    public static final int COUPS = 4, ERREURS = 3;
     /** Ce que fait le joueur : il pose les ingrédients, travaille, montre l'objet fini, ou plus rien. */
     public static final int POSE = 0, TRAVAIL = 1, FINAL = 2, FIN = 3;
     /** Messages du joueur : un ingrédient posé, un geste réussi, une erreur. */
@@ -276,10 +271,10 @@ public final class Atelier {
             if (t.dossier() == Dossier.FORGE) {
                 Forge f = Forge.etape(t.coups());
                 t.level().playSound(null, t.pos(), f.son, SoundSource.BLOCKS, f.volume, f.ton * hasard);
-            } else if (!Etapes.de(t.dossier()).isEmpty()) {
+            } else {
                 Etapes.Etape e = Etapes.de(t.dossier()).get(Etapes.rang(t.dossier(), t.coups()));
                 t.level().playSound(null, t.pos(), e.son(), SoundSource.BLOCKS, e.volume(), e.ton() * hasard);
-            } else t.level().playSound(null, t.pos(), t.dossier().son, SoundSource.BLOCKS, 0.7F, hasard);
+            }
             t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
         } else if (type == ERREUR) {
             t = t.avec(t.posees(), t.coups(), t.erreurs() + 1);

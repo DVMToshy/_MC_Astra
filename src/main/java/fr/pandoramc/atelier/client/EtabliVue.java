@@ -76,6 +76,30 @@ final class EtabliVue {
                 float k = doux(0.5F + 0.6F * Mth.sin(t * 2.8F));
                 yield new float[] {50 + 62 * k, -8, 0, 58, 18, 30, 0};
             }
+            case "denuder" -> new float[] {60, 10 + 20 * (1 - doux(t % 1.8F / 1.8F)), 0, 60, 26, 42, 5 * s};
+            case "composants", "engrenages" -> {
+                float k = doux(0.5F + 0.7F * Mth.sin(t * 2.2F));
+                yield new float[] {58 + 14 * k, 8 + 22 * k, 0, 58, 24, 44, 3 * s};
+            }
+            case "souder" -> new float[] {62 + 2 * Mth.sin(t * 5), 16 + 5 * Mth.sin(t * 0.9F), 0, 62, 28, 46, 4 * Mth.sin(t * 0.9F)};
+            case "cabler" -> new float[] {62 + 6 * Mth.sin(t * 2.6F), 26 - 22 * doux(0.5F + 0.6F * Mth.sin(t * 1.3F)), 0, 60, 24 + 4 * s, 44, 6 * Mth.sin(t * 1.3F)};
+            case "tester" -> new float[] {62, 10 + 3 * Mth.sin(t * 4), 18 * Mth.sin(t * 2), 60, 14, 34, 6 * s};
+            case "degripper" -> new float[] {64 + 5 * Mth.sin(t * 11), 16 + 13 * Mth.sin(t * 11), 0, 60, 26, 40, 3 * s};
+            case "visser" -> new float[] {74 + 2 * Mth.sin(t * 9), 18, 26 * Mth.sin(t * 4.5F), 60, 24, 42, 0};
+            case "serrer" -> {
+                // tire, puis reprend
+                float k = t % 1.6F / 1.6F;
+                yield new float[] {56 + 8 * k, 28 - 38 * (k < 0.7F ? doux(k / 0.7F) : 1 - doux((k - 0.7F) / 0.3F)), 0, 60, 26, 40, 0};
+            }
+            case "demarrer" -> {
+                float k = t % 1.8F / 1.8F, tire = k < 0.2F ? doux(k / 0.2F) : 1 - doux((k - 0.2F) / 0.8F);
+                yield new float[] {66 - 42 * tire, 14 - 20 * tire, 0, 58, 20, 32, 0};
+            }
+            case "trier" -> new float[] {60 + 6 * Mth.sin(t * 5), 14 + 16 * Mth.sin(t * 1.7F), 0, 60 + 6 * Mth.sin(t * 4 + 2), 18 + 12 * Mth.sin(t * 1.3F + 1), 42, 12 * Mth.sin(t * 1.5F)};
+            case "redresser" -> new float[] {60 + 50 * marteau(t), 12, 0, 60, 26, 38, 0};
+            case "percer" -> new float[] {84 + 3 * Mth.sin(t * 9), 20, 0, 70 + 9 * Mth.cos(t * 9), 24 + 7 * Mth.sin(t * 9), 40, 0};
+            case "enrouler" -> new float[] {62 + 13 * Mth.cos(t * 5), 16 + 12 * Mth.sin(t * 5), 0, 62 - 6 * Mth.cos(t * 5), 20, 34, 2 * s};
+            case "nouer" -> new float[] {60 + 12 * Mth.sin(t * 3), 20 - 14 * Mth.cos(t * 3), 0, 60 - 12 * Mth.sin(t * 3), 20 - 14 * Mth.cos(t * 3), 42, 0};
             default -> new float[] {60, 18, 0, 60, 20, 36, 0};
         };
     }
@@ -97,6 +121,29 @@ final class EtabliVue {
             case "ecouvillonner" -> tenu(ps, buffers, light, Modeles.ECOUVILLON, 0.55F, 7, 8, 0);
             case "amorcer" -> tenu(ps, buffers, light, Modeles.PINCE, 0.42F, 7.5F, 226, 0);
             case "doser" -> tenu(ps, buffers, light, Modeles.MESURE, 0.5F, 2, -90, 0);
+            case "denuder" -> tenu(ps, buffers, light, Modeles.PINCE_DENUDER, 0.5F, 7, 200, 0);
+            case "composants" -> tenu(ps, buffers, light, Modeles.PUCE, 0.5F, 2, -90, 0);
+            case "souder" -> tenu(ps, buffers, light, Modeles.FER_SOUDER, 0.45F, 8, 214, 0);
+            case "cabler" -> tenu(ps, buffers, light, Modeles.FICHE, 0.6F, 4, 200, 0);
+            case "engrenages" -> tenu(ps, buffers, light, Modeles.ENGRENAGE, 0.45F, 2.5F, -90, 0);
+            case "visser" -> tenu(ps, buffers, light, Modeles.TOURNEVIS, 0.5F, 9, 236, temps() * 240 % 360);
+            case "serrer" -> tenu(ps, buffers, light, Modeles.CLE, 0.55F, 9, 190, 0);
+            case "demarrer" -> tenu(ps, buffers, light, Modeles.POIGNEE, 0.6F, 1, 0, 0);
+            case "redresser" -> tenu(ps, buffers, light, Modeles.MARTEAU, 0.62F, 2, 0, -90);
+            case "percer" -> {
+                // la main tient la poignée, tout en haut de la perceuse
+                ps.translate(0, 1.5F / 16, 0);
+                ps.mulPose(Axis.XP.rotationDegrees(256));
+                ps.scale(0.42F, 0.42F, 0.42F);
+                ps.translate(0, -18.5F / 16, 0);
+                Modeles.CHIGNOLE.dessiner(ps, buffers, light);
+                Modeles.MECHE.dessiner(ps, buffers, light);
+                ps.translate(1.6F / 16, 12.3F / 16, 0);
+                ps.mulPose(Axis.YP.rotationDegrees(90));
+                ps.mulPose(Axis.ZP.rotationDegrees(-temps() * 500 % 360));
+                Modeles.ROUE.dessiner(ps, buffers, light);
+            }
+            case "enrouler" -> tenu(ps, buffers, light, Modeles.ROULEAU, 0.55F, 1, -90, temps() * 300 % 360);
             case "poser" -> tenu(ps, buffers, light, Modeles.BALLE, 0.7F, 1, -90, 0);
             case "couper" -> {
                 ps.translate(0, 4F / 16, 0);
@@ -105,7 +152,7 @@ final class EtabliVue {
                 Modeles.ciseaux(ps, buffers, light, 9 + 8 * Mth.sin(temps() * 9));
             }
             default -> {
-                // à la machine, au réchaud, au filtre et à la presse, les mains sont libres
+                // à la machine, au réchaud, au filtre, à la presse ou pour nouer, les mains sont libres
             }
         }
     }
