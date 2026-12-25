@@ -97,13 +97,19 @@ public final class Plant {
         Etat etat = etat();
         // Bien entamée, une plante montre surtout ses morsures, même si elle souffre d'autre chose.
         if (etat == Etat.GRIGNOTE || etat == Etat.MANGE || !mort && mange >= MOITIE) return nom + "mange" + (mange >= 1 ? 3 : mange >= MOITIE ? 2 : 1);
+        if (luit()) return nom + "lumi";
         return nom + (plante.champignon && etat == Etat.PALE ? "sain" : etat.modele);
     }
 
     /** Note de l'eau : 1 à 3, selon le temps passé dans la zone verte de la jauge. */
-    /** OGM lumineux vivant : il est fluorescent et éclaire. */
+    /** OGM lumineux vivant : il éclaire. */
     boolean brille() {
         return !mort && etape() > 0 && trait(Trait.LUMINEUX) > 0;
+    }
+
+    /** OGM lumineux en bonne santé : il a ses propres modèles. S'il souffre, il perd ses couleurs. */
+    boolean luit() {
+        return trait(Trait.LUMINEUX) > 0 && etat() == Etat.SAIN;
     }
 
     float noteEau() {

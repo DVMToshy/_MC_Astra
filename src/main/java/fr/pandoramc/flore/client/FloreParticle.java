@@ -142,6 +142,14 @@ public class FloreParticle extends TextureSheetParticle {
         }
     }
 
+    /** Une petite lueur qui monte doucement (OGM lumineux). */
+    public static void lueur(Level level, Vec3 at, int couleur, RandomSource random) {
+        Minecraft mc = Minecraft.getInstance();
+        ParticleStatus status = mc.options.particles().get();
+        if (sprites == null || status == ParticleStatus.MINIMAL || status == ParticleStatus.DECREASED && random.nextInt(3) > 0 || !(level instanceof ClientLevel client)) return;
+        mc.particleEngine.add(new FloreParticle(client, at, new FloreBlock.Particules("monte", couleur, 1, 0.3F, new double[6]), Direction.UP, random));
+    }
+
     /** Appelé de temps en temps par le jeu pour chaque plante proche du joueur. */
     public static void spawn(FloreBlock block, FloreBlock.Particules p, BlockState state, Level level, BlockPos pos, RandomSource random) {
         Minecraft mc = Minecraft.getInstance();
