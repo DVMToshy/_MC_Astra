@@ -45,7 +45,7 @@ import org.joml.Vector3f;
  */
 public class AtelierScreen extends Screen {
     private static final int W = 448, H = 252, X0 = 14, Y0 = 36, X1 = 214, Y1 = 226, XM = 106;
-    private static final int[] BOUTON = {270, 198, 127, 21}, OBJET = {262, 62, 142, 118};
+    private static final int[] BOUTON = {270, 198, 127, 21}, BOUTON_FORGE = {160, 225, 127, 21}, OBJET = {262, 62, 142, 118};
     private static final float PAS = 21.5F;
 
     /** Encre, encre pâle (recettes pas choisies), possédé, manquant, trait de sélection ; {@code pochoir} : titres peints en haut, ou null. */
@@ -81,7 +81,8 @@ public class AtelierScreen extends Screen {
     private boolean rotating, touched, espace;
     /** Mini-jeu en cours, ou null ; puis message du serveur. */
     private Fabrication jeu;
-    private long msgAt;
+    private Atelier.ResultPayload annonce;
+    private long annonceAt, msgAt;
     private String msg = "";
     private boolean msgOk;
 
@@ -121,6 +122,13 @@ public class AtelierScreen extends Screen {
     }
 
     private void resultat(Atelier.ResultPayload p) {
+        // à la forge, on admire la pièce finie avant de revenir à la liste
+        if (p.ok() && annonce == null && jeu != null && jeu.forgeage() != null) {
+            annonce = p;
+            annonceAt = Util.getMillis();
+            return;
+        }
+        annonce = null;
         jeu = null;
         msgOk = p.ok();
         msg = p.ok() ? "Fabriqué : " + p.text() : p.text();
@@ -150,6 +158,7 @@ public class AtelierScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (annonce != null && Util.getMillis() - annonceAt > 1800) resultat(annonce);
         if (minecraft.player != null && (!minecraft.player.isAlive() || minecraft.player.distanceToSqr(pos.getCenter()) > 36)) onClose();
     }
 
@@ -229,6 +238,14 @@ public class AtelierScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(x0, y0, 0);
         g.pose().scale(k, k, 1);
+        Forgeage forge = jeu == null ? null : jeu.forgeage();
+        if (forge != null) {
+            g.enableScissor(x0, y0, Math.round(x0 + W * k), Math.round(y0 + H * k));
+            forge(g, forge, mx, my);
+            g.disableScissor();
+            g.pose().popPose();
+            return;
+        }
         g.blit(fond, 0, 0, W, H, 0, 0, W, H, W, H);
         g.drawString(font, Ui.modernTitle(dossier.nom), 14, 239, 0xFFE2D8BE, true);
         boolean pochoir = style.pochoir() != null;
@@ -250,6 +267,10 @@ public class AtelierScreen extends Screen {
             liste(g, mx, my);
             recette(g, pochoir);
             objet(g, mx, my);
+            if (jeu != null && jeu.noir() > 0) {
+                g.pose().translate(0, 0, 800);
+                g.fill(0, 0, W, H, ForgeScene.voile(0x080504, jeu.noir()));
+            }
         }
         g.pose().popPose();
     }
@@ -342,12 +363,8 @@ public class AtelierScreen extends Screen {
         if (!touched && !rotating) yaw = Util.getMillis() % 12000 / 12000F * 360;
         float cx = OBJET[0] + OBJET[2] / 2F, cy = OBJET[1] + OBJET[3] / 2F;
         RenderSystem.enableBlend();
-        if (jeu == null || jeu.travail() && dossier != Dossier.FORGE) g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
-        Forgeage forge = jeu == null ? null : jeu.forgeage();
-        if (forge != null) {
-            jeu.fond(g);
-            forge.piece(g, minecraft, icone(recette.item()), cx, cy, 78 * taille(recette.item()));
-        } else piece3d(g, icone(recette.item()), cx, cy, (jeu == null ? 104 : 78) * taille(recette.item()), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
+        if (jeu == null || jeu.travail()) g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
+        piece3d(g, icone(recette.item()), cx, cy, (jeu == null ? 104 : 78) * taille(recette.item()), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
         if (jeu != null) jeu.dessiner(g, (float) mx, (float) my);
@@ -359,7 +376,31 @@ public class AtelierScreen extends Screen {
         int tw = font.width(c), tx = Math.min(Math.round(cx - tw / 2F), W - 8 - tw);
         g.fill(tx - 5, 182, tx + tw + 5, 194, 0xBE0E0C0A);
         g.drawString(font, c, tx, 184, couleur, false);
-        int[] b = BOUTON;
+        bouton(g, pret, travail, mx, my);
+        if (jeu != null) jeu.dessinerMain(g, (float) mx, (float) my);
+        g.pose().popPose();
+    }
+
+    /** À la forge, le travail du métal prend toute la place : la consigne et le bouton passent en bas. */
+    private void forge(GuiGraphics g, Forgeage forge, double mx, double my) {
+        forge.scene(g, minecraft, icone(recette.item()), 150 * taille(recette.item()), (float) mx, (float) my, Util.getMillis());
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 600);
+        ForgeScene.image(g, "consigne", W / 2F, 211, 250, 18, 0, 0xFFFFFFFF, false);
+        Component c = Ui.modernBold(annonce == null ? jeu.consigne() : "Fabriqué : " + annonce.text());
+        g.drawString(font, c, Math.round((W - font.width(c)) / 2F), 207, jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8, true);
+        g.fill(296, 227, 354, 243, 0xA00C0A09);
+        jeu.croix(g, 325, 235);
+        if (annonce == null) bouton(g, true, true, mx, my);
+        g.pose().popPose();
+    }
+
+    private int[] zoneBouton() {
+        return jeu != null && jeu.forgeage() != null ? BOUTON_FORGE : BOUTON;
+    }
+
+    private void bouton(GuiGraphics g, boolean pret, boolean travail, double mx, double my) {
+        int[] b = zoneBouton();
         g.blit(texture(pret || travail ? "bouton" : "bouton_eteint"), b[0], b[1], b[2], b[3], 0, 0, 127, 21, 127, 21);
         if (travail) {
             // le bouton se remplit pendant le travail
@@ -368,8 +409,6 @@ public class AtelierScreen extends Screen {
         } else if (pret && in(mx, my, b)) g.fill(b[0] + 1, b[1] + 1, b[0] + b[2] - 1, b[1] + b[3] - 1, 0x22FFFFFF);
         Component a = Ui.modernBig(travail ? "Arrêter" : dossier.action);
         g.drawString(font, a, Math.round(b[0] + (b[2] - font.width(a)) / 2F), b[1] + 7, pret || travail ? 0xFFFFF0D6 : 0xFF8C8880, true);
-        if (jeu != null) jeu.dessinerMain(g, (float) mx, (float) my);
-        g.pose().popPose();
     }
 
     private static final Map<String, Float> TAILLES = new HashMap<>();
@@ -466,13 +505,13 @@ public class AtelierScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double realX, double realY, int button) {
-        if (recette == null || button != 0) return true;
+        if (recette == null || button != 0 || annonce != null) return true;
         double mx = (realX - x0) / k, my = (realY - y0) / k;
         int premier = page / parPage() * parPage();
-        if (in(mx, my, BOUTON)) fabriquer();
+        if (in(mx, my, zoneBouton())) fabriquer();
         else if (jeu != null) {
             float x = XM + 9, pas = pasIngredient();
-            for (int i = 0; i < recette.ingredients().size(); i++)
+            for (int i = 0; i < recette.ingredients().size() && !jeu.travail(); i++)
                 if (in(mx, my, x - 3, ingredientY(i) - pas / 2, X1 - XM - 12, pas)) jeu.prendre(i);
             jeu.presser((float) mx, (float) my);
         }
