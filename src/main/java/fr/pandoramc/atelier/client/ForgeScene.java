@@ -92,6 +92,15 @@ final class ForgeScene {
             return this;
         }
 
+        /** Une bande debout : deux côtés verticaux, une couleur en haut et une en bas. */
+        Lot quad(float x0, float haut0, float bas0, float x1, float haut1, float bas1, int cHaut, int cBas, float u0, float v0, float u1, float v1) {
+            b.addVertex(m, x0, haut0, 0).setUv(u0, v0).setColor(cHaut);
+            b.addVertex(m, x0, bas0, 0).setUv(u0, v1).setColor(cBas);
+            b.addVertex(m, x1, bas1, 0).setUv(u1, v1).setColor(cBas);
+            b.addVertex(m, x1, haut1, 0).setUv(u1, v0).setColor(cHaut);
+            return this;
+        }
+
         private void coin(float x, float y, float dx, float dy, float c, float s, float u, float v, int couleur) {
             b.addVertex(m, x + dx * c - dy * s, y + dx * s + dy * c, 0).setUv(u, v).setColor(couleur);
         }
@@ -153,7 +162,7 @@ final class ForgeScene {
         return new float[] {Mth.lerp(k, c[i][0], c[i + 1][0]), Mth.lerp(k, c[i][1], c[i + 1][1]), Mth.lerp(k, c[i][2], c[i + 1][2])};
     }
 
-    // ---- feu et eau ----
+    // ---- feu ----
 
     /** Les flammes montent du lit de braises, se tordent et s'éteignent ; {@code devant} : celles qui passent devant la pièce. */
     static void flammes(GuiGraphics g, float force, double t, boolean devant) {
@@ -173,14 +182,15 @@ final class ForgeScene {
         }
     }
 
-    /** L'eau sous le trou du décor : deux nappes de reflets qui glissent l'une sur l'autre. {@code chaud} : lueur du métal dedans. */
-    static void eau(GuiGraphics g, float chaud, float trouble, double t) {
-        g.fill(60, 20, 388, 240, couleur(new float[] {0.09F + 0.10F * chaud, 0.27F, 0.33F}, 1));
-        for (int i = 0; i < 2; i++) {
-            float s = i == 0 ? 1 : -0.7F, u = (float) (t * 0.012 * s % 1) + 0.37F * i, v = (float) (t * 0.017 % 1) + 0.03F * Mth.sin((float) (t * (1.3 + trouble) % 6283) + i * 2), k = i == 0 ? 1.5F : 2.1F;
-            new Lot(g, "eau", true).pose(224, 130, 328, 220, 0, couleur(new float[] {0.32F + 0.5F * chaud, 0.72F, 0.78F}, 0.22F + 0.2F * trouble), u, v, u + k, v + k).fin();
-        }
-        decor(g, "bac_eau_ombre", 1);
+    /** Ne garde qu'une bande de l'écran, entre deux hauteurs du {@code plan} 448×252. */
+    static void clip(GuiGraphics g, Matrix4f plan, float haut, float bas, Runnable r) {
+        var a = plan.transformPosition(0, haut, 0, new org.joml.Vector3f());
+        var b = plan.transformPosition(W, bas, 0, new org.joml.Vector3f());
+        g.flush();
+        g.enableScissor(Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y));
+        r.run();
+        g.flush();
+        g.disableScissor();
     }
 
     // ---- outils en 3D ----

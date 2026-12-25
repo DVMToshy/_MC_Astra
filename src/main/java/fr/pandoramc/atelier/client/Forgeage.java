@@ -22,11 +22,11 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Le travail à la forge, étape par étape ({@link Forge}) : attiser le feu, chauffer, dégrossir, remettre au feu, affiner, tremper,
  * brosser. La pièce part d'une masse épaisse, rougit, s'étire sous le marteau, puis redevient de l'acier propre. Le jeu occupe tout
- * l'écran de la table (448×252) : devant le foyer, à l'enclume, puis au-dessus du bac d'eau ({@link ForgeScene}).
+ * l'écran de la table (448×252) : devant le foyer, à l'enclume, puis devant la cuve d'eau ({@link Trempe}) ({@link ForgeScene}).
  */
 final class Forgeage extends Geste {
-    /** Le milieu du plan de travail, et la surface de l'eau. */
-    private static final float X = 216, Y = 118, EAU = 136;
+    /** Le milieu du plan de travail. */
+    private static final float X = 216, Y = 118;
     /** Où tombent les coups de l'affinage : demi-largeur du va-et-vient, tolérance autour de la bosse. */
     private static final float LARGE = 84, PRES = 14;
     private static final float FEU_BAS = 0.58F, FEU_HAUT = 0.84F, CHAUD = 0.70F, BRULE = 0.88F, ENTREE = 0.45F;
@@ -35,7 +35,8 @@ final class Forgeage extends Geste {
     /** Pause au début d'une étape, le temps de voir ce qui change. */
     private float entree = ENTREE;
     private boolean tient;
-    private float feu = 0.15F, tenu, soufflet = 1, chaleur, choc, enfonce, vapeur;
+    private float feu = 0.15F, tenu, soufflet = 1, chaleur, choc;
+    private Trempe trempe;
     /** Depuis le début, puis lueur verte d'un geste réussi, puis marteau en l'air (1) ou sur la pièce (0). */
     private float age, bravo, leve = 1;
     /** Le décor d'avant, le temps du fondu. */
@@ -87,7 +88,7 @@ final class Forgeage extends Geste {
             case CHAUFFER, RECHAUFFER -> "Maintiens au feu, lâche dans le vert";
             case DEGROSSIR -> "Frappe quand les deux cercles se touchent";
             case AFFINER -> "Frappe quand le trait passe sur la bosse";
-            case TREMPER -> "Maintiens pour plonger, lâche si ça fume trop";
+            case TREMPER -> trempe == null || !trempe.plongee() ? "Maintiens pour plonger, lâche si ça fume trop" : trempe.sort() ? "Bien froide, elle ressort de l'eau" : "Remue la pièce de gauche à droite";
             case BROSSER -> "Maintiens et frotte les taches noires";
         };
     }
@@ -227,20 +228,15 @@ final class Forgeage extends Geste {
                 }
             }
             case TREMPER -> {
-                if (tient) {
-                    enfonce = Math.min(1, enfonce + dt * 0.36F);
-                    vapeur += dt * (0.85F - 0.25F * enfonce);
-                    chaleur = Math.min(chaleur, 0.75F * (1 - enfonce));
-                    if (hasard.nextFloat() < dt * 12) Fabrication.son(SoundEvents.FIRE_EXTINGUISH, 1.3F + hasard.nextFloat() * 0.4F, 0.12F);
-                } else vapeur = Math.max(0, vapeur - dt * 0.7F);
-                if (hasard.nextFloat() < dt * (tient ? 14 + 60 * vapeur : 60 * vapeur))
-                    grain(cx - 34 + hasard.nextInt(84), EAU - 4 + hasard.nextInt(12), hasard.nextInt(37) - 18, -34 - hasard.nextInt(44), 1.5F, 0x58E8F0F0, 15 + hasard.nextInt(12), -6);
-                if (vapeur >= 1) {
+                trempe().avancer(dt, mx, tient);
+                chaleur = trempe.chaleur();
+                if (trempe.fendue()) {
                     tient = false;
-                    vapeur = 0.35F;
-                    enfonce = Math.max(0, enfonce - 0.25F);
                     f.rate("Trop vite, le métal se fend");
-                } else if (enfonce >= 1) reussi();
+                } else if (trempe.finie()) {
+                    chaleur = 0;
+                    reussi();
+                }
             }
             case BROSSER -> {
                 chaleur = 0;
@@ -434,55 +430,16 @@ final class Forgeage extends Geste {
 
     private final float[] visee = {X, Y};
 
-    private void bac(GuiGraphics g, Minecraft mc, ItemStack stack, float taille, double t) {
-        float chaud = chaleur, px = cx + 8, haut = EAU - 50 + 74 * enfonce + 1.5F * Mth.sin((float) (t * 2.2 % 6283)), trouble = Math.min(1, 0.2F + vapeur);
-        ForgeScene.eau(g, chaud * Math.min(1, enfonce * 2) * 0.5F, vapeur, t);
-        ForgeScene.decor(g, "bac_fond", 1);
-        ForgeScene.halo(g, px, EAU + 14, 250, 130, 0xFF6A20, chaud * (0.35F + 0.4F * enfonce));
-        float demi = taille * 0.5F;
-        // sous l'eau : la pièce bleuit, se tord un peu et garde sa lueur
-        if (haut + demi > EAU) {
-            clip(g, EAU, ForgeScene.H, () -> {
-                piece(g, mc, stack, px + 2 * Mth.sin((float) (t * 6 % 6283)), haut, taille, -12);
-                ForgeScene.surLaPiece(g, () -> ForgeScene.image(g, "braise", px, haut, 260, 260, 0, 0xA01A4A58, false));
-            });
-            ps(g, 250, () -> ForgeScene.image(g, "halo", px, EAU + 26, 190, 90, 0, ForgeScene.voile(0x16404C, 0.42F), false));
-        }
-        clip(g, 0, EAU, () -> piece(g, mc, stack, px, haut, taille, -12));
-        // les tenailles descendent avec la pièce
-        ForgeScene.outil(g, px, haut - demi * 0.5F, 190, 6.4F, -12, 1.1F, q -> {
-            q.mulPose(Axis.ZP.rotationDegrees(168));
-            q.mulPose(Axis.YP.rotationDegrees(30));
-            q.translate(0, -11.4F / 16, 0);
-            ForgeModele.tenailles(q, g.bufferSource(), LightTexture.FULL_BRIGHT, 4);
-        });
-        ps(g, 300, () -> {
-            // ronds dans l'eau autour de la pièce
-            if (haut + demi > EAU) for (int i = 0; i < 3; i++) {
-                float p = (float) ((t * (0.6 + 0.5 * vapeur) + i / 3.0) % 1);
-                ForgeScene.image(g, "onde", px, EAU + 3, 70 + 150 * p, 26 + 58 * p, 0, ForgeScene.voile(0xC8ECF4, (1 - p) * (0.25F + 0.5F * trouble)), true);
-            }
-            // le bouillon
-            ForgeScene.Lot lot = new ForgeScene.Lot(g, "onde", true);
-            for (int i = 0; i < 40 * vapeur; i++) {
-                float p = (float) ((t * (1.6 + i % 5 * 0.3) + i * 0.37) % 1), a = i * 2.4F, d = 14 + (i * 29) % 40;
-                lot.pose(px + d * Mth.cos(a), EAU + 5 + d * 0.4F * Mth.sin(a), 4 + 8 * p, 3.4F + 6 * p, 0, ForgeScene.voile(0xE8FAFF, 0.8F * (1 - p)));
-            }
-            lot.fin();
-            ForgeScene.decor(g, "bac_avant", 1);
-        });
+    private Trempe trempe() {
+        if (trempe == null) trempe = new Trempe(chaleur, this::grain);
+        return trempe;
     }
 
-    /** Ne garde qu'une bande de l'écran, entre deux hauteurs du plan. */
-    private static void clip(GuiGraphics g, float haut, float bas, Runnable r) {
-        var m = g.pose().last().pose();
-        var a = m.transformPosition(0, haut, 0, new org.joml.Vector3f());
-        var b = m.transformPosition(ForgeScene.W, bas, 0, new org.joml.Vector3f());
-        g.flush();
-        g.enableScissor(Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y));
-        r.run();
-        g.flush();
-        g.disableScissor();
+    private void bac(GuiGraphics g, Minecraft mc, ItemStack stack, float taille, double t) {
+        trempe().dessiner(g, (x, y, lueur) -> {
+            piece(g, mc, stack, x, y, taille * 0.78F, -12, 0);
+            ForgeScene.surLaPiece(g, lueur);
+        }, t);
     }
 
     /** Les tenailles qui tiennent la pièce par la gauche. */
@@ -499,6 +456,10 @@ final class Forgeage extends Geste {
 
     /** La pièce, couchée ou droite ; le métal chaud est éclairé de l'intérieur. */
     private void piece(GuiGraphics g, Minecraft mc, ItemStack stack, float px, float py, float taille, float incline) {
+        piece(g, mc, stack, px, py, taille, incline, chaleur);
+    }
+
+    private void piece(GuiGraphics g, Minecraft mc, ItemStack stack, float px, float py, float taille, float incline, float chaleur) {
         float e = etire(f.coups());
         float[] c = teinte(chaleur * 0.8F);
         for (int i = 0; i < 3; i++) c[i] *= 1 - 0.3F * Math.min(1, chaleur * 2);
@@ -514,7 +475,7 @@ final class Forgeage extends Geste {
             });
         } else {
             // la calamine ternit la pièce jusqu'au brossage
-            float sale = etape == Forge.BROSSER ? 1 - 0.4F * reste() : etape == Forge.TREMPER ? 1 - 0.4F * enfonce : 1, k = taille * (0.72F + 0.28F * e) * (1 + 0.05F * choc);
+            float sale = etape == Forge.BROSSER ? 1 - 0.4F * reste() : etape == Forge.TREMPER ? 0.6F : 1, k = taille * (0.72F + 0.28F * e) * (1 + 0.05F * choc);
             ps.pushPose();
             ps.translate(px, py, 150);
             ps.scale(k, -k, taille * (1.9F - 0.9F * e) * (1 - 0.35F * choc));
@@ -605,7 +566,13 @@ final class Forgeage extends Geste {
                 Dessin.ligne(g, cx + m, yb - 6, cx + m, yb + 6, 4, 0xFF140E0A);
                 Dessin.ligne(g, cx + m, yb - 5.4F, cx + m, yb + 5.4F, 2.4F, 0xFFFFE6B8);
             }
-            case TREMPER -> ForgeScene.jauge(g, vapeur, 0, 0.72F, true, t);
+            case TREMPER -> {
+                ForgeScene.jauge(g, trempe().vapeur(), 0, 0.72F, true, t);
+                g.pose().pushPose();
+                g.pose().translate(-362, 0, 0);
+                ForgeScene.jauge(g, chaleur, 0, 0.06F, false, t);
+                g.pose().popPose();
+            }
             case BROSSER -> {
                 float p = 1 - reste();
                 Dessin.disque(g, 404, 62, 14, 0xC00E0B09);
