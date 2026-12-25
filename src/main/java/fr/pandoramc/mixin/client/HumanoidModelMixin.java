@@ -31,6 +31,7 @@ public abstract class HumanoidModelMixin {
     private void pandoramc$search(LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                                   float netHeadYaw, float headPitch, CallbackInfo ci) {
         DeuxMainsClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.lumiere.client.LumiereClient.pose((HumanoidModel<?>) (Object) this, entity);
         SearchAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         MontageClient.pose((HumanoidModel<?>) (Object) this, entity);
         UsinageClient.pose((HumanoidModel<?>) (Object) this, entity);

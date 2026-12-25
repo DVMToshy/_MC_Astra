@@ -14,10 +14,13 @@
   ],
   "client": [
     "client.AbstractClientPlayerMixin",
+    "client.BakedOverrideAccessor",
     "client.CameraMixin",
+    "client.EntityRendererMixin",
     "client.GuiGraphicsMixin",
     "client.HumanoidModelMixin",
     "client.ItemInHandLayerMixin",
+    "client.LevelRendererMixin",
     "client.LivingEntityRendererMixin",
     "client.PlayerInfoMixin"
   ],

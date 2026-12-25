@@ -32,6 +32,7 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 | `handheld` | `true` : tenu comme un outil (items simples) |
 | `equipement` | Case d'équipement de l'inventaire (items simples) : `cagoule`, `collier`, `gilet`, `sac` ou `montre`. L'item ne s'empile plus. |
 | `places` | Avec `"equipement": "sac"` : places en plus dans l'inventaire, 1 à 8 |
+| `lumiere` | Lumière portable (items simples), allumée ou éteinte au clic droit : `force` (1 à 15), `rayon` (blocs autour du porteur), `faisceau` (portée de la lampe vers ce qu'on regarde, 0 = aucun), `flamme` (s'éteint sous l'eau), `tete` (se porte sur la tête), `son` (`bouton`, `flamme`, `fusee`, `baton`, `bocal`). Il faut aussi le modèle allumé `mon_item_allume.bbmodel` ; une lampe éclaire vers le nord de son modèle. |
 
 **Nourriture** (`"type": "food"`) :
 

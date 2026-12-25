@@ -155,6 +155,8 @@ public class PandoraMC {
         // Jeux de plateau à deux : échecs et dames.
         fr.pandoramc.plateau.Plateaux.register(modEventBus);
         fr.pandoramc.tente.Tentes.BLOCK_ENTITIES.register(modEventBus);
+        // Lampes, torches, bâtons lumineux : allumés au clic droit, ils éclairent autour de celui qui les porte.
+        fr.pandoramc.lumiere.LumiereItem.register(modEventBus);
         // Catalogues de troc : articles présentés par un joueur, lus par tous une fois le livre posé.
         fr.pandoramc.catalogue.Catalogues.register(modEventBus);
         // Catalogue immobilier : biens, agents, photos prises en jeu (F6 › Systèmes › Immobilier).

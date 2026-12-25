@@ -346,6 +346,8 @@ public final class ContentItems {
 
         if (fr.pandoramc.labo.LaboItem.IDS.contains(id)) return new fr.pandoramc.labo.LaboItem(props.stacksTo(json.get("stack").getAsInt()), id);
 
+        if (json.has("lumiere")) return fr.pandoramc.lumiere.LumiereItem.creer(props.stacksTo(1), json.getAsJsonObject("lumiere"));
+
         String type = json.get("type").getAsString();
         switch (type) {
             case "food": {
