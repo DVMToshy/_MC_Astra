@@ -342,8 +342,12 @@ public class AtelierScreen extends Screen {
         if (!touched && !rotating) yaw = Util.getMillis() % 12000 / 12000F * 360;
         float cx = OBJET[0] + OBJET[2] / 2F, cy = OBJET[1] + OBJET[3] / 2F;
         RenderSystem.enableBlend();
-        if (jeu == null || jeu.travail()) g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
-        piece3d(g, icone(recette.item()), cx, cy, (jeu == null ? 104 : 78) * taille(recette.item()), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
+        if (jeu == null || jeu.travail() && dossier != Dossier.FORGE) g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
+        Forgeage forge = jeu == null ? null : jeu.forgeage();
+        if (forge != null) {
+            jeu.fond(g);
+            forge.piece(g, minecraft, icone(recette.item()), cx, cy, 78 * taille(recette.item()));
+        } else piece3d(g, icone(recette.item()), cx, cy, (jeu == null ? 104 : 78) * taille(recette.item()), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
         if (jeu != null) jeu.dessiner(g, (float) mx, (float) my);

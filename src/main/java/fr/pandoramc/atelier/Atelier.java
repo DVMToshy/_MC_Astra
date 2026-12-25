@@ -44,8 +44,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 /**
  * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur), réglé
  * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
- * Fabriquer = poser les ingrédients à leur place puis réussir {@link #COUPS} gestes du métier (joués dans client.Fabrication) ; à
- * {@link #ERREURS} erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
+ * Fabriquer = poser les ingrédients à leur place puis réussir les gestes du métier (joués dans client.Fabrication ; à la forge,
+ * les étapes de {@link Forge}) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
  * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
  */
 public final class Atelier {
@@ -74,6 +74,15 @@ public final class Atelier {
             return name().toLowerCase(java.util.Locale.ROOT);
         }
 
+        /** Gestes réussis pour finir un objet, et erreurs qui le ratent. */
+        public int coups() {
+            return this == FORGE ? Forge.COUPS : COUPS;
+        }
+
+        public int erreurs() {
+            return this == FORGE ? Forge.ERREURS : ERREURS;
+        }
+
         /** Le dossier de cet identifiant, ou null. */
         public static Dossier de(String id) {
             for (Dossier d : values()) if (d.id().equals(id)) return d;
@@ -81,7 +90,7 @@ public final class Atelier {
         }
     }
 
-    /** Gestes réussis pour finir un objet, et erreurs qui le ratent. */
+    /** Gestes et erreurs des tables ; la forge a les siens ({@link Forge}). */
     public static final int COUPS = 4, ERREURS = 3;
     /** Ce que fait le joueur : il pose les ingrédients, travaille, montre l'objet fini, ou plus rien. */
     public static final int POSE = 0, TRAVAIL = 1, FINAL = 2, FIN = 3;
@@ -257,17 +266,21 @@ public final class Atelier {
 
     private static void geste(ServerPlayer player, int type, int piece) {
         Travail t = TRAVAUX.get(player.getUUID());
-        if (t == null || t.coups() >= COUPS) return;
+        if (t == null || t.coups() >= t.dossier().coups()) return;
         if (type == POSER) {
             if (piece < 0 || piece >= t.nombre() || (t.posees() >> piece & 1) != 0) return;
             t = t.avec(t.posees() | 1 << piece, t.coups(), t.erreurs());
         } else if (type == REUSSI) {
             if (!t.pose()) return;
+            float hasard = 0.9F + player.getRandom().nextFloat() * 0.3F;
+            if (t.dossier() == Dossier.FORGE) {
+                Forge f = Forge.etape(t.coups());
+                t.level().playSound(null, t.pos(), f.son, SoundSource.BLOCKS, f.volume, f.ton * hasard);
+            } else t.level().playSound(null, t.pos(), t.dossier().son, SoundSource.BLOCKS, 0.7F, hasard);
             t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
-            t.level().playSound(null, t.pos(), t.dossier().son, SoundSource.BLOCKS, t.dossier() == Dossier.FORGE ? 0.35F : 0.7F, 0.9F + player.getRandom().nextFloat() * 0.3F);
         } else if (type == ERREUR) {
             t = t.avec(t.posees(), t.coups(), t.erreurs() + 1);
-            if (t.erreurs() >= ERREURS) {
+            if (t.erreurs() >= t.dossier().erreurs()) {
                 rater(player, t);
                 return;
             }
@@ -303,7 +316,7 @@ public final class Atelier {
             refuse(player, "Travail interrompu : tu gardes tes ingrédients.");
             return;
         }
-        if (t.coups() >= COUPS && player.server.getTickCount() - t.debut() >= t.duree()) finir(player, t);
+        if (t.coups() >= t.dossier().coups() && player.server.getTickCount() - t.debut() >= t.duree()) finir(player, t);
     }
 
     /** Tous les gestes réussis et le temps écoulé : les ingrédients sont pris et l'objet donné. */
@@ -321,7 +334,7 @@ public final class Atelier {
         while (!objet.isEmpty()) player.getInventory().placeItemBackInInventory(objet.split(objet.getMaxStackSize()));
         t.level().playSound(null, t.pos(), SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.6F, 0.8F);
         PacketDistributor.sendToPlayer(player, new ResultPayload(true, nom));
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), FINAL, 0, COUPS));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), FINAL, 0, t.dossier().coups()));
     }
 
     // ---- réseau ----
