@@ -411,7 +411,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
                 BlockPos m = machine(level, q);
                 if (m == null || vus.contains(m)) continue;
                 BlockState t = level.getBlockState(m);
-                boolean boutABout = !tuyau && t == s && d.getAxis() == s.getValue(FACING).getClockWise().getAxis()
+                boolean boutABout = !tuyau && t.is(s.getBlock()) && t.getValue(FACING) == s.getValue(FACING) && d.getAxis() == s.getValue(FACING).getClockWise().getAxis()
                         && ((MaterielBlock) t.getBlock()).materiel() == Materiel.RAMPE_GOUTTEURS;
                 if (!tuyau && !boutABout) continue;
                 vus.add(m);
