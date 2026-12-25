@@ -30,6 +30,7 @@ final class Fabrication {
     private static final int GLISSE_MS = 450;
 
     final float cx, cy;
+    private final Dossier dossier;
     private final Recette recette;
     private final List<float[]> places = new ArrayList<>();
     private final boolean[] posees;
@@ -42,6 +43,7 @@ final class Fabrication {
     private boolean bas;
 
     Fabrication(Dossier dossier, Recette recette, float cx, float cy) {
+        this.dossier = dossier;
         this.recette = recette;
         this.cx = cx;
         this.cy = cy;
@@ -74,19 +76,28 @@ final class Fabrication {
         return travailAt != 0;
     }
 
+    private boolean fini() {
+        return coups >= dossier.coups();
+    }
+
+    /** Le travail du métal en cours, ou null (autre table, ou ingrédients pas encore posés). */
+    Forgeage forgeage() {
+        return travail() && geste instanceof Forgeage f ? f : null;
+    }
+
     int coups() {
         return coups;
     }
 
     /** L'objet apparaît peu à peu : pâle au début, entier au dernier geste. */
     float solidite() {
-        return coups >= Atelier.COUPS ? 1 : (travail() ? 0.45F : 0.16F) + 0.13F * coups;
+        return fini() || travail() && dossier == Dossier.FORGE ? 1 : (travail() ? 0.45F : 0.16F) + 0.13F * coups;
     }
 
     float avance() {
         int n = 0;
         for (boolean b : posees) if (b) n++;
-        return (n + coups * 2F) / (posees.length + Atelier.COUPS * 2F);
+        return (n + coups * 2F) / (posees.length + dossier.coups() * 2F);
     }
 
     boolean erreurRecente() {
@@ -96,7 +107,7 @@ final class Fabrication {
     String consigne() {
         if (erreurRecente()) return erreur;
         if (!travail()) return main >= 0 ? "Pose-le sur sa silhouette" : "Prends un ingrédient dans la liste";
-        return coups >= Atelier.COUPS ? "Dernières finitions…" : geste.consigne();
+        return fini() ? "Dernières finitions…" : geste.consigne();
     }
 
     // ---- étapes ----
@@ -112,7 +123,7 @@ final class Fabrication {
     /** Un geste réussi. */
     void reussi() {
         coups++;
-        son(SoundEvents.NOTE_BLOCK_PLING.value(), 1.1F + coups * 0.15F, 0.35F);
+        son(SoundEvents.NOTE_BLOCK_PLING.value(), 1.1F + coups * 0.6F / dossier.coups(), 0.35F);
         envoyer(Atelier.REUSSI, 0);
     }
 
@@ -125,7 +136,7 @@ final class Fabrication {
     }
 
     private boolean gesteActif() {
-        return travail() && coups < Atelier.COUPS && Util.getMillis() - travailAt > GLISSE_MS;
+        return travail() && !fini() && Util.getMillis() - travailAt > GLISSE_MS;
     }
 
     // ---- souris (NaN = barre d'espace) ----
@@ -173,6 +184,10 @@ final class Fabrication {
 
     // ---- dessin ----
 
+    void fond(GuiGraphics g) {
+        if (gesteActif()) geste.fond(g, Util.getMillis());
+    }
+
     void dessiner(GuiGraphics g, float mx, float my) {
         long now = Util.getMillis();
         // une fois tout posé, les ingrédients glissent vers le milieu et deviennent l'objet
@@ -197,8 +212,8 @@ final class Fabrication {
         g.pose().pushPose();
         g.pose().translate(0, 0, 40);
         if (gesteActif()) geste.dessiner(g, mx, my, bas, now);
-        // erreurs : trois croix, rouges quand elles sont perdues
-        for (int i = 0; i < Atelier.ERREURS; i++) croix(g, cx - 12 + i * 12, 175, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
+        // erreurs : des croix, rouges quand elles sont perdues
+        for (int i = 0; i < dossier.erreurs(); i++) croix(g, cx + (i - (dossier.erreurs() - 1) / 2F) * 12, 175, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
         g.pose().popPose();
     }
 
@@ -214,7 +229,7 @@ final class Fabrication {
         g.pose().pushPose();
         g.pose().translate(0, 0, 60);
         if (main >= 0) AtelierScreen.item(g, AtelierScreen.icone(recette.ingredients().get(main).item()), mx - SLOT / 2, my, SLOT);
-        else if (gesteActif() && !outil.isEmpty() && Math.abs(mx - cx) < 90 && Math.abs(my - cy) < 66) {
+        else if (gesteActif() && !outil.isEmpty() && geste.outil() && Math.abs(mx - cx) < 90 && Math.abs(my - cy) < 66) {
             // l'outil bouge avec le geste ; la pointe de la souris reste visible
             g.pose().translate(mx + 5, my - 5 + (bas ? 3 : 0), 0);
             g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(bas ? -18 : 0));

@@ -12,6 +12,7 @@ import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Composants;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
+import fr.pandoramc.atelier.Forge;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -49,6 +50,10 @@ public final class AtelierClient {
     private static final int FINAL_MS = 1500;
 
     private record Vue(BlockPos pos, Dossier dossier, String item, int phase, int posees, int coups, long at, long poseAt) {
+        /** Au travail du métal, les ingrédients déjà posés. */
+        boolean forge() {
+            return dossier == Dossier.FORGE && phase == Atelier.TRAVAIL;
+        }
     }
 
     private static final Map<Integer, Vue> VUES = new HashMap<>();
@@ -104,8 +109,16 @@ public final class AtelierClient {
         VUES.forEach((id, v) -> {
             BlockState state = table(v);
             if (state != null && mc.level.getEntity(id) instanceof Player p) {
-                p.yBodyRot = ArmurierBlock.regard(state);
-                p.yBodyRotO = p.yBodyRot;
+                p.yBodyRot = p.yBodyRotO = ArmurierBlock.regard(state);
+                if (v.forge()) {
+                    long ms = Util.getMillis() - v.at();
+                    p.yBodyRot += ForgeVue.cap(v.coups(), ms);
+                    p.yBodyRotO += ForgeVue.cap(v.coups(), Math.max(0, ms - 50));
+                    if (p.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition()) < LOIN) {
+                        double x = Atelier.poste((AmbianceBlock) state.getBlock());
+                        ForgeVue.particules(mc.level, v.pos(), state, v.coups(), x, 16);
+                    }
+                }
             }
         });
     }
@@ -129,14 +142,14 @@ public final class AtelierClient {
         float head = 34, headY = 5 * Mth.sin(t * 1.4F);
         if (v.phase() == Atelier.TRAVAIL) switch (v.dossier()) {
             case FORGE -> {
-                // le marteau monte lentement et tombe d'un coup
-                float p = t % 0.9F / 0.9F, k = p < 0.65F ? smooth(p / 0.65F) : 1 - smooth((p - 0.65F) / 0.14F);
-                rx = 52 + 88 * k;
-                ry = 14;
-                lx = 58;
-                ly = 24;
-                head = 30;
-                headY = 0;
+                float[] p = ForgeVue.pose(v.coups());
+                rx = p[0];
+                ry = p[1];
+                rz = p[2];
+                lx = p[3];
+                ly = p[4];
+                head = p[5];
+                headY = p[6];
             }
             case MENUISIER -> {
                 rx = 58 + 15 * Mth.sin(t * 9);
@@ -224,6 +237,14 @@ public final class AtelierClient {
                            float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
             Vue v = VUES.get(player.getId());
             if (v == null || v.phase() != Atelier.TRAVAIL) return;
+            if (v.forge() && !Forge.etape(v.coups()).marteau()) {
+                pose.pushPose();
+                getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
+                pose.translate(-1F / 16F, 9F / 16F, 0);
+                ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
+                pose.popPose();
+                return;
+            }
             ItemStack outil = Fabrication.outil(v.dossier());
             if (outil.isEmpty()) return;
             pose.pushPose();
@@ -259,13 +280,19 @@ public final class AtelierClient {
         List<Composants.Ingredient> l = Atelier.recettes(v.dossier()).stream().filter(r -> r.item().equals(v.item())).findFirst()
                 .map(Composants.Recette::ingredients).orElse(List.of());
         // les ingrédients disparaissent un à un, l'objet grandit à leur place
-        int partis = v.phase() == Atelier.FINAL ? l.size() : l.size() * v.coups() / Atelier.COUPS;
+        int partis = v.phase() == Atelier.FINAL ? l.size() : v.forge() ? l.size() : l.size() * v.coups() / v.dossier().coups();
         for (int i = partis; i < l.size(); i++) {
             if ((v.posees() >> i & 1) == 0) continue;
             double a = Math.PI * 2 * i / l.size();
             objet(ps, buffers, v, state, cam, l.get(i).item(), sur(v, state, joueur, mx + 6.5 * Math.cos(a), mz + 2.6 * Math.sin(a)), 0.22F, 40 * i, 0);
         }
-        float k = v.phase() == Atelier.FINAL ? 1 : v.phase() == Atelier.TRAVAIL ? 0.35F + 0.65F * v.coups() / Atelier.COUPS : 0;
+        if (v.forge()) {
+            int light = LevelRenderer.getLightColor(joueur.level(), v.pos().above());
+            ForgeVue.surLEnclume(ps, buffers, state, cam, sur(v, state, joueur, mx, mz), AtelierScreen.icone(v.item()), v.coups(), Util.getMillis() - v.at(), light);
+            ForgeVue.seau(ps, buffers, v.pos(), state, cam, v.coups(), light);
+            return;
+        }
+        float k = v.phase() == Atelier.FINAL ? 1 : v.phase() == Atelier.TRAVAIL ? 0.35F + 0.65F * v.coups() / v.dossier().coups() : 0;
         if (k <= 0) return;
         float leve = leve(v);
         Vec3 p = sur(v, state, joueur, mx, mz);

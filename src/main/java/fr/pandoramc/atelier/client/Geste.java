@@ -8,9 +8,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 
-/** Les gestes des métiers, joués autour de l'objet : {@link Atelier#COUPS} réussites pour finir. Coordonnées sur le plan 448×252 de l'écran. */
+/** Les gestes des métiers, joués autour de l'objet : {@link Atelier#COUPS} réussites pour finir (la forge a son fichier, {@link Forgeage}). Coordonnées sur le plan 448×252 de l'écran. */
 abstract class Geste {
-    private static final int VERT = 0xFF8EE070, OMBRE = 0xB4100C08, CRAIE = 0xFFF4EAD0;
+    static final int VERT = 0xFF8EE070, OMBRE = 0xB4100C08, CRAIE = 0xFFF4EAD0;
 
     final Fabrication f;
     final float cx, cy;
@@ -31,7 +31,7 @@ abstract class Geste {
             case PHARMACIE -> new Verser(f);
             case ELECTRONIQUE -> new Souder(f);
             case MECANICIEN -> new Serrer(f);
-            case FORGE -> new Marteler(f);
+            case FORGE -> new Forgeage(f);
         };
     }
 
@@ -43,6 +43,15 @@ abstract class Geste {
     void relacher() {
     }
 
+    /** Le décor derrière l'objet. */
+    void fond(GuiGraphics g, long now) {
+    }
+
+    /** L'outil du métier est dans la main. */
+    boolean outil() {
+        return true;
+    }
+
     abstract void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now);
 
     /** Secondes depuis la dernière image, sans saut après un ralentissement. */
@@ -52,57 +61,6 @@ abstract class Geste {
         float dt = avant == 0 ? 0 : Math.min(0.1F, (now - avant) / 1000F);
         avant = now;
         return dt;
-    }
-
-    /** Forge : frapper quand le cercle qui se resserre touche l'anneau clair. */
-    private static final class Marteler extends Geste {
-        private float x, y, r, attente;
-
-        Marteler(Fabrication f) {
-            super(f);
-            suivant();
-        }
-
-        private void suivant() {
-            x = cx + hasard.nextInt(61) - 30;
-            y = cy + hasard.nextInt(41) - 20;
-            r = 36;
-            attente = 0.35F;
-        }
-
-        @Override
-        String consigne() {
-            return "Frappe quand les deux cercles se touchent";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            if (attente > 0) return;
-            if (r >= 8.5F && r <= 17) f.reussi();
-            else f.rate(r > 17 ? "Trop tôt" : "Trop tard");
-            suivant();
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            float dt = pas(now);
-            if (attente > 0) {
-                attente -= dt;
-                return;
-            }
-            r -= dt * (26 + 4 * f.coups());
-            if (r < 6) {
-                f.rate("Trop tard");
-                suivant();
-                return;
-            }
-            boolean bon = r >= 8.5F && r <= 17;
-            Dessin.disque(g, x, y, 12, 0x58FF7A20);
-            Dessin.anneau(g, x, y, 12.5F, 5, OMBRE, 0);
-            Dessin.anneau(g, x, y, 12.5F, 3, bon ? VERT : CRAIE, 0);
-            Dessin.anneau(g, x, y, r, 3.4F, OMBRE, 0);
-            Dessin.anneau(g, x, y, r, 1.8F, 0xFFFF9A30, 0);
-        }
     }
 
     /** Mécanicien : quatre boulons, cliquer quand l'aiguille passe dans la zone verte. */
