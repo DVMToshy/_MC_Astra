@@ -12,7 +12,7 @@ import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Composants;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
-import fr.pandoramc.atelier.Forge;
+import fr.pandoramc.atelier.Etapes;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -53,6 +53,11 @@ public final class AtelierClient {
         /** Au travail du métal, les ingrédients déjà posés. */
         boolean forge() {
             return dossier == Dossier.FORGE && phase == Atelier.TRAVAIL;
+        }
+
+        /** Au travail à une table qui a des étapes. */
+        boolean etapes() {
+            return phase == Atelier.TRAVAIL && !Etapes.de(dossier).isEmpty();
         }
     }
 
@@ -140,37 +145,22 @@ public final class AtelierClient {
         float rx = 60 + 4 * Mth.sin(t * 6), ry = 18 + 7 * Mth.sin(t * 4.2F), rz = 0;
         float lx = 61 + 4 * Mth.sin(t * 5 + 2), ly = 20 + 6 * Mth.sin(t * 3.4F + 1);
         float head = 34, headY = 5 * Mth.sin(t * 1.4F);
-        if (v.phase() == Atelier.TRAVAIL) switch (v.dossier()) {
-            case FORGE -> {
-                float[] p = ForgeVue.pose(v.coups());
-                rx = p[0];
-                ry = p[1];
-                rz = p[2];
-                lx = p[3];
-                ly = p[4];
-                head = p[5];
-                headY = p[6];
-            }
-            case MENUISIER -> {
-                rx = 58 + 15 * Mth.sin(t * 9);
-                ry = 6;
-                lx = 56;
-                ly = 26;
-            }
+        if (v.forge() || v.etapes()) {
+            float[] p = v.forge() ? ForgeVue.pose(v.coups()) : EtabliVue.pose(EtabliVue.etape(v.dossier(), v.coups()));
+            rx = p[0];
+            ry = p[1];
+            rz = p[2];
+            lx = p[3];
+            ly = p[4];
+            head = p[5];
+            headY = p[6];
+        } else if (v.phase() == Atelier.TRAVAIL) switch (v.dossier()) {
             case MUNITIONS -> {
                 float k = smooth(0.5F + 0.6F * Mth.sin(t * 3.2F));
                 rx = 50 + 60 * k;
                 ry = -8;
                 lx = 58;
                 ly = 18;
-            }
-            case COUTURE -> {
-                float k = smooth(0.5F + 0.5F * Mth.sin(t * 5));
-                rx = 58 + 22 * k;
-                ry = 20 + 4 * k;
-                lx = 60;
-                ly = 26;
-                head = 42;
             }
             case PHARMACIE -> {
                 rx = 74 + 2 * Mth.sin(t * 2);
@@ -198,6 +188,8 @@ public final class AtelierClient {
                 ry = 16 + 11 * Mth.sin(t * 6);
                 lx = 60 - 8 * Mth.cos(t * 6);
                 ly = 18 - 6 * Mth.sin(t * 6);
+            }
+            default -> {
             }
         }
         else if (v.phase() == Atelier.FINAL) {
@@ -227,7 +219,7 @@ public final class AtelierClient {
     }
 
     public static void modeles(net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) {
-        ForgeModele.enregistrer(event);
+        Modeles.enregistrer(event);
     }
 
     public static void filtres(net.neoforged.neoforge.client.event.RegisterShadersEvent event) {
@@ -249,11 +241,12 @@ public final class AtelierClient {
                            float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
             Vue v = VUES.get(player.getId());
             if (v == null || v.phase() != Atelier.TRAVAIL) return;
-            if (v.forge()) {
+            if (v.forge() || v.etapes()) {
                 pose.pushPose();
                 getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
                 pose.translate(-1F / 16F, 9F / 16F, 0);
-                ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
+                if (v.forge()) ForgeVue.dansLaMain(pose, buffers, light, v.coups(), Util.getMillis() - v.at(), AtelierScreen.icone(v.item()));
+                else EtabliVue.dansLaMain(pose, buffers, light, EtabliVue.etape(v.dossier(), v.coups()));
                 pose.popPose();
                 return;
             }

@@ -8,7 +8,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 
-/** Les gestes des métiers, joués autour de l'objet : {@link Atelier#COUPS} réussites pour finir (la forge a son fichier, {@link Forgeage}). Coordonnées sur le plan 448×252 de l'écran. */
+/** Les gestes des métiers, joués autour de l'objet : {@link Atelier#COUPS} réussites pour finir (les tables qui ont des étapes ont leur fichier, {@link Metier}). Coordonnées sur le plan 448×252 de l'écran. */
 abstract class Geste {
     static final int VERT = 0xFF8EE070, OMBRE = 0xB4100C08, CRAIE = 0xFFF4EAD0;
 
@@ -30,8 +30,8 @@ abstract class Geste {
         return switch (d) {
             case FORTUNE -> new Enrouler(f);
             case MUNITIONS -> new Presser(f);
-            case MENUISIER -> new Scier(f);
-            case COUTURE -> new Coudre(f);
+            case MENUISIER -> new Menuiserie(f);
+            case COUTURE -> new Couture(f);
             case PHARMACIE -> new Verser(f);
             case ELECTRONIQUE -> new Souder(f);
             case MECANICIEN -> new Serrer(f);
@@ -217,133 +217,6 @@ abstract class Geste {
             }
             for (int s = -1; s <= 1; s += 2) Dessin.ligne(g, x + s * (l / 2 + 1), bas0 - h, x + s * (l / 2 + 1), bas0 + 1, 2, 0xE0E8F4F4);
             Dessin.ligne(g, x - l / 2 - 1, bas0 + 1, x + l / 2 + 1, bas0 + 1, 2, 0xE0E8F4F4);
-        }
-    }
-
-    /** Menuisier : scier d'avant en arrière sans quitter le trait. */
-    private static final class Scier extends Geste {
-        private static final double[] ANGLES = {-0.2, 0.28, -0.5, 0.05};
-        private static final float LONG = 58, TRAJET = 330;
-        private float fait, dernier = Float.NaN;
-        private boolean tient;
-
-        Scier(Fabrication f) {
-            super(f);
-        }
-
-        @Override
-        String consigne() {
-            return "Maintiens et fais des allers-retours sur le trait";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            tient = !Float.isNaN(mx);
-            dernier = Float.NaN;
-        }
-
-        @Override
-        void relacher() {
-            tient = false;
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            float c = (float) Math.cos(ANGLES[f.coups()]), s = (float) Math.sin(ANGLES[f.coups()]);
-            float lelong = (mx - cx) * c + (my - cy) * s, ecart = Math.abs((my - cy) * c - (mx - cx) * s);
-            if (tient) {
-                if (Float.isNaN(dernier)) {
-                    // il faut commencer sur le trait
-                    if (ecart <= 9 && Math.abs(lelong) <= LONG + 8) dernier = lelong;
-                } else if (ecart > 13) {
-                    tient = false;
-                    f.rate("La scie a dérapé");
-                } else {
-                    float x = Mth.clamp(lelong, -LONG, LONG);
-                    fait += Math.min(40, Math.abs(x - dernier));
-                    dernier = x;
-                }
-            }
-            float p = Math.min(1, fait / TRAJET);
-            float ax = cx - LONG * c, ay = cy - LONG * s, bx = cx + LONG * c, by = cy + LONG * s;
-            Dessin.ligne(g, ax, ay, bx, by, 18, 0x38100C08);
-            Dessin.pointilles(g, ax, ay, bx, by, 2.4F, tient && !Float.isNaN(dernier) ? VERT : CRAIE);
-            // l'entaille avance
-            Dessin.ligne(g, ax, ay, ax + (bx - ax) * p, ay + (by - ay) * p, 4.4F, 0xFF1A0E06);
-            Dessin.ligne(g, ax, ay + 1.4F, ax + (bx - ax) * p, ay + (by - ay) * p + 1.4F, 1.2F, 0xFFD8A868);
-            if (tient && !Float.isNaN(dernier)) for (int i = 0; i < 5; i++) {
-                float u = hasard.nextFloat() * 14, v = hasard.nextFloat() * 16 - 8;
-                Dessin.disque(g, mx + v, my + u, 1.1F, 0xD0E0B070);
-            }
-            if (p >= 1) {
-                fait = 0;
-                tient = false;
-                f.reussi();
-            }
-        }
-    }
-
-    /** Couture : piquer les points dans l'ordre avant que l'anneau se referme. */
-    private static final class Coudre extends Geste {
-        private static final int POINTS = 12, PAR_COUP = POINTS / Atelier.COUPS;
-        private static final float DELAI = 2.2F;
-        private int fait;
-        private float reste = DELAI;
-
-        Coudre(Fabrication f) {
-            super(f);
-        }
-
-        private float x(int i) {
-            return cx - 61 + i * 11;
-        }
-
-        private float y(int i) {
-            return cy + (i % 2 == 0 ? -11 : 11) + 13 * Mth.sin(i * 0.55F);
-        }
-
-        @Override
-        String consigne() {
-            return "Pique les points un par un";
-        }
-
-        @Override
-        void presser(float mx, float my) {
-            if (Float.isNaN(mx) || Math.abs(mx - cx) > 90 || Math.abs(my - cy) > 66) return;
-            reste = DELAI;
-            if (Math.hypot(mx - x(fait), my - y(fait)) > 7) {
-                f.rate("Piqué à côté");
-                return;
-            }
-            fait++;
-            Fabrication.son(SoundEvents.WOOL_PLACE, 1.5F, 0.5F);
-            if (fait % PAR_COUP == 0) f.reussi();
-        }
-
-        @Override
-        void dessiner(GuiGraphics g, float mx, float my, boolean bas, long now) {
-            float dt = pas(now);
-            // le premier point attend le joueur
-            if (fait > 0) reste -= dt;
-            if (reste <= 0) {
-                reste = DELAI;
-                f.rate("Le fil s'est détendu");
-            }
-            for (int i = 1; i < POINTS; i++) {
-                if (i < fait) {
-                    Dessin.ligne(g, x(i - 1), y(i - 1), x(i), y(i), 3.6F, OMBRE);
-                    Dessin.ligne(g, x(i - 1), y(i - 1), x(i), y(i), 2, 0xFFE04038);
-                } else Dessin.pointilles(g, x(i - 1), y(i - 1), x(i), y(i), 1, 0x90F4EAD0);
-            }
-            if (fait > 0 && fait < POINTS) Dessin.ligne(g, x(fait - 1), y(fait - 1), mx, my, 1.1F, 0xFFE04038);
-            for (int i = 0; i < POINTS; i++) {
-                Dessin.disque(g, x(i), y(i), 3.4F, OMBRE);
-                Dessin.disque(g, x(i), y(i), 2.2F, i < fait ? 0xFFE04038 : CRAIE);
-            }
-            if (fait < POINTS) {
-                Dessin.anneau(g, x(fait), y(fait), 5 + 8 * reste / DELAI, 3, OMBRE, 0);
-                Dessin.anneau(g, x(fait), y(fait), 5 + 8 * reste / DELAI, 1.6F, VERT, 0);
-            }
         }
     }
 

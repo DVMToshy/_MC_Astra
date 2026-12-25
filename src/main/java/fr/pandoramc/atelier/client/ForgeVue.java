@@ -105,24 +105,24 @@ final class ForgeVue {
                 // tenu à deux mains devant le ventre, le bec en avant
                 ps.translate(2.5F / 16, 3F / 16, 0);
                 ps.scale(0.68F, 0.68F, 0.68F);
-                ForgeModele.soufflet(ps, buffers, light, soufflet(temps()));
+                Modeles.soufflet(ps, buffers, light, soufflet(temps()));
             }
             case BROSSER -> {
                 ps.translate(0, 0.5F / 16, 0);
                 ps.scale(0.62F, 0.62F, 0.62F);
-                ForgeModele.BROSSE.dessiner(ps, buffers, light);
+                Modeles.BROSSE.dessiner(ps, buffers, light);
             }
             case DEGROSSIR, AFFINER -> {
                 ps.translate(0, 4.5F / 16, 0);
                 ps.scale(0.72F, 0.72F, 0.72F);
                 ps.mulPose(Axis.YP.rotationDegrees(90));
-                ForgeModele.MASSE.dessiner(ps, buffers, light);
+                Modeles.MASSE.dessiner(ps, buffers, light);
             }
             default -> {
                 ps.pushPose();
                 ps.translate(0, 3F / 16, 0);
                 ps.scale(0.66F, 0.66F, 0.66F);
-                ForgeModele.tenailles(ps, buffers, light, Forgeage.lingot(coups) ? 5 : 2);
+                Modeles.tenailles(ps, buffers, light, Forgeage.lingot(coups) ? 5 : 2);
                 ps.popPose();
                 ps.translate(0, 13F / 16, 0);
                 piece(ps, buffers, light, piece, coups, ms, e == Forge.TREMPER ? 0.2F : 0.34F);
@@ -140,7 +140,7 @@ final class ForgeVue {
             float gris = 0.45F + 0.25F * c;
             ps.pushPose();
             ps.scale(taille * (1.05F - 0.3F * e), taille * (0.95F + 0.55F * e), taille * (1.05F - 0.45F * e));
-            ForgeModele.LINGOT.dessiner(ps, buffers, c > 0.3F ? LightTexture.FULL_BRIGHT : light, Math.min(1, gris * k[0]), Math.min(1, gris * k[1]), Math.min(1, gris * k[2]));
+            Modeles.LINGOT.dessiner(ps, buffers, c > 0.3F ? LightTexture.FULL_BRIGHT : light, Math.min(1, gris * k[0]), Math.min(1, gris * k[1]), Math.min(1, gris * k[2]));
             ps.popPose();
             return;
         }
@@ -175,7 +175,7 @@ final class ForgeVue {
         Vec3 p = AmbianceBlock.point(pos, state, SEAU_X, 0, SEAU_Z);
         ps.pushPose();
         ps.translate(p.x - cam.x, p.y - cam.y, p.z - cam.z);
-        ForgeModele.SEAU.dessiner(ps, buffers, light);
+        Modeles.SEAU.dessiner(ps, buffers, light);
         ps.popPose();
     }
 

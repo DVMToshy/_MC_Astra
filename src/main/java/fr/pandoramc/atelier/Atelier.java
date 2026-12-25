@@ -45,7 +45,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur), réglé
  * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
  * Fabriquer = poser les ingrédients à leur place puis réussir les gestes du métier (joués dans client.Fabrication ; à la forge,
- * les étapes de {@link Forge}) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
+ * les étapes de {@link Forge}, aux autres tables celles de {@link Etapes}) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
  * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
  */
 public final class Atelier {
@@ -76,11 +76,11 @@ public final class Atelier {
 
         /** Gestes réussis pour finir un objet, et erreurs qui le ratent. */
         public int coups() {
-            return this == FORGE ? Forge.COUPS : COUPS;
+            return this == FORGE ? Forge.COUPS : Etapes.de(this).isEmpty() ? COUPS : Etapes.coups(this);
         }
 
         public int erreurs() {
-            return this == FORGE ? Forge.ERREURS : ERREURS;
+            return this == FORGE || !Etapes.de(this).isEmpty() ? Forge.ERREURS : ERREURS;
         }
 
         /** Le dossier de cet identifiant, ou null. */
@@ -90,7 +90,7 @@ public final class Atelier {
         }
     }
 
-    /** Gestes et erreurs des tables ; la forge a les siens ({@link Forge}). */
+    /** Gestes et erreurs des tables sans étapes ({@link Etapes}, {@link Forge}). */
     public static final int COUPS = 4, ERREURS = 3;
     /** Ce que fait le joueur : il pose les ingrédients, travaille, montre l'objet fini, ou plus rien. */
     public static final int POSE = 0, TRAVAIL = 1, FINAL = 2, FIN = 3;
@@ -276,6 +276,9 @@ public final class Atelier {
             if (t.dossier() == Dossier.FORGE) {
                 Forge f = Forge.etape(t.coups());
                 t.level().playSound(null, t.pos(), f.son, SoundSource.BLOCKS, f.volume, f.ton * hasard);
+            } else if (!Etapes.de(t.dossier()).isEmpty()) {
+                Etapes.Etape e = Etapes.de(t.dossier()).get(Etapes.rang(t.dossier(), t.coups()));
+                t.level().playSound(null, t.pos(), e.son(), SoundSource.BLOCKS, e.volume(), e.ton() * hasard);
             } else t.level().playSound(null, t.pos(), t.dossier().son, SoundSource.BLOCKS, 0.7F, hasard);
             t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
         } else if (type == ERREUR) {

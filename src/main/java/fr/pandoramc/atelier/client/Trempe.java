@@ -204,7 +204,7 @@ final class Trempe {
             q.mulPose(Axis.ZP.rotationDegrees(180));
             q.mulPose(Axis.YP.rotationDegrees(24));
             q.translate(0, -11.4F / 16, 0);
-            ForgeModele.tenailles(q, g.bufferSource(), LightTexture.FULL_BRIGHT, 4);
+            Modeles.tenailles(q, g.bufferSource(), LightTexture.FULL_BRIGHT, 4);
         });
         g.pose().popPose();
         g.pose().pushPose();
