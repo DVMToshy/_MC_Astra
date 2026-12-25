@@ -27,12 +27,12 @@ public final class Chenilles {
     private record Menu(String id, String nom, String icone, int vitesse, Set<Plante> plantes) {}
 
     private static final List<Menu> MENUS = List.of(
-            new Menu("verte", "Chenille verte", "chair_de_chenille", 100, EnumSet.of(Plante.HARICOT, Plante.PETIT_POIS, Plante.LENTILLE)),
-            new Menu("ourson", "Chenille ourson", "poils_urticants", 100, EnumSet.of(Plante.COURGETTE, Plante.POMME_DE_TERRE, Plante.LENTILLE)),
-            new Menu("rayee", "Chenille rayée", "filaments_de_chenille", 125, EnumSet.of(Plante.COURGETTE, Plante.PETIT_POIS, Plante.HARICOT)),
+            new Menu("verte", "Chenille verte", "chair_de_chenille", 100, EnumSet.of(Plante.HARICOT, Plante.PETIT_POIS, Plante.LENTILLE, Plante.LAITUE)),
+            new Menu("ourson", "Chenille ourson", "poils_urticants", 100, EnumSet.of(Plante.COURGETTE, Plante.POMME_DE_TERRE, Plante.LENTILLE, Plante.LAITUE, Plante.OIGNON)),
+            new Menu("rayee", "Chenille rayée", "filaments_de_chenille", 125, EnumSet.of(Plante.COURGETTE, Plante.PETIT_POIS, Plante.HARICOT, Plante.CAROTTE, Plante.CONCOMBRE)),
             new Menu("epineuse", "Chenille épineuse", "epines_de_chenille", 75, EnumSet.of(Plante.CHAMPIGNON_DE_PARIS, Plante.CEPE, Plante.GIROLLES, Plante.COULEMELLE, Plante.MORILLES)),
             new Menu("luisante", "Chenille luisante", "glande_luisante", 75, EnumSet.of(Plante.LAMPIONS_BLEUS, Plante.AMANITE_ROUGE, Plante.VESSE_TOXIQUE, Plante.PLEUROTES, Plante.SHIITAKES)),
-            new Menu("cornue", "Chenille cornue", "corne_de_chenille", 150, EnumSet.of(Plante.TOMATE, Plante.POMME_DE_TERRE)));
+            new Menu("cornue", "Chenille cornue", "corne_de_chenille", 150, EnumSet.of(Plante.TOMATE, Plante.POMME_DE_TERRE, Plante.MAIS)));
 
     private Chenilles() {}
 
@@ -212,7 +212,7 @@ public final class Chenilles {
         private double tige() {
             Plant p = bac.plant(place);
             double h = p == null || p.etape() < 2 ? 0 : switch (p.plante) {
-                case TOMATE, HARICOT -> 0.4;
+                case TOMATE, HARICOT, CONCOMBRE, MAIS -> 0.4;
                 case PETIT_POIS -> 0.25;
                 default -> 0;
             };
