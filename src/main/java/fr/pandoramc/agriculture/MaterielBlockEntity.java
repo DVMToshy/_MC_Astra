@@ -48,6 +48,10 @@ public class MaterielBlockEntity extends BlockEntity {
     @Nullable
     private BlockPos source;
     private List<BlockPos> relies = List.of();
+    /** Cuves au bout des tuyaux, de la plus proche à la plus loin, et quand on les a cherchées. */
+    private List<BlockPos> cuves = List.of();
+    private int vuVersion = -1;
+    private long vuHeure;
 
     public MaterielBlockEntity(BlockPos pos, BlockState state) {
         super(Agriculture.MATERIEL.get(), pos, state);
@@ -80,7 +84,7 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Note ce qui est branché, même à l'arrêt : les tuyaux restent en place. */
     private void brancher(ServerLevel level, Materiel m) {
-        MaterielBlockEntity c = m.reserve > 0 ? null : Agriculture.cuve(level, worldPosition);
+        MaterielBlockEntity c = m.reserve > 0 ? null : cuve(level);
         source = c == null ? null : c.worldPosition;
         List<BlockPos> l = new ArrayList<>();
         if (m == Materiel.RAMPE_GOUTTEURS || m == Materiel.BIDON_GOUTTE_A_GOUTTE) {
@@ -92,6 +96,24 @@ public class MaterielBlockEntity extends BlockEntity {
             }
         }
         relies = List.copyOf(l);
+    }
+
+    /** La cuve qui alimente cette machine par les tuyaux : la plus proche en marche, sinon la plus proche ; null si rien n'est branché. */
+    @Nullable
+    private MaterielBlockEntity cuve(ServerLevel level) {
+        long h = level.getGameTime();
+        if (vuVersion != TuyauBlock.version || Math.abs(h - vuHeure) >= 200) {
+            cuves = TuyauBlock.cuves(level, worldPosition, Materiel.CUVE_A_POMPE.v("longueur"));
+            vuVersion = TuyauBlock.version;
+            vuHeure = h;
+        }
+        MaterielBlockEntity premiere = null;
+        for (BlockPos p : cuves) {
+            if (!level.isLoaded(p) || !(level.getBlockEntity(p) instanceof MaterielBlockEntity c) || c.materiel() != Materiel.CUVE_A_POMPE) continue;
+            if (c.pompe()) return c;
+            if (premiere == null) premiere = c;
+        }
+        return premiere;
     }
 
     /** Une autre rampe de la même ligne est plus près de ce bac : c'est elle qui montre le tuyau. */
@@ -182,19 +204,13 @@ public class MaterielBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        Agriculture.charge(this, true);
+        TuyauBlock.version++;
     }
 
     @Override
     public void setRemoved() {
-        Agriculture.charge(this, false);
+        TuyauBlock.version++;
         super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        Agriculture.charge(this, false);
-        super.onChunkUnloaded();
     }
 
     /** Allume ou éteint ; renvoie ce qui empêche de marcher, s'il y a lieu. */
@@ -264,7 +280,7 @@ public class MaterielBlockEntity extends BlockEntity {
     /** Verse dans les bacs à portée jusqu'au niveau réglé ; faux s'il n'y a pas d'eau. */
     private boolean arroser(ServerLevel level, Materiel m) {
         int conso = m.v("conso");
-        MaterielBlockEntity source = m.reserve > 0 ? this : Agriculture.cuve(level, worldPosition);
+        MaterielBlockEntity source = m.reserve > 0 ? this : cuve(level);
         sansCuve = source == null || source != this && !source.pompe();
         if (sansCuve || source.eau <= 0) return false;
         if (conso > 0) Courant.marque(level, worldPosition, m.nom, conso);

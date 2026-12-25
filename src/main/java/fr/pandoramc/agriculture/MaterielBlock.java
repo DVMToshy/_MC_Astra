@@ -1,5 +1,7 @@
 package fr.pandoramc.agriculture;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
@@ -11,7 +13,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -92,8 +96,16 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
     }
 
     @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && materiel.prise()) TuyauBlock.brancher(level, pos);
+    }
+
+    @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
+        // Tuyau en main : on le pose contre la machine au lieu de l'allumer.
+        if (stack.getItem() instanceof BlockItem b && b.getBlock() instanceof TuyauBlock) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if (level.getBlockEntity(pos) instanceof MaterielBlockEntity m && m.capacite() > 0 && (stack.getItem() instanceof ArrosoirItem || stack.is(Items.WATER_BUCKET))) {
             if (!level.isClientSide) m.remplir(player, hand, stack);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);

@@ -154,9 +154,30 @@ public final class Atelier {
         }
     }
 
+    /** Ajoute une recette de départ, une seule fois par monde : un admin peut ensuite la changer ou la supprimer au F6. */
+    private static void proposer(Data data, String cle, Dossier d, Recette r) {
+        if (data.tag.getBoolean(cle)) return;
+        if (recette(d, r.item()) == null) {
+            Map<Dossier, List<Recette>> m = new EnumMap<>(Dossier.class);
+            m.putAll(recettes);
+            List<Recette> l = new ArrayList<>(recettes(d));
+            l.add(r);
+            m.put(d, List.copyOf(l));
+            recettes = m;
+            data.tag = data.tag.copy().merge(write());
+        }
+        data.tag.putBoolean(cle, true);
+        data.setDirty();
+    }
+
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
-        recettes = read(Data.get(event.getServer()).tag);
+        Data data = Data.get(event.getServer());
+        recettes = read(data.tag);
+        proposer(data, "TuyauPropose", Dossier.MECANICIEN, new Recette("pandoramc:tuyau_d_arrosage", 8, 8,
+                List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:tuyau_en_caoutchouc", 1))));
+        proposer(data, "RaccordPropose", Dossier.MECANICIEN, new Recette("pandoramc:raccord_de_tuyaux", 2, 6,
+                List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:ecrous", 1))));
     }
 
     @SubscribeEvent
@@ -433,7 +454,7 @@ public final class Atelier {
             m.put(d, Composants.read(p.tag()));
             recettes = m;
             Data data = Data.get(player.server);
-            data.tag = write();
+            data.tag = data.tag.copy().merge(write());
             data.setDirty();
             PacketDistributor.sendToAllPlayers(new StatePayload(write()));
         }));

@@ -59,6 +59,7 @@ public class PandoraMCClient {
         // Agriculture : plants dessinés dans les bacs, jauge des gestes et fiche du bac.
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::registerModels);
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::wrap);
+        modEventBus.addListener(fr.pandoramc.agriculture.client.TuyauModel::wrap);
         fr.pandoramc.agriculture.client.AgricultureClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);

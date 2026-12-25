@@ -5,19 +5,18 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import fr.pandoramc.agriculture.BacBlock;
 import fr.pandoramc.agriculture.BacBlockEntity;
 import fr.pandoramc.agriculture.Materiel;
-import fr.pandoramc.agriculture.MaterielBlock;
 import fr.pandoramc.agriculture.MaterielBlockEntity;
+import fr.pandoramc.agriculture.TuyauBlock;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.PriorityQueue;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -27,22 +26,21 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import org.jetbrains.annotations.Nullable;
 
 /**
- * Les tuyaux de l'arrosage, posés selon ce qui est vraiment branché : de la cuve à la rampe ou à l'asperseur (au sol, le long des murs
- * ou du plafond, en contournant les blocs), puis de la rampe ou du bidon jusqu'à la terre de chaque bac, d'un bac au suivant.
+ * Ce qui relie l'arrosage à ses voisins : le raccord en acier entre un {@link TuyauBlock} posé par un joueur et l'entrée de la
+ * machine, puis le petit tuyau souple de la rampe ou du bidon jusqu'à la terre de chaque bac, d'un bac au suivant.
  */
 public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> {
     private static final ResourceLocation NOIR = ResourceLocation.withDefaultNamespace("block/black_concrete"), BLANC = ResourceLocation.fromNamespaceAndPath("neoforge", "white");
-    /** Demi-épaisseurs : tuyau d'arrivée, tuyau de goutte à goutte. */
-    private static final double GROS = 0.7 / 16, FIN = 0.36 / 16;
+    /** Demi-épaisseur du petit tuyau de goutte à goutte. */
+    private static final double FIN = 0.36 / 16;
     private static final int COUDE = 0xFFFFFFFF, TUYAU = 0xFFD8DCE0, BLEU = 0xFF2F78B4;
     /** Temps entre deux tracés, en ticks. */
     private static final int REFAIRE = 40;
@@ -50,7 +48,10 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
     /** Un morceau droit, prêt à dessiner. */
     private record Morceau(AABB boite, int couleur, boolean uni, int lumiere) {}
 
-    private record Trace(long heure, Object cle, List<Morceau> morceaux, AABB cadre) {}
+    /** {@code pieces} : raccords en acier, en pixels depuis le bloc ; {@code cadre} : ce qui est dessiné. */
+    private record Trace(long heure, Object cle, List<Morceau> morceaux, List<TuyauModel.Morceau> pieces, List<Quad> quads, AABB[] cadre) {}
+
+    private record Quad(BakedQuad quad, int lumiere) {}
 
     private final Map<MaterielBlockEntity, Trace> traces = new WeakHashMap<>();
 
@@ -59,21 +60,25 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
     @Override
     public void render(MaterielBlockEntity be, float partialTick, PoseStack ps, MultiBufferSource buffer, int light, int overlay) {
         if (be.materiel().genre != Materiel.Genre.ARROSAGE || be.getLevel() == null) return;
-        List<Morceau> l = trace(be).morceaux;
-        if (l.isEmpty()) return;
+        Trace t = trace(be);
+        if (!t.quads.isEmpty()) {
+            VertexConsumer c = buffer.getBuffer(Sheets.cutoutBlockSheet());
+            for (Quad q : t.quads) c.putBulkData(ps.last(), q.quad, 1, 1, 1, 1, q.lumiere, OverlayTexture.NO_OVERLAY);
+        }
+        if (t.morceaux.isEmpty()) return;
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         TextureAtlasSprite noir = atlas.apply(NOIR), blanc = atlas.apply(BLANC);
         VertexConsumer vc = buffer.getBuffer(Sheets.solidBlockSheet());
         BlockPos o = be.getBlockPos();
         ps.pushPose();
         ps.translate(-o.getX(), -o.getY(), -o.getZ());
-        for (Morceau m : l) boite(ps.last(), vc, m, m.uni ? blanc : noir, o);
+        for (Morceau m : t.morceaux) boite(ps.last(), vc, m, m.uni ? blanc : noir, o);
         ps.popPose();
     }
 
     @Override
     public AABB getRenderBoundingBox(MaterielBlockEntity be) {
-        return be.getLevel() == null || be.materiel().genre != Materiel.Genre.ARROSAGE ? new AABB(be.getBlockPos()) : trace(be).cadre;
+        return be.getLevel() == null || be.materiel().genre != Materiel.Genre.ARROSAGE ? new AABB(be.getBlockPos()) : trace(be).cadre[0];
     }
 
     @Override
@@ -90,21 +95,31 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
         if (t != null && Math.abs(now - t.heure) < REFAIRE && t.cle.equals(cle)) return t;
         List<Morceau> l = new ArrayList<>();
         Level level = be.getLevel();
+        t = new Trace(now, cle, l, new ArrayList<>(), new ArrayList<>(), new AABB[1]);
         switch (be.materiel()) {
             case RAMPE_GOUTTEURS -> {
-                if (be.source() != null && !suit(be)) arrivee(be, l, new Vec3(8, 24.6, 14.2), new Vec3(8, 24.6, 12.6));
+                raccords(be, t, new Vec3(8, 24.6, 14.4), new Vec3(8, 24.6, 12.6));
                 gouttes(be, l, List.of(modele(be, 3.8, 22.6, 12.6), modele(be, 11.6, 22.6, 12.6)));
             }
-            case ASPERSEUR -> {
-                if (be.source() != null) arrivee(be, l, new Vec3(8, 14.2, 8), null);
-            }
+            case ASPERSEUR -> raccords(be, t, new Vec3(8, 14.2, 8));
             case BIDON_GOUTTE_A_GOUTTE -> gouttes(be, l, List.of(modele(be, 8, 8.4, 2.3)));
-            case CUVE_A_POMPE -> voisins(be, l);
+            case CUVE_A_POMPE -> {
+                raccords(be, t);
+                voisins(be, t);
+            }
             default -> {}
         }
         AABB cadre = new AABB(be.getBlockPos());
         for (Morceau m : l) cadre = cadre.minmax(m.boite);
-        t = new Trace(now, cle, l, cadre);
+        RandomSource rand = RandomSource.create(42);
+        Vec3 o = Vec3.atLowerCornerOf(be.getBlockPos());
+        for (TuyauModel.Morceau m : t.pieces) {
+            Vec3 p = o.add(m.ou().scale(1 / 16.0));
+            cadre = cadre.minmax(AABB.ofSize(p, 2, 2, 2));
+            int lum = lumiere(level, p);
+            for (BakedQuad q : m.quads(rand, RenderType.cutout())) t.quads.add(new Quad(q, lum));
+        }
+        t.cadre[0] = cadre;
         traces.put(be, t);
         return t;
     }
@@ -113,94 +128,34 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
         return BacBlock.monde(be.getBlockState(), be.getBlockPos(), x, y, z);
     }
 
-    /** Cette rampe continue une autre rampe, plus près de la cuve : l'eau vient par la barre. */
-    private static boolean suit(MaterielBlockEntity be) {
-        BlockPos p = be.getBlockPos(), s = be.source();
-        Direction d = be.getBlockState().getValue(MaterielBlock.FACING).getClockWise();
-        for (Direction c : new Direction[] {d, d.getOpposite()}) {
-            BlockPos q = p.relative(c);
-            BlockState b = be.getLevel().getBlockState(q);
-            if (!b.is(be.getBlockState().getBlock()) || b.getValue(MaterielBlock.FACING) != be.getBlockState().getValue(MaterielBlock.FACING)) continue;
-            double e = q.distSqr(s) - p.distSqr(s);
-            if (e < 0 || e == 0 && q.asLong() < p.asLong()) return true;
-        }
-        return false;
-    }
-
-    /** De la sortie de la cuve jusqu'à ce bloc. {@code monte} : pied puis haut du tuyau, {@code bout} : où il se branche (pixels du modèle). */
-    private static void arrivee(MaterielBlockEntity be, List<Morceau> l, Vec3 monte, @Nullable Vec3 bout) {
+    /**
+     * Des tuyaux posés contre la machine jusqu'à son entrée. {@code points} : le trajet dans la machine, en pixels du modèle ;
+     * vide pour une cuve, dont chaque côté a sa prise.
+     */
+    private static void raccords(MaterielBlockEntity be, Trace t, Vec3... points) {
         Level level = be.getLevel();
-        BlockState cuve = level.getBlockState(be.source());
-        if (!(cuve.getBlock() instanceof MaterielBlock b) || b.materiel() != Materiel.CUVE_A_POMPE) return;
-        Vec3 sortie = BacBlock.monde(cuve, be.source(), 8.7, 6.4, -2.6), fin = modele(be, monte.x, monte.y, monte.z);
-        // Deux tuyaux qui se suivent ne se mélangent pas.
-        int h = Mth.murmurHash3Mixer(be.getBlockPos().hashCode());
-        double ox = 0.5 + ((h & 7) - 3.5) * 0.07, oz = 0.5 + ((h >>> 4 & 7) - 3.5) * 0.07;
-        List<Vec3> pts = new ArrayList<>();
-        pts.add(sortie);
-        List<BlockPos> chemin = chemin(level, BlockPos.containing(sortie), be.getBlockPos());
-        double y = sortie.y;
-        for (int i = 0; i < chemin.size(); i++) {
-            BlockPos c = chemin.get(i);
-            y = c.getY() + hauteur(level, c);
-            if (i == 0) pts.add(new Vec3(sortie.x, y, sortie.z));
-            if (i < chemin.size() - 1) pts.add(new Vec3(c.getX() + ox, y, c.getZ() + oz));
-        }
-        pts.add(new Vec3(fin.x, y, fin.z));
-        pts.add(fin);
-        if (bout != null) pts.add(modele(be, bout.x, bout.y, bout.z));
-        tuyau(level, l, pts, GROS);
-    }
-
-    /** Hauteur du tuyau dans cette case : posé au sol, sinon contre le plafond, sinon au milieu. */
-    private static double hauteur(Level level, BlockPos c) {
-        VoxelShape bas = level.getBlockState(c.below()).getCollisionShape(level, c.below());
-        if (!bas.isEmpty()) return Math.min(1, bas.max(Direction.Axis.Y)) - 1 + GROS;
-        return level.getBlockState(c.above()).getCollisionShape(level, c.above()).isEmpty() ? 0.5 : 1 - GROS;
-    }
-
-    private static boolean libre(Level level, BlockPos p) {
-        return level.getBlockState(p).getCollisionShape(level, p).isEmpty();
-    }
-
-    /** Prix d'une case : au sol, au plafond, contre un mur, puis en l'air. */
-    private static double prix(Level level, BlockPos p) {
-        if (!libre(level, p.below())) return 1;
-        if (!libre(level, p.above())) return 1.2;
-        for (Direction d : Direction.Plane.HORIZONTAL) if (!libre(level, p.relative(d))) return 1.6;
-        return 4;
-    }
-
-    /** Le chemin le moins cher, case par case, sans traverser de bloc ; tout droit s'il n'y en a pas. */
-    private static List<BlockPos> chemin(Level level, BlockPos de, BlockPos vers) {
-        record Etape(BlockPos p, double prix) {}
-        AABB zone = AABB.encapsulatingFullBlocks(de, vers).inflate(4, 3, 4);
-        Map<BlockPos, BlockPos> avant = new HashMap<>();
-        Map<BlockPos, Double> cout = new HashMap<>();
-        PriorityQueue<Etape> file = new PriorityQueue<>(Comparator.comparingDouble(Etape::prix));
-        file.add(new Etape(de, 0));
-        cout.put(de, 0.0);
-        while (!file.isEmpty()) {
-            Etape e = file.poll();
-            if (e.p.equals(vers)) break;
-            if (e.prix > cout.get(e.p)) continue;
-            for (Direction d : Direction.values()) {
-                BlockPos q = e.p.relative(d);
-                if (!zone.contains(q.getX() + 0.5, q.getY() + 0.5, q.getZ() + 0.5) || !q.equals(vers) && !libre(level, q)) continue;
-                // Un virage coûte un peu : le tuyau va droit quand il peut.
-                BlockPos a = avant.get(e.p);
-                double c = e.prix + prix(level, q) + (a != null && !a.relative(d, 2).equals(q) ? 0.3 : 0);
-                if (c < cout.getOrDefault(q, Double.MAX_VALUE)) {
-                    cout.put(q, c);
-                    avant.put(q, e.p);
-                    file.add(new Etape(q, c));
-                }
+        for (BlockPos c : TuyauBlock.cases(level, be.getBlockPos())) for (Direction d : Direction.values()) {
+            BlockPos q = c.relative(d);
+            BlockState s = level.getBlockState(q);
+            if (!(s.getBlock() instanceof TuyauBlock) || !TuyauBlock.relie(level, q, d.getOpposite())) continue;
+            // Le bord commun, à la hauteur du tuyau ; tout est en pixels depuis le bloc de la machine.
+            Vec3 o = Vec3.atLowerCornerOf(c.subtract(be.getBlockPos())).scale(16), n = TuyauBlock.noeud(s);
+            double bord = d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 16 : 0;
+            Vec3 a = o.add(d.getAxis() == Direction.Axis.X ? bord : n.x, d.getAxis() == Direction.Axis.Y ? bord : n.y, d.getAxis() == Direction.Axis.Z ? bord : n.z);
+            List<Vec3> pts = new ArrayList<>(List.of(a));
+            if (points.length == 0) pts.add(d.getAxis() == Direction.Axis.Y ? new Vec3(8, 20, 8) : new Vec3(d.getAxis() == Direction.Axis.X ? bord : 8, TuyauBlock.ECART, d.getAxis() == Direction.Axis.Z ? bord : 8));
+            else for (int i = 0; i < points.length; i++) {
+                Vec3 v = modele(be, points[i].x, points[i].y, points[i].z).subtract(Vec3.atLowerCornerOf(be.getBlockPos())).scale(16);
+                if (i == 0) pts.add(new Vec3(v.x, a.y, v.z));
+                pts.add(v);
+            }
+            List<Vec3> v = droits(pts);
+            for (int i = 1; i < v.size(); i++) {
+                Vec3 de = v.get(i - 1), e = v.get(i).subtract(de);
+                TuyauModel.tube(t.pieces, new TuyauBlock.Segment(de, Direction.getNearest(e.x, e.y, e.z), e.length()));
+                if (i < v.size() - 1) t.pieces.add(TuyauModel.coude(v.get(i)));
             }
         }
-        List<BlockPos> l = new ArrayList<>();
-        if (!de.equals(vers) && !avant.containsKey(vers)) return List.of(de, vers);
-        for (BlockPos p = vers; p != null; p = p.equals(de) ? null : avant.get(p)) l.addFirst(p);
-        return l;
     }
 
     /** Du bloc aux bacs qu'il arrose, de proche en proche : chaque bac se branche sur le plus près déjà branché. */
@@ -251,7 +206,7 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
     }
 
     /** Un filtre ou un récupérateur collé à la cuve : un raccord court entre les deux. */
-    private static void voisins(MaterielBlockEntity be, List<Morceau> l) {
+    private static void voisins(MaterielBlockEntity be, Trace t) {
         Level level = be.getLevel();
         BlockPos p = be.getBlockPos();
         for (Direction d : Direction.Plane.HORIZONTAL) {
@@ -260,21 +215,20 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
             if (s.getBlock() instanceof fr.pandoramc.content.GiantPartBlock) s = level.getBlockState(fr.pandoramc.content.GiantPartBlock.main(s, q));
             String id = BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
             if (!id.equals("filtre_a_eau") && !id.equals("recuperateur_eau")) continue;
-            Vec3 c = new Vec3(p.getX() + 0.5, p.getY() + 0.24, p.getZ() + 0.5), v = Vec3.atLowerCornerOf(d.getNormal());
-            tuyau(level, l, List.of(c.add(v.scale(0.38)), c.add(v.scale(0.95))), GROS * 1.2);
-            l.add(new Morceau(AABB.ofSize(c.add(v.scale(0.5)), 0.14 + 0.02 * Math.abs(v.x), 0.16, 0.14 + 0.02 * Math.abs(v.z)), BLEU, true, lumiere(level, c.add(v.scale(0.5)).add(0, 0.8, 0))));
+            Vec3 a = new Vec3(8, TuyauBlock.ECART, 8).relative(d, 7.5);
+            TuyauModel.tube(t.pieces, new TuyauBlock.Segment(a, d, 8));
+            t.pieces.add(TuyauModel.bague(a.relative(d, 1.5), d));
         }
     }
 
     // ---- le dessin ----
 
-    /** Relie ces points par des morceaux droits le long des axes, avec un coude à chaque angle. */
-    private static void tuyau(Level level, List<Morceau> l, List<Vec3> pts, double r) {
+    /** Ces points reliés le long des axes, sans point inutile. Monter avant d'avancer, descendre après : rien ne passe dans le sol. */
+    private static List<Vec3> droits(List<Vec3> pts) {
         List<Vec3> v = new ArrayList<>();
         for (Vec3 b : pts) {
             if (!v.isEmpty()) {
                 Vec3 a = v.getLast();
-                // Monter avant d'avancer, descendre après : le tuyau ne passe pas dans le sol.
                 if (b.y > a.y) v.add(a = new Vec3(a.x, b.y, a.z));
                 if (a.x != b.x) v.add(a = new Vec3(b.x, a.y, a.z));
                 if (a.z != b.z) v.add(new Vec3(b.x, a.y, b.z));
@@ -290,6 +244,12 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
             }
             s.add(b);
         }
+        return s;
+    }
+
+    /** Le petit tuyau souple : des morceaux droits le long des axes, avec un coude à chaque angle. */
+    private static void tuyau(Level level, List<Morceau> l, List<Vec3> pts, double r) {
+        List<Vec3> s = droits(pts);
         for (int i = 1; i < s.size(); i++) {
             Vec3 a = s.get(i - 1), b = s.get(i), d = b.subtract(a);
             int n = Math.max(1, Mth.ceil(d.length()));

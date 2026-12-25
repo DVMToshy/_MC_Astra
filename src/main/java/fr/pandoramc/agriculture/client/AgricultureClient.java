@@ -300,7 +300,7 @@ public final class AgricultureClient {
         Ui.smoothRound(g, x, y, W, niveau < 0 || cuve ? 46 : 58, 7, 0xC8141619);
         g.drawString(font, Ui.modernBold(mat.nom), x + 8, y + 6, Ui.TEXT, false);
         String etat = m.grille() ? "grillée" : !m.marche() ? lampe ? "éteinte" : "arrêt" : !m.courant() ? solaire ? "pas de soleil" : "pas de courant"
-                : m.sansCuve() ? "pas de cuve en marche" : niveau == 0 ? "réserve vide" : solaire ? "au soleil" : lampe ? "allumée" : "en marche";
+                : m.sansCuve() ? m.source() == null ? "aucun tuyau" : "cuve à l’arrêt" : niveau == 0 ? "réserve vide" : solaire ? "au soleil" : lampe ? "allumée" : "en marche";
         boolean bien = m.marche() && m.courant() && !m.grille() && !m.sansCuve() && niveau != 0;
         ligne(g, font, "État", etat, bien ? 0xFF7BD88F : 0xFFE0B060, x, y + 19);
         y += 31;
