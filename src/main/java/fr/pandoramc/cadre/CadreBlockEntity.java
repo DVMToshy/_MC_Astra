@@ -23,8 +23,15 @@ public class CadreBlockEntity extends BlockEntity {
     /** Présent tant que le serveur n'a pas encore dit ce que montre un cadre qu'on vient de poser : on ne dessine rien. */
     public static final ModelProperty<Boolean> ATTENTE = new ModelProperty<>();
 
+    /** Code d'un coffre énigme écrit au feutre sur la photo (voir {@link fr.pandoramc.content.Enigmes}). */
+    public static final ModelProperty<String> CODE = new ModelProperty<>();
+
     @Nullable
     private Tirage tirage;
+    private String code = "";
+    /** Serveur seulement : le coffre énigme que ce code ouvre. */
+    @Nullable
+    private BlockPos coffre;
     private boolean attente;
 
     public CadreBlockEntity(BlockPos pos, BlockState state) {
@@ -44,6 +51,23 @@ public class CadreBlockEntity extends BlockEntity {
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
 
+    @Nullable
+    public BlockPos coffre() {
+        return coffre;
+    }
+
+    public String code() {
+        return code;
+    }
+
+    /** Serveur : écrit le code de ce coffre sur la photo (vide et null : l'efface). */
+    public void ecrire(String code, @Nullable BlockPos coffre) {
+        this.code = code;
+        this.coffre = coffre;
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+
     /** Client : le joueur vient de poser le cadre, la réponse du serveur arrive. */
     void attendre() {
         if (tirage != null) return;
@@ -54,6 +78,8 @@ public class CadreBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        if (!code.isEmpty()) tag.putString("Code", code);
+        if (coffre != null) tag.putLong("Coffre", coffre.asLong());
         if (tirage == null) return;
         tag.putString("Photo", tirage.photo());
         tag.putString("Cadre", tirage.style());
@@ -65,12 +91,16 @@ public class CadreBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         String photo = tag.getString("Photo");
         tirage = photo.indexOf('/') < 0 ? null : new Tirage(photo, tag.getString("Cadre"), Mth.clamp(tag.getFloat("Taille"), 0.25F, 1));
+        code = tag.getString("Code");
+        coffre = tag.contains("Coffre") ? BlockPos.of(tag.getLong("Coffre")) : null;
         attente = false;
     }
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return saveCustomOnly(registries);
+        CompoundTag tag = saveCustomOnly(registries);
+        tag.remove("Coffre");   // l'endroit du coffre reste sur le serveur
+        return tag;
     }
 
     @Nullable
@@ -95,6 +125,6 @@ public class CadreBlockEntity extends BlockEntity {
 
     @Override
     public ModelData getModelData() {
-        return attente ? ModelData.builder().with(ATTENTE, true).build() : ModelData.builder().with(TIRAGE, tirage()).build();
+        return attente ? ModelData.builder().with(ATTENTE, true).build() : ModelData.builder().with(TIRAGE, tirage()).with(CODE, code).build();
     }
 }

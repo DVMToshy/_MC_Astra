@@ -194,6 +194,7 @@ abstract class GenerateContentTask extends DefaultTask {
         Set<String> withCode = [] as Set
         Set<String> noStorage = [] as Set
         Set<String> locked = [] as Set
+        Set<String> enigmes = [] as Set
         blockFiles.each { File json ->
             try {
                 def d = new JsonSlurper().parse(json, 'UTF-8')
@@ -204,6 +205,8 @@ abstract class GenerateContentTask extends DefaultTask {
                     if (d.rangement == false) noStorage << json.name[0..<-'.json'.length()]
                     // "verrouille": true -> clic droit sans effet (coffre délabré, bloqué) : la porte ne s'ouvre pas.
                     if (d.verrouille == true) locked << json.name[0..<-'.json'.length()]
+                    // "enigme": true -> coffre énigme : code écrit sur un cadre photo relié, loot réglé dans Systèmes › Loot.
+                    if (d.enigme == true) enigmes << json.name[0..<-'.json'.length()]
                 }
             } catch (Exception ignored) {}   // l'erreur sera signalée plus bas
         }
@@ -405,7 +408,8 @@ abstract class GenerateContentTask extends DefaultTask {
             Map c = blocks.find { it.id == closed }, o = blocks.find { it.id == open }
             BbModel mc = doorModels[closed], mo = doorModels[open]
             if (c == null || o == null || mc == null || mo == null) return   // erreur déjà signalée
-            boolean code = closed in withCode
+            boolean enigme = closed in enigmes
+            boolean code = enigme || closed in withCode
             boolean storage = !(closed in noStorage)
             boolean isLocked = closed in locked
             if (mc.drawer != mo.drawer) {
@@ -417,15 +421,15 @@ abstract class GenerateContentTask extends DefaultTask {
                 // "angle" = 0 (fermé) ou 1 (ouvert), "slide" = le déplacement complet, en pixels.
                 List slide = (0..2).collect { (mo.doorPivot[it] - mc.doorPivot[it]) as double }
                 c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
-                          pivot: mc.doorPivot as List, angle: 0d, partnerAngle: 1d, slide: slide, code: code, storage: storage, locked: isLocked]
+                          pivot: mc.doorPivot as List, angle: 0d, partnerAngle: 1d, slide: slide, code: code, storage: storage, locked: isLocked, enigme: enigme]
                 o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),
-                          pivot: mo.doorPivot as List, angle: 1d, partnerAngle: 0d, slide: slide, code: code, storage: storage, locked: isLocked]
+                          pivot: mo.doorPivot as List, angle: 1d, partnerAngle: 0d, slide: slide, code: code, storage: storage, locked: isLocked, enigme: enigme]
                 return
             }
             c.door = [open: false, partner: open, model: "${modId}:block/porte/${closed}".toString(),
-                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle, code: code, storage: storage, locked: isLocked]
+                      pivot: mc.doorPivot as List, angle: mc.doorAngle, partnerAngle: mo.doorAngle, code: code, storage: storage, locked: isLocked, enigme: enigme]
             o.door = [open: true, partner: closed, model: "${modId}:block/porte/${open}".toString(),
-                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code, storage: storage, locked: isLocked]
+                      pivot: mo.doorPivot as List, angle: mo.doorAngle, partnerAngle: mc.doorAngle, code: code, storage: storage, locked: isLocked, enigme: enigme]
         }
 
         // Échanges "poser" / "retirer" et états du générateur : le bloc cible doit exister.

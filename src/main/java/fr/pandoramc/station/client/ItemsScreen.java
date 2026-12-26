@@ -621,7 +621,10 @@ public class ItemsScreen extends Screen {
         List<String[]> loots = new ArrayList<>();
         loots.add(new String[]{"", "Aucune"});
         // Catégories créées dans Systèmes › Loot : choisir ici ajoute l'item (ou le bloc fouillable) à la catégorie.
-        for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) loots.add(new String[]{c.id(), c.name()});
+        for (fr.pandoramc.loot.Loot.Category c : fr.pandoramc.loot.Loot.categories()) {
+            // Les coffres énigmes ont déjà ce loot : les autres blocs n'y vont pas.
+            if (!isBlock(selected) || !c.id().equals(fr.pandoramc.loot.Loot.ENIGME)) loots.add(new String[]{c.id(), c.name()});
+        }
         int lx = isBlock(selected) ? ex : ex + half + 6;
         if (isBlock(selected)) {
             // Un bloc ne se fouille que dans une catégorie.
@@ -768,7 +771,7 @@ public class ItemsScreen extends Screen {
                 }
             }
             out.add(new fr.pandoramc.loot.Loot.Category(c.id(), c.name(), c.color(), c.rollsMin(), c.rollsMax(), c.reveal(),
-                    c.slotsMin(), c.slots(), c.respawn(), blocks, items));
+                    c.slotsMin(), c.slots(), c.respawn(), c.nouveauCode(), blocks, items));
         }
         String json = fr.pandoramc.loot.Loot.toJson(out, fr.pandoramc.loot.Loot.fuel()).toString();
         PacketDistributor.sendToServer(new fr.pandoramc.loot.LootNetwork.SavePayload(json));

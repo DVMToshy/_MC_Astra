@@ -101,7 +101,7 @@ public final class Keypad {
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity) || !code.matches("[0-9]{4}")) return false;
         if (set) {
             // Le code se choisit une seule fois : ensuite, seul le staff peut le changer (menu F6).
-            if (entity.hasCode() || !entity.canManage(player)) return false;
+            if (block.door().enigme() || entity.hasCode() || !entity.canManage(player)) return false;
             entity.setCode(code, player);
         } else {
             if (level.getGameTime() < entity.lockedUntil) return false;

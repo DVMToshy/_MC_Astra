@@ -36,7 +36,10 @@ public final class Loot {
     public record Entry(String item, int pct, int min, int max) {}
 
     public record Category(String id, String name, int color, int rollsMin, int rollsMax, int reveal, int slotsMin, int slots,
-                           int respawn, List<String> blocks, List<Entry> items) {}
+                           int respawn, boolean nouveauCode, List<String> blocks, List<Entry> items) {}
+
+    /** Catégorie toujours présente : le loot des coffres énigmes qu'aucune autre catégorie n'a pris. */
+    public static final String ENIGME = "enigme";
 
     /**
      * Récolte de carburant (Systèmes › Loot › Carburant) : sur ce bloc, un jerrican vide se remplit (20 L).
@@ -71,6 +74,12 @@ public final class Loot {
     }
 
     public static @Nullable Category forBlock(Block block) {
+        if (fr.pandoramc.content.Enigmes.est(block)) {
+            // Même loot pour la version ouverte (celle qu'on voit pendant la fouille) que pour la version fermée.
+            if (!fr.pandoramc.content.Enigmes.estFerme(block)) block = BuiltInRegistries.BLOCK.get(((fr.pandoramc.content.ContentDoorBlock) block).door().partner());
+            Category c = byBlock.get(BuiltInRegistries.BLOCK.getKey(block).toString());
+            return c != null ? c : categories.stream().filter(x -> x.id().equals(ENIGME)).findFirst().orElse(null);
+        }
         return byBlock.get(BuiltInRegistries.BLOCK.getKey(block).toString());
     }
 
@@ -109,6 +118,7 @@ public final class Loot {
                 // JSON abîmé : on garde une liste vide plutôt que de planter.
             }
         }
+        if (list.stream().noneMatch(c -> c.id().equals(ENIGME))) list.add(0, enigmeDefaut());
         // Jamais réglé : les blocs à carburant du mod avec leurs valeurs de base.
         if (fuels == null) fuels = new ArrayList<>(fuelDefaults.get());
         Map<String, Fuel> fb = new ConcurrentHashMap<>();
@@ -138,6 +148,7 @@ public final class Loot {
             o.addProperty("slotsMin", c.slotsMin());
             o.addProperty("slots", c.slots());
             o.addProperty("respawn", c.respawn());
+            o.addProperty("nouveauCode", c.nouveauCode());
             JsonArray blocks = new JsonArray();
             c.blocks().forEach(blocks::add);
             o.add("blocks", blocks);
@@ -180,6 +191,17 @@ public final class Loot {
                 o.has("stockage") && o.get("stockage").isJsonPrimitive() && o.get("stockage").getAsBoolean());
     }
 
+    /** Un peu de tout pour commencer : l'admin change ce qu'il veut dans Systèmes › Loot. */
+    private static Category enigmeDefaut() {
+        List<Entry> items = new ArrayList<>();
+        for (Entry e : List.of(new Entry("pandoramc:conserve", 60, 1, 2), new Entry("pandoramc:bandage", 45, 1, 2), new Entry("pandoramc:pile", 45, 1, 3),
+                new Entry("pandoramc:paquet_de_cigarettes", 35, 1, 2), new Entry("pandoramc:corde", 30, 1, 1), new Entry("pandoramc:boite_de_munitions", 20, 1, 1),
+                new Entry("pandoramc:antibiotiques", 15, 1, 1), new Entry("pandoramc:lampe_torche", 10, 1, 1))) {
+            if (item(e.item()) != Items.AIR) items.add(e);
+        }
+        return new Category(ENIGME, "Coffres énigmes", 0xC7B3FF, 2, 4, 15, 9, 9, 60, true, List.of(), List.copyOf(items));
+    }
+
     private static @Nullable Category parse(JsonObject o) {
         String id = str(o, "id", "");
         if (!id.matches("[a-z0-9_]{1,24}")) return null;
@@ -198,7 +220,7 @@ public final class Loot {
         int slotsMin = clamp(num(o, "slotsMin", slots), MIN_SLOTS, slots);
         int respawn = clamp(num(o, "respawn", 10), 0, 1440);
         List<String> blocks = new ArrayList<>();
-        if (o.has("blocks") && o.get("blocks").isJsonArray()) {
+        if (!id.equals(ENIGME) && o.has("blocks") && o.get("blocks").isJsonArray()) {
             for (JsonElement e : o.getAsJsonArray("blocks")) {
                 ResourceLocation rl = ResourceLocation.tryParse(e.getAsString());
                 if (rl != null && BuiltInRegistries.BLOCK.containsKey(rl) && !blocks.contains(rl.toString()) && blocks.size() < 64) {
@@ -218,7 +240,8 @@ public final class Loot {
                 items.add(new Entry(rl.toString(), clamp(num(i, "pct", 25), 0, 100), min, clamp(num(i, "max", min), min, 64)));
             }
         }
-        return new Category(id, name, color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn, List.copyOf(blocks), List.copyOf(items));
+        return new Category(id, name, color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn,
+                !o.has("nouveauCode") || !o.get("nouveauCode").isJsonPrimitive() || o.get("nouveauCode").getAsBoolean(), List.copyOf(blocks), List.copyOf(items));
     }
 
     private static String str(JsonObject o, String key, String fallback) {

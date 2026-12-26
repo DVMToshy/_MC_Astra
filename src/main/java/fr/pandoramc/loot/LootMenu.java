@@ -151,6 +151,12 @@ public class LootMenu extends AbstractContainerMenu {
         super.removed(p);
         box.stopOpen(p);
         if (p instanceof ServerPlayer sp && hovered >= 0) LootNetwork.anim(sp, SearchAnim.STOP, ItemStack.EMPTY);
+        if (p instanceof ServerPlayer sp && pos != null) fr.pandoramc.content.Enigmes.quitte(sp, pos);   // coffre énigme : la porte se referme
+    }
+
+    /** Bloc fouillé (serveur seulement, null côté client). */
+    public @Nullable BlockPos pos() {
+        return pos;
     }
 
     static boolean isDust(ItemStack stack) {

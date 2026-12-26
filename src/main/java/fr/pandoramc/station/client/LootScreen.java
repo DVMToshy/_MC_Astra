@@ -35,6 +35,7 @@ public class LootScreen extends Screen {
     private static final class Cat {
         String id, name;
         int color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn;
+        boolean nouveauCode = true;
         final List<String> blocks = new ArrayList<>();
         final List<int[]> nums = new ArrayList<>(); // pct, min, max pour chaque item
         final List<String> items = new ArrayList<>();
@@ -42,7 +43,12 @@ public class LootScreen extends Screen {
         Loot.Category freeze() {
             List<Loot.Entry> entries = new ArrayList<>();
             for (int i = 0; i < items.size(); i++) entries.add(new Loot.Entry(items.get(i), nums.get(i)[0], nums.get(i)[1], nums.get(i)[2]));
-            return new Loot.Category(id, name, color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn, List.copyOf(blocks), entries);
+            return new Loot.Category(id, name, color, rollsMin, rollsMax, reveal, slotsMin, slots, respawn, nouveauCode, List.copyOf(blocks), entries);
+        }
+
+        /** La catégorie de base des coffres énigmes : toujours là, pour tous ceux qu'aucune autre catégorie n'a pris. */
+        boolean enigme() {
+            return id.equals(Loot.ENIGME);
         }
     }
 
@@ -116,12 +122,14 @@ public class LootScreen extends Screen {
             d.slotsMin = c.slotsMin();
             d.slots = c.slots();
             d.respawn = c.respawn();
+            d.nouveauCode = c.nouveauCode();
             d.blocks.addAll(c.blocks());
             for (Loot.Entry e : c.items()) {
                 d.items.add(e.item());
                 d.nums.add(new int[]{e.pct(), e.min(), e.max()});
             }
-            cats.add(d);
+            if (d.enigme()) cats.add(0, d);   // toujours en premier
+            else cats.add(d);
         }
         sel = 0;
         for (int i = 0; i < cats.size(); i++) if (cats.get(i).id.equals(keep)) sel = i;
@@ -397,6 +405,15 @@ public class LootScreen extends Screen {
         inline(g, c.respawn == 0 ? "aussitôt" : duration(c.respawn), ex + ew - 108, y + 9, 100, hx, hy,
                 d -> c.respawn = clamp(c.respawn + d * respawnStep(c.respawn, d), 0, 1440));
         y += 40;
+        // Coffres énigmes : le code change-t-il quand le loot revient ?
+        if (c.enigme() || c.blocks.stream().anyMatch(b -> fr.pandoramc.content.Enigmes.est(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(b))))) {
+            Ui.smoothRound(g, ex, y, ew, 34, 8, 0x12FFFFFF);
+            g.drawString(font, Ui.modernBold("Code du coffre énigme"), ex + 9, y + 6, Ui.TEXT, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.nouveauCode ? "Un nouveau code s'écrit sur la photo quand le loot revient."
+                    : "Le code écrit sur la photo reste toujours le même.", ew - 135)), ex + 9, y + 19, 0xFF8A8E95, false);
+            segments(g, ex + ew - 118, y + 9, 110, new String[]{"Change", "Reste"}, c.nouveauCode ? 0 : 1, hx, hy, k -> c.nouveauCode = k == 0);
+            y += 40;
+        }
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Chaque case du coffre est sous un voile : le joueur passe la souris dessus pour la fouiller.", ew)),
                 ex, y, 0xFF8A8E95, false);
         y += 16;
@@ -450,6 +467,14 @@ public class LootScreen extends Screen {
         y += 30;
         y = button(g, "+ Ajouter des items", ex, y, ew, hx, hy, () -> openPicker("items")) + 8;
 
+        if (c.enigme()) {
+            renderEnigmes(g, ex, y, ew);
+            y += enigmesH;
+            contentH = y + scroll - top;
+            g.disableScissor();
+            return;
+        }
+
         // Blocs
         g.drawString(font, Ui.modernBold("Fouillable sur"), ex, y, Ui.TEXT, false);
         Component cd = Ui.modern("clic droit sur ces blocs");
@@ -495,6 +520,37 @@ public class LootScreen extends Screen {
         y += 22;
         contentH = y + scroll - top;
         g.disableScissor();
+    }
+
+    // ---- coffres énigmes ----
+
+    private int enigmesH = 0;
+
+    /** Les coffres qui utilisent ce loot : tous les coffres énigmes, sauf ceux ajoutés à une autre catégorie. */
+    private void renderEnigmes(GuiGraphics g, int ex, int y0, int ew) {
+        int y = y0, bx = ex;
+        g.drawString(font, Ui.modernBold("Coffres énigmes concernés"), ex, y, Ui.TEXT, false);
+        y += 13;
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (!fr.pandoramc.content.Enigmes.estFerme(block) || owner(BuiltInRegistries.BLOCK.getKey(block).toString(), cat()) != null) continue;
+            String name = blockName(block);
+            int cw = Math.min(150, font.width(Ui.modern(name)) + 28);
+            if (bx + cw > ex + ew) {
+                bx = ex;
+                y += 22;
+            }
+            Ui.smoothRound(g, bx, y, cw, 20, 6, 0x1CFFFFFF);
+            g.renderItem(new ItemStack(block.asItem()), bx + 2, y + 2);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, cw - 26)), bx + 20, ty(y, 20), Ui.TEXT, false);
+            bx += cw + 4;
+        }
+        if (bx > ex) y += 26;
+        for (String t : new String[]{"Pour donner un autre loot à l'un d'eux, ajoute-le à une autre catégorie.",
+                "Le relier : accroupi + clic droit dessus, puis clic droit sur une photo posée."}) {
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, t, ew)), ex, y, 0xFF8A8E95, false);
+            y += 12;
+        }
+        enigmesH = y + 8 - y0;
     }
 
     // ---- carburant ----
@@ -705,6 +761,8 @@ public class LootScreen extends Screen {
             for (Block block : BuiltInRegistries.BLOCK) {
                 if (block.asItem() == Items.AIR) continue;
                 if (picker.equals("carburant") && !fuelCandidate(block)) continue;
+                // La version ouverte d'un coffre énigme suit toujours la version fermée.
+                if (fr.pandoramc.content.Enigmes.est(block) && !fr.pandoramc.content.Enigmes.estFerme(block)) continue;
                 ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(block);
                 if (!matches(rl, blockName(block), q)) continue;
                 (rl.getNamespace().equals("pandoramc") ? mod : other).add(rl);

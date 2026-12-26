@@ -85,6 +85,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `composants` | Machine à composants : `{ "arret": id, "marche": id }` = les deux blocs (à l'arrêt, en marche) qui se remplacent |
 | `armurier` | Établi d'armes : `{ "x": 8, "y": 15.5, "z": 6 }` = où l'arme en cours de montage est posée sur le modèle, en pixels |
 | `code` | Avec `ouvert` : `true` = un pavé numérique demande un code à 4 chiffres pour l'ouvrir (choisi par celui qui le pose) |
+| `enigme` | Avec `ouvert` : `true` = coffre énigme. Son code est tiré par le jeu et écrit sur un cadre photo : accroupi + clic droit sur le coffre, puis clic droit sur le cadre (staff ou créatif). Son loot, sa réapparition et le changement de code se règlent dans F6 › Systèmes › Loot |
 
 **Bloc qui s'ouvre** : les deux modèles (fermé et ouvert) rangent les cubes de la porte dans un groupe (dossier Blockbench) nommé `porte`, dont l'origine est sur la charnière. Dans le modèle ouvert, ces cubes sont tournés autour de Y depuis cette origine (22,5° ou 45°). En jeu, un clic droit fait pivoter la porte et change de version ; cassé, le bloc ouvert redonne le bloc fermé.
 

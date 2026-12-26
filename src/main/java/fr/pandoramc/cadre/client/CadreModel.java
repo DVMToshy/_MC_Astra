@@ -69,6 +69,8 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
         }
         cadres = c;
         photos = p;
+        CodePhoto.charger(p, event.getTextureGetter().apply(new Material(TextureAtlas.LOCATION_BLOCKS,
+                ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "block/cadre/code"))));
         for (Block block : BuiltInRegistries.BLOCK) {
             if (!(block instanceof CadreBlock)) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
@@ -92,11 +94,13 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
         Matrix4f m = new Matrix4f().translate(0.5F, 0, 0.5F).rotateY((float) Math.toRadians(-CadreBlock.angle(state))).translate(-0.5F, 0, -0.5F)
                 .translate(x, y, z).scale(t.taille()).translate(-x, -y, -z);
         IQuadTransformer place = QuadTransformers.applying(new Transformation(m));
+        String code = data.get(CadreBlockEntity.CODE);
         List<BakedQuad> out = new ArrayList<>();
         for (Direction s : FACES) for (BakedQuad q : cadre.getQuads(state, s, rand, ModelData.EMPTY, null)) {
             BakedQuad n = place.process(q);
             TextureAtlasSprite sprite = q.getSprite();
             boolean estPhoto = sprite.contents().name().getPath().endsWith("_1");   // la photo d'exemple du modèle
+            if (estPhoto && code != null && !code.isEmpty() && q.getDirection() == Direction.NORTH) CodePhoto.ecrire(out, n, sprite, Direction.rotate(m, Direction.NORTH), t.photo(), code);
             if (estPhoto) changerPhoto(n.getVertices(), sprite, photo);
             out.add(new BakedQuad(n.getVertices(), q.getTintIndex(), Direction.rotate(m, q.getDirection()), estPhoto ? photo : sprite, q.isShade(), q.hasAmbientOcclusion()));
         }

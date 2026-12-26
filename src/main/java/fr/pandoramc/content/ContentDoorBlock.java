@@ -55,11 +55,12 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
      * @param code         true : un pavé numérique demande un code pour l'ouvrir
      * @param storage      false : la porte s'ouvre et se ferme, mais il n'y a rien à l'intérieur (pas d'écran)
      * @param locked       true : bloqué (coffre délabré), le clic droit ne fait rien
+     * @param enigme       true : coffre énigme, son code est écrit sur un cadre photo et il contient du loot (voir {@link Enigmes})
      * @param slide        tiroir (caisse enregistreuse) : déplacement complet en pixels, de fermé à ouvert ; null pour une porte.
      *                     Pour un tiroir, angle et partnerAngle valent 0 (fermé) ou 1 (ouvert).
      */
     public record Door(boolean open, ResourceLocation partner, ResourceLocation model, float angle, float partnerAngle,
-                       float[] pivot, boolean code, boolean storage, boolean locked, @Nullable float[] slide) {
+                       float[] pivot, boolean code, boolean storage, boolean locked, boolean enigme, @Nullable float[] slide) {
         public boolean drawer() {
             return slide != null;
         }
@@ -75,6 +76,7 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
                     json.has("code") && json.get("code").getAsBoolean(),
                     !json.has("storage") || json.get("storage").getAsBoolean(),
                     json.has("locked") && json.get("locked").getAsBoolean(),
+                    json.has("enigme") && json.get("enigme").getAsBoolean(),
                     s == null ? null : new float[] {s.get(0).getAsFloat(), s.get(1).getAsFloat(), s.get(2).getAsFloat()});
         }
     }
@@ -145,6 +147,10 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity) || entity.busy(level)) return InteractionResult.CONSUME;
         if (!(BuiltInRegistries.BLOCK.get(door.partner()) instanceof ContentDoorBlock)) return InteractionResult.PASS;
+        if (door.enigme()) {
+            if (player instanceof ServerPlayer sp && level instanceof ServerLevel server) Enigmes.clic(sp, server, pos, this, entity);
+            return InteractionResult.CONSUME;
+        }
 
         if (!door.open()) {
             if (door.code() && player instanceof ServerPlayer serverPlayer) {
@@ -229,6 +235,10 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
 
     /** L'écran du coffre : ses 9 cases et l'inventaire du joueur. Le fermer referme la porte. */
     private void showContents(ServerPlayer player, DoorBlockEntity entity, BlockState state) {
+        if (door.enigme()) {
+            Enigmes.montrer(player, player.serverLevel(), entity.getBlockPos(), entity);
+            return;
+        }
         // Titre : le nom du bloc fermé (« Coffre-fort », pas « Coffre-fort (ouvert) »).
         Block named = door.open() ? BuiltInRegistries.BLOCK.get(door.partner()) : this;
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new SafeMenu(id, inventory, entity.items()),
@@ -241,12 +251,22 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
      */
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (!door.open() || !(level.getBlockEntity(pos) instanceof DoorBlockEntity entity)) return;
+        if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity)) return;
+        if (!door.open()) {
+            if (door.enigme()) Enigmes.reapparaitre(level, pos, state, entity);
+            return;
+        }
         if (entity.closing) {
             if (swap(level, pos, state)) {
+                if (door.enigme() && level.getBlockEntity(pos) instanceof DoorBlockEntity now) Enigmes.programmer(level, pos, now);
                 if (door.drawer()) level.playSound(null, pos, SoundEvents.BARREL_CLOSE, SoundSource.BLOCKS, 0.8f, 1.5f);
                 else level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1f, 0.9f);
             }
+            return;
+        }
+        if (entity.refermer) {   // coffre énigme déjà vidé
+            entity.refermer = false;
+            if (!Enigmes.regarde(level, pos, null)) closeDoor(level, pos, entity);
             return;
         }
         UUID who = entity.pendingViewer;
@@ -275,7 +295,10 @@ public class ContentDoorBlock extends ContentBlock implements EntityBlock {
         if (!(newState.getBlock() instanceof ContentDoorBlock)) {
             // Cassé : son contenu tombe par terre.
             if (level.getBlockEntity(pos) instanceof DoorBlockEntity entity) Containers.dropContents(level, pos, entity.items());
-            if (level instanceof ServerLevel server) Safes.remove(server, pos);
+            if (level instanceof ServerLevel server) {
+                Safes.remove(server, pos);
+                if (door.enigme() && level.getBlockEntity(pos) instanceof DoorBlockEntity entity) Enigmes.casse(server, pos, entity);
+            }
             if (level.getBlockState(pos.above()).is(ContentDoors.TOP.get())) level.removeBlock(pos.above(), false);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);

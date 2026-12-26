@@ -168,7 +168,8 @@ public final class LootNetwork {
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         Player player = event.getEntity();
         Loot.Category category = Loot.forBlock(event.getLevel().getBlockState(event.getPos()).getBlock());
-        if (category == null) return;
+        // Coffre énigme : il faut d'abord taper son code, il ouvre la fouille lui-même.
+        if (category == null || fr.pandoramc.content.Enigmes.est(event.getLevel().getBlockState(event.getPos()).getBlock())) return;
         // Outil à carburant en main sur un bloc à carburant (F6 › Loot › Carburant) : on remplit, on ne fouille pas.
         if (fr.pandoramc.carburant.Pompage.isFuelClick(player, event.getLevel(), event.getPos(), event.getItemStack())) return;
         // En créatif, accroupi : on peut toujours poser des blocs contre la caisse.
@@ -182,7 +183,20 @@ public final class LootNetwork {
             sp.displayClientMessage(Component.literal("Approche-toi pour fouiller"), true);
             return;
         }
+        fouiller(sp, level, pos, category, 0);
+    }
+
+    /**
+     * Ouvre la fouille de ce bloc, ou montre qu'il est déjà vidé.
+     * @param vide temps du monde jusqu'auquel il reste vide même si le serveur a redémarré entre-temps (coffres énigmes), 0 sinon
+     * @return quand son loot réapparaîtra
+     */
+    public static long fouiller(ServerPlayer sp, ServerLevel level, BlockPos pos, Loot.Category category, long vide) {
         Spot spot = SPOTS.get(key(level, pos));
+        if (spot == null && level.getGameTime() < vide) {
+            PacketDistributor.sendToPlayer(sp, EmptyPayload.INSTANCE);
+            return vide;
+        }
         if (spot != null && level.getGameTime() < spot.until()) {
             // Pas de nouvelle fouille avant la réapparition ; s'il reste du loot, on peut le reprendre.
             if (hasLoot(spot)) {
@@ -191,12 +205,18 @@ public final class LootNetwork {
                 // Déjà vidé : rien ne s'ouvre, juste une petite case vide « … » un instant à l'écran.
                 PacketDistributor.sendToPlayer(sp, EmptyPayload.INSTANCE);
             }
-            return;
+            return spot.until();
         }
         spot = new Spot(Loot.roll(category, level.random), level.random.nextLong(),
                 level.getGameTime() + Math.max(1L, category.respawn() * 1200L), new int[]{0});
         SPOTS.put(key(level, pos), spot);
         open(sp, level, pos, category, spot);
+        return spot.until();
+    }
+
+    /** Bloc cassé : ce qu'il contenait est oublié. */
+    public static void oublier(ServerLevel level, BlockPos pos) {
+        SPOTS.remove(key(level, pos));
     }
 
     static void rummageSound(ServerPlayer player) {
