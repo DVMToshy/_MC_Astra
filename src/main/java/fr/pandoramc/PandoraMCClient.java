@@ -166,6 +166,9 @@ public class PandoraMCClient {
         fr.pandoramc.blessures.client.SoinsAnimations.init(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.SoinsAnimations.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.QteSoinClient.class);
+        // Coma : vue du ciel, voile rouge et compte à rebours.
+        modEventBus.addListener(fr.pandoramc.coma.client.ComaClient::couches);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.coma.client.ComaClient.class);
         // Barre de soif au-dessus de la faim.
         fr.pandoramc.thirst.client.ThirstHud.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.thirst.client.ThirstHud.class);

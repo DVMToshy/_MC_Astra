@@ -115,6 +115,9 @@ public class PandoraMC {
         // Blessures visibles sur le skin : bleus, coupures et balles à l'endroit touché.
         fr.pandoramc.blessures.Blessures.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Blessures.class);
+        // Coma à la place de la mort.
+        fr.pandoramc.coma.Coma.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.coma.Coma.class);
         // Système Médical : objets de soin, saignement et leurs réglages.
         modEventBus.addListener(fr.pandoramc.blessures.Soins::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);

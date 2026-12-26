@@ -20,7 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Poses de mort des PNJ humains (marchands et bandits). À la mort, le serveur essaie toutes les poses autour du
+ * Poses de mort des PNJ humains (marchands et bandits), et des joueurs dans le coma. À la mort, le serveur essaie toutes les poses autour du
  * corps (sol, marches, murs, vide) et choisit celle qui passe le mieux, dans le sens du coup reçu. Le client
  * recalcule ensuite les mêmes positions, en posant chaque bras et chaque jambe sur le sol qu'il a dessous.
  *
@@ -102,10 +102,7 @@ public final class Morts {
 
         /** À appeler à la mort, serveur seulement. */
         public <T extends LivingEntity & Cadavre> void mort(T e, DamageSource source) {
-            Vec3 from = source.getSourcePosition();
-            double dx = from == null ? 0 : e.getX() - from.x, dz = from == null ? 0 : e.getZ() - from.z;
-            // Sans origine (chute, faim…) : il tombe en arrière.
-            sens = dx * dx + dz * dz < 1.0E-3 ? e.yBodyRot + 180F : (float) (Mth.atan2(-dx, dz) * Mth.RAD_TO_DEG);
+            sens = sens(e, source);
             // Il s'écroule sur place au lieu de glisser debout.
             e.setDeltaMovement(e.getDeltaMovement().multiply(0.2, 1.0, 0.2));
             choose(e);
@@ -125,8 +122,21 @@ public final class Morts {
 
         private <T extends LivingEntity & Cadavre> void choose(T e) {
             choisie = e.position();
-            e.poseMort(choisir(new Terrain(e.level(), choisie), choisie, sens, e.yBodyRot, e.getRandom()));
+            e.poseMort(choisir(e, sens));
         }
+    }
+
+    /** Vers où il tombe : dans le sens du coup reçu, ou en arrière sans origine (chute, faim…). */
+    public static float sens(LivingEntity e, DamageSource source) {
+        Vec3 from = source.getSourcePosition();
+        double dx = from == null ? 0 : e.getX() - from.x, dz = from == null ? 0 : e.getZ() - from.z;
+        return dx * dx + dz * dz < 1.0E-3 ? e.yBodyRot + 180F : (float) (Mth.atan2(-dx, dz) * Mth.RAD_TO_DEG);
+    }
+
+    /** La pose qui passe le mieux là où il est. */
+    public static Quaternionf choisir(LivingEntity e, float sens) {
+        Vec3 pos = e.position();
+        return choisir(new Terrain(e.level(), pos), pos, sens, e.yBodyRot, e.getRandom());
     }
 
     private static Quaternionf choisir(Terrain t, Vec3 pos, float sens, float regard, RandomSource random) {

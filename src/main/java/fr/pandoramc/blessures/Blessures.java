@@ -385,7 +385,7 @@ public final class Blessures {
         trace(player).ajouter(player);
         if (player.tickCount % PERIODE != 0) return;
         List<Suivi> avant = player.getData(DATA);
-        if (avant.isEmpty()) return;
+        if (avant.isEmpty() || fr.pandoramc.coma.Coma.actif(player)) return;
         List<Suivi> apres = new ArrayList<>();
         boolean visible = false;
         for (Suivi s : avant) {
@@ -436,6 +436,12 @@ public final class Blessures {
     static void guerirInfection(ServerPlayer player) {
         changer(player, player.getData(DATA).stream().map(s -> s.infecte() > 0
                 ? s.avec(s.sale(), -Math.min(s.infecte(), Soins.get().infection().maladie() * 1200)) : s).toList());
+    }
+
+    /** Il se relève du coma : ses blessures et ses garrots sont partis, comme après une mort. */
+    public static void repartir(ServerPlayer player) {
+        changer(player, List.of());
+        Garrots.effacer(player);
     }
 
     /** Perte de vie d'un joueur qui saigne, si elle est réglée ; elle ne tue pas. */
