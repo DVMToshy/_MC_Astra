@@ -368,7 +368,8 @@ public final class QteSoinClient {
         long now = Util.getMillis();
         float faute = 1 - Math.min(1, (now - g.fauteA) / 350F), ok = 1 - Math.min(1, (now - g.etapeA) / 300F);
         Ecran t = new Ecran(gr, g.objet, cx + faute * 4 * Mth.sin(now * 0.06F), cy, rayon);
-        t.fond();
+        // Les mains du soignant passent devant la poitrine : on ne les assombrit presque pas.
+        t.fond(g.p.acte() == Soins.DEFIBRILLER ? 0.3F : 1);
         if (g.resultat < 0) {
             g.jeu.dessiner(t);
             if (ok > 0) t.anneau(0, 0, 1.32F + 0.12F * (1 - ok), 0.05F, 0, 1, QteSoin.alpha(VERT, ok));
@@ -467,9 +468,10 @@ public final class QteSoinClient {
         }
 
         /** Halo sombre derrière le jeu, pour bien voir les gestes. */
-        void fond() {
-            bande(ox, oy, 0, 0x78101216, r * 1.05F, 0x68101216, 0, 1);
-            bande(ox, oy, r * 1.05F, 0x68101216, r * 1.55F, 0x00101216, 0, 1);
+        void fond(float force) {
+            int milieu = QteSoin.alpha(0x78101216, force), bord = QteSoin.alpha(0x68101216, force);
+            bande(ox, oy, 0, milieu, r * 1.05F, bord, 0, 1);
+            bande(ox, oy, r * 1.05F, bord, r * 1.55F, 0x00101216, 0, 1);
         }
 
         @Override
