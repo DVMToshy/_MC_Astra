@@ -166,6 +166,9 @@ public class PandoraMC {
         // Jeux de plateau à deux : échecs et dames.
         fr.pandoramc.plateau.Plateaux.register(modEventBus);
         fr.pandoramc.cadre.Cadres.register(modEventBus);
+        // Drapeaux de faction : blason fait sur le PC administration.
+        fr.pandoramc.blason.Drapeaux.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.blason.Drapeaux.class);
         // Appareil photo instantané : photos prises en jeu, à mettre dans un cadre vide.
         fr.pandoramc.polaroid.Polaroid.register(modEventBus);
         fr.pandoramc.tente.Tentes.BLOCK_ENTITIES.register(modEventBus);

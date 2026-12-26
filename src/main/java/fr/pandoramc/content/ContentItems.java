@@ -129,6 +129,7 @@ public final class ContentItems {
             if (json.has("comptes") && json.get("comptes").getAsBoolean()) fr.pandoramc.comptes.Ledgers.add(block);
             if (json.has("plateau")) fr.pandoramc.plateau.Plateaux.add(block);
             if (json.has("cadre")) fr.pandoramc.cadre.Cadres.add(block);
+            if (json.has("drapeau")) fr.pandoramc.blason.Drapeaux.add(block);
             if (json.has("amenager")) fr.pandoramc.tente.Tentes.add(block);
             boolean catalogue = json.has("catalogue") && json.get("catalogue").getAsBoolean();
             if (catalogue) fr.pandoramc.catalogue.Catalogues.add(block);
@@ -269,6 +270,7 @@ public final class ContentItems {
         if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
         if (json.has("sonnette") && json.get("sonnette").getAsBoolean()) return new fr.pandoramc.immobilier.SonnetteBlock(props, box);
         if (json.has("cadre")) return new fr.pandoramc.cadre.CadreBlock(props, box, json.has("cadre_vide") ? json.get("cadre_vide").getAsString() : null);
+        if (json.has("drapeau")) return new fr.pandoramc.blason.DrapeauBlock(props, box);
         if (json.has("contenant")) {
             return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
         }

@@ -265,7 +265,14 @@ public class FactionAdminScreen extends Screen {
             final int c = COLORS[k];
             hit(sx, y, 14, 14, () -> set("couleur", c));
         }
+        // Blason fait par la faction sur son PC administration : l'admin peut l'effacer (dessin déplacé...).
         y += 22;
+        if (f.has("blason") && f.get("blason").getAsBoolean()) {
+            label(g, "Blason", x, y + 4);
+            pill(g, "Effacer", cx, y, 60, 15, false, mx, my, () -> send("effacer_blason", shownKey, null));
+            g.drawString(font, Ui.modern("fait au PC administration"), cx + 66, y + 4, Ui.MUTED, false);
+            y += 21;
+        }
 
         // Portée des terminaux.
         label(g, "Portée", x, y + 4);

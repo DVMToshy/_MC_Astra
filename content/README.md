@@ -78,6 +78,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `toxique` | Avec `surfaces` : `true` = empoisonne les joueurs proches (rayon et force dans F6 › Systèmes › Flore, plante par plante) |
 | `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
 | `cadre` | `true` : cadre photo, posé sur un bloc (16 directions) ou accroché au mur ; photo, cadre et taille tirés au hasard à la pose (voir « Photos et cadres »). `mon_bloc_mur.bbmodel` = l'objet dans l'inventaire |
+| `drapeau` | `true` : drapeau de faction, sur un mât (sol) ou sous une barre (mur). Il prend le blason de la faction de celui qui le pose. Demande aussi `mon_bloc_haut.bbmodel` (haut du mât, dessiné 32 px plus haut) et `mon_bloc_mur.bbmodel` (la barre) ; la toile est dessinée par le jeu |
 | `cadre_vide` | Avec `cadre` : le style du cadre (`recup`, `metal`...) = cadre vide, sans tirage. On y met une photo prise avec l'appareil instantané (`polaroid`) ; vide, clic droit change sa forme et accroupi sa taille. |
 | `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `plateau` | Jeu à deux joueurs : `echecs` ou `dames`. Le modèle n'est que le plateau (cases de 1 à 15 px, dessus à 1 px) ; les pièces sont dessinées par le jeu. `mon_bloc_objet.bbmodel` = l'item avec ses pièces |

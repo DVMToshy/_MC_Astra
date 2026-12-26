@@ -134,6 +134,14 @@ public final class BaseAdmin {
                         msg = "Comptes et grades effacés : le PC administration redemandera la création.";
                     }
                 }
+                case "effacer_blason" -> {
+                    Bases.Base b = Bases.get(server, key);
+                    if (b != null) {
+                        b.blason = null;
+                        Bases.edit(server, key);
+                        msg = "Blason effacé.";
+                    }
+                }
                 case "supprimer" -> {
                     String nom = Bases.name(server, key);
                     if (Bases.delete(server, key)) msg = "Faction « " + nom + " » supprimée : ses membres sont libres.";
@@ -188,6 +196,7 @@ public final class BaseAdmin {
             f.addProperty("nom", Bases.name(server, key));
             f.addProperty("nomPerso", b != null && !b.name.isBlank());
             f.addProperty("couleur", b == null ? Bases.DEFAULT_COLOR : b.color);
+            f.addProperty("blason", b != null && b.blason != null);
             f.addProperty("portee", b == null ? Bases.RANGE : b.range);
             f.addProperty("pannes", b == null ? 2 : b.pannes);
             f.addProperty("verrou", b != null && b.verrou);

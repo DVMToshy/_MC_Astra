@@ -12,12 +12,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.blason.Blason;
 import fr.pandoramc.laptop.LaptopNetwork;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
@@ -44,7 +46,7 @@ public final class Comptes {
             {"comptes", "Créer et gérer les comptes"},
             {"membres", "Ajouter et virer des membres"},
             {"grades", "Gérer les grades et permissions"},
-            {"faction", "Renommer la faction"},
+            {"faction", "Nom, couleur et blason de la faction"},
             {"generateur", "Voir le générateur"},
             {"gestion", "Voir la gestion (trocs, PNJ)"},
             {"reserve", "Coffre des PNJ marchands (Maj + clic droit)"},
@@ -55,6 +57,8 @@ public final class Comptes {
             {"immobilier", "Gérer toute l'agence immobilière"},
             {"immobilier.expulser", "Expulser un habitant"}};
     public static final int MAX_ACCOUNTS = 64, MAX_GRADES = 12, MAX_NAME = 24;
+
+    private static final Gson GSON = new Gson();
 
     private Comptes() {}
 
@@ -616,6 +620,14 @@ public final class Comptes {
                 Bases.rename(player.server, key, nom);
                 return "Faction renommée.";
             }
+            case "faction.blason" -> {
+                if (!has(b, me, "faction")) return "Accès refusé.";
+                Blason blason = GSON.fromJson(o.get("blason"), Blason.class);
+                if (blason == null) return "Blason illisible.";
+                b.blason = blason;
+                b.color = integer(o, "couleur", b.color) & 0xFFFFFF;
+                return "Blason enregistré : les drapeaux posés changent aussi.";
+            }
             default -> {
                 return null;
             }
@@ -739,6 +751,7 @@ public final class Comptes {
         int myRank = rank(b, gradeOf(b, me));
         o.addProperty("faction", Bases.name(player.server, key));
         o.addProperty("couleur", Bases.color(player.server, key));
+        o.add("blason", GSON.toJsonTree(Bases.blason(b)));
         o.addProperty("moi", me.pseudo);
         o.addProperty("rang", myRank);
         JsonObject droits = new JsonObject();
@@ -867,6 +880,9 @@ public final class Comptes {
     /** Remet la faction à zéro : comptes et grades effacés, le PC administration redemande sa création. */
     static void reset(Bases.Base b) {
         b.creee = false;
+        // Une nouvelle faction sur ce générateur n'hérite pas des drapeaux de l'ancienne.
+        b.blason = null;
+        b.drapeau = "";
         b.comptes.clear();
         b.grades.clear();
         b.members.clear();
