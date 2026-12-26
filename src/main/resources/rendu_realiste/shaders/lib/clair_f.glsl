@@ -57,7 +57,7 @@ void main() {
 #endif
 #ifdef PLUIE
     if (pNeige.x > 0.5) {
-        c = vec4(vec3(0.95, 0.97, 1.0) * (cA * 1.35 + cS * 0.4 + lumiereBloc(lum.x) * 1.2), a.a * (1.0 - 0.6 * (1.0 - teinte.a)));
+        c = vec4(vec3(0.95, 0.97, 1.0) * (cA * 1.35 + cS * 0.4 + lumiereBloc(lum.x) * 2.4 + 0.012), a.a * (1.0 - 0.6 * (1.0 - teinte.a)));
         return;
     }
     c = vec4((cA * 0.5 + 0.02 * cS + lumiereBloc(lum.x) * 0.6) * 1.1, a.a * 0.28); return;

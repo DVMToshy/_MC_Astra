@@ -27,7 +27,9 @@ import org.joml.Vector3f;
 public final class Flocons {
     private static final ResourceLocation IMAGE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/environment/flocon.png");
     /** Boîte autour de l'oeil, en blocs : quand un flocon en sort d'un côté, il rentre de l'autre. */
-    private static final int COTE = 32, HAUT = 24, NOMBRE = 5000;
+    private static final int COTE = 32, HAUT = 24, NOMBRE = 6500;
+    /** La lumière est lue une fois pour deux blocs de haut. */
+    private static final int TRANCHES = HAUT / 2 + 1;
 
     private static double chute, soufflex, soufflez;
     private static double dernier = -1;
@@ -50,8 +52,9 @@ public final class Flocons {
 
         int n = (int) Math.min(14000, NOMBRE * RenduClient.reglage("flocons") * (tempete ? 2.2F : 1) * pluie);
         float taille = 0.032F * RenduClient.reglage("taille");
-        int[] sols = new int[COTE * COTE], clartes = new int[COTE * COTE];
+        int[] sols = new int[COTE * COTE], clartes = new int[COTE * COTE * TRANCHES];
         java.util.Arrays.fill(sols, Integer.MIN_VALUE);
+        java.util.Arrays.fill(clartes, -1);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         Vector3f gauche = mc.gameRenderer.getMainCamera().getLeftVector(), dessus = mc.gameRenderer.getMainCamera().getUpVector(),
                 devant = mc.gameRenderer.getMainCamera().getLookVector();
@@ -65,20 +68,20 @@ public final class Flocons {
             double dx = x - cx, dy = y - cy, dz = z - cz;
             if (dx * devant.x + dy * devant.y + dz * devant.z < 0.25) continue;
             int bx = Mth.floor(x), bz = Mth.floor(z), k = Math.floorMod(bx, COTE) * COTE + Math.floorMod(bz, COTE);
-            if (sols[k] == Integer.MIN_VALUE) {
-                sols[k] = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
-                clartes[k] = LevelRenderer.getLightColor(mc.level, pos.set(bx, Math.max(sols[k], Mth.floor(cy)), bz));
-            }
+            if (sols[k] == Integer.MIN_VALUE) sols[k] = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
             if (y < sols[k]) continue;
+            // la lumière se lit à la hauteur du flocon, sinon ceux qui passent devant une lampe restent noirs
+            int etage = Mth.floor(y), c = k * TRANCHES + Math.floorMod(etage >> 1, TRANCHES);
+            if (clartes[c] < 0) clartes[c] = LevelRenderer.getLightColor(mc.level, pos.set(bx, etage, bz));
             double loin = Math.sqrt(dx * dx + dy * dy + dz * dz);
             float a = (float) (Mth.clamp((COTE * 0.5 - loin) / 4, 0, 1) * Mth.clamp((loin - 0.4) / 0.8, 0, 1)) * Math.min(1, pluie * 1.5F);
             if (a <= 0.02F) continue;
             // au loin les flocons seraient plus petits qu'un point de l'écran : on les grossit un peu
             float t = (float) (taille * (0.6 + 0.9 * r4 * r4) * (1 + loin * 0.035));
-            sommet(b, dx, dy, dz, gauche, dessus, t, t, 0, 0, a, clartes[k]);
-            sommet(b, dx, dy, dz, gauche, dessus, t, -t, 0, 1, a, clartes[k]);
-            sommet(b, dx, dy, dz, gauche, dessus, -t, -t, 1, 1, a, clartes[k]);
-            sommet(b, dx, dy, dz, gauche, dessus, -t, t, 1, 0, a, clartes[k]);
+            sommet(b, dx, dy, dz, gauche, dessus, t, t, 0, 0, a, clartes[c]);
+            sommet(b, dx, dy, dz, gauche, dessus, t, -t, 0, 1, a, clartes[c]);
+            sommet(b, dx, dy, dz, gauche, dessus, -t, -t, 1, 1, a, clartes[c]);
+            sommet(b, dx, dy, dz, gauche, dessus, -t, t, 1, 0, a, clartes[c]);
         }
         MeshData mesh = b.build();
         if (mesh == null) return;
