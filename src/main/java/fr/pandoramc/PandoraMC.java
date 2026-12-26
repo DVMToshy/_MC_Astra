@@ -158,6 +158,7 @@ public class PandoraMC {
         fr.pandoramc.ambiance.Ambiance.BLOCK_ENTITIES.register(modEventBus);
         // Jeux de plateau à deux : échecs et dames.
         fr.pandoramc.plateau.Plateaux.register(modEventBus);
+        fr.pandoramc.cadre.Cadres.register(modEventBus);
         fr.pandoramc.tente.Tentes.BLOCK_ENTITIES.register(modEventBus);
         // Lampes, torches, bâtons lumineux : allumés au clic droit, ils éclairent autour de celui qui les porte.
         fr.pandoramc.lumiere.LumiereItem.register(modEventBus);

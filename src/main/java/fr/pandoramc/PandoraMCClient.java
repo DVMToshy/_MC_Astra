@@ -63,6 +63,8 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::wrap);
         modEventBus.addListener(fr.pandoramc.agriculture.client.TuyauModel::wrap);
         modEventBus.addListener(fr.pandoramc.agriculture.client.RampeModel::wrap);
+        modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::registerModels);
+        modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::wrap);
         fr.pandoramc.agriculture.client.AgricultureClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
