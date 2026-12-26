@@ -327,6 +327,7 @@ abstract class GenerateContentTask extends DefaultTask {
                     variants["facing=${facing}${haut == null ? '' : ",haut=${haut}"}".toString()] = v
                 }
             }
+            if (block.cadre) variants = cadreVariants(block, bbmodel, out, modId, id)
             write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
                     type  : 'minecraft:block',
@@ -606,6 +607,46 @@ abstract class GenerateContentTask extends DefaultTask {
                         pieces: pieces]
         }
         return outfits
+    }
+
+    /**
+     * Cadre photo ("cadre") : <id>.bbmodel debout sur un bloc, <id>_mur.bbmodel accroché (appuyé contre z = 16).
+     * Debout, il tourne par crans de 22,5° : un modèle enfant par cran, tourné par NeoForge ("transform").
+     */
+    protected Map cadreVariants(Map block, File bbmodel, File out, String modId, String id) {
+        File wallFile = new File(bbmodel.parentFile, "${id}_mur.bbmodel")
+        BbModel wall = wallFile.isFile() ? readModel(wallFile, "content/blocks/${wallFile.name}", true) : null
+        if (wall == null) {
+            errors << "content/blocks/${id}.json : \"cadre\" demande aussi ${id}_mur.bbmodel (le cadre accroché au mur).".toString()
+            return [:]
+        }
+        writeTextures(wall, out, modId, 'block', "${id}_mur")
+        write(new File(out, "assets/${modId}/models/block/${id}_mur.json"), wall.model("${modId}:block/${id}_mur", 'minecraft:block/block'))
+        // Dans l'inventaire et en main : le cadre du mur vu de face, on voit la photo.
+        write(new File(out, "assets/${modId}/models/item/${id}.json"), [parent: "${modId}:block/${id}_mur".toString(), display: [
+                gui                  : [rotation: [12, 202, 0], translation: [0, 0, 0], scale: [0.95, 0.95, 0.95]],
+                ground               : [rotation: [0, 0, 0], translation: [0, 3, -2.8], scale: [0.4, 0.4, 0.4]],
+                fixed                : [rotation: [0, 0, 0], translation: [0, 0, -6], scale: [0.95, 0.95, 0.95]],
+                thirdperson_righthand: [rotation: [75, 0, 0], translation: [0, 5, 1], scale: [0.45, 0.45, 0.45]],
+                thirdperson_lefthand : [rotation: [75, 0, 0], translation: [0, 5, 1], scale: [0.45, 0.45, 0.45]],
+                firstperson_righthand: [rotation: [0, 190, 0], translation: [0, 3, 3], scale: [0.45, 0.45, 0.45]],
+                firstperson_lefthand : [rotation: [0, 170, 0], translation: [0, 3, 3], scale: [0.45, 0.45, 0.45]]]])
+        block.boxesMur = [(0..2).collect { Math.max(0d, wall.min[it] as double) } + (0..2).collect { Math.min(16d, wall.max[it] as double) }]
+        (1..3).each { int cran ->
+            write(new File(out, "assets/${modId}/models/block/${id}_cran${cran}.json"),
+                    [parent: "${modId}:block/${id}".toString(), transform: [origin: 'center', rotation: [0, -22.5d * cran, 0]]])
+        }
+        Map variants = [:]
+        ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
+            (0..3).each { int cran ->
+                [true, false].each { boolean mur ->
+                    Map v = [model: "${modId}:block/${id}${mur ? '_mur' : cran ? "_cran${cran}" : ''}".toString()]
+                    if (y) v.y = y
+                    variants["cran=${cran},facing=${facing},mur=${mur}".toString()] = v
+                }
+            }
+        }
+        return variants
     }
 
     /** Cubes d'un champignon ou d'une plante qui restent dans le sol quand on le cueille (nom Blockbench). */
@@ -904,6 +945,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.catalogue_immobilier == true) block.catalogue_immobilier = true
         // Sonnette de logement : posée sur un mur, elle porte le nom du bien du catalogue immobilier.
         if (data.sonnette == true) block.sonnette = true
+        // Cadre photo : accroché au mur ou debout sur un bloc, tourné par crans de 22,5°.
+        if (data.cadre == true) block.cadre = true
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
         // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.
         if (data.armurier) {
