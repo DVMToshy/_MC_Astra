@@ -711,11 +711,11 @@ abstract class GenerateContentTask extends DefaultTask {
     }
 
     /**
-     * Drapeau de faction ("drapeau") : le jeu dessine lui-même <id> (pied et bas du mât), <id>_haut (haut du mât, 32 px plus haut),
-     * <id>_mur (barre accrochée au mur) et la toile (voir fr.pandoramc.blason).
+     * Drapeau de faction ("drapeau") : le jeu dessine lui-même <id> (pied et bas du mât), <id>_milieu (un bloc de mât, répété selon la taille),
+     * <id>_haut (haut du mât), <id>_anneau (attache de la toile), <id>_mur (barre accrochée au mur) et la toile (voir fr.pandoramc.blason).
      */
     protected Map drapeauVariants(File bbmodel, File out, String modId, String id) {
-        ['haut', 'mur'].each { String partie ->
+        ['milieu', 'haut', 'anneau', 'mur'].each { String partie ->
             File f = new File(bbmodel.parentFile, "${id}_${partie}.bbmodel")
             BbModel m = f.isFile() ? readModel(f, "content/blocks/${f.name}", true) : null
             if (m == null) {
