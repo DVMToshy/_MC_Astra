@@ -32,6 +32,7 @@ public abstract class HumanoidModelMixin {
                                   float netHeadYaw, float headPitch, CallbackInfo ci) {
         DeuxMainsClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.lumiere.client.LumiereClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.polaroid.client.PolaroidRendu.pose((HumanoidModel<?>) (Object) this, entity);
         SearchAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         MontageClient.pose((HumanoidModel<?>) (Object) this, entity);
         UsinageClient.pose((HumanoidModel<?>) (Object) this, entity);

@@ -268,7 +268,7 @@ public final class ContentItems {
         if (json.has("amenager")) return fr.pandoramc.tente.TenteBlock.fromJson(props, box, json.getAsJsonArray("amenager"));
         if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
         if (json.has("sonnette") && json.get("sonnette").getAsBoolean()) return new fr.pandoramc.immobilier.SonnetteBlock(props, box);
-        if (json.has("cadre")) return new fr.pandoramc.cadre.CadreBlock(props, box);
+        if (json.has("cadre")) return new fr.pandoramc.cadre.CadreBlock(props, box, json.has("cadre_vide") ? json.get("cadre_vide").getAsString() : null);
         if (json.has("contenant")) {
             return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
         }
@@ -339,6 +339,9 @@ public final class ContentItems {
         if (id.equals("page_de_recette")) return new fr.pandoramc.carnet.RecipePageItem(props.stacksTo(1));
         if (id.equals("plan_d_arme")) return new fr.pandoramc.armes.PlanItem(props.stacksTo(1));
         if (id.startsWith(fr.pandoramc.guide.GuideItem.PREFIXE)) return new fr.pandoramc.guide.GuideItem(props.stacksTo(1), id);
+        // Appareil photo instantané et la photo qui en sort (voir fr.pandoramc.polaroid).
+        if (id.equals("polaroid")) return new fr.pandoramc.polaroid.PolaroidItem(props.stacksTo(1));
+        if (id.equals("photo_polaroid")) return new fr.pandoramc.polaroid.PhotoItem(props.stacksTo(1));
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         if (id.equals(fr.pandoramc.agriculture.Lance.ID)) return new fr.pandoramc.agriculture.Lance(props.stacksTo(1));
         if (id.equals("arrosoir")) return new fr.pandoramc.agriculture.ArrosoirItem(props.stacksTo(1));

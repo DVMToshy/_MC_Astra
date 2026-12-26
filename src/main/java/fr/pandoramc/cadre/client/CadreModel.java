@@ -42,6 +42,7 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
     private static final Direction[] FACES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
     private static volatile Map<String, BakedModel> cadres = Map.of();
     private static volatile Map<String, TextureAtlasSprite> photos = Map.of();
+    private static volatile Map<String, float[][]> coins = Map.of();
 
     private CadreModel(BakedModel base) {
         super(base);
@@ -58,10 +59,15 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
     public static void wrap(ModelEvent.ModifyBakingResult event) {
         Map<ModelResourceLocation, BakedModel> models = event.getModels();
         Map<String, BakedModel> c = new HashMap<>();
+        Map<String, float[][]> k = new HashMap<>();
         for (String m : Cadres.MODELES.keySet()) {
             BakedModel b = models.get(cle(m));
-            if (b != null) c.put(m, b);
+            if (b == null) continue;
+            c.put(m, b);
+            float[][] q = lireCoins(b);
+            if (q != null) k.put(m, q);
         }
+        coins = k;
         Map<String, TextureAtlasSprite> p = new HashMap<>();
         for (String photo : Cadres.PHOTOS) {
             p.put(photo, event.getTextureGetter().apply(new Material(TextureAtlas.LOCATION_BLOCKS,
@@ -74,7 +80,7 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
         for (Block block : BuiltInRegistries.BLOCK) {
             if (!(block instanceof CadreBlock)) continue;
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-                models.computeIfPresent(BlockModelShaper.stateToModelLocation(state), (k, b) -> b instanceof CadreModel ? b : new CadreModel(b));
+                models.computeIfPresent(BlockModelShaper.stateToModelLocation(state), (cle, b) -> b instanceof CadreModel ? b : new CadreModel(b));
             }
         }
     }
@@ -84,15 +90,12 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
         if (state == null) return super.getQuads(null, side, rand, data, type);
         if (side != null || data.has(CadreBlockEntity.ATTENTE) || type != null && !type.equals(RenderType.cutout())) return List.of();
         Tirage t = data.get(CadreBlockEntity.TIRAGE);
-        if (t == null) t = Cadres.DEFAUT;
+        if (t == null) t = Cadres.defaut(state);
         boolean mur = state.getValue(CadreBlock.MUR);
         BakedModel cadre = cadres.get(t.modele(mur));
         TextureAtlasSprite photo = photos.get(t.photo());
-        if (cadre == null || photo == null) return super.getQuads(state, null, rand, data, type);
-        double[] o = CadreBlock.centre(mur);
-        float x = (float) o[0] / 16, y = (float) o[1] / 16, z = (float) o[2] / 16;
-        Matrix4f m = new Matrix4f().translate(0.5F, 0, 0.5F).rotateY((float) Math.toRadians(-CadreBlock.angle(state))).translate(-0.5F, 0, -0.5F)
-                .translate(x, y, z).scale(t.taille()).translate(-x, -y, -z);
+        if (cadre == null || photo == null && !t.vide()) return super.getQuads(state, null, rand, data, type);
+        Matrix4f m = place(state, t);
         IQuadTransformer place = QuadTransformers.applying(new Transformation(m));
         String code = data.get(CadreBlockEntity.CODE);
         List<BakedQuad> out = new ArrayList<>();
@@ -100,11 +103,44 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
             BakedQuad n = place.process(q);
             TextureAtlasSprite sprite = q.getSprite();
             boolean estPhoto = sprite.contents().name().getPath().endsWith("_1");   // la photo d'exemple du modèle
+            if (estPhoto && t.vide()) continue;
             if (estPhoto && code != null && !code.isEmpty() && q.getDirection() == Direction.NORTH) CodePhoto.ecrire(out, n, sprite, Direction.rotate(m, Direction.NORTH), t.photo(), code);
             if (estPhoto) changerPhoto(n.getVertices(), sprite, photo);
             out.add(new BakedQuad(n.getVertices(), q.getTintIndex(), Direction.rotate(m, q.getDirection()), estPhoto ? photo : sprite, q.isShade(), q.hasAmbientOcclusion()));
         }
         return out;
+    }
+
+    /** Du modèle tourné vers le nord au cadre tel qu'il est posé. */
+    static Matrix4f place(BlockState state, Tirage t) {
+        double[] o = CadreBlock.centre(state.getValue(CadreBlock.MUR));
+        float x = (float) o[0] / 16, y = (float) o[1] / 16, z = (float) o[2] / 16;
+        return new Matrix4f().translate(0.5F, 0, 0.5F).rotateY((float) Math.toRadians(-CadreBlock.angle(state))).translate(-0.5F, 0, -0.5F)
+                .translate(x, y, z).scale(t.taille()).translate(-x, -y, -z);
+    }
+
+    /** L'endroit de la photo dans un modèle de cadre : 4 coins { x, y, z, u, v }, ou null. */
+    @Nullable
+    static float[][] coins(String modele) {
+        return coins.get(modele);
+    }
+
+    @Nullable
+    private static float[][] lireCoins(BakedModel cadre) {
+        for (Direction s : FACES) for (BakedQuad q : cadre.getQuads(null, s, RandomSource.create(0), ModelData.EMPTY, null)) {
+            TextureAtlasSprite sprite = q.getSprite();
+            if (q.getDirection() != Direction.NORTH || !sprite.contents().name().getPath().endsWith("_1")) continue;
+            int[] v = q.getVertices();
+            float[][] out = new float[4][5];
+            for (int i = 0; i < 4; i++) {
+                int k = i * IQuadTransformer.STRIDE;
+                for (int j = 0; j < 3; j++) out[i][j] = Float.intBitsToFloat(v[k + IQuadTransformer.POSITION + j]);
+                out[i][3] = Math.round((Float.intBitsToFloat(v[k + IQuadTransformer.UV0]) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()));
+                out[i][4] = Math.round((Float.intBitsToFloat(v[k + IQuadTransformer.UV0 + 1]) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()));
+            }
+            return out;
+        }
+        return null;
     }
 
     private static void changerPhoto(int[] v, TextureAtlasSprite avant, TextureAtlasSprite apres) {

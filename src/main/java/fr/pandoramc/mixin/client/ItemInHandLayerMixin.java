@@ -16,7 +16,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.world.entity.LivingEntity;
 
-/** L'objet tenu n'est pas dessiné pendant le montage d'une arme, à la machine à composants, à une table de craft, ni quand on soigne le bras qui le tient, ni par un PNJ mort. */
+/** L'objet tenu n'est pas dessiné pendant le montage d'une arme, à la machine à composants, à une table de craft, l'œil dans l'appareil photo, ni quand on soigne le bras qui le tient, ni par un PNJ mort. */
 @Mixin(ItemInHandLayer.class)
 public abstract class ItemInHandLayerMixin {
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V",
@@ -24,6 +24,7 @@ public abstract class ItemInHandLayerMixin {
     private void pandoramc$montage(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing,
                                    float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
         if (MontageClient.active(entity) || UsinageClient.active(entity) || AtelierClient.active(entity) || SoinsAnimations.changeMain(entity)
+                || fr.pandoramc.polaroid.client.PolaroidRendu.vise(entity)
                 || entity instanceof Morts.Cadavre && entity.deathTime > 0) ci.cancel();
     }
 }

@@ -23,6 +23,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -42,7 +43,7 @@ public final class Cadres {
     /** Boîte d'un cadre en pixels, penchée de {@code angle} degrés autour de l'axe x qui passe par ({@code py}, {@code pz}). */
     public record Boite(double x1, double y1, double z1, double x2, double y2, double z2, double angle, double py, double pz) {}
 
-    /** Ce qui est affiché. {@code photo} : « format/nom », ex. paysage/famille. */
+    /** Ce qui est affiché. {@code photo} : « format/nom », ex. paysage/famille ; « format/ » : cadre vide. */
     public record Tirage(String photo, String style, float taille) {
         public String format() {
             return photo.substring(0, photo.indexOf('/'));
@@ -53,8 +54,12 @@ public final class Cadres {
             return style + "_" + format() + (mur ? "_mur" : "_pose");
         }
 
+        public boolean vide() {
+            return photo.endsWith("/");
+        }
+
         boolean existe() {
-            return PHOTOS.contains(photo) && MODELES.containsKey(modele(true)) && MODELES.containsKey(modele(false));
+            return (vide() || PHOTOS.contains(photo)) && MODELES.containsKey(modele(true)) && MODELES.containsKey(modele(false));
         }
     }
 
@@ -97,6 +102,25 @@ public final class Cadres {
 
     public static void register(IEventBus modEventBus) {
         BLOCK_ENTITIES.register(modEventBus);
+    }
+
+    /** Ce que montre un cadre qui n'a rien de noté : le cadre d'origine, ou un cadre vide carré. */
+    public static Tirage defaut(BlockState state) {
+        return state.getBlock() instanceof CadreBlock c && c.vide() != null ? new Tirage("carre/", c.vide(), 1) : DEFAUT;
+    }
+
+    /** Cadre vide : la taille suivante, ou la forme suivante. */
+    static Tirage suivant(Tirage t, boolean taille) {
+        if (taille) {
+            int i = 0;
+            while (i < TAILLES.length && TAILLES[i] < t.taille() - 0.01F) i++;
+            return new Tirage(t.photo(), t.style(), TAILLES[(i + 1) % TAILLES.length]);
+        }
+        return new Tirage(switch (t.format()) {
+            case "carre" -> "paysage/";
+            case "paysage" -> "portrait/";
+            default -> "carre/";
+        }, t.style(), t.taille());
     }
 
     /** Une photo, un cadre du même format et une taille, au hasard. */

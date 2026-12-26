@@ -10,6 +10,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,6 +34,7 @@ public class CadreBlockEntity extends BlockEntity {
     @Nullable
     private BlockPos coffre;
     private boolean attente;
+    private ItemStack instantanee = ItemStack.EMPTY;
 
     public CadreBlockEntity(BlockPos pos, BlockState state) {
         super(Cadres.TYPE.get(), pos, state);
@@ -40,7 +42,7 @@ public class CadreBlockEntity extends BlockEntity {
 
     /** Ce qui est affiché (le cadre d'origine si rien n'a été tiré). */
     public Tirage tirage() {
-        return tirage != null && tirage.existe() ? tirage : Cadres.DEFAUT;
+        return tirage != null && tirage.existe() ? tirage : Cadres.defaut(getBlockState());
     }
 
     /** Serveur : choisit la photo, le cadre et la taille, une seule fois. */
@@ -49,6 +51,28 @@ public class CadreBlockEntity extends BlockEntity {
         tirage = Cadres.tirer(hasard);
         setChanged();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    /** La photo instantanée mise dans un cadre vide, ou rien. */
+    public ItemStack instantanee() {
+        return instantanee;
+    }
+
+    /** Serveur : met cette photo dans le cadre (vide : l'enlève). */
+    void mettre(ItemStack photo) {
+        instantanee = photo;
+        envoyer();
+    }
+
+    /** Serveur : cadre vide, forme ou taille suivante. */
+    void changer(boolean taille) {
+        tirage = Cadres.suivant(tirage(), taille);
+        envoyer();
+    }
+
+    private void envoyer() {
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
 
     @Nullable
@@ -64,8 +88,7 @@ public class CadreBlockEntity extends BlockEntity {
     public void ecrire(String code, @Nullable BlockPos coffre) {
         this.code = code;
         this.coffre = coffre;
-        setChanged();
-        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        envoyer();
     }
 
     /** Client : le joueur vient de poser le cadre, la réponse du serveur arrive. */
@@ -80,6 +103,7 @@ public class CadreBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         if (!code.isEmpty()) tag.putString("Code", code);
         if (coffre != null) tag.putLong("Coffre", coffre.asLong());
+        if (!instantanee.isEmpty()) tag.put("Instantanee", instantanee.save(registries));
         if (tirage == null) return;
         tag.putString("Photo", tirage.photo());
         tag.putString("Cadre", tirage.style());
@@ -93,6 +117,7 @@ public class CadreBlockEntity extends BlockEntity {
         tirage = photo.indexOf('/') < 0 ? null : new Tirage(photo, tag.getString("Cadre"), Mth.clamp(tag.getFloat("Taille"), 0.25F, 1));
         code = tag.getString("Code");
         coffre = tag.contains("Coffre") ? BlockPos.of(tag.getLong("Coffre")) : null;
+        instantanee = tag.contains("Instantanee") ? ItemStack.parseOptional(registries, tag.getCompound("Instantanee")) : ItemStack.EMPTY;
         attente = false;
     }
 
