@@ -36,7 +36,7 @@ public final class OutfitModels implements ResourceManagerReloadListener {
     public static final OutfitModels INSTANCE = new OutfitModels();
 
     /** Pivots des parties du modèle de joueur au repos (pixels), pour dessiner une pièce seule (icône). */
-    private static final Map<Bone, float[]> PIVOTS = new EnumMap<>(Map.of(
+    static final Map<Bone, float[]> PIVOTS = new EnumMap<>(Map.of(
             Bone.HEAD, new float[]{0, 0, 0}, Bone.BODY, new float[]{0, 0, 0},
             Bone.RIGHT_ARM, new float[]{-5, 2, 0}, Bone.LEFT_ARM, new float[]{5, 2, 0},
             Bone.RIGHT_LEG, new float[]{-1.9f, 12, 0}, Bone.LEFT_LEG, new float[]{1.9f, 12, 0}));
@@ -67,6 +67,7 @@ public final class OutfitModels implements ResourceManagerReloadListener {
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
         outfits.clear();
+        Ajustement.vider();
         Map<ResourceLocation, Resource> found = manager.listResources("outfits", rl -> rl.getPath().endsWith(".json"));
         found.forEach((location, resource) -> {
             if (!location.getNamespace().equals(PandoraMC.MODID)) return;

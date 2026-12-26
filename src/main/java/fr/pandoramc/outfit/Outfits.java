@@ -63,7 +63,7 @@ public final class Outfits {
                 String itemId = pj.get("item").getAsString();
                 DeferredItem<? extends Item> item;
                 if (equipement != null) {
-                    fr.pandoramc.inventory.Equipment.declare(itemId, equipement, 0);
+                    fr.pandoramc.inventory.Equipment.declare(itemId, equipement, pj.has("places") ? pj.get("places").getAsInt() : 0);
                     item = PandoraMC.ITEMS.register(itemId, () -> new OutfitAccessoryItem(properties(name, description), piece));
                 } else {
                     item = PandoraMC.ITEMS.register(itemId, () -> new OutfitItem(properties(name, description), piece));
