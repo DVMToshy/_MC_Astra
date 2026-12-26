@@ -77,6 +77,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe). Se récupère au clic droit avec le mini-jeu de cueillette ; cassé à la main, il ne donne rien. Demande aussi `mon_bloc_racines.bbmodel` : ce qui reste dans le sol et d'où la plante repousse |
 | `toxique` | Avec `surfaces` : `true` = empoisonne les joueurs proches (rayon et force dans F6 › Systèmes › Flore, plante par plante) |
 | `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
+| `cadre` | `true` : cadre photo. `mon_bloc.bbmodel` = debout sur un bloc (tourné par crans de 22,5° comme une pancarte), `mon_bloc_mur.bbmodel` = accroché au mur, appuyé contre z = 16 |
 | `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `plateau` | Jeu à deux joueurs : `echecs` ou `dames`. Le modèle n'est que le plateau (cases de 1 à 15 px, dessus à 1 px) ; les pièces sont dessinées par le jeu. `mon_bloc_objet.bbmodel` = l'item avec ses pièces |
 | `catalogue_immobilier` | `true` : catalogue immobilier (biens et photos réglés par les agents et dans F6 › Systèmes › Immobilier) |
