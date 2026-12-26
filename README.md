@@ -119,3 +119,4 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 
 - Sons du Fossoyeur : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
 - Sons du Veilleur (le Sombre) : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
+- Symboles des blasons de faction : icônes de [game-icons.net](https://game-icons.net) (Lorc, Delapouite et contributeurs), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), converties en images 64 x 64.

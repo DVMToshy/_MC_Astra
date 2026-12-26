@@ -10,6 +10,8 @@ import java.util.Set;
 import com.google.gson.Gson;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.blason.Blason;
+import fr.pandoramc.blason.Drapeaux;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -49,6 +51,9 @@ public final class Bases {
         Map<String, Comptes.Membre> membres = new LinkedHashMap<>();
         /** Protection retirée par un admin (/generateur deproteger) : le générateur redevient cassable. */
         boolean deprotege;
+        /** Blason (null : pas encore créé) et identifiant donné aux drapeaux posés, tiré au hasard (vide : pas encore). */
+        Blason blason;
+        String drapeau = "";
     }
 
     static final class State {
@@ -57,6 +62,8 @@ public final class Bases {
     }
 
     private static final Gson GSON = new Gson();
+    /** Quelque chose a changé depuis le dernier envoi des blasons (voir Drapeaux). */
+    private static boolean change;
 
     static final class Data extends SavedData {
         State state = new State();
@@ -79,6 +86,12 @@ public final class Bases {
                 PandoraMC.LOGGER.error("PandoraMC : bases illisibles", e);
             }
             return d;
+        }
+
+        @Override
+        public void setDirty(boolean dirty) {
+            super.setDirty(dirty);
+            change |= dirty;
         }
 
         @Override
@@ -240,6 +253,36 @@ public final class Bases {
     public static int color(MinecraftServer server, String key) {
         Base b = get(server, key);
         return b == null ? DEFAULT_COLOR : b.color;
+    }
+
+    // --- Blason et drapeaux (voir fr.pandoramc.blason) --------------------------------------------
+
+    static Blason blason(Base b) {
+        return b == null || b.blason == null ? Blason.DEFAUT : b.blason;
+    }
+
+    /** Identifiant de cette faction pour ses drapeaux posés. */
+    public static String identifiant(MinecraftServer server, String key) {
+        Base b = base(server, key);
+        if (b.drapeau == null || b.drapeau.isEmpty()) {
+            b.drapeau = java.util.UUID.randomUUID().toString().substring(0, 13);
+            Data.get(server).setDirty();
+        }
+        return b.drapeau;
+    }
+
+    /** Vrai une fois après chaque changement. */
+    public static boolean aChange() {
+        boolean c = change;
+        change = false;
+        return c;
+    }
+
+    /** Ce que tous les joueurs savent de chaque faction créée, par identifiant. */
+    public static Map<String, Drapeaux.Fiche> fiches(MinecraftServer server) {
+        Map<String, Drapeaux.Fiche> out = new LinkedHashMap<>();
+        for (String key : Comptes.creees(server)) out.put(identifiant(server, key), new Drapeaux.Fiche(name(server, key), color(server, key), blason(get(server, key))));
+        return out;
     }
 
     /** Fréquence des pannes du générateur posé ici (0 jamais, 1 rares, 2 normales, 3 fréquentes). */

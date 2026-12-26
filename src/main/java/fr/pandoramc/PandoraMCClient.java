@@ -65,6 +65,7 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.agriculture.client.RampeModel::wrap);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::registerModels);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::wrap);
+        modEventBus.addListener(fr.pandoramc.blason.client.DrapeauRenderer::registerModels);
         // Appareil photo instantané : viseur, images reçues, dessin de l'appareil et des photos.
         fr.pandoramc.polaroid.client.PolaroidRendu.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.polaroid.client.ViseurPolaroid.class);
@@ -243,6 +244,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.plateau.Plateaux.TYPE.get(), fr.pandoramc.plateau.client.PlateauRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.blason.Drapeaux.TYPE.get(), fr.pandoramc.blason.client.DrapeauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.immobilier.SonnetteBlockEntity.TYPE.get(), fr.pandoramc.immobilier.client.SonnetteRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.catalogue.Catalogues.CATALOGUE.get(), fr.pandoramc.catalogue.client.CatalogueRenderer::new);

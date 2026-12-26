@@ -3,10 +3,12 @@ package fr.pandoramc.laptop.client;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import fr.pandoramc.blason.client.BlasonImages;
 import fr.pandoramc.generateur.Comptes;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -23,6 +25,8 @@ public final class FactionAdminApp {
     private static final int INK = LaptopScreen.INK, MUTED = LaptopScreen.MUTED_INK, WHITE = 0xFFFFFFFF, LINE = 0xFFE3E8EE,
             RED = 0xFFB3261E;
     private static final int[] COLORS = {0xE5484D, 0xF5A524, 0xF2D14B, 0x5FD38A, 0x4CD9C0, 0x5AC8FA, 0x7B8CFF, 0xC7B3FF, 0xFF8FB1, 0xB7BDC6};
+
+    private static final Gson GSON = new Gson();
 
     static JsonObject state;
     static String msg = "";
@@ -44,6 +48,7 @@ public final class FactionAdminApp {
 
     private final LaptopScreen s;
     private final BlockPos pos;
+    private final BlasonOnglet blason;
     private int tab, scroll, newGrade = -1, selGrade = -1, memberGrade = -1;
     /** Membre pour qui on crée le compte ("" = compte libre) ; membre dont on confirme le renvoi. */
     private String newOwner = "", firing = "";
@@ -61,6 +66,7 @@ public final class FactionAdminApp {
     FactionAdminApp(LaptopScreen screen, BlockPos pos) {
         this.s = screen;
         this.pos = pos;
+        this.blason = new BlasonOnglet(screen, this::send);
         state = null;
         send("etat", null);
         polledAt = Util.getMillis();
@@ -70,6 +76,20 @@ public final class FactionAdminApp {
         JsonObject o = extra == null ? new JsonObject() : extra;
         o.addProperty("op", op);
         PacketDistributor.sendToServer(new Comptes.ActionPayload(pos, o.toString()));
+    }
+
+    static void dire(String texte) {
+        msg = texte;
+        msgAt = System.currentTimeMillis();
+    }
+
+    /** Trait de dessin sur le blason. */
+    boolean drag(double mx, double my) {
+        return tab == 4 && blason.glisser(mx, my);
+    }
+
+    void release() {
+        blason.lacher();
     }
 
     void scrolled(double dy) {
@@ -97,7 +117,7 @@ public final class FactionAdminApp {
             s.textC(g, "Chargement…", x + w / 2, y + h / 2 + 6, MUTED, 0, false);
             return;
         }
-        String[] tabs = {"Membres", "Comptes", "Grades", "Faction"};
+        String[] tabs = {"Membres", "Comptes", "Grades", "Faction", "Blason"};
         int tx = x + 8;
         for (int k = 0; k < tabs.length; k++) {
             int tw = s.width(tabs[k], 1) + 16;
@@ -110,10 +130,11 @@ public final class FactionAdminApp {
                 scroll = 0;
                 firing = "";
                 heirArmed = false;
+                blason.lacher();
             });
             tx += tw + 4;
         }
-        String head = s.fit(st.get("faction").getAsString() + " · " + st.get("moi").getAsString(), 170, 1);
+        String head = s.fit(st.get("faction").getAsString() + " · " + st.get("moi").getAsString(), Math.min(170, x + w - 16 - tx), 1);
         s.text(g, head, x + w - 10 - s.width(head, 1), y + 11, 0xFF000000 | st.get("couleur").getAsInt(), 1, false);
         int cy = y + 30, ch = h - 34;
         s.clipBegin(g, x, cy, x + w, y + h);
@@ -121,6 +142,7 @@ public final class FactionAdminApp {
             case 1 -> renderAccounts(g, st, x + 10, cy, w - 20, ch);
             case 2 -> renderGrades(g, st, x + 10, cy, w - 20, ch);
             case 3 -> renderFaction(g, st, x + 10, cy, w - 20, ch);
+            case 4 -> blason.render(g, st, droit(st, "faction"), x + 10, cy, w - 20, ch);
             default -> renderMembers(g, st, x + 10, cy, w - 20, ch);
         }
         s.clipEnd(g);
@@ -131,8 +153,11 @@ public final class FactionAdminApp {
             int mw = s.width(m, 1) + 20, mx = x + (w - mw) / 2, my = y + h - 22;
             g.pose().pushPose();
             g.pose().translate(0, 0, 60);
-            round(g, mx, my, mw, 16, 6, 0xEE2B3440);
-            s.text(g, m, mx + 10, my + 4, WHITE, 1, false);
+            // Vraies couleurs : passé au vert, ce bandeau sombre avait un texte illisible.
+            s.realColors(() -> {
+                round(g, mx, my, mw, 16, 6, 0xF01B2A1E);
+                s.text(g, m, mx + 10, my + 4, 0xFF000000 | LaptopScreen.PHOS_HI, 1, false);
+            });
             g.pose().popPose();
         }
     }
@@ -465,12 +490,13 @@ public final class FactionAdminApp {
 
     private void renderFaction(GuiGraphics g, JsonObject st, int x, int y, int w, int h) {
         round(g, x, y, w, 56, 8, WHITE);
-        round(g, x + 10, y + 12, 10, 10, 5, 0xFF000000 | st.get("couleur").getAsInt());
-        s.text(g, "Faction", x + 26, y + 8, MUTED, 0, false);
-        s.text(g, s.fit(st.get("faction").getAsString(), w - 40, 2), x + 26, y + 20, INK, 2, false);
+        fr.pandoramc.blason.Blason b = GSON.fromJson(st.get("blason"), fr.pandoramc.blason.Blason.class);
+        LaptopScreen.image(g, BlasonImages.image("faction", st.get("couleur").getAsInt(), b, BlasonImages.Forme.ECU), x + 8, y + 7, 36, 42, 36, 42, 1F);
+        s.text(g, "Faction", x + 52, y + 8, MUTED, 0, false);
+        s.text(g, s.fit(st.get("faction").getAsString(), w - 66, 2), x + 52, y + 20, INK, 2, false);
         int members = list(st, "membres").size(), accounts = list(st, "comptes").size(), grades = list(st, "grades").size();
         s.text(g, members + (members > 1 ? " membres" : " membre") + " · " + accounts + (accounts > 1 ? " comptes" : " compte") + " · " + grades + " grades",
-                x + 26, y + 40, MUTED, 0, false);
+                x + 52, y + 40, MUTED, 0, false);
         int ry = y + 64;
         if (droit(st, "faction")) {
             s.text(g, "Renommer la faction", x, ry, MUTED, 1, false);

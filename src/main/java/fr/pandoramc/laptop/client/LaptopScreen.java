@@ -497,6 +497,7 @@ public class LaptopScreen extends Screen {
             return true;
         }
         if (emploi != null && emploi.drag(mx, my)) return true;
+        if (adminApp != null && win != null && win.kind.equals("administration") && adminApp.drag(mx, my)) return true;
         if (winDrag && win != null) {
             win.x = Mth.clamp((int) (mx - winDx), 0, SW - win.w);
             win.y = Mth.clamp((int) (my - winDy), 0, DESK_H - win.h);
@@ -527,6 +528,7 @@ public class LaptopScreen extends Screen {
         winDrag = false;
         winResize = 0;
         scrollDrag = -1;
+        if (adminApp != null) adminApp.release();
         if (emploi != null && emploi.release()) return true;
         if (dragId >= 0) {
             int id = dragId;

@@ -331,6 +331,7 @@ abstract class GenerateContentTask extends DefaultTask {
                 }
             }
             if (block.cadre) variants = cadreVariants(bbmodel, out, modId, id)
+            if (block.drapeau) variants = drapeauVariants(bbmodel, out, modId, id)
             write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
                     type  : 'minecraft:block',
@@ -709,6 +710,24 @@ abstract class GenerateContentTask extends DefaultTask {
         return ['': [model: "${modId}:block/${id}".toString()]]
     }
 
+    /**
+     * Drapeau de faction ("drapeau") : le jeu dessine lui-même <id> (pied et bas du mât), <id>_haut (haut du mât, 32 px plus haut),
+     * <id>_mur (barre accrochée au mur) et la toile (voir fr.pandoramc.blason).
+     */
+    protected Map drapeauVariants(File bbmodel, File out, String modId, String id) {
+        ['haut', 'mur'].each { String partie ->
+            File f = new File(bbmodel.parentFile, "${id}_${partie}.bbmodel")
+            BbModel m = f.isFile() ? readModel(f, "content/blocks/${f.name}", true) : null
+            if (m == null) {
+                errors << "content/blocks/${id}.json : \"drapeau\" demande aussi ${id}_${partie}.bbmodel.".toString()
+                return
+            }
+            writeTextures(m, out, modId, 'block', "${id}_${partie}")
+            write(new File(out, "assets/${modId}/models/block/${id}_${partie}.json"), m.model("${modId}:block/${id}_${partie}", 'minecraft:block/block'))
+        }
+        return ['': [model: "${modId}:block/${id}".toString()]]
+    }
+
     /** Cubes d'un champignon ou d'une plante qui restent dans le sol quand on le cueille (nom Blockbench). */
     private static final java.util.regex.Pattern FLORE_BASE = ~/(terre|mousse|herbe|feuille_morte|racine|souche|eclat)/
 
@@ -1007,6 +1026,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.sonnette == true) block.sonnette = true
         // Cadre photo : accroché au mur ou debout sur un bloc ; photo, cadre et taille tirés au hasard à la pose.
         if (data.cadre == true) block.cadre = true
+        // Drapeau de faction : sur un mât ou contre un mur, au blason de la faction de celui qui le pose.
+        if (data.drapeau == true) block.drapeau = true
         // Cadre vide : style du cadre (content/cadres) ; on y met une photo prise avec l'appareil instantané.
         if (data.cadre == true && data.cadre_vide) block.cadre_vide = data.cadre_vide.toString()
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
