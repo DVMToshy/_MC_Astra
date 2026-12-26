@@ -95,7 +95,7 @@ public final class Defibrillateur {
     /** Distance entre le soignant et le joueur couché. */
     private static final double PORTEE = 3;
     /** Il doit être collé au joueur couché : distance à plat jusqu'à sa poitrine, puis celle où il s'agenouille. */
-    private static final double COLLE = 1.5, GENOUX = 0.52;
+    private static final double COLLE = 1.5, GENOUX = 0.6;
     /** Ticks laissés pour s'agenouiller à sa place. */
     private static final int INSTALLER = 25;
     /** Marge avant que les électrodes échappent des mains, en blocs (le joueur est déjà retenu avant). */
