@@ -360,7 +360,7 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
   const it = { id, kind, name: d.name || id, description: d.description || "", tab: d.tab || defaultTab, type, loot: d.loot || "",
                hardness: d.hardness ?? 1.5, sound: d.sound || "wood", light: d.light || 0, collision: d.collision !== false,
                model: null, newModel: false, removeModel: false, files: new Set(),
-               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, rangement: d.rangement !== false, verrouille: !!d.verrouille, enigme: !!d.enigme, flammes: !!d.flammes, flammesHauteur: d.flammesHauteur || 0, echelle: d.echelle || 0, morceaux: !!d.morceaux, gouttes: d.gouttes || null, piquants: d.piquants || null, siege: d.siege || null, ambiance: d.ambiance || null, atelier: d.atelier || "", amenager: d.amenager || null, vapeur: d.vapeur || 0, surfaces: d.surfaces || "", cadre: !!d.cadre, particules: d.particules || null, grill: d.grill || null, poser: d.poser || null, retirer: d.retirer || null, contenant: d.contenant || null, cuisson: d.cuisson || null, lumiere: d.lumiere || null,
+               stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, rangement: d.rangement !== false, verrouille: !!d.verrouille, enigme: !!d.enigme, flammes: !!d.flammes, flammesHauteur: d.flammesHauteur || 0, echelle: d.echelle || 0, morceaux: !!d.morceaux, gouttes: d.gouttes || null, piquants: d.piquants || null, siege: d.siege || null, ambiance: d.ambiance || null, atelier: d.atelier || "", amenager: d.amenager || null, vapeur: d.vapeur || 0, surfaces: d.surfaces || "", cadre: !!d.cadre, cadre_vide: d.cadre_vide || "", particules: d.particules || null, grill: d.grill || null, poser: d.poser || null, retirer: d.retirer || null, contenant: d.contenant || null, cuisson: d.cuisson || null, lumiere: d.lumiere || null,
                equipement: d.equipement || "", places: d.places || 2,
                food: withThirst({ ...clone(FOOD_DEFAULT), ...(d.food || {}) }),
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
@@ -1130,6 +1130,7 @@ function blockJson(it) {
   if (it.amenager) d.amenager = it.amenager;  // tente : emplacements où installer ses meubles
   if (it.surfaces) d.surfaces = it.surfaces;  // champignon, plante : posable au sol, au mur et au plafond
   if (it.cadre) d.cadre = true;  // cadre photo : photo, cadre et taille au hasard
+  if (it.cadre_vide) d.cadre_vide = it.cadre_vide;  // cadre vide : style ; on y met une photo instantanée
   if (it.particules) d.particules = it.particules;
   if (it.grill) d.grill = it.grill;
   if (it.poser) d.poser = it.poser;  // clic droit avec un item (marmite) : devient un autre bloc

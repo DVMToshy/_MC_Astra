@@ -65,6 +65,10 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.agriculture.client.RampeModel::wrap);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::registerModels);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::wrap);
+        // Appareil photo instantané : viseur, images reçues, dessin de l'appareil et des photos.
+        fr.pandoramc.polaroid.client.PolaroidRendu.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.polaroid.client.ViseurPolaroid.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.polaroid.client.Images.class);
         fr.pandoramc.agriculture.client.AgricultureClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
@@ -182,6 +186,7 @@ public class PandoraMCClient {
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));
+                    player.addLayer(new fr.pandoramc.polaroid.client.PolaroidRendu.VisageLayer(player));
                 }
             }
         });

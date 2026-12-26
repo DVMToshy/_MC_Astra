@@ -88,7 +88,7 @@ public final class Enigmes {
             if (!player.isShiftKeyDown() || construit(event.getItemStack())) return;
             fini(event);
             if (player instanceof ServerPlayer sp && level instanceof ServerLevel sl) choisir(sp, sl, pos.immutable());
-        } else if (block instanceof CadreBlock) {
+        } else if (block instanceof CadreBlock c && c.vide() == null) {
             if (level.isClientSide) {
                 if (player.isShiftKeyDown() && !construit(event.getItemStack())) fini(event);
                 return;
@@ -101,9 +101,9 @@ public final class Enigmes {
                 else relier(sp, sl, choix.coffre().pos(), cadre);
             } else if (player.isShiftKeyDown() && !construit(event.getItemStack())) {
                 fini(event);
-                BlockPos c = cadre.coffre();
-                dire(sp, c == null ? "Choisis d'abord un coffre énigme : accroupi + clic droit dessus."
-                        : "Cette photo donne le code du coffre énigme en " + c.getX() + " " + c.getY() + " " + c.getZ() + ".");
+                BlockPos lie = cadre.coffre();
+                dire(sp, lie == null ? "Choisis d'abord un coffre énigme : accroupi + clic droit dessus."
+                        : "Cette photo donne le code du coffre énigme en " + lie.getX() + " " + lie.getY() + " " + lie.getZ() + ".");
             }
         }
     }

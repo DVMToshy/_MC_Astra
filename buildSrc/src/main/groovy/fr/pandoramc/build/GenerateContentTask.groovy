@@ -1007,6 +1007,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.sonnette == true) block.sonnette = true
         // Cadre photo : accroché au mur ou debout sur un bloc ; photo, cadre et taille tirés au hasard à la pose.
         if (data.cadre == true) block.cadre = true
+        // Cadre vide : style du cadre (content/cadres) ; on y met une photo prise avec l'appareil instantané.
+        if (data.cadre == true && data.cadre_vide) block.cadre_vide = data.cadre_vide.toString()
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
         // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.
         if (data.armurier) {

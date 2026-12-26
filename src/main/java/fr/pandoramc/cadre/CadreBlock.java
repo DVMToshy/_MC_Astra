@@ -8,11 +8,20 @@ import com.mojang.serialization.MapCodec;
 import fr.pandoramc.cadre.Cadres.Boite;
 import fr.pandoramc.cadre.Cadres.Tirage;
 import fr.pandoramc.content.ContentBlock;
+import fr.pandoramc.polaroid.PhotoItem;
+import fr.pandoramc.polaroid.Polaroid;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -29,6 +38,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.RotationSegment;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -49,11 +59,20 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
     private static final Map<Forme, VoxelShape> FORMES = new ConcurrentHashMap<>();
 
     private final MapCodec<CadreBlock> codec;
+    /** Cadre vide (champ "cadre_vide") : son style. On y met une photo instantanée. Null : cadre au hasard. */
+    @Nullable
+    private final String vide;
 
-    public CadreBlock(Properties properties, double[][] boxes) {
+    public CadreBlock(Properties properties, double[][] boxes, @Nullable String vide) {
         super(properties, boxes);
-        this.codec = simpleCodec(p -> new CadreBlock(p, boxes));
+        this.vide = vide;
+        this.codec = simpleCodec(p -> new CadreBlock(p, boxes, vide));
         registerDefaultState(defaultBlockState().setValue(MUR, false).setValue(CRAN, 0));
+    }
+
+    @Nullable
+    public String vide() {
+        return vide;
     }
 
     // ---------------------------------------------------------------- forme
@@ -93,7 +112,7 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
 
     /** Ce que montre le cadre posé à cet endroit. */
     public static Tirage tirage(BlockGetter level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof CadreBlockEntity be ? be.tirage() : Cadres.DEFAUT;
+        return level.getBlockEntity(pos) instanceof CadreBlockEntity be ? be.tirage() : Cadres.defaut(level.getBlockState(pos));
     }
 
     @Override
@@ -145,6 +164,7 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!(level.getBlockEntity(pos) instanceof CadreBlockEntity be)) return;
+        if (vide != null) return;
         if (level.isClientSide) be.attendre();
         else be.tirer(level.random);
     }
@@ -153,13 +173,71 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState ancien, boolean pousse) {
         super.onPlace(state, level, pos, ancien, pousse);
-        if (!level.isClientSide && !ancien.is(this)) level.scheduleTick(pos, this, 1);
+        if (!level.isClientSide && vide == null && !ancien.is(this)) level.scheduleTick(pos, this, 1);
     }
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         super.tick(state, level, pos, random);
         if (level.getBlockEntity(pos) instanceof CadreBlockEntity be) be.tirer(random);
+    }
+
+    // ---------------------------------------------------------------- cadre vide : la photo qu'on y met
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (vide == null || !stack.has(Polaroid.PHOTO.get()) || !(stack.getItem() instanceof PhotoItem) || !(level.getBlockEntity(pos) instanceof CadreBlockEntity be)) {
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        if (!level.isClientSide) {
+            ItemStack avant = be.instantanee();
+            be.mettre(stack.copyWithCount(1));
+            stack.shrink(1);   // même en créatif : une photo est unique
+            if (!avant.isEmpty()) rendre(player, hand, avant);
+            level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 1, 1);
+            dire(player, "Accroupi, main vide : reprendre la photo.");
+        }
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (vide == null || !(level.getBlockEntity(pos) instanceof CadreBlockEntity be)) return super.useWithoutItem(state, level, pos, player, hit);
+        Polaroid.Photo photo = be.instantanee().get(Polaroid.PHOTO.get());
+        boolean accroupi = player.isSecondaryUseActive();
+        if (photo != null && !accroupi) {
+            if (level.isClientSide) fr.pandoramc.polaroid.client.PhotoScreen.ouvrir(photo);
+        } else if (!level.isClientSide) {
+            if (photo != null) {
+                rendre(player, InteractionHand.MAIN_HAND, be.instantanee());
+                be.mettre(ItemStack.EMPTY);
+                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1, 1);
+            } else {
+                be.changer(accroupi);
+                level.playSound(null, pos, SoundEvents.ITEM_FRAME_ROTATE_ITEM, SoundSource.BLOCKS, 1, 1);
+                dire(player, accroupi ? "Taille changée. Clic droit avec une photo : la mettre dans le cadre."
+                        : "Forme changée. Accroupi : changer la taille. Avec une photo en main : la mettre dans le cadre.");
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static void dire(Player player, String texte) {
+        player.displayClientMessage(Component.literal(texte), true);
+    }
+
+    private static void rendre(Player player, InteractionHand main, ItemStack photo) {
+        if (player.getItemInHand(main).isEmpty()) player.setItemInHand(main, photo);
+        else if (player.getInventory().getFreeSlot() < 0 || !player.getInventory().add(photo)) player.drop(photo, false);
+    }
+
+    /** Cadre cassé : sa photo tombe avec lui. */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
+        if (!state.is(now.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof CadreBlockEntity be && !be.instantanee().isEmpty()) {
+            Block.popResource(level, pos, be.instantanee());
+        }
+        super.onRemove(state, level, pos, now, moving);
     }
 
     private static Direction appui(BlockState state) {

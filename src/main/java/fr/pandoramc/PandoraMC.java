@@ -160,6 +160,8 @@ public class PandoraMC {
         // Jeux de plateau à deux : échecs et dames.
         fr.pandoramc.plateau.Plateaux.register(modEventBus);
         fr.pandoramc.cadre.Cadres.register(modEventBus);
+        // Appareil photo instantané : photos prises en jeu, à mettre dans un cadre vide.
+        fr.pandoramc.polaroid.Polaroid.register(modEventBus);
         fr.pandoramc.tente.Tentes.BLOCK_ENTITIES.register(modEventBus);
         // Lampes, torches, bâtons lumineux : allumés au clic droit, ils éclairent autour de celui qui les porte.
         fr.pandoramc.lumiere.LumiereItem.register(modEventBus);
@@ -235,6 +237,7 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(MerchantRespawns.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.station.MerchantTargets.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.station.MerchantDanger.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.polaroid.Polaroid.class);
 
         // Fichier de configuration : config/pandoramc-common.toml
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
