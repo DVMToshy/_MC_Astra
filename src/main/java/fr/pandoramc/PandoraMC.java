@@ -125,6 +125,10 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.flore.Cueillette::register);
         modEventBus.addListener(fr.pandoramc.flore.FloreReglages::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.FloreReglages.class);
+
+        // Ambiance réglable dans F6 : météo, brume, neige, ciel, lumière.
+        modEventBus.addListener(fr.pandoramc.rendu.RenduReglages::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.rendu.RenduReglages.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.Cueillette.class);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.assise.Assises.register(modEventBus);
