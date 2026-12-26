@@ -549,9 +549,11 @@ abstract class GenerateContentTask extends DefaultTask {
             Map names = d.pieces instanceof Map ? d.pieces as Map : [:]
             // "equipement" : accessoire porté dans une case d'équipement (gilet pare-balles, collier...), une seule pièce.
             String equip = d.equipement instanceof String ? d.equipement as String : null
-            if (equip != null && !(equip in ['cagoule', 'collier', 'gilet', 'montre'])) {
-                errors << "${where} : \"equipement\" doit être cagoule, collier, gilet ou montre."
+            if (equip != null && !(equip in EQUIPMENTS)) {
+                errors << "${where} : \"equipement\" doit être ${EQUIPMENTS.join(', ')}."
             }
+            // Un sac porté ouvre des places dans l'inventaire, comme les sacs de content/items.
+            def places = equip == 'sac' ? number(d.places, 2, 1, 8, true, "${where} : \"places\" (places du sac)") : null
             String forced = d.piece instanceof String ? d.piece as String : (equip ? 'chest' : null)
             if (forced != null && !(forced in Outfit.SLOTS)) errors << "${where} : \"piece\" doit être head, chest, legs ou feet."
             File bbmodel = new File(dir, "${id}.bbmodel")
@@ -594,6 +596,7 @@ abstract class GenerateContentTask extends DefaultTask {
                 geometry.pieces[slot] = [bounds: outfit.bounds(slot) as List, bones: outfit.pieces[slot]]
                 Map piece = [slot: slot, item: item, name: pieceName, covers: equip ? [] : outfit.covers(slot)]
                 if (equip) piece.equipement = equip
+                if (places != null) piece.places = places
                 pieces << piece
                 write(new File(out, "assets/${modId}/models/item/${item}.json"), [
                         parent : 'minecraft:builtin/entity',

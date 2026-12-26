@@ -113,12 +113,13 @@ public final class OutfitClient {
     @SubscribeEvent
     static void firstPersonArm(RenderArmEvent event) {
         AbstractClientPlayer player = event.getPlayer();
-        Outfits.Piece piece = worn(player, EquipmentSlot.CHEST);
-        if (piece == null) return;
-        OutfitModels.Mesh mesh = OutfitModels.mesh(piece);
         boolean right = event.getArm() == HumanoidArm.RIGHT;
         Bone bone = right ? Bone.RIGHT_ARM : Bone.LEFT_ARM;
-        if (mesh == null || !mesh.has(bone)) return;
+        // La manche du haut, puis les accessoires portés au bras (gants, montre, bracelet...).
+        java.util.List<OutfitModels.Mesh> meshes = new java.util.ArrayList<>(Ajustement.tenue(player));
+        Outfits.Piece piece = worn(player, EquipmentSlot.CHEST);
+        meshes.removeIf(mesh -> !mesh.has(bone));
+        if (meshes.isEmpty()) return;
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer renderer)) return;
 
         // Même chose que PlayerRenderer.renderHand, avec la manche de la tenue en plus.
@@ -134,15 +135,17 @@ public final class OutfitClient {
         arm.visible = true;
         arm.render(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.entitySolid(skin)),
                 event.getPackedLight(), OverlayTexture.NO_OVERLAY);
-        if (!piece.covers().contains(bone) && player.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE)) {
+        if ((piece == null || !piece.covers().contains(bone)) && player.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE)) {
             sleeve.xRot = 0f;
             sleeve.visible = true;
             sleeve.render(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.entityTranslucent(skin)),
                     event.getPackedLight(), OverlayTexture.NO_OVERLAY);
         }
         boolean slim = player.getSkin().model() == PlayerSkin.Model.SLIM;
-        OutfitModels.renderPart(mesh, bone, arm, slim, event.getPoseStack(), event.getMultiBufferSource(),
-                event.getPackedLight(), OverlayTexture.NO_OVERLAY);
+        for (OutfitModels.Mesh mesh : meshes) {
+            OutfitModels.renderPart(mesh, bone, arm, slim, event.getPoseStack(), event.getMultiBufferSource(),
+                    event.getPackedLight(), OverlayTexture.NO_OVERLAY);
+        }
         event.setCanceled(true);
     }
 }
