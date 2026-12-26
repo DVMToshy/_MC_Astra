@@ -53,28 +53,33 @@ public final class Defibrillateur {
     /**
      * Les trois appareils : plus il est gros, plus il est facile et efficace.
      *
-     * @param cable    longueur des câbles, en blocs
+     * @param portee   distance maximale entre l'appareil et le joueur couché, en blocs
      * @param chocs    chocs à réussir
      * @param zone     taille des zones du mini-jeu
      * @param vie      part de la vie rendue au réveil
      * @param recharge secondes d'attente après un échec
      */
     public enum Appareil {
-        SIMPLE("defibrillateur_simple", 5, 3, 0.85F, 0.5F, 12),
-        PORTABLE("defibrillateur_portable", 7, 2, 1F, 0.65F, 8),
-        HOPITAL("defibrillateur_hopital", 9, 1, 1.25F, 0.8F, 5);
+        SIMPLE("defibrillateur_simple", 3, 3, 0.85F, 0.5F, 12),
+        PORTABLE("defibrillateur_portable", 4, 2, 1F, 0.65F, 8),
+        HOPITAL("defibrillateur_hopital", 5, 1, 1.25F, 0.8F, 5);
 
         public final String id;
-        public final int cable, chocs, recharge;
+        public final int portee, chocs, recharge;
         public final float zone, vie;
 
-        Appareil(String id, int cable, int chocs, float zone, float vie, int recharge) {
+        Appareil(String id, int portee, int chocs, float zone, float vie, int recharge) {
             this.id = id;
-            this.cable = cable;
+            this.portee = portee;
             this.chocs = chocs;
             this.zone = zone;
             this.vie = vie;
             this.recharge = recharge;
+        }
+
+        /** Longueur des câbles : le soignant peut passer de l'autre côté du joueur couché. */
+        public int cable() {
+            return portee + 2;
         }
 
         public static Appareil de(int i) {
@@ -182,7 +187,22 @@ public final class Defibrillateur {
         PRISES.put(p.getUUID(), prise);
         annoncer(prise);
         son(level, Vec3.atCenterOf(pos), SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.9F, 1.3F);
-        dire(p, "Approche-toi du joueur dans le coma et fais clic droit pour le relier");
+        boolean proche = false, loin = false;
+        for (ServerPlayer c : level.players()) {
+            if (c == p || !Coma.actif(c)) continue;
+            if (aPortee(prise, c)) proche = true;
+            else if (c.distanceToSqr(Vec3.atBottomCenterOf(pos)) < 24 * 24) loin = true;
+        }
+        dire(p, loin && !proche ? tropLoin(a) : "Approche-toi du joueur dans le coma et fais clic droit pour le relier");
+    }
+
+    /** L'appareil est posé assez près du joueur couché. */
+    private static boolean aPortee(Prise prise, ServerPlayer cible) {
+        return cible.distanceToSqr(Vec3.atBottomCenterOf(prise.pos)) <= prise.appareil.portee * prise.appareil.portee;
+    }
+
+    private static String tropLoin(Appareil a) {
+        return "Trop loin : pose le défibrillateur à moins de " + a.portee + " blocs du joueur dans le coma";
     }
 
     private static void ranger(ServerPlayer p, @Nullable String texte) {
@@ -211,6 +231,10 @@ public final class Defibrillateur {
         ServerPlayer cible = devant(p);
         if (cible == null) {
             dire(p, "Vise de près un joueur dans le coma");
+            return;
+        }
+        if (!aPortee(prise, cible)) {
+            dire(p, tropLoin(prise.appareil));
             return;
         }
         for (Prise x : PRISES.values()) {
@@ -253,8 +277,21 @@ public final class Defibrillateur {
 
     /** Montre le geste aux joueurs proches et lance le mini-jeu ({@code ticks} = 0 : c'est fini). */
     private static void geste(Prise prise, int ticks) {
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(prise.soignant, new Actes.Payload(prise.soignant.getId(), prise.cible.getId(), Soins.DEFIBRILLER,
-                ticks, false, POITRINE, true, prise.appareil.chocs, prise.appareil.ordinal(), prise.soignant.getRandom().nextInt()));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(prise.soignant, message(prise, ticks));
+    }
+
+    private static Actes.Payload message(Prise prise, int ticks) {
+        return new Actes.Payload(prise.soignant.getId(), prise.cible.getId(), Soins.DEFIBRILLER, ticks, false, POITRINE, true, prise.appareil.chocs,
+                prise.appareil.ordinal(), prise.soignant.getRandom().nextInt());
+    }
+
+    /** Celui qui arrive pendant une réanimation la voit aussi. */
+    @SubscribeEvent
+    public static void onSuivi(PlayerEvent.StartTracking event) {
+        if (PRISES.isEmpty() || !(event.getEntity() instanceof ServerPlayer p)) return;
+        Prise prise = PRISES.get(event.getTarget().getUUID());
+        int reste = prise == null || prise.cible == null ? 0 : Soins.get().qte().temps() * 20 - prise.passe;
+        if (reste > 0) PacketDistributor.sendToPlayer(p, message(prise, reste));
     }
 
     // --- Mini-jeu ---------------------------------------------------------------------------------
@@ -334,7 +371,7 @@ public final class Defibrillateur {
                 ranger(p, "Le défibrillateur n'est plus là");
             } else if (!p.getMainHandItem().isEmpty()) {
                 ranger(p, "Il faut avoir la main libre pour tenir les électrodes");
-            } else if (p.position().distanceTo(Vec3.atBottomCenterOf(prise.pos)) > prise.appareil.cable + MARGE) {
+            } else if (p.position().distanceTo(Vec3.atBottomCenterOf(prise.pos)) > prise.appareil.cable() + MARGE) {
                 ranger(p, "Trop loin : les électrodes t'ont échappé");
             } else if (c != null) {
                 prise.passe++;

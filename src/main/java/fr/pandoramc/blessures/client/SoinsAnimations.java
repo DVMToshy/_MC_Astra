@@ -299,6 +299,20 @@ public final class SoinsAnimations {
         return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, vers, partie, v.main());
     }
 
+    /** Bras du soignant penché sur le blessé : des pixels autour de son épaule au monde ; null sans soin en cours. */
+    public static Matrix4f bras(Player soignant, boolean droit, float partiel) {
+        Vue v = VUES.get(soignant.getId());
+        GesteSoin.Pose g = v == null ? null : geste(soignant, v);
+        if (g == null) return null;
+        boolean penche = g.penche() && !soignant.isCrouching() && !soignant.isPassenger();
+        float k = v.force();
+        Vec3 pieds = soignant.getPosition(partiel);
+        return new Matrix4f().translate((float) pieds.x, (float) pieds.y, (float) pieds.z)
+                .mul(Impact.base(Blessures.pose(soignant, Mth.rotLerp(partiel, soignant.yBodyRotO, soignant.yBodyRot))))
+                .translate(droit ? -5 : 5, penche ? Mth.lerp(k, 2, 5.2F) : 2, 0)
+                .rotateY(k * (droit ? g.droitY() : g.gaucheY())).rotateX(k * (droit ? g.droitX() : g.gaucheX()));
+    }
+
     /** Son bras qui tient l'objet est blessé : l'objet est dessiné dans l'autre main (voir {@link AutreMainLayer}). */
     public static boolean changeMain(LivingEntity entity) {
         if (VUES.isEmpty() || !(entity instanceof Player player)) return false;
