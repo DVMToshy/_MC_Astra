@@ -39,14 +39,17 @@ class Outfit {
     private List<double[]> uvSize = []
     /** Toute la tenue dans un seul emplacement (head, chest, legs ou feet), ou null pour découper. */
     String forcedSlot
+    /** true : on garde le sens des faces du modèle (ordre des sommets) pour l'éclairage, au lieu de les tourner à l'opposé du centre de la partie du corps. */
+    boolean modelNormals
 
     /**
      * @param origin point du sol, au centre des pieds du Steve, dans les coordonnées Blockbench ;
      *               null = trouvé à partir du groupe "steve" (ou centré sur la tenue s'il n'y en a pas).
      */
-    static Outfit read(Map data, double[] origin, String forcedSlot = null) {
+    static Outfit read(Map data, double[] origin, String forcedSlot = null, boolean modelNormals = false) {
         Outfit o = new Outfit()
         o.forcedSlot = forcedSlot
+        o.modelNormals = modelNormals
         o.convert(data, origin)
         return o
     }
@@ -172,7 +175,14 @@ class Outfit {
                 double[] mid = [0, 0, 0] as double[]
                 order.each { i -> for (int k = 0; k < 3; k++) mid[k] += pts[i][k] / order.size() }
                 // Faces tournées vers l'extérieur de la partie du corps (pour l'éclairage).
-                if ((0..2).sum { k -> n[k] * (mid[k] - center[k]) } < 0) { n = n.collect { -it } as double[]; order = order.reverse() }
+                boolean flip = (0..2).sum { k -> n[k] * (mid[k] - center[k]) } < 0
+                if (modelNormals) {
+                    // Sens du modèle : sans ça, le dessus d'une chaussure (sous le centre de la jambe) est éclairé comme un dessous.
+                    double[] n0 = newell(pts)
+                    double s = ((0..2).sum { k -> n[k] * n0[k] } as double) * (f.cube ? -1 : 1)
+                    if (Math.abs(s) > 1e-9) flip = s < 0
+                }
+                if (flip) { n = n.collect { -it } as double[]; order = order.reverse() }
                 if (order.size() == 3) order = order + [order[2]]
                 List<Number> face = [f.tex as int]
                 order.each { i -> face.addAll([r(pts[i][0]), r(pts[i][1]), r(pts[i][2]), r(uv[i][0], 5), r(uv[i][1], 5)]) }
@@ -246,7 +256,7 @@ class Outfit {
                 int k = ((num(f.rotation, 0) as int) / 90) as int
                 List<double[]> uvr = (0..3).collect { uvc[Math.floorMod(it - k, 4)] }
                 List<double[]> pts = cs.collect { toWorld(it as double[]) }
-                out.faces << [tex: t, pts: pts, uv: uvr]
+                out.faces << [tex: t, pts: pts, uv: uvr, cube: true]
                 pts.each { out.grow(it) }
             }
         }

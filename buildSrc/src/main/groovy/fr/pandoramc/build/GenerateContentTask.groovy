@@ -563,7 +563,7 @@ abstract class GenerateContentTask extends DefaultTask {
             if (model == null || errors.size() != before) return
             Outfit outfit
             try {
-                outfit = Outfit.read(model as Map, origin, forced)
+                outfit = Outfit.read(model as Map, origin, forced, d.normales == 'modele')
                 outfit.notes.unique().each { logger.lifecycle("content/outfits/${id}.bbmodel : ${it}") }
             } catch (Exception e) {
                 errors << "content/outfits/${id}.bbmodel : ${e.message ?: e.toString()}"
