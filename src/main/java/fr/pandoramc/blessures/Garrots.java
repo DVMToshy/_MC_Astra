@@ -140,7 +140,7 @@ public final class Garrots {
     public static void onTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % PERIODE != 0) return;
         List<Etat> avant = player.getData(DATA);
-        if (avant.isEmpty() || !player.isAlive()) return;
+        if (avant.isEmpty() || !player.isAlive() || fr.pandoramc.coma.Coma.actif(player)) return;
         Soins.Garrot r = Soins.get().garrot();
         int limite = limite(), toutNoirs = 0;
         List<Etat> apres = new ArrayList<>();

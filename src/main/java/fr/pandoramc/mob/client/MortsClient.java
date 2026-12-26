@@ -9,6 +9,7 @@ import org.joml.Vector3f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
+import fr.pandoramc.coma.client.ComaClient;
 import fr.pandoramc.mob.Morts;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
@@ -18,7 +19,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Dessine la chute puis la pose de mort d'un PNJ humain ({@link Morts}) : {@link #placer} place le corps à la place
+ * Dessine la chute puis la pose de mort d'un PNJ humain, ou d'un joueur dans le coma ({@link Morts}) : {@link #placer} place le corps à la place
  * de la bascule de Minecraft, {@link #pose} place ensuite la tête, les bras et les jambes du modèle.
  */
 public final class MortsClient {
@@ -55,22 +56,33 @@ public final class MortsClient {
             if (e.deathTime <= 0) ETATS.remove(e);
             return false;
         }
-        float time = e.deathTime + partial - 1F;
+        placer(e, e.poseMort(), e.deathTime + partial - 1F, e.tickCount - e.deathTime < 3, stack);
+        return true;
+    }
+
+    /**
+     * La même chose pour n'importe quel corps.
+     *
+     * @param time    ticks depuis le début de la chute (en reculant, il se relève)
+     * @param already déjà au sol quand on le voit pour la première fois
+     */
+    public static void placer(LivingEntity e, Quaternionf pose, float time, boolean already, PoseStack stack) {
         Etat s = ETATS.get(e);
         if (s == null) {
             s = new Etat();
             s.facing = e.yBodyRot;
-            s.already = e.tickCount - e.deathTime < 3;
+            s.already = already;
             ETATS.put(e, s);
         }
+        if (time < s.time) s.already = false;
         s.time = time;
-        if (s.target == null || !s.data.equals(e.poseMort()) || s.at.distanceToSqr(e.position()) > 0.02 * 0.02) {
+        if (s.target == null || !s.data.equals(pose) || s.at.distanceToSqr(e.position()) > 0.02 * 0.02) {
             // Tombe encore : on garde ce qui est affiché comme départ, sauf pendant la chute du début.
             if (s.shown != null && time > CHUTE) {
                 s.from = s.shown;
                 s.since = time;
             }
-            s.data = new Quaternionf(e.poseMort());
+            s.data = new Quaternionf(pose);
             s.at = e.position();
             s.target = Morts.solve(e.level(), s.at, s.data);
         }
@@ -97,12 +109,21 @@ public final class MortsClient {
         stack.translate(shown.pelvis.x, shown.pelvis.y, shown.pelvis.z);
         stack.mulPose(shown.torso);
         stack.translate(0F, -0.751F, 0F);
-        return true;
+    }
+
+    /** Il est de nouveau debout. */
+    public static void oublier(LivingEntity e) {
+        ETATS.remove(e);
+    }
+
+    /** Durée de la chute complète, en ticks. */
+    public static float duree() {
+        return CHUTE + RETARD;
     }
 
     /** Appelé à la fin de HumanoidModel.setupAnim, après {@link #placer}. */
     public static void pose(HumanoidModel<?> model, LivingEntity entity) {
-        if (!(entity instanceof Morts.Cadavre) || entity.deathTime <= 0) return;
+        if (!(entity instanceof Morts.Cadavre && entity.deathTime > 0) && !ComaClient.couche(entity)) return;
         Etat s = ETATS.get(entity);
         if (s == null || s.shown == null) return;
         // Départ : les bras et les jambes comme ils étaient, puis de plus en plus la pose de mort.

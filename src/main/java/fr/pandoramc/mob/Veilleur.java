@@ -320,7 +320,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
     // ---- morsure mortelle ----
 
     private boolean canGrab(Player player) {
-        return player.isAlive() && !player.isCreative() && !player.isSpectator() && !player.isPassenger()
+        return player.isAlive() && !player.isCreative() && !player.isSpectator() && !player.isPassenger() && !fr.pandoramc.coma.Coma.actif(player)
                 && Math.abs(player.getY() - getY()) < 1.2 && getPassengers().isEmpty();
     }
 
@@ -370,7 +370,8 @@ public class Veilleur extends Monster implements Mobs.Custom {
         Player player = grabbed;
         if (player == null) return;
         releasing = true;
-        if (kill && player.isAlive() && player.getVehicle() == this && !player.isCreative() && !player.isSpectator()) {
+        if (kill && player.isAlive() && player.getVehicle() == this && !player.isCreative() && !player.isSpectator()
+                && !fr.pandoramc.coma.Coma.actif(player)) {
             player.invulnerableTime = 0;
             player.hurt(damageSources().genericKill(), Float.MAX_VALUE);
         }
@@ -393,7 +394,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
             player = null;
         }
         // Déjà mort (il ne lui restait presque plus de vie quand il a été mordu) : il le lâche tout de suite.
-        if (player != null && !player.isAlive()) {
+        if (player != null && (!player.isAlive() || fr.pandoramc.coma.Coma.actif(player))) {
             release(false);
             player = null;
         }

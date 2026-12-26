@@ -78,7 +78,7 @@ public final class MerchantDanger {
     private boolean aggressor(LivingEntity e) {
         if (!(e instanceof net.minecraft.world.entity.player.Player p) || aggressor == null) return false;
         if (!p.getUUID().equals(aggressor) || npc.level().getGameTime() > aggressorUntil) return false;
-        return p.isAlive() && !p.isCreative() && !p.isSpectator() && npc.distanceToSqr(p) <= GRUDGE_RANGE * GRUDGE_RANGE;
+        return p.isAlive() && !p.isCreative() && !p.isSpectator() && !fr.pandoramc.coma.Coma.actif(p) && npc.distanceToSqr(p) <= GRUDGE_RANGE * GRUDGE_RANGE;
     }
 
     /** Une arme : un item qui donne des dégâts d'attaque en main (épée, hache, trident, masse…). */

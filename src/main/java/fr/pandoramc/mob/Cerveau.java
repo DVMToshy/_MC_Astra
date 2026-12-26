@@ -107,7 +107,7 @@ public final class Cerveau {
     // ---- sens ----
 
     private boolean present(@Nullable Player p) {
-        return p != null && p.isAlive() && !p.isSpectator();
+        return p != null && p.isAlive() && !p.isSpectator() && !fr.pandoramc.coma.Coma.actif(p);
     }
 
     /** Une proie possible : pas en créatif, et pas en Paisible. */
@@ -116,7 +116,7 @@ public final class Cerveau {
         if (spare.test(e)) return false;
         if (e instanceof fr.pandoramc.station.MerchantNpc) return fr.pandoramc.station.MerchantTargets.attackable(e);
         if (e instanceof Bandit b) return b.attackedByMobs();
-        return !(e instanceof Player p) || (!p.isCreative() && !p.isSpectator());
+        return !(e instanceof Player p) || (!p.isCreative() && !p.isSpectator() && !fr.pandoramc.coma.Coma.actif(p));
     }
 
     public boolean sees(Player p) {
