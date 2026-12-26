@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
+import fr.pandoramc.articulation.client.Genou;
 import fr.pandoramc.blessures.Blessures;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.client.SoinsAnimations;
@@ -57,6 +58,7 @@ import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -79,10 +81,10 @@ public final class DefibrillateurClient {
     private static final float GENOUX_MS = 450, APPUI_MS = 550;
     /** Hauteur de l'électrode tenue au-dessus de la peau, en pixels. */
     public static final float SURVOL = 3;
-    /** À genoux, en pixels du modèle : bassin, puis angles des jambes, de la tête, et du buste au repos. */
-    private static final float BASSIN_Y = 18.5F, BASSIN_Z = 2, PLIE = 1.28F, TETE = 0.42F, REPOS = 0.32F;
-    /** Longueurs, en pixels : du bassin au cou, du bassin aux épaules, et de l'épaule au bout de la main. */
-    private static final float DOS = 12, EPAULE = 10, BRAS = 10;
+    /** À genoux : place des genoux au sol, en pixels du modèle, puis angles de la tête et du buste au repos. */
+    private static final float GENOU_Y = 22, GENOU_Z = 0.2F, TETE = 0.3F, REPOS = 0.32F;
+    /** Longueurs, en pixels (le bas du buste recouvre un peu le haut des jambes) : du bassin au cou, du bassin aux épaules, et de l'épaule au bout de la main. */
+    private static final float DOS = 10.7F, EPAULE = 8.7F, BRAS = 10;
     /** À la 1re personne, taille de nos bras, un peu réduite pour voir la poitrine. */
     private static final float FIN = 0.68F, PIXEL = 0.9375F / 16;
     /** Du modèle d'un joueur, en pixels, à son corps couché. */
@@ -133,9 +135,9 @@ public final class DefibrillateurClient {
         /** Chaque main : de l'attente (0) à la poitrine (1), puis lâchée (1) ; et les deux qui s'écartent pour le choc. */
         final float[] pose = new float[2], lachee = new float[2];
         float ecart;
-        /** Bout de chaque main sur la poitrine, dans le modèle du soignant, et angle du buste qui permet de l'atteindre. */
+        /** Bout de chaque main sur la poitrine, dans le modèle du soignant, puis angles du buste, penché et tourné, pour l'atteindre. */
         final Vector3f[] bouts = new Vector3f[2];
-        float penche = REPOS;
+        float penche = REPOS, tourne;
 
         Geste(ClientLevel level, Lien lien) {
             this.level = level;
@@ -312,8 +314,10 @@ public final class DefibrillateurClient {
         float k = g.force(), partiel = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
         avancer(g, player, corps(player, partiel), partiel);
         // Le buste se penche autour du bassin : la tête et les épaules le suivent toujours.
-        float haut = BASSIN_Y - DOS * Mth.cos(g.penche), avant = BASSIN_Z - DOS * Mth.sin(g.penche);
-        model.body.setRotation(Mth.lerp(k, model.body.xRot, g.penche), model.body.yRot * (1 - k), 0);
+        Vector3f bassin = bassin(g.penche);
+        float haut = bassin.y - DOS * Mth.cos(g.penche), avant = bassin.z - DOS * Mth.sin(g.penche), cuisse = -cuisse(g.penche);
+        Vector3f buste = new Quaternionf().rotateX(g.penche).rotateY(g.tourne).getEulerAnglesZYX(new Vector3f());
+        model.body.setRotation(Mth.lerp(k, model.body.xRot, buste.x), Mth.lerp(k, model.body.yRot, buste.y), k * buste.z);
         model.body.y = Mth.lerp(k, model.body.y, haut);
         model.body.z = Mth.lerp(k, model.body.z, avant);
         model.head.y = Mth.lerp(k, model.head.y, haut);
@@ -321,10 +325,12 @@ public final class DefibrillateurClient {
         model.head.setRotation(Mth.lerp(k, model.head.xRot, TETE), model.head.yRot * (1 - k), 0);
         for (int i = 0; i < 2; i++) {
             ModelPart jambe = i == 0 ? model.rightLeg : model.leftLeg, bras = i == 0 ? model.rightArm : model.leftArm;
-            jambe.y = Mth.lerp(k, jambe.y, BASSIN_Y);
-            jambe.z = Mth.lerp(k, jambe.z, BASSIN_Z);
-            jambe.setRotation(Mth.lerp(k, jambe.xRot, PLIE), Mth.lerp(k, jambe.yRot, i == 0 ? 0.1F : -0.1F), jambe.zRot * (1 - k));
-            Vector3f epaule = epaule(i, g.penche);
+            // La cuisse presque droite, le tibia à plat sur le sol derrière lui.
+            jambe.y = Mth.lerp(k, jambe.y, bassin.y);
+            jambe.z = Mth.lerp(k, jambe.z, bassin.z);
+            jambe.setRotation(Mth.lerp(k, jambe.xRot, cuisse), Mth.lerp(k, jambe.yRot, i == 0 ? 0.12F : -0.12F), Mth.lerp(k, jambe.zRot, i == 0 ? 0.04F : -0.04F));
+            Genou.plier(jambe, k * (Mth.HALF_PI - cuisse));
+            Vector3f epaule = epaule(i, g.penche, g.tourne);
             float[] a = angles(bras(g, i));
             bras.x = Mth.lerp(k, bras.x, epaule.x);
             bras.y = Mth.lerp(k, bras.y, epaule.y);
@@ -399,7 +405,7 @@ public final class DefibrillateurClient {
         float[] main = SoinsAnimations.main(g.lien.soignant());
         boolean nous = soignant == Minecraft.getInstance().player;
         g.ecart = suivre(g.ecart, secousse(cible) > 0 ? 1 : 0, dt * 9);
-        float penche = REPOS;
+        float penche = REPOS, tourne = 0;
         for (int i = 0; i < 2; i++) {
             Vector3f place = PLACES[g.inverse ? 1 - i : i];
             if (etapes > i + 0.85F && g.collees[i] == 0) g.collees[i] = now;
@@ -412,26 +418,44 @@ public final class DefibrillateurClient {
             if (tour) g.pose[i] = suivre(g.pose[i], 1, dt * 8);
             if (collee && now - g.collees[i] > APPUI_MS) g.lachee[i] = suivre(g.lachee[i], 1, dt * 6);
             g.bouts[i] = vers.transformPosition(new Vector3f(g.plaques[i][0], g.plaques[i][1], PLACES[0].z - g.plaques[i][2])).add(0, -0.9F, 0);
-            penche = Mth.lerp(g.pose[i] * (1 - g.lachee[i]), penche, atteindre(i, g.bouts[i]));
+            float l = g.pose[i] * (1 - g.lachee[i]), a = atteindre(i, g.bouts[i]);
+            penche = Mth.lerp(l, penche, a);
+            tourne = Mth.lerp(l, tourne, tourne(i, a));
         }
         g.penche = penche;
+        g.tourne = tourne;
     }
 
     private static float suivre(float de, float vers, float vite) {
         return de + (vers - de) * (1 - (float) Math.exp(-vite));
     }
 
-    /** Épaule droite (0) ou gauche (1), quand le buste est penché de cet angle. */
-    private static Vector3f epaule(int i, float penche) {
-        return new Vector3f(i == 0 ? -5 : 5, BASSIN_Y - EPAULE * Mth.cos(penche), BASSIN_Z - EPAULE * Mth.sin(penche));
+    /** Plus il se penche en avant, plus ses cuisses partent en arrière, pour garder l'équilibre. */
+    private static float cuisse(float penche) {
+        return 0.05F + 0.13F * penche;
+    }
+
+    private static Vector3f bassin(float penche) {
+        float a = cuisse(penche);
+        return new Vector3f(0, GENOU_Y - Genou.HAUT * Mth.cos(a), GENOU_Z + Genou.HAUT * Mth.sin(a));
+    }
+
+    /** Épaule droite (0) ou gauche (1), quand le buste est penché puis tourné de ces angles. */
+    private static Vector3f epaule(int i, float penche, float tourne) {
+        return bassin(penche).add(new Vector3f(i == 0 ? -5 : 5, -EPAULE, 0).rotateY(tourne).rotateX(penche));
+    }
+
+    /** En se penchant loin, il avance l'épaule du bras qui pose l'électrode. */
+    private static float tourne(int i, float penche) {
+        return Math.min(0.6F, 0.8F * penche) * (i == 0 ? -1 : 1);
     }
 
     /** De combien se pencher pour que la main, au bout du bras tendu, touche ce point. */
     private static float atteindre(int i, Vector3f point) {
-        float a = 0, b = 1.1F;
+        float a = 0, b = 1.3F;
         for (int k = 0; k < 14; k++) {
             float m = (a + b) / 2;
-            if (epaule(i, m).distance(point) > BRAS) a = m;
+            if (epaule(i, m, tourne(i, m)).distance(point) > BRAS) a = m;
             else b = m;
         }
         return a;
@@ -440,11 +464,21 @@ public final class DefibrillateurClient {
     /** Direction du bras, de l'épaule vers la main. */
     private static Vector3f bras(Geste g, int i) {
         float cote = i == 0 ? -1 : 1;
-        Vector3f d = new Vector3f(0.16F * cote, 0.72F, -0.68F).normalize();
-        if (g.bouts[i] != null) d.lerp(new Vector3f(g.bouts[i]).sub(epaule(i, g.penche)).normalize(), g.pose[i]);
+        // Il garde la deuxième électrode au-dessus du joueur couché, même penché.
+        Vector3f d = auDessus(i, g, new Vector3f(0.16F * cote, 0.72F, -0.68F).normalize(), 14.5F);
+        if (g.bouts[i] != null) d.lerp(new Vector3f(g.bouts[i]).sub(epaule(i, g.penche, g.tourne)).normalize(), g.pose[i]);
         // Une fois l'électrode collée, le bras retombe ; pendant le choc, il s'écarte du corps.
         Vector3f repos = new Vector3f(0.1F * cote, 0.97F, -0.22F).lerp(new Vector3f(0.5F * cote, 0.78F, -0.38F), g.ecart).normalize();
+        repos = auDessus(i, g, repos, 18.5F);
         return d.lerp(repos, g.lachee[i]).normalize();
+    }
+
+    /** Relève un bras vers l'avant et le côté pour que sa main ne descende pas plus bas que {@code sol}, en pixels du modèle. */
+    private static Vector3f auDessus(int i, Geste g, Vector3f d, float sol) {
+        float y = (sol - epaule(i, g.penche, g.tourne).y) / BRAS;
+        if (d.y <= y) return d;
+        float reste = Mth.sqrt(1 - y * y), x = Mth.clamp(d.x * 2.5F, -0.4F, 0.4F) * reste;
+        return new Vector3f(x, y, -Mth.sqrt(Math.max(0, reste * reste - x * x)));
     }
 
     /** Angles x et z d'un bras qui pointe dans cette direction. */
@@ -533,6 +567,8 @@ public final class DefibrillateurClient {
                 Matrix4f but = t.range ? new Matrix4f(rangee) : g != null && g.plaques[i] != null ? posee(g, soignant, i, partiel) : null;
                 if (but == null) but = enMain(soignant, i, partiel);
                 Matrix4f m = k >= 1 ? but : new Matrix4f(t.avant[i] == null ? rangee : t.avant[i]).lerp(but, k);
+                // Tirées par leur câble, elles passent par-dessus le corps.
+                if (t.range && k < 1) m = new Matrix4f().translate(0, 0.35F * Mth.sin(k * Mth.PI), 0).mul(m);
                 t.vues[i] = m;
                 t.sortie[i] = suivre(t.sortie[i], g != null ? g.pose[i] : 0, dt * 12);
                 float bord = m.transformDirection(new Vector3f(0, 1, 0)).y < 0 ? 1 : -1;
@@ -555,8 +591,10 @@ public final class DefibrillateurClient {
         Vec3 pieds = soignant.getPosition(partiel);
         Matrix4f modele = corps(soignant, partiel);
         if (g != null && g.fin == Long.MAX_VALUE && g.force() > 0.5F) {
-            r.add(new Fil.Boite(pieds, modele, false, -4, 17, 0, 4, 24, 14));
-            r.add(new Fil.Boite(pieds, new Matrix4f(modele).translate(0, BASSIN_Y, BASSIN_Z).rotateX(g.penche), false, -4, -12, -2, 4, 0, 2));
+            Vector3f bassin = bassin(g.penche);
+            r.add(new Fil.Boite(pieds, modele, false, -4.5F, 20, -1.8F, 4.5F, 24, 6.5F));
+            r.add(new Fil.Boite(pieds, modele, false, -4.3F, bassin.y, -1.8F, 4.3F, 24, 3.5F));
+            r.add(new Fil.Boite(pieds, new Matrix4f(modele).translate(0, bassin.y, bassin.z).rotateX(g.penche), false, -4, -12, -2, 4, 0, 2));
         } else r.add(new Fil.Boite(pieds, modele, false, -4, 0, -2.5F, 4, 24, 2.5F));
         for (Player j : t.level.players()) {
             Matrix4f buste = j == soignant || j.distanceToSqr(soignant) > 100 ? null : ComaClient.buste(j);
@@ -620,7 +658,7 @@ public final class DefibrillateurClient {
         Matrix4f main;
         if (moi) main = regard(attente(i, g)).rotateX(-0.6F).scale(1.1F * PIXEL, -1.1F * PIXEL, -1.1F * PIXEL);
         else {
-            Vector3f e = epaule(i, g.penche);
+            Vector3f e = epaule(i, g.penche, g.tourne);
             float[] a = angles(bras(g, i));
             Vec3 s = soignant.getPosition(partiel);
             main = tenue(new Matrix4f().translate((float) s.x, (float) s.y, (float) s.z).mul(corps(soignant, partiel)).translate(e.x, e.y, e.z).rotateZ(a[1]).rotateX(a[0]));
