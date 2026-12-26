@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 
-/** La caméra s'approche de la vis qu'on resserre, se penche au-dessus de l'échiquier, ou regarde du ciel le joueur dans le coma. */
+/** La caméra s'approche de la vis qu'on resserre, se penche au-dessus de l'échiquier, ou regarde le ciel par les yeux du joueur dans le coma. */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
     @Shadow

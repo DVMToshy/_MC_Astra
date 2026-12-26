@@ -183,7 +183,7 @@ public final class Coma {
 
     private static void coucher(ServerPlayer player, float sens) {
         player.setForcedPose(Pose.SWIMMING);
-        CORPS.put(player, new Corps(player.position(), sens, Morts.choisir(player, sens)));
+        CORPS.put(player, new Corps(player.position(), sens, Morts.choisir(player, sens, true)));
     }
 
     private static void immobiliser(ServerPlayer player, boolean oui) {

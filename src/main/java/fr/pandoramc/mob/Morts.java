@@ -122,7 +122,7 @@ public final class Morts {
 
         private <T extends LivingEntity & Cadavre> void choose(T e) {
             choisie = e.position();
-            e.poseMort(choisir(e, sens));
+            e.poseMort(choisir(e, sens, false));
         }
     }
 
@@ -133,17 +133,18 @@ public final class Morts {
         return dx * dx + dz * dz < 1.0E-3 ? e.yBodyRot + 180F : (float) (Mth.atan2(-dx, dz) * Mth.RAD_TO_DEG);
     }
 
-    /** La pose qui passe le mieux là où il est. */
-    public static Quaternionf choisir(LivingEntity e, float sens) {
+    /** La pose qui passe le mieux là où il est ; {@code dos} : seulement celles où il finit sur le dos, face au ciel. */
+    public static Quaternionf choisir(LivingEntity e, float sens, boolean dos) {
         Vec3 pos = e.position();
-        return choisir(new Terrain(e.level(), pos), pos, sens, e.yBodyRot, e.getRandom());
+        return choisir(new Terrain(e.level(), pos), pos, sens, e.yBodyRot, e.getRandom(), dos);
     }
 
-    private static Quaternionf choisir(Terrain t, Vec3 pos, float sens, float regard, RandomSource random) {
+    private static Quaternionf choisir(Terrain t, Vec3 pos, float sens, float regard, RandomSource random, boolean dos) {
         Quaternionf best = new Quaternionf(1, sens, 0, 0);
         float bestScore = Float.MAX_VALUE;
         for (int i = 0; i < POSES.length; i++) {
             Pose p = POSES[i];
+            if (dos && p.roulis != 0) continue;
             float envie = random.nextFloat() * 1.2F + (p.lieu == Lieu.SERRE ? 1.2F : 0F);
             for (Quaternionf q : essais(i, p, t, pos, sens, random)) {
                 float score = envie + note(p, solve(t, pos, q), t, pos, q.y, sens, regard);
@@ -263,6 +264,12 @@ public final class Morts {
             score += Math.abs(dot - ventre) * 0.6F;
         }
         return score;
+    }
+
+    /** Les yeux d'un corps couché, par rapport à l'entité. */
+    public static Vec3 yeux(Corpse c) {
+        Vector3f v = c.torso.transform(new Vector3f(0, 0.75F, 0)).add(c.head.transform(new Vector3f(0, 0.25F, -0.3F))).add(c.pelvis);
+        return new Vec3(v.x, v.y, v.z);
     }
 
     // ---- pose calculée sur le terrain ----
