@@ -8,6 +8,7 @@ import java.util.Random;
 import fr.pandoramc.blessures.Actes;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Soins;
+import fr.pandoramc.defibrillateur.Defibrillateur.Appareil;
 
 /**
  * Mini-jeux du soignant, un par geste, joués à la souris directement sur la blessure. Rien de Minecraft ici : des
@@ -67,6 +68,7 @@ public abstract class QteSoin {
             case Soins.INJECTER, Soins.SERUM -> new Piquer(graine, r, true);
             case Soins.AVALER, Soins.ANTIBIOTIQUE -> new Piquer(graine, r, false);
             case Soins.RETIRER -> new Couper(graine, r, 2 + taille);
+            case Soins.DEFIBRILLER -> new Defibriller(graine, new Reglage(r.zone * Appareil.de(aspect).zone, r.vitesse), taille);
             default -> new Suite(graine, r, List.of(new Tamponner(graine, r, 5), new Recoudre(graine + 1, r, 2), new Enrouler(graine + 2, r, 3)));
         };
     }
@@ -138,6 +140,14 @@ public abstract class QteSoin {
 
     public String raison() {
         return raison;
+    }
+
+    /** Deux endroits du corps à l'écran, autour du centre du jeu (seule la défibrillation s'en sert). */
+    public void placer(float ax, float ay, float bx, float by) {}
+
+    /** Hauteur d'un bip à jouer maintenant, ou 0. */
+    public float ton() {
+        return 0;
     }
 
     public float mainX() {
@@ -884,6 +894,191 @@ public abstract class QteSoin {
         @Override
         public boolean appuie() {
             return jeux.get(i).appuie();
+        }
+    }
+
+    // --- Défibriller : coller les deux électrodes, puis charger et choquer au bon moment ----------
+
+    private static final class Defibriller extends QteSoin {
+        private static final int JAUNE = 0xFFF2C230, PLAQUE = 0xFFE9ECEF, GEL = 0xFF5E93C4;
+        /** Le tracé du cœur, à l'écran. */
+        private static final float BAS = 0.62F, LARGE = 1.05F;
+        private final int chocs;
+        /** Où se collent les électrodes sur la poitrine, et où elles l'ont été. */
+        private final float[][] places = {{-0.45F, -0.35F}, {0.45F, 0.35F}};
+        private int collees, faits;
+        private boolean charge;
+        private float niveau, vert, eclair, ton, prochainBip;
+        /** Battements qui traversent l'écran, de gauche (-1) à droite (1). */
+        private final List<Float> battements = new ArrayList<>();
+        private float attente = 0.3F;
+
+        Defibriller(long graine, Reglage r, int chocs) {
+            super(graine, r);
+            this.chocs = chocs;
+            choisir();
+        }
+
+        private void choisir() {
+            vert = 0.58F + 0.22F * hasard.nextFloat();
+        }
+
+        private float largeurVert() {
+            return 0.15F * zone;
+        }
+
+        private float milieu() {
+            return 0.13F * zone;
+        }
+
+        @Override
+        public void placer(float ax, float ay, float bx, float by) {
+            places[0][0] = ax;
+            places[0][1] = ay;
+            places[1][0] = bx;
+            places[1][1] = by;
+        }
+
+        @Override
+        protected void jouer(float dt) {
+            eclair = Math.max(0, eclair - dt * 2.2F);
+            if (collees < 2) {
+                if (clic) {
+                    float[] p = places[collees];
+                    if (dist(x - p[0], y - p[1]) < 0.14F + 0.1F * zone) {
+                        collees++;
+                        etape();
+                    } else faute("Pas au bon endroit");
+                }
+            } else if (faits < chocs && !charge) charger(dt);
+            else if (faits < chocs) choquer(dt);
+            avance = (collees + 2 * faits + (charge ? 1 : 0) + (charge ? 0 : 0.8F * niveau)) / (2 + 2 * chocs);
+        }
+
+        private void charger(float dt) {
+            if (tenu && eclair == 0) {
+                niveau += dt * (0.3F + 0.45F * niveau) * vitesse;
+                prochainBip -= dt;
+                if (prochainBip <= 0) {
+                    ton = 0.7F + 1.2F * niveau;
+                    prochainBip = 0.09F;
+                }
+                if (niveau > 1) {
+                    faute("Trop chargé");
+                    niveau = 0;
+                    choisir();
+                    tenu = false;
+                }
+            } else if (niveau > 0) {
+                if (lache && niveau >= vert && niveau <= vert + largeurVert()) {
+                    charge = true;
+                    niveau = 0;
+                    battements.clear();
+                    attente = 0.5F;
+                    etape();
+                } else {
+                    // Un simple clic ne compte pas comme une erreur.
+                    if (lache && niveau > 0.12F) faute(niveau < vert ? "Pas assez chargé" : "Trop chargé");
+                    niveau = 0;
+                }
+            }
+        }
+
+        private void choquer(float dt) {
+            attente -= dt;
+            if (attente <= 0) {
+                battements.add(-1F);
+                // Un cœur qui s'arrête bat sans régularité.
+                attente = (0.75F + 0.7F * hasard.nextFloat()) / vitesse;
+            }
+            float pas = dt * 0.95F * vitesse, proche = 9;
+            for (int i = 0; i < battements.size(); i++) {
+                float avant = battements.get(i), b = avant + pas;
+                battements.set(i, b);
+                if (avant < 0 && b >= 0) ton = 1.5F;
+                if (Math.abs(b) < Math.abs(proche)) proche = b;
+            }
+            battements.removeIf(b -> b > 1.1F);
+            if (!clic) return;
+            if (Math.abs(proche) <= milieu()) {
+                faits++;
+                charge = false;
+                eclair = 1;
+                choisir();
+                etape();
+            } else faute(proche < 0 ? "Trop tôt" : "Trop tard");
+        }
+
+        @Override
+        public void dessiner(Toile t) {
+            for (int i = 0; i < 2; i++) {
+                float[] p = places[i];
+                if (i < collees) continue;   // collée : elle est dessinée sur le corps
+                boolean ici = i == collees;
+                float r = 0.24F + (ici ? 0.025F * (float) Math.sin(temps * 6) : 0);
+                t.disque(p[0], p[1], r, ici ? VERT_CLAIR : 0x20FFFFFF);
+                for (int k = 0; k < 8; k++) t.anneau(p[0], p[1], r, 0.03F, k / 8F, k / 8F + 0.075F, ici ? VERT : GRIS);
+            }
+            if (collees < 2) {
+                // L'électrode au bout de la main.
+                t.ligne(x + 0.05F, y - 0.1F, x + 0.07F, y + 0.16F, 0.33F, OMBRE);
+                t.ligne(x - 0.02F, y - 0.13F, x + 0.02F, y + 0.13F, 0.3F, PLAQUE);
+                t.ligne(x - 0.02F, y - 0.11F, x + 0.02F, y + 0.11F, 0.2F, alpha(GEL, 0.55F));
+                t.disque(x, y, 0.06F, 0xFF3A3D44);
+                return;
+            }
+            if (!charge) {
+                // Jauge : le vert est la bonne charge.
+                float v = Math.min(1, vert + largeurVert());
+                t.anneau(0, 0, 1.12F, 0.17F, 0, 1, 0xB0141619);
+                t.anneau(0, 0, 1.12F, 0.13F, 0.75F * vert - 0.375F, 0.75F * v - 0.375F, VERT);
+                boolean bon = niveau >= vert && niveau <= v;
+                t.anneau(0, 0, 1.12F, 0.06F, -0.375F, 0.75F * niveau - 0.375F, bon ? BLANC : niveau > v ? ROUGE : JAUNE);
+                eclairs(t, 0.9F + 0.35F * niveau, bon ? VERT : JAUNE);
+            } else {
+                t.ligne(-LARGE, BAS - 0.12F, LARGE, BAS - 0.12F, 0.62F, 0xC0141619);
+                t.ligne(0, BAS - 0.4F, 0, BAS + 0.16F, milieu() * 2, alpha(VERT, 0.38F));
+                t.ligne(-LARGE, BAS, LARGE, BAS, 0.025F, 0x7080E8A8);
+                for (float b : battements) {
+                    float c = b * LARGE;
+                    int couleur = Math.abs(b) <= milieu() ? BLANC : 0xFF80E8A8;
+                    float[][] trait = {{-0.12F, 0}, {-0.05F, -0.05F}, {-0.02F, 0.08F}, {0.03F, -0.34F}, {0.07F, 0.13F}, {0.11F, 0}};
+                    for (int i = 1; i < trait.length; i++) {
+                        float x1 = c + trait[i - 1][0], x2 = c + trait[i][0];
+                        if (x1 > -LARGE && x2 < LARGE) t.ligne(x1, BAS + trait[i - 1][1], x2, BAS + trait[i][1], 0.045F, couleur);
+                    }
+                }
+                eclairs(t, 1.05F + 0.08F * (float) Math.sin(temps * 14), JAUNE);
+            }
+            if (eclair > 0) {
+                t.disque(0, 0, 1.2F, alpha(0xFFFFFFFF, 0.7F * eclair * eclair));
+                t.anneau(0, 0, 1.6F - 0.5F * eclair, 0.1F * eclair + 0.01F, 0, 1, alpha(JAUNE, eclair));
+            }
+        }
+
+        /** Un petit éclair au-dessus de la poitrine, et les chocs restants. */
+        private void eclairs(Toile t, float taille, int couleur) {
+            for (int i = 0; i < chocs; i++) {
+                float c = (i - (chocs - 1) / 2F) * 0.42F, h = -0.62F, s = i == faits ? taille : 0.8F;
+                int k = i < faits ? VERT : i == faits ? couleur : 0x70FFFFFF;
+                t.ligne(c + 0.07F * s, h - 0.17F * s, c - 0.06F * s, h + 0.02F * s, 0.07F * s, k);
+                t.ligne(c - 0.06F * s, h + 0.02F * s, c + 0.06F * s, h - 0.01F * s, 0.07F * s, k);
+                t.ligne(c + 0.06F * s, h - 0.01F * s, c - 0.07F * s, h + 0.19F * s, 0.06F * s, k);
+            }
+        }
+
+        @Override
+        public String consigne() {
+            if (collees < 2) return collees == 0 ? "Colle une électrode : clic dans le rond vert" : "Colle la deuxième électrode";
+            if (!charge) return "Maintiens le clic pour charger, lâche dans le vert";
+            return "Clique quand le battement passe dans le vert";
+        }
+
+        @Override
+        public float ton() {
+            float s = ton;
+            ton = 0;
+            return s;
         }
     }
 

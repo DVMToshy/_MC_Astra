@@ -122,6 +122,9 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.blessures.Soins::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Soins.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Actes.class);
+        // Défibrillateur posé : réanimer un joueur dans le coma.
+        fr.pandoramc.defibrillateur.Defibrillateur.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.defibrillateur.Defibrillateur.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.Garrots.class);
         BLOCKS.register(modEventBus);
         fr.pandoramc.flore.Flore.PARTICLES.register(modEventBus);

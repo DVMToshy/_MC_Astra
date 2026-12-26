@@ -15,6 +15,7 @@ import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.blessures.Blessures;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.Soins;
+import fr.pandoramc.coma.client.ComaClient;
 import fr.pandoramc.loot.client.SearchAnimations;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -53,7 +54,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 public final class SoinsAnimations {
     private static final long FONDU_MS = 250;
     private static final String[] NOMS = {"Désinfection de la plaie", "Extraction de la balle", "Points de suture", "Pose du pansement",
-            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle", "Injection de sérum", "Prise d'antibiotiques"};
+            "Soin du bleu", "Pose du garrot", "Prise du médicament", "Injection", "Retrait du pansement", "Soins complets", "Pose de l'attelle", "Injection de sérum", "Prise d'antibiotiques", "Défibrillation"};
 
     /** Durée du sursaut du blessé et du recul de la main après une erreur. */
     private static final long SURSAUT_MS = 480;
@@ -160,6 +161,18 @@ public final class SoinsAnimations {
     static void finEssai(int soignant) {
         Vue v = VUES.get(soignant);
         if (v != null) v.fin = Util.getMillis();
+    }
+
+    /** Avancée du mini-jeu de ce soignant, de 0 à 1. */
+    public static float avance(int soignant) {
+        Vue v = VUES.get(soignant);
+        return v == null ? 0 : v.butAvance;
+    }
+
+    /** Placement d'une partie du corps par rapport aux pieds d'un joueur, même couché dans le coma. */
+    public static Matrix4f partie(Player cible, float partiel, int partie) {
+        Matrix4f couche = partie == Impact.CORPS ? ComaClient.buste(cible) : null;
+        return couche != null ? couche : Impact.placer(Blessures.pose(cible, Mth.rotLerp(partiel, cible.yBodyRotO, cible.yBodyRot)), partie);
     }
 
     static String nom(int acte, int aspect) {
@@ -282,7 +295,7 @@ public final class SoinsAnimations {
         Vec3 ecart = cible.getPosition(partiel).subtract(soignant.getPosition(partiel));
         Matrix4f vers = Impact.base(Blessures.pose(soignant, Mth.rotLerp(partiel, soignant.yBodyRotO, soignant.yBodyRot))).invert()
                 .translate((float) ecart.x, (float) ecart.y, (float) ecart.z);
-        Matrix4f partie = Impact.placer(Blessures.pose(cible, Mth.rotLerp(partiel, cible.yBodyRotO, cible.yBodyRot)), v.p.point().partie());
+        Matrix4f partie = partie(cible, partiel, v.p.point().partie());
         return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, vers, partie, v.main());
     }
 
@@ -347,6 +360,14 @@ public final class SoinsAnimations {
             SearchAnimations.arm(pose, buffers, event.getPackedLight(), player, !droite, 0.35F * k);
             pose.popPose();
         }
+        if (v.p.acte() == Soins.DEFIBRILLER) {
+            // Rien en main : l'autre bras aussi travaille.
+            pose.pushPose();
+            pose.translate(cote * m[1] * 0.006F * k, -m[0] * 0.006F * k, 0);
+            SearchAnimations.arm(pose, buffers, event.getPackedLight(), player, droite, 0.35F * k);
+            pose.popPose();
+            return;
+        }
         ItemStack stack = v.objet != null ? v.objet : player.getItemInHand(v.p.autreMain() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
         if (stack.isEmpty()) return;
         pose.pushPose();
@@ -364,7 +385,7 @@ public final class SoinsAnimations {
     // --- Barre d'avancée --------------------------------------------------------------------------
 
     /** Sous le viseur, pour le soignant et pour le blessé. */
-    private static void barre(GuiGraphics g, DeltaTracker delta) {
+    public static void barre(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         if (VUES.isEmpty() || mc.player == null || mc.options.hideGui) return;
         for (Vue v : VUES.values()) {
@@ -375,7 +396,7 @@ public final class SoinsAnimations {
             if (v.p.jeu()) v.lisser();
             float avance = v.avancee();
             String nom = nom(v.p.acte(), v.p.aspect());
-            Component texte = Ui.modernBold(v.p.soignant() == moi ? nom : "On te soigne : " + nom.toLowerCase(java.util.Locale.ROOT));
+            Component texte = Ui.modernBold(v.p.soignant() == moi ? nom : v.p.acte() == Soins.DEFIBRILLER ? "On te réanime" : "On te soigne : " + nom.toLowerCase(java.util.Locale.ROOT));
             int w = Math.max(120, mc.font.width(texte) + 20), h = 24, x = (g.guiWidth() - w) / 2, y = g.guiHeight() / 2 + 26;
             Ui.smoothRound(g, x, y, w, h, 7, 0xC0141619);
             g.drawString(mc.font, texte, x + (w - mc.font.width(texte)) / 2, y + 4, 0xFFF2F3F5, false);

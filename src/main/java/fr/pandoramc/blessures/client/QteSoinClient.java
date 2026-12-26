@@ -9,9 +9,9 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
 import fr.pandoramc.blessures.Actes;
-import fr.pandoramc.blessures.Blessures;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.Soins;
+import fr.pandoramc.defibrillateur.client.DefibrillateurClient;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
@@ -95,7 +95,8 @@ public final class QteSoinClient {
     private static Partie partie;
     /** Centre du jeu à l'écran et son rayon, en pixels d'interface. */
     private static float cx, cy, rayon;
-    private static float zoom;
+    /** Rapprochement de la vue, et sa force (tout le buste au plus près pour une défibrillation). */
+    private static float zoom, plan = 0.14F;
 
     private QteSoinClient() {}
 
@@ -106,6 +107,7 @@ public final class QteSoinClient {
         if (p.ticks() > 0) {
             partie = p.jeu() ? new Partie(p, Soins.get().qte(), moi.getItemInHand(p.autreMain() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND).copy(), false, null) : null;
             rayon = 0;
+            plan = p.acte() == Soins.DEFIBRILLER ? 0.42F : 0.14F;
         } else if (partie != null && !partie.essai && partie.resultat < 0) {
             partie = null;
         }
@@ -168,6 +170,8 @@ public final class QteSoinClient {
         g.sourisY = sy;
         if (g.resultat >= 0) return;
         g.jeu.pas(dt, mx, my, mc.options.keyAttack.isDown());
+        float ton = g.jeu.ton();
+        if (ton > 0) son(SoundEvents.NOTE_BLOCK_BIT.value(), 0.25F, ton);
         if (g.jeu.erreurs() > g.erreurs) {
             g.erreurs = g.jeu.erreurs();
             g.fauteA = now;
@@ -247,7 +251,7 @@ public final class QteSoinClient {
 
     @SubscribeEvent
     public static void onFov(ComputeFovModifierEvent event) {
-        if (zoom > 0.01F) event.setNewFovModifier(event.getNewFovModifier() * (1 - 0.14F * zoom));
+        if (zoom > 0.01F) event.setNewFovModifier(event.getNewFovModifier() * (1 - plan * zoom));
     }
 
     // --- Place à l'écran --------------------------------------------------------------------------
@@ -263,14 +267,15 @@ public final class QteSoinClient {
         LocalPlayer moi = mc.player;
         if (g.p.soignant() != g.p.cible() && moi != null && mc.level != null && mc.level.getEntity(g.p.cible()) instanceof Player cible) {
             float partiel = mc.getTimer().getGameTimeDeltaPartialTick(true);
-            Vector3f v = Impact.placer(Blessures.pose(cible, Mth.rotLerp(partiel, cible.yBodyRotO, cible.yBodyRot)), g.p.point().partie())
-                    .transformPosition(Impact.local(g.p.point()));
+            Matrix4f partie = SoinsAnimations.partie(cible, partiel, g.p.point().partie());
+            Vector3f v = partie.transformPosition(Impact.local(g.p.point()));
             Vec3 plaie = cible.getPosition(partiel).add(v.x, v.y, v.z);
             if (g.resultat < 0) regarder(moi, plaie, (Util.getMillis() - g.dernier) / 1000F);
             Camera camera = event.getCamera();
             Vec3 c = plaie.subtract(camera.getPosition());
             Vector3f haut = camera.getUpVector();
             Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix()).mul(event.getPoseStack().last().pose());
+            if (g.p.acte() == Soins.DEFIBRILLER) electrodes(g, m, partie, cible.getPosition(partiel).subtract(camera.getPosition()), w, h);
             float[] a = projeter(m, c), b = projeter(m, c.add(haut.x() * RAYON, haut.y() * RAYON, haut.z() * RAYON));
             if (a != null && b != null) {
                 r = Mth.clamp(Math.abs(b[1] - a[1]) / 2 * h, Math.min(34, max), max);
@@ -290,6 +295,21 @@ public final class QteSoinClient {
             rayon += (r - rayon) * 0.2F;
         }
         avancer(g);
+    }
+
+    /** Le mini-jeu apprend où sont, à l'écran, les deux places des électrodes. */
+    private static void electrodes(Partie g, Matrix4f m, Matrix4f buste, Vec3 pieds, float w, float h) {
+        if (rayon == 0) return;
+        float[] p = new float[4];
+        for (int i = 0; i < 2; i++) {
+            Vector3f v = buste.transformPosition(new Vector3f(DefibrillateurClient.PLACES[i]));
+            float[] e = projeter(m, pieds.add(v.x, v.y, v.z));
+            if (e == null) return;
+            float x = ((e[0] + 1) / 2 * w - cx) / rayon, y = ((1 - e[1]) / 2 * h - cy) / rayon, k = 1 / Math.max(1, Mth.sqrt(x * x + y * y) / 1.1F);
+            p[2 * i] = x * k;
+            p[2 * i + 1] = y * k;
+        }
+        g.jeu.placer(p[0], p[1], p[2], p[3]);
     }
 
     @Nullable

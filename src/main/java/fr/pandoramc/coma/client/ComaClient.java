@@ -6,6 +6,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.coma.Coma;
+import fr.pandoramc.blessures.client.SoinsAnimations;
+import fr.pandoramc.defibrillateur.client.DefibrillateurClient;
 import fr.pandoramc.mob.Morts;
 import fr.pandoramc.mob.client.MortsClient;
 import net.minecraft.ChatFormatting;
@@ -45,6 +47,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 /**
@@ -87,6 +90,15 @@ public final class ComaClient {
         return vu(e) != null;
     }
 
+    /** Buste du joueur couché, des pixels du modèle au monde par rapport à ses pieds ; null s'il est debout. */
+    public static @Nullable Matrix4f buste(Player player) {
+        Coma.Vu vu = vu(player);
+        if (vu == null) return null;
+        Matrix4f affiche = MortsClient.buste(player);
+        // Son propre corps n'est pas dessiné quand il voit par ses yeux.
+        return affiche != null ? affiche : MortsClient.buste(Morts.solve(player.level(), player.position(), vu.pose));
+    }
+
     /** Remplace la rotation du corps ; faux si ce joueur est debout. */
     public static boolean placer(Player player, PoseStack stack, float partial) {
         Coma.Vu vu = vu(player);
@@ -94,6 +106,7 @@ public final class ComaClient {
         float duree = MortsClient.duree();
         float time = vu.leve < 0 ? vu.depuis + partial : duree * (1F - Mth.clamp((vu.leve + partial) / Coma.RELEVE, 0F, 1F));
         MortsClient.placer(player, vu.pose, time, vu.depuis > 20, stack);
+        DefibrillateurClient.secouer(player, stack);
         return true;
     }
 
@@ -201,7 +214,9 @@ public final class ComaClient {
         // Le haut de l'écran est du côté de sa tête ; son regard flotte à peine.
         float tour = Mth.wrapDegrees(vu.pose.y + 180F - regard) + Mth.sin(temps * 0.013F) * 2.5F;
         float leve = -84F + Mth.sin(temps * 0.02F) * 2F;
-        return new Vue(entity.getEyePosition(partial).lerp(oeil, k), regard + k * tour, Mth.lerp(k, entity.getViewXRot(partial), leve));
+        // Le corps se soulève sous le choc.
+        float choc = DefibrillateurClient.secousse((LivingEntity) entity), saut = choc * Mth.sin(choc * 9F);
+        return new Vue(entity.getEyePosition(partial).lerp(oeil, k).add(0, 0.1 * choc, 0), regard + k * tour + 3F * saut, Mth.lerp(k, entity.getViewXRot(partial), leve) + 5F * saut);
     }
 
     /** Ni bras ni objet tenu à l'écran. */
@@ -254,9 +269,13 @@ public final class ComaClient {
         g.setColor(1F, 1F, 1F, k * bat);
         g.blit(VOILE, 0, 0, w, h, 0F, 0F, 256, 256, 256, 256);
         g.setColor(1F, 1F, 1F, 1F);
+        // Un choc du défibrillateur : tout devient blanc un instant.
+        float choc = DefibrillateurClient.secousse(Minecraft.getInstance().player);
+        if (choc > 0.01F) g.fill(0, 0, w, h, 0xFFFFFF | (int) (choc * 215) << 24);
         // Trop transparent, le texte serait dessiné opaque par Minecraft.
         int alpha = (int) (k * 255);
         if (alpha < 8 || vu.leve >= 0) return;
+        SoinsAnimations.barre(g, delta);   // quelqu'un le réanime
         int secondes = Mth.positiveCeilDiv(vu.reste, 20);
         texte(g, Component.literal("TU ES DANS LE COMA").withStyle(ChatFormatting.BOLD), w / 2F, h * 0.14F, w, 3F, 0xFFFFFF | alpha << 24);
         texte(g, Component.literal("Tu te relèves dans"), w / 2F, h * 0.74F, w, 1.25F, 0xF2B8B8 | alpha << 24);

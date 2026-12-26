@@ -214,6 +214,13 @@ public final class Coma {
         envoyer(player);
     }
 
+    /** Réanimé par quelqu'un avant la fin : il se relève tout de suite, avec cette part de sa vie (0 à 1). */
+    public static void reanimer(ServerPlayer player, float vie) {
+        if (!actif(player)) return;
+        reveiller(player);
+        player.setHealth(player.getMaxHealth() * vie);
+    }
+
     /** Tombé dans la lave ou le feu : il se relève à l'endroit sûr le plus proche, sinon il retomberait sans fin. */
     private static void abriter(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
