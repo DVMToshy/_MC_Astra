@@ -19,7 +19,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 
 /**
- * Armes modernes : le mod TaCZ (Timeless and Classics Zero) et ses addons sont installés à côté de PandoraMC.
+ * Mods installés à côté de PandoraMC : les armes (TaCZ, Timeless and Classics Zero, et ses addons) et le rendu réaliste (Sodium et Iris).
  *
  * L'installeur les copie déjà. Pour les joueurs installés avant, PandoraMC les télécharge
  * lui-même dans le dossier mods s'ils manquent : ils seront actifs au prochain lancement du jeu.
@@ -39,9 +39,16 @@ public final class Tacz {
             new Extra("taczmagazines", "taczmagazines-neoforge-1.21.1-0.2.9-hotfix-Beta.jar",
                     "https://mediafilez.forgecdn.net/files/9484/635/taczmagazines-neoforge-1.21.1-0.2.9-hotfix-Beta.jar",
                     "a5425db4eccb51efb11bf8bf077364aef201f42e"),
+            // Sodium puis Iris (qui a besoin de Sodium) : le rendu réaliste, voir rendu/client/RenduPack.
+            new Extra("sodium", "sodium-neoforge-0.8.13+mc1.21.1.jar",
+                    "https://cdn.modrinth.com/data/AANobbMI/versions/uMOpc5uV/sodium-neoforge-0.8.13%2Bmc1.21.1.jar",
+                    "1757289be21ed18db5b0d90703fa3db1b2de5693"),
+            new Extra("iris", "iris-neoforge-1.8.14-beta.1+mc1.21.1.jar",
+                    "https://cdn.modrinth.com/data/YL57xq9U/versions/KduFYu4t/iris-neoforge-1.8.14-beta.1%2Bmc1.21.1.jar",
+                    "1bd129cf7bce65d6b1c0543045f0620c98a0f885"),
     };
 
-    /** true une fois TaCZ téléchargé pendant cette partie : il faut relancer le jeu. */
+    /** true une fois un mod téléchargé pendant cette partie : il faut relancer le jeu. */
     public static volatile boolean justInstalled;
 
     private Tacz() {
@@ -57,18 +64,26 @@ public final class Tacz {
         if (!FMLEnvironment.production) return;
         java.util.List<Extra> missing = new java.util.ArrayList<>();
         for (Extra m : MODS) {
+            // Le rendu ne sert qu'à l'écran des joueurs, pas à un serveur.
+            if (FMLEnvironment.dist.isDedicatedServer() && (m.modId().equals("sodium") || m.modId().equals("iris"))) continue;
             if (!ModList.get().isLoaded(m.modId())) missing.add(m);
         }
         if (missing.isEmpty()) return;
-        Thread t = new Thread(() -> missing.forEach(Tacz::download), "PandoraMC-TaCZ");
+        Thread t = new Thread(() -> {
+            for (Extra m : missing) {
+                // Iris sans Sodium empêcherait le jeu de démarrer.
+                if (!download(m) && m.modId().equals("sodium")) return;
+            }
+        }, "PandoraMC-TaCZ");
         t.setDaemon(true);
         t.start();
     }
 
-    private static void download(Extra m) {
+    /** true si le fichier est là. */
+    private static boolean download(Extra m) {
         File mods = FMLPaths.MODSDIR.get().toFile();
         File target = new File(mods, m.file());
-        if (target.isFile()) return; // déjà téléchargé, actif au prochain lancement
+        if (target.isFile()) return true; // déjà téléchargé, actif au prochain lancement
         File tmp = new File(mods, m.file() + ".part");
         try {
             PandoraMC.LOGGER.info("{} absent : téléchargement de {}...", m.modId(), m.file());
@@ -92,9 +107,11 @@ public final class Tacz {
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
             justInstalled = true;
             PandoraMC.LOGGER.info("{} installé : relance le jeu pour l'avoir.", m.modId());
+            return true;
         } catch (Exception e) {
             tmp.delete();
             PandoraMC.LOGGER.warn("Téléchargement de {} impossible ({}).", m.modId(), e.toString());
+            return false;
         }
     }
 }

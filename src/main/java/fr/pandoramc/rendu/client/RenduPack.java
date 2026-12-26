@@ -40,6 +40,8 @@ public final class RenduPack {
      * {@link #relire} le lui fait relire dès l'écran titre.
      */
     public static void installer() {
+        // Sans Iris, ne rien poser : la première fois avec Iris doit rester la première, pour allumer le rendu d'office.
+        if (!disponible()) return;
         Path pack = dossier();
         boolean premiere = !Files.isDirectory(pack);
         try {
@@ -63,7 +65,7 @@ public final class RenduPack {
             try (Stream<Path> vieux = Files.walk(pack)) {
                 for (Path p : vieux.sorted(Comparator.reverseOrder()).toList()) if (!gardes.contains(p)) Files.delete(p);
             }
-            if (premiere && disponible()) choisir();
+            if (premiere) choisir();
         } catch (IOException | RuntimeException e) {
             PandoraMC.LOGGER.warn("PandoraMC : rendu réaliste non installé", e);
         }
