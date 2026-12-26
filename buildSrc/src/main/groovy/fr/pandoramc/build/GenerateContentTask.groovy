@@ -327,7 +327,7 @@ abstract class GenerateContentTask extends DefaultTask {
                     variants["facing=${facing}${haut == null ? '' : ",haut=${haut}"}".toString()] = v
                 }
             }
-            if (block.cadre) variants = cadreVariants(block, bbmodel, out, modId, id)
+            if (block.cadre) variants = cadreVariants(bbmodel, out, modId, id)
             write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
                     type  : 'minecraft:block',
@@ -484,6 +484,9 @@ abstract class GenerateContentTask extends DefaultTask {
             cultures << id
         }
 
+        Map cadres = readCadres(content, out, modId)
+        if (!cadres.modeles && blocks.any { it.cadre }) errors << 'content/cadres : aucun modèle de cadre photo.'
+
         if (errors) {
             throw new GradleException("Le contenu PandoraMC contient des erreurs :\n - " + errors.join('\n - '))
         }
@@ -495,6 +498,7 @@ abstract class GenerateContentTask extends DefaultTask {
         write(new File(out, 'fr/pandoramc/content/outfits.json'), outfits)
         write(new File(out, 'fr/pandoramc/content/cuisson.json'), cuisson)
         write(new File(out, 'fr/pandoramc/content/cultures.json'), cultures)
+        write(new File(out, 'fr/pandoramc/content/cadres.json'), cadres)
         logger.lifecycle("PandoraMC : ${index.size()} item(s), ${blocks.size()} bloc(s) et ${outfits.size()} tenue(s) dans ${tabs.size()} dossier(s).")
     }
 
@@ -609,15 +613,82 @@ abstract class GenerateContentTask extends DefaultTask {
         return outfits
     }
 
+    static final List<String> FORMATS_PHOTO = ['paysage', 'portrait', 'carre']
+
     /**
-     * Cadre photo ("cadre") : <id>.bbmodel debout sur un bloc, <id>_mur.bbmodel accroché (appuyé contre z = 16).
-     * Debout, il tourne par crans de 22,5° : un modèle enfant par cran, tourné par NeoForge ("transform").
+     * Cadres photo tirés au hasard à la pose (voir fr.pandoramc.cadre) :
+     * content/photos/<format>/<photo>.png et content/cadres/<style>_<format>_<mur|pose>.bbmodel.
+     * Dans un modèle de cadre, la 2e texture est la photo d'exemple : le jeu la remplace par la photo tirée.
      */
-    protected Map cadreVariants(Map block, File bbmodel, File out, String modId, String id) {
+    protected Map readCadres(File content, File out, String modId) {
+        Map photos = [:], modeles = [:]
+        FORMATS_PHOTO.each { String format ->
+            List<String> noms = []
+            File dir = new File(content, "photos/${format}")
+            File[] images = dir.isDirectory() ? dir.listFiles({ File f -> f.name.toLowerCase().endsWith('.png') } as FileFilter) : new File[0]
+            images.sort { it.name }.each { File f ->
+                String nom = f.name[0..<-4]
+                if (!(nom ==~ /[a-z0-9_]+/) || !f.name.endsWith('.png')) {
+                    errors << "content/photos/${format}/${f.name} : le nom doit être en minuscules, sans espace ni accent (ex. ma_photo.png).".toString()
+                    return
+                }
+                File image = new File(out, "assets/${modId}/textures/block/cadre/photo/${format}/${nom}.png")
+                image.parentFile.mkdirs()
+                image.bytes = f.bytes
+                noms << nom
+            }
+            photos[format] = noms
+        }
+        File dir = new File(content, 'cadres')
+        File[] fichiers = dir.isDirectory() ? dir.listFiles({ File f -> f.name.endsWith('.bbmodel') } as FileFilter) : new File[0]
+        fichiers.sort { it.name }.each { File f ->
+            String id = f.name[0..<-'.bbmodel'.length()]
+            def nom = id =~ /^([a-z0-9]+)_(paysage|portrait|carre)_(mur|pose)$/
+            if (!nom.matches()) {
+                errors << "content/cadres/${f.name} : le nom doit être <style>_<paysage|portrait|carre>_<mur|pose>.bbmodel.".toString()
+                return
+            }
+            String style = nom.group(1), format = nom.group(2), pose = nom.group(3)
+            BbModel model = readModel(f, "content/cadres/${f.name}", true, true, false)
+            if (model == null) return
+            if (model.textures.size() != 2) {
+                errors << "content/cadres/${f.name} : il faut 2 textures, le cadre puis la photo d'exemple.".toString()
+                return
+            }
+            if (!new File(dir, "${style}_${format}_${pose == 'mur' ? 'pose' : 'mur'}.bbmodel").isFile()) {
+                errors << "content/cadres/${style}_${format} : il faut les deux modèles, _mur et _pose.".toString()
+            }
+            if (!photos[format]) errors << "content/photos/${format} : il faut au moins une photo pour ${f.name}.".toString()
+            writeTextures(model, out, modId, 'block', "cadre/${id}")
+            write(new File(out, "assets/${modId}/models/block/cadre/${id}.json"), model.model("${modId}:block/cadre/${id}", 'minecraft:block/block'))
+            modeles[id] = boitesCadre(model, pose == 'mur')
+        }
+        return [photos: photos, modeles: modeles]
+    }
+
+    /**
+     * Contour d'un cadre : [x1, y1, z1, x2, y2, z2, angle, y du pivot, z du pivot], penché autour de l'axe x.
+     * Au mur : une boîte droite. Debout : le cadre penché, puis sa béquille.
+     */
+    protected static List<List<Double>> boitesCadre(BbModel model, boolean mur) {
+        Closure boite = { List<Map> cubes, Map rot ->
+            (0..2).collect { int i -> cubes.collect { it.from[i] as double }.min() } + (0..2).collect { int i -> cubes.collect { it.to[i] as double }.max() } +
+                    [rot ? rot.angle as double : 0d, rot ? rot.origin[1] as double : 0d, rot ? rot.origin[2] as double : 0d]
+        }
+        if (mur) return [boite(model.elements, null)]
+        return model.elements.findAll { it.rotation?.axis == 'x' }.groupBy { [it.rotation.angle, it.rotation.origin[1], it.rotation.origin[2]] }
+                .values().collect { List<Map> cubes -> boite(cubes, cubes[0].rotation as Map) }
+    }
+
+    /**
+     * Bloc cadre photo ("cadre") : <id>.bbmodel sert de modèle de base (particules), <id>_mur.bbmodel d'objet en main et dans
+     * l'inventaire. Une fois posé, le jeu dessine un des modèles de content/cadres (voir readCadres), tourné comme il faut.
+     */
+    protected Map cadreVariants(File bbmodel, File out, String modId, String id) {
         File wallFile = new File(bbmodel.parentFile, "${id}_mur.bbmodel")
         BbModel wall = wallFile.isFile() ? readModel(wallFile, "content/blocks/${wallFile.name}", true) : null
         if (wall == null) {
-            errors << "content/blocks/${id}.json : \"cadre\" demande aussi ${id}_mur.bbmodel (le cadre accroché au mur).".toString()
+            errors << "content/blocks/${id}.json : \"cadre\" demande aussi ${id}_mur.bbmodel (l'objet dans l'inventaire).".toString()
             return [:]
         }
         writeTextures(wall, out, modId, 'block', "${id}_mur")
@@ -631,22 +702,7 @@ abstract class GenerateContentTask extends DefaultTask {
                 thirdperson_lefthand : [rotation: [75, 0, 0], translation: [0, 5, 1], scale: [0.45, 0.45, 0.45]],
                 firstperson_righthand: [rotation: [0, 190, 0], translation: [0, 3, 3], scale: [0.45, 0.45, 0.45]],
                 firstperson_lefthand : [rotation: [0, 170, 0], translation: [0, 3, 3], scale: [0.45, 0.45, 0.45]]]])
-        block.boxesMur = [(0..2).collect { Math.max(0d, wall.min[it] as double) } + (0..2).collect { Math.min(16d, wall.max[it] as double) }]
-        (1..3).each { int cran ->
-            write(new File(out, "assets/${modId}/models/block/${id}_cran${cran}.json"),
-                    [parent: "${modId}:block/${id}".toString(), transform: [origin: 'center', rotation: [0, -22.5d * cran, 0]]])
-        }
-        Map variants = [:]
-        ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
-            (0..3).each { int cran ->
-                [true, false].each { boolean mur ->
-                    Map v = [model: "${modId}:block/${id}${mur ? '_mur' : cran ? "_cran${cran}" : ''}".toString()]
-                    if (y) v.y = y
-                    variants["cran=${cran},facing=${facing},mur=${mur}".toString()] = v
-                }
-            }
-        }
-        return variants
+        return ['': [model: "${modId}:block/${id}".toString()]]
     }
 
     /** Cubes d'un champignon ou d'une plante qui restent dans le sol quand on le cueille (nom Blockbench). */
@@ -945,7 +1001,7 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.catalogue_immobilier == true) block.catalogue_immobilier = true
         // Sonnette de logement : posée sur un mur, elle porte le nom du bien du catalogue immobilier.
         if (data.sonnette == true) block.sonnette = true
-        // Cadre photo : accroché au mur ou debout sur un bloc, tourné par crans de 22,5°.
+        // Cadre photo : accroché au mur ou debout sur un bloc ; photo, cadre et taille tirés au hasard à la pose.
         if (data.cadre == true) block.cadre = true
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
         // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.

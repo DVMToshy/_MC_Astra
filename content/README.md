@@ -77,7 +77,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe). Se récupère au clic droit avec le mini-jeu de cueillette ; cassé à la main, il ne donne rien. Demande aussi `mon_bloc_racines.bbmodel` : ce qui reste dans le sol et d'où la plante repousse |
 | `toxique` | Avec `surfaces` : `true` = empoisonne les joueurs proches (rayon et force dans F6 › Systèmes › Flore, plante par plante) |
 | `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
-| `cadre` | `true` : cadre photo. `mon_bloc.bbmodel` = debout sur un bloc (tourné par crans de 22,5° comme une pancarte), `mon_bloc_mur.bbmodel` = accroché au mur, appuyé contre z = 16 |
+| `cadre` | `true` : cadre photo, posé sur un bloc (16 directions) ou accroché au mur ; photo, cadre et taille tirés au hasard à la pose (voir « Photos et cadres »). `mon_bloc_mur.bbmodel` = l'objet dans l'inventaire |
 | `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `plateau` | Jeu à deux joueurs : `echecs` ou `dames`. Le modèle n'est que le plateau (cases de 1 à 15 px, dessus à 1 px) ; les pièces sont dessinées par le jeu. `mon_bloc_objet.bbmodel` = l'item avec ses pièces |
 | `catalogue_immobilier` | `true` : catalogue immobilier (biens et photos réglés par les agents et dans F6 › Systèmes › Immobilier) |
@@ -91,6 +91,13 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 Les collisions et le contour suivent les cubes du modèle, y compris ce qui dépasse sur les côtés (jusqu'à un bloc) et jusqu'à un bloc au-dessus.
 
 Un cube avec « Light Emission » (Blockbench) reste éclairé dans le noir.
+
+## Photos et cadres : `content/photos/` et `content/cadres/`
+
+À chaque pose, le cadre photo tire au hasard une photo, un cadre et une taille.
+
+- **Ajouter une photo** : un PNG dans `content/photos/paysage/` (76 x 60 pixels), `portrait/` (60 x 76) ou `carre/` (60 x 60), nommé en minuscules sans espace ni accent. Les pixels transparents laissent voir le fond du cadre (coin brûlé, bord mangé).
+- **Ajouter un cadre** : `<style>_<paysage|portrait|carre>_<mur|pose>.bbmodel`, avec 2 textures : le cadre, puis une photo d'exemple que le jeu remplace. `_mur` est appuyé contre z = 16, `_pose` est debout et penché en arrière.
 
 À la compilation, `./gradlew build` vérifie ces fichiers (message d'erreur en français si quelque chose cloche) et les range dans le mod.
 
