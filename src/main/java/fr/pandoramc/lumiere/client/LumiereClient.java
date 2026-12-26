@@ -238,6 +238,31 @@ public final class LumiereClient {
         }
     }
 
+    /** Faisceau d'une lampe tenue ou portée, pour le voir dans la brume. */
+    public record Faisceau(Vec3 depart, Vec3 vers, float longueur, float force) {}
+
+    /** Les lampes à faisceau allumées, la plus proche d'abord. */
+    public static List<Faisceau> faisceaux(float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (monde == null || PORTEURS.isEmpty()) return List.of();
+        List<Faisceau> out = new ArrayList<>();
+        Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
+        for (Map.Entry<Integer, Porteur> p : PORTEURS.entrySet()) {
+            Entity e = monde.getEntity(p.getKey());
+            if (e == null || e instanceof ItemEntity) continue;
+            for (ItemStack s : p.getValue().objets) {
+                LumiereItem.Reglages r = ((LumiereItem) s.getItem()).reglages;
+                if (r.faisceau() <= 0) continue;
+                Vec3 regard = e.getViewVector(partialTick), droite = regard.cross(new Vec3(0, 1, 0)).normalize();
+                boolean tete = s.getItem() instanceof LumiereItem.Frontale;
+                Vec3 depart = e.getEyePosition(partialTick).add(tete ? new Vec3(0, 0.15, 0) : droite.scale(0.3).add(0, -0.3, 0)).add(regard.scale(0.4));
+                out.add(new Faisceau(depart, regard, r.faisceau(), r.force() / 15F));
+            }
+        }
+        out.sort(java.util.Comparator.comparingDouble(f -> f.depart.distanceToSqr(camera)));
+        return out;
+    }
+
     // ---------------------------------------------------------------- vue des autres
 
     /** Une lampe allumée se tient bras tendu vers ce qu'on regarde. L'affichage « 3e personne » des modèles allumés est réglé pour ce bras. */

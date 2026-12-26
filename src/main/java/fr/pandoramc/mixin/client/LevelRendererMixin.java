@@ -19,7 +19,8 @@ public abstract class LevelRendererMixin {
     @Inject(method = "getLightColor(Lnet/minecraft/world/level/BlockAndTintGetter;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)I",
             at = @At("RETURN"), cancellable = true)
     private static void pandoramc$lumieres(BlockAndTintGetter level, BlockState state, BlockPos pos, CallbackInfoReturnable<Integer> cir) {
-        if (!(level instanceof RenderChunkRegion) && !(level instanceof ClientLevel)) return;   // décors dessinés dans un écran
+        // Sodium a sa propre copie du morceau de monde ; le reste, ce sont les décors dessinés dans un écran.
+        if (!(level instanceof RenderChunkRegion) && !(level instanceof ClientLevel) && !level.getClass().getName().startsWith("net.caffeinemc.")) return;
         int avant = cir.getReturnValueI(), apres = LumiereClient.ajouter(avant, pos.getX(), pos.getY(), pos.getZ());
         if (apres != avant) cir.setReturnValue(apres);
     }

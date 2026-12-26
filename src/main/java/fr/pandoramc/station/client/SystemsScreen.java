@@ -60,7 +60,7 @@ public class SystemsScreen extends Screen {
             new Sys("Drogue", "Effets et machines", "labo", 0x8E6BFF, DrogueScreen::new),
             new Sys("Agriculture", "Bacs, plantes, arrosage", "agriculture", 0x7BD88F, AgricultureScreen::new),
             new Sys("Immobilier", "Biens, agents et photos", "immobilier", 0x8FB4E8, p -> new ImmobilierAdminScreen(p, true)),
-            new Sys("Ambiance", "Météo, sons, lumière", "ambiance", 0xC7B3FF, null));
+            new Sys("Ambiance", "Météo, brume, neige, ciel", "ambiance", 0xC7B3FF, AmbianceScreen::new));
 
     private final Screen parent;
     private final String subtitle;

@@ -114,7 +114,7 @@ public final class InstallerCore {
         }
         installMods(modsDir, log);
 
-        log.progress(86, "Téléchargement des armes (TaCZ)...");
+        log.progress(86, "Téléchargement des armes et du rendu...");
         for (String id : props.getProperty("extra_mods", "").split(",")) {
             if (!id.trim().isEmpty()) installExtra(modsDir, id.trim(), log);
         }
@@ -207,14 +207,14 @@ public final class InstallerCore {
         try {
             download(props.getProperty(id + "_url"), tmp, (done, total) -> {
                 String mo = (done / 1024 / 1024) + (total > 0 ? " / " + (total / 1024 / 1024) : "") + " Mo";
-                log.progress(86, "Téléchargement des armes (" + id + ")... " + mo);
+                log.progress(86, "Téléchargement des mods en plus (" + id + ")... " + mo);
             });
             if (!sha1.equals(sha1(tmp))) {
                 throw new IOException("fichier abîmé, relance l'installeur");
             }
         } catch (IOException e) {
             Files.deleteIfExists(tmp.toPath());
-            throw new IOException("Impossible de télécharger " + id + " (armes). Vérifie ta connexion internet.\n(" + e.getMessage() + ")", e);
+            throw new IOException("Impossible de télécharger " + id + ". Vérifie ta connexion internet.\n(" + e.getMessage() + ")", e);
         }
         // Retire les autres versions de ce mod.
         File[] old = modsDir.listFiles((dir, name) -> name.toLowerCase(Locale.ENGLISH).startsWith(prefix) && name.endsWith(".jar"));

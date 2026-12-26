@@ -31,6 +31,8 @@ import fr.pandoramc.station.client.TradeScreen;
 @EventBusSubscriber(modid = PandoraMC.MODID, value = Dist.CLIENT)
 public class PandoraMCClient {
     public PandoraMCClient(ModContainer container, IEventBus modEventBus) {
+        // Rendu réaliste : ses fichiers, là où Iris les lit.
+        fr.pandoramc.rendu.client.RenduPack.installer();
         // Ajoute un bouton "Config" dans le menu Mods du jeu.
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modEventBus.addListener(PandoraMCClient::registerScreens);
@@ -91,6 +93,8 @@ public class PandoraMCClient {
         // Lumières portables : lumière autour des joueurs, touche de la lampe frontale.
         fr.pandoramc.lumiere.client.LumiereClient.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.lumiere.client.LumiereClient.class);
+        // Rendu réaliste : réglages de l'ambiance donnés à Iris.
+        NeoForge.EVENT_BUS.register(fr.pandoramc.rendu.client.RenduClient.class);
         // Date de péremption dans l'infobulle des aliments.
         NeoForge.EVENT_BUS.register(ExpiryTooltip.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.TaczNotice.class);

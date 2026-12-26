@@ -129,6 +129,9 @@ dependencies {
     // Le code qui s'en sert n'est appelé que si TaCZ est chargé.
     compileOnly "maven.modrinth:SzzJttH8:ynVt8gti"
 
+    // Iris 1.8.14-beta.1 (rendu réaliste) : seulement pour compiler, le jeu le télécharge à part.
+    compileOnly "maven.modrinth:YL57xq9U:KduFYu4t"
+
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
