@@ -107,6 +107,22 @@ public final class BlasonImages {
             case "moitie_v" -> u > 0.5F;
             case "moitie_h" -> v > 0.5F;
             case "coupe" -> u + v > 1;
+            case "coupe_g" -> v > u;
+            case "canton" -> u < 0.5F && v < 0.5F;
+            case "bande_g" -> Math.abs(u - v) < 0.2F;
+            case "pal_double" -> Math.abs(dx - l * 0.25F) < l * 0.08F;
+            case "fasce_double" -> Math.abs(dy - h * 0.25F) < h * 0.08F;
+            case "croix_nord" -> Math.abs(x - (l > h ? l * 0.36F : l / 2)) < c * 0.1F || Math.abs(y - (l > h ? h / 2 : h * 0.36F)) < c * 0.1F;
+            case "chevrons" -> ((v + (h > l ? 0.6F : 0.35F) * dx / l * 2) * 4 + 4) % 2 < 1;
+            case "pointe" -> 1 - v < 0.75F * (1 - 2 * dx / l);
+            case "losanges" -> (Math.floorMod((int) Math.floor((x + y) / (c / 4)), 2) + Math.floorMod((int) Math.floor((x - y) / (c / 4)), 2)) % 2 == 1;
+            case "dents" -> v > 0.5F + 0.16F * (Math.abs((x / (c / 3)) % 1 * 2 - 1) - 0.5F) * c / h * 1.6F;
+            case "damier_petit" -> ((int) (x / (c / 8)) + (int) (y / (c / 8))) % 2 == 1;
+            case "vagues" -> (y + c * 0.05F * Mth.sin(x / c * 12) + c) / (c / 6) % 2 < 1;
+            case "rayons" -> Math.floorMod((int) Math.floor(Math.atan2(y - h / 2, x - l / 2) / Math.PI * 8), 2) == 0;
+            case "cercle" -> Math.hypot(dx, dy) < c * 0.44F;
+            case "anneau" -> Math.abs(Math.hypot(dx, dy) - c * 0.4F) < c * 0.055F;
+            case "camouflage" -> bruit(x / (c * 0.16F), y / (c * 0.13F), 21) + 0.35F * bruit(x / (c * 0.06F), y / (c * 0.06F), 22) > 0.68F;
             case "bande_v" -> dx < l * 0.18F;
             case "bande_h" -> dy < h * 0.18F;
             case "bande_d" -> Math.abs(u - (1 - v)) < 0.2F;
@@ -130,16 +146,59 @@ public final class BlasonImages {
     private static int embleme(int c, Blason b, int x, int y, int l, int h) {
         int cote = Math.min(l, h), cx = x - (l - cote) / 2, cy = y - (h - cote) / 2;
         if (cx < 0 || cy < 0 || cx >= cote || cy >= cote) return c;
-        if (!b.symbole().isEmpty()) {
-            float t = cote * (b.taille() == 1 ? 0.45F : b.taille() == 2 ? 0.66F : 0.88F), k = 64 / t;
-            float sx = (cx + 0.5F - (cote - t) / 2) * k - 0.5F, sy = (cy + 0.5F - (cote - t) / 2) * k - 0.5F;
-            c = melange(c, b.couleur3(), opacite(masque(b.symbole()), sx, sy, k));
-        }
+        c = symbole(c, b.derriere(), b, cx + 0.5F, cy + 0.5F, cote);
+        c = symbole(c, b.devant(), b, cx + 0.5F, cy + 0.5F, cote);
         if (!b.dessin().isEmpty()) {
             int d = Character.digit(b.dessin().charAt(cy * Blason.COTE / cote * Blason.COTE + cx * Blason.COTE / cote), 36);
             if (d > 0) c = Blason.PALETTE[d - 1];
         }
         return c;
+    }
+
+    private static final float[] TAILLES = {0.3F, 0.45F, 0.66F, 0.88F, 1.1F};
+    /** Pour chaque disposition : milieu x, milieu y, échelle en fractions du carré. */
+    private static final float[][][] PLACES = {
+            {{0.5F, 0.5F, 1}},
+            {{0.27F, 0.5F, 0.62F}, {0.73F, 0.5F, 0.62F}},
+            {{0.27F, 0.29F, 0.56F}, {0.73F, 0.29F, 0.56F}, {0.5F, 0.71F, 0.56F}},
+            {{0.2F, 0.2F, 0.45F}, {0.8F, 0.2F, 0.45F}, {0.2F, 0.8F, 0.45F}, {0.8F, 0.8F, 0.45F}},
+            cercle(10)};
+
+    private static float[][] cercle(int n) {
+        float[][] out = new float[n][];
+        for (int i = 0; i < n; i++) out[i] = new float[] {0.5F + 0.39F * Mth.sin(i * Mth.TWO_PI / n), 0.5F - 0.39F * Mth.cos(i * Mth.TWO_PI / n), 0.3F};
+        return out;
+    }
+
+    private static int symbole(int c, Blason.Couche s, Blason b, float x, float y, int cote) {
+        if (s.symbole().isEmpty()) return c;
+        int[] m = masque(s.symbole());
+        float[][] places = PLACES[s.disposition()];
+        float bord = s.contour() == 0 ? 0 : cote * 0.022F;
+        for (int i = 0; i < places.length; i++) {
+            float[] p = places[i];
+            float t = cote * TAILLES[s.taille() - 1] * p[2], k = 64 / t, dx = x - p[0] * cote, dy = y - p[1] * cote;
+            if (Math.abs(dx) > t / 2 + bord || Math.abs(dy) > t / 2 + bord) continue;
+            // Par deux, ils se font face.
+            boolean miroir = s.tour() >= 4 ^ (s.disposition() == 1 && i == 1);
+            if (bord > 0) {
+                float o = 0;
+                for (int a = 0; a < 12; a++) o = Math.max(o, point(m, dx + bord * Mth.cos(a * Mth.TWO_PI / 12), dy + bord * Mth.sin(a * Mth.TWO_PI / 12), k, s.tour() & 3, miroir));
+                c = melange(c, s.contour() == 1 ? 0x101214 : s.contour() == 2 ? 0xF2EEE2 : b.couleur2(), o);
+            }
+            c = melange(c, s.couleur(), point(m, dx, dy, k, s.tour() & 3, miroir));
+        }
+        return c;
+    }
+
+    /** Opacité du masque à cette distance de son milieu, une fois tourné et retourné. */
+    private static float point(int[] m, float dx, float dy, float k, int tour, boolean miroir) {
+        for (int i = 0; i < tour; i++) {
+            float v = dx;
+            dx = dy;
+            dy = -v;
+        }
+        return opacite(m, (miroir ? -dx : dx) * k + 31.5F, dy * k + 31.5F, k);
     }
 
     /** Moyenne du masque autour de ce point, 0 à 1. */

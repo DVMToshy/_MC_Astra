@@ -14,6 +14,7 @@ import fr.pandoramc.blason.client.BlasonImages;
 import fr.pandoramc.blason.client.BlasonImages.Forme;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 
 /**
  * Onglet « Blason » de l'appli Administration : couleur de la faction, motif, symbole et dessin à la souris. On travaille sur
@@ -22,9 +23,8 @@ import net.minecraft.util.Mth;
 final class BlasonOnglet {
     private static final Gson GSON = new Gson();
     private static final int INK = LaptopScreen.INK, MUTED = LaptopScreen.MUTED_INK, WHITE = 0xFFFFFFFF, LINE = 0xFFE3E8EE;
-    private static final String[] SECTIONS = {"Couleurs", "Motif", "Symbole", "Dessin"};
-    private static final String[] CIBLES = {"Couleur de la faction", "2e couleur (motif)", "Couleur du symbole"};
-    private static final String[] TAILLES = {"Petit", "Moyen", "Grand"};
+    private static final String[] SECTIONS = {"Couleurs", "Motif", "Symboles", "Style", "Dessin"};
+    private static final String[] CIBLES = {"Couleur de la faction", "2e couleur (motif)", "Symbole devant", "Symbole derrière"};
     /** Côté du blason à l'écran : 3 pixels par case du dessin. */
     private static final int COTE = 96;
 
@@ -45,6 +45,9 @@ final class BlasonOnglet {
     private int couleur, couleurEnregistree;
     private JsonObject suivi;
     private int section, cible;
+    /** Symboles et Style : on règle celui de derrière ; catégorie de symboles affichée. */
+    private boolean fond;
+    private int categorie;
     private Outil outil = Outil.CRAYON;
     private int encre = 5;
     private final Deque<String> avant = new ArrayDeque<>();
@@ -130,7 +133,8 @@ final class BlasonOnglet {
         switch (section) {
             case 1 -> motifs(g, rx, ry, rw);
             case 2 -> symboles(g, rx, ry, rw);
-            case 3 -> dessin(g, rx, ry, rw);
+            case 3 -> style(g, rx, ry);
+            case 4 -> dessin(g, rx, ry, rw);
             default -> couleurs(g, rx, ry, rw);
         }
     }
@@ -142,28 +146,28 @@ final class BlasonOnglet {
     // ---- couleurs ----
 
     private int couleurDe(int cible) {
-        return cible == 0 ? couleur : cible == 1 ? blason.couleur2() : blason.couleur3();
+        return cible == 0 ? couleur : cible == 1 ? blason.couleur2() : blason.couche(cible == 3).couleur();
     }
 
     private void teinter(int c) {
         if (cible == 0) couleur = c;
-        else blason = cible == 1 ? blason.avecCouleur2(c) : blason.avecCouleur3(c);
+        else blason = cible == 1 ? blason.avecCouleur2(c) : blason.avecCouche(cible == 3, blason.couche(cible == 3).avecCouleur(c));
     }
 
     private void couleurs(GuiGraphics g, int x, int y, int w) {
         for (int k = 0; k < CIBLES.length; k++) {
             boolean on = cible == k;
-            int ry = y + k * 19;
-            round(g, x, ry, 170, 16, on ? INK : s.over(x, ry, 170, 16) ? 0xFFDCE3EB : WHITE);
-            pastille(g, x + 4, ry + 3, 18, 10, couleurDe(k));
-            s.text(g, CIBLES[k], x + 28, ry + 4, on ? WHITE : INK, 0, false);
+            int ry = y + k / 2 * 19, cx = x + k % 2 * 141;
+            round(g, cx, ry, 138, 16, on ? INK : s.over(cx, ry, 138, 16) ? 0xFFDCE3EB : WHITE);
+            pastille(g, cx + 4, ry + 3, 18, 10, couleurDe(k));
+            s.text(g, CIBLES[k], cx + 28, ry + 4, on ? WHITE : INK, 0, false);
             final int n = k;
-            clic(x, ry, 170, 16, () -> {
+            clic(cx, ry, 138, 16, () -> {
                 cible = n;
                 hexa.value = "";
             });
         }
-        y += 62;
+        y += 46;
         palette(g, x, y, w, couleurDe(cible), i -> teinter(Blason.PALETTE[i]));
         y += 36;
         s.text(g, "Ou un code couleur :", x, y + 5, MUTED, 0, false);
@@ -205,40 +209,100 @@ final class BlasonOnglet {
 
     private void motifs(GuiGraphics g, int x, int y, int w) {
         List<String> tous = Blason.MOTIFS;
-        int pas = w / 6;
         for (int i = 0; i < tous.size(); i++) {
             String m = tous.get(i);
-            int px = x + i % 6 * pas, py = y + i / 6 * 32;
-            cadre(g, px, py, 42, 28, m.equals(blason.motif()));
-            image(g, BlasonImages.image("motif_" + m, couleur, Blason.DEFAUT.avecCouleur2(blason.couleur2()).avecMotif(m), Forme.MOTIF), px, py, 42, 28);
-            clic(px, py, 42, 28, () -> blason = blason.avecMotif(m));
+            int px = x + 2 + i % 8 * 35, py = y + 2 + i / 8 * 28;
+            cadre(g, px, py, 30, 22, m.equals(blason.motif()));
+            image(g, BlasonImages.image("motif_" + m, couleur, Blason.DEFAUT.avecCouleur2(blason.couleur2()).avecMotif(m), Forme.MOTIF), px, py, 30, 22);
+            clic(px, py, 30, 22, () -> blason = blason.avecMotif(m));
         }
-        s.text(g, "Les couleurs se choisissent dans « Couleurs ».", x, y + 100, MUTED, 0, false);
+        s.text(g, "Les couleurs se choisissent dans « Couleurs ».", x, y + 118, MUTED, 0, false);
+    }
+
+    /** Rangée de choix ; rend la largeur prise. */
+    private int choix(GuiGraphics g, int x, int y, List<String> noms, int choisi, IntConsumer action) {
+        int tx = x;
+        for (int k = 0; k < noms.size(); k++) {
+            int tw = s.width(noms.get(k), 0) + 12;
+            boolean on = k == choisi;
+            round(g, tx, y, tw, 14, on ? INK : s.over(tx, y, tw, 14) ? 0xFFDCE3EB : LINE);
+            s.textC(g, noms.get(k), tx + tw / 2, y + 3, on ? WHITE : INK, 0, false);
+            final int n = k;
+            clic(tx, y, tw, 14, () -> action.accept(n));
+            tx += tw + 3;
+        }
+        return tx - x;
+    }
+
+    private void changer(Blason.Couche c) {
+        blason = blason.avecCouche(fond, c);
     }
 
     private void symboles(GuiGraphics g, int x, int y, int w) {
-        s.text(g, "Taille", x, y + 4, MUTED, 0, false);
-        int tx = x + 34;
-        for (int k = 1; k <= 3; k++) {
-            int tw = s.width(TAILLES[k - 1], 0) + 14;
-            boolean on = blason.taille() == k;
-            round(g, tx, y, tw, 14, on ? INK : LINE);
-            s.textC(g, TAILLES[k - 1], tx + tw / 2, y + 3, on ? WHITE : INK, 0, false);
-            final int n = k;
-            clic(tx, y, tw, 14, () -> blason = blason.avecSymbole(blason.symbole(), n));
-            tx += tw + 3;
-        }
-        y += 20;
-        int pas = Math.min(28, w / 10);
-        for (int i = 0; i <= Blason.SYMBOLES.size(); i++) {
-            String sy = i == 0 ? "" : Blason.SYMBOLES.get(i - 1);
-            int px = x + i % 10 * pas, py = y + i / 10 * 28;
-            cadre(g, px, py, 24, 24, sy.equals(blason.symbole()));
+        choix(g, x, y, List.of("Devant", "Derrière"), fond ? 1 : 0, n -> fond = n == 1);
+        choix(g, x, y + 18, Blason.CATEGORIES.stream().map(Blason.Categorie::nom).toList(), categorie, n -> categorie = n);
+        y += 38;
+        Blason.Couche c = blason.couche(fond);
+        List<String> liste = Blason.CATEGORIES.get(categorie).symboles();
+        for (int i = 0; i <= liste.size(); i++) {
+            String sy = i == 0 ? "" : liste.get(i - 1);
+            int px = x + 2 + i % 10 * 28, py = y + i / 10 * 28;
+            cadre(g, px, py, 24, 24, sy.equals(c.symbole()));
             round(g, px, py, 24, 24, s.over(px, py, 24, 24) ? 0xFFDCE3EB : WHITE);
             if (i == 0) s.textC(g, "Rien", px + 12, py + 8, INK, 0, false);
             else LaptopScreen.image(g, BlasonImages.symbole(sy), px + 2, py + 2, 20, 20, 20, 20, 1F);
-            clic(px, py, 24, 24, () -> blason = blason.avecSymbole(sy, blason.taille()));
+            clic(px, py, 24, 24, () -> changer(blason.couche(fond).avecSymbole(sy)));
         }
+    }
+
+    // ---- style des symboles ----
+
+    private void style(GuiGraphics g, int x, int y) {
+        Blason.Couche c = blason.couche(fond);
+        ligne(g, "Symbole", x, y);
+        choix(g, x + 70, y, List.of("Devant", "Derrière"), fond ? 1 : 0, n -> fond = n == 1);
+        ligne(g, "Taille", x, y + 20);
+        choix(g, x + 70, y + 20, List.of("1", "2", "3", "4", "5"), c.taille() - 1, n -> changer(c.avecTaille(n + 1)));
+        ligne(g, "Combien", x, y + 40);
+        choix(g, x + 70, y + 40, Blason.DISPOSITIONS, c.disposition(), n -> changer(c.avecDisposition(n)));
+        ligne(g, "Contour", x, y + 60);
+        choix(g, x + 70, y + 60, Blason.CONTOURS, c.contour(), n -> changer(c.avecContour(n)));
+        ligne(g, "Sens", x, y + 80);
+        s.smallButton(g, x + 70, y + 80, 60, 14, "Tourner", () -> changer(c.avecTour(c.tour() & 4 | c.tour() + 1 & 3)));
+        s.smallButton(g, x + 133, y + 80, 60, 14, "Retourner", () -> changer(c.avecTour(c.tour() ^ 4)));
+        if (c.symbole().isEmpty()) s.text(g, "Choisis d'abord un symbole dans « Symboles ».", x, y + 101, MUTED, 0, false);
+        s.smallButton(g, x, y + 116, 110, 16, "Blason au hasard", this::hasard);
+    }
+
+    private void ligne(GuiGraphics g, String nom, int x, int y) {
+        s.text(g, nom, x, y + 3, MUTED, 0, false);
+    }
+
+    /** Un blason tiré au hasard, avec des couleurs qui se voient ; le dessin fait à la main est gardé. */
+    private void hasard() {
+        RandomSource r = RandomSource.create();
+        couleur = Blason.PALETTE[r.nextInt(Blason.PALETTE.length)];
+        int c2 = contraste(r, couleur, couleur), c3 = contraste(r, couleur, c2);
+        String devant = Blason.SYMBOLES.get(r.nextInt(Blason.SYMBOLES.size())), derriere = r.nextInt(4) == 0 ? Blason.SYMBOLES.get(r.nextInt(Blason.SYMBOLES.size())) : "";
+        blason = new Blason(c2, Blason.MOTIFS.get(r.nextInt(Blason.MOTIFS.size())), new Blason.Couche(devant, c3, 3 + r.nextInt(2), r.nextInt(4) == 0 ? 1 + r.nextInt(4) : 0, r.nextInt(3), 0),
+                new Blason.Couche(derriere, contraste(r, couleur, c3), 5, 0, 0, 0), blason.dessin());
+    }
+
+    /** La plus différente de ces deux couleurs, parmi quelques tirages. */
+    private static int contraste(RandomSource r, int a, int b) {
+        int mieux = 0, ecart = -1;
+        for (int i = 0; i < 6; i++) {
+            int c = Blason.PALETTE[r.nextInt(Blason.PALETTE.length)], e = Math.min(ecart(c, a), ecart(c, b));
+            if (e > ecart) {
+                ecart = e;
+                mieux = c;
+            }
+        }
+        return mieux;
+    }
+
+    private static int ecart(int a, int b) {
+        return Math.abs((a >> 16 & 255) - (b >> 16 & 255)) + 2 * Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255));
     }
 
     private void cadre(GuiGraphics g, int x, int y, int w, int h, boolean choisi) {
@@ -335,7 +399,7 @@ final class BlasonOnglet {
 
     /** Trait en cours : vrai si l'onglet s'occupe de la souris. */
     boolean glisser(double mx, double my) {
-        if (casePrec < 0 || section != 3) return false;
+        if (casePrec < 0 || section != 4) return false;
         int c = caseA(mx, my);
         if (c >= 0 && c != casePrec && outil != Outil.REMPLIR) toucher(c);
         return true;
