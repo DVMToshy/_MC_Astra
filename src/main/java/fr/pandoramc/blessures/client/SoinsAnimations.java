@@ -169,6 +169,12 @@ public final class SoinsAnimations {
         return v == null ? 0 : v.butAvance;
     }
 
+    /** Main de ce soignant autour de la blessure, telle que son jeu la raconte. */
+    public static float[] main(int soignant) {
+        Vue v = VUES.get(soignant);
+        return v == null ? new float[2] : new float[] {v.butX, v.butY};
+    }
+
     /** Placement d'une partie du corps par rapport aux pieds d'un joueur, même couché dans le coma. */
     public static Matrix4f partie(Player cible, float partiel, int partie) {
         Matrix4f couche = partie == Impact.CORPS ? ComaClient.buste(cible) : null;
@@ -193,7 +199,7 @@ public final class SoinsAnimations {
         // Un geste dont la fin s'est perdue s'arrête de lui-même.
         VUES.values().removeIf(v -> now - FONDU_MS > v.fin || v.ticks() > v.p.ticks() + (v.p.jeu() ? 120 : 60));
         for (Vue v : VUES.values()) {
-            if (v.moi() || !(mc.level.getEntity(v.p.soignant()) instanceof Player s) || !(mc.level.getEntity(v.p.cible()) instanceof Player c)) continue;
+            if (v.moi() || v.p.acte() == Soins.DEFIBRILLER || !(mc.level.getEntity(v.p.soignant()) instanceof Player s) || !(mc.level.getEntity(v.p.cible()) instanceof Player c)) continue;
             // Le corps du soignant reste tourné vers le blessé.
             double dx = c.getX() - s.getX(), dz = c.getZ() - s.getZ();
             if (dx * dx + dz * dz > 0.01) s.yBodyRot = Mth.approachDegrees(s.yBodyRot, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F, 20F);
@@ -214,7 +220,7 @@ public final class SoinsAnimations {
             if (v.p.cible() == player.getId() && !v.moi()) pose |= blesse(model, v);
         }
         Vue v = VUES.get(player.getId());
-        if (v != null) pose |= soignant(model, player, v);
+        if (v != null && v.p.acte() != Soins.DEFIBRILLER) pose |= soignant(model, player, v);
         if (!pose) return;
         model.hat.copyFrom(model.head);
         if (model instanceof PlayerModel<?> pm) {
@@ -299,20 +305,6 @@ public final class SoinsAnimations {
         return GesteSoin.soignant(v.p.acte(), v.ticks(), v.p.ticks(), v.p.point(), droitier, vers, partie, v.main());
     }
 
-    /** Bras du soignant penché sur le blessé : des pixels autour de son épaule au monde ; null sans soin en cours. */
-    public static Matrix4f bras(Player soignant, boolean droit, float partiel) {
-        Vue v = VUES.get(soignant.getId());
-        GesteSoin.Pose g = v == null ? null : geste(soignant, v);
-        if (g == null) return null;
-        boolean penche = g.penche() && !soignant.isCrouching() && !soignant.isPassenger();
-        float k = v.force();
-        Vec3 pieds = soignant.getPosition(partiel);
-        return new Matrix4f().translate((float) pieds.x, (float) pieds.y, (float) pieds.z)
-                .mul(Impact.base(Blessures.pose(soignant, Mth.rotLerp(partiel, soignant.yBodyRotO, soignant.yBodyRot))))
-                .translate(droit ? -5 : 5, penche ? Mth.lerp(k, 2, 5.2F) : 2, 0)
-                .rotateY(k * (droit ? g.droitY() : g.gaucheY())).rotateX(k * (droit ? g.droitX() : g.gaucheX()));
-    }
-
     /** Son bras qui tient l'objet est blessé : l'objet est dessiné dans l'autre main (voir {@link AutreMainLayer}). */
     public static boolean changeMain(LivingEntity entity) {
         if (VUES.isEmpty() || !(entity instanceof Player player)) return false;
@@ -358,7 +350,8 @@ public final class SoinsAnimations {
         Vue v = VUES.get(player.getId());
         if (v == null) return;
         event.setCanceled(true);
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        // Ses bras sont dessinés dans le monde (voir DefibrillateurClient).
+        if (v.p.acte() == Soins.DEFIBRILLER || event.getHand() != InteractionHand.MAIN_HAND) return;
         GesteSoin.Pose g = geste(player, v);
         if (g == null) return;
         boolean droite = player.getMainArm() == HumanoidArm.RIGHT != v.p.autreMain() != g.changeMain();
@@ -373,14 +366,6 @@ public final class SoinsAnimations {
             pose.translate(-cote * m[3] * 0.006F * k, -m[2] * 0.006F * k, 0);
             SearchAnimations.arm(pose, buffers, event.getPackedLight(), player, !droite, 0.35F * k);
             pose.popPose();
-        }
-        if (v.p.acte() == Soins.DEFIBRILLER) {
-            // Rien en main : l'autre bras aussi travaille.
-            pose.pushPose();
-            pose.translate(cote * m[1] * 0.006F * k, -m[0] * 0.006F * k, 0);
-            SearchAnimations.arm(pose, buffers, event.getPackedLight(), player, droite, 0.35F * k);
-            pose.popPose();
-            return;
         }
         ItemStack stack = v.objet != null ? v.objet : player.getItemInHand(v.p.autreMain() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
         if (stack.isEmpty()) return;

@@ -10,6 +10,7 @@ import com.mojang.math.Axis;
 import fr.pandoramc.blessures.Blessures;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.client.SoinsAnimations;
+import fr.pandoramc.coma.client.ComaClient;
 import fr.pandoramc.defibrillateur.Defibrillateur;
 import fr.pandoramc.defibrillateur.Defibrillateur.Appareil;
 import fr.pandoramc.defibrillateur.Defibrillateur.Lien;
@@ -25,6 +26,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
@@ -32,6 +34,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -68,16 +71,78 @@ public final class DefibrillateurClient {
     private static final float BRAS_X = -1.0F, BRAS_Y = -0.12F;
     /** Durée de la secousse d'un choc. */
     private static final float CHOC_MS = 520;
-    /** Trajet d'une électrode de la main à la poitrine, et sa taille, pour ceux qui regardent. */
-    private static final float POSE_MS = 220, GRANDE = 1.3F;
+    /** Trajet des électrodes quand elles changent de mains, et leur taille pour ceux qui regardent. */
+    private static final float TRAJET_MS = 380, GRANDE = 1.3F;
+    /** Temps pour s'agenouiller, et pour appuyer sur une électrode avant de la lâcher. */
+    private static final float GENOUX_MS = 450, APPUI_MS = 420;
+    /** Hauteur de l'électrode tenue au-dessus de la peau, en pixels. */
+    public static final float SURVOL = 3;
+    /** À genoux, en pixels du modèle : cou, épaules et bassin, puis angles du buste et des jambes. */
+    private static final float COU_Y = 10.6F, COU_Z = -7, EPAULE_Y = 11.9F, EPAULE_Z = -5.5F, BASSIN_Y = 18.5F, BASSIN_Z = 2, PENCHE = 0.85F, PLIE = 1.28F;
+    /** À la 1re personne, nos bras sont plus fins et viennent des coins de l'écran, pour ne pas cacher la poitrine. */
+    private static final float FIN = 0.62F, LONG = 1.3F;
     /** Du modèle d'un joueur, en pixels, à son corps couché. */
     private static final Matrix4f MODELE = new Matrix4f().scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
 
     /** Où se collent les électrodes, en pixels du buste : sous la clavicule droite, et sur les côtes à gauche. */
     public static final Vector3f[] PLACES = {new Vector3f(-2.1F, 2.6F, -2.5F), new Vector3f(2.3F, 7.6F, -2.5F)};
 
-    /** @param collees moment où chaque électrode a touché la poitrine, 0 si elle est encore en main */
-    private record Tendu(ClientLevel level, Lien lien, long depuis, long[] collees) {}
+    /** Les câbles d'un appareil. */
+    private static final class Tendu {
+        final ClientLevel level;
+        final Lien lien;
+        /** Les électrodes retournent à l'appareil, puis disparaissent. */
+        final boolean range;
+        final long depuis = Util.getMillis();
+        /** Où elles étaient avant, et où elles sont : elles glissent toujours de l'un à l'autre. */
+        final Matrix4f[] avant, vues = new Matrix4f[2];
+
+        Tendu(ClientLevel level, Lien lien, boolean range, @Nullable Tendu avant) {
+            this.level = level;
+            this.lien = lien;
+            this.range = range;
+            this.avant = avant == null ? new Matrix4f[2] : avant.vues;
+        }
+    }
+
+    /** Un soignant à genoux contre le joueur couché, et ce que font ses mains. */
+    private static final class Geste {
+        final ClientLevel level;
+        final Lien lien;
+        final long debut = Util.getMillis();
+        long fin = Long.MAX_VALUE, image = debut;
+        /** Vrai si l'électrode de la main droite va sur les côtes : chaque main pose celle qui est de son côté. */
+        boolean inverse;
+        /** 1 ou -1 : côté du buste où il est. */
+        float cote = 1;
+        /** Électrodes sur le buste : x et y en pixels, et hauteur au-dessus de la peau. */
+        final float[][] plaques = new float[2][];
+        /** Moment où chacune a été collée, 0 avant. */
+        final long[] collees = new long[2];
+        /** Mains, dans le modèle du soignant. */
+        final Vector3f[] mains = new Vector3f[2];
+
+        Geste(ClientLevel level, Lien lien) {
+            this.level = level;
+            this.lien = lien;
+        }
+
+        /** Il s'agenouille puis se relève en douceur, 0 à 1. */
+        float force() {
+            long now = Util.getMillis();
+            return doux(Math.min((now - debut) / GENOUX_MS, fin == Long.MAX_VALUE ? 1 : 1 - (now - fin) / GENOUX_MS));
+        }
+    }
+
+    private static float doux(float k) {
+        k = Mth.clamp(k, 0F, 1F);
+        return k * k * (3 - 2 * k);
+    }
+
+    /** Par soignant. */
+    private static final Map<Integer, Geste> GESTES = new HashMap<>();
+    /** Où notre main tient l'électrode, en pixels du buste. */
+    private static float viseX, viseY = 8;
 
     private static final Map<BlockPos, Tendu> LIENS = new HashMap<>();
     /** Joueur → moment de son dernier choc. */
@@ -93,9 +158,18 @@ public final class DefibrillateurClient {
     public static void init() {
         Defibrillateur.receveur = p -> {
             Minecraft mc = Minecraft.getInstance();
-            if (p.soignant() < 0) LIENS.remove(p.pos());
-            else if (mc.level != null) LIENS.put(p.pos(), new Tendu(mc.level, p, Util.getMillis(), new long[2]));
             attendre = true;
+            if (mc.level == null) return;
+            Tendu avant = LIENS.get(p.pos());
+            if (avant != null && avant.level != mc.level) avant = null;
+            Geste g = avant == null ? null : GESTES.get(avant.lien.soignant());
+            if (g != null && g.fin == Long.MAX_VALUE) g.fin = Util.getMillis();
+            if (p.soignant() < 0) {
+                if (avant != null && !avant.range) LIENS.put(p.pos(), new Tendu(mc.level, avant.lien, true, avant));
+                return;
+            }
+            LIENS.put(p.pos(), new Tendu(mc.level, p, false, avant));
+            if (p.cible() >= 0) GESTES.put(p.soignant(), new Geste(mc.level, p));
         };
         Defibrillateur.choqueur = p -> CHOCS.put(p.cible(), Util.getMillis());
     }
@@ -104,7 +178,7 @@ public final class DefibrillateurClient {
     @Nullable
     private static Lien lien(@Nullable Player player) {
         if (player == null || LIENS.isEmpty()) return null;
-        for (Tendu t : LIENS.values()) if (t.level == player.level() && t.lien.soignant() == player.getId()) return t.lien;
+        for (Tendu t : LIENS.values()) if (!t.range && t.level == player.level() && t.lien.soignant() == player.getId()) return t.lien;
         return null;
     }
 
@@ -137,7 +211,8 @@ public final class DefibrillateurClient {
         Minecraft mc = Minecraft.getInstance();
         if (!mc.options.keyUse.isDown()) attendre = false;
         if (!CHOCS.isEmpty()) CHOCS.values().removeIf(d -> Util.getMillis() - d > CHOC_MS);
-        LIENS.values().removeIf(t -> t.level != mc.level);
+        LIENS.values().removeIf(t -> t.level != mc.level || t.range && Util.getMillis() - t.depuis > TRAJET_MS);
+        GESTES.values().removeIf(g -> g.level != mc.level || g.fin != Long.MAX_VALUE && Util.getMillis() - g.fin > GENOUX_MS);
         LocalPlayer p = mc.player;
         Lien l = lien(p);
         if (l != null && l.cible() >= 0) {
@@ -148,6 +223,14 @@ public final class DefibrillateurClient {
             avant = null;
         }
         if (l == null) return;
+        if (l.cible() >= 0) {
+            // Il se glisse contre le joueur couché.
+            Vec3 reste = new Vec3(l.place()).subtract(p.position()).multiply(1, 0, 1);
+            double pas = Math.min(reste.length(), 0.13);
+            Vec3 v = reste.lengthSqr() < 1.0E-5 ? Vec3.ZERO : reste.normalize().scale(pas);
+            p.setDeltaMovement(v.x, p.getDeltaMovement().y, v.z);
+            return;
+        }
         Vec3 d = p.position().subtract(Vec3.atBottomCenterOf(l.pos()));
         double loin = d.length(), max = Appareil.de(l.appareil()).cable();
         if (loin <= max || d.horizontalDistanceSqr() < 1.0E-4) return;
@@ -185,24 +268,173 @@ public final class DefibrillateurClient {
 
     /** Appelé à la fin de HumanoidModel.setupAnim. */
     public static void pose(HumanoidModel<?> model, LivingEntity entity) {
-        if (LIENS.isEmpty() || !(entity instanceof Player player) || !tient(player)) return;
+        if (LIENS.isEmpty() && GESTES.isEmpty() || !(entity instanceof Player player)) return;
+        Geste g = GESTES.get(player.getId());
+        if (g == null && !tient(player)) return;
         Minecraft mc = Minecraft.getInstance();
         if (player == mc.player && mc.options.getCameraType().isFirstPerson() && mc.screen == null) return;
-        model.rightArm.setRotation(BRAS_X, BRAS_Y, 0);
-        model.leftArm.setRotation(BRAS_X, -BRAS_Y, 0);
+        if (tient(player) || g != null && g.fin == Long.MAX_VALUE) {
+            model.rightArm.setRotation(BRAS_X, BRAS_Y, 0);
+            model.leftArm.setRotation(BRAS_X, -BRAS_Y, 0);
+        }
+        if (g != null) agenouiller(model, player, g);
         if (model instanceof PlayerModel<?> pm) {
             pm.rightSleeve.copyFrom(model.rightArm);
             pm.leftSleeve.copyFrom(model.leftArm);
         }
     }
 
+    private static void agenouiller(HumanoidModel<?> model, Player player, Geste g) {
+        float k = g.force(), partiel = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+        avancer(g, player, corps(player, partiel), partiel);
+        model.body.xRot = Mth.lerp(k, model.body.xRot, PENCHE);
+        model.body.yRot *= 1 - k;
+        model.body.y = Mth.lerp(k, model.body.y, COU_Y);
+        model.body.z = Mth.lerp(k, model.body.z, COU_Z);
+        model.head.y = Mth.lerp(k, model.head.y, COU_Y);
+        model.head.z = Mth.lerp(k, model.head.z, COU_Z);
+        model.head.setRotation(Mth.lerp(k, model.head.xRot, 0.75F), model.head.yRot * (1 - k), 0);
+        for (boolean droite : new boolean[] {true, false}) {
+            ModelPart jambe = droite ? model.rightLeg : model.leftLeg, bras = droite ? model.rightArm : model.leftArm;
+            jambe.y = Mth.lerp(k, jambe.y, BASSIN_Y);
+            jambe.z = Mth.lerp(k, jambe.z, BASSIN_Z);
+            jambe.setRotation(Mth.lerp(k, jambe.xRot, PLIE), Mth.lerp(k, jambe.yRot, droite ? 0.1F : -0.1F), jambe.zRot * (1 - k));
+            float[] b = bras(g, droite ? 0 : 1, false);
+            bras.x = Mth.lerp(k, bras.x, b[0]);
+            bras.y = Mth.lerp(k, bras.y, b[1]);
+            bras.z = Mth.lerp(k, bras.z, b[2]);
+            bras.setRotation(Mth.lerp(k, bras.xRot, b[3]), Mth.lerp(k, bras.yRot, b[4]), bras.zRot * (1 - k));
+        }
+        model.hat.copyFrom(model.head);
+        if (model instanceof PlayerModel<?> pm) {
+            pm.jacket.copyFrom(model.body);
+            pm.rightPants.copyFrom(model.rightLeg);
+            pm.leftPants.copyFrom(model.leftLeg);
+            pm.rightSleeve.copyFrom(model.rightArm);
+            pm.leftSleeve.copyFrom(model.leftArm);
+        }
+    }
+
+    // --- Les gestes du soignant à genoux ----------------------------------------------------------
+
+    /** Place sur le buste de l'électrode que tient cette main (0 droite, 1 gauche). */
+    public static Vector3f place(int soignant, int i) {
+        Geste g = GESTES.get(soignant);
+        return PLACES[g != null && g.inverse ? 1 - i : i];
+    }
+
+    /** Notre souris, en pixels du buste. */
+    public static void viser(float x, float y) {
+        viseX = Mth.clamp(x, -7, 7);
+        viseY = Mth.clamp(y, -2, 13);
+    }
+
+    /** La même chose, pour l'envoyer aux autres. */
+    public static float[] raconter() {
+        return new float[] {viseX / 4, (viseY - 6) / 4};
+    }
+
+    /** Du modèle du soignant, en pixels, au monde autour de ses pieds. */
+    private static Matrix4f corps(Player j, float partiel) {
+        Geste g = GESTES.get(j.getId());
+        float yaw = Mth.rotLerp(partiel, j.yBodyRotO, j.yBodyRot);
+        // À la 1re personne, son corps n'est pas dessiné : ses bras partent tout de suite du bon côté.
+        if (g != null && moi(j) && g.level.getEntity(g.lien.cible()) instanceof Player c) yaw = vers(g, c);
+        return Impact.base(Blessures.pose(j, yaw));
+    }
+
+    private static boolean moi(Player j) {
+        Minecraft mc = Minecraft.getInstance();
+        return j == mc.player && mc.options.getCameraType().isFirstPerson();
+    }
+
+    /** Direction de la poitrine, vue de sa place. */
+    private static float vers(Geste g, Player cible) {
+        Vector3f v = SoinsAnimations.partie(cible, 1, Impact.CORPS).transformPosition(new Vector3f(0, 5, 0));
+        Vec3 d = cible.position().add(v.x, v.y, v.z).subtract(new Vec3(g.lien.place()));
+        return (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F;
+    }
+
+    /** Fait suivre aux mains et aux électrodes l'avancée du mini-jeu. */
+    private static void avancer(Geste g, Player soignant, Matrix4f corps, float partiel) {
+        long now = Util.getMillis();
+        float dt = Math.min(0.1F, (now - g.image) / 1000F);
+        boolean debut = g.plaques[0] == null;
+        if (dt <= 0 && !debut || g.fin != Long.MAX_VALUE) return;
+        if (!(g.level.getEntity(g.lien.cible()) instanceof Player cible)) return;
+        g.image = now;
+        Matrix4f buste = SoinsAnimations.partie(cible, partiel, Impact.CORPS);
+        if (debut) {
+            float a = (vers(g, cible) + 90F) * Mth.DEG_TO_RAD;
+            Vector3f devant = new Vector3f(Mth.cos(a), 0, Mth.sin(a)), droite = new Vector3f(devant).cross(0, 1, 0);
+            g.inverse = buste.transformDirection(new Vector3f(PLACES[0]).sub(PLACES[1])).dot(droite) < 0;
+            g.cote = buste.transformDirection(new Vector3f(1, 0, 0)).dot(devant) < 0 ? 1 : -1;
+        }
+        Vec3 ecart = cible.getPosition(partiel).subtract(soignant.getPosition(partiel));
+        Matrix4f vers = new Matrix4f(corps).invert().translate((float) ecart.x, (float) ecart.y, (float) ecart.z).mul(buste);
+        float etapes = SoinsAnimations.avance(g.lien.soignant()) * (2 + 2 * Appareil.de(g.lien.appareil()).chocs);
+        float[] main = SoinsAnimations.main(g.lien.soignant());
+        boolean nous = soignant == Minecraft.getInstance().player;
+        for (int i = 0; i < 2; i++) {
+            Vector3f place = PLACES[g.inverse ? 1 - i : i];
+            if (etapes > i + 0.85F && g.collees[i] == 0) g.collees[i] = now;
+            // Collée, au-dessus de la poitrine, ou encore en attente dans l'autre main.
+            boolean collee = g.collees[i] > 0, tour = !collee && (i == 0 || g.collees[0] > 0 && now - g.collees[0] > APPUI_MS / 2);
+            float[] but = collee ? new float[] {place.x, place.y, 0} : tour ? new float[] {nous ? viseX : 4 * main[0], nous ? viseY : 6 + 4 * main[1], SURVOL}
+                    : new float[] {place.x + 6.5F * g.cote, place.y + Math.signum(place.y - 5) * 3, 4.5F};
+            if (debut) g.plaques[i] = but;
+            float k = 1 - (float) Math.exp(-dt * (nous && tour ? 26 : 15));
+            for (int j = 0; j < 3; j++) g.plaques[i][j] += (but[j] - g.plaques[i][j]) * k;
+            boolean tenue = !collee || now - g.collees[i] < APPUI_MS;
+            Vector3f doigts;
+            if (tenue) doigts = vers.transformPosition(new Vector3f(g.plaques[i][0], g.plaques[i][1], PLACES[0].z - g.plaques[i][2])).add(0, -0.9F, 1.7F);
+            else {
+                // Mains en arrière pendant le choc, sinon posées devant ses genoux.
+                boolean choc = secousse(cible) > 0;
+                doigts = new Vector3f(i == 0 ? -5.6F : 5.6F, choc ? 13 : 17.5F, choc ? -5 : -7.5F);
+            }
+            if (g.mains[i] == null || tenue) g.mains[i] = doigts;
+            else g.mains[i].lerp(doigts, 1 - (float) Math.exp(-dt * 9));
+        }
+    }
+
+    /** Bras d'un soignant à genoux : place de l'épaule, puis angles x et y. Elle avance ou recule un peu pour que la main tombe juste. */
+    private static float[] bras(Geste g, int i, boolean nous) {
+        float cote = i == 0 ? -1 : 1, longueur = nous ? 10 * LONG : 10;
+        Vector3f epaule = nous ? new Vector3f(8.5F * cote, 13, 0.5F) : new Vector3f(5 * cote, EPAULE_Y, EPAULE_Z);
+        if (g.mains[i] == null) return new float[] {epaule.x, epaule.y, epaule.z, BRAS_X, i == 0 ? BRAS_Y : -BRAS_Y};
+        Vector3f d = new Vector3f(g.mains[i]).sub(epaule);
+        float loin = d.length();
+        d.div(Math.max(0.01F, loin));
+        epaule.add(new Vector3f(d).mul(nous ? loin - longueur : Mth.clamp(loin - longueur, -3.5F, 3.5F)));
+        return new float[] {epaule.x, epaule.y, epaule.z, -(float) Math.acos(Mth.clamp(d.y, -1, 1)), (float) Mth.atan2(-d.x, -d.z)};
+    }
+
+    /** Il se tourne vers la poitrine. */
+    @SubscribeEvent
+    public static void onTourne(ClientTickEvent.Post event) {
+        for (Geste g : GESTES.values()) {
+            if (g.fin == Long.MAX_VALUE && g.level.getEntity(g.lien.soignant()) instanceof Player s && g.level.getEntity(g.lien.cible()) instanceof Player c) {
+                s.yBodyRot = Mth.approachDegrees(s.yBodyRot, vers(g, c), 24F);
+            }
+        }
+    }
+
+    /** À genoux, ses yeux descendent vers le joueur couché. */
+    @Nullable
+    public static ComaClient.Vue camera(Entity entity, boolean dehors, Vec3 position, float yaw, float pitch, float partiel) {
+        Geste g = dehors || GESTES.isEmpty() ? null : GESTES.get(entity.getId());
+        if (g == null || entity != Minecraft.getInstance().player || !(g.level.getEntity(g.lien.cible()) instanceof Player c)) return null;
+        Vec3 devant = Vec3.directionFromRotation(0, vers(g, c));
+        return new ComaClient.Vue(position.lerp(entity.getPosition(partiel).add(devant.x * 0.12, 1.22, devant.z * 0.12), g.force()), yaw, pitch);
+    }
+
     /** Le soignant écarte les bras du joueur couché, qui cacheraient sa poitrine. À appeler une fois sa pose placée. */
     public static void degager(HumanoidModel<?> model, LivingEntity entity) {
-        if (LIENS.isEmpty()) return;
-        for (Tendu t : LIENS.values()) {
-            if (t.lien.cible() != entity.getId() || t.level != entity.level()) continue;
-            float k = Mth.clamp((Util.getMillis() - t.depuis) / 350F, 0F, 1F);
-            k = k * k * (3 - 2 * k);
+        if (GESTES.isEmpty()) return;
+        for (Geste g : GESTES.values()) {
+            if (g.lien.cible() != entity.getId() || g.level != entity.level()) continue;
+            float k = g.force();
             for (boolean droite : new boolean[] {true, false}) {
                 ModelPart bras = droite ? model.rightArm : model.leftArm;
                 bras.setRotation(Mth.lerp(k, bras.xRot, 0F), Mth.lerp(k, bras.yRot, 0F), Mth.lerp(k, bras.zRot, droite ? 0.5F : -0.5F));
@@ -225,7 +457,7 @@ public final class DefibrillateurClient {
     /** Pendant le mini-jeu, le nom au-dessus du joueur couché cacherait sa poitrine et les électrodes. */
     @SubscribeEvent
     public static void onNom(RenderNameTagEvent event) {
-        for (Tendu t : LIENS.values()) if (t.lien.cible() == event.getEntity().getId()) event.setCanRender(TriState.FALSE);
+        for (Tendu t : LIENS.values()) if (!t.range && t.lien.cible() == event.getEntity().getId()) event.setCanRender(TriState.FALSE);
     }
 
     // --- Câbles et électrodes ---------------------------------------------------------------------
@@ -246,20 +478,23 @@ public final class DefibrillateurClient {
             if (t.level != mc.level || !(mc.level.getEntity(t.lien.soignant()) instanceof Player soignant)) continue;
             BlockState etat = mc.level.getBlockState(t.lien.pos());
             if (!etat.hasProperty(HorizontalDirectionalBlock.FACING)) continue;
-            Player cible = mc.level.getEntity(t.lien.cible()) instanceof Player c ? c : null;
+            Geste g = t.range || t.lien.cible() < 0 ? null : GESTES.get(t.lien.soignant());
+            if (g != null) avancer(g, soignant, corps(soignant, partiel), partiel);
+            float k = doux((Util.getMillis() - t.depuis) / TRAJET_MS);
             for (int i = 0; i < 2; i++) {
-                Matrix4f electrode = electrode(soignant, cible, i, t, partiel);
-                Vec3 bout = Vec3.ZERO;
-                boolean cachee = electrode == null;
-                if (cachee) bout = main(soignant, i, partiel);
-                else {
-                    Vector3f v = electrode.transformPosition(new Vector3f(0, 0, -0.5F));
-                    bout = new Vec3(v.x, v.y, v.z);
-                }
-                cable(ps, buffers.getBuffer(Sheets.solidBlockSheet()), s, mc.level, prise(etat, t.lien, i), bout, CABLES[i]);
-                if (!cachee) dessiner(ps, buffers.getBuffer(Sheets.solidBlockSheet()), s, electrode, LevelRenderer.getLightColor(mc.level, BlockPos.containing(bout.x, bout.y + 0.1, bout.z)));
+                Vec3 prise = prise(etat, t.lien, i);
+                Matrix4f rangee = new Matrix4f().translate((float) prise.x, (float) prise.y, (float) prise.z).rotateX(Mth.HALF_PI).scale(0.02F);
+                Matrix4f but = t.range ? new Matrix4f(rangee) : g != null && g.plaques[i] != null ? posee(g, i, partiel) : null;
+                if (but == null) but = enMain(soignant, i, partiel);
+                Matrix4f m = k >= 1 ? but : new Matrix4f(t.avant[i] == null ? rangee : t.avant[i]).lerp(but, k);
+                t.vues[i] = m;
+                Vector3f v = m.transformPosition(new Vector3f(0, 0, -0.5F));
+                Vec3 bout = new Vec3(v.x, v.y, v.z);
+                cable(ps, buffers.getBuffer(Sheets.solidBlockSheet()), s, mc.level, prise, bout, CABLES[i]);
+                dessiner(ps, buffers.getBuffer(Sheets.solidBlockSheet()), s, m, LevelRenderer.getLightColor(mc.level, BlockPos.containing(bout.x, bout.y + 0.1, bout.z)));
             }
         }
+        if (mc.player != null && moi(mc.player) && GESTES.get(mc.player.getId()) instanceof Geste g) mesBras(ps, buffers, mc.player, g, partiel);
         ps.popPose();
         buffers.endBatch(Sheets.solidBlockSheet());
     }
@@ -297,36 +532,44 @@ public final class DefibrillateurClient {
                 .translate(-5 * cote, 2, 0).rotateY(BRAS_Y * cote).rotateX(BRAS_X);
     }
 
-    /** Place d'une électrode dans le monde : pixels, le gel vers +z ; null si le mini-jeu la dessine lui-même. */
+    /** Une électrode sur la poitrine, ou tenue juste au-dessus : des pixels au monde, le gel vers +z. */
     @Nullable
-    private static Matrix4f electrode(Player soignant, @Nullable Player cible, int i, Tendu t, float partiel) {
-        Minecraft mc = Minecraft.getInstance();
-        boolean moi = soignant == mc.player && mc.options.getCameraType().isFirstPerson();
-        if (cible != null) {
-            boolean collee = SoinsAnimations.avance(soignant.getId()) * (2 + 2 * Appareil.de(t.lien.appareil()).chocs) > i + 0.85F;
-            if (!collee && moi) return null;
-            // Vue par les autres, elle reste dans la main du soignant jusqu'à la poitrine.
-            if (collee && t.collees[i] == 0) t.collees[i] = Util.getMillis();
-            float pose = collee ? Mth.clamp((Util.getMillis() - t.collees[i]) / POSE_MS, 0F, 1F) : 0;
-            Matrix4f bras = moi || pose == 1 ? null : SoinsAnimations.bras(soignant, i == 0, partiel);
-            if (bras != null) tenue(bras);
-            if (bras != null && !collee) return bras;
-            Matrix4f buste = SoinsAnimations.partie(cible, partiel, Impact.CORPS), saut = saut(cible);
-            // Collée, elle se soulève avec le corps.
-            if (saut != null) buste.mul(new Matrix4f(MODELE).invert()).mul(saut).mul(MODELE);
-            Vec3 pieds = cible.getPosition(partiel);
-            Vector3f p = PLACES[i];
-            Matrix4f place = new Matrix4f().translate((float) pieds.x, (float) pieds.y, (float) pieds.z).mul(buste).translate(p.x, p.y, p.z - (collee ? 0 : 3.5F))
-                    .rotateZ(i == 0 ? 0.35F : 0.5F);
-            if (!moi) place.scale(GRANDE);
-            return bras == null ? place : bras.lerp(place, pose);
+    private static Matrix4f posee(Geste g, int i, float partiel) {
+        if (!(g.level.getEntity(g.lien.cible()) instanceof Player cible)) return null;
+        Matrix4f buste = SoinsAnimations.partie(cible, partiel, Impact.CORPS), saut = g.collees[i] > 0 ? saut(cible) : null;
+        // Collée, elle se soulève avec le corps.
+        if (saut != null) buste.mul(new Matrix4f(MODELE).invert()).mul(saut).mul(MODELE);
+        Vec3 pieds = cible.getPosition(partiel);
+        float[] p = g.plaques[i];
+        return new Matrix4f().translate((float) pieds.x, (float) pieds.y, (float) pieds.z).mul(buste).translate(p[0], p[1], PLACES[0].z - p[2])
+                .rotateZ((g.inverse ? 1 - i : i) == 0 ? 0.35F : 0.5F).scale(g.lien.soignant() == Minecraft.getInstance().player.getId() ? 1.1F : GRANDE);
+    }
+
+    /** Une électrode dans la main de celui qui les porte. */
+    private static Matrix4f enMain(Player soignant, int i, float partiel) {
+        if (!moi(soignant)) return tenue(bras(soignant, i, partiel));
+        Vec3 m = main(soignant, i, partiel);
+        return new Matrix4f().translate((float) m.x, (float) m.y, (float) m.z).rotateY((180 - soignant.getViewYRot(partiel)) * Mth.DEG_TO_RAD)
+                .rotateX(-soignant.getViewXRot(partiel) * Mth.DEG_TO_RAD).rotateX(-0.9F).rotateZ(i == 0 ? 0.3F : -0.3F).scale(-0.05F, -0.05F, 0.05F);
+    }
+
+    /** À la 1re personne : nos deux bras, là où ils sont vraiment. */
+    private static void mesBras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, Geste g, float partiel) {
+        if (g.mains[0] == null) return;
+        PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
+        Vec3 pieds = p.getPosition(partiel);
+        int lum = LevelRenderer.getLightColor(p.level(), BlockPos.containing(pieds.x, pieds.y + 0.6, pieds.z));
+        float bas = 9 * (1 - g.force());
+        for (int i = 0; i < 2; i++) {
+            float[] b = bras(g, i, true);
+            ps.pushPose();
+            // Le jeu dessine le bras autour de sa propre épaule.
+            ps.mulPose(new Matrix4f().translate((float) pieds.x, (float) pieds.y, (float) pieds.z).mul(corps(p, partiel)).translate(b[0], b[1] + bas, b[2])
+                    .rotateY(b[4]).rotateX(b[3]).scale(16 * FIN, 16 * LONG, 16 * FIN).translate(i == 0 ? 0.3125F : -0.3125F, -0.125F, 0));
+            if (i == 0) rendu.renderRightHand(ps, buffers, lum, p);
+            else rendu.renderLeftHand(ps, buffers, lum, p);
+            ps.popPose();
         }
-        if (moi) {
-            Vec3 m = main(soignant, i, partiel);
-            return new Matrix4f().translate((float) m.x, (float) m.y, (float) m.z).rotateY((180 - soignant.getViewYRot(partiel)) * Mth.DEG_TO_RAD)
-                    .rotateX(-soignant.getViewXRot(partiel) * Mth.DEG_TO_RAD).rotateX(-0.9F).rotateZ(i == 0 ? 0.3F : -0.3F).scale(-0.05F, -0.05F, 0.05F);
-        }
-        return tenue(bras(soignant, i, partiel));
     }
 
     /** Au bout d'un bras tendu, le gel vers l'avant. */

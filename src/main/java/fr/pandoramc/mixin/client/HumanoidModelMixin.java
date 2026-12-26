@@ -25,6 +25,8 @@ public abstract class HumanoidModelMixin {
         HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
         model.head.zRot = model.head.getInitialPose().zRot;
         model.hat.zRot = model.hat.getInitialPose().zRot;
+        // Ni le buste avancé de celui qui s'agenouille.
+        model.head.z = model.hat.z = model.body.z = 0;
     }
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))

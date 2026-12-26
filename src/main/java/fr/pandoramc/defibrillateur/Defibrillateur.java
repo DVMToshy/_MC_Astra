@@ -12,6 +12,7 @@ import fr.pandoramc.blessures.Actes;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.Soins;
 import fr.pandoramc.coma.Coma;
+import fr.pandoramc.mob.Morts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -29,9 +30,11 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -43,6 +46,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Réanimer un joueur dans le coma avec un défibrillateur posé. On prend ses électrodes main vide, on les relie au joueur
@@ -88,7 +93,11 @@ public final class Defibrillateur {
     }
 
     /** Distance entre le soignant et le joueur couché. */
-    private static final double PORTEE = 3.2;
+    private static final double PORTEE = 3;
+    /** Il doit être collé au joueur couché : distance à plat jusqu'à sa poitrine, puis celle où il s'agenouille. */
+    private static final double COLLE = 1.5, GENOUX = 0.52;
+    /** Ticks laissés pour s'agenouiller à sa place. */
+    private static final int INSTALLER = 25;
     /** Marge avant que les électrodes échappent des mains, en blocs (le joueur est déjà retenu avant). */
     private static final double MARGE = 2.5;
     /** Distance dont chacun peut bouger pendant le mini-jeu. */
@@ -118,7 +127,7 @@ public final class Defibrillateur {
         }
 
         Lien lien() {
-            return new Lien(pos, soignant.getId(), cible == null ? -1 : cible.getId(), appareil.ordinal());
+            return new Lien(pos, soignant.getId(), cible == null ? -1 : cible.getId(), appareil.ordinal(), cible == null ? new Vector3f() : departSoignant.toVector3f());
         }
     }
 
@@ -209,7 +218,7 @@ public final class Defibrillateur {
         Prise prise = PRISES.remove(p.getUUID());
         if (prise == null) return;
         if (prise.cible != null) arreter(prise);
-        PacketDistributor.sendToPlayersInDimension(prise.level, new Lien(prise.pos, -1, -1, 0));
+        PacketDistributor.sendToPlayersInDimension(prise.level, new Lien(prise.pos, -1, -1, 0, new Vector3f()));
         son(prise.level, Vec3.atCenterOf(prise.pos), SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.9F, 0.8F);
         if (texte != null) dire(p, texte);
     }
@@ -248,8 +257,18 @@ public final class Defibrillateur {
             dire(p, "Le défibrillateur se recharge : encore " + (attente + 19) / 20 + " s");
             return;
         }
+        Vec3 poitrine = poitrine(cible);
+        if (p.position().subtract(poitrine).horizontalDistance() > COLLE) {
+            dire(p, "Colle-toi au joueur dans le coma pour poser les électrodes");
+            return;
+        }
+        Vec3 place = place(p, cible, poitrine);
+        if (place == null) {
+            dire(p, "Pas assez de place pour s'agenouiller à côté de lui");
+            return;
+        }
         prise.cible = cible;
-        prise.departSoignant = p.position();
+        prise.departSoignant = place;
         prise.departCible = cible.position();
         prise.passe = prise.etapes = prise.erreurs = 0;
         prise.derniereErreur = -100;
@@ -257,6 +276,35 @@ public final class Defibrillateur {
         geste(prise, Soins.get().qte().temps() * 20);
         son(prise.level, cible.position(), SoundEvents.NOTE_BLOCK_BIT.value(), 0.7F, 1.6F);
         dire(cible, "On te réanime");
+    }
+
+    /** Milieu de la poitrine du joueur couché. */
+    private static Vec3 poitrine(ServerPlayer c) {
+        Quaternionf pose = Coma.pose(c);
+        if (pose == null) return c.position();
+        Morts.Corpse corps = Morts.solve(c.level(), c.position(), pose);
+        return c.position().add(new Vec3(corps.torso.transform(new Vector3f(0, 0.36F, 0)).add(corps.pelvis)));
+    }
+
+    /** Où s'agenouiller contre lui : du côté du soignant si possible, sinon de l'autre ; null s'il n'y a de place nulle part. */
+    @Nullable
+    private static Vec3 place(ServerPlayer p, ServerPlayer c, Vec3 poitrine) {
+        Vec3 axe = poitrine.subtract(c.position()).multiply(1, 0, 1);
+        Quaternionf pose = Coma.pose(c);
+        if (pose != null) axe = new Vec3(Morts.solve(c.level(), c.position(), pose).torso.transform(new Vector3f(0, 1, 0))).multiply(1, 0, 1);
+        axe = axe.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : axe.normalize();
+        Vec3 cote = new Vec3(-axe.z, 0, axe.x);
+        if (p.position().subtract(poitrine).dot(cote) < 0) cote = cote.reverse();
+        for (Vec3 sens : new Vec3[] {cote, cote.reverse()}) {
+            for (double glisse : new double[] {0, 0.2, -0.2}) {
+                for (double haut : new double[] {0, 0.5, -0.5, 1, -1}) {
+                    Vec3 v = new Vec3(poitrine.x, c.getY() + haut, poitrine.z).add(sens.scale(GENOUX)).add(axe.scale(glisse));
+                    AABB boite = p.getDimensions(Pose.STANDING).makeBoundingBox(v).deflate(0.02);
+                    if (p.level().noCollision(p, boite) && !p.level().noCollision(p, boite.move(0, -0.12, 0))) return v;
+                }
+            }
+        }
+        return null;
     }
 
     /** Le joueur dans le coma, à portée, le plus proche du viseur. */
@@ -376,7 +424,7 @@ public final class Defibrillateur {
             } else if (c != null) {
                 prise.passe++;
                 if (c.isRemoved() || c.hasDisconnected() || !Coma.actif(c)) lacher(prise, "Il n'est plus dans le coma");
-                else if (p.position().distanceToSqr(prise.departSoignant) > BOUGER * BOUGER || c.position().distanceToSqr(prise.departCible) > BOUGER * BOUGER)
+                else if (prise.passe > INSTALLER && p.position().distanceToSqr(prise.departSoignant) > BOUGER * BOUGER || c.position().distanceToSqr(prise.departCible) > BOUGER * BOUGER)
                     lacher(prise, "Réanimation interrompue");
                 else if (prise.passe > Soins.get().qte().temps() * 20 + RETARD) echouer(prise);
             }
@@ -431,11 +479,16 @@ public final class Defibrillateur {
         }));
     }
 
-    /** Serveur → clients : qui tient les électrodes de cet appareil, et à qui elles sont reliées (-1 : personne). */
-    public record Lien(BlockPos pos, int soignant, int cible, int appareil) implements CustomPacketPayload {
+    /**
+     * Serveur → clients : qui tient les électrodes de cet appareil, et à qui elles sont reliées (-1 : personne).
+     *
+     * @param place où le soignant s'agenouille
+     */
+    public record Lien(BlockPos pos, int soignant, int cible, int appareil, Vector3f place) implements CustomPacketPayload {
         public static final Type<Lien> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "defib_lien"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Lien> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Lien::pos,
-                ByteBufCodecs.VAR_INT, Lien::soignant, ByteBufCodecs.VAR_INT, Lien::cible, ByteBufCodecs.VAR_INT, Lien::appareil, Lien::new);
+                ByteBufCodecs.VAR_INT, Lien::soignant, ByteBufCodecs.VAR_INT, Lien::cible, ByteBufCodecs.VAR_INT, Lien::appareil,
+                ByteBufCodecs.VECTOR3F, Lien::place, Lien::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
