@@ -98,6 +98,14 @@ public final class Coma {
     private record Corps(Vec3 lieu, float sens, Quaternionf pose) {}
 
     private static final Map<Player, Corps> CORPS = new WeakHashMap<>();
+
+    /** Comment ce joueur est couché, à donner à {@link Morts#solve} ; null s'il est debout. */
+    @Nullable
+    public static Quaternionf pose(Player player) {
+        Corps c = CORPS.get(player);
+        return c == null ? null : c.pose;
+    }
+
     /** Joueurs qui viennent de se relever → instant (en ticks du joueur) où ils redeviennent vulnérables. */
     private static final Map<Player, Integer> REPITS = new WeakHashMap<>();
 

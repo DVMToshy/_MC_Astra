@@ -38,6 +38,11 @@ public abstract class CameraMixin {
             setRotation(c.yaw(), c.pitch());
             return;
         }
+        ComaClient.Vue d = fr.pandoramc.defibrillateur.client.DefibrillateurClient.camera(entity, detached, position, yRot, xRot, partial);
+        if (d != null) {
+            setPosition(d.oeil());
+            return;
+        }
         SerrageClient.Vue v = SerrageClient.camera(position, yRot, xRot);
         if (v != null) {
             setPosition(v.oeil());

@@ -95,7 +95,7 @@ public final class QteSoinClient {
     private static Partie partie;
     /** Centre du jeu à l'écran et son rayon, en pixels d'interface. */
     private static float cx, cy, rayon;
-    /** Rapprochement de la vue, et sa force (tout le buste au plus près pour une défibrillation). */
+    /** Rapprochement de la vue, et sa force (la vue est déjà tout près pour une défibrillation). */
     private static float zoom, plan = 0.14F;
 
     private QteSoinClient() {}
@@ -107,7 +107,7 @@ public final class QteSoinClient {
         if (p.ticks() > 0) {
             partie = p.jeu() ? new Partie(p, Soins.get().qte(), moi.getItemInHand(p.autreMain() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND).copy(), false, null) : null;
             rayon = 0;
-            plan = p.acte() == Soins.DEFIBRILLER ? 0.42F : 0.14F;
+            plan = p.acte() == Soins.DEFIBRILLER ? 0.1F : 0.14F;
         } else if (partie != null && !partie.essai && partie.resultat < 0) {
             partie = null;
         }
@@ -130,7 +130,14 @@ public final class QteSoinClient {
     }
 
     private static void envoyer(Partie g, int etat) {
-        Actes.Jeu j = new Actes.Jeu(etat, g.jeu.avance(), Mth.clamp(g.jeu.mainX(), -2, 2), Mth.clamp(g.jeu.mainY(), -2, 2), g.jeu.appuie());
+        float x = g.jeu.mainX(), y = g.jeu.mainY();
+        if (g.p.acte() == Soins.DEFIBRILLER) {
+            // Les autres voient l'électrode exactement là où il la tient, sur le buste.
+            float[] m = DefibrillateurClient.raconter();
+            x = m[0];
+            y = m[1];
+        }
+        Actes.Jeu j = new Actes.Jeu(etat, g.jeu.avance(), Mth.clamp(x, -2, 2), Mth.clamp(y, -2, 2), g.jeu.appuie());
         SoinsAnimations.suivre(new Actes.Suivi(g.p.soignant(), j));
         if (!g.essai) PacketDistributor.sendToServer(j);
     }
@@ -270,12 +277,13 @@ public final class QteSoinClient {
             Matrix4f partie = SoinsAnimations.partie(cible, partiel, g.p.point().partie());
             Vector3f v = partie.transformPosition(Impact.local(g.p.point()));
             Vec3 plaie = cible.getPosition(partiel).add(v.x, v.y, v.z);
-            if (g.resultat < 0) regarder(moi, plaie, (Util.getMillis() - g.dernier) / 1000F);
+            boolean genoux = g.p.acte() == Soins.DEFIBRILLER;
+            if (g.resultat < 0) regarder(moi, genoux ? event.getCamera().getPosition() : moi.getEyePosition(1F), plaie, (Util.getMillis() - g.dernier) / 1000F);
             Camera camera = event.getCamera();
             Vec3 c = plaie.subtract(camera.getPosition());
             Vector3f haut = camera.getUpVector();
             Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix()).mul(event.getPoseStack().last().pose());
-            if (g.p.acte() == Soins.DEFIBRILLER) electrodes(g, m, partie, cible.getPosition(partiel).subtract(camera.getPosition()), w, h);
+            if (genoux) electrodes(g, m, partie, cible.getPosition(partiel).subtract(camera.getPosition()), w, h);
             float[] a = projeter(m, c), b = projeter(m, c.add(haut.x() * RAYON, haut.y() * RAYON, haut.z() * RAYON));
             if (a != null && b != null) {
                 r = Mth.clamp(Math.abs(b[1] - a[1]) / 2 * h, Math.min(34, max), max);
@@ -297,19 +305,32 @@ public final class QteSoinClient {
         avancer(g);
     }
 
-    /** Le mini-jeu apprend où sont, à l'écran, les deux places des électrodes. */
+    /** Le mini-jeu apprend où sont, à l'écran, les deux places des électrodes, et la main où elle est sur le buste. */
     private static void electrodes(Partie g, Matrix4f m, Matrix4f buste, Vec3 pieds, float w, float h) {
         if (rayon == 0) return;
         float[] p = new float[4];
         for (int i = 0; i < 2; i++) {
-            Vector3f v = buste.transformPosition(new Vector3f(DefibrillateurClient.PLACES[i]));
-            float[] e = projeter(m, pieds.add(v.x, v.y, v.z));
+            float[] e = surEcran(m, buste, pieds, new Vector3f(DefibrillateurClient.place(g.p.soignant(), i)), w, h);
             if (e == null) return;
-            float x = ((e[0] + 1) / 2 * w - cx) / rayon, y = ((1 - e[1]) / 2 * h - cy) / rayon, k = 1 / Math.max(1, Mth.sqrt(x * x + y * y) / 1.1F);
-            p[2 * i] = x * k;
-            p[2 * i + 1] = y * k;
+            float k = 1 / Math.max(1, Mth.sqrt(e[0] * e[0] + e[1] * e[1]) / 1.1F);
+            p[2 * i] = e[0] * k;
+            p[2 * i + 1] = e[1] * k;
         }
         g.jeu.placer(p[0], p[1], p[2], p[3]);
+        float z = -2.5F - DefibrillateurClient.SURVOL;
+        float[] o = surEcran(m, buste, pieds, new Vector3f(0, 5, z), w, h), a = surEcran(m, buste, pieds, new Vector3f(4, 5, z), w, h),
+                b = surEcran(m, buste, pieds, new Vector3f(0, 9, z), w, h);
+        if (o == null || a == null || b == null) return;
+        float ax = a[0] - o[0], ay = a[1] - o[1], bx = b[0] - o[0], by = b[1] - o[1], det = ax * by - ay * bx, x = g.jeu.mainX() - o[0], y = g.jeu.mainY() - o[1];
+        if (Math.abs(det) > 1.0E-4F) DefibrillateurClient.viser(4 * (x * by - y * bx) / det, 5 + 4 * (ax * y - ay * x) / det);
+    }
+
+    /** Un point du buste, dans les unités du jeu. */
+    @Nullable
+    private static float[] surEcran(Matrix4f m, Matrix4f buste, Vec3 pieds, Vector3f point, float w, float h) {
+        Vector3f v = buste.transformPosition(point);
+        float[] e = projeter(m, pieds.add(v.x, v.y, v.z));
+        return e == null ? null : new float[] {((e[0] + 1) / 2 * w - cx) / rayon, ((1 - e[1]) / 2 * h - cy) / rayon};
     }
 
     @Nullable
@@ -319,8 +340,8 @@ public final class QteSoinClient {
     }
 
     /** La vue glisse vers la blessure. */
-    private static void regarder(LocalPlayer moi, Vec3 cible, float dt) {
-        Vec3 d = cible.subtract(moi.getEyePosition(1F));
+    private static void regarder(LocalPlayer moi, Vec3 oeil, Vec3 cible, float dt) {
+        Vec3 d = cible.subtract(oeil);
         float k = 1 - (float) Math.exp(-7 * Math.min(0.1F, Math.max(0.001F, dt)));
         float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F, pitch = (float) -(Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG);
         float dy = Mth.wrapDegrees(yaw - moi.getYRot()) * k, dx = (Mth.clamp(pitch + PLUS_HAUT, -80, 85) - moi.getXRot()) * k;

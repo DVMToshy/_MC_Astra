@@ -900,7 +900,7 @@ public abstract class QteSoin {
     // --- Défibriller : coller les deux électrodes, puis charger et choquer au bon moment ----------
 
     private static final class Defibriller extends QteSoin {
-        private static final int JAUNE = 0xFFF2C230, PLAQUE = 0xFFE9ECEF, GEL = 0xFF5E93C4;
+        private static final int JAUNE = 0xFFF2C230;
         /** Le tracé du cœur, à l'écran. */
         private static final float BAS = 0.62F, LARGE = 1.05F;
         private final int chocs;
@@ -1020,11 +1020,8 @@ public abstract class QteSoin {
                 for (int k = 0; k < 8; k++) t.anneau(p[0], p[1], r, 0.03F, k / 8F, k / 8F + 0.075F, ici ? VERT : GRIS);
             }
             if (collees < 2) {
-                // L'électrode au bout de la main.
-                t.ligne(x + 0.05F, y - 0.1F, x + 0.07F, y + 0.16F, 0.33F, OMBRE);
-                t.ligne(x - 0.02F, y - 0.13F, x + 0.02F, y + 0.13F, 0.3F, PLAQUE);
-                t.ligne(x - 0.02F, y - 0.11F, x + 0.02F, y + 0.11F, 0.2F, alpha(GEL, 0.55F));
-                t.disque(x, y, 0.06F, 0xFF3A3D44);
+                // L'électrode est dans sa main, dessinée dans le monde : juste un repère.
+                t.anneau(x, y, 0.1F, 0.035F, 0, 1, BLANC);
                 return;
             }
             if (!charge) {
