@@ -29,6 +29,11 @@ public class DoorBlockEntity extends BlockEntity {
     // Serveur, enregistrés avec le monde (jamais envoyés aux joueurs) : propriétaire et code du pavé numérique.
     private UUID owner;
     private String code = "";
+    /** Coffre énigme : la photo qui donne le code, et quand son loot réapparaît (temps du monde, 0 : rien n'a été pris). */
+    BlockPos cadre;
+    long renouveler;
+    /** Serveur : coffre énigme déjà vidé, la porte va se refermer toute seule. */
+    boolean refermer;
 
     /** Les 9 cases du coffre (enregistrées avec le monde, gardées quand le bloc passe d'ouvert à fermé). */
     private final Contents items = new Contents();
@@ -54,6 +59,17 @@ public class DoorBlockEntity extends BlockEntity {
 
     boolean hasCode() {
         return !code.isEmpty();
+    }
+
+    String code() {
+        return code;
+    }
+
+    /** Coffre énigme : le code écrit sur cette photo (code vide : plus relié). */
+    void relier(String code, BlockPos cadre) {
+        this.code = code;
+        this.cadre = cadre;
+        setChanged();
     }
 
     boolean checkCode(String typed) {
@@ -107,6 +123,8 @@ public class DoorBlockEntity extends BlockEntity {
     void copyLock(DoorBlockEntity from) {
         owner = from.owner;
         code = from.code;
+        cadre = from.cadre;
+        renouveler = from.renouveler;
         for (int i = 0; i < items.getContainerSize(); i++) items.setItem(i, from.items.getItem(i));
         setChanged();
         track();
@@ -114,7 +132,7 @@ public class DoorBlockEntity extends BlockEntity {
 
     /** Tient à jour la liste des coffres-forts du menu staff. */
     private void track() {
-        if (level instanceof ServerLevel server && getBlockState().getBlock() instanceof ContentDoorBlock block && block.door().code()) {
+        if (level instanceof ServerLevel server && getBlockState().getBlock() instanceof ContentDoorBlock block && block.door().code() && !block.door().enigme()) {
             Safes.update(server, worldPosition, owner, hasCode());
         }
     }
@@ -131,6 +149,8 @@ public class DoorBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         if (owner != null) tag.putUUID("Proprietaire", owner);
         if (!code.isEmpty()) tag.putString("Code", code);
+        if (cadre != null) tag.putLong("Cadre", cadre.asLong());
+        if (renouveler > 0) tag.putLong("Renouveler", renouveler);
         ContainerHelper.saveAllItems(tag, items.getItems(), registries);
     }
 
@@ -149,6 +169,8 @@ public class DoorBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         owner = tag.hasUUID("Proprietaire") ? tag.getUUID("Proprietaire") : null;
         code = tag.getString("Code");
+        cadre = tag.contains("Cadre") ? BlockPos.of(tag.getLong("Cadre")) : null;
+        renouveler = tag.getLong("Renouveler");
         NonNullList<ItemStack> list = NonNullList.withSize(items.getContainerSize(), ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, list, registries);
         for (int i = 0; i < list.size(); i++) items.getItems().set(i, list.get(i));

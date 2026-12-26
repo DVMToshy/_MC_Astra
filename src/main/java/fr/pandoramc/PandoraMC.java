@@ -134,6 +134,7 @@ public class PandoraMC {
         fr.pandoramc.assise.Assises.register(modEventBus);
         fr.pandoramc.content.ContentDoors.MENUS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.ContentDoors.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.content.Enigmes.class);
         // Agriculture : bacs, semences, arrosage (F6 › Systèmes › Agriculture).
         fr.pandoramc.agriculture.Agriculture.register(modEventBus);
         // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.

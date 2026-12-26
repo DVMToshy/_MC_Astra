@@ -75,6 +75,7 @@ public class KeypadScreen extends Screen {
         this.setting = set;
         var level = Minecraft.getInstance().level;
         this.name = level == null ? "Coffre-fort"
+                : fr.pandoramc.content.Enigmes.est(level.getBlockState(pos).getBlock()) ? "Coffre énigme"   // le nom complet dépasse
                 : level.getBlockState(pos).getBlock().asItem().getDefaultInstance().getHoverName().getString();
     }
 
