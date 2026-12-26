@@ -8,6 +8,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.blason.DrapeauBlock;
 import fr.pandoramc.blason.DrapeauBlockEntity;
 import fr.pandoramc.blason.client.BlasonImages.Forme;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -37,7 +38,9 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
     private static final float[] ANNEAUX = {1.1F, 10.3F, 19.7F};
     /** Toile au mur : largeur, hauteur, et distance du haut du bloc et du mur. */
     private static final float ML = 20, MH = 32.5F, MY = 1.6F, MZ = 2.6F;
-    private static final int COLONNES = 20, LIGNES = 4;
+
+    /** Rafales : force, vitesse (rad/s) et décalage de chaque onde. Les vitesses n'ont pas de multiple commun : ça ne se répète pas. */
+    private static final double[][] RAFALES = {{0.2, 0.23, 0}, {0.15, 0.41, 1.3}, {0.1, 0.77, 4.1}, {0.05, 1.63, 2.2}};
 
     public DrapeauRenderer(BlockEntityRendererProvider.Context context) {}
 
@@ -69,13 +72,6 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
         ps.popPose();
     }
 
-    /** Force du vent ici : 0,3 (presque rien) à 1 (rafale), plus sous la pluie. Les rafales traversent le monde d'ouest en est. */
-    private static float vent(DrapeauBlockEntity be, BlockPos pos, float partial) {
-        float t = (be.getLevel().getGameTime() % 240000 + partial) / 20 - pos.getX() * 0.06F - pos.getZ() * 0.02F;
-        float rafale = 0.5F + 0.28F * Mth.sin(t * 0.55F) + 0.22F * Mth.sin(t * 1.27F + 1);
-        return 0.3F + 0.7F * rafale + 0.35F * be.getLevel().getRainLevel(partial) + 0.25F * be.getLevel().getThunderLevel(partial);
-    }
-
     private static int lumiere(DrapeauBlockEntity be, float y) {
         return LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos().above((int) y));
     }
@@ -86,11 +82,6 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
         if (!(state.getBlock() instanceof DrapeauBlock) || be.getLevel() == null) return;
         BlockPos pos = be.getBlockPos();
         boolean mur = state.getValue(DrapeauBlock.MUR);
-        // Chaque drapeau a son rythme.
-        float t = (be.getLevel().getGameTime() % 240000 + partial) / 20 + (pos.getX() * 7 + pos.getZ() * 13 & 63) * 0.4F;
-        float vent = vent(be, pos, partial);
-        // Une grande toile bouge plus lentement.
-        t /= Mth.sqrt(DrapeauBlock.taille(state).toile());
         ps.pushPose();
         ps.translate(0.5F, 0, 0.5F);
         ps.mulPose(Axis.YP.rotationDegrees(-DrapeauBlock.angle(state)));
@@ -113,44 +104,119 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
             for (float a : ANNEAUX) morceau(ps, buffers, ANNEAU, 0.5F - e / 2, taille.mat() - (BORD * e + a * s) / 16, 0.5F - e / 2, e, e, e, light);
         }
         VertexConsumer vc = buffers.getBuffer(RenderType.entityCutout(BlasonImages.de(be.faction(), be.fiche(), mur ? Forme.MUR : Forme.DRAPEAU)));
-        int colonnes = mur ? 4 : COLONNES, lignes = mur ? 10 : LIGNES;
+        Vector3f[][] p = toile(be, taille, mur, partial);
+        int colonnes = p.length - 1, lignes = p[0].length - 1;
+        Vector3f[][] n = normales(p);
         for (int face = 0; face < 2; face++) for (int i = 0; i < colonnes; i++) for (int j = 0; j < lignes; j++) {
-            float a = i / (float) colonnes, b = (i + 1) / (float) colonnes, c = j / (float) lignes, d = (j + 1) / (float) lignes;
             boolean dos = face == 1;
+            int a = dos ? i + 1 : i, b = dos ? i : i + 1;
             // Face tournée vers le nord (celui qui a posé le drapeau), puis l'envers.
-            sommet(vc, ps, dos ? b : a, c, t, vent, taille, mur, dos, light);
-            sommet(vc, ps, dos ? b : a, d, t, vent, taille, mur, dos, light);
-            sommet(vc, ps, dos ? a : b, d, t, vent, taille, mur, dos, light);
-            sommet(vc, ps, dos ? a : b, c, t, vent, taille, mur, dos, light);
+            sommet(vc, ps, p, n, a, j, mur, dos, light);
+            sommet(vc, ps, p, n, a, j + 1, mur, dos, light);
+            sommet(vc, ps, p, n, b, j + 1, mur, dos, light);
+            sommet(vc, ps, p, n, b, j, mur, dos, light);
         }
         ps.popPose();
     }
 
-    /** Point de la toile, en pixels ; {@code u} va vers la droite de celui qui regarde (x négatif), {@code v} vers le bas. */
-    private static Vector3f point(float u, float v, float t, float vent, DrapeauBlock.Taille taille, boolean mur) {
-        float s = taille.toile(), e = taille.bois();
-        if (mur) {
-            // Le bas se décolle du mur, jamais dedans.
-            float z = 16 - MZ * e - 0.25F - s * v * v * (0.7F + vent * (2.6F + 2.2F * Mth.sin(t * 1.9F + u * 1.5F)))
-                    - s * v * vent * 0.8F * (1 + Mth.sin(u * 7 - t * 3.1F + v * 3));
-            return new Vector3f(8 + s * ML * (0.5F - u), 16 - MY * e - v * MH * s, z);
-        }
-        // Sans vent, le bout de la toile retombe le long du mât ; dans une rafale, elle se tend et claque.
-        float force = (float) Math.pow(u, 0.75) * (0.35F + 0.75F * vent), mou = Math.max(0, 1 - vent);
-        float z = 8 + s * force * (3.4F * Mth.sin(u * 7.5F - t * 5.2F + v * 0.7F) + 0.9F * Mth.sin(u * 15 - t * 8.7F - v * 2));
-        float y = taille.mat() * 16 - BORD * e + s * (-v * H - (2 + 13 * mou) * u * u + (0.4F + 0.9F * vent) * u * Mth.sin(t * 2.9F + u * 2));
-        return new Vector3f(8 - DEPART * e - s * u * L * (0.95F - 0.22F * mou * u), y, z);
+    // ---------------------------------------------------------------- vent
+
+    /** Bruit lisse, de -1 à 1. */
+    private static double bruit(double x, double y) {
+        int i = Mth.floor(x), j = Mth.floor(y);
+        double u = Mth.smoothstep(x - i), v = Mth.smoothstep(y - j);
+        return Mth.lerp2(u, v, hasard(i, j), hasard(i + 1, j), hasard(i, j + 1), hasard(i + 1, j + 1));
     }
 
-    private static void sommet(VertexConsumer vc, PoseStack ps, float u, float v, float t, float vent, DrapeauBlock.Taille taille, boolean mur, boolean dos, int light) {
-        Vector3f p = point(u, v, t, vent, taille, mur);
-        float e = 0.02F;
-        Vector3f du = point(u + e, v, t, vent, taille, mur).sub(point(Math.max(0, u - e), v, t, vent, taille, mur)), dv = point(u, v + e, t, vent, taille, mur).sub(point(u, v - e, t, vent, taille, mur));
-        Vector3f n = dv.cross(du).normalize();
-        if (dos) n.negate();
+    private static double hasard(int i, int j) {
+        int h = i * 374761393 + j * 668265263;
+        h = (h ^ h >>> 13) * 1274126177;
+        return ((h ^ h >>> 16) & 0xFFFF) / 32767.5 - 1;
+    }
+
+    /**
+     * Les points de la toile, en pixels : [colonne depuis le mât (ou la gauche), ligne depuis le haut]. On avance le long du tissu
+     * en tournant peu à peu, donc il se plie sans jamais s'étirer.
+     */
+    private static Vector3f[][] toile(DrapeauBlockEntity be, DrapeauBlock.Taille taille, boolean mur, float partial) {
+        BlockPos pos = be.getBlockPos();
+        float s = taille.toile(), e = taille.bois();
+        // L'horloge de l'ordinateur : celle du monde est recalée par le serveur chaque seconde, la toile sauterait.
+        double t = Util.getMillis() / 1000.0;
+        // Les rafales traversent le monde d'ouest en est ; « avance » est le chemin parcouru par le vent, il accélère avec elles.
+        double ici = t - pos.getX() * 0.09 - pos.getZ() * 0.03, vent = 0.5, avance = 0.75 * ici;
+        for (double[] o : RAFALES) {
+            vent += o[0] * Math.sin(ici * o[1] + o[2]);
+            avance -= 0.5 * o[0] / o[1] * Math.cos(ici * o[1] + o[2]);
+        }
+        vent += 0.3 * be.getLevel().getRainLevel(partial) + 0.2 * be.getLevel().getThunderLevel(partial);
+        // Chaque drapeau a ses propres plis, et une grande toile bouge plus lentement.
+        double graine = (pos.getX() * 31 + pos.getY() * 17 + pos.getZ() * 57 & 1023) * 1.37;
+        avance = avance / Math.sqrt(s) + graine;
+        return mur ? pendue(s, e, vent, avance) : auMat(taille, s, e, vent, avance);
+    }
+
+    private static Vector3f[][] auMat(DrapeauBlock.Taille taille, float s, float e, double vent, double avance) {
+        int colonnes = s > 2 ? 36 : 24, lignes = 6;
+        Vector3f[][] p = new Vector3f[colonnes + 1][lignes + 1];
+        double pas = s * L / colonnes, mou = Math.max(0, 0.85 - vent);
+        // Toute la toile vire lentement d'un côté puis de l'autre.
+        double virage = 0.4 * bruit(avance * 0.35, 7.5);
+        for (int j = 0; j <= lignes; j++) {
+            double v = j / (double) lignes, x = 8 - DEPART * e, y = taille.mat() * 16 - BORD * e - v * H * s, z = 8;
+            for (int i = 0; i <= colonnes; i++) {
+                p[i][j] = new Vector3f((float) x, (float) y, (float) z);
+                double u = (i + 0.5) / colonnes, libre = Math.min(1, u * 2.2);
+                // Une onde qui part du mât, dont la longueur et la force changent sans arrêt ; le bas suit avec un peu de retard.
+                double onde = u * 5.6 - avance * 4.6 + v * 0.8 + 1.5 * bruit(u * 1.3 - avance * 0.8, v * 0.7 + avance * 0.23);
+                double force = (0.3 + 0.45 * vent) * (0.8 + 0.45 * bruit(u - avance * 0.7, 31.5 + avance * 0.3));
+                double cap = libre * (virage + force * Math.sin(onde) + u * 0.22 * bruit(u * 4 - avance * 3.1, v * 1.6 + 60));
+                // Sans vent, le tissu pend.
+                double chute = 0.06 + mou * (0.35 + 0.75 * u) + 0.1 * u * bruit(avance * 0.9 - u, 90.5);
+                x -= pas * Math.cos(cap) * Math.cos(chute);
+                z += pas * Math.sin(cap) * Math.cos(chute);
+                y -= pas * Math.sin(chute);
+            }
+        }
+        return p;
+    }
+
+    private static Vector3f[][] pendue(float s, float e, double vent, double avance) {
+        int colonnes = 8, lignes = 14;
+        Vector3f[][] p = new Vector3f[colonnes + 1][lignes + 1];
+        double pas = s * MH / lignes;
+        for (int i = 0; i <= colonnes; i++) {
+            double u = i / (double) colonnes, y = 16 - MY * e, ecart = 0;
+            for (int j = 0; j <= lignes; j++) {
+                double v = (j + 0.5) / lignes;
+                // Le bas se décolle du mur, jamais dedans.
+                p[i][j] = new Vector3f((float) (8 + s * ML * (0.5 - u)), (float) y, (float) (16 - MZ * e - 0.25 - Math.max(0, ecart)));
+                double souleve = 0.03 + vent * (0.13 + 0.1 * bruit(avance * 0.6 + u * 0.5, 12.5));
+                double onde = v * 4.5 - avance * 3 + 1.6 * bruit(u * 1.4 + avance * 0.3, v - avance * 0.5);
+                double angle = souleve + Math.min(1, v * 2) * vent * 0.2 * Math.sin(onde);
+                ecart += pas * Math.sin(angle);
+                y -= pas * Math.cos(angle);
+            }
+        }
+        return p;
+    }
+
+    private static Vector3f[][] normales(Vector3f[][] p) {
+        int c = p.length - 1, l = p[0].length - 1;
+        Vector3f[][] n = new Vector3f[c + 1][l + 1];
+        for (int i = 0; i <= c; i++) for (int j = 0; j <= l; j++) {
+            Vector3f du = new Vector3f(p[Math.min(c, i + 1)][j]).sub(p[Math.max(0, i - 1)][j]), dv = new Vector3f(p[i][Math.min(l, j + 1)]).sub(p[i][Math.max(0, j - 1)]);
+            n[i][j] = dv.cross(du).normalize();
+        }
+        return n;
+    }
+
+    private static void sommet(VertexConsumer vc, PoseStack ps, Vector3f[][] points, Vector3f[][] normales, int i, int j, boolean mur, boolean dos, int light) {
+        Vector3f p = points[i][j], n = normales[i][j];
+        float u = i / (float) (points.length - 1), v = j / (float) (points[0].length - 1), sens = dos ? -1 : 1;
         float tu = mur ? u : dos ? 1 - u / 2 : u / 2;
         vc.addVertex(ps.last(), p.x / 16, p.y / 16, p.z / 16).setColor(-1).setUv(tu, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
-                .setNormal(ps.last(), n.x, n.y, n.z);
+                .setNormal(ps.last(), n.x * sens, n.y * sens, n.z * sens);
     }
 
     @Override
