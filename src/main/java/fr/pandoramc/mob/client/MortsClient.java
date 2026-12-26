@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -174,6 +175,17 @@ public final class MortsClient {
         Quaternionf q = new Quaternionf(RETOURNE).conjugate().mul(local).mul(RETOURNE);
         Vector3f a = q.getEulerAnglesZYX(new Vector3f());
         part.setRotation(a.x, a.y, a.z);
+    }
+
+    /** Buste du corps tel qu'il est affiché : des pixels du modèle au monde, par rapport à l'entité ; null s'il est debout. */
+    public static @Nullable Matrix4f buste(LivingEntity e) {
+        Etat s = ETATS.get(e);
+        return s == null || s.shown == null ? null : buste(s.shown);
+    }
+
+    public static Matrix4f buste(Morts.Corpse c) {
+        return new Matrix4f().translate(c.pelvis).rotate(c.torso).translate(0F, -0.751F, 0F)
+                .scale(-0.9375F, -0.9375F, 0.9375F).translate(0F, -1.501F, 0F).scale(1 / 16F);
     }
 
     /** Milieu du corps couché, par rapport à l'entité (pour y dessiner le dépeçage). */

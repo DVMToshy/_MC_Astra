@@ -40,7 +40,9 @@ public abstract class HumanoidModelMixin {
         fr.pandoramc.agriculture.client.GestesAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.plateau.client.PlateauVue.pose((HumanoidModel<?>) (Object) this, entity);
         CueilletteClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.defibrillateur.client.DefibrillateurClient.pose((HumanoidModel<?>) (Object) this, entity);
         SoinsAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         MortsClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.defibrillateur.client.DefibrillateurClient.degager((HumanoidModel<?>) (Object) this, entity);
     }
 }

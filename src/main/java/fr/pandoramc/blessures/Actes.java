@@ -166,6 +166,7 @@ public final class Actes {
 
     static void jouer(ServerPlayer soignant, Jeu j) {
         Cours c = EN_COURS.get(soignant.getUUID());
+        if (c == null) fr.pandoramc.defibrillateur.Defibrillateur.jouer(soignant, j);
         if (c == null || !c.jeu || j.etat < MOUVEMENT || j.etat > ABANDON) return;
         Soins.Qte r = Soins.get().qte();
         boolean fini = j.etat == REUSSI && c.passe >= JEU_MIN;

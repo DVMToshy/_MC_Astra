@@ -61,6 +61,8 @@ public final class Soins {
     /** Gestes de soin. Les cinq premiers sont les étapes d'une blessure (voir {@link #etape}). */
     public static final int DESINFECTER = 0, EXTRAIRE = 1, RECOUDRE = 2, PANSER = 3, APAISER = 4, GARROT = 5, AVALER = 6,
             INJECTER = 7, RETIRER = 8, COMPLET = 9, IMMOBILISER = 10, SERUM = 11, ANTIBIOTIQUE = 12;
+    /** Se fait avec un défibrillateur posé, pas avec un objet : à part de {@link #ACTES} (voir {@code Defibrillateur}). */
+    public static final int DEFIBRILLER = 13;
     public static final int ACTES = 13;
     private static final String[] A_FAIRE = {"désinfecter la plaie", "extraire la balle", "recoudre la plaie", "poser un pansement",
             "apaiser le bleu (glace ou pommade)"};
