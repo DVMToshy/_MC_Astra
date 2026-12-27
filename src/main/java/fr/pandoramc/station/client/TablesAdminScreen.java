@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +40,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     private Consumer<Dossier> choixTable;
     private Set<Dossier> dejaTables = Set.of();
     private final List<Hit> choix = new ArrayList<>();
+    private final List<String> forges = Atelier.forges();
 
     TablesAdminScreen(Screen parent) {
         super(parent, "Tables de craft");
@@ -55,7 +57,11 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     @Override
     List<Fiche> lire() {
         List<Fiche> out = new ArrayList<>();
-        for (Dossier d : Dossier.values()) for (Composants.Recette r : Atelier.recettes(d)) out.add(new Fiche(r, d));
+        for (Dossier d : Dossier.values()) for (Composants.Recette r : Atelier.recettes(d)) {
+            Fiche q = new Fiche(r, d);
+            if (d == Dossier.FORGE) q.forges.addAll(Atelier.reserve(r.item()));
+            out.add(q);
+        }
         return out;
     }
 
@@ -64,7 +70,12 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     String envoyer() {
         for (Dossier d : Dossier.values()) {
             List<Composants.Recette> l = de(d).stream().map(Fiche::ecrire).toList();
-            if (!l.equals(Atelier.recettes(d))) PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Composants.write(l)));
+            if (d == Dossier.FORGE) {
+                Map<String, Set<String>> reserves = new HashMap<>();
+                de(d).forEach(q -> reserves.put(q.item, q.forges));
+                if (!l.equals(Atelier.recettes(d)) || de(d).stream().anyMatch(q -> !q.forges.equals(Atelier.reserve(q.item))))
+                    PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Atelier.writeForge(l, reserves)));
+            } else if (!l.equals(Atelier.recettes(d))) PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Composants.write(l)));
         }
         return "Crafts actualisés pour tout le serveur";
     }
@@ -229,7 +240,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
             for (Fiche q : l) {
                 // les autres tables où l'objet se fabrique aussi
                 List<Dossier> autres = de(q.item).stream().map(o -> o.table).filter(t -> t != d).toList();
-                y = ligne(g, q, autres.isEmpty() ? "" : "aussi : " + noms(autres), autres, f == q, x + 6, y, w - 6, mx, my);
+                y = ligne(g, q, autres.isEmpty() ? seulement(q) : "aussi : " + noms(autres), autres, f == q, x + 6, y, w - 6, mx, my);
             }
             y += 3;
         }
@@ -243,7 +254,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
         for (Fiche q : l.values()) {
             boolean on = f != null && f.item.equals(q.item);
             List<Dossier> tables = de(q.item).stream().map(o -> o.table).toList();
-            y = ligne(g, on ? f : q, tables.size() == 1 ? tables.get(0).nom : tables.size() + " tables : " + noms(tables), tables, on, x, y, w, mx, my);
+            y = ligne(g, on ? f : q, tables.size() == 1 ? seulement(q).isEmpty() ? tables.get(0).nom : seulement(q) : tables.size() + " tables : " + noms(tables), tables, on, x, y, w, mx, my);
         }
         if (l.isEmpty()) rien(g, x, y, w);
         return y;
@@ -251,6 +262,12 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     private void rien(GuiGraphics g, int x, int y, int w) {
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, recherche.value().isBlank() ? "Aucun craft" : "Rien ne correspond", w - 8)), x + 4, y + 5, 0xFF8A8E95, false);
+    }
+
+    /** Les forges d'un craft réservé à certaines : « Forge en briques », « 2 forges sur 3 » ; vide s'il se fait partout. */
+    private String seulement(Fiche q) {
+        if (q.forges.isEmpty()) return "";
+        return q.forges.size() == 1 ? ItemPicker.stack(q.forges.iterator().next()).getHoverName().getString() : q.forges.size() + " forges sur " + forges.size();
     }
 
     /** Noms courts, pour tenir sur une ligne : « Couture, Mécanicien ». */
@@ -320,11 +337,44 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
             bouton(g, t, 0xFF9FE3BF, cx, y, mx, my, () -> demander(q.item, q));
         }
         y += 20;
+        if (q.table == Dossier.FORGE && forges.size() > 1) y = forges(g, q, x, y + 2, w, mx, my);
         if (Composants.recettes().stream().anyMatch(r -> r.item().equals(q.item))) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Aussi fabriqué à la machine à composants.", w)), x, y, 0xFF8A8E95, false);
             y += 12;
         }
         return y + 3;
+    }
+
+    /** Les modèles de forge, chacun avec sa case : un clic autorise ou retire le craft sur celui-ci. */
+    private int forges(GuiGraphics g, Fiche q, int x, int y, int w, int mx, int my) {
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, q.forges.isEmpty() ? "Possible sur toutes les forges" : "Possible seulement sur les forges cochées", w)), x, y, 0xFFB4B8BE, false);
+        y += 11;
+        for (String id : forges) {
+            boolean on = q.forges.isEmpty() || q.forges.contains(id), hov = SystemsScreen.in(mx, my, x, y, w, 17);
+            Ui.smoothRound(g, x, y, w, 17, 5, hov ? 0x26FFFFFF : 0x10FFFFFF);
+            Ui.smoothRound(g, x + 4, y + 3, 11, 11, 3, on ? 0xFF5FA97C : 0x30FFFFFF);
+            if (on) g.drawString(font, "✔", x + 6, y + 5, 0xFFFFFFFF, false);
+            ItemStack s = ItemPicker.stack(id);
+            mini(g, s, x + 20, y + 2, 13);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, s.getHoverName().getString(), w - 42)), x + 38, ty(y, 17), on ? Ui.TEXT : 0xFF8E9298, false);
+            vis(x, y, w, 17, () -> cocher(q, id, on));
+            y += 19;
+        }
+        return y + 3;
+    }
+
+    private void cocher(Fiche q, String id, boolean on) {
+        if (on && q.forges.size() == 1) {
+            toast("Garde au moins une forge");
+            return;
+        }
+        change(() -> {
+            if (q.forges.isEmpty()) q.forges.addAll(forges);
+            if (on) q.forges.remove(id);
+            else q.forges.add(id);
+            // toutes cochées : plus de réserve, une forge ajoutée au jeu plus tard l'aura aussi
+            if (q.forges.size() == forges.size()) q.forges.clear();
+        });
     }
 
     // ---- fenêtre « sur quelle table ? » ----
