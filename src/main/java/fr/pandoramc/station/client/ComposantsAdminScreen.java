@@ -2,6 +2,8 @@ package fr.pandoramc.station.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.IntConsumer;
 
 import fr.pandoramc.armes.Composants;
@@ -45,6 +47,8 @@ public class ComposantsAdminScreen extends Screen {
         final Atelier.Dossier table;
         int nombre, temps;
         final List<Ing> ingredients = new ArrayList<>();
+        /** Pour un craft de forge : les seules forges qui le font ; vide = toutes. */
+        final Set<String> forges = new TreeSet<>();
 
         Fiche(Composants.Recette r) {
             this(r, null);
