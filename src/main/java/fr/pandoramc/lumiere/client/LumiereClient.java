@@ -201,21 +201,22 @@ public final class LumiereClient {
         Vec3 yeux = e.getEyePosition(), regard = e.getViewVector(1);
         for (ItemStack s : objets) {
             LumiereItem.Reglages r = ((LumiereItem) s.getItem()).reglages;
+            float force = ((LumiereItem) s.getItem()).force(s);
             if (r.flamme() && e.isEyeInFluid(FluidTags.WATER)) continue;
             // Autour du porteur ; une lampe éclaire surtout devant elle.
             boolean lampe = r.faisceau() > 0;
             Vec3 main = sol ? e.position().add(0, 0.3, 0) : yeux.add(0, -0.35, 0);
-            out.add(new Halo(monde, main, lampe ? r.force() * 0.6F : r.force(), r.rayon()));
+            out.add(new Halo(monde, main, lampe ? force * 0.6F : force, r.rayon()));
             if (!lampe || sol) continue;
             // Faisceau : une tache là où il touche, plus large si c'est loin, et des boules le long du trajet pour les murs d'un couloir.
             BlockHitResult hit = monde.clip(new ClipContext(yeux, yeux.add(regard.scale(r.faisceau())), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, e));
             double loin = hit.getLocation().distanceTo(yeux);
             for (double d = 4; d < loin - 2.5; d += 4.5) {
-                out.add(new Halo(monde, yeux.add(regard.scale(d)), r.force() * (float) (1 - 0.5 * d / r.faisceau()), (float) (2.2 + 0.2 * d)));
+                out.add(new Halo(monde, yeux.add(regard.scale(d)), force * (float) (1 - 0.5 * d / r.faisceau()), (float) (2.2 + 0.2 * d)));
             }
             if (hit.getType() == HitResult.Type.MISS) continue;
             Vec3 tache = hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getNormal()).scale(0.4));
-            out.add(new Halo(monde, tache, r.force() * (float) (1 - 0.25 * loin / r.faisceau()), (float) (3 + 0.22 * loin)));
+            out.add(new Halo(monde, tache, force * (float) (1 - 0.25 * loin / r.faisceau()), (float) (3 + 0.22 * loin)));
         }
         return out;
     }
@@ -256,7 +257,7 @@ public final class LumiereClient {
                 Vec3 regard = e.getViewVector(partialTick), droite = regard.cross(new Vec3(0, 1, 0)).normalize();
                 boolean tete = s.getItem() instanceof LumiereItem.Frontale;
                 Vec3 depart = e.getEyePosition(partialTick).add(tete ? new Vec3(0, 0.15, 0) : droite.scale(0.3).add(0, -0.3, 0)).add(regard.scale(0.4));
-                out.add(new Faisceau(depart, regard, r.faisceau(), r.force() / 15F));
+                out.add(new Faisceau(depart, regard, r.faisceau(), ((LumiereItem) s.getItem()).force(s) / 15F));
             }
         }
         out.sort(java.util.Comparator.comparingDouble(f -> f.depart.distanceToSqr(camera)));
