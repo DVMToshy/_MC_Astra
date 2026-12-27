@@ -60,6 +60,9 @@ public final class Mobs {
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_DISPARITION = sound("mob.veilleur.disparition");
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_PAS = sound("mob.veilleur.pas");
 
+    /** Choc du défibrillateur, créé avec ElevenLabs. */
+    public static final DeferredHolder<SoundEvent, SoundEvent> DEFIBRILLATEUR_DECHARGE = sound("defibrillateur.decharge");
+
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
                 ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, name)));

@@ -12,10 +12,10 @@ import fr.pandoramc.blessures.Actes;
 import fr.pandoramc.blessures.Impact;
 import fr.pandoramc.blessures.Soins;
 import fr.pandoramc.coma.Coma;
+import fr.pandoramc.mob.Mobs;
 import fr.pandoramc.mob.Morts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -104,6 +104,8 @@ public final class Defibrillateur {
     private static final double BOUGER = 0.8;
     /** Ticks laissés en plus au mini-jeu pour le trajet des messages, et le plus rapide crédible par choc. */
     private static final int RETARD = 60, JEU_MIN = 25;
+    /** Ticks entre le dernier choc et le réveil : on voit la décharge avant que les électrodes repartent. */
+    private static final int REVEIL = 13;
     /** Milieu de la poitrine. */
     private static final Impact.Point POITRINE = new Impact.Point(Impact.CORPS, Impact.DEVANT, 0.5F, 0.42F);
 
@@ -118,6 +120,8 @@ public final class Defibrillateur {
         ServerPlayer cible;
         Vec3 departSoignant = Vec3.ZERO, departCible = Vec3.ZERO;
         int passe, etapes, erreurs, derniereErreur;
+        /** Le dernier choc est donné : ticks avant que le joueur se relève, 0 sinon. */
+        int reveil;
 
         Prise(ServerLevel level, BlockPos pos, Appareil appareil, ServerPlayer soignant) {
             this.level = level;
@@ -347,7 +351,7 @@ public final class Defibrillateur {
     /** Ce que raconte l'écran du soignant (voir {@link Actes}). */
     public static void jouer(ServerPlayer soignant, Actes.Jeu j) {
         Prise prise = PRISES.get(soignant.getUUID());
-        if (prise == null || prise.cible == null) return;
+        if (prise == null || prise.cible == null || prise.reveil > 0) return;
         if (j.etat() == Actes.ERREUR && prise.passe - prise.derniereErreur < 5) return;
         PacketDistributor.sendToPlayersTrackingEntity(soignant, new Actes.Suivi(soignant.getId(), j));
         int fin = 2 + 2 * prise.appareil.chocs;
@@ -370,12 +374,8 @@ public final class Defibrillateur {
             case Actes.ABANDON -> lacher(prise, "Réanimation arrêtée");
             case Actes.REUSSI -> {
                 if (prise.etapes < fin - 1 || prise.passe < JEU_MIN * prise.appareil.chocs) return;
-                ServerPlayer cible = prise.cible;
                 choquer(prise);
-                ranger(soignant, "Son cœur repart !");
-                prise.level.sendParticles(ParticleTypes.HEART, cible.getX(), cible.getY() + 0.7, cible.getZ(), 3, 0.4, 0.2, 0.4, 0);
-                Coma.reanimer(cible, prise.appareil.vie);
-                dire(cible, "Ton cœur repart : tu te relèves");
+                prise.reveil = REVEIL;
             }
             default -> {}
         }
@@ -384,9 +384,16 @@ public final class Defibrillateur {
     private static void choquer(Prise prise) {
         ServerPlayer c = prise.cible;
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(c, new Choc(c.getId()));
-        son(prise.level, c.position(), SoundEvents.LIGHTNING_BOLT_IMPACT, 0.35F, 1.9F);
-        son(prise.level, c.position(), SoundEvents.PLAYER_ATTACK_STRONG, 0.9F, 0.6F);
-        prise.level.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.getX(), c.getY() + 0.35, c.getZ(), 14, 0.3, 0.1, 0.3, 0.12);
+        son(prise.level, c.position(), Mobs.DEFIBRILLATEUR_DECHARGE.get(), 1F, 0.97F + 0.06F * c.getRandom().nextFloat());
+    }
+
+    /** Son cœur est reparti : il se relève, et les électrodes retournent à l'appareil. */
+    private static void reveiller(Prise prise) {
+        ServerPlayer cible = prise.cible;
+        ranger(prise.soignant, "Son cœur repart !");
+        if (cible == null || cible.hasDisconnected() || !Coma.actif(cible)) return;
+        Coma.reanimer(cible, prise.appareil.vie);
+        dire(cible, "Ton cœur repart : tu te relèves");
     }
 
     private static void echouer(Prise prise) {
@@ -404,6 +411,7 @@ public final class Defibrillateur {
     private static void arreter(Prise prise) {
         geste(prise, 0);
         prise.cible = null;
+        prise.reveil = 0;
     }
 
     // --- Vérifications ----------------------------------------------------------------------------
@@ -413,7 +421,9 @@ public final class Defibrillateur {
         if (PRISES.isEmpty()) return;
         for (Prise prise : new ArrayList<>(PRISES.values())) {
             ServerPlayer p = prise.soignant, c = prise.cible;
-            if (p.isRemoved() || p.hasDisconnected() || !p.isAlive() || p.level() != prise.level || p.isSpectator() || Coma.actif(p)) {
+            if (prise.reveil > 0) {
+                if (--prise.reveil == 0) reveiller(prise);
+            } else if (p.isRemoved() || p.hasDisconnected() || !p.isAlive() || p.level() != prise.level || p.isSpectator() || Coma.actif(p)) {
                 ranger(p, null);
             } else if (prise.level.isLoaded(prise.pos) && appareil(prise.level, prise.pos) != prise.appareil) {
                 ranger(p, "Le défibrillateur n'est plus là");
@@ -436,13 +446,15 @@ public final class Defibrillateur {
     public static void onDamage(LivingDamageEvent.Post event) {
         if (PRISES.isEmpty() || !(event.getEntity() instanceof ServerPlayer p) || event.getNewDamage() <= 0) return;
         Prise prise = PRISES.get(p.getUUID());
-        if (prise != null && prise.cible != null) lacher(prise, "Réanimation interrompue");
+        if (prise != null && prise.cible != null && prise.reveil == 0) lacher(prise, "Réanimation interrompue");
     }
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
-        ranger(p, null);
+        Prise sienne = PRISES.get(p.getUUID());
+        if (sienne != null && sienne.reveil > 0) reveiller(sienne);
+        else ranger(p, null);
         for (Prise prise : List.copyOf(PRISES.values())) if (prise.cible == p) lacher(prise, "Il s'est déconnecté");
     }
 

@@ -132,6 +132,8 @@ public final class DefibrillateurClient {
         final float[][] plaques = new float[2][];
         /** Moment où chacune a été collée, 0 avant. */
         final long[] collees = new long[2];
+        /** Moment du dernier choc, 0 avant. */
+        long choc;
         /** Chaque main : de l'attente (0) à la poitrine (1), puis lâchée (1) ; et les deux qui s'écartent pour le choc. */
         final float[] pose = new float[2], lachee = new float[2];
         float ecart;
@@ -188,7 +190,10 @@ public final class DefibrillateurClient {
             LIENS.put(p.pos(), new Tendu(mc.level, p, false, avant));
             if (p.cible() >= 0) GESTES.put(p.soignant(), new Geste(mc.level, p));
         };
-        Defibrillateur.choqueur = p -> CHOCS.put(p.cible(), Util.getMillis());
+        Defibrillateur.choqueur = p -> {
+            CHOCS.put(p.cible(), Util.getMillis());
+            for (Geste g : GESTES.values()) if (g.lien.cible() == p.cible()) g.choc = Util.getMillis();
+        };
     }
 
     /** Les électrodes que ce joueur tient ou a posées, ou null. */
@@ -580,8 +585,13 @@ public final class DefibrillateurClient {
             }
         }
         if (mc.player != null && moi(mc.player) && GESTES.get(mc.player.getId()) instanceof Geste g) mesBras(ps, buffers, mc.player, g, partiel);
-        ps.popPose();
         buffers.endBatch(Sheets.solidBlockSheet());
+        for (Tendu t : LIENS.values()) {
+            Geste g = t.range || t.level != mc.level ? null : GESTES.get(t.lien.soignant());
+            if (g == null || g.choc == 0) continue;
+            for (int i = 0; i < 2; i++) if (g.collees[i] > 0 && t.vues[i] != null) Arcs.dessiner(ps, buffers, camera, t.vues[i], g.choc, i);
+        }
+        ps.popPose();
     }
 
     /** Les corps que les câbles ne traversent pas : le soignant, et les joueurs couchés tout près. */
