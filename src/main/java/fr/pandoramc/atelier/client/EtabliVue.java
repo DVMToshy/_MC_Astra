@@ -133,7 +133,11 @@ final class EtabliVue {
             }
             case "poncer" -> sousLaPaume(ps, buffers, light, "ponceuse", 0.65F, 2.4F);
             case "polir" -> sousLaPaume(ps, buffers, light, "chiffon", 0.65F, 1.4F);
-            case "derouiller" -> outil(ps, buffers, light, "brosse", 0.6F, 13.4F, -25);
+            case "derouiller" -> {
+                // les poils vers la pièce
+                ps.mulPose(Axis.YP.rotationDegrees(180));
+                outil(ps, buffers, light, "brosse", 0.6F, 13.4F, 25);
+            }
             case "redresser", "clouer" -> {
                 // la tête devant, la frappe vers la table
                 ps.mulPose(Axis.XP.rotationDegrees(90));

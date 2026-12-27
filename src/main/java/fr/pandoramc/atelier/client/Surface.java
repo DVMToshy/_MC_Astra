@@ -158,7 +158,7 @@ final class Surface {
         @Override
         void scene(Scene3D s, float t) {
             p.objet(s, new Matrix4f(), "rouille").matiere(0.3F, 0.35F);
-            Matrix4f m = Chantier.outil(e.x, p.hauteur(e.x, e.z) + 1.7F + (1 - posee) * 1.6F, e.z, 58 + 4 * Mth.sin(va), 82, 180, 0.75F).translate(0, -4, 0);
+            Matrix4f m = Chantier.outil(e.x, p.hauteur(e.x, e.z) + 1.7F + (1 - posee) * 1.6F, e.z, 58 + 4 * Mth.sin(va), 82, 0, 0.75F).translate(0, -4, 0);
             s.pose("brosse", m);
             Vector3f main = Chantier.lieu(m, 0, 13.4F, 0);
             e.main(true, main.x, main.y, main.z);
