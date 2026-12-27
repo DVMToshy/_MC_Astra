@@ -269,7 +269,8 @@ public final class ContentItems {
         if (json.has("amenager")) return fr.pandoramc.tente.TenteBlock.fromJson(props, box, json.getAsJsonArray("amenager"));
         if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
         if (json.has("sonnette") && json.get("sonnette").getAsBoolean()) return new fr.pandoramc.immobilier.SonnetteBlock(props, box);
-        if (json.has("cadre")) return new fr.pandoramc.cadre.CadreBlock(props, box, json.has("cadre_vide") ? json.get("cadre_vide").getAsString() : null);
+        if (json.has("cadre")) return new fr.pandoramc.cadre.CadreBlock(props, box, json.has("cadre_vide") ? json.get("cadre_vide").getAsString() : null,
+                json.has("indice") ? json.get("indice").getAsString() : null);
         if (json.has("drapeau")) return new fr.pandoramc.blason.DrapeauBlock(props, box);
         if (json.has("contenant")) {
             return new fr.pandoramc.cuisine.PotBlock(props, box, flames, steam, fr.pandoramc.cuisine.PotBlock.Spec.fromJson(json.getAsJsonObject("contenant")));
