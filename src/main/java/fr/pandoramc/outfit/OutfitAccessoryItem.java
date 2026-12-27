@@ -1,6 +1,7 @@
 package fr.pandoramc.outfit;
 
 import fr.pandoramc.inventory.Equipment;
+import fr.pandoramc.inventory.FullGear;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -27,13 +28,20 @@ public class OutfitAccessoryItem extends OutfitPieceItem {
         if (!level.isClientSide) {
             ItemStackHandler handler = Equipment.handler(player);
             ItemStack worn = handler.getStackInSlot(kind.ordinal());
+            // Celui qu'on retire est rempli : il ne peut aller que dans la seconde main.
+            boolean full = FullGear.fullOnceRemoved(player, worn);
+            if (full && hand == InteractionHand.MAIN_HAND && !player.getOffhandItem().isEmpty()) {
+                FullGear.warn(player);
+                return InteractionResultHolder.fail(held);
+            }
             ItemStack put = held.copyWithCount(1);
             Equipment.pack(player, worn);
             handler.setStackInSlot(kind.ordinal(), put);
             Equipment.unpack(player, put);
             held.shrink(1);
             if (!worn.isEmpty()) {
-                if (held.isEmpty()) player.setItemInHand(hand, worn);
+                if (full) player.setItemInHand(InteractionHand.OFF_HAND, worn);
+                else if (held.isEmpty()) player.setItemInHand(hand, worn);
                 else if (!player.getInventory().add(worn)) player.drop(worn, false);
             }
         }

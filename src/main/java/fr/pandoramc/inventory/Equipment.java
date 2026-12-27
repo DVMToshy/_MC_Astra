@@ -157,7 +157,7 @@ public final class Equipment {
     }
 
     /** Cases de l'inventaire ouvertes par cet équipement quand on le porte : places du sac, puis emplacements réservés. */
-    private static List<Integer> slots(ItemStack gear) {
+    static List<Integer> slots(ItemStack gear) {
         List<Integer> slots = new ArrayList<>();
         for (int i = 0; i < places(gear); i++) slots.add(BAG_START + i);
         Reserve reserve = reserve(gear);
@@ -189,16 +189,16 @@ public final class Equipment {
         return index >= BAG_START + bagPlaces(player);
     }
 
-    /** Refus de poser {@code stack} dans la case {@code index} : case fermée ou réservée à autre chose, ou sac (ou boîte) dans un sac. */
+    /** Refus de poser {@code stack} dans la case {@code index} : case fermée ou réservée à autre chose, sac rempli, ou sac (ou boîte) dans un sac. */
     public static boolean refuses(Player player, int index, ItemStack stack) {
-        if (locked(player, index)) return true;
+        if (locked(player, index) || FullGear.refuses(index, stack)) return true;
         if (isReserve(index)) return !reserveType(player, index).accepts(stack);
         return index >= BAG_START && index < BAG_START + BAG_MAX && !fitsInBag(stack);
     }
 
-    /** Un sac garde son contenu : pas de sac, ni de boîte de Shulker, dans un sac. */
+    /** Un sac garde son contenu : pas de sac, ni de gilet rempli, ni de boîte de Shulker, dans un sac. */
     public static boolean fitsInBag(ItemStack stack) {
-        return kindOf(stack) != Kind.SAC && stack.canFitInsideContainerItems();
+        return kindOf(stack) != Kind.SAC && !FullGear.full(stack) && stack.canFitInsideContainerItems();
     }
 
     // ----- Contenu gardé dans l'équipement (sac, cartouchière, gilet) -----
@@ -323,7 +323,7 @@ public final class Equipment {
         Player player = event.getEntity();
         if (player.level().isClientSide || player.tickCount % 10 != 0) return;
         Inventory inv = player.getInventory();
-        boolean changed = false;
+        boolean changed = FullGear.sweep(player);
         for (int i = OPEN; i < MAIN; i++) {
             ItemStack stack = inv.items.get(i);
             if (stack.isEmpty() || !refuses(player, i, stack)) continue;

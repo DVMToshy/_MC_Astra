@@ -74,6 +74,8 @@ public final class InventoryClient {
             lines.add(Component.literal("  " + stack.getCount() + " × ").append(stack.getHoverName())
                     .withStyle(ChatFormatting.GRAY));
         }
+        lines.add(Component.literal("Rempli : se porte ou se tient dans la seconde main,").withStyle(ChatFormatting.GOLD));
+        lines.add(Component.literal("mais ne va pas dans l'inventaire.").withStyle(ChatFormatting.GOLD));
     }
 
     /** Cases par rangée des rangements de Minecraft qu'on redessine, 0 pour les autres écrans. */

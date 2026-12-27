@@ -7,6 +7,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.inventory.Equipment;
+import fr.pandoramc.inventory.HandSlot;
 import fr.pandoramc.inventory.Reserve;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.Minecraft;
@@ -25,6 +26,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 /**
  * Emplacements réservés (soins, munitions, chargeurs) dans tous les écrans qui montrent l'inventaire du joueur :
  * une petite colonne à droite du panneau, chaque case vide avec l'icône de ce qui peut y aller.
+ * Dans les rangements, la colonne montre aussi le sac rempli tenu dans la seconde main.
  * Dans les écrans de Minecraft (four, établi...), les cases restent à leur place habituelle, avec la même icône.
  */
 public final class ReserveSlots {
@@ -46,10 +48,11 @@ public final class ReserveSlots {
             if (!(slot.container instanceof Inventory inv)) continue;
             int i = slot.getContainerSlot();
             if (i == 0) shown = slot.x > OFF && slot.isActive();
-            if (!Equipment.isReserve(i)) continue;
+            boolean hand = slot instanceof HandSlot;
+            if (!hand && !Equipment.isReserve(i)) continue;
             slot.x = OFF;
             slot.y = OFF;
-            if (Equipment.reserveType(inv.player, i) != null) open.add(slot);
+            if (hand ? slot.isActive() : Equipment.reserveType(inv.player, i) != null) open.add(slot);
         }
         if (!shown || open.isEmpty()) return;
         int width = BOX + 2 * PAD;
@@ -74,9 +77,9 @@ public final class ReserveSlots {
         AbstractContainerScreen<?> screen = event.getContainerScreen();
         if (screen instanceof CreativeModeInventoryScreen) return;
         for (Slot slot : screen.getMenu().slots) {
-            Reserve.Type type = slot.hasItem() || slot.x <= OFF ? null : typeOf(slot);
-            if (type == null) continue;
-            ResourceLocation icon = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/gui/inventory/" + type.id + ".png");
+            String name = slot.hasItem() || slot.x <= OFF ? null : iconOf(slot);
+            if (name == null) continue;
+            ResourceLocation icon = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/gui/inventory/" + name + ".png");
             RenderSystem.setShaderColor(1F, 1F, 1F, ours(screen) ? 0.4F : 0.75F);
             Ui.icon(event.getGuiGraphics(), icon, screen.getGuiLeft() + slot.x + 1, screen.getGuiTop() + slot.y + 1, 14);
             RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
@@ -92,6 +95,12 @@ public final class ReserveSlots {
         if (type == null) return;
         event.getGuiGraphics().renderTooltip(Minecraft.getInstance().font, Component.literal("Réservé " + type.label),
                 event.getMouseX(), event.getMouseY());
+    }
+
+    private static String iconOf(Slot slot) {
+        if (slot instanceof HandSlot) return "main";
+        Reserve.Type type = typeOf(slot);
+        return type == null ? null : type.id;
     }
 
     private static Reserve.Type typeOf(Slot slot) {
