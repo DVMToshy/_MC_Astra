@@ -34,9 +34,11 @@ public final class Outfits {
      * @param key    head, chest, legs ou feet (clé dans la géométrie)
      * @param covers parties du corps bien couvertes : la 2e couche du skin y est cachée pour ne pas dépasser
      * @param equipement case d'équipement d'un accessoire (gilet, collier...), ou null pour un vêtement
-     * @param armure points d'armure, et {@code pareBalles} : part (en %) d'une balle arrêtée là où la pièce couvre (voir Protection)
+     * @param item    id de l'item
+     * @param base    protection de départ, et {@code dossier} : rangement de départ dans Systèmes › Vêtements (voir Tenues)
      */
-    public record Piece(String outfit, String key, EquipmentSlot slot, Set<Bone> covers, String equipement, double armure, int pareBalles) {}
+    public record Piece(String outfit, String key, EquipmentSlot slot, Set<Bone> covers, String equipement,
+                        String item, Tenues.Stats base, String dossier) {}
 
     private Outfits() {}
 
@@ -59,18 +61,18 @@ public final class Outfits {
                 Set<Bone> covers = EnumSet.noneOf(Bone.class);
                 for (JsonElement b : pj.getAsJsonArray("covers")) covers.add(Bone.valueOf(b.getAsString().toUpperCase()));
                 String equipement = pj.has("equipement") ? pj.get("equipement").getAsString() : null;
-                Piece piece = new Piece(outfit, key, slot, covers, equipement,
-                        pj.get("armure").getAsDouble(), pj.get("pare_balles").getAsInt());
                 String name = pj.get("name").getAsString();
                 String itemId = pj.get("item").getAsString();
+                Piece piece = new Piece(outfit, key, slot, covers, equipement, itemId,
+                        Tenues.Stats.lire(pj.getAsJsonObject("protection"), null), pj.get("dossier").getAsString());
+                Tenues.ajouter(itemId, piece);
                 DeferredItem<? extends Item> item;
                 if (equipement != null) {
                     fr.pandoramc.inventory.Equipment.declare(itemId, equipement, pj.has("places") ? pj.get("places").getAsInt() : 0);
                     item = PandoraMC.ITEMS.register(itemId, () -> new OutfitAccessoryItem(
                             "sac".equals(equipement) ? properties(name, description).stacksTo(1) : properties(name, description), piece));
                 } else {
-                    item = PandoraMC.ITEMS.register(itemId, () -> new OutfitItem(
-                            properties(name, description).attributes(Protection.attributs(slot, piece.armure())), piece));
+                    item = PandoraMC.ITEMS.register(itemId, () -> new OutfitItem(properties(name, description), piece));
                 }
                 itemsByTab.computeIfAbsent(tab, k -> new ArrayList<>()).add(item);
             }

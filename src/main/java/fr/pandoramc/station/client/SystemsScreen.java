@@ -53,6 +53,7 @@ public class SystemsScreen extends Screen {
             new Sys("Mob", "Monstres, vie, dégâts", "mob", 0xFF6B6B, MobScreen::new),
             new Sys("Médical", "Soins, blessures, saignement", "medical", 0x4CD9C0, p -> new MedicalScreen(p, MedicalScreen.BLESSURES)),
             new Sys("Blessure", "Marques et saignement", "blessure", 0xFF6E8C, p -> new MedicalScreen(p, MedicalScreen.SAIGNEMENT)),
+            new Sys("Vêtements", "Armures, armes, dégâts", "vetements", 0xFFD60A, VetementsScreen::new),
             new Sys("PNJ", "Marchands et tenues", "pnj", 0x5AC8FA, MerchantSystemScreen::new),
             new Sys("Faction", "Générateurs, noms, réglages", "faction", 0xFF6B6B, FactionAdminScreen::new),
             new Sys("Craft", "Armes, composants, tables", "craft", 0x5FD38A, p -> new SystemsScreen(p, "Craft", "Choisis le craft à régler", CRAFTS)),

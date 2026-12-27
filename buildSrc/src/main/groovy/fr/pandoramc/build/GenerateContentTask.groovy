@@ -561,6 +561,15 @@ abstract class GenerateContentTask extends DefaultTask {
                 armures[slot] = number(valeur, equip ? 0 : ARMURE_VETEMENT[slot], 0, 20, false, "${where} : \"armure\"")
             }
             def pareBalles = number(d.pare_balles, 0, 0, 90, true, "${where} : \"pare_balles\" (en %)")
+            // "matiere" : de quoi la pièce est faite, donc ce qu'elle arrête le mieux ; "protection" : des % imposés, par type de dégâts.
+            String matiere = d.matiere ?: 'tissu'
+            if (!(matiere in MATIERES.keySet())) errors << "${where} : \"matiere\" doit être ${MATIERES.keySet().join(', ')}."
+            Map imposes = d.protection instanceof Map ? d.protection as Map : [:]
+            imposes.each { type, valeur ->
+                if (!(type in DEGATS)) errors << "${where} : \"protection\" ne connaît que ${DEGATS.join(', ')}."
+                else number(valeur, 0, 0, 95, true, "${where} : \"protection.${type}\" (en %)")
+            }
+            if (errors.size() != before) return
             String forced = d.piece instanceof String ? d.piece as String : (equip ? 'chest' : null)
             if (forced != null && !(forced in Outfit.SLOTS)) errors << "${where} : \"piece\" doit être head, chest, legs ou feet."
             File bbmodel = new File(dir, "${id}.bbmodel")
@@ -602,7 +611,8 @@ abstract class GenerateContentTask extends DefaultTask {
                         : (single ? name : "${name} (${OUTFIT_PIECES[slot][1]})".toString())
                 geometry.pieces[slot] = [bounds: outfit.bounds(slot) as List, bones: outfit.pieces[slot]]
                 Map piece = [slot: slot, item: item, name: pieceName, covers: equip ? [] : outfit.covers(slot),
-                             armure: armures[slot], pare_balles: pareBalles]
+                             protection: protection(slot, equip, armures[slot] as double, matiere, pareBalles as int, imposes),
+                             dossier: dossier(slot, equip, armures[slot] as double, matiere, pareBalles as int)]
                 if (equip) piece.equipement = equip
                 if (places != null) piece.places = places
                 pieces << piece
@@ -631,6 +641,45 @@ abstract class GenerateContentTask extends DefaultTask {
 
     /** Points d'armure d'un vêtement qui n'a pas "armure" dans son fichier. */
     static final Map<String, Number> ARMURE_VETEMENT = [head: 0.25, chest: 0.5, legs: 0.5, feet: 0.25]
+
+    /** Types de dégâts arrêtés par les vêtements (voir outfit/Degat.java). */
+    static final List<String> DEGATS = ['balle', 'tranchant', 'contondant', 'morsure', 'griffure', 'chute']
+
+    /** Ce que chaque matière arrête, en % par point d'armure : tranchant, contondant, morsure, griffure. */
+    static final Map<String, List<Integer>> MATIERES = [
+            tissu     : [6, 3, 6, 8],
+            cuir      : [14, 6, 16, 18],
+            rembourre : [8, 14, 14, 12],
+            blindage  : [12, 8, 12, 13],
+            pareballes: [8, 5, 8, 9],
+            casque    : [9, 9, 10, 10]]
+
+    /** Une pièce qui couvre peu (tête, pieds, mains) a moins de points d'armure qu'un haut pour la même solidité. */
+    static double solidite(String slot, String equip, double armure) {
+        if (equip in ['cagoule', 'montre'] || (!equip && slot in ['head', 'feet'])) return armure * 2
+        return !equip && slot == 'legs' ? armure * 1.3 : armure
+    }
+
+    static Map protection(String slot, String equip, double armure, String matiere, int pareBalles, Map imposes) {
+        double q = solidite(slot, equip, armure)
+        List<Integer> coups = MATIERES[matiere]
+        int chute = equip ? 0 : slot == 'feet' ? Math.round(q * 8) as int : slot == 'legs' ? Math.round(q * (matiere == 'rembourre' ? 6 : 3)) as int : 0
+        List valeurs = [pareBalles] + coups.collect { Math.min(90, Math.round(q * it) as int) } + [Math.min(90, chute)]
+        Map out = [armure: armure]
+        DEGATS.eachWithIndex { type, i -> out[type] = imposes.containsKey(type) ? imposes[type] : valeurs[i] }
+        return out
+    }
+
+    /** Dossier de départ de la pièce dans Systèmes › Vêtements (voir outfit/Tenues.java). */
+    static String dossier(String slot, String equip, double armure, String matiere, int pareBalles) {
+        if (equip == 'gilet') return pareBalles >= 20 ? 'gilets_balles' : matiere == 'blindage' ? 'armures' : 'gilets'
+        if (equip) return [sac: 'sacs', collier: 'colliers', cagoule: 'cagoules', montre: 'gants'][equip]
+        if (matiere == 'casque') return 'casques'
+        if (matiere in ['blindage', 'pareballes']) return 'armures'
+        if (slot == 'feet') return 'chaussures'
+        if (slot == 'head') return 'chapeaux'
+        return matiere == 'rembourre' ? 'rembourres' : matiere == 'cuir' ? 'cuirs' : slot == 'chest' ? 'hauts' : 'bas'
+    }
 
     static final List<String> FORMATS_PHOTO = ['paysage', 'portrait', 'carre']
 

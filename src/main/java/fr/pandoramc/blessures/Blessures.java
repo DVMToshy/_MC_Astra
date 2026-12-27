@@ -15,6 +15,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.TaczGuns;
 import fr.pandoramc.mob.Marques;
+import fr.pandoramc.outfit.Degat;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -42,16 +43,12 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ShearsItem;
-import net.minecraft.world.item.SwordItem;
-import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -298,7 +295,7 @@ public final class Blessures {
                 VISES.put(ctx.player(), new Vise(p.cible(), p.point(), ctx.player().tickCount))));
     }
 
-    /** Client → serveur : l'endroit exact que le joueur frappe, calculé sur ce qu'il voit. Seul le dessin en dépend. */
+    /** Client → serveur : l'endroit exact que le joueur frappe, calculé sur ce qu'il voit. En dépendent la marque et le vêtement qui protège, pas les dégâts de départ. */
     public record VisePayload(int cible, Impact.Point point) implements CustomPacketPayload {
         public static final Type<VisePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "blessures_vise"));
         public static final StreamCodec<ByteBuf, VisePayload> STREAM_CODEC = StreamCodec.of((buf, p) -> {
@@ -564,12 +561,11 @@ public final class Blessures {
                 grossir(player, taille);
                 return;
             }
-            Impact.Point point = impact(player, source);
-            if (point != null) ajouter(player, Blessure.BALLE, taille, point);
+            ajouter(player, Blessure.BALLE, taille, impact(player, source));
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null) {
             boolean pointe = direct instanceof net.minecraft.world.entity.projectile.AbstractArrow;
             int type = pointe ? Blessure.BALLE : Blessure.BLEU;
-            marquer(player, type, pointe ? 1 : taille(type, degats), direct.position(), direct.getDeltaMovement());
+            ajouter(player, type, pointe ? 1 : taille(type, degats), impact(player, source));
         } else if (source.is(DamageTypeTags.IS_FALL) && !source.is(DamageTypes.STALAGMITE)) {
             int jambe = hasard.nextInt(2);
             // Hauteur ressentie : du foin ou des bottes qui amortissent protègent aussi les os (3 blocs de chute ne blessent pas).
@@ -594,43 +590,22 @@ public final class Blessures {
                     Impact.TETE, hasard.nextInt(4), hasard.nextFloat(), 0.15F + 0.3F * hasard.nextFloat()));
         } else if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH) || source.is(DamageTypes.THORNS)
                 || source.is(DamageTypes.STALAGMITE)) {
-            atteindre(player, Blessure.COUPURE, taille(Blessure.COUPURE, degats), null, 0.05, source.is(DamageTypes.STALAGMITE) ? 0.3 : 0.6);
-        } else if (direct instanceof LivingEntity attaquant && direct == source.getEntity()
-                && (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
-                || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypes.STING))) {
-            int type = tranchant(attaquant) ? Blessure.COUPURE : attaquant instanceof Player ? Blessure.BLEU : Marques.de(attaquant);
-            if (type == Marques.AUCUNE) return;
-            if (attaquant instanceof Player frappeur) {
-                Vise vise = VISES.remove(frappeur);
-                if (vise != null && vise.cible() == player.getId() && Math.abs(frappeur.tickCount - vise.tick()) < 10) {
-                    ajouter(player, type, taille(type, degats), vise.point());
-                } else {
-                    viser(player, type, taille(type, degats), frappeur);
-                }
-                return;
-            }
-            // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut ; toujours du côté où il se trouve.
-            double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
-            Vec3 vers = player.position().subtract(attaquant.position());
-            // Collés l'un à l'autre, leurs centres ne disent plus d'où vient le coup : c'est de là où il regarde.
-            if (vers.horizontalDistanceSqr() < 0.64) vers = Vec3.directionFromRotation(0, attaquant.yBodyRot);
-            atteindre(player, type, taille(type, degats), vers, Mth.clamp(portee - 0.6, 0.05, 0.6), Mth.clamp(portee, 0.2, 0.97));
+            ajouter(player, Blessure.COUPURE, taille(Blessure.COUPURE, degats), impact(player, source));
+        } else if (Degat.coup(source)) {
+            int type = marque((LivingEntity) direct);
+            if (type != Marques.AUCUNE) ajouter(player, type, taille(type, degats), impact(player, source));
         }
+    }
+
+    /** Marque laissée par le coup de cet attaquant : celle de son arme, sinon celle de ses poings, de ses dents ou de ses griffes. */
+    private static int marque(LivingEntity attaquant) {
+        Degat arme = Degat.arme(attaquant.getMainHandItem());
+        return arme != null ? arme.marque() : attaquant instanceof Player ? Blessure.BLEU : Marques.de(attaquant);
     }
 
     /** Gravité de 1 à 4 selon les dégâts vraiment reçus (armure déduite). */
     private static int taille(int type, float degats) {
         return Soins.get().etats().taille(type == Blessure.BALLE, degats);
-    }
-
-    /** Tient une lame ; le reste (poings, marteau, matraque, crosse) fait des bleus. */
-    private static boolean tranchant(LivingEntity attaquant) {
-        ItemStack arme = attaquant.getMainHandItem();
-        String id = BuiltInRegistries.ITEM.getKey(arme.getItem()).getPath();
-        if (id.contains("marteau") || id.contains("matraque")) return false;
-        if (arme.getItem() instanceof SwordItem || arme.getItem() instanceof AxeItem || arme.getItem() instanceof TridentItem
-                || arme.getItem() instanceof ShearsItem) return true;
-        return id.equals("tournevis");
     }
 
     /**
@@ -640,17 +615,21 @@ public final class Blessures {
      * @param vers direction du coup, vers le joueur ; null = de n'importe où
      */
     private static void atteindre(ServerPlayer player, int type, int taille, @Nullable Vec3 vers, double bas, double haut) {
+        ajouter(player, type, taille, auHasard(player, vers, bas, haut));
+    }
+
+    /** Endroit au hasard, comme {@link #atteindre}. */
+    private static Impact.Point auHasard(ServerPlayer player, @Nullable Vec3 vers, double bas, double haut) {
         RandomSource r = player.getRandom();
         double angle = vers != null && vers.horizontalDistanceSqr() > 1.0E-4 ? Mth.atan2(vers.z, vers.x) : r.nextDouble() * Math.PI * 2;
         float dx = (float) Math.cos(angle), dz = (float) Math.sin(angle);
         // Tête droite : celui qui baisse les yeux vers un monstre serait sinon marqué sur le crâne, pas au visage.
         Impact.Pose pose = pose(player, trace(player).corps[trace(player).index(0)], player.getYHeadRot(), 0, false, 0, 0);
-        Impact.Point point = Impact.auHasard(pose, dx, dz, (float) (player.getBbHeight() * bas), (float) (player.getBbHeight() * haut), r::nextFloat);
-        if (point != null) ajouter(player, type, taille, point);
+        return Impact.auHasard(pose, dx, dz, (float) (player.getBbHeight() * bas), (float) (player.getBbHeight() * haut), r::nextFloat);
     }
 
     /** Coup d'un joueur dont l'écran n'a rien dit : on cherche ce qu'il visait, là où il voyait sa cible à cet instant. */
-    private static void viser(ServerPlayer player, int type, int taille, Player frappeur) {
+    private static Impact.Point viser(ServerPlayer player, Player frappeur) {
         Trace t = trace(player);
         Vector3f direction = frappeur.getLookAngle().toVector3f();
         int retard = retard(frappeur);
@@ -661,31 +640,64 @@ public final class Blessures {
             if (r >= 0) point = Impact.toucher(pose(player, t.corps[k]), frappeur.getEyePosition().subtract(t.lieux[k]).toVector3f(), direction);
         }
         int k = t.index(retard);
-        if (point == null) {
-            point = Impact.chercher(pose(player, t.corps[k]), frappeur.getEyePosition().subtract(t.lieux[k]).toVector3f(), direction);
-        }
-        if (point != null) ajouter(player, type, taille, point);
+        return point != null ? point
+                : Impact.chercher(pose(player, t.corps[k]), frappeur.getEyePosition().subtract(t.lieux[k]).toVector3f(), direction);
     }
 
-    /** Endroit du corps touché par une balle, sur un joueur ou un bandit ; null si on ne peut pas le savoir. */
+    /** Endroit du dernier coup : le même pour calculer la protection des vêtements, puis pour dessiner la marque. */
+    private record Lieu(DamageSource source, int tick, @Nullable Impact.Point point) {}
+
+    private static final Map<Player, Lieu> LIEUX = new WeakHashMap<>();
+
+    /** Endroit du corps touché par une balle, un projectile ou un coup, sur un joueur ou un bandit ; null si on ne peut pas le savoir. */
     @Nullable
     public static Impact.Point impact(LivingEntity cible, DamageSource source) {
-        Entity balle = source.getDirectEntity();
-        if (balle == null) return null;
-        Vec3 depart = balle.position(), direction = balle.getDeltaMovement();
-        if (!(cible instanceof ServerPlayer player)) {
-            return chercher(new Impact.Pose(cible.yBodyRot, cible.getYHeadRot(), cible.getXRot(), cible.getScale(), cible.isCrouching(),
-                    cible.isPassenger(), false, Tacz.loaded() && TaczGuns.isGun(cible.getMainHandItem())), cible, depart, direction);
+        if (!(cible instanceof ServerPlayer player)) return impactBandit(cible, source);
+        Lieu lieu = LIEUX.get(player);
+        if (lieu == null || lieu.source() != source || lieu.tick() != player.tickCount) {
+            LIEUX.put(player, lieu = new Lieu(source, player.tickCount, calculer(player, source)));
         }
-        // TaCZ compare la balle à l'endroit où le tireur voyait le joueur (décalage du réseau).
-        if (Tacz.loaded()) depart = depart.subtract(TaczGuns.hitboxShift(player, source.getEntity()));
-        Trace t = trace(player);
-        return chercher(pose(player, t.corps[t.index(retard(source.getEntity()))]), player, depart, direction);
+        return lieu.point();
     }
 
-    private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction) {
-        Impact.Point point = chercher(pose(player, trace(player).corps[trace(player).index(0)]), player, depart, direction);
-        if (point != null) ajouter(player, type, taille, point);
+    @Nullable
+    private static Impact.Point impactBandit(LivingEntity cible, DamageSource source) {
+        Entity direct = source.getDirectEntity();
+        if (direct == null) return null;
+        Impact.Pose pose = new Impact.Pose(cible.yBodyRot, cible.getYHeadRot(), cible.getXRot(), cible.getScale(), cible.isCrouching(),
+                cible.isPassenger(), false, Tacz.loaded() && TaczGuns.isGun(cible.getMainHandItem()));
+        return direct instanceof LivingEntity frappeur ? chercher(pose, cible, frappeur.getEyePosition(), frappeur.getLookAngle())
+                : chercher(pose, cible, direct.position(), direct.getDeltaMovement());
+    }
+
+    @Nullable
+    private static Impact.Point calculer(ServerPlayer player, DamageSource source) {
+        Entity direct = source.getDirectEntity();
+        Trace t = trace(player);
+        if (source.is(BALLES)) {
+            if (direct == null) return null;
+            // TaCZ compare la balle à l'endroit où le tireur voyait le joueur (décalage du réseau).
+            Vec3 depart = Tacz.loaded() ? direct.position().subtract(TaczGuns.hitboxShift(player, source.getEntity())) : direct.position();
+            return chercher(pose(player, t.corps[t.index(retard(source.getEntity()))]), player, depart, direct.getDeltaMovement());
+        }
+        if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null) {
+            return chercher(pose(player, t.corps[t.index(0)]), player, direct.position(), direct.getDeltaMovement());
+        }
+        if (source.is(DamageTypes.FLY_INTO_WALL) || source.is(DamageTypeTags.DAMAGES_HELMET)) return new Impact.Point(Impact.TETE, Impact.DEVANT, 0.5F, 0.3F);
+        if (direct instanceof Player frappeur && Degat.coup(source)) {
+            Vise vise = VISES.remove(frappeur);
+            return vise != null && vise.cible() == player.getId() && Math.abs(frappeur.tickCount - vise.tick()) < 10 ? vise.point() : viser(player, frappeur);
+        }
+        if (direct instanceof LivingEntity attaquant && Degat.coup(source)) {
+            // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut ; toujours du côté où il se trouve.
+            double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
+            Vec3 vers = player.position().subtract(attaquant.position());
+            // Collés l'un à l'autre, leurs centres ne disent plus d'où vient le coup : c'est de là où il regarde.
+            if (vers.horizontalDistanceSqr() < 0.64) vers = Vec3.directionFromRotation(0, attaquant.yBodyRot);
+            return auHasard(player, vers, Mth.clamp(portee - 0.6, 0.05, 0.6), Mth.clamp(portee, 0.2, 0.97));
+        }
+        // Épines, cactus, stalagmite : en bas du corps.
+        return auHasard(player, null, 0.05, source.is(DamageTypes.STALAGMITE) ? 0.3 : 0.6);
     }
 
     @Nullable
@@ -709,7 +721,8 @@ public final class Blessures {
                 Tacz.loaded() && TaczGuns.isGun(player.getMainHandItem()), droitier ? main : autre, droitier ? autre : main, fin, marche, elan);
     }
 
-    private static void ajouter(ServerPlayer player, int type, int taille, Impact.Point p) {
+    private static void ajouter(ServerPlayer player, int type, int taille, @Nullable Impact.Point p) {
+        if (p == null) return;
         List<Suivi> marques = new ArrayList<>(player.getData(DATA));
         while (marques.size() >= MAX) marques.remove(0);
         marques.add(new Suivi(new Blessure(type, taille, p.partie(), p.face(), p.u(), p.v(), player.getRandom().nextInt(), 0, false, 0),
