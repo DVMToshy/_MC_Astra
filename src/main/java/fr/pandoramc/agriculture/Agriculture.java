@@ -135,11 +135,13 @@ public final class Agriculture {
         bus.addListener(AgriReglages::register);
         bus.addListener(Gestes::register);
         bus.addListener(Ensachage::register);
+        bus.addListener(Variete::register);
         bus.addListener(Serrage::register);
         NeoForge.EVENT_BUS.register(Agriculture.class);
         NeoForge.EVENT_BUS.register(AgriReglages.class);
         NeoForge.EVENT_BUS.register(Gestes.class);
         NeoForge.EVENT_BUS.register(Ensachage.class);
+        NeoForge.EVENT_BUS.register(Variete.class);
         NeoForge.EVENT_BUS.register(Serrage.class);
         NeoForge.EVENT_BUS.register(Lance.class);
     }

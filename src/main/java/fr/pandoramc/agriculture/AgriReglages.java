@@ -191,8 +191,9 @@ public final class AgriReglages {
                 new Param("mutation", "Ratée : trait au hasard", 50, 0, 100, 5, " %"),
                 new Param("graines", "Graines par greffe", 4, 1, 64, 1, ""),
                 new Param("traits", "Traits par plante", 2, 1, 7, 1, ""),
-                new Param("stabilite", "Stabilité au départ", 40, 0, 100, 5, " %"),
-                new Param("gain", "Stabilité par récolte", 10, 0, 100, 5, " %")))));
+                new Param("stabilite", "Stabilité au départ", 20, 0, 100, 5, " %"),
+                new Param("gain", "Stabilité par récolte", 5, 1, 100, 1, " %"),
+                new Param("perte", "Traits perdus au semis, greffe neuve", 70, 0, 100, 5, " %")))));
         for (Trait t : Trait.values()) ogm.add(new Fiche(t.id(), t.nom, t.donneur, List.of(oui("actif", "Peut se greffer", true), new Param("effet", t.reglage, t.effet, t.min, t.max, t.pas, t.unite))));
         l.add(new Page("ogm", "OGM", "table_de_greffe", List.copyOf(ogm)));
         l.add(Chenilles.page());

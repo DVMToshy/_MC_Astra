@@ -44,7 +44,7 @@ public record Genes(List<Trait> traits, int stabilite, String nom) {
         if (!g.nom.isEmpty()) s.set(DataComponents.CUSTOM_NAME, Component.literal(g.nom).withStyle(st -> st.withItalic(false)));
     }
 
-    /** Gènes de cette semence une fois en terre : une lignée stable et renommée à l'enclume transmet son nom. */
+    /** Gènes de cette semence une fois en terre : une lignée stable et renommée, même à l'enclume, transmet son nom. */
     @Nullable
     static Genes aSemer(ItemStack s) {
         Genes g = de(s);
@@ -52,11 +52,18 @@ public record Genes(List<Trait> traits, int stabilite, String nom) {
         return g == null || g.stabilite < 100 || nom == null ? g : new Genes(g.traits, 100, nom.getString());
     }
 
-    /** À la germination, une lignée instable peut perdre un trait. */
+    /** Risque, en %, que chaque trait soit perdu au semis : le plus fort juste après la greffe, nul pour une lignée stable. */
+    public int perte() {
+        int depart = AgriReglages.v("ogm", "table", "stabilite");
+        return stabilite >= 100 ? 0 : Math.clamp(Math.round(AgriReglages.v("ogm", "table", "perte") * (100 - stabilite) / (float) Math.max(1, 100 - depart)), 0, 100);
+    }
+
+    /** À la germination, une lignée instable peut perdre ses traits : le plant est alors ordinaire. */
     @Nullable
     Genes germer(RandomSource r) {
-        if (stabilite >= 100) return this;
-        List<Trait> l = traits.stream().filter(t -> r.nextInt(100) >= (100 - stabilite) / 2).toList();
+        int perte = perte();
+        if (perte == 0) return this;
+        List<Trait> l = traits.stream().filter(t -> r.nextInt(100) >= perte).toList();
         return l.isEmpty() ? null : l.size() == traits.size() ? this : new Genes(l, stabilite, nom);
     }
 

@@ -30,6 +30,7 @@ public class SafeMenu extends AbstractContainerMenu {
         for (int i = 0; i < SIZE; i++) addSlot(new Slot(safe, i, 0, 0));
         for (int i = 9; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 0, 0));
+        addSlot(new fr.pandoramc.inventory.HandSlot(inventory, this));
     }
 
     /** Maj + clic : du coffre vers l'inventaire, ou de l'inventaire vers le coffre. */

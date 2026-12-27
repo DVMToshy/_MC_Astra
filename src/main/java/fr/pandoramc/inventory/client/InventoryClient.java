@@ -24,6 +24,7 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import fr.pandoramc.inventory.EquipSlot;
 import fr.pandoramc.inventory.Equipment;
+import fr.pandoramc.inventory.Reserve;
 
 /**
  * Remplace l'inventaire de Minecraft (touche E, aussi en créatif) par l'inventaire RP,
@@ -53,18 +54,28 @@ public final class InventoryClient {
         }
     }
 
-    /** Un sac retiré avec des objets dedans : on lit son contenu en passant la souris dessus. */
+    /** Places données par un sac, emplacements réservés, et ce qu'il y a dedans quand il n'est pas porté. */
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
-        ItemStack bag = event.getItemStack();
-        if (Equipment.kindOf(bag) != Equipment.Kind.SAC) return;
-        List<ItemStack> content = Equipment.content(bag).nonEmptyStream().toList();
+        ItemStack gear = event.getItemStack();
+        if (!Equipment.storage(gear)) return;
+        List<Component> lines = event.getToolTip();
+        int at = Math.min(1, lines.size());
+        int places = Equipment.places(gear);
+        if (places > 0) {
+            lines.add(at++, Component.literal("+" + places + " places dans l'inventaire").withStyle(ChatFormatting.GRAY));
+        }
+        Reserve reserve = Equipment.reserve(gear);
+        if (reserve != null) lines.add(at, Component.literal(reserve.describe()).withStyle(ChatFormatting.GRAY));
+        List<ItemStack> content = Equipment.content(gear).nonEmptyStream().toList();
         if (content.isEmpty()) return;
-        event.getToolTip().add(Component.literal("Dans le sac :").withStyle(ChatFormatting.GRAY));
+        lines.add(Component.literal(places > 0 ? "Dans le sac :" : "Dedans :").withStyle(ChatFormatting.GRAY));
         for (ItemStack stack : content) {
-            event.getToolTip().add(Component.literal("  " + stack.getCount() + " × ").append(stack.getHoverName())
+            lines.add(Component.literal("  " + stack.getCount() + " × ").append(stack.getHoverName())
                     .withStyle(ChatFormatting.GRAY));
         }
+        lines.add(Component.literal("Rempli : se porte ou se tient dans la seconde main,").withStyle(ChatFormatting.GOLD));
+        lines.add(Component.literal("mais ne va pas dans l'inventaire.").withStyle(ChatFormatting.GOLD));
     }
 
     /** Cases par rangée des rangements de Minecraft qu'on redessine, 0 pour les autres écrans. */
