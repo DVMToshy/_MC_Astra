@@ -116,7 +116,7 @@ public final class GestionApp {
             tx += tw + 4;
         }
         String fname = s.fit(st.get("emblem").getAsString() + " " + st.get("faction").getAsString(), Math.min(150, x + w - 16 - tx), 1);
-        s.text(g, fname, x + w - 10 - s.width(fname, 1), y + 11, 0xFF000000 | st.get("color").getAsInt(), 1, false);
+        s.texteVrai(g, fname, x + w - 10 - s.width(fname, 1), y + 11, st.get("color").getAsInt(), 1);
         int cy = y + 30, ch = h - 34;
         s.clipBegin(g, x, cy, x + w, y + h);
         switch (tab) {

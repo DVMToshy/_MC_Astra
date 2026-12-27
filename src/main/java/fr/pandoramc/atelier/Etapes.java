@@ -65,7 +65,7 @@ public final class Etapes {
         modele(4, "tracer", "Tracer la forme", 2, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 0.6F, 1.3F);
         modele(9, "scier", "Scier", 3, SoundEvents.WOOD_BREAK, 0.8F, 0.9F);
         modele(9, "couper", "Couper aux ciseaux", 3, SoundEvents.SHEEP_SHEAR, 0.7F, 1);
-        modele(9, "cisailler", "Couper à la cisaille", 3, SoundEvents.CHAIN_BREAK, 0.8F, 0.9F);
+        modele(9, "chalumeau", "Couper au chalumeau", 3, SoundEvents.FIRECHARGE_USE, 0.35F, 1.3F);
         modele(9, "tailler", "Tailler au couteau", 1, SoundEvents.AXE_STRIP, 0.8F, 1.1F);
         modele(8, "tronconner", "Couper le tuyau", 1, SoundEvents.GRINDSTONE_USE, 0.4F, 1.5F);
         modele(3, "limer", "Limer les bords", 1, SoundEvents.GRINDSTONE_USE, 0.35F, 1.7F);
@@ -149,7 +149,7 @@ public final class Etapes {
 
     /** L'étape découpe-t-elle l'objet dans une plaque ? */
     public static boolean decoupe(String icone) {
-        return icone.equals("scier") || icone.equals("couper") || icone.equals("cisailler");
+        return icone.equals("scier") || icone.equals("couper") || icone.equals("chalumeau");
     }
 
     /** La matière dont est faite la pièce au début : bois, toile, cuir ou tole. */
@@ -289,7 +289,7 @@ public final class Etapes {
             case BOIS -> s.plus("tracer").plus("scier").plus("poncer");
             case BRANCHE -> s.plus("tailler");
             case TISSU, CUIR, CAOUTCHOUC -> s.plus("tracer").plus("couper");
-            case TOLE -> s.plus("tracer").plus("cisailler").plus("limer");
+            case TOLE -> s.plus("tracer").plus("chalumeau").plus("limer");
             default -> {
             }
         }

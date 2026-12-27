@@ -52,20 +52,21 @@ public class DrapeauBlock extends ContentBlock implements EntityBlock {
     public static final IntegerProperty TAILLE = IntegerProperty.create("taille", 0, 4);
 
     /**
-     * @param toile échelle de la toile (1 = 30 x 20 pixels)
+     * @param toile échelle de la toile sur mât (1 = 30 x 20 pixels)
+     * @param tenture échelle de la toile au mur (1 = 20 x 32,5 pixels)
      * @param bois épaisseur du mât, du pied et de la barre : ils grossissent moins vite que la toile
      * @param mat hauteur du mât en blocs, sans la pointe
      */
-    public record Taille(String nom, float toile, float bois, float mat) {
+    public record Taille(String nom, float toile, float tenture, float bois, float mat) {
         /** Blocs libres qu'il faut au-dessus (sol) ou en dessous (mur) du bloc posé. */
         int place(boolean mur) {
             // Au mur, la toile s'arrête un peu avant le bord du dernier bloc compté.
-            return mur ? toile <= 1 ? 0 : Mth.ceil(0.1F * bois + 2.03F * toile - 0.1F) - 1 : Mth.ceil(mat) - 1;
+            return mur ? tenture <= 1 ? 0 : Mth.ceil(0.1F * bois + 2.03F * tenture - 0.1F) - 1 : Mth.ceil(mat) - 1;
         }
     }
 
-    public static final List<Taille> TAILLES = List.of(new Taille("petit", 0.5F, 0.6F, 1.8F), new Taille("moyen", 1, 1, 3),
-            new Taille("grand", 1.75F, 1.3F, 5), new Taille("très grand", 2.5F, 1.6F, 7), new Taille("géant", 4, 2, 11));
+    public static final List<Taille> TAILLES = List.of(new Taille("petit", 0.5F, 0.45F, 0.6F, 1.8F), new Taille("moyen", 1, 0.7F, 1, 3),
+            new Taille("grand", 1.75F, 1.4F, 1.3F, 5), new Taille("très grand", 2.5F, 2.3F, 1.6F, 7), new Taille("géant", 4, 4, 2, 11));
     private static final int NORMALE = 1;
     /** Dernière taille choisie par un joueur : ses drapeaux suivants la prennent. */
     private static final String CHOIX = "pandoramc_taille_drapeau";

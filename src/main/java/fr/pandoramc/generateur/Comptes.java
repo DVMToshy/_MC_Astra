@@ -565,6 +565,7 @@ public final class Comptes {
                     if (!nom.isEmpty()) grade.nom = nom;
                 }
                 if (o.has("couleur")) grade.couleur = integer(o, "couleur", grade.couleur) & 0xFFFFFF;
+                actualiserPc(player.server);
                 if (o.has("perm")) {
                     String perm = str(o, "perm");
                     boolean known = false;
@@ -618,6 +619,7 @@ public final class Comptes {
                 String nom = clean(str(o, "nom"), 32);
                 if (nom.isEmpty()) return "Nom vide.";
                 Bases.rename(player.server, key, nom);
+                actualiserPc(player.server);
                 return "Faction renommée.";
             }
             case "faction.blason" -> {
@@ -626,6 +628,7 @@ public final class Comptes {
                 if (blason == null) return "Blason illisible.";
                 b.blason = blason;
                 b.color = integer(o, "couleur", b.color) & 0xFFFFFF;
+                actualiserPc(player.server);
                 return "Blason enregistré : les drapeaux posés changent aussi.";
             }
             default -> {
@@ -743,6 +746,15 @@ public final class Comptes {
     /** Les droits de ce joueur ont changé en dehors du PC (agent immobilier) : ses PC ouverts s'adaptent. */
     public static void actualiser(MinecraftServer server, String uuid) {
         refresh(server, uuid, null);
+    }
+
+    /** Le nom ou une couleur a changé : le bureau de tous les PC connectés suit tout de suite. */
+    static void actualiserPc(MinecraftServer server) {
+        for (String k : SESSIONS.keySet()) {
+            ServerPlayer p = online(server, k.substring(k.indexOf('|') + 1));
+            BlockPos pos = BlockPos.of(Long.parseLong(k.substring(0, k.indexOf('|'))));
+            if (p != null && LaptopNetwork.usingTerminal(p, pos)) LaptopNetwork.sendAccount(p, pos);
+        }
     }
 
     private static void send(ServerPlayer player, String key, Bases.Base b, Compte me, String msg) {

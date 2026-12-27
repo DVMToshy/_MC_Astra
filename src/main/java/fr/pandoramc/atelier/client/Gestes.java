@@ -24,12 +24,12 @@ final class Gestes {
 
     /** Suivre un tracé en gardant le bouton, sans sortir ni aller trop vite. */
     abstract static class Suivre extends Tache {
-        private final float ecart, vite;
+        final float ecart, vite;
         private List<float[]> trace;
         private float[] longueurs;
         /** Distance déjà faite, et allure : au-dessus de 1, c'est trop vite. */
         float fait, allure;
-        private float bruit;
+        float bruit;
         private final Maille reste = new Maille(Chantier.image("blanc"), false, true), marque = new Maille(Chantier.image("blanc"), false, true);
 
         Suivre(Chantier e, float ecart, float vite) {
@@ -155,7 +155,150 @@ final class Gestes {
                 e.halo(g, p[0], hauteur(), p[1], 2.4F, 0xFFE8C0, 0.5F);
                 e.cercle(g, p[0], hauteur(), p[1], 0.8F + 0.25F * bat(t), 2, Geste.CRAIE, 1);
             }
+            jauge(g, t);
+        }
+
+        void jauge(GuiGraphics g, float t) {
             ForgeScene.jauge(g, allure * 0.68F, 0, 0.68F, false, t);
+        }
+    }
+
+    /**
+     * Suivre un tracé à main levée : l'outil va où va la souris, et le trait ou la coupe passe par là. Trop loin du tracé, trop vite, ou
+     * trop lentement quand il y a une allure {@code mini}, c'est raté.
+     */
+    abstract static class Guider extends Suivre {
+        private final float mini;
+        /** La place de l'outil tant qu'il travaille, et son écart au tracé (1 : c'est raté). */
+        float ox, oz, derive;
+        /** Depuis combien de temps il va trop lentement. */
+        float lent;
+        private float decalX, decalZ, exces, horloge;
+        /** Ce qui est déjà fait, par part : x, z, distance le long du tracé, moment. */
+        private final List<List<float[]>> passes = new ArrayList<>();
+
+        Guider(Chantier e, float ecart, float vite, float mini) {
+            super(e, ecart, vite);
+            this.mini = mini;
+            passes.add(new ArrayList<>());
+        }
+
+        String tropLent() {
+            return "Trop lent";
+        }
+
+        private List<float[]> passe() {
+            return passes.get(passes.size() - 1);
+        }
+
+        @Override
+        void presser() {
+            float[] p = point(fait);
+            if (Math.hypot(e.x - p[0], e.z - p[1]) > 1.6F) return;
+            tient = true;
+            ox = p[0];
+            oz = p[1];
+            // la main part du tracé, même si le clic est un peu à côté
+            decalX = ox - e.x;
+            decalZ = oz - e.z;
+            // la nouvelle part repart du bout de la précédente, sans laisser de trou
+            if (passe().isEmpty() && passes.size() > 1) {
+                List<float[]> l = passes.get(passes.size() - 2);
+                float[] bout = l.isEmpty() ? null : l.get(l.size() - 1);
+                if (bout != null && Math.hypot(bout[0] - ox, bout[1] - oz) < 1.5F) passe().add(new float[] {bout[0], bout[1], 0, bout[3]});
+            }
+            passe().add(new float[] {ox, oz, fait, horloge});
+        }
+
+        @Override
+        void suivant() {
+            super.suivant();
+            repos();
+            passes.add(new ArrayList<>());
+        }
+
+        private void repos() {
+            derive = lent = exces = allure = 0;
+        }
+
+        @Override
+        void avancer(float dt) {
+            horloge += dt;
+            if (!tient) {
+                repos();
+                return;
+            }
+            if (dt <= 0) return;
+            float k = (float) Math.exp(-dt * 2.5F);
+            decalX *= k;
+            decalZ *= k;
+            float dx = e.x + decalX - ox, dz = e.z + decalZ - oz, loin = (float) Math.hypot(dx, dz);
+            float pas = Math.min(loin * (1 - (float) Math.exp(-dt * 20)), dt * vite * 2.2F);
+            if (loin > 1e-4F) {
+                ox += dx / loin * pas;
+                oz += dz / loin * pas;
+            }
+            allure = Mth.lerp(Math.min(1, dt * 9), allure, pas / dt / vite);
+            float mieux = Float.MAX_VALUE, ou = fait;
+            for (float d = fait; d <= Math.min(total(), fait + 2.5F); d += 0.1F) {
+                float[] p = point(d);
+                float q = (float) Math.hypot(ox - p[0], oz - p[1]);
+                if (q < mieux) {
+                    mieux = q;
+                    ou = d;
+                }
+            }
+            fait = ou;
+            derive = mieux / ecart;
+            float[] avant = passe().get(passe().size() - 1);
+            if (Math.hypot(ox - avant[0], oz - avant[1]) > 0.2F) passe().add(new float[] {ox, oz, fait, horloge});
+            bruit += pas;
+            if (bruit > 1) {
+                bruit = 0;
+                mord(ox, oz);
+            }
+            exces = allure > 1 ? exces + dt : Math.max(0, exces - 2 * dt);
+            lent = allure < mini ? lent + dt : Math.max(0, lent - 2 * dt);
+            if (derive > 1) manque(dehors());
+            else if (exces > 0.2F || allure > 1.7F) manque(tropVite());
+            else if (lent > 1.4F) manque(tropLent());
+            else if (fait >= total() - 0.35F) {
+                fait = total();
+                tient = false;
+                e.reussi(ox, hauteur(), oz);
+            }
+        }
+
+        /** On reprend un peu avant la faute. */
+        private void manque(String pourquoi) {
+            rate(pourquoi);
+            fait = Math.max(0, fait - 1.5F);
+            passe().removeIf(p -> p[2] > fait);
+            repos();
+        }
+
+        /** Ajoute à {@code m} ce qui a été fait il y a entre {@code de} et {@code a} secondes. */
+        void passage(Maille m, float y, float large, float de, float a) {
+            for (List<float[]> l : passes) {
+                List<Vector3f> r = new ArrayList<>();
+                for (int i = 0; i < l.size(); i++) {
+                    float age = horloge - l.get(i)[3];
+                    // le point d'après aussi, pour que les morceaux se touchent
+                    if (age >= de && age < a || i > 0 && !r.isEmpty() && horloge - l.get(i - 1)[3] >= de) r.add(new Vector3f(l.get(i)[0], y, l.get(i)[1]));
+                }
+                if (r.size() > 1) m.ruban(r, large);
+            }
+        }
+
+        @Override
+        void reperes(GuiGraphics g, float t) {
+            super.reperes(g, t);
+            if (tient) e.cercle(g, ox, hauteur(), oz, ecart + 0.25F, 1.6F, derive < 0.5F ? Geste.VERT : derive < 0.8F ? 0xFFFFB040 : 0xFFFF5A3C, 0.9F);
+        }
+
+        @Override
+        void jauge(GuiGraphics g, float t) {
+            ForgeScene.jauge(g, allure * 0.5F, mini * 0.5F, 0.5F, false, t);
         }
     }
 

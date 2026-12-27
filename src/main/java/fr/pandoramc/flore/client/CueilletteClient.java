@@ -376,10 +376,11 @@ public final class CueilletteClient {
         if (nouveau) couper(game);
     }
 
-    /** Pas de contour de bloc pendant le mini-jeu : il resterait immobile autour de la plante qui bouge. */
+    /** Pas de contour de bloc pendant le mini-jeu (il resterait immobile autour de la plante qui bouge), ni jamais autour des buissons. */
     @SubscribeEvent
     public static void onHighlight(RenderHighlightEvent.Block event) {
-        if (game != null) event.setCanceled(true);
+        Minecraft mc = Minecraft.getInstance();
+        if (game != null || mc.level != null && mc.level.getBlockState(event.getTarget().getBlockPos()).getBlock() instanceof FloreBlock b && !b.outlined()) event.setCanceled(true);
     }
 
     // ---- la plante qui bouge ----
