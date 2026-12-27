@@ -276,6 +276,7 @@ public final class AgricultureClient {
         if (genes != null) {
             for (Trait t : genes.traits()) event.getToolTip().add(Component.literal("OGM " + t.nom.toLowerCase() + " : " + t.texte.toLowerCase()).withColor(t.couleur & 0xFFFFFF));
             event.getToolTip().add(Component.literal(genes.stabilite() >= 100 ? "Lignée stable" + (genes.nom().isEmpty() ? ", à nommer d’un clic droit" : "") : "Stabilité " + genes.stabilite() + " %, " + genes.perte() + " % de pertes au semis").withStyle(ChatFormatting.GRAY));
+            if (!genes.auteur().isEmpty()) event.getToolTip().add(Component.literal("Fait par : " + genes.auteur()).withStyle(ChatFormatting.GOLD));
             return;
         }
         Trait t = Trait.deDonneur(event.getItemStack());

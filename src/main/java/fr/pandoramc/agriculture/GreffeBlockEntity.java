@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -158,7 +159,10 @@ public class GreffeBlockEntity extends BlockEntity {
         }
         donneur = ItemStack.EMPTY;
         etape = Etape.FINI;
-        if (t != null) Genes.mettre(semence, Genes.greffer(g, t));
+        if (t != null) {
+            semence.remove(DataComponents.CUSTOM_NAME);   // une nouvelle lignée commence, sans le nom de l'ancienne
+            Genes.mettre(semence, Genes.greffer(g, t));
+        }
         level.playSound(null, worldPosition, t != null ? SoundEvents.PLAYER_LEVELUP : SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, t != null ? 1.6F : 1.2F);
         Vec3 v = BacBlock.monde(getBlockState(), worldPosition, 16, 17, 7);
         level.sendParticles(t != null ? ParticleTypes.HAPPY_VILLAGER : ParticleTypes.SMOKE, v.x, v.y, v.z, 12, 0.25, 0.15, 0.25, 0.01);
