@@ -1788,11 +1788,15 @@ public class LaptopScreen extends Screen {
     /** Cette couleur (RVB) telle quelle, ou éclaircie juste ce qu'il faut pour se lire sur l'écran sombre d'un PC de faction (noir, bleu nuit...). */
     int lisible(int rgb) {
         if (!terminal) return 0xFF000000 | rgb;
-        float lum = luminance(rgb), k = lum >= LISIBLE ? 0 : (LISIBLE - lum) / (1 - lum);
+        float lum = luminance(rgb);
+        // D'abord la même teinte en plus vif, puis un peu de blanc si ça ne suffit pas.
+        int max = Math.max(1, Math.max(rgb >> 16 & 255, Math.max(rgb >> 8 & 255, rgb & 255)));
+        float vif = lum >= LISIBLE ? 1 : Math.min(255F / max, LISIBLE / Math.max(lum, 0.001F));
+        float reste = lum * vif, blanc = reste >= LISIBLE ? 0 : (LISIBLE - reste) / (1 - reste);
         int out = 0xFF000000;
         for (int sh = 0; sh <= 16; sh += 8) {
-            int c = (rgb >> sh) & 255;
-            out |= Math.round(c + (255 - c) * k) << sh;
+            float c = Math.min(255, ((rgb >> sh) & 255) * vif);
+            out |= Math.round(c + (255 - c) * blanc) << sh;
         }
         return out;
     }
@@ -1925,9 +1929,9 @@ public class LaptopScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(fx, fy, 0);
         g.pose().scale(2F, 2F, 1F);
-        // À la couleur de la faction, sur une ombre pour rester un filigrane.
+        // À la couleur de la faction.
         int couleur = acc != null && acc.has("creee") && acc.get("creee").getAsBoolean() ? lisible(acc.get("factionCouleur").getAsInt()) : 0;
-        mono(g, faction, 0, 0, couleur == 0 ? Ui.alpha(PHOS, 0.12F * da) : Ui.alpha(couleur, 0.55F * da));
+        mono(g, faction, 0, 0, couleur == 0 ? Ui.alpha(PHOS, 0.12F * da) : Ui.alpha(couleur, 0.75F * da));
         g.pose().popPose();
         String sub = adminPc ? "ADMINISTRATION · TERMINAL RELIÉ AU GÉNÉRATEUR" : "TERMINAL RELIÉ AU GÉNÉRATEUR";
         mono(g, sub, SW - 22 - font.width(sub), fy + 20, Ui.alpha(PHOS_DIM, 0.5F * da));
