@@ -68,6 +68,8 @@ public class PandoraMC {
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.Equipment.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.EquipSync.class);
         modEventBus.addListener(fr.pandoramc.inventory.EquipSync::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.ArmesPortees.class);
+        modEventBus.addListener(fr.pandoramc.armes.ArmesPortees::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.outfit.Protection.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.outfit.Tenues.class);
         modEventBus.addListener(fr.pandoramc.outfit.Tenues::register);
