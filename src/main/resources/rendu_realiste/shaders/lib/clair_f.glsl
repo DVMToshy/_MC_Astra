@@ -4,6 +4,7 @@
 #include "/lib/lumiere.glsl"
 uniform sampler2D gtexture, depthtex1;
 uniform float alphaTestRef;
+uniform vec4 entityColor;
 in vec2 uv, lum; in vec4 teinte; in vec3 joueur; flat in vec3 nor, S, L, D, cS, cA, cSol; flat in float eau;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 c;
@@ -17,6 +18,10 @@ void main() {
     a.a *= teinte.a;
 #endif
     if (a.a < max(alphaTestRef, 0.004)) discard;
+#ifdef ENTITE
+    float brille = lum.x > 0.985 ? smoothstep(0.62, 0.95, luma(a.rgb)) * 0.8 : 0.0;
+    a.rgb = mix(a.rgb, entityColor.rgb, entityColor.a);   // rouge quand on est blesse
+#endif
     a.rgb = lineaire(a.rgb);
     vec3 n = nor; float ao = 1.0;
 #ifdef PARTICULE
@@ -61,6 +66,9 @@ void main() {
         return;
     }
     c = vec4((cA * 0.5 + 0.02 * cS + lumiereBloc(lum.x) * 0.6) * 1.1, a.a * 0.28); return;
+#endif
+#ifdef ENTITE
+    c = vec4(a.rgb * l + a.rgb * brille * 3.4 * vec3(1.0, 0.72, 0.42), a.a); return;
 #endif
     float e = lum.x > 0.985 ? smoothstep(0.35, 0.8, max(a.r, a.g)) : 0.0;
     c = vec4(a.rgb * l + a.rgb * e * 2.6, a.a);
