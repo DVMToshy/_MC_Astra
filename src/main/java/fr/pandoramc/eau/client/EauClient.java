@@ -29,13 +29,13 @@ public final class EauClient {
         Machine m = be.machine();
         List<Ligne> l = new ArrayList<>();
         Etat e = be.etat();
-        l.add(new Ligne("État", e.texte, e == Etat.MARCHE || e == Etat.PLEIN ? VERT : OCRE));
+        if (m.cuve()) l.add(new Ligne("Toit", be.ouvert() ? "ouvert" : "fermé", be.ouvert() ? VERT : OCRE));
+        if (e != Etat.FERME) l.add(new Ligne("État", e.texte, e == Etat.MARCHE || e == Etat.PLEIN ? VERT : OCRE));
         l.add(new Ligne(m.traite() ? "Eau brute" : "Eau non potable", litres(be.brute(), be), SALE));
         if (m.traite()) l.add(new Ligne("Eau potable", litres(be.potable(), be), PROPRE));
         if (be.filtre() >= 0) l.add(new Ligne("Filtre", Math.round(be.filtre() * 100) + " %", be.filtre() > 0.2F ? VERT : ROUGE));
-        if (m.source == Machine.Source.FEU) l.add(new Ligne("Feu", be.feu() + " min", be.feu() > 0 ? VERT : ROUGE));
         String avec = e == Etat.FILTRE ? m == Machine.FILTRE_A_EAU ? "Il faut un sac de charbon" : m == Machine.STATION_DE_TRAITEMENT ? "Il faut une cartouche filtrante" : "Cartouche ou sac de charbon"
-                : e == Etat.FEU ? "Mets du bois ou du charbon" : null;
+                : m.cuve() ? be.ouvert() ? "Accroupi + clic droit : fermer" : "Accroupi + clic droit : ouvrir" : null;
         GuiGraphics g = event.getGuiGraphics();
         int w = AgricultureClient.W, x = Math.min(g.guiWidth() / 2 + 72, g.guiWidth() - w - 6), y = g.guiHeight() / 2 - 20;
         Ui.smoothRound(g, x, y, w, 22 + l.size() * 12 + (avec == null ? 0 : 12), 7, 0xC8141619);

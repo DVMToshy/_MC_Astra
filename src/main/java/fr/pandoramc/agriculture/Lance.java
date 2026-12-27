@@ -189,7 +189,7 @@ public class Lance extends Item {
     }
 
     private static void jet(ServerPlayer p, MaterielBlockEntity r) {
-        MaterielBlockEntity c = r.cuve();
+        Reservoir c = r.cuve();
         String refus = r.refus(c);
         if (refus != null) {
             p.stopUsingItem();

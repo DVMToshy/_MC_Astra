@@ -52,7 +52,7 @@ public class EauBlock extends ContentBlock implements EntityBlock {
     public static EauBlock creer(Properties properties, double[][] boxes, String id) {
         Machine m = Machine.parId(id);
         if (m == null) throw new IllegalStateException("content/blocks/" + id + ".json : machine à eau inconnue (voir eau.Machine)");
-        if (m == Machine.ALAMBIC || m == Machine.STATION_DE_TRAITEMENT) properties.lightLevel(s -> s.getValue(LIT) ? m == Machine.ALAMBIC ? 11 : 7 : 0);
+        if (m == Machine.STATION_DE_TRAITEMENT) properties.lightLevel(s -> s.getValue(LIT) ? 7 : 0);
         return new EauBlock(properties, boxes, m);
     }
 
@@ -95,7 +95,12 @@ public class EauBlock extends ContentBlock implements EntityBlock {
                                               InteractionHand hand, BlockHitResult hit) {
         // Tuyau en main : on le pose contre la machine.
         if (stack.getItem() instanceof BlockItem b && b.getBlock() instanceof TuyauBlock) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
-        if (!(level.getBlockEntity(pos) instanceof EauBlockEntity be) || !be.accepte(stack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (!(level.getBlockEntity(pos) instanceof EauBlockEntity be)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (machine.cuve() && !(stack.getItem() instanceof BlockItem) && (player.isSecondaryUseActive() || !stack.isEmpty() && !be.accepte(stack))) {
+            if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer p) be.cuve(p);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (!be.accepte(stack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (player instanceof ServerPlayer p) be.utiliser(p, hand, stack);
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -105,7 +110,10 @@ public class EauBlock extends ContentBlock implements EntityBlock {
         if (!(level.getBlockEntity(pos) instanceof EauBlockEntity be)) return InteractionResult.PASS;
         // Un bloc en main se pose à côté ; il faut la main vide pour le bouton.
         if (!player.getMainHandItem().isEmpty()) return InteractionResult.PASS;
-        if (player instanceof ServerPlayer p) be.mainVide(p);
+        if (player instanceof ServerPlayer p) {
+            if (machine.cuve()) be.cuve(p);
+            else be.mainVide(p);
+        }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
@@ -119,9 +127,9 @@ public class EauBlock extends ContentBlock implements EntityBlock {
             level.addParticle(ParticleTypes.FALLING_WATER, v.x, v.y, v.z, 0, 0, 0);
             if (random.nextInt(4) == 0) level.playLocalSound(v.x, v.y, v.z, SoundEvents.POINTED_DRIPSTONE_DRIP_WATER_INTO_CAULDRON, SoundSource.BLOCKS, 0.2F + random.nextFloat() * 0.2F, 0.9F + random.nextFloat() * 0.3F, false);
         }
-        if (machine != Machine.ALAMBIC) return;
-        Vec3 c = BacBlock.monde(state, pos, 13.3, 27.6, 13.3), f = BacBlock.monde(state, pos, 8, 3, 1);
-        level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, c.x, c.y, c.z, 0, 0.03, 0);
-        if (random.nextInt(3) == 0) level.playLocalSound(f.x, f.y, f.z, SoundEvents.CAMPFIRE_CRACKLE, SoundSource.BLOCKS, 0.5F, 0.8F + random.nextFloat() * 0.4F, false);
+        if (machine == Machine.RECUPERATEUR_DE_RIVIERE) {
+            Vec3 r = BacBlock.monde(state, pos, 5 + random.nextInt(7), -1, 22.5);
+            level.addParticle(ParticleTypes.SPLASH, r.x, r.y, r.z, 0, 0.1, 0);
+        }
     }
 }

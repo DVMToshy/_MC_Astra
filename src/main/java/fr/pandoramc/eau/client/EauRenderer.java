@@ -7,20 +7,25 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
+import fr.pandoramc.agriculture.client.BacModel;
 import fr.pandoramc.agriculture.client.TuyauxRenderer;
 import fr.pandoramc.eau.EauBlock;
 import fr.pandoramc.eau.EauBlockEntity;
 import fr.pandoramc.eau.Machine;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 /** Le niveau d'eau, peint sur les parois transparentes de la cuve, et l'arrivée des tuyaux. */
 public class EauRenderer implements BlockEntityRenderer<EauBlockEntity> {
@@ -46,7 +51,60 @@ public class EauRenderer implements BlockEntityRenderer<EauBlockEntity> {
         ps.scale(1 / 16F, 1 / 16F, 1 / 16F);
         zone(ps, buffer, m.brute(), be.brute() / plein, BRUTE, light);
         zone(ps, buffer, m.potable(), be.potable() / plein, POTABLE, light);
+        // La lumière du bloc du dessus : l'intérieur et le toit ne sont pas dans l'ombre de la cuve.
+        int haut = Math.max(light, LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos().above(2)));
+        float ouvert = m.cuve() ? be.ouverture(partialTick) : 1;
+        if (ouvert > 0) dessus(ps, buffer, m.dessus(), be.brute() / plein, haut);
+        for (Machine.Piece p : m.pieces()) piece(ps, buffer, p, p.angle() == 0 ? tour(be, partialTick) : p.angle() * ouvert, haut, overlay);
         ps.popPose();
+    }
+
+    /** La roue tourne quand la machine marche. */
+    private static float tour(EauBlockEntity be, float partialTick) {
+        return be.etat() == EauBlockEntity.Etat.MARCHE ? (be.getLevel().getGameTime() % 120 + partialTick) * 3 : 0;
+    }
+
+    private static void piece(PoseStack ps, MultiBufferSource buffer, Machine.Piece p, float angle, int light, int overlay) {
+        BakedModel modele = BacModel.modele(p.modele());
+        if (modele == null) return;
+        ps.pushPose();
+        ps.translate(p.x(), p.y(), p.z());
+        ps.mulPose((p.axe() == Direction.Axis.X ? Axis.XP : Axis.ZP).rotationDegrees(angle));
+        ps.translate(-p.x(), -p.y(), -p.z());
+        ps.scale(16, 16, 16);
+        Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(ps.last(), buffer.getBuffer(Sheets.cutoutBlockSheet()), null, modele, 1, 1, 1, light, overlay, ModelData.EMPTY, null);
+        ps.popPose();
+    }
+
+    /** La surface de l'eau, vue d'en haut. */
+    private static void dessus(PoseStack ps, MultiBufferSource buffer, Machine.Zone z, float niveau, int light) {
+        if (z == null || niveau <= 0.002F) return;
+        float y = (float) (z.y0() + (z.y1() - z.y0()) * Math.min(1, niveau));
+        TextureAtlasSprite s = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(EAU);
+        VertexConsumer vc = buffer.getBuffer(Sheets.translucentCullBlockSheet());
+        if (z.r() > 0) {
+            // Un octogone en trois bandes.
+            double r = z.r(), w = r * Math.tan(Math.PI / 8), x = z.x0(), c = z.z0();
+            nappe(ps, vc, s, y, light, x - w, c - r, x + w, c - r, x + r, c - w, x - r, c - w);
+            nappe(ps, vc, s, y, light, x - r, c - w, x + r, c - w, x + r, c + w, x - r, c + w);
+            nappe(ps, vc, s, y, light, x - r, c + w, x + r, c + w, x + w, c + r, x - w, c + r);
+            return;
+        }
+        // Une nappe par bloc de large : la texture ne s'étire pas.
+        for (double x = z.x0(); x < z.x1() - 0.01; ) {
+            double b = Math.min(z.x1(), Math.floor(x / 16) * 16 + 16);
+            nappe(ps, vc, s, y, light, x, z.z0(), b, z.z0(), b, z.z1(), x, z.z1());
+            x = b;
+        }
+    }
+
+    /** Quatre coins (x, z), dans le sens des x puis des z. */
+    private static void nappe(PoseStack ps, VertexConsumer vc, TextureAtlasSprite s, float y, int light, double... p) {
+        double x0 = Math.floor((Math.min(p[0], p[6]) + 0.01) / 16) * 16;
+        for (int i = 6; i >= 0; i -= 2) {
+            vc.addVertex(ps.last(), (float) p[i], y, (float) p[i + 1]).setColor(BRUTE).setUv(s.getU((float) (p[i] - x0) / 16), s.getV((float) p[i + 1] / 16))
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(ps.last(), 0, 1, 0);
+        }
     }
 
     private static void zone(PoseStack ps, MultiBufferSource buffer, Machine.Zone z, float niveau, int couleur, int light) {
@@ -81,5 +139,11 @@ public class EauRenderer implements BlockEntityRenderer<EauBlockEntity> {
     @Override
     public AABB getRenderBoundingBox(EauBlockEntity be) {
         return new AABB(be.getBlockPos()).inflate(2);
+    }
+
+    /** Le toit d'une cuve se voit de loin, comme la cuve. */
+    @Override
+    public int getViewDistance() {
+        return 160;
     }
 }

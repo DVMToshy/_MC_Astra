@@ -50,7 +50,7 @@ public class BacModel extends BakedModelWrapper<BakedModel> {
 
     /** Un modèle de content/cultures, ou null. */
     @Nullable
-    static BakedModel modele(String nom) {
+    public static BakedModel modele(String nom) {
         return plants.get(nom);
     }
 

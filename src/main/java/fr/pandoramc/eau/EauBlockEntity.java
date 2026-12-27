@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import fr.pandoramc.agriculture.ArrosoirItem;
 import fr.pandoramc.agriculture.Courant;
 import fr.pandoramc.agriculture.Gestes;
+import fr.pandoramc.agriculture.Reservoir;
 import fr.pandoramc.agriculture.TuyauBlock;
 import fr.pandoramc.content.GiantPartBlock;
 import fr.pandoramc.generateur.Bases;
@@ -26,11 +27,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -38,11 +39,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** L'eau d'un récupérateur ou d'un traitement, en litres. Une fois par seconde, elle se recueille, se traite et passe aux voisins. */
-public class EauBlockEntity extends BlockEntity {
+public class EauBlockEntity extends BlockEntity implements Reservoir {
     /** Ce que fait la machine, ou ce qui lui manque. */
     public enum Etat {
-        MARCHE("en marche"), ARRET("arrêt"), INACTIF("hors service"), COURANT("pas de courant"), PLEIN("plein"), VIDE("pas d’eau"), FILTRE("à recharger"), FEU("pas de feu"),
-        PLUIE("attend la pluie"), NUIT("attend la nuit"), CIEL("pas sous le ciel"), SOLEIL("pas de soleil");
+        MARCHE("en marche"), ARRET("arrêt"), INACTIF("hors service"), COURANT("pas de courant"), PLEIN("plein"), VIDE("pas d’eau"), FILTRE("à recharger"),
+        PLUIE("attend la pluie"), NUIT("attend la nuit"), CIEL("pas sous le ciel"), SOLEIL("pas de soleil"),
+        FERME("toit fermé"), RIVIERE("pas de rivière à côté");
 
         public final String texte;
 
@@ -55,17 +57,22 @@ public class EauBlockEntity extends BlockEntity {
     private static final float SEAU = 10;
     /** Litres qui passent d'une machine à l'autre en une seconde. */
     private static final float PASSAGE = 2;
-    /** Le foyer ne prend pas plus d'une heure de feu, en secondes. */
-    private static final int FOYER = 3600;
+    /** Temps que met le toit à s'ouvrir, en ticks. */
+    private static final float OUVERTURE = 14;
 
     private float brute, potable;
-    /** Litres que le filtre peut encore nettoyer, et secondes de feu. */
+    /** Litres que le filtre peut encore nettoyer. */
     private float filtre;
-    private int feu;
+    /** Cuve : le toit est ouvert ; et, chez le joueur, quand il a bougé. */
+    private boolean ouvert;
+    private long bascule = Long.MIN_VALUE / 2;
     private boolean marche = true;
     private Etat etat = Etat.VIDE;
     /** Litres traités pour une cuve à pompe depuis le dernier passage. */
     private float aide;
+
+    /** Ce que les joueurs voient déjà : une voisine peut avoir pris de l'eau depuis. */
+    private int envoye;
 
     private List<BlockPos> voisins = List.of();
     private int vuVersion = -1;
@@ -101,9 +108,37 @@ public class EauBlockEntity extends BlockEntity {
         return machine().usure == 0 || u == 0 ? -1 : Math.min(1, filtre / u);
     }
 
-    /** Minutes de feu qui restent. */
-    public int feu() {
-        return (feu + 59) / 60;
+    public boolean ouvert() {
+        return ouvert;
+    }
+
+    /** Chez le joueur : de 0 (toit fermé) à 1 (grand ouvert). */
+    public float ouverture(float partialTick) {
+        float t = level == null ? 1 : Math.clamp((level.getGameTime() - bascule + partialTick) / OUVERTURE, 0F, 1F);
+        t = t * t * (3 - 2 * t);
+        return ouvert ? t : 1 - t;
+    }
+
+    // ---- ce que voient les robinets, les rampes et les asperseurs au bout des tuyaux ----
+
+    @Override
+    public float eau() {
+        return (machine().traite() ? potable : brute) * LITRE;
+    }
+
+    @Override
+    public float salete() {
+        return machine().traite() ? 0 : 1;
+    }
+
+    @Override
+    public boolean pompe() {
+        return eau() > 0 && machine().v("actif") > 0;
+    }
+
+    @Override
+    public void retirer(float quantite) {
+        prendre(machine().traite(), quantite / LITRE);
     }
 
     // ---- chaque seconde ----
@@ -114,7 +149,6 @@ public class EauBlockEntity extends BlockEntity {
 
     private void vivre(ServerLevel level) {
         Machine m = machine();
-        int avant = vu();
         if (m.traite()) {
             for (EauBlockEntity v : voisins(level)) {
                 if (!v.machine().traite()) brute += v.prendre(false, Math.min(PASSAGE, capacite() - brute));
@@ -134,6 +168,10 @@ public class EauBlockEntity extends BlockEntity {
             if (aide > 0 && etat == Etat.PLEIN) etat = Etat.MARCHE;
             aide = 0;
         } else {
+            // Une cuve prend aussi l'eau des autres récupérateurs, toit ouvert ou fermé.
+            if (m.cuve() && m.v("actif") > 0) for (EauBlockEntity v : voisins(level)) {
+                if (!v.machine().traite() && !v.machine().cuve()) brute += v.prendre(false, Math.min(PASSAGE, capacite() - brute));
+            }
             etat = brute >= capacite() - 0.01F ? Etat.PLEIN : bloque(level);
             if (etat == null) {
                 etat = Etat.MARCHE;
@@ -143,9 +181,10 @@ public class EauBlockEntity extends BlockEntity {
         }
         setChanged();
         BlockState s = getBlockState();
-        boolean allume = m == Machine.RECUPERATEUR_EAU ? brute >= 0.5F : etat == Etat.MARCHE;
+        boolean allume = m == Machine.RECUPERATEUR_EAU ? brute >= 0.5F : !m.fixe() && etat == Etat.MARCHE;
         if (s.getValue(EauBlock.LIT) != allume) level.setBlock(worldPosition, s.setValue(EauBlock.LIT, allume), Block.UPDATE_ALL);
-        else if (avant != vu()) level.sendBlockUpdated(worldPosition, s, s, Block.UPDATE_CLIENTS);
+        else if (envoye != vu()) level.sendBlockUpdated(worldPosition, s, s, Block.UPDATE_CLIENTS);
+        envoye = vu();
     }
 
     /** Litres par seconde. */
@@ -153,11 +192,10 @@ public class EauBlockEntity extends BlockEntity {
         return machine().v("debit") / 600F;
     }
 
-    /** Courant et feu, consommés seulement quand elle travaille. */
+    /** Le courant, consommé seulement quand elle travaille. */
     private void travailler(ServerLevel level) {
         int conso = machine().v("conso");
         if (conso > 0) Courant.marque(level, worldPosition, machine().nom, conso);
-        if (machine().source == Machine.Source.FEU) feu = Math.max(0, feu - 1);
     }
 
     /** Use le filtre ; renvoie ce qu'il a vraiment nettoyé. */
@@ -175,22 +213,14 @@ public class EauBlockEntity extends BlockEntity {
         if (m.v("actif") == 0) return Etat.INACTIF;
         if (m.bouton() && !marche) return Etat.ARRET;
         if (m.v("conso") > 0 && !Bases.powered(level, worldPosition)) return Etat.COURANT;
+        if (m.cuve() && !ouvert) return Etat.FERME;
         BlockPos haut = haut(level);
         return switch (m.source) {
             case PLUIE -> pluie(level, haut) ? null : level.canSeeSky(haut) ? Etat.PLUIE : Etat.CIEL;
-            case GOUTTIERE -> {
-                // Au bord d'un toit : le ciel au-dessus, ou juste à côté.
-                boolean ciel = false;
-                for (BlockPos p : List.of(haut, haut.north(), haut.south(), haut.east(), haut.west())) {
-                    if (pluie(level, p)) yield null;
-                    ciel |= level.canSeeSky(p);
-                }
-                yield ciel ? Etat.PLUIE : Etat.CIEL;
-            }
+            case RIVIERE -> riviere(level, m.v("eau")) ? null : Etat.RIVIERE;
             case NUIT -> !level.canSeeSky(haut) ? Etat.CIEL : level.isNight() || pluie(level, haut) ? null : Etat.NUIT;
             case AIR -> null;
             case FILTRE, STATION -> filtre() == 0 ? Etat.FILTRE : null;
-            case FEU -> feu <= 0 ? Etat.FEU : null;
             case SOLEIL -> !level.canSeeSky(haut) ? Etat.CIEL : level.isDay() && !level.isRaining() ? null : Etat.SOLEIL;
         };
     }
@@ -200,6 +230,15 @@ public class EauBlockEntity extends BlockEntity {
         int y = worldPosition.getY();
         for (BlockPos c : TuyauBlock.cases(level, worldPosition)) y = Math.max(y, c.getY());
         return worldPosition.atY(y + 1);
+    }
+
+    /** Assez d'eau autour, à sa hauteur ou un peu plus bas : une rivière ou un lac, pas une flaque. */
+    private boolean riviere(ServerLevel level, int assez) {
+        int n = 0;
+        for (BlockPos p : BlockPos.betweenClosed(worldPosition.offset(-3, -2, -3), worldPosition.offset(3, 0, 3))) {
+            if (level.isLoaded(p) && level.getFluidState(p).is(FluidTags.WATER) && ++n >= assez) return true;
+        }
+        return false;
     }
 
     private static boolean pluie(ServerLevel level, BlockPos p) {
@@ -285,15 +324,9 @@ public class EauBlockEntity extends BlockEntity {
         return m.usure > 0 && (ArrosoirItem.est(s, "cartouche_filtrante") ? m != Machine.FILTRE_A_EAU : m != Machine.STATION_DE_TRAITEMENT && charbon(s));
     }
 
-    /** Secondes de feu données par cet objet. */
-    private int combustible(ItemStack s) {
-        if (machine().source != Machine.Source.FEU || s.isEmpty()) return 0;
-        return charbon(s) ? machine().v("feu") * 60 : s.hasCraftingRemainingItem() ? 0 : s.getBurnTime(RecipeType.SMELTING) / 20;
-    }
-
     boolean accepte(ItemStack s) {
         return s.getItem() instanceof ArrosoirItem || s.is(Items.WATER_BUCKET) || s.is(Items.BUCKET) || Eau.vide(s) || ArrosoirItem.est(s, Eau.SALE) && machine().traite()
-                || recharge(s) || combustible(s) > 0;
+                || recharge(s);
     }
 
     void utiliser(ServerPlayer p, InteractionHand hand, ItemStack s) {
@@ -309,14 +342,6 @@ public class EauBlockEntity extends BlockEntity {
                 filtre = u;
                 s.consume(1, p);
                 geste(p, SoundEvents.ITEM_FRAME_ADD_ITEM, "Filtre rechargé pour " + u + " L");
-            }
-        } else if (combustible(s) > 0) {
-            int plus = combustible(s);
-            if (feu > 0 && feu + plus > FOYER) dire(p, "Le foyer est plein, " + feu() + " min de feu");
-            else {
-                feu += plus;
-                s.consume(1, p);
-                geste(p, SoundEvents.FIRECHARGE_USE, feu() + " min de feu");
             }
         } else if (Eau.vide(s)) {
             if (stock < 1) dire(p, manque(propre));
@@ -391,6 +416,21 @@ public class EauBlockEntity extends BlockEntity {
         }
     }
 
+    /** Cuve de pluie : accroupi, le toit s'ouvre ou se ferme ; debout, ce qu'il y a dedans. */
+    void cuve(ServerPlayer p) {
+        String litres = Math.round(brute) + " L sur " + capacite() + " L";
+        if (!p.isSecondaryUseActive()) {
+            dire(p, litres + (ouvert ? ", toit ouvert" : ", toit fermé"));
+            return;
+        }
+        ouvert = !ouvert;
+        etat = brute >= capacite() - 0.01F ? Etat.PLEIN : bloque((ServerLevel) level);
+        if (etat == null) etat = Etat.MARCHE;
+        level.playSound(null, worldPosition, ouvert ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.7F, 0.8F);
+        dire(p, (ouvert ? "Toit ouvert, " : "Toit fermé, ") + litres);
+        maj();
+    }
+
     private static void dire(ServerPlayer p, String texte) {
         p.displayClientMessage(Component.literal(texte), true);
     }
@@ -406,7 +446,7 @@ public class EauBlockEntity extends BlockEntity {
 
     /** Ce qui se voit : sur la fiche et dans le modèle. */
     private int vu() {
-        return java.util.Objects.hash(etat, Math.round(brute * 4), Math.round(potable * 4), Math.round(filtre), feu());
+        return java.util.Objects.hash(etat, Math.round(brute * 4), Math.round(potable * 4), Math.round(filtre), ouvert);
     }
 
     private void maj() {
@@ -420,7 +460,7 @@ public class EauBlockEntity extends BlockEntity {
         tag.putFloat("Brute", brute);
         tag.putFloat("Potable", potable);
         tag.putFloat("Filtre", filtre);
-        tag.putInt("Feu", feu);
+        tag.putBoolean("Ouvert", ouvert);
         tag.putBoolean("Marche", marche);
         tag.putInt("Etat", etat.ordinal());
     }
@@ -431,7 +471,9 @@ public class EauBlockEntity extends BlockEntity {
         brute = tag.getFloat("Brute");
         potable = tag.getFloat("Potable");
         filtre = tag.getFloat("Filtre");
-        feu = tag.getInt("Feu");
+        boolean avant = ouvert;
+        ouvert = tag.getBoolean("Ouvert");
+        if (level != null && level.isClientSide && avant != ouvert) bascule = level.getGameTime();
         marche = !tag.contains("Marche") || tag.getBoolean("Marche");
         etat = Etat.values()[Math.clamp(tag.getInt("Etat"), 0, Etat.values().length - 1)];
     }

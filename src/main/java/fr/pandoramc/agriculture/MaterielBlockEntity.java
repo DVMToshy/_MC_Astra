@@ -34,10 +34,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Une lampe ou un arrosage : une fois par seconde, il vérifie le courant et l'eau, puis sert les bacs à sa portée. */
-public class MaterielBlockEntity extends BlockEntity {
-    /** Un litre, en % de bac : un seau de 10 L en remplit 4. */
-    private static final float LITRE = 40;
-
+public class MaterielBlockEntity extends BlockEntity implements Reservoir {
     private boolean marche = true, grille, courant;
     /** Blocs de bac servis en ce moment. */
     private int servis;
@@ -98,21 +95,28 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Note ce qui est branché, même à l'arrêt. */
     private void brancher(ServerLevel level, Materiel m) {
-        MaterielBlockEntity c = m.reserve > 0 ? null : cuve(level);
-        source = c == null ? null : c.worldPosition;
+        Reservoir c = m.reserve > 0 ? null : cuve(level);
+        source = c == null ? null : c.getBlockPos();
     }
 
-    /** La cuve qui alimente cette machine par les tuyaux : la plus proche en marche, sinon la plus proche ; null si rien n'est branché. */
+    /**
+     * Ce qui alimente cette machine par les tuyaux : la cuve à pompe la plus proche en marche, sinon un traitement ou une cuve
+     * de pluie qui a de l'eau (l'eau potable d'abord), sinon le premier trouvé ; null si rien n'est branché.
+     */
     @Nullable
-    private MaterielBlockEntity cuve(ServerLevel level) {
+    private Reservoir cuve(ServerLevel level) {
         chercher(level);
-        MaterielBlockEntity premiere = null;
+        Reservoir premiere = null, eau = null;
         for (BlockPos p : reseau.cuves()) {
             if (!level.isLoaded(p) || !(level.getBlockEntity(p) instanceof MaterielBlockEntity c) || c.materiel() != Materiel.CUVE_A_POMPE) continue;
             if (c.pompe()) return c;
             if (premiere == null) premiere = c;
         }
-        return premiere;
+        for (EauBlockEntity e : EauBlockEntity.machines(level, reseau.eaux())) {
+            if (premiere == null) premiere = e;
+            if (e.pompe() && (eau == null || eau.sale() && !e.sale())) eau = e;
+        }
+        return eau != null ? eau : premiere;
     }
 
     private void chercher(ServerLevel level) {
@@ -161,8 +165,20 @@ public class MaterielBlockEntity extends BlockEntity {
         return capacite() == 0 ? -1 : Math.min(1, eau / capacite());
     }
 
-    public boolean sale() {
-        return sale > 0.3F;
+    @Override
+    public float eau() {
+        return eau;
+    }
+
+    @Override
+    public float salete() {
+        return sale;
+    }
+
+    @Override
+    public void retirer(float quantite) {
+        eau = Math.max(0, eau - quantite);
+        setChanged();
     }
 
     public boolean sansCuve() {
@@ -170,13 +186,14 @@ public class MaterielBlockEntity extends BlockEntity {
     }
 
     /** Cuve qui peut envoyer de l'eau. */
-    boolean pompe() {
+    @Override
+    public boolean pompe() {
         return marche && courant && eau > 0 && materiel().v("actif") > 0;
     }
 
     /** Robinet : remplit l'arrosoir avec l'eau de la cuve. */
     void robinet(ServerPlayer p, ItemStack arrosoir) {
-        MaterielBlockEntity c = cuve(p.serverLevel());
+        Reservoir c = cuve(p.serverLevel());
         String refus = refus(c);
         float a = ArrosoirItem.eau(arrosoir), bacs = AgriReglages.g("arrosoir");
         if (refus == null && a >= 99.5F) refus = "L’arrosoir est déjà plein";
@@ -184,10 +201,9 @@ public class MaterielBlockEntity extends BlockEntity {
             p.displayClientMessage(Component.literal(refus), true);
             return;
         }
-        float pris = Math.min(c.eau, (100 - a) * bacs);
+        float pris = Math.min(c.eau(), (100 - a) * bacs);
         ArrosoirItem.remplir(arrosoir, a + pris / bacs, c.sale() || ArrosoirItem.sale(arrosoir) && a > 0);
-        c.eau -= pris;
-        c.change();
+        c.retirer(pris);
         Gestes.geste(p, Gestes.Type.REMPLIR);
         level.playSound(null, worldPosition, SoundEvents.BUCKET_FILL, SoundSource.BLOCKS, 0.8F, 1.1F);
         p.displayClientMessage(Component.literal(c.sale() ? "Arrosoir rempli, eau non filtrée" : "Arrosoir rempli, eau propre"), true);
@@ -195,16 +211,15 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Robinet : remplit une bouteille vide avec l'eau de la cuve. */
     void bouteille(ServerPlayer p, ItemStack vide) {
-        MaterielBlockEntity c = cuve(p.serverLevel());
+        Reservoir c = cuve(p.serverLevel());
         String refus = refus(c);
-        if (refus == null && c.eau < LITRE) refus = "La cuve est vide";
+        if (refus == null && c.eau() < LITRE) refus = "La cuve est vide";
         if (refus != null) {
             p.displayClientMessage(Component.literal(refus), true);
             return;
         }
         Eau.remplir(p, vide, c.sale());
-        c.eau -= LITRE;
-        c.change();
+        c.retirer(LITRE);
         Gestes.geste(p, Gestes.Type.REMPLIR);
         level.playSound(null, worldPosition, SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS, 0.8F, 1.1F);
         p.displayClientMessage(Component.literal(c.sale() ? "Bouteille remplie, eau non potable" : "Bouteille d’eau potable"), true);
@@ -212,23 +227,14 @@ public class MaterielBlockEntity extends BlockEntity {
 
     /** Pourquoi rien ne coule au robinet, ou null. */
     @Nullable
-    String refus(@Nullable MaterielBlockEntity c) {
+    String refus(@Nullable Reservoir c) {
         if (!AgriReglages.oui("actif") || materiel().v("actif") == 0) return "Ce robinet ne marche pas pour l’instant";
-        return c == null ? "Relie le robinet à une cuve à pompe avec des tuyaux" : c.eau <= 0 ? "La cuve est vide" : !c.pompe() ? "La pompe de la cuve est à l’arrêt" : null;
+        return c == null ? "Relie le robinet à une cuve avec des tuyaux" : c.eau() <= 0 ? "La cuve est vide" : !c.pompe() ? "La pompe de la cuve est à l’arrêt" : null;
     }
 
     @Nullable
-    MaterielBlockEntity cuve() {
+    Reservoir cuve() {
         return cuve((ServerLevel) level);
-    }
-
-    /** Prend de l'eau à la cuve pour un bac. */
-    void donner(BacBlockEntity b, float quantite) {
-        float q = Math.min(quantite, eau);
-        if (q <= 0) return;
-        b.verser(q, sale);
-        eau -= q;
-        setChanged();
     }
 
     private void verser(float quantite, float salete) {
@@ -361,9 +367,9 @@ public class MaterielBlockEntity extends BlockEntity {
     /** Verse dans les bacs à portée jusqu'au niveau réglé ; faux s'il n'y a pas d'eau. */
     private boolean arroser(ServerLevel level, Materiel m) {
         int conso = m.v("conso");
-        MaterielBlockEntity source = m.reserve > 0 ? this : cuve(level);
+        Reservoir source = m.reserve > 0 ? this : cuve(level);
         sansCuve = source == null || source != this && !source.pompe();
-        if (sansCuve || source.eau <= 0) return false;
+        if (sansCuve || source.eau() <= 0) return false;
         if (conso > 0) Courant.marque(level, worldPosition, m.nom, conso);
         if (m == Materiel.CUVE_A_POMPE || m == Materiel.ROBINET_D_ARROSAGE) return true;
         int max = m.v("bacs"), reste = max;
@@ -372,14 +378,13 @@ public class MaterielBlockEntity extends BlockEntity {
         for (BacBlockEntity b : zone(level, m)) {
             if (reste <= 0) break;
             reste -= Math.min(reste, b.bloc().bac().blocs);
-            float q = Math.min(Math.min(but - b.eau(), 4), source.eau / perte);
+            float q = Math.min(Math.min(but - b.eau(), 4), source.eau() / perte);
             b.automatique(m == Materiel.BRUMISATEUR);
             if (q <= 0.5F) continue;
-            b.verser(q, source.sale);
-            source.eau -= q * perte;
+            b.verser(q, source.salete());
+            source.retirer(q * perte);
             coule = true;
         }
-        if (source != this && coule) source.setChanged();
         servis = max - reste;
         if (m == Materiel.BRUMISATEUR) level.sendParticles(ParticleTypes.CLOUD, worldPosition.getX() + 0.5, worldPosition.getY() + 0.95, worldPosition.getZ() + 0.5, 2, 0.05, 0.05, 0.05, 0.015);
         if (m == Materiel.ASPERSEUR && coule) {
