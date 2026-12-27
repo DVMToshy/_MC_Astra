@@ -274,7 +274,8 @@ public final class PortClient {
         Geste g = gesteDe(entity);
         if (g == null) return false;
         float t = temps(entity, g);
-        return t < g.lache() || g.sort != null && t < g.fin();
+        // Un autre objet n'apparaît qu'une fois la main redescendue.
+        return t < (g.sort != null ? g.fin() : g.lache() + 4);
     }
 
     private static float doux(float t) {
