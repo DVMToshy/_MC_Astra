@@ -9,11 +9,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.Level;
 
 /**
  * Une pièce de tenue (couvre-chef, haut, bas ou chaussures). Elle se range dans l'emplacement d'armure
- * correspondant (clic droit, maj + clic, ou glisser) et protège selon son "armure" (voir Protection).
+ * correspondant (clic droit, maj + clic, ou glisser) et protège selon ses réglages (voir Protection).
  * L'emplacement est synchronisé par Minecraft avec tous les joueurs ; le dessin est fait par OutfitLayer.
  */
 public class OutfitItem extends OutfitPieceItem implements Equipable {
@@ -24,6 +25,12 @@ public class OutfitItem extends OutfitPieceItem implements Equipable {
     @Override
     public EquipmentSlot getEquipmentSlot() {
         return piece().slot();
+    }
+
+    /** Points d'armure : lus à chaque fois, car on peut les changer en jeu. */
+    @Override
+    public ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
+        return Protection.attributs(piece());
     }
 
     @Override

@@ -84,10 +84,15 @@ public final class Marques {
 
     /** Marque laissée par ce mob, pour l'attaque qu'il est en train de faire. */
     public static int de(LivingEntity mob) {
+        Ligne ligne = ligne(mob);
+        return ligne == null ? Blessure.BLEU : de(ligne);
+    }
+
+    /** Ligne du menu de ce mob, pour l'attaque qu'il est en train de faire ; null s'il n'y est pas. */
+    public static Ligne ligne(LivingEntity mob) {
         String cle = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString();
         if (mob instanceof Fossoyeur f && !f.mord()) cle += GRIFFE;
-        Ligne ligne = ligne(cle);
-        return ligne == null ? Blessure.BLEU : de(ligne);
+        return ligne(cle);
     }
 
     private static Ligne ligne(String cle) {
