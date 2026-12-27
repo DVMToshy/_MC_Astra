@@ -75,10 +75,38 @@
           ["non", "À sec", "Elle ne pousse plus, puis meurt."],
           ["non", "Trop plein", "Elle se noie."]
         ]},
-        {"texte": "Une eau *non filtrée* rend la jauge verdâtre et les maladies plus fréquentes. Pose un filtre à eau contre une cuve à pompe pour la nettoyer.", "si": "general.tout.eau_sale"},
+        {"texte": "Une eau *non filtrée* rend la jauge verdâtre et les maladies plus fréquentes. Un traitement de l'eau collé à une cuve à pompe la nettoie : voir *L'eau potable*.", "si": "general.tout.eau_sale"},
         {"texte": "La pluie remplit les bacs à ciel ouvert. De vide à plein : {general.tout.pluie_duree}.", "si": "general.tout.pluie"},
         {"texte": "Mais une pluie qui dure *noie* les plantes : {general.tout.mort_pluie}, et elles meurent. Un toit suffit à les protéger.", "si": "general.tout.mort_pluie"},
         {"texte": "La neige n'arrose pas : elle *gèle* les plantes, qui meurent après {general.tout.mort_gel}. Sous un toit, elles dégèlent.", "si": "general.tout.mort_gel"}
+      ]
+    },
+    {
+      "titre": "L'eau potable", "icone": "bouteille_eau",
+      "pages": [
+        "Une eau de pluie ou de rivière rend malade. Il faut la *recueillir*, puis la *traiter*.",
+        {"chaine": "fut_de_gouttiere + tuyau_d_arrosage > filtre_a_gravite > bouteille_eau"},
+        {"sous": "Recueillir"},
+        {"fiche": "recuperateur_eau", "titre": "Récupérateur de pluie", "texte": "Sous le ciel. {eau.recuperateur_eau.debit} quand il pleut, {eau.recuperateur_eau.reserve} au plus."},
+        {"fiche": "fut_de_gouttiere", "titre": "Fût de gouttière", "texte": "Marche aussi au bord d'un toit. {eau.fut_de_gouttiere.debit} quand il pleut, {eau.fut_de_gouttiere.reserve} au plus."},
+        {"fiche": "citerne_de_pluie", "titre": "Citerne de pluie", "texte": "La plus grande : {eau.citerne_de_pluie.debit} quand il pleut, {eau.citerne_de_pluie.reserve} au plus."},
+        {"fiche": "filet_a_brouillard", "titre": "Filet à brouillard", "texte": "Sous le ciel, toute la nuit même sans pluie : {eau.filet_a_brouillard.debit}."},
+        {"fiche": "condenseur_d_air", "titre": "Condenseur d'air", "texte": "Partout, même sous terre : {eau.condenseur_d_air.debit}. Courant : {eau.condenseur_d_air.conso}."},
+        {"sous": "Rendre potable"},
+        {"fiche": "filtre_a_eau", "titre": "Filtre de fortune", "texte": "{eau.filtre_a_eau.debit}. Un sac de charbon filtre {eau.filtre_a_eau.usure}."},
+        {"fiche": "filtre_a_gravite", "titre": "Filtre à gravité", "texte": "{eau.filtre_a_gravite.debit}. Une cartouche ou un sac de charbon filtre {eau.filtre_a_gravite.usure}."},
+        {"fiche": "alambic", "titre": "Alambic", "texte": "{eau.alambic.debit}, tant que le feu brûle. Bois, charbon, ou un sac de charbon pour {eau.alambic.feu}."},
+        {"fiche": "distillateur_solaire", "titre": "Distillateur solaire", "texte": "{eau.distillateur_solaire.debit}, en plein soleil. Rien à recharger."},
+        {"fiche": "station_de_traitement", "titre": "Station de traitement", "texte": "{eau.station_de_traitement.debit}. Une cartouche filtre {eau.station_de_traitement.usure}. Courant : {eau.station_de_traitement.conso}."},
+        {"sous": "S'en servir"},
+        {"etapes": [
+          "Colle un traitement à un récupérateur, ou relie-les avec des *tuyaux* : l'eau passe toute seule.",
+          "Sans récupérateur, verse l'eau au seau, à l'arrosoir ou à la bouteille.",
+          "Recharge le filtre ou le feu : clic droit, l'objet en main.",
+          "Clic droit avec une *bouteille vide* : elle se remplit."
+        ]},
+        "Reliée à un traitement, une *cuve à pompe* se remplit d'eau potable. Ses robinets remplissent aussi les bouteilles.",
+        {"note": "Regarde la couleur de l'eau : verdâtre, elle n'est pas potable ; bleue, elle l'est."}
       ]
     },
     {

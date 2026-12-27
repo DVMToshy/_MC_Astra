@@ -72,6 +72,7 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.polaroid.client.ViseurPolaroid.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.polaroid.client.Images.class);
         fr.pandoramc.agriculture.client.AgricultureClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.eau.client.EauClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.AgricultureClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.GestesAnimations.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.agriculture.client.LanceRenderer.class);
@@ -245,6 +246,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.ambiance.Ambiance.TYPE.get(), fr.pandoramc.ambiance.client.AmbianceRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.FUITE.get(), fr.pandoramc.agriculture.client.FlaqueRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.MATERIEL.get(), fr.pandoramc.agriculture.client.TuyauxRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.eau.Eau.MACHINE.get(), fr.pandoramc.eau.client.EauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.GREFFE.get(), fr.pandoramc.agriculture.client.GreffeRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);

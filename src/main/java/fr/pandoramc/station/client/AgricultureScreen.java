@@ -31,6 +31,7 @@ public class AgricultureScreen extends Screen {
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     private final Screen parent;
+    private final List<Page> pages;
     private final List<Hit> hits = new ArrayList<>();
     private Map<String, Integer> valeurs = AgriReglages.copie();
     private int page, fiche, defile, reste;
@@ -41,9 +42,20 @@ public class AgricultureScreen extends Screen {
     private long toastAt = -TOAST_MS;
     private String toast = "";
 
+    /** L'agriculture, sans la page de l'eau qui a sa propre tuile. */
     public AgricultureScreen(Screen parent) {
-        super(Component.literal("Agriculture"));
+        this(parent, "Agriculture", AgriReglages.PAGES.stream().filter(p -> !p.id().equals(fr.pandoramc.eau.Machine.PAGE)).toList());
+    }
+
+    /** Une seule page, sous son propre titre. */
+    AgricultureScreen(Screen parent, String titre, String page) {
+        this(parent, titre, AgriReglages.PAGES.stream().filter(p -> p.id().equals(page)).toList());
+    }
+
+    private AgricultureScreen(Screen parent, String titre, List<Page> pages) {
+        super(Component.literal(titre));
         this.parent = parent;
+        this.pages = pages;
         AgriReglages.listener = () -> {
             if (minecraft != null && minecraft.screen == this && !dirty) valeurs = AgriReglages.copie();
         };
@@ -74,7 +86,7 @@ public class AgricultureScreen extends Screen {
         Ui.icon(g, SystemsScreen.icon("retour"), x0 + 12, y0 + 12, 10);
         hit(x0 + 8, y0 + 8, 18, 18, this::onClose);
         g.drawString(font, Ui.modern("Systèmes"), x0 + 33, y0 + 6, 0xFF8E9298, false);
-        g.drawString(font, Ui.modernTitle("Agriculture"), x0 + 33, y0 + 17, Ui.TEXT, false);
+        g.drawString(font, Ui.modernTitle(title.getString()), x0 + 33, y0 + 17, Ui.TEXT, false);
         Component act = Ui.modernBold(dirty ? "Actualiser •" : "Actualiser"), remet = Ui.modernBold("Valeurs de base");
         int bw = font.width(act) + 20, bx = x0 + w - bw - 10, vw = font.width(remet) + 20, vx = bx - vw - 6;
         bouton(g, act, bx, y0 + 9, bw, sur(bx, y0 + 9, bw, 16) ? 0xFF3DBA6F : 0xFF30A55E, () -> {
@@ -85,7 +97,6 @@ public class AgricultureScreen extends Screen {
         bouton(g, remet, vx, y0 + 9, vw, sur(vx, y0 + 9, vw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, this::remettre);
         g.fill(x0, y0 + HEAD, x0 + w, y0 + HEAD + 1, 0x18FFFFFF);
         g.fill(x0 + LISTE, y0 + HEAD, x0 + LISTE + 1, y0 + h, 0x18FFFFFF);
-        List<Page> pages = AgriReglages.PAGES;
         int ligne = Math.min(21, (h - HEAD - 8) / pages.size());
         for (int i = 0; i < pages.size(); i++) {
             int n = i, y = y0 + HEAD + 5 + i * ligne;
@@ -122,7 +133,7 @@ public class AgricultureScreen extends Screen {
     }
 
     private int contenu(GuiGraphics g, int x, int y, int w) {
-        Page p = AgriReglages.PAGES.get(page);
+        Page p = pages.get(page);
         Fiche f = p.fiches().get(fiche);
         if (p.fiches().size() > 1) {
             int cols = w / 24;
@@ -143,7 +154,7 @@ public class AgricultureScreen extends Screen {
             g.drawString(font, Ui.modernTitle(f.nom()), x, y, Ui.TEXT, false);
             y += 15;
         }
-        if (page == 0) {
+        if (p.id().equals("general")) {
             Component lire = Ui.modernBold("Lire le guide du jardinier"), recevoir = Ui.modernBold("Recevoir le livre");
             int lw = font.width(lire) + 20, rw = font.width(recevoir) + 20;
             bouton(g, lire, x, y, lw, sur(x, y, lw, 16) ? 0x30FFFFFF : 0x1CFFFFFF, () -> minecraft.setScreen(new GuideScreen("agriculture").depuis(this)));
@@ -229,7 +240,7 @@ public class AgricultureScreen extends Screen {
 
     /** Remet la fiche ouverte comme au départ (il reste à actualiser). */
     private void remettre() {
-        Page p = AgriReglages.PAGES.get(page);
+        Page p = pages.get(page);
         Fiche f = p.fiches().get(fiche);
         for (Param c : f.params()) valeurs.put(AgriReglages.cle(p.id(), f.id(), c.id()), c.base());
         dirty = true;

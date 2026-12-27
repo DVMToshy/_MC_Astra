@@ -4,7 +4,6 @@ import java.util.List;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -20,14 +19,9 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-
-import fr.pandoramc.PandoraMC;
-import fr.pandoramc.content.GiantPartBlock;
 
 /** Arrosoir : se remplit dans de l'eau (0 à 100 %), puis verse tant qu'on reste appuyé sur un bac (voir {@link Gestes}). */
 public class ArrosoirItem extends Item {
@@ -48,7 +42,7 @@ public class ArrosoirItem extends Item {
         return s.getOrDefault(Agriculture.EAU_SALE.get(), false);
     }
 
-    static void remplir(ItemStack s, float eau, boolean sale) {
+    public static void remplir(ItemStack s, float eau, boolean sale) {
         s.set(Agriculture.EAU.get(), Math.clamp(eau, 0F, 100F));
         s.set(Agriculture.EAU_SALE.get(), sale && eau > 0);
     }
@@ -72,22 +66,13 @@ public class ArrosoirItem extends Item {
         return InteractionResultHolder.sidedSuccess(s, level.isClientSide);
     }
 
-    /** Chaudron, récupérateur d'eau de pluie (non filtrée) ou filtre de fortune (propre). */
+    /** Chaudron. Les récupérateurs et les filtres ont leur propre réserve (voir {@link fr.pandoramc.eau.EauBlock}). */
     @Override
     public InteractionResult useOn(UseOnContext c) {
         BlockPos pos = c.getClickedPos();
-        BlockState state = c.getLevel().getBlockState(pos);
-        if (state.getBlock() instanceof GiantPartBlock) state = c.getLevel().getBlockState(GiantPartBlock.main(state, pos));
-        boolean filtre = bloc(state, "filtre_a_eau");
-        if (c.getPlayer() == null || !filtre && !bloc(state, "recuperateur_eau") && !state.is(Blocks.WATER_CAULDRON)) return InteractionResult.PASS;
-        puiser(c.getLevel(), c.getPlayer(), c.getItemInHand(), pos, !filtre);
+        if (c.getPlayer() == null || !c.getLevel().getBlockState(pos).is(Blocks.WATER_CAULDRON)) return InteractionResult.PASS;
+        puiser(c.getLevel(), c.getPlayer(), c.getItemInHand(), pos, true);
         return InteractionResult.sidedSuccess(c.getLevel().isClientSide);
-    }
-
-    static boolean bloc(BlockState state, String id) {
-        Block b = state.getBlock();
-        var cle = BuiltInRegistries.BLOCK.getKey(b);
-        return cle.getNamespace().equals(PandoraMC.MODID) && cle.getPath().equals(id);
     }
 
     @Override

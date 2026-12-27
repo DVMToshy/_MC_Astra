@@ -181,7 +181,7 @@ public final class Gestes {
     }
 
     /** Un geste d'un instant, qui n'est pas sur un bac (table de semis, arrosoir qu'on remplit). */
-    static void geste(ServerPlayer p, Type type) {
+    public static void geste(ServerPlayer p, Type type) {
         montrer(p, type, true);
         montrer(p, type, false);
     }
@@ -269,7 +269,7 @@ public final class Gestes {
         p.displayClientMessage(Component.literal(texte + avis), true);
     }
 
-    static void donner(ServerPlayer p, ItemStack s) {
+    public static void donner(ServerPlayer p, ItemStack s) {
         ItemStack nommer = Variete.aNommer(s) ? s.copy() : ItemStack.EMPTY;
         if (!p.getInventory().add(s)) p.drop(s, false);
         if (!nommer.isEmpty()) Variete.demander(p, nommer);

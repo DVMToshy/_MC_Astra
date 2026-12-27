@@ -12,6 +12,7 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import fr.pandoramc.content.GiantPartBlock;
+import fr.pandoramc.eau.EauBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -73,7 +74,16 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     public static final double ECART = 2.25;
     private static final double RAYON = 1.8;
     /** Change à chaque tuyau ou matériel d'arrosage posé ou retiré : les machines refont alors leur branchement. */
-    static int version;
+    private static int version;
+
+    /** Change à chaque fois que les branchements sont à refaire. */
+    public static int version() {
+        return version;
+    }
+
+    public static void change() {
+        version++;
+    }
 
     private final MapCodec<TuyauBlock> codec;
 
@@ -185,7 +195,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     }
 
     /** Une machine vient d'être posée : les tuyaux voisins qui ont un bout libre s'y branchent. */
-    static void brancher(Level level, BlockPos machine) {
+    public static void brancher(Level level, BlockPos machine) {
         for (BlockPos c : cases(level, machine)) for (Direction d : Direction.values()) {
             BlockPos q = c.relative(d);
             BlockState s = level.getBlockState(q);
@@ -227,12 +237,12 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
 
     // ---- les raccords ----
 
-    /** La cuve, la rampe ou l'asperseur qui occupe cette case, ou null. */
+    /** La cuve, la rampe, l'asperseur ou la machine à eau qui occupe cette case, ou null. */
     @Nullable
     static BlockPos machine(BlockGetter level, BlockPos p) {
         BlockState s = level.getBlockState(p);
         if (s.getBlock() instanceof GiantPartBlock) s = level.getBlockState(p = GiantPartBlock.main(s, p));
-        return s.getBlock() instanceof MaterielBlock m && m.materiel().prise() ? p : null;
+        return s.getBlock() instanceof EauBlock || s.getBlock() instanceof MaterielBlock m && m.materiel().prise() ? p : null;
     }
 
     /** Ce tuyau se raccorde-t-il de ce côté ? */
@@ -375,14 +385,21 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
 
     // ---- l'eau ----
 
-    /** Les cases d'une machine : son bloc, et le morceau du dessus si elle est haute. */
+    /** Les cases d'une machine : son bloc, et le morceau du dessus si elle est haute ; toutes ses cases pour une machine à eau. */
     public static List<BlockPos> cases(BlockGetter level, BlockPos p) {
+        BlockState s = level.getBlockState(p);
+        if (s.getBlock() instanceof EauBlock b) return b.cases(s, p);
         BlockState h = level.getBlockState(p.above());
         return h.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(h, p.above()).equals(p) ? List.of(p, p.above()) : List.of(p);
     }
 
-    /** Ce qui est au bout des tuyaux d'une machine : les cuves, de la plus proche à la plus loin, et les tuyaux traversés. */
-    record Reseau(List<BlockPos> cuves, List<BlockPos> tuyaux) {}
+    /** Ce qui est au bout des tuyaux d'une machine : les cuves et les machines à eau, de la plus proche à la plus loin, et les tuyaux traversés. */
+    record Reseau(List<BlockPos> cuves, List<BlockPos> eaux, List<BlockPos> tuyaux) {}
+
+    /** Les machines à eau au bout des tuyaux de celle-ci. */
+    public static List<BlockPos> eaux(Level level, BlockPos depart) {
+        return reseau(level, depart, Materiel.CUVE_A_POMPE.v("longueur")).eaux();
+    }
 
     /**
      * Suit les tuyaux depuis cette machine. L'eau traverse aussi les rampes et les
@@ -390,7 +407,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
      */
     static Reseau reseau(Level level, BlockPos depart, int max) {
         record Etape(BlockPos p, int loin) {}
-        List<BlockPos> cuves = new ArrayList<>(), tuyaux = new ArrayList<>();
+        List<BlockPos> cuves = new ArrayList<>(), eaux = new ArrayList<>(), tuyaux = new ArrayList<>();
         Set<BlockPos> vus = new LinkedHashSet<>();
         ArrayDeque<Etape> file = new ArrayDeque<>();
         file.add(new Etape(depart, 0));
@@ -411,6 +428,10 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
                 BlockPos m = machine(level, q);
                 if (m == null || vus.contains(m)) continue;
                 BlockState t = level.getBlockState(m);
+                if (t.getBlock() instanceof EauBlock) {
+                    if (tuyau && vus.add(m)) eaux.add(m);
+                    continue;
+                }
                 boolean boutABout = !tuyau && t.is(s.getBlock()) && t.getValue(FACING) == s.getValue(FACING) && d.getAxis() == s.getValue(FACING).getClockWise().getAxis()
                         && ((MaterielBlock) t.getBlock()).materiel() == Materiel.RAMPE_GOUTTEURS;
                 if (!tuyau && !boutABout) continue;
@@ -419,6 +440,6 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
                 else file.add(new Etape(m, e.loin));
             }
         }
-        return new Reseau(cuves, tuyaux);
+        return new Reseau(cuves, eaux, tuyaux);
     }
 }

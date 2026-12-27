@@ -112,6 +112,14 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         this.parts = parts == null || parts.offsets.isEmpty() ? null : parts;
     }
 
+    /** Toutes les cases qu'il occupe : la sienne et celles de ses morceaux. */
+    public java.util.List<BlockPos> cases(BlockState state, BlockPos pos) {
+        if (parts == null) return java.util.List.of(pos);
+        java.util.List<BlockPos> l = new java.util.ArrayList<>(java.util.List.of(pos));
+        for (BlockPos d : parts.cells(shapeIndex(state))) l.add(pos.offset(d));
+        return l;
+    }
+
     GiantBlocks.Parts parts() {
         return parts;
     }

@@ -7,7 +7,8 @@ import java.util.Objects;
 
 import org.jetbrains.annotations.Nullable;
 
-import fr.pandoramc.content.GiantPartBlock;
+import fr.pandoramc.eau.Eau;
+import fr.pandoramc.eau.EauBlockEntity;
 import fr.pandoramc.generateur.Bases;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,6 +35,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Une lampe ou un arrosage : une fois par seconde, il vérifie le courant et l'eau, puis sert les bacs à sa portée. */
 public class MaterielBlockEntity extends BlockEntity {
+    /** Un litre, en % de bac : un seau de 10 L en remplit 4. */
+    private static final float LITRE = 40;
+
     private boolean marche = true, grille, courant;
     /** Blocs de bac servis en ce moment. */
     private int servis;
@@ -49,9 +53,11 @@ public class MaterielBlockEntity extends BlockEntity {
     private BlockPos source;
     private int porteur = -1;
     /** Ce qui est au bout des tuyaux, et quand on l'a cherché. */
-    private TuyauBlock.Reseau reseau = new TuyauBlock.Reseau(List.of(), List.of());
+    private TuyauBlock.Reseau reseau = new TuyauBlock.Reseau(List.of(), List.of(), List.of());
     /** Cuve : tuyaux qui fuient, et secondes de pompage avant la prochaine fuite (-1 : à tirer). */
     private int fuites, prochaine = -1;
+    /** Cuve : récupérateurs et traitements collés à elle ou au bout de ses tuyaux. */
+    private List<BlockPos> voisins = List.of();
     private int vuVersion = -1;
     private long vuHeure;
 
@@ -111,10 +117,11 @@ public class MaterielBlockEntity extends BlockEntity {
 
     private void chercher(ServerLevel level) {
         long h = level.getGameTime();
-        if (vuVersion != TuyauBlock.version || Math.abs(h - vuHeure) >= 200) {
+        if (vuVersion != TuyauBlock.version() || Math.abs(h - vuHeure) >= 200) {
             reseau = TuyauBlock.reseau(level, worldPosition, Materiel.CUVE_A_POMPE.v("longueur"));
             fuites = (int) reseau.tuyaux().stream().filter(p -> TuyauBlock.fuit(level.getBlockState(p))).count();
-            vuVersion = TuyauBlock.version;
+            voisins = EauBlockEntity.autour(level, worldPosition, reseau.eaux());
+            vuVersion = TuyauBlock.version();
             vuHeure = h;
         }
     }
@@ -186,6 +193,23 @@ public class MaterielBlockEntity extends BlockEntity {
         p.displayClientMessage(Component.literal(c.sale() ? "Arrosoir rempli, eau non filtrée" : "Arrosoir rempli, eau propre"), true);
     }
 
+    /** Robinet : remplit une bouteille vide avec l'eau de la cuve. */
+    void bouteille(ServerPlayer p, ItemStack vide) {
+        MaterielBlockEntity c = cuve(p.serverLevel());
+        String refus = refus(c);
+        if (refus == null && c.eau < LITRE) refus = "La cuve est vide";
+        if (refus != null) {
+            p.displayClientMessage(Component.literal(refus), true);
+            return;
+        }
+        Eau.remplir(p, vide, c.sale());
+        c.eau -= LITRE;
+        c.change();
+        Gestes.geste(p, Gestes.Type.REMPLIR);
+        level.playSound(null, worldPosition, SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS, 0.8F, 1.1F);
+        p.displayClientMessage(Component.literal(c.sale() ? "Bouteille remplie, eau non potable" : "Bouteille d’eau potable"), true);
+    }
+
     /** Pourquoi rien ne coule au robinet, ou null. */
     @Nullable
     String refus(@Nullable MaterielBlockEntity c) {
@@ -255,12 +279,12 @@ public class MaterielBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        TuyauBlock.version++;
+        TuyauBlock.change();
     }
 
     @Override
     public void setRemoved() {
-        TuyauBlock.version++;
+        TuyauBlock.change();
         super.setRemoved();
     }
 
@@ -318,17 +342,20 @@ public class MaterielBlockEntity extends BlockEntity {
         return fuites * 7919 + Objects.hashCode(source) * 7 + ((servis * 101 + Math.round(niveau() * 50)) * 2 + (courant ? 1 : 0)) * 4 + (sansCuve ? 2 : 0) + (sale() ? 1 : 0);
     }
 
-    /** Cuve : la pluie la remplit (à ciel ouvert ou à côté d'un récupérateur), un filtre collé à elle nettoie son eau. */
+    /**
+     * Cuve : la pluie la remplit à ciel ouvert. Les traitements voisins lui donnent leur eau potable et nettoient la sienne ;
+     * sans traitement, elle prend l'eau des récupérateurs telle quelle.
+     */
     private void recueillir(ServerLevel level) {
-        boolean recup = level.isRaining() && level.canSeeSky(worldPosition.above(2));
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            BlockPos p = worldPosition.relative(d);
-            BlockState s = level.getBlockState(p);
-            if (s.getBlock() instanceof GiantPartBlock) s = level.getBlockState(GiantPartBlock.main(s, p));
-            if (ArrosoirItem.bloc(s, "filtre_a_eau")) sale = Math.max(0, sale - 1F / 120);
-            recup |= level.isRaining() && ArrosoirItem.bloc(s, "recuperateur_eau");
+        chercher(level);
+        if (level.isRaining() && level.canSeeSky(worldPosition.above(2))) verser(5, 1);
+        List<EauBlockEntity> l = EauBlockEntity.machines(level, voisins);
+        boolean traite = l.stream().anyMatch(e -> e.machine().traite());
+        for (EauBlockEntity e : l) {
+            if (e.machine().traite() != traite) continue;
+            verser(e.prendre(traite, Math.min(2, (capacite() - eau) / LITRE)) * LITRE, traite ? 0 : 1);
+            if (traite && sale > 0 && eau > 0) sale = Math.max(0, sale - e.nettoyer(sale * eau / LITRE) * LITRE / eau);
         }
-        if (recup) verser(5, 1);
     }
 
     /** Verse dans les bacs à portée jusqu'au niveau réglé ; faux s'il n'y a pas d'eau. */

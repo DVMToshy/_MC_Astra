@@ -121,6 +121,7 @@ public final class ContentItems {
             if (json.has("bac")) fr.pandoramc.agriculture.Agriculture.addBac(block);
             if (json.has("tuyau")) fr.pandoramc.agriculture.Agriculture.addTuyau(block);
             if (json.has("materiel")) fr.pandoramc.agriculture.Agriculture.addMateriel(block);
+            if (json.has("eau")) fr.pandoramc.eau.Eau.add(block);
             if (json.has("engrais")) fr.pandoramc.agriculture.Agriculture.addEngrais(block);
             if (json.has("greffe")) fr.pandoramc.agriculture.Agriculture.addGreffe(block);
             if (json.has("ensachage")) fr.pandoramc.labo.Labo.addTable(id);
@@ -241,6 +242,7 @@ public final class ContentItems {
         if (json.has("bac")) return fr.pandoramc.agriculture.BacBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("bac"));
         if (json.has("tuyau")) return fr.pandoramc.agriculture.TuyauBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("materiel")) return fr.pandoramc.agriculture.MaterielBlock.creer(props, box, json.get("id").getAsString());
+        if (json.has("eau")) return fr.pandoramc.eau.EauBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("engrais")) return fr.pandoramc.agriculture.EngraisBlock.creer(props, box, json.get("id").getAsString());
         if (json.has("greffe")) return new fr.pandoramc.agriculture.GreffeBlock(props, box);
         if (json.has("labo")) return fr.pandoramc.labo.LaboBlock.fromJson(props, box, json);
