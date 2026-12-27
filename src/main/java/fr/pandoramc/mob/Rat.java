@@ -217,12 +217,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     @Override
     public @Nullable SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
                                                   MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
-        int count = colors().length;
-        int mask = Mobs.get(id(), Mobs.VARIANTS) & ((1 << count) - 1);
-        if (mask == 0) mask = 1;
-        int pick = random.nextInt(count);
-        while ((mask & (1 << pick)) == 0) pick = (pick + 1) % count;
-        setVariant(pick);
+        setVariant(Mobs.pickVariant(this, level, spawnType));
         return super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
     }
 

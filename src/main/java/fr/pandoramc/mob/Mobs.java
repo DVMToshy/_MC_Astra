@@ -18,9 +18,12 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.common.NeoForge;
@@ -175,7 +178,13 @@ public final class Mobs {
     public record Anim(String id, String label) {}
 
     /** Une couleur du monstre : son nom et une teinte pour la reconnaître dans le menu. */
-    public record Variant(String name, int color) {}
+    public record Variant(String name, int color) {
+        /** Nom sans accents ni majuscules (« mute »), gardé dans la sauvegarde des zones. */
+        public String key() {
+            return java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                    .toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
+        }
+    }
 
     public record Def(String id, String name, String desc, int color,
                       Supplier<? extends EntityType<? extends LivingEntity>> type,
@@ -219,6 +228,11 @@ public final class Mobs {
 
         /** Change sa couleur. */
         void setVariant(int variant);
+
+        /** Sa couleur, dans l'ordre de {@link Def#variants()} ; -1 s'il n'en a pas (bandit). */
+        default int getVariant() {
+            return -1;
+        }
 
         /** Aperçu dans le menu : animation jouée, temps écoulé (en ticks) et couleur. */
         void preview(String anim, float ticks, int variant);
@@ -405,6 +419,30 @@ public final class Mobs {
         if (v != null) return v;
         Def d = def(mob);
         return d == null ? 0 : d.base(key);
+    }
+
+    /** Le monstre du mod de ce type, ou null. */
+    public static @Nullable Def def(EntityType<?> type) {
+        for (Def d : DEFS) if (d.type().get() == type) return d;
+        return null;
+    }
+
+    /**
+     * À l'apparition : une couleur au hasard parmi celles cochées dans le menu, sans celles que la zone interdit
+     * (sauf si le monstre est voulu par quelqu'un : œuf, commande…).
+     */
+    public static int pickVariant(Mob mob, ServerLevelAccessor level, MobSpawnType spawnType) {
+        Def d = def(mob.getType());
+        if (d == null || d.variants().isEmpty()) return 0;
+        int mask = d.clamp(VARIANTS, get(d.id(), VARIANTS));
+        if (Zones.blockable(spawnType)) {
+            int allowed = mask & ~Zones.blockedVariants(d, level.getLevel().dimension().location().toString(), mob.getX(), mob.getZ());
+            // Tout est interdit ici : l'apparition est refusée ailleurs (MobNetwork), la couleur n'a pas d'importance.
+            if (allowed != 0) mask = allowed;
+        }
+        int n = mob.getRandom().nextInt(Integer.bitCount(mask));
+        while (n-- > 0) mask &= mask - 1;
+        return Integer.numberOfTrailingZeros(mask);
     }
 
     // ---- JSON ----

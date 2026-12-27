@@ -237,7 +237,7 @@ public final class MobNetwork {
         if (mob.hasCustomName() || mob.isLeashed() || mob.isPersistenceRequired()) return false;
         if (mob.isPassenger() || mob.isVehicle()) return false;
         if (mob instanceof OwnableEntity owned && owned.getOwnerUUID() != null) return false;
-        return Zones.blocked(mob.getType(), mob.level().dimension().location().toString(), mob.getX(), mob.getZ());
+        return Zones.blocked(mob);
     }
 
     /** Retire tout de suite les mobs déjà présents qui sont maintenant interdits (après un changement dans le menu). */
@@ -267,7 +267,8 @@ public final class MobNetwork {
         Mob mob = event.getEntity();
         ServerLevel level = event.getLevel().getLevel();
         String dim = level.dimension().location().toString();
-        if (Zones.blocked(mob.getType(), dim, event.getX(), event.getZ())) {
+        if (Zones.blocked(mob.getType(), dim, event.getX(), event.getZ())
+                || Zones.noVariantLeft(mob.getType(), dim, event.getX(), event.getZ())) {
             event.setSpawnCancelled(true);
             return;
         }
