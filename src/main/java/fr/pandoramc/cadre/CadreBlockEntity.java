@@ -48,7 +48,7 @@ public class CadreBlockEntity extends BlockEntity {
     /** Serveur : choisit la photo, le cadre et la taille, une seule fois. */
     void tirer(RandomSource hasard) {
         if (tirage != null || level == null || level.isClientSide) return;
-        tirage = Cadres.tirer(hasard);
+        tirage = Cadres.tirer(hasard, getBlockState().getBlock() instanceof CadreBlock c ? c.indice() : null);
         setChanged();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }

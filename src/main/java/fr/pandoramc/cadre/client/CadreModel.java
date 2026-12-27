@@ -104,7 +104,9 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
             TextureAtlasSprite sprite = q.getSprite();
             boolean estPhoto = sprite.contents().name().getPath().endsWith("_1");   // la photo d'exemple du modèle
             if (estPhoto && t.vide()) continue;
-            if (estPhoto && code != null && !code.isEmpty() && q.getDirection() == Direction.NORTH) CodePhoto.ecrire(out, n, sprite, Direction.rotate(m, Direction.NORTH), t.photo(), code);
+            if (estPhoto && code != null && !code.isEmpty() && (q.getDirection() == Direction.NORTH || q.getDirection() == Direction.UP)) {
+                CodePhoto.ecrire(out, n, sprite, Direction.rotate(m, q.getDirection()), t.photo(), code);
+            }
             if (estPhoto) changerPhoto(n.getVertices(), sprite, photo);
             out.add(new BakedQuad(n.getVertices(), q.getTintIndex(), Direction.rotate(m, q.getDirection()), estPhoto ? photo : sprite, q.isShade(), q.hasAmbientOcclusion()));
         }
@@ -113,10 +115,12 @@ public class CadreModel extends BakedModelWrapper<BakedModel> {
 
     /** Du modèle tourné vers le nord au cadre tel qu'il est posé. */
     static Matrix4f place(BlockState state, Tirage t) {
-        double[] o = CadreBlock.centre(state.getValue(CadreBlock.MUR));
+        boolean mur = state.getValue(CadreBlock.MUR);
+        double[] o = CadreBlock.centre(mur);
+        float penche = (float) Math.toRadians(t.penche());
         float x = (float) o[0] / 16, y = (float) o[1] / 16, z = (float) o[2] / 16;
         return new Matrix4f().translate(0.5F, 0, 0.5F).rotateY((float) Math.toRadians(-CadreBlock.angle(state))).translate(-0.5F, 0, -0.5F)
-                .translate(x, y, z).scale(t.taille()).translate(-x, -y, -z);
+                .translate(x, y, z).rotate(penche, 0, mur ? 0 : 1, mur ? 1 : 0).scale(t.taille()).translate(-x, -y, -z);
     }
 
     /** L'endroit de la photo dans un modèle de cadre : 4 coins { x, y, z, u, v }, ou null. */

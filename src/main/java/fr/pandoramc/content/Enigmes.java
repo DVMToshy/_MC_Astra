@@ -37,20 +37,22 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
- * Coffres énigmes (blocs avec "enigme": true) : leur code est écrit sur un cadre photo posé dans le monde.
- * Le staff (ou un joueur en créatif) les relie : accroupi + clic droit sur le coffre, puis clic droit sur le cadre. Le serveur tire
- * un code, l'écrit sur la photo, et le coffre ne s'ouvre plus qu'avec ce code. Dedans : le loot réglé dans Systèmes › Loot.
- * Quand le loot réapparaît, un nouveau code peut remplacer l'ancien, sur le coffre et sur la photo.
+ * Coffres énigmes (blocs avec "enigme": true) : leur code est écrit sur un indice posé dans le monde (cadre photo, post-it, note,
+ * ardoise, graffiti). Le staff (ou un joueur en créatif) les relie : accroupi + clic droit sur le coffre, puis clic droit sur l'indice.
+ * Le serveur tire un code, l'écrit sur l'indice, et le coffre ne s'ouvre plus qu'avec ce code. Un clic sur un 2e indice juste après
+ * coupe le code en deux : les 2 premiers chiffres sur l'un, les 2 derniers sur l'autre. Dedans : le loot réglé dans Systèmes › Loot.
+ * Quand le loot réapparaît, un nouveau code peut remplacer l'ancien, sur le coffre et sur ses indices.
  */
 public final class Enigmes {
-    /** Temps pour cliquer sur la photo après avoir choisi le coffre. */
-    private static final int DELAI = 20 * 120;
+    /** Temps pour cliquer sur l'indice après avoir choisi le coffre, puis sur un 2e indice. */
+    private static final int DELAI = 20 * 120, DELAI_2 = 20 * 45;
     /** Il faut être tout contre le coffre pour l'ouvrir (la fouille se ferme quand on s'éloigne). */
     private static final double PRES = 2.5;
 
-    private record Choix(GlobalPos coffre, long fin) {}
+    /** @param premier l'indice qui vient d'être relié à ce coffre (null : pas encore) */
+    private record Choix(GlobalPos coffre, long fin, BlockPos premier) {}
 
-    /** Serveur : coffre choisi par chaque membre du staff, en attente de sa photo. */
+    /** Serveur : coffre choisi par chaque membre du staff, en attente de ses indices. */
     private static final Map<UUID, Choix> CHOIX = new HashMap<>();
 
     private Enigmes() {}
@@ -73,7 +75,7 @@ public final class Enigmes {
         player.displayClientMessage(Component.literal(texte), true);
     }
 
-    // ---------------------------------------------------------------- relier un coffre à une photo
+    // ---------------------------------------------------------------- relier un coffre à ses indices
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void surClic(PlayerInteractEvent.RightClickBlock event) {
@@ -97,18 +99,18 @@ public final class Enigmes {
             Choix choix = CHOIX.remove(player.getUUID());
             if (choix != null && sl.getServer().overworld().getGameTime() <= choix.fin()) {
                 fini(event);
-                if (!choix.coffre().dimension().equals(level.dimension())) dire(sp, "Le coffre énigme et la photo doivent être dans le même monde.");
-                else relier(sp, sl, choix.coffre().pos(), cadre);
+                if (!choix.coffre().dimension().equals(level.dimension())) dire(sp, "Le coffre énigme et l'indice doivent être dans le même monde.");
+                else relier(sp, sl, choix, cadre);
             } else if (player.isShiftKeyDown() && !construit(event.getItemStack())) {
                 fini(event);
                 BlockPos lie = cadre.coffre();
                 dire(sp, lie == null ? "Choisis d'abord un coffre énigme : accroupi + clic droit dessus."
-                        : "Cette photo donne le code du coffre énigme en " + lie.getX() + " " + lie.getY() + " " + lie.getZ() + ".");
+                        : "Cet indice donne " + (cadre.code().contains("_") ? "la moitié du" : "le") + " code du coffre énigme en " + lie.getX() + " " + lie.getY() + " " + lie.getZ() + ".");
             }
         }
     }
 
-    /** Un bloc à poser en main (sauf un coffre ou un cadre, qu'on a souvent encore en main juste après les avoir posés). */
+    /** Un bloc à poser en main (sauf un coffre ou un indice, qu'on a souvent encore en main juste après les avoir posés). */
     private static boolean construit(ItemStack stack) {
         return stack.getItem() instanceof BlockItem b && !(b.getBlock() instanceof ContentDoorBlock) && !(b.getBlock() instanceof CadreBlock);
     }
@@ -120,30 +122,46 @@ public final class Enigmes {
 
     private static void choisir(ServerPlayer player, ServerLevel level, BlockPos pos) {
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity coffre)) return;
-        CHOIX.put(player.getUUID(), new Choix(GlobalPos.of(level.dimension(), pos), player.server.overworld().getGameTime() + DELAI));
+        CHOIX.put(player.getUUID(), new Choix(GlobalPos.of(level.dimension(), pos), player.server.overworld().getGameTime() + DELAI, null));
         signe(player, level, pos);
         level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.5F, 1.4F);
         dire(player, (coffre.hasCode() ? "Coffre énigme choisi (code actuel : " + coffre.code() + ")." : "Coffre énigme choisi.")
-                + " Maintenant, clic droit sur une photo posée.");
+                + " Maintenant, clic droit sur un indice posé (photo, post-it...).");
     }
 
-    private static void relier(ServerPlayer player, ServerLevel level, BlockPos pos, CadreBlockEntity cadre) {
+    private static void relier(ServerPlayer player, ServerLevel level, Choix choix, CadreBlockEntity cadre) {
+        BlockPos pos = choix.coffre().pos(), indice = cadre.getBlockPos().immutable(), premier = choix.premier();
         if (!est(level.getBlockState(pos).getBlock()) || !(level.getBlockEntity(pos) instanceof DoorBlockEntity coffre)) {
             dire(player, "Ce coffre énigme n'existe plus.");
             return;
         }
-        BlockPos photo = cadre.getBlockPos().immutable();
-        // Un coffre a une seule photo, une photo un seul coffre : on défait les anciens liens.
-        if (coffre.cadre != null && !coffre.cadre.equals(photo)) effacer(level, coffre.cadre, pos);
-        if (cadre.coffre() != null && !cadre.coffre().equals(pos) && level.getBlockEntity(cadre.coffre()) instanceof DoorBlockEntity ancien
-                && photo.equals(ancien.cadre)) ancien.relier("", null);
-        String code = tirer(level, coffre);
-        coffre.relier(code, photo);
-        cadre.ecrire(code, pos.immutable());
-        signe(player, level, photo);
+        if (indice.equals(premier)) {   // encore le même : on attend toujours un autre indice
+            CHOIX.put(player.getUUID(), choix);
+            dire(player, "Déjà relié. Clique sur un autre indice pour couper le code en deux.");
+            return;
+        }
+        boolean deux = premier != null && premier.equals(coffre.cadre) && coffre.cadre2 == null && relie(level, premier, pos);
+        // Un indice ne sert qu'à un seul coffre : l'ancien coffre de celui-ci n'a plus de code, et son autre moitié s'efface.
+        BlockPos autre = cadre.coffre();
+        if (autre != null && !autre.equals(pos) && level.getBlockEntity(autre) instanceof DoorBlockEntity ancien && (indice.equals(ancien.cadre) || indice.equals(ancien.cadre2))) {
+            if (ancien.cadre != null) effacer(level, ancien.cadre, autre);
+            if (ancien.cadre2 != null) effacer(level, ancien.cadre2, autre);
+            ancien.relier("", null, null);
+        }
+        if (!deux) {   // on repart de zéro : les anciens indices de ce coffre s'effacent
+            if (coffre.cadre != null) effacer(level, coffre.cadre, pos);
+            if (coffre.cadre2 != null) effacer(level, coffre.cadre2, pos);
+        }
+        String code = deux ? coffre.code() : tirer(level, coffre);
+        ecrire(level, pos, coffre, code, deux ? premier : indice, deux ? indice : null);
+        signe(player, level, indice);
         signe(player, level, pos);
-        level.playSound(null, photo, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 0.8F, 1.1F);
-        dire(player, "Relié ! Le code " + code + " est écrit sur la photo et ouvre le coffre énigme.");
+        level.playSound(null, indice, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 0.8F, 1.1F);
+        if (deux) dire(player, "Code coupé en deux : " + code.substring(0, 2) + " sur le premier indice, " + code.substring(2) + " sur celui-ci.");
+        else {
+            CHOIX.put(player.getUUID(), new Choix(choix.coffre(), player.server.overworld().getGameTime() + DELAI_2, indice));
+            dire(player, "Relié ! Code : " + code + ". Pour le couper en deux, clique sur un 2e indice.");
+        }
     }
 
     private static String tirer(ServerLevel level, DoorBlockEntity coffre) {
@@ -152,7 +170,18 @@ public final class Enigmes {
         return code;
     }
 
-    /** Efface le code de la photo, si elle est bien reliée à ce coffre. */
+    private static boolean relie(ServerLevel level, BlockPos indice, BlockPos coffre) {
+        return level.getBlockEntity(indice) instanceof CadreBlockEntity cadre && coffre.equals(cadre.coffre());
+    }
+
+    /** Écrit ce code sur l'indice, ou une moitié sur chacun des deux ; le tiret garde la place des chiffres qui sont sur l'autre. */
+    private static void ecrire(ServerLevel level, BlockPos pos, DoorBlockEntity coffre, String code, BlockPos un, BlockPos deux) {
+        coffre.relier(code, un, deux);
+        if (level.getBlockEntity(un) instanceof CadreBlockEntity c) c.ecrire(deux == null ? code : code.substring(0, 2) + "__", pos.immutable());
+        if (deux != null && level.getBlockEntity(deux) instanceof CadreBlockEntity c) c.ecrire("__" + code.substring(2), pos.immutable());
+    }
+
+    /** Efface le code de l'indice, s'il est bien relié à ce coffre. */
     private static void effacer(ServerLevel level, BlockPos photo, BlockPos coffre) {
         if (level.getBlockEntity(photo) instanceof CadreBlockEntity cadre && coffre.equals(cadre.coffre())) cadre.ecrire("", null);
     }
@@ -176,7 +205,7 @@ public final class Enigmes {
             Keypad.open(player, pos, false);
         } else {
             level.playSound(null, pos, SoundEvents.CHEST_LOCKED, SoundSource.BLOCKS, 0.7F, 1.2F);
-            dire(player, peutRelier(player) ? "Coffre énigme sans photo : accroupi + clic droit dessus, puis clic droit sur une photo posée." : "Verrouillé");
+            dire(player, peutRelier(player) ? "Coffre énigme sans indice : accroupi + clic droit dessus, puis clic droit sur une photo, un post-it..." : "Verrouillé");
         }
     }
 
@@ -218,7 +247,7 @@ public final class Enigmes {
         level.scheduleTick(pos, level.getBlockState(pos).getBlock(), (int) Math.min(reste, Integer.MAX_VALUE));
     }
 
-    /** Le loot est revenu : nouveau code sur le coffre et sur sa photo (si c'est réglé ainsi, et si la photo est toujours là). */
+    /** Le loot est revenu : nouveau code sur le coffre et sur ses indices (si c'est réglé ainsi, et s'ils sont toujours là). */
     static void reapparaitre(ServerLevel level, BlockPos pos, BlockState state, DoorBlockEntity coffre) {
         if (coffre.renouveler <= 0) return;
         if (level.getGameTime() < coffre.renouveler) {
@@ -229,16 +258,15 @@ public final class Enigmes {
         coffre.setChanged();
         Loot.Category loot = Loot.forBlock(state.getBlock());
         if (loot == null || !loot.nouveauCode() || coffre.cadre == null) return;
-        if (!(level.getBlockEntity(coffre.cadre) instanceof CadreBlockEntity cadre) || !pos.equals(cadre.coffre())) return;
-        String code = tirer(level, coffre);
-        coffre.relier(code, coffre.cadre);
-        cadre.ecrire(code, pos.immutable());
+        if (!relie(level, coffre.cadre, pos) || coffre.cadre2 != null && !relie(level, coffre.cadre2, pos)) return;
+        ecrire(level, pos, coffre, tirer(level, coffre), coffre.cadre, coffre.cadre2);
     }
 
-    /** Coffre cassé : la photo perd son code. */
+    /** Coffre cassé : ses indices perdent leur code. */
     static void casse(ServerLevel level, BlockPos pos, DoorBlockEntity coffre) {
         LootNetwork.oublier(level, pos);
         if (coffre.cadre != null && level.isLoaded(coffre.cadre)) effacer(level, coffre.cadre, pos);
+        if (coffre.cadre2 != null && level.isLoaded(coffre.cadre2)) effacer(level, coffre.cadre2, pos);
     }
 
     @SubscribeEvent

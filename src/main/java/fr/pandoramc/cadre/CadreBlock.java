@@ -63,16 +63,26 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
     @Nullable
     private final String vide;
 
-    public CadreBlock(Properties properties, double[][] boxes, @Nullable String vide) {
+    /** Autre support d'un code d'énigme (champ "indice") : postit, note, ardoise, graffiti. Null : un vrai cadre. */
+    @Nullable
+    private final String indice;
+
+    public CadreBlock(Properties properties, double[][] boxes, @Nullable String vide, @Nullable String indice) {
         super(properties, boxes);
         this.vide = vide;
-        this.codec = simpleCodec(p -> new CadreBlock(p, boxes, vide));
+        this.indice = indice;
+        this.codec = simpleCodec(p -> new CadreBlock(p, boxes, vide, indice));
         registerDefaultState(defaultBlockState().setValue(MUR, false).setValue(CRAN, 0));
     }
 
     @Nullable
     public String vide() {
         return vide;
+    }
+
+    @Nullable
+    public String indice() {
+        return indice;
     }
 
     // ---------------------------------------------------------------- forme

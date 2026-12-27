@@ -409,8 +409,8 @@ public class LootScreen extends Screen {
         if (c.enigme() || c.blocks.stream().anyMatch(b -> fr.pandoramc.content.Enigmes.est(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(b))))) {
             Ui.smoothRound(g, ex, y, ew, 34, 8, 0x12FFFFFF);
             g.drawString(font, Ui.modernBold("Code du coffre énigme"), ex + 9, y + 6, Ui.TEXT, false);
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.nouveauCode ? "Un nouveau code s'écrit sur la photo quand le loot revient."
-                    : "Le code écrit sur la photo reste toujours le même.", ew - 135)), ex + 9, y + 19, 0xFF8A8E95, false);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, c.nouveauCode ? "Un nouveau code s'écrit sur l'indice quand le loot revient."
+                    : "Le code écrit sur l'indice reste toujours le même.", ew - 135)), ex + 9, y + 19, 0xFF8A8E95, false);
             segments(g, ex + ew - 118, y + 9, 110, new String[]{"Change", "Reste"}, c.nouveauCode ? 0 : 1, hx, hy, k -> c.nouveauCode = k == 0);
             y += 40;
         }
@@ -546,7 +546,7 @@ public class LootScreen extends Screen {
         }
         if (bx > ex) y += 26;
         for (String t : new String[]{"Pour donner un autre loot à l'un d'eux, ajoute-le à une autre catégorie.",
-                "Le relier : accroupi + clic droit dessus, puis clic droit sur une photo posée."}) {
+                "Le relier : accroupi + clic droit dessus, puis clic droit sur un indice posé. Un 2e indice coupe le code en deux."}) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, t, ew)), ex, y, 0xFF8A8E95, false);
             y += 12;
         }
