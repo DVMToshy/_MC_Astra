@@ -548,6 +548,20 @@ public final class Blessures {
         }
     }
 
+    /** Départ hardcore : il arrive avec seulement ces blessures-là, sur des parties du corps différentes. */
+    public static void depart(ServerPlayer player, int nombre, int gravite, boolean jambeCassee) {
+        repartir(player);
+        RandomSource r = player.getRandom();
+        int[] types = {Blessure.COUPURE, Blessure.BLEU, Blessure.MORSURE};
+        int partie = r.nextInt(6);
+        for (int i = 0; i < nombre; i++) {
+            // La première est toujours une coupure : il y a au moins une plaie à soigner.
+            ajouter(player, i == 0 ? Blessure.COUPURE : types[r.nextInt(types.length)], Mth.clamp(gravite - (i == 0 ? 0 : r.nextInt(2)), 1, 4),
+                    new Impact.Point((partie + i) % 6, r.nextInt(4), 0.2F + 0.6F * r.nextFloat(), 0.15F + 0.5F * r.nextFloat()));
+        }
+        if (jambeCassee) ajouter(player, Blessure.FRACTURE, 2, new Impact.Point(Impact.JAMBE_DROITE + r.nextInt(2), Impact.DEVANT, 0.5F, 0.55F));
+    }
+
     static int gravite(Blessure b) {
         return (b.saigne() ? 8 : 0) + b.type() * 4 + b.taille() - b.stade() * 4;
     }

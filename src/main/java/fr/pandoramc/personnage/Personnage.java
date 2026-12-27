@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.depart.Departs;
 import io.netty.buffer.ByteBuf;
 import fr.pandoramc.station.CharacterLook;
 import fr.pandoramc.station.SkinBase;
@@ -45,7 +46,7 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  * et skin fabriqué avec le créateur. Le skin remplace celui du compte Minecraft, pour tout le monde.
  *
  * <p>Un joueur qui n'a pas de personnage le crée en arrivant : intro, créateur, puis questions sur son caractère (voir
- * {@link Questions}). {@code /création [joueur]} (OP) efface le personnage et rejoue cette arrivée. {@code /creer personnage} (ou {@code /personnage}) ouvre le créateur ; un OP peut
+ * {@link Questions}) et le choix de son départ (voir {@link Departs}). {@code /création [joueur]} (OP) efface le personnage et rejoue cette arrivée. {@code /creer personnage} (ou {@code /personnage}) ouvre le créateur ; un OP peut
  * l'ouvrir à un autre joueur avec {@code /creer personnage <joueur>}.
  */
 public final class Personnage {
@@ -155,6 +156,7 @@ public final class Personnage {
             ARRIVEES.add(player.getUUID());
             data.putBoolean("arrivee", true);
             data.putBoolean("admin", Staff.isOp(player));
+            Departs.proposer(player, data);
         }
         if (aRepondu(player)) data.remove("tirage"); // sans tirage, le créateur ne pose pas de questions
         else data.putIntArray("tirage", tirage(player));
@@ -213,6 +215,8 @@ public final class Personnage {
             boolean repondu = aRepondu(player);
             int[] tirage = repondu ? player.getData(DATA).getIntArray("tirage") : tirage(player);
             CompoundTag avant = player.getData(DATA);
+            boolean arrivee = avant.getString("prenom").isEmpty();
+            Departs.Depart depart = arrivee ? Departs.valider(in.getString("depart")) : null;
             int[] reponses = (repondu ? avant : in).getIntArray("reponses");
             if (!repondu && !Questions.completes(tirage, reponses)) return;
             String histoire = avant.getString("histoire"); // clé d'origine ; c'est maintenant son caractère
@@ -228,6 +232,7 @@ public final class Personnage {
             data.putIntArray("tirage", tirage);
             data.putIntArray("reponses", reponses);
             data.putString("voie", repondu ? avant.getString("voie") : Questions.voie(tirage, reponses).id());
+            data.putString("depart", arrivee ? depart.id : avant.getString("depart"));
             int[] look = in.getIntArray("look");
             int[] safe = new int[CharacterLook.FIELDS];
             for (int i = 0; i < safe.length; i++) {
@@ -246,6 +251,7 @@ public final class Personnage {
             ARRIVEES.remove(player.getUUID());
             PacketDistributor.sendToAllPlayers(skinOf(player));
             Joueurs.noter(player);
+            if (arrivee) Departs.partir(player, depart);
             PandoraMC.LOGGER.info("PandoraMC : {} a créé son personnage {} {}", player.getGameProfile().getName(), prenom, nom);
         });
     }

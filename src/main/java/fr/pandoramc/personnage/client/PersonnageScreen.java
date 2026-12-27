@@ -52,7 +52,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * <p>Tout est dessiné dans un canevas virtuel de 1440 de large, avec les mêmes positions, tailles et
  * couleurs que la maquette, puis mis à l'échelle de la fenêtre : l'écran a donc le même aspect quelle que
  * soit l'échelle de l'interface choisie dans les options. Étapes : Identité, Apparence, Questions
- * (une seule fois par personnage, voir {@link QuestionsEtape}), puis « Bienvenue ». « Terminer » envoie le personnage, son
+ * (une seule fois par personnage, voir {@link QuestionsEtape}), son départ ({@link DepartEtape}), puis « Bienvenue ». « Terminer » envoie le personnage, son
  * skin et ses réponses au serveur.
  *
  * <p>Le même écran habille les PNJ et les bandits (voir {@link SkinTarget}) : il n'a alors que l'étape Apparence.
@@ -88,7 +88,9 @@ public class PersonnageScreen extends Screen {
     static final ResourceLocation SCENE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, TEX + "scene.png");
 
     private static final float VW = 1440F;
-    private static final String[] STEPS = {"Identité", "Apparence", "Questions"};
+    private static final String[] STEPS = {"Identité", "Apparence", "Questions", "Départ"};
+    /** Étape du choix du départ, puis l'écran de fin. */
+    private static final int DEPART = 3, FIN = 4;
 
     /** Lignes « ‹ valeur › » de la case Visage. */
     private static final int[] VISAGE = {CharacterLook.FACE, CharacterLook.EYE, CharacterLook.EYE_COLOR,
@@ -150,6 +152,8 @@ public class PersonnageScreen extends Screen {
     /** Questions tirées au sort par le serveur ; vide si le joueur y a déjà répondu (ou pour un PNJ). */
     private final int[] tirage;
     private QuestionsEtape questions;
+    /** Choix de l'endroit où commencer ; null s'il n'y a rien à choisir (déjà arrivé, un seul départ ouvert). */
+    private final DepartEtape depart;
     /** Premier personnage d'un joueur : on ne peut pas fermer avant d'avoir fini, sauf un admin. */
     private boolean arrivee;
     private long apparition;
@@ -183,6 +187,7 @@ public class PersonnageScreen extends Screen {
         tirage = data.getIntArray("tirage");
         arrivee = data.getBoolean("arrivee");
         admin = data.getBoolean("admin");
+        depart = data.contains("departs") ? new DepartEtape(this, data.getIntArray("departs"), data.getIntArray("departs_vides")) : null;
         fields[0] = "";
         fields[1] = data.getString("prenom");
         fields[2] = data.getString("nom");
@@ -201,6 +206,7 @@ public class PersonnageScreen extends Screen {
         this.parent = parent;
         tirage = new int[0];
         admin = false;
+        depart = null;
         java.util.Arrays.fill(fields, "");
         CharacterLook current = SkinCache.look(target.source());
         look = current != null ? current : lastNpc.copy();
@@ -230,9 +236,15 @@ public class PersonnageScreen extends Screen {
         g.pose().popPose();
     }
 
-    /** Nombre d'étapes à remplir : les questions ne se posent qu'une fois. */
-    private int steps() {
-        return tirage.length > 0 ? 3 : 2;
+    /** Étapes à remplir : les questions et le départ ne se choisissent qu'une fois. */
+    private int[] steps() {
+        if (tirage.length > 0) return depart != null ? new int[] {0, 1, 2, DEPART} : new int[] {0, 1, 2};
+        return depart != null ? new int[] {0, 1, DEPART} : new int[] {0, 1};
+    }
+
+    /** Les questions sont-elles la dernière étape ? */
+    boolean derniere() {
+        return depart == null;
     }
 
     private String prenom() {
@@ -375,9 +387,13 @@ public class PersonnageScreen extends Screen {
             questions.allerAuManque();
             return;
         }
-        if (questions == null) enregistrer();
+        if (depart != null && depart.choix() == null) {
+            go(DEPART);
+            return;
+        }
+        if (questions == null && depart == null) enregistrer();
         else { // dernier coup d'œil : tout reste modifiable jusqu'à « Entrer en ville »
-            step = 3;
+            step = FIN;
             focus = 0;
             error = "";
         }
@@ -398,6 +414,7 @@ public class PersonnageScreen extends Screen {
             data.putString("sexe", femme ? "femme" : "homme");
             data.putString("ville", fields[3].strip());
             if (questions != null) data.putIntArray("reponses", questions.reponses());
+            if (depart != null) data.putString("depart", depart.choix().id);
             data.putIntArray("look", look.value.clone());
             data.putBoolean("slim", look.slim);
             if (look.base() != null) {
@@ -413,7 +430,7 @@ public class PersonnageScreen extends Screen {
             SkinCache.put(id, copyImage());
             if (minecraft.player != null) PlayerSkins.set(minecraft.player.getUUID(), id, look.slim);
             PacketDistributor.sendToServer(new Personnage.SavePayload(data, png));
-            step = 3;
+            step = FIN;
             focus = 0;
             arrivee = false;
             Arrivee.finir();
@@ -425,10 +442,15 @@ public class PersonnageScreen extends Screen {
         }
     }
 
+    /** Rien n'est envoyé avant « Entrer en ville » : sinon, le personnage l'est dès « Terminer ». */
+    private boolean aConfirmer() {
+        return questions != null || depart != null;
+    }
+
     private void entrerEnVille() {
-        if (questions != null) {
+        if (aConfirmer()) {
             if (!enregistrer()) return;
-            Avantages.annoncer(questions.voie());
+            if (questions != null) Avantages.annoncer(questions.voie());
         }
         fermer();
     }
@@ -543,10 +565,11 @@ public class PersonnageScreen extends Screen {
             case 0 -> renderIdentity(g);
             case 1 -> renderLook(g);
             case 2 -> questions.render(g, vh, yaw);
+            case DEPART -> depart.render(g, vh);
             default -> renderDone(g);
         }
         if (target != null) renderNpcTop(g);
-        else if (step < 3) {
+        else if (step < FIN) {
             g.pose().pushPose();
             g.pose().translate(0, -140 * (1 - apparu(1.5F, 0.9F)), 0);
             renderTop(g);
@@ -671,9 +694,11 @@ public class PersonnageScreen extends Screen {
         float tx = 470;
         float ty = 40;
         rect(g, tx, ty, 500, 42, 14, GLASS);
-        float seg = 492F / steps();
-        for (int i = 0; i < steps(); i++) {
-            float sx = tx + 4 + i * seg;
+        int[] etapes = steps();
+        float seg = 492F / etapes.length;
+        for (int n = 0; n < etapes.length; n++) {
+            int i = etapes[n];
+            float sx = tx + 4 + n * seg;
             boolean on = i == step;
             if (on) rect(g, sx, ty + 4, seg, 34, 10, TAB_ON);
             else if (hover(sx, ty + 4, seg, 34)) rect(g, sx, ty + 4, seg, 34, 10, 0x0CFFFFFF);
@@ -684,8 +709,8 @@ public class PersonnageScreen extends Screen {
         }
 
         float right = VW - 48;
-        if (step < 2) { // les questions avancent toutes seules et ont leur propre bouton
-            boolean last = step == steps() - 1;
+        if (step != 2 && (step != DEPART || depart.choix() != null)) { // les questions avancent toutes seules et ont leur propre bouton
+            boolean last = step == etapes[etapes.length - 1];
             String next = last ? "Terminer" : "Continuer";
             float bw = width(next, SEMI, 14) + 52;
             right -= bw;
@@ -693,11 +718,12 @@ public class PersonnageScreen extends Screen {
             textCentered(g, next, SEMI, 14, right + bw / 2, 62, INK);
             hit(right, 40, bw, 44, () -> {
                 if (last) finish();
-                else go(step + 1);
+                else go(step == 1 && questions == null ? DEPART : step + 1);
             });
             right -= 10;
         }
         if (step == 1) right = topChip(g, "Retour", right, () -> go(0)) - 10;
+        else if (step == DEPART) right = topChip(g, "Retour", right, () -> go(questions == null ? 1 : 2)) - 10;
         else if (step == 2) right = topChip(g, "Modifier le personnage", right, () -> go(1)) - 10;
         if (arrivee && admin) topChip(g, "Plus tard", right, this::plusTard);
         if (!error.isEmpty()) {
@@ -881,7 +907,7 @@ public class PersonnageScreen extends Screen {
 
         float cy = TOP + HAIR_H + GAP;
         float nextH = Math.min(170, colH - HAIR_H - GAP - CORPS_H - GAP - TATTOO_H - GAP);
-        boolean next = target == null && steps() > 2 && nextH >= 96;
+        boolean next = target == null && tirage.length > 0 && nextH >= 96;
         card(g, rx, cy, COL, CORPS_H);
         header(g, rx, cy, "Corps", null);
         float ry = cy + 50;
@@ -1231,26 +1257,35 @@ public class PersonnageScreen extends Screen {
         float cx = questions == null ? 720 : 370;
         float feet = vh - 260;
         stage(g, cx, feet, Math.min(560, feet - 190), false);
-        textCentered(g, questions == null ? "Personnage créé" : "Ton personnage est prêt", MEDIUM, 14, 720, 74, MUTED);
+        textCentered(g, !aConfirmer() ? "Personnage créé" : "Ton personnage est prêt", MEDIUM, 14, 720, 74, MUTED);
         String big = "Bienvenue, " + prenom() + ".";
         float size = Math.min(52, 52 * 1100 / Math.max(1, width(big, HUGE, 52)));
         textCentered(g, big, HUGE, size, 720, 128, WHITE);
         if (questions != null) questions.resultat(g, 700, (190 + vh - 180) / 2, 640);
-        String info = questions == null ? "Ce skin remplace celui de ton compte sur le serveur. Tout le monde le voit déjà."
-                : "Tu peux encore tout changer. Ton personnage sera enregistré quand tu entreras en ville.";
+        String info = !aConfirmer() ? "Ce skin remplace celui de ton compte sur le serveur. Tout le monde le voit déjà."
+                : (depart == null ? "" : depart.choix().nom + ". ") + "Tu peux encore tout changer. Ton personnage sera enregistré quand tu entreras en ville.";
         textCentered(g, error.isEmpty() ? info : error, MEDIUM, 14, 720, vh - 146, error.isEmpty() ? SOFT : RED);
         String enter = "Entrer en ville";
-        String[] edits = questions == null ? new String[] {"Modifier"} : new String[] {"Modifier le personnage", "Modifier mes réponses"};
+        List<String> edits = new ArrayList<>(List.of(aConfirmer() ? "Modifier le personnage" : "Modifier"));
+        List<Integer> etapes = new ArrayList<>(List.of(1));
+        if (questions != null) {
+            edits.add("Modifier mes réponses");
+            etapes.add(2);
+        }
+        if (depart != null) {
+            edits.add("Modifier mon départ");
+            etapes.add(DEPART);
+        }
         float w2 = width(enter, SEMI, 15) + 68;
         float total = w2;
         for (String edit : edits) total += width(edit, MEDIUM, 15) + 52 + 10;
         float x = 720 - total / 2;
         float y = vh - 116;
-        for (int i = 0; i < edits.length; i++) {
-            float w1 = width(edits[i], MEDIUM, 15) + 52;
-            int etape = i + 1;
+        for (int i = 0; i < edits.size(); i++) {
+            float w1 = width(edits.get(i), MEDIUM, 15) + 52;
+            int etape = etapes.get(i);
             rect(g, x, y, w1, 50, 25, hover(x, y, w1, 50) ? CHIP_HOVER : CHIP);
-            textCentered(g, edits[i], MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
+            textCentered(g, edits.get(i), MEDIUM, 15, x + w1 / 2, y + 25, WHITE);
             hit(x, y, w1, 50, () -> go(etape));
             x += w1 + 10;
         }
@@ -1397,8 +1432,8 @@ public class PersonnageScreen extends Screen {
             minecraft.setScreen(new PauseScreen(true));
             return;
         }
-        if (step == 3 && questions != null) { // rien n'est encore enregistré : on revient aux questions
-            go(2);
+        if (step == FIN && aConfirmer()) { // rien n'est encore enregistré : on revient à la dernière étape
+            go(depart != null ? DEPART : 2);
             return;
         }
         fermer();

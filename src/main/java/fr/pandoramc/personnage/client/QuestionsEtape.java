@@ -225,7 +225,7 @@ final class QuestionsEtape {
             ecran.hit(x, y, rw, 40, () -> aller(numero - 1));
         }
         if (manquantes() == 0) {
-            String fin = "Terminer";
+            String fin = ecran.derniere() ? "Terminer" : "Continuer";
             float fw = ecran.width(fin, SEMI, 14) + 52;
             rect(g, x + w - fw, y, fw, 40, 20, WHITE);
             ecran.textCentered(g, fin, SEMI, 14, x + w - fw / 2, y + 20, INK);

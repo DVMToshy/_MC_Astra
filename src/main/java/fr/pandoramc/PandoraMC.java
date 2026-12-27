@@ -141,6 +141,9 @@ public class PandoraMC {
         // Ambiance réglable dans F6 : météo, brume, neige, ciel, lumière.
         modEventBus.addListener(fr.pandoramc.rendu.RenduReglages::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.rendu.RenduReglages.class);
+        // Départs des nouveaux joueurs : lieux posés par le staff (F6 › Systèmes › Spawn), choix à la création du personnage.
+        modEventBus.addListener(fr.pandoramc.depart.Departs::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.depart.Departs.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.Cueillette.class);
         fr.pandoramc.content.ContentDoors.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.assise.Assises.register(modEventBus);
