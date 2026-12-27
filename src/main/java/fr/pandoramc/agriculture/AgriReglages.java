@@ -44,9 +44,9 @@ public final class AgriReglages {
         /** Cette valeur comme on la lit : « 1,5 L/h », « Forte », « jamais ». */
         public String texte(int v) {
             if (choix.length > 0) return choix[Math.clamp(v, 0, choix.length - 1)];
-            if (v == 0 && (id.startsWith("mort_") || id.equals("fuite"))) return "jamais";
+            if (v == 0 && (id.startsWith("mort_") || id.equals("fuite") || id.equals("usure"))) return "jamais";
             if (unite.equals(DUREE)) return v < 60 ? v + " s" : v / 60 + " min" + (v % 60 == 0 ? "" : " " + v % 60);
-            if (unite.equals(LH) || unite.equals(SEC)) return v == 0 ? "aucun" : v / 10 + "," + v % 10 + unite;
+            if (unite.equals(LH) || unite.equals(SEC) || unite.equals(LMIN)) return v == 0 ? "aucun" : v / 10 + "," + v % 10 + unite;
             return v + unite;
         }
     }
@@ -59,6 +59,7 @@ public final class AgriReglages {
     /** Unités comptées en dixièmes : « 4 » s'affiche « 0,4 L/h ». */
     public static final String LH = " L/h";
     public static final String SEC = " s";
+    public static final String LMIN = " L/min";
     /** Compté en secondes, affiché en minutes : « 1 min 30 ». */
     public static final String DUREE = " secondes";
     public static final List<Page> PAGES = pages();
@@ -197,6 +198,7 @@ public final class AgriReglages {
         for (Trait t : Trait.values()) ogm.add(new Fiche(t.id(), t.nom, t.donneur, List.of(oui("actif", "Peut se greffer", true), new Param("effet", t.reglage, t.effet, t.min, t.max, t.pas, t.unite))));
         l.add(new Page("ogm", "OGM", "table_de_greffe", List.copyOf(ogm)));
         l.add(Chenilles.page());
+        l.add(fr.pandoramc.eau.Machine.page());
         return List.copyOf(l);
     }
 

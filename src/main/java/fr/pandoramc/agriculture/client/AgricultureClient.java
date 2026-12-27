@@ -48,7 +48,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Côté joueur : gestes tenus au clic droit, jauge de récolte et fiche du bac regardé. */
 public final class AgricultureClient {
-    private static final int W = 138;
+    /** Largeur d'une fiche. */
+    public static final int W = 138;
 
     /** Le geste en cours ; {@code vert} : centre de la zone verte. */
     private record Jeu(BlockPos pos, Geste geste, long debut, float vert) {
@@ -96,7 +97,7 @@ public final class AgricultureClient {
 
     /** Le bloc regardé, ou le bloc principal si c'est un morceau d'un grand bloc. */
     @Nullable
-    private static BlockEntity vise(Minecraft mc) {
+    public static BlockEntity vise(Minecraft mc) {
         if (mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
         BlockPos pos = hit.getBlockPos();
         BlockState state = mc.level.getBlockState(pos);
@@ -320,7 +321,7 @@ public final class AgricultureClient {
         if (niveau >= 0) ligne(g, font, m.sale() ? "Eau non filtrée" : "Eau propre", Math.round(niveau * 100) + " %", m.sale() ? 0xFFB9C27A : 0xFF7CC4FF, x, y);
     }
 
-    private static void ligne(GuiGraphics g, Font font, String nom, String valeur, int couleur, int x, int y) {
+    public static void ligne(GuiGraphics g, Font font, String nom, String valeur, int couleur, int x, int y) {
         g.drawString(font, Ui.modern(nom), x + 8, y, 0xFFB4B8BE, false);
         Component v = Ui.modern(valeur);
         g.drawString(font, v, x + W - 8 - font.width(v), y, couleur, false);

@@ -6,6 +6,8 @@ import fr.pandoramc.agriculture.BacBlock;
 import fr.pandoramc.agriculture.Materiel;
 import fr.pandoramc.agriculture.MaterielBlockEntity;
 import fr.pandoramc.agriculture.TuyauBlock;
+import fr.pandoramc.eau.EauBlock;
+import fr.pandoramc.eau.EauBlockEntity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +22,9 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -48,10 +50,7 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
     public void render(MaterielBlockEntity be, float partialTick, PoseStack ps, MultiBufferSource buffer, int light, int overlay) {
         if (be.materiel().genre != Materiel.Genre.ARROSAGE || be.getLevel() == null) return;
         Trace t = trace(be);
-        if (!t.quads.isEmpty()) {
-            VertexConsumer c = buffer.getBuffer(Sheets.cutoutBlockSheet());
-            for (Quad q : t.quads) c.putBulkData(ps.last(), q.quad, 1, 1, 1, 1, q.lumiere, OverlayTexture.NO_OVERLAY);
-        }
+        quads(t, ps, buffer);
         if (be.materiel() == Materiel.ROBINET_D_ARROSAGE) LanceRenderer.dessiner(be, partialTick, ps, buffer, light, overlay);
     }
 
@@ -84,6 +83,14 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
             }
             default -> {}
         }
+        assembler(be, t);
+        traces.put(be, t);
+        return t;
+    }
+
+    /** Change les raccords en faces à dessiner, avec leur lumière. */
+    private static void assembler(BlockEntity be, Trace t) {
+        Level level = be.getLevel();
         AABB cadre = new AABB(be.getBlockPos());
         RandomSource rand = RandomSource.create(42);
         Vec3 o = Vec3.atLowerCornerOf(be.getBlockPos());
@@ -94,11 +101,47 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
             for (BakedQuad q : m.quads(rand, RenderType.cutout())) t.quads.add(new Quad(q, lum));
         }
         t.cadre[0] = cadre;
-        traces.put(be, t);
-        return t;
     }
 
-    private static Vec3 modele(MaterielBlockEntity be, double x, double y, double z) {
+    private static void quads(Trace t, PoseStack ps, MultiBufferSource buffer) {
+        if (t.quads.isEmpty()) return;
+        VertexConsumer c = buffer.getBuffer(Sheets.cutoutBlockSheet());
+        for (Quad q : t.quads) c.putBulkData(ps.last(), q.quad, 1, 1, 1, 1, q.lumiere, OverlayTexture.NO_OVERLAY);
+    }
+
+    /** Les raccords d'une machine à eau : ses tuyaux jusqu'à sa prise, et un bout de tuyau vers une machine collée à elle. */
+    public static final class Raccords {
+        private final Map<EauBlockEntity, Trace> traces = new WeakHashMap<>();
+
+        public void dessiner(EauBlockEntity be, Vec3 prise, PoseStack ps, MultiBufferSource buffer) {
+            long now = be.getLevel().getGameTime();
+            Trace t = traces.get(be);
+            if (t == null || Math.abs(now - t.heure) >= REFAIRE || !t.cle.equals(be.getBlockState())) {
+                t = new Trace(now, be.getBlockState(), new ArrayList<>(), new ArrayList<>(), new AABB[1]);
+                raccords(be, t, prise);
+                colles(be, t);
+                assembler(be, t);
+                traces.put(be, t);
+            }
+            quads(t, ps, buffer);
+        }
+
+        /** Une seule des deux machines dessine le bout de tuyau, et un seul par voisine. */
+        private static void colles(EauBlockEntity be, Trace t) {
+            Level level = be.getLevel();
+            BlockPos p = be.getBlockPos();
+            java.util.Set<BlockPos> faits = new java.util.HashSet<>();
+            for (BlockPos c : TuyauBlock.cases(level, p)) for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos q = EauBlockEntity.principal(level, c.relative(d));
+                if (c.getY() != p.getY() || q.getY() != p.getY() || p.compareTo(q) >= 0 || !(level.getBlockState(q).getBlock() instanceof EauBlock) || !faits.add(q)) continue;
+                Vec3 a = new Vec3(8, TuyauBlock.ECART, 8).add(Vec3.atLowerCornerOf(c.subtract(p)).scale(16)).relative(d, 3);
+                TuyauModel.tube(t.pieces, new TuyauBlock.Segment(a, d, 10));
+                t.pieces.add(TuyauModel.bague(a.relative(d, 5), d));
+            }
+        }
+    }
+
+    private static Vec3 modele(BlockEntity be, double x, double y, double z) {
         return BacBlock.monde(be.getBlockState(), be.getBlockPos(), x, y, z);
     }
 
@@ -106,7 +149,7 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
      * Des tuyaux posés contre la machine jusqu'à son entrée. {@code points} : le trajet dans la machine, en pixels du modèle ;
      * vide pour une cuve, dont chaque côté a sa prise.
      */
-    private static void raccords(MaterielBlockEntity be, Trace t, Vec3... points) {
+    private static void raccords(BlockEntity be, Trace t, Vec3... points) {
         Level level = be.getLevel();
         for (BlockPos c : TuyauBlock.cases(level, be.getBlockPos())) for (Direction d : Direction.values()) {
             BlockPos q = c.relative(d);
@@ -133,8 +176,9 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
             if (b.isEmpty()) continue;
             // L'arrivée : un manchon contre la vanne de la rampe ; ailleurs sur sa barre, ou sur l'asperseur, il faut aussi une boule.
             Vec3 fin = v.getLast();
-            boolean rampe = be.materiel() == Materiel.RAMPE_GOUTTEURS;
-            if (!rampe && be.materiel() != Materiel.ASPERSEUR) continue;
+            Materiel m = be instanceof MaterielBlockEntity b2 ? b2.materiel() : null;
+            boolean rampe = m == Materiel.RAMPE_GOUTTEURS;
+            if (!rampe && m != Materiel.ASPERSEUR) continue;
             if (!rampe || !RampeModel.vanne(level, be.getBlockPos(), be.getBlockState())) t.pieces.add(TuyauModel.noyau(fin));
             t.pieces.add(TuyauModel.manchon(fin, b.getLast().vers().getOpposite()));
         }
@@ -148,8 +192,7 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
             BlockPos q = p.relative(d);
             BlockState s = level.getBlockState(q);
             if (s.getBlock() instanceof fr.pandoramc.content.GiantPartBlock) s = level.getBlockState(fr.pandoramc.content.GiantPartBlock.main(s, q));
-            String id = BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
-            if (!id.equals("filtre_a_eau") && !id.equals("recuperateur_eau")) continue;
+            if (!(s.getBlock() instanceof EauBlock)) continue;
             Vec3 a = new Vec3(8, TuyauBlock.ECART, 8).relative(d, 7.5);
             TuyauModel.tube(t.pieces, new TuyauBlock.Segment(a, d, 8));
             t.pieces.add(TuyauModel.bague(a.relative(d, 1.5), d));

@@ -5,6 +5,7 @@ import org.jetbrains.annotations.Nullable;
 import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
+import fr.pandoramc.eau.Eau;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -123,6 +124,7 @@ public class MaterielBlock extends ContentBlock implements EntityBlock {
             if (hand != InteractionHand.MAIN_HAND) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             if (player instanceof ServerPlayer p) {
                 if (stack.getItem() instanceof ArrosoirItem) r.robinet(p, stack);
+                else if (Eau.vide(stack)) r.bouteille(p, stack);
                 else Lance.clic(p, r);
             }
             return ItemInteractionResult.sidedSuccess(level.isClientSide);

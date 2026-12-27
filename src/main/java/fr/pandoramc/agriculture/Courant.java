@@ -20,7 +20,7 @@ public final class Courant {
 
     private Courant() {}
 
-    static void marque(ServerLevel level, BlockPos pos, String nom, int conso) {
+    public static void marque(ServerLevel level, BlockPos pos, String nom, int conso) {
         String gen = Bases.baseOf(level, pos);
         if (!gen.isEmpty()) EN_MARCHE.put(GlobalPos.of(level.dimension(), pos.immutable()), new Marche(gen, nom, conso, level.getServer().overworld().getGameTime()));
     }

@@ -309,8 +309,8 @@ abstract class GenerateContentTask extends DefaultTask {
                 return
             }
             Map variants = [:]
-            if (block.materiel) {
-                // Matériel de culture : <id>_eteinte.bbmodel = modèle à l'arrêt, s'il change.
+            if (block.materiel || block.eau) {
+                // Matériel de culture, machine à eau : <id>_eteinte.bbmodel = modèle à l'arrêt, s'il change.
                 File arret = new File(bbmodel.parentFile, "${id}_eteinte.bbmodel")
                 BbModel off = arret.isFile() ? readModel(arret, "content/blocks/${arret.name}", true, true, false) : null
                 if (off != null) {
@@ -1070,6 +1070,8 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         // Lampe de culture (voir agriculture.Materiel : l'id du bloc dit laquelle).
         if (data.materiel == true) block.materiel = true
+        // Récupérateur ou traitement de l'eau (voir eau.Machine).
+        if (data.eau == true) block.eau = true
         // Tuyau d'arrosage posé par les joueurs.
         if (data.tuyau == true) block.tuyau = true
         // Bloc qui garde des doses d'engrais (voir agriculture.Engrais).
