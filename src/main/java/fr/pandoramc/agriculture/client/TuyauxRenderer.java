@@ -75,8 +75,8 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
         Level level = be.getLevel();
         t = new Trace(now, cle, new ArrayList<>(), new ArrayList<>(), new AABB[1]);
         switch (be.materiel()) {
-            case RAMPE_GOUTTEURS -> raccords(be, t, new Vec3(8, 24.6, 14.4), new Vec3(8, 24.6, 12.6));
-            case ASPERSEUR -> raccords(be, t, new Vec3(8, 14.2, 8));
+            case RAMPE_GOUTTEURS -> raccords(be, t, new Vec3(8, 24.6, 12.6));
+            case ASPERSEUR -> raccords(be, t, new Vec3(8, 16 - TuyauBlock.ECART, 8));
             case ROBINET_D_ARROSAGE -> raccords(be, t, new Vec3(8, 2.25, 8));
             case CUVE_A_POMPE -> {
                 raccords(be, t);
@@ -124,11 +124,19 @@ public class TuyauxRenderer implements BlockEntityRenderer<MaterielBlockEntity> 
                 pts.add(v);
             }
             List<Vec3> v = droits(pts);
+            List<TuyauBlock.Segment> b = new ArrayList<>();
             for (int i = 1; i < v.size(); i++) {
                 Vec3 de = v.get(i - 1), e = v.get(i).subtract(de);
-                TuyauModel.tube(t.pieces, new TuyauBlock.Segment(de, Direction.getNearest(e.x, e.y, e.z), e.length()));
-                if (i < v.size() - 1) t.pieces.add(TuyauModel.coude(v.get(i)));
+                b.add(new TuyauBlock.Segment(de, Direction.getNearest(e.x, e.y, e.z), e.length()));
             }
+            TuyauModel.chemin(t.pieces, b);
+            if (b.isEmpty()) continue;
+            // L'arrivée : un manchon contre la vanne de la rampe ; ailleurs sur sa barre, ou sur l'asperseur, il faut aussi une boule.
+            Vec3 fin = v.getLast();
+            boolean rampe = be.materiel() == Materiel.RAMPE_GOUTTEURS;
+            if (!rampe && be.materiel() != Materiel.ASPERSEUR) continue;
+            if (!rampe || !RampeModel.vanne(level, be.getBlockPos(), be.getBlockState())) t.pieces.add(TuyauModel.noyau(fin));
+            t.pieces.add(TuyauModel.manchon(fin, b.getLast().vers().getOpposite()));
         }
     }
 
