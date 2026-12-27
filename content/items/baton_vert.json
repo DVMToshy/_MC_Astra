@@ -1,6 +1,6 @@
 {
   "name": "Bâton lumineux vert",
-  "description": "Clic droit : le craquer pour l'allumer. Il ne s'éteint plus avant d'être consommé.",
+  "description": "Clic droit : le craquer pour l'allumer. Il ne s'éteint plus ensuite.",
   "tab": "lumieres",
   "type": "simple",
   "stack": 1,
@@ -9,6 +9,7 @@
     "force": 10,
     "rayon": 8,
     "duree": 60,
+    "jetable": true,
     "definitif": true,
     "son": "baton"
   }

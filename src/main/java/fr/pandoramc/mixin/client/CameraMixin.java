@@ -38,6 +38,11 @@ public abstract class CameraMixin {
             setRotation(c.yaw(), c.pitch());
             return;
         }
+        Vec3 traine = fr.pandoramc.mob.client.TraineClient.oeil(entity, detached, position, partial);
+        if (traine != null) {
+            setPosition(traine);
+            return;
+        }
         ComaClient.Vue d = fr.pandoramc.defibrillateur.client.DefibrillateurClient.camera(entity, detached, position, yRot, xRot, partial);
         if (d != null) {
             setPosition(d.oeil());
