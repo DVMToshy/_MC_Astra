@@ -33,7 +33,9 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  * - Le sac équipé débloque des places en plus (cases 18 à 25 de l'inventaire Minecraft, 8 au maximum).
  *   Quand on retire le sac, ce qu'il y a dans ces places part avec lui, gardé dans l'item : il le garde dans
  *   un coffre, par terre ou sur un autre joueur, et le rend à celui qui le porte.
- *   Les autres cases (26 à 35) restent fermées : rien ne peut y aller (voir les mixins).
+ * - Certains équipements ouvrent aussi 1 ou 2 emplacements réservés à une sorte d'items (voir {@link Reserve}) :
+ *   cases 26-27 pour le sac, 28-29 pour le collier, 30-31 pour le gilet. Leur contenu part aussi avec l'équipement.
+ *   Les autres cases (32 à 35, et tout ce que rien n'ouvre) restent fermées : rien ne peut y aller (voir les mixins).
  * - 5 cases d'équipement en plus de l'armure : cagoule, collier, gilet pare-balles, sac et montre.
  *   Elles sont gardées sur le joueur (attachement) et ajoutées au menu d'inventaire.
  *
@@ -68,6 +70,10 @@ public final class Equipment {
     /** Première case débloquée par un sac, et nombre maximal de places d'un sac. */
     public static final int BAG_START = 18;
     public static final int BAG_MAX = 8;
+    /** Première case des emplacements réservés : 2 pour chacun de ces équipements, dans cet ordre. */
+    public static final int RESERVE_START = BAG_START + BAG_MAX;
+    private static final List<Kind> RESERVE_KINDS = List.of(Kind.SAC, Kind.COLLIER, Kind.GILET);
+    public static final int RESERVE_END = RESERVE_START + RESERVE_KINDS.size() * Reserve.MAX;
     /** Un sac donne au moins 2 places ; 0 pour un objet porté dans le dos sans rangement (bouclier...). */
     public static final int BAG_MIN = 2;
     /** Taille de la partie « sac » de l'inventaire Minecraft (36 cases). */
@@ -81,6 +87,7 @@ public final class Equipment {
 
     private static final Map<String, Kind> KINDS = new HashMap<>();
     private static final Map<String, Integer> PLACES = new HashMap<>();
+    private static final Map<String, Reserve> RESERVES = new HashMap<>();
 
     private Equipment() {}
 
@@ -94,6 +101,12 @@ public final class Equipment {
         if (k == null) return;
         KINDS.put(itemId, k);
         if (k == Kind.SAC) PLACES.put(itemId, clampPlaces(places));
+    }
+
+    /** Donne à un équipement (sac, collier ou gilet) des emplacements réservés. */
+    public static void declareReserve(String itemId, String type, int places) {
+        Reserve.Type t = Reserve.Type.byId(type);
+        if (t != null && places > 0) RESERVES.put(itemId, new Reserve(t, Math.min(places, Reserve.MAX)));
     }
 
     /** Nombre de places permis pour un sac : 0, ou de 2 à 8. */
@@ -123,6 +136,43 @@ public final class Equipment {
         return PLACES.getOrDefault(key.getPath(), 0);
     }
 
+    /** Emplacements réservés de cet équipement, ou null. */
+    public static Reserve reserve(ItemStack stack) {
+        Kind kind = kindOf(stack);
+        if (kind == null || !RESERVE_KINDS.contains(kind)) return null;
+        return RESERVES.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath());
+    }
+
+    /** La case {@code index} fait-elle partie des emplacements réservés (ouverts ou non) ? */
+    public static boolean isReserve(int index) {
+        return index >= RESERVE_START && index < RESERVE_END;
+    }
+
+    /** Ce qui peut aller dans la case réservée {@code index}, ou null si elle est fermée. */
+    public static Reserve.Type reserveType(Player player, int index) {
+        if (!isReserve(index)) return null;
+        Kind kind = RESERVE_KINDS.get((index - RESERVE_START) / Reserve.MAX);
+        Reserve reserve = reserve(handler(player).getStackInSlot(kind.ordinal()));
+        return reserve != null && (index - RESERVE_START) % Reserve.MAX < reserve.places() ? reserve.type() : null;
+    }
+
+    /** Cases de l'inventaire ouvertes par cet équipement quand on le porte : places du sac, puis emplacements réservés. */
+    static List<Integer> slots(ItemStack gear) {
+        List<Integer> slots = new ArrayList<>();
+        for (int i = 0; i < places(gear); i++) slots.add(BAG_START + i);
+        Reserve reserve = reserve(gear);
+        if (reserve != null) {
+            int first = RESERVE_START + RESERVE_KINDS.indexOf(kindOf(gear)) * Reserve.MAX;
+            for (int i = 0; i < reserve.places(); i++) slots.add(first + i);
+        }
+        return slots;
+    }
+
+    /** Cet équipement peut-il contenir des objets ? */
+    public static boolean storage(ItemStack gear) {
+        return places(gear) > 0 || reserve(gear) != null;
+    }
+
     public static ItemStackHandler handler(Player player) {
         return player.getData(EQUIPMENT);
     }
@@ -135,57 +185,74 @@ public final class Equipment {
     /** La case {@code index} de l'inventaire Minecraft est-elle fermée pour ce joueur ? */
     public static boolean locked(Player player, int index) {
         if (index < OPEN || index >= MAIN) return false;
+        if (index >= RESERVE_START) return reserveType(player, index) == null;
         return index >= BAG_START + bagPlaces(player);
     }
 
-    /** Refus de poser {@code stack} dans la case {@code index} : case fermée, ou sac (ou boîte) dans un sac. */
+    /** Refus de poser {@code stack} dans la case {@code index} : case fermée ou réservée à autre chose, sac rempli, ou sac (ou boîte) dans un sac. */
     public static boolean refuses(Player player, int index, ItemStack stack) {
-        if (locked(player, index)) return true;
+        if (locked(player, index) || FullGear.refuses(index, stack)) return true;
+        if (isReserve(index)) return !reserveType(player, index).accepts(stack);
         return index >= BAG_START && index < BAG_START + BAG_MAX && !fitsInBag(stack);
     }
 
-    /** Un sac garde son contenu : pas de sac, ni de boîte de Shulker, dans un sac. */
+    /** Un sac garde son contenu : pas de sac, ni de gilet rempli, ni de boîte de Shulker, dans un sac. */
     public static boolean fitsInBag(ItemStack stack) {
-        return kindOf(stack) != Kind.SAC && stack.canFitInsideContainerItems();
+        return kindOf(stack) != Kind.SAC && !FullGear.full(stack) && stack.canFitInsideContainerItems();
     }
 
-    // ----- Contenu gardé dans le sac -----
+    // ----- Contenu gardé dans l'équipement (sac, cartouchière, gilet) -----
 
-    /** Avant de retirer {@code bag} (le sac porté) : ce qu'il y a dans ses places passe dans l'item. */
-    public static void pack(Player player, ItemStack bag) {
-        if (kindOf(bag) != Kind.SAC) return;
+    /** Avant de retirer {@code gear} (porté) : ce qu'il y a dans ses places passe dans l'item. */
+    public static void pack(Player player, ItemStack gear) {
+        List<Integer> slots = slots(gear);
+        if (slots.isEmpty()) return;
         Inventory inv = player.getInventory();
         List<ItemStack> content = new ArrayList<>();
-        for (int i = 0; i < places(bag); i++) {
-            ItemStack stack = inv.items.get(BAG_START + i);
-            boolean keep = !stack.isEmpty() && fitsInBag(stack);
+        for (int slot : slots) {
+            ItemStack stack = inv.items.get(slot);
+            boolean keep = !stack.isEmpty() && fits(gear, slot, stack);
             content.add(keep ? stack : ItemStack.EMPTY);
-            if (keep) inv.items.set(BAG_START + i, ItemStack.EMPTY);
+            if (keep) inv.items.set(slot, ItemStack.EMPTY);
         }
-        // Ce qui n'avait pas tenu dans les places reste au fond du sac.
-        for (ItemStack stack : content(bag).nonEmptyItemsCopy()) content.add(stack);
-        setContent(bag, content);
+        // Ce qui n'avait pas tenu dans les places reste au fond.
+        for (ItemStack stack : content(gear).nonEmptyItemsCopy()) content.add(stack);
+        setContent(gear, content);
         inv.setChanged();
     }
 
-    /** Après avoir mis {@code bag} dans la case du sac : son contenu revient dans les places. */
-    public static void unpack(Player player, ItemStack bag) {
-        if (kindOf(bag) != Kind.SAC || !bag.has(DataComponents.CONTAINER)) return;
+    /** Après avoir équipé {@code gear} : son contenu revient dans ses places. */
+    public static void unpack(Player player, ItemStack gear) {
+        List<Integer> slots = slots(gear);
+        if (slots.isEmpty() || !gear.has(DataComponents.CONTAINER)) return;
         Inventory inv = player.getInventory();
-        ItemContainerContents saved = content(bag);
-        int places = places(bag);
+        ItemContainerContents saved = content(gear);
         List<ItemStack> waiting = new ArrayList<>();
         for (int i = 0; i < saved.getSlots(); i++) {
             ItemStack stack = saved.getStackInSlot(i);
             if (stack.isEmpty()) continue;
-            if (i < places && inv.items.get(BAG_START + i).isEmpty()) inv.items.set(BAG_START + i, stack);
-            else waiting.add(stack);
+            if (i < slots.size() && inv.items.get(slots.get(i)).isEmpty() && fits(gear, slots.get(i), stack)) {
+                inv.items.set(slots.get(i), stack);
+            } else {
+                waiting.add(stack);
+            }
         }
-        for (int i = 0; i < places && !waiting.isEmpty(); i++) {
-            if (inv.items.get(BAG_START + i).isEmpty()) inv.items.set(BAG_START + i, waiting.remove(0));
+        for (int slot : slots) {
+            if (!inv.items.get(slot).isEmpty()) continue;
+            for (ItemStack stack : waiting) {
+                if (!fits(gear, slot, stack)) continue;
+                inv.items.set(slot, stack);
+                waiting.remove(stack);
+                break;
+            }
         }
-        setContent(bag, waiting);
+        setContent(gear, waiting);
         inv.setChanged();
+    }
+
+    /** {@code stack} a-t-il sa place dans la case {@code slot} ouverte par {@code gear} ? */
+    private static boolean fits(ItemStack gear, int slot, ItemStack stack) {
+        return isReserve(slot) ? reserve(gear).type().accepts(stack) : fitsInBag(stack);
     }
 
     public static ItemContainerContents content(ItemStack bag) {
@@ -207,9 +274,28 @@ public final class Equipment {
 
     public static int freeSlot(Inventory inv) {
         for (int i = 0; i < inv.items.size(); i++) {
-            if (inv.items.get(i).isEmpty() && !locked(inv.player, i)) return i;
+            if (inv.items.get(i).isEmpty() && !locked(inv.player, i) && !isReserve(i)) return i;
         }
         return -1;
+    }
+
+    /** Un item ramassé va d'abord dans les emplacements qui lui sont réservés. {@code stack} garde ce qui n'y tient pas. */
+    public static void fillReserve(Inventory inv, ItemStack stack) {
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = RESERVE_START; i < RESERVE_END && !stack.isEmpty(); i++) {
+                if (refuses(inv.player, i, stack)) continue;
+                ItemStack dest = inv.items.get(i);
+                if (pass == 0 && hasRoom(inv, dest, stack)) {
+                    int move = Math.min(stack.getCount(), inv.getMaxStackSize(dest) - dest.getCount());
+                    dest.grow(move);
+                    dest.setPopTime(5);
+                    stack.shrink(move);
+                } else if (pass == 1 && dest.isEmpty()) {
+                    inv.items.set(i, stack.split(inv.getMaxStackSize(stack)));
+                    inv.items.get(i).setPopTime(5);
+                }
+            }
+        }
     }
 
     public static int slotWithSpace(Inventory inv, ItemStack stack) {
@@ -237,10 +323,10 @@ public final class Equipment {
         Player player = event.getEntity();
         if (player.level().isClientSide || player.tickCount % 10 != 0) return;
         Inventory inv = player.getInventory();
-        boolean changed = false;
+        boolean changed = FullGear.sweep(player);
         for (int i = OPEN; i < MAIN; i++) {
             ItemStack stack = inv.items.get(i);
-            if (stack.isEmpty() || !locked(player, i) && kindOf(stack) != Kind.SAC) continue;
+            if (stack.isEmpty() || !refuses(player, i, stack)) continue;
             inv.items.set(i, ItemStack.EMPTY);
             store(inv, stack);
             if (!stack.isEmpty()) player.drop(stack, false);
@@ -261,13 +347,12 @@ public final class Equipment {
             }
         }
         for (int i = 0; i < MAIN && !stack.isEmpty(); i++) {
-            if (locked(inv.player, i) || !inv.items.get(i).isEmpty()) continue;
-            if (i >= BAG_START && !fitsInBag(stack)) continue;
+            if (!inv.items.get(i).isEmpty() || refuses(inv.player, i, stack)) continue;
             inv.items.set(i, stack.split(stack.getCount()));
         }
     }
 
-    /** À la mort (sans keepInventory), l'équipement tombe par terre comme le reste (le sac avec son contenu). */
+    /** À la mort (sans keepInventory), l'équipement tombe par terre comme le reste, avec son contenu. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer player)) return;
@@ -276,7 +361,7 @@ public final class Equipment {
         for (int k = 0; k < handler.getSlots(); k++) {
             ItemStack stack = handler.getStackInSlot(k);
             if (stack.isEmpty()) continue;
-            if (k == Kind.SAC.ordinal()) pack(player, stack);
+            pack(player, stack);
             handler.setStackInSlot(k, ItemStack.EMPTY);
             player.drop(stack, true, false);
         }

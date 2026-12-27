@@ -69,8 +69,12 @@ public final class Outfits {
                 DeferredItem<? extends Item> item;
                 if (equipement != null) {
                     fr.pandoramc.inventory.Equipment.declare(itemId, equipement, pj.has("places") ? pj.get("places").getAsInt() : 0);
+                    JsonObject reserve = pj.getAsJsonObject("reserve");
+                    if (reserve != null) {
+                        fr.pandoramc.inventory.Equipment.declareReserve(itemId, reserve.get("type").getAsString(), reserve.get("places").getAsInt());
+                    }
                     item = PandoraMC.ITEMS.register(itemId, () -> new OutfitAccessoryItem(
-                            "sac".equals(equipement) ? properties(name, description).stacksTo(1) : properties(name, description), piece));
+                            "sac".equals(equipement) || reserve != null ? properties(name, description).stacksTo(1) : properties(name, description), piece));
                 } else {
                     item = PandoraMC.ITEMS.register(itemId, () -> new OutfitItem(properties(name, description), piece));
                 }

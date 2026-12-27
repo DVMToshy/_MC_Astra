@@ -59,6 +59,7 @@ public class FridgeMenu extends AbstractContainerMenu {
         for (int i = 0; i < size; i++) addSlot(new Slot(box, i, 0, 0));
         for (int i = 9; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 0, 0));
+        addSlot(new fr.pandoramc.inventory.HandSlot(inventory, this));
     }
 
     /** Le frigo a-t-il du courant (générateur allumé à portée) ? */
