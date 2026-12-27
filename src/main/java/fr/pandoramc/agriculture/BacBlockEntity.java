@@ -262,11 +262,16 @@ public class BacBlockEntity extends BlockEntity {
         BlockPos haut = worldPosition.above();
         int ciel = level.getBrightness(LightLayer.SKY, haut);
         plein = level.canSeeSky(haut);
-        lueur = Arrays.stream(plants).filter(p -> p != null && p.brille()).mapToInt(p -> Genes.effet(p.genes, Trait.LUMINEUX)).max().orElse(0);
+        lueur = lueur();
         int lampe = Math.max(this.lampe, lueur > 0 ? 1 : 0);
         int naturelle = plein ? gris ? 1 : 2 : ciel >= 8 ? 1 : 0;
         nuit = !jour && naturelle > 0 && lampe == 0;
         lumiere = jour ? Math.max(naturelle, lampe) : lampe > 0 ? lampe : naturelle;
+    }
+
+    /** Force de la lumière des plants lumineux, dès leur plantation. */
+    private int lueur() {
+        return Arrays.stream(plants).filter(p -> p != null && p.brille()).mapToInt(p -> Genes.effet(p.genes, Trait.LUMINEUX)).max().orElse(0);
     }
 
     /** Lumière que les plants lumineux donnent autour ; le serveur et chaque joueur la calculent de leur côté. */
@@ -558,6 +563,11 @@ public class BacBlockEntity extends BlockEntity {
 
     void change() {
         setChanged();
+        // Un plant lumineux semé ou arraché se voit tout de suite.
+        if (level != null && !level.isClientSide && AgriReglages.oui("actif")) {
+            lueur = lueur();
+            eclairerMonde();
+        }
         vu = 0;
         montrer();
     }
