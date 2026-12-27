@@ -79,6 +79,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `particules` | Avec `surfaces` : `{ "mouvement": "monte", "couleur": "#8BEBFF", "nombre": 14, "taille": 0.35, "zone": [x1, y1, z1, x2, y2, z2] }`. Mouvements : `monte`, `tombe`, `flotte`, `jet`, `goutte` |
 | `cadre` | `true` : cadre photo, posé sur un bloc (16 directions) ou accroché au mur ; photo, cadre et taille tirés au hasard à la pose (voir « Photos et cadres »). `mon_bloc_mur.bbmodel` = l'objet dans l'inventaire |
 | `drapeau` | `true` : drapeau de faction, sur un mât (sol) ou sous une barre (mur). Il prend le blason de la faction de celui qui le pose. Cinq tailles, à changer une fois posé (Maj + clic droit, main vide). Demande aussi `mon_bloc_milieu.bbmodel` (un bloc de mât, répété selon la taille), `mon_bloc_haut.bbmodel` (haut du mât), `mon_bloc_anneau.bbmodel` (attache de la toile) et `mon_bloc_mur.bbmodel` (la barre) ; la toile est dessinée par le jeu |
+| `indice` | Avec `cadre` : autre support pour le code d'un coffre énigme : `postit`, `note`, `ardoise` ou `graffiti`. Image et taille au hasard à la pose. |
 | `cadre_vide` | Avec `cadre` : le style du cadre (`recup`, `metal`...) = cadre vide, sans tirage. On y met une photo prise avec l'appareil instantané (`polaroid`) ; vide, clic droit change sa forme et accroupi sa taille. |
 | `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `plateau` | Jeu à deux joueurs : `echecs` ou `dames`. Le modèle n'est que le plateau (cases de 1 à 15 px, dessus à 1 px) ; les pièces sont dessinées par le jeu. `mon_bloc_objet.bbmodel` = l'item avec ses pièces |
@@ -87,7 +88,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `composants` | Machine à composants : `{ "arret": id, "marche": id }` = les deux blocs (à l'arrêt, en marche) qui se remplacent |
 | `armurier` | Établi d'armes : `{ "x": 8, "y": 15.5, "z": 6 }` = où l'arme en cours de montage est posée sur le modèle, en pixels |
 | `code` | Avec `ouvert` : `true` = un pavé numérique demande un code à 4 chiffres pour l'ouvrir (choisi par celui qui le pose) |
-| `enigme` | Avec `ouvert` : `true` = coffre énigme. Son code est tiré par le jeu et écrit sur un cadre photo : accroupi + clic droit sur le coffre, puis clic droit sur le cadre (staff ou créatif). Son loot, sa réapparition et le changement de code se règlent dans F6 › Systèmes › Loot |
+| `enigme` | Avec `ouvert` : `true` = coffre énigme. Son code est tiré par le jeu et écrit sur un indice (`cadre` : photo, post-it, note, ardoise, graffiti) : accroupi + clic droit sur le coffre, puis clic droit sur l'indice (staff ou créatif). Un clic sur un 2e indice coupe le code en deux. Son loot, sa réapparition et le changement de code se règlent dans F6 › Systèmes › Loot |
 
 **Bloc qui s'ouvre** : les deux modèles (fermé et ouvert) rangent les cubes de la porte dans un groupe (dossier Blockbench) nommé `porte`, dont l'origine est sur la charnière. Dans le modèle ouvert, ces cubes sont tournés autour de Y depuis cette origine (22,5° ou 45°). En jeu, un clic droit fait pivoter la porte et change de version ; cassé, le bloc ouvert redonne le bloc fermé.
 
@@ -101,6 +102,7 @@ Un cube avec « Light Emission » (Blockbench) reste éclairé dans le noir.
 
 - **Ajouter une photo** : un PNG dans `content/photos/paysage/` (76 x 60 pixels), `portrait/` (60 x 76) ou `carre/` (60 x 60), nommé en minuscules sans espace ni accent. Les pixels transparents laissent voir le fond du cadre (coin brûlé, bord mangé).
 - **Ajouter un cadre** : `<style>_<paysage|portrait|carre>_<mur|pose>.bbmodel`, avec 2 textures : le cadre, puis une photo d'exemple que le jeu remplace. `_mur` est appuyé contre z = 16, `_pose` est debout et penché en arrière.
+- **Ajouter un post-it, une note, une ardoise ou un graffiti** : un PNG dans `content/photos/postit/` (64 x 64), `note/` (64 x 80), `ardoise/` (96 x 64) ou `graffiti/` (128 x 96), avec un espace vide au milieu pour le code. Leurs modèles sont `content/cadres/indice_*.bbmodel`.
 
 À la compilation, `./gradlew build` vérifie ces fichiers (message d'erreur en français si quelque chose cloche) et les range dans le mod.
 
