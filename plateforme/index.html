@@ -361,7 +361,7 @@ function normalizeItem(id, d, defaultTab, kind = "item") {
                hardness: d.hardness ?? 1.5, sound: d.sound || "wood", light: d.light || 0, collision: d.collision !== false,
                model: null, newModel: false, removeModel: false, files: new Set(),
                stack: d.stack || 64, fireproof: !!d.fireproof, handheld: !!d.handheld, keepDisplay: !!d.keepDisplay, ouvert: d.ouvert || "", code: !!d.code, rangement: d.rangement !== false, verrouille: !!d.verrouille, enigme: !!d.enigme, flammes: !!d.flammes, flammesHauteur: d.flammesHauteur || 0, echelle: d.echelle || 0, morceaux: !!d.morceaux, gouttes: d.gouttes || null, piquants: d.piquants || null, siege: d.siege || null, ambiance: d.ambiance || null, atelier: d.atelier || "", amenager: d.amenager || null, vapeur: d.vapeur || 0, surfaces: d.surfaces || "", cadre: !!d.cadre, cadre_vide: d.cadre_vide || "", particules: d.particules || null, grill: d.grill || null, poser: d.poser || null, retirer: d.retirer || null, contenant: d.contenant || null, cuisson: d.cuisson || null, lumiere: d.lumiere || null,
-               equipement: d.equipement || "", places: d.places || 2,
+               equipement: d.equipement || "", places: d.places ?? 2,
                food: withThirst({ ...clone(FOOD_DEFAULT), ...(d.food || {}) }),
                tool: { ...clone(TOOL_DEFAULTS[type] || TOOL_DEFAULTS.sword), ...(d.tool || {}) },
                image: "", newPngB64: null, status: "saved" };
@@ -973,7 +973,7 @@ function renderEditor() {
     </div></div>
     ${it.type === "simple" && it.kind !== "block" ? `<div class="group"><div class="group-title">Case d'équipement</div><div class="fields">
       <div class="field"><label>Se range dans la case</label><select data-f="equipement">${opt(EQUIPS, it.equipement)}</select><div class="hint">Cases en plus de l'inventaire du joueur</div></div>
-      ${it.equipement === "sac" ? `<div class="field"><label>Places en plus</label><input type="number" data-f="places" min="1" max="8" value="${it.places}"><div class="hint">Places débloquées dans l'inventaire (8 au plus)</div></div>` : ""}
+      ${it.equipement === "sac" ? `<div class="field"><label>Places en plus</label><input type="number" data-f="places" min="0" max="8" value="${it.places}"><div class="hint">Places débloquées dans l'inventaire (2 à 8, ou 0 sans rangement)</div></div>` : ""}
     </div></div>` : ""}
     <div class="bottom-actions">
       <span style="color:var(--faint);font-size:12px;align-self:center">Identifiant en jeu : pandoramc:${esc(it.id)}</span>
@@ -1152,7 +1152,7 @@ function itemJson(it) {
   if (it.keepDisplay) d.keepDisplay = true;  // garde l'affichage réglé dans Blockbench (sinon cadrage automatique)
   if (it.type === "simple" && it.equipement) {  // case d'équipement de l'inventaire (cagoule, collier, gilet, sac, montre)
     d.equipement = it.equipement; d.stack = 1;
-    if (it.equipement === "sac") d.places = Math.max(1, Math.min(8, Math.round(+it.places || 2)));
+    if (it.equipement === "sac") { const n = Math.round(+(it.places ?? 2)); d.places = n <= 0 ? 0 : Math.max(2, Math.min(8, n || 2)); }
   }
   if (it.type === "food") {
     const f = it.food;

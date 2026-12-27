@@ -648,7 +648,7 @@ public class ItemsScreen extends Screen {
         dropdown(g, "tab", "Dossier", str(draft, "tab", ItemEdits.tabOf(selected)), tabs, ex, y, ew, mx, my, v -> set("tab", v));
         y += 27;
         if ("sac".equals(str(draft, "equipement", "")) && !isBlock(selected)) {
-            y = input(g, "Places en plus (1 à 8)", "places", ex, y, half, mx, my, false);
+            y = input(g, "Places en plus (2 à 8)", "places", ex, y, half, mx, my, false);
         }
 
         // Options
