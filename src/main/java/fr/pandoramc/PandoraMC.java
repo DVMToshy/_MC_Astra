@@ -66,6 +66,7 @@ public class PandoraMC {
         // Inventaire RP : 2 rangées, places du sac, cases d'équipement (cagoule, collier, gilet, sac, montre).
         fr.pandoramc.inventory.Equipment.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.Equipment.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.FullGear.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.EquipSync.class);
         modEventBus.addListener(fr.pandoramc.inventory.EquipSync::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.outfit.Protection.class);

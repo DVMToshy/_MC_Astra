@@ -92,6 +92,7 @@ public class LootMenu extends AbstractContainerMenu {
         }
         for (int i = 9; i < 36; i++) addSlot(new Slot(inventory, i, 0, 0));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 0, 0));
+        addSlot(new fr.pandoramc.inventory.HandSlot(inventory, this));
     }
 
     public boolean isRevealed(int slot) {
