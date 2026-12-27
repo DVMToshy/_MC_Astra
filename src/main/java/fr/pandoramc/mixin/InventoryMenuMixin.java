@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import fr.pandoramc.inventory.EquipContainer;
 import fr.pandoramc.inventory.EquipSlot;
 import fr.pandoramc.inventory.Equipment;
+import fr.pandoramc.inventory.FullGear;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -20,7 +21,8 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Ajoute au menu d'inventaire du joueur les 5 cases d'équipement (index 46 à 50),
  * et Maj + clic sur un de ces équipements le range directement dans sa case.
- * Maj + clic sur le sac porté le range dans l'inventaire, avec son contenu.
+ * Maj + clic sur un sac (ou une cartouchière, un gilet à poches) porté le range dans l'inventaire,
+ * ou dans la seconde main s'il est rempli.
  */
 @Mixin(InventoryMenu.class)
 public abstract class InventoryMenuMixin extends AbstractContainerMenu {
@@ -39,13 +41,23 @@ public abstract class InventoryMenuMixin extends AbstractContainerMenu {
     @Inject(method = "quickMoveStack", at = @At("HEAD"), cancellable = true)
     private void pandoramc$quickEquip(Player player, int index, CallbackInfoReturnable<ItemStack> cir) {
         if (index > 45 && index < this.slots.size() && this.slots.get(index) instanceof EquipSlot worn
-                && worn.kind == Equipment.Kind.SAC) {
+                && Equipment.storage(worn.getItem())) {
+            // Rempli : dans la seconde main si elle est libre, sinon il reste porté.
+            if (FullGear.fullOnceRemoved(player, worn.getItem())) {
+                if (player.getInventory().getItem(FullGear.OFFHAND).isEmpty()) {
+                    player.getInventory().setItem(FullGear.OFFHAND, worn.remove(1));
+                } else {
+                    FullGear.warn(player);
+                }
+                cir.setReturnValue(ItemStack.EMPTY);
+                return;
+            }
             int free = Equipment.freeOpenSlot(player.getInventory());
             if (free >= 0 && worn.hasItem()) player.getInventory().setItem(free, worn.remove(1));
             cir.setReturnValue(ItemStack.EMPTY);
             return;
         }
-        if (index < 9 || index > 44 || index >= this.slots.size()) return;
+        if (index < 9 || index > 45 || index >= this.slots.size()) return;
         Slot from = this.slots.get(index);
         ItemStack stack = from.getItem();
         Equipment.Kind kind = Equipment.kindOf(stack);

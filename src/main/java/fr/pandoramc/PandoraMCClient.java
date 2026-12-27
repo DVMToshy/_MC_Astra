@@ -179,6 +179,7 @@ public class PandoraMCClient {
         // Inventaire RP (2 rangées, sac, cases d'équipement) à la place de celui de Minecraft.
         fr.pandoramc.inventory.client.InventoryClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.client.InventoryClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.inventory.client.ReserveSlots.class);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
                 fr.pandoramc.loot.Loot.load(""));
         // Animation de fouille (bras + objet trouvé), à la 1re personne et vue par les autres.

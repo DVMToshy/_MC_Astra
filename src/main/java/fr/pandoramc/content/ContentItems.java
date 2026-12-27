@@ -77,6 +77,7 @@ public final class ContentItems {
             String id = json.get("id").getAsString();
             DeferredItem<Item> item = PandoraMC.ITEMS.register(id, () -> create(json));
             ItemEdits.remember(json, "item");
+            fr.pandoramc.inventory.Reserve.remember(id, json.get("tab").getAsString());
             if (json.has("equipement")) {
                 // Cagoule, collier, gilet pare-balles, sac (avec ses places) ou montre : case d'équipement de l'inventaire.
                 fr.pandoramc.inventory.Equipment.declare(id, json.get("equipement").getAsString(),

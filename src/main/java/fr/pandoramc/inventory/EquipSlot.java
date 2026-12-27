@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Une case d'équipement (cagoule, collier, gilet, sac, montre) du menu d'inventaire.
- * Le sac part avec son contenu quand on le retire, et le rend quand on le remet.
+ * Un sac, une cartouchière ou un gilet à poches part avec son contenu quand on le retire, et le rend quand on le remet.
  */
 public class EquipSlot extends Slot {
     /** Vrai quand l'inventaire créatif de Minecraft est ouvert (réglé côté client). */
@@ -32,14 +32,14 @@ public class EquipSlot extends Slot {
     /** Un clic du joueur (pas la synchronisation, qui passe par {@link #set}). */
     @Override
     public void setByPlayer(ItemStack stack, ItemStack old) {
-        if (kind == Equipment.Kind.SAC) Equipment.pack(owner, getItem());
+        Equipment.pack(owner, getItem());
         super.setByPlayer(stack, old);
-        if (kind == Equipment.Kind.SAC) Equipment.unpack(owner, stack);
+        Equipment.unpack(owner, stack);
     }
 
     @Override
     public ItemStack remove(int amount) {
-        if (kind == Equipment.Kind.SAC) Equipment.pack(owner, getItem());
+        Equipment.pack(owner, getItem());
         return super.remove(amount);
     }
 

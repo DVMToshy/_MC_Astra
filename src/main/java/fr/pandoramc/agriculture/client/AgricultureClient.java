@@ -4,6 +4,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.minecraft.ChatFormatting;
 import fr.pandoramc.agriculture.Trait;
+import fr.pandoramc.agriculture.Variete;
 import fr.pandoramc.agriculture.GreffeBlockEntity;
 import fr.pandoramc.agriculture.Genes;
 import fr.pandoramc.agriculture.Engrais;
@@ -77,6 +78,7 @@ public final class AgricultureClient {
 
     public static void init() {
         Ensachage.ouvreur = o -> fr.pandoramc.labo.client.LaboScreen.graines(o.pos(), Plante.values()[Math.clamp(o.plante(), 0, Plante.values().length - 1)]);
+        Variete.ouvreur = VarieteScreen::ouvrir;
         Gestes.client = (be, g) -> {
             if (!g.tenu() || jeu != null) return;
             jeu = new Jeu(be.getBlockPos(), g, Util.getMillis(), 0.6F + (float) Math.random() * 0.24F);
@@ -273,7 +275,7 @@ public final class AgricultureClient {
         Genes genes = Genes.de(event.getItemStack());
         if (genes != null) {
             for (Trait t : genes.traits()) event.getToolTip().add(Component.literal("OGM " + t.nom.toLowerCase() + " : " + t.texte.toLowerCase()).withColor(t.couleur & 0xFFFFFF));
-            event.getToolTip().add(Component.literal(genes.stabilite() >= 100 ? "Lignée stable" + (genes.nom().isEmpty() ? ", à nommer à l’enclume" : "") : "Stabilité " + genes.stabilite() + " %").withStyle(ChatFormatting.GRAY));
+            event.getToolTip().add(Component.literal(genes.stabilite() >= 100 ? "Lignée stable" + (genes.nom().isEmpty() ? ", à nommer d’un clic droit" : "") : "Stabilité " + genes.stabilite() + " %, " + genes.perte() + " % de pertes au semis").withStyle(ChatFormatting.GRAY));
             return;
         }
         Trait t = Trait.deDonneur(event.getItemStack());
