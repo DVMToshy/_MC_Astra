@@ -1264,7 +1264,13 @@ abstract class GenerateContentTask extends DefaultTask {
                             faisceau: number(l.faisceau, 0, 0, 48, false, "${where} : \"lumiere.faisceau\" (blocs)"),
                             flamme  : l.flamme == true,
                             tete    : l.tete == true,
-                            son     : son]
+                            son     : son,
+                            duree   : number(l.duree, 0, 0, 1440, false, "${where} : \"lumiere.duree\" (minutes)"),
+                            recharge: l.recharge ?: '',
+                            jetable : l.jetable == true,
+                            definitif: l.definitif == true,
+                            manivelle: l.manivelle == true]
+            if (!(item.lumiere.recharge ==~ /(([a-z0-9_.-]+:)?[a-z0-9_.\/-]+)?/)) errors << "${where} : \"lumiere.recharge\" doit être l'identifiant d'un item."
             item.stack = 1
         }
 
