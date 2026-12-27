@@ -273,7 +273,7 @@ public final class AgricultureClient {
         Genes genes = Genes.de(event.getItemStack());
         if (genes != null) {
             for (Trait t : genes.traits()) event.getToolTip().add(Component.literal("OGM " + t.nom.toLowerCase() + " : " + t.texte.toLowerCase()).withColor(t.couleur & 0xFFFFFF));
-            event.getToolTip().add(Component.literal(genes.stabilite() >= 100 ? "Lignée stable" + (genes.nom().isEmpty() ? ", à nommer à l’enclume" : "") : "Stabilité " + genes.stabilite() + " %").withStyle(ChatFormatting.GRAY));
+            event.getToolTip().add(Component.literal(genes.stabilite() >= 100 ? "Lignée stable" + (genes.nom().isEmpty() ? ", à nommer à l’enclume" : "") : "Stabilité " + genes.stabilite() + " %, " + genes.perte() + " % de pertes au semis").withStyle(ChatFormatting.GRAY));
             return;
         }
         Trait t = Trait.deDonneur(event.getItemStack());
