@@ -17,6 +17,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -44,7 +45,8 @@ public final class Zones {
 
     /**
      * Une catégorie de zones. {@code hostiles} / {@code passives} : les mobs hostiles / passifs de Minecraft peuvent
-     * apparaître ; {@code blocked} : mobs du mod (« pandoramc:rat »…) qui n'apparaissent pas ; {@code rate} : taux
+     * apparaître ; {@code blocked} : mobs du mod qui n'apparaissent pas, en entier (« pandoramc:rat ») ou pour une
+     * seule variante (« pandoramc:rat#albinos ») ; {@code rate} : taux
      * d'apparition dans ces zones, en % (100 = normal, 0 = aucun, 300 = trois fois plus).
      */
     public record Category(int id, String name, int color, boolean hostiles, boolean passives, Set<String> blocked, int rate) {
@@ -53,6 +55,26 @@ public final class Zones {
             if (key.startsWith("minecraft:")) return type.getCategory() == MobCategory.MONSTER ? !hostiles : !passives;
             return blocked.contains(key);
         }
+
+        /** Variantes de ce mob interdites ici (un bit par variante, dans l'ordre du menu). */
+        public int blockedVariants(Mobs.Def d) {
+            if (blocked.contains(mobKey(d))) return d.base(Mobs.VARIANTS);
+            int mask = 0;
+            for (int i = 0; i < d.variants().size(); i++) {
+                if (blocked.contains(variantKey(d, d.variants().get(i)))) mask |= 1 << i;
+            }
+            return mask;
+        }
+    }
+
+    /** Nom d'un mob du mod dans la liste des interdits. */
+    public static String mobKey(Mobs.Def d) {
+        return PandoraMC.MODID + ":" + d.id();
+    }
+
+    /** Nom d'une seule variante d'un mob du mod dans la liste des interdits. */
+    public static String variantKey(Mobs.Def d, Mobs.Variant v) {
+        return mobKey(d) + "#" + v.key();
     }
 
     public static final int RATE_MAX = 300;
@@ -150,6 +172,32 @@ public final class Zones {
             if (c != null && c.blocks(type)) return true;
         }
         return false;
+    }
+
+    /** Variantes de ce mob interdites à cet endroit (un bit par variante). */
+    public static int blockedVariants(Mobs.Def d, String dim, double x, double z) {
+        int mask = 0;
+        for (Zone zone : zones) {
+            if (!zone.dim().equals(dim) || !zone.contains(x, z)) continue;
+            Category c = category(zone.category());
+            if (c != null) mask |= c.blockedVariants(d);
+        }
+        return mask;
+    }
+
+    /** Ce mob-là, avec sa variante, est-il interdit là où il se trouve ? */
+    public static boolean blocked(Mob mob) {
+        String dim = mob.level().dimension().location().toString();
+        if (blocked(mob.getType(), dim, mob.getX(), mob.getZ())) return true;
+        if (!(mob instanceof Mobs.Custom custom) || custom.getVariant() < 0) return false;
+        Mobs.Def d = Mobs.def(mob.getType());
+        return d != null && (blockedVariants(d, dim, mob.getX(), mob.getZ()) >> custom.getVariant() & 1) != 0;
+    }
+
+    /** Aucune variante possible ici : toutes celles cochées dans le menu Mob sont interdites par les zones. */
+    public static boolean noVariantLeft(EntityType<?> type, String dim, double x, double z) {
+        Mobs.Def d = Mobs.def(type);
+        return d != null && !d.variants().isEmpty() && (Mobs.get(d.id(), Mobs.VARIANTS) & ~blockedVariants(d, dim, x, z)) == 0;
     }
 
     // ---- modifications (serveur) ----

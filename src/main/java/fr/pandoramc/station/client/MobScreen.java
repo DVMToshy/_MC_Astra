@@ -1117,17 +1117,11 @@ public class MobScreen extends Screen {
         y += 22;
         g.drawString(font, Ui.modernBold("Mobs du mod"), ex, y, 0xFFB4B8BE, false);
         y += 12;
-        for (int i = 0; i < defs().size(); i++) {
-            Mobs.Def d = defs().get(i);
-            String key = fr.pandoramc.PandoraMC.MODID + ":" + d.id();
-            int sx = ex + (i % 2) * (half + 4), sy = y + (i / 2) * 18;
-            boolean allowed = !c.blocked.contains(key);
-            yesNo(g, hx, hy, sx, sy, half, d.name(), allowed, () -> {
-                if (!c.blocked.remove(key)) c.blocked.add(key);
-                pushCats();
-            });
-        }
-        y += ((defs().size() + 1) / 2) * 18 + 6;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font,
+                "Oui / Non : tout le mob. Clic sur une variante : elle seule est interdite ou autorisée.", ew)), ex, y, 0xFF8A8E95, false);
+        y += 13;
+        for (Mobs.Def d : defs()) y = mobRules(g, hx, hy, ex, y, ew, c, d);
+        y += 4;
 
         // Taux d'apparition.
         g.drawString(font, Ui.modernBold("Taux d'apparition"), ex, y, Ui.TEXT, false);
@@ -1225,14 +1219,69 @@ public class MobScreen extends Screen {
         return y + 32;
     }
 
+    /** Un mob du mod dans une catégorie : Oui / Non pour tout le mob, puis une case par variante ; renvoie le y suivant. */
+    private int mobRules(GuiGraphics g, int hx, int hy, int x, int y, int w, Cat c, Mobs.Def d) {
+        List<Mobs.Variant> variants = d.variants();
+        int banned = c.freeze().blockedVariants(d), n = variants.size();
+        boolean all = c.blocked.contains(Zones.mobKey(d));
+        int left = n - Integer.bitCount(banned);
+        String state = all ? "Non" : left == n ? "Oui" : left + " sur " + n;
+        int color = all ? 0xFFD0464B : left == n ? 0xFF30A55E : 0xFFB9791F;
+        ruleRow(g, hx, hy, x, y, w, d.name(), state, color, () -> {
+            setBanned(c, d, all ? 0 : d.base(Mobs.VARIANTS), !all);
+            pushCats();
+        });
+        y += 18;
+        if (n > 1) {
+            int cols = 3, cw = (w - 10 - (cols - 1) * 3) / cols;
+            for (int i = 0; i < n; i++) {
+                Mobs.Variant v = variants.get(i);
+                int vx = x + 10 + (i % cols) * (cw + 3), vy = y + (i / cols) * 16;
+                boolean ok = (banned >> i & 1) == 0, hover = SystemsScreen.in(hx, hy, vx, vy, cw, 14);
+                Ui.smoothRound(g, vx, vy, cw, 14, 6, hover ? 0x26FFFFFF : 0x12FFFFFF);
+                Ui.smoothRound(g, vx + 5, vy + 4, 6, 6, 3, 0xFF000000 | v.color());
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, v.name(), cw - 38)), vx + 15, ty(vy, 14), ok ? Ui.TEXT : 0xFF8E9298, false);
+                int sx = vx + cw - 19;
+                Ui.smoothRound(g, sx, vy + 3, 14, 8, 4, ok ? 0xFF30A55E : 0xFFD0464B);
+                Ui.smoothRound(g, ok ? sx + 7 : sx + 1, vy + 4, 6, 6, 3, 0xFFFFFFFF);
+                int bit = 1 << i;
+                vis(bodyTop() + 1, y0() + H() - 4, new Hit(vx, vy, cw, 14, () -> {
+                    int next = banned ^ bit;
+                    setBanned(c, d, next, next == d.base(Mobs.VARIANTS));
+                    pushCats();
+                }));
+            }
+            y += ((n + cols - 1) / cols) * 16 + 3;
+        }
+        return y;
+    }
+
+    /** Écrit les interdits d'un mob : tout le mob, ou seulement certaines variantes (un bit par variante). */
+    private static void setBanned(Cat c, Mobs.Def d, int mask, boolean all) {
+        String key = Zones.mobKey(d);
+        c.blocked.removeIf(k -> k.equals(key) || k.startsWith(key + "#"));
+        if (all) {
+            c.blocked.add(key);
+            return;
+        }
+        for (int i = 0; i < d.variants().size(); i++) {
+            if ((mask >> i & 1) != 0) c.blocked.add(Zones.variantKey(d, d.variants().get(i)));
+        }
+    }
+
     /** Case « nom … Oui / Non » ; renvoie le y suivant. */
     private int yesNo(GuiGraphics g, int mx, int my, int x, int y, int w, String label, boolean yes, Runnable flip) {
+        return ruleRow(g, mx, my, x, y, w, label, yes ? "Oui" : "Non", yes ? 0xFF30A55E : 0xFFD0464B, flip);
+    }
+
+    /** Case « nom … état » cliquable ; renvoie le y suivant. */
+    private int ruleRow(GuiGraphics g, int mx, int my, int x, int y, int w, String label, String text, int color, Runnable flip) {
         boolean h = SystemsScreen.in(mx, my, x, y, w, 16);
         Ui.smoothRound(g, x, y, w, 16, 5, h ? 0x26FFFFFF : 0x14FFFFFF);
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, label, w - 44)), x + 6, ty(y, 16), Ui.TEXT, false);
-        Component state = Ui.modernBold(yes ? "Oui" : "Non");
-        int pw = 30, px = x + w - pw - 3;
-        pill(g, state, px, y + 2, pw, 12, yes ? 0xFF30A55E : 0xFFD0464B, 0xFFFFFFFF);
+        Component state = Ui.modernBold(text);
+        int pw = Math.max(30, font.width(state) + 12), px = x + w - pw - 3;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, label, w - pw - 14)), x + 6, ty(y, 16), Ui.TEXT, false);
+        pill(g, state, px, y + 2, pw, 12, color, 0xFFFFFFFF);
         if (y + 16 > bodyTop() + 1 && y < y0() + H() - 4) hits.add(new Hit(x, y, w, 16, flip));
         return y + 18;
     }
