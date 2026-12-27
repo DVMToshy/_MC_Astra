@@ -6,5 +6,7 @@ vec3 lumiereBloc(float b) {
 /** Lumiere du ciel recue de partout. */
 vec3 lumiereCiel(float c, vec3 n, vec3 ambiant, vec3 sol) {
     float f = c * c * (0.35 + 0.65 * c);
-    return f * mix(sol, ambiant, n.y * 0.5 + 0.5);
+    vec3 c1 = mix(sol, ambiant, n.y * 0.4 + 0.6);
+    c1 = mix(c1, vec3(luma(c1)), 0.4);   // sinon les visages a l'ombre sont gris bleu
+    return 1.6 * f * c1;   // assez pour que les ombres ne soient pas noires
 }

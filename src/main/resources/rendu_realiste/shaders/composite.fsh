@@ -60,10 +60,10 @@ void main() {
     float dist = z >= 1.0 ? far * 1.1 : length(p);
     float dehors = smoothstep(0.0, 0.7, float(eyeBrightnessSmooth.y) / 240.0);
     float aube = smoothstep(0.42, 0.0, abs(S.y - 0.02)), nuit = smoothstep(0.02, -0.2, S.y), jour = smoothstep(0.1, 0.45, S.y);
-    float force = 0.0050 * jour * pBrumeHeures.y + 0.0260 * aube * (1.0 - 0.6 * nuit) * pBrumeHeures.x + 0.0620 * nuit * pBrumeHeures.z;
+    float force = 0.0022 * jour * pBrumeHeures.y + 0.0130 * aube * (1.0 - 0.6 * nuit) * pBrumeHeures.x + 0.0300 * nuit * pBrumeHeures.z;
     force = (force * mix(0.3, 1.0, dehors) + 0.003 * (1.0 - dehors)) * pBrume.x;
     float voile = rainStrength * mix(0.0045, mix(0.0065, 0.040, pNeige.w), pNeige.x);   // pluie et neige bouchent la vue
-    float mu = dot(d, D), g = 0.68;
+    float mu = dot(d, D), g = 0.56;
     float ph = 0.0796 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) + 0.035;
     vec3 lA = mix(vec3(1.0), vec3(0.93, 0.98, 1.10), jour) * mix(cA * 0.20, ciel(normalize(vec3(d.x, 0.06, d.z)), S, L) * 0.75, 0.55) * dehors * (1.0 + 1.6 * nuit);
     const int N = VOLUME_PAS;
