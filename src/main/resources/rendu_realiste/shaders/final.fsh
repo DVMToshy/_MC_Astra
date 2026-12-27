@@ -13,16 +13,17 @@ void main() {
     float jour = smoothstep(-0.12, 0.22, S.y), dehors = float(eyeBrightnessSmooth.y) / 240.0;
     col = mix(col, b, mix(0.13, 0.05, jour * dehors));
     // l'oeil s'habitue : il s'ouvre la nuit et sous terre
-    float expo = mix(5.0, mix(0.21, 0.46, smoothstep(0.03, 0.42, S.y)), jour);
+    float expo = mix(7.5, mix(0.095, 0.46, smoothstep(0.03, 0.42, S.y)), jour);
     expo = mix(5.0, expo, smoothstep(0.0, 0.5, dehors));
     col *= expo;
+    col = pow(max(col, 0.0), vec3(0.92));   // eclaircit les coins sombres
     // dans le noir on voit moins les couleurs, un peu bleute
     float g = luma(col), sombre = (1.0 - smoothstep(0.0, 0.16, g)) * (1.0 - jour * dehors);
     col = mix(col, g * vec3(0.78, 0.95, 1.25), sombre * 0.55);
     col = film(col * 1.25);
     col = pow(col, vec3(1.0 / 2.2));
     col = mix(vec3(luma(col)), col, pLumiere.z);
-    col = sat((col - 0.4) * pLumiere.w + 0.4);
+    col = sat((col - 0.4) * pLumiere.w * 0.88 + 0.42);
     vec2 q = uv - 0.5; col *= 1.0 - dot(q, q) * 0.38;
     col += (ign(gl_FragCoord.xy + float(frameCounter % 64) * 5.6) - 0.5) / 160.0;
     c = vec4(col, 1.0);
