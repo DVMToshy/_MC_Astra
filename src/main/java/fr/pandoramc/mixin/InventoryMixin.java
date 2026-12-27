@@ -17,11 +17,22 @@ public abstract class InventoryMixin {
         cir.setReturnValue(Equipment.freeSlot((Inventory) (Object) this));
     }
 
-    /** Un sac ramassé ne va pas dans les places du sac porté. */
+    /** Un sac ramassé ne va pas dans les places du sac porté ; un soin ou une munition va d'abord dans sa place réservée. */
     @Inject(method = "add(ILnet/minecraft/world/item/ItemStack;)Z", at = @At("HEAD"), cancellable = true)
     private void pandoramc$addBag(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
-        if (slot != -1 || stack.isEmpty() || Equipment.fitsInBag(stack)) return;
+        if (slot != -1 || stack.isEmpty()) return;
         Inventory self = (Inventory) (Object) this;
+        if (Equipment.fitsInBag(stack)) {
+            int before = stack.getCount();
+            Equipment.fillReserve(self, stack);
+            if (stack.isEmpty()) {
+                cir.setReturnValue(true);
+            } else if (stack.getCount() < before) {
+                self.add(-1, stack);
+                cir.setReturnValue(true);
+            }
+            return;
+        }
         int free = Equipment.freeOpenSlot(self);
         if (free >= 0) {
             self.items.set(free, stack.copyAndClear());

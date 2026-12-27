@@ -28,9 +28,9 @@ public class OutfitAccessoryItem extends OutfitPieceItem {
             ItemStackHandler handler = Equipment.handler(player);
             ItemStack worn = handler.getStackInSlot(kind.ordinal());
             ItemStack put = held.copyWithCount(1);
-            if (kind == Equipment.Kind.SAC) Equipment.pack(player, worn);
+            Equipment.pack(player, worn);
             handler.setStackInSlot(kind.ordinal(), put);
-            if (kind == Equipment.Kind.SAC) Equipment.unpack(player, put);
+            Equipment.unpack(player, put);
             held.shrink(1);
             if (!worn.isEmpty()) {
                 if (held.isEmpty()) player.setItemInHand(hand, worn);

@@ -39,6 +39,7 @@ abstract class GenerateContentTask extends DefaultTask {
     static final List<String> TOOL_TYPES = ['sword', 'pickaxe', 'axe', 'shovel', 'hoe']
     /** Cases d'équipement de l'inventaire RP (en plus de l'armure). */
     static final List<String> EQUIPMENTS = ['cagoule', 'collier', 'gilet', 'sac', 'montre']
+    static final List<String> RESERVES = ['soins', 'munitions', 'chargeurs']
     static final List<String> MINING_LEVELS = ['wood', 'stone', 'iron', 'diamond', 'netherite']
     static final String ID = /[a-z0-9_]{1,40}/
     static final List<String> SOUNDS = ['wood', 'stone', 'metal', 'wool', 'glass', 'grass', 'fungus']
@@ -554,6 +555,16 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             // Un sac porté ouvre des places dans l'inventaire, comme les sacs de content/items.
             def places = equip == 'sac' ? number(d.places, 2, 0, 8, true, "${where} : \"places\" (places du sac)") : null
+            // Emplacements réservés à une sorte d'items : {"type": "soins", "places": 2}.
+            Map reserve = null
+            if (d.reserve != null) {
+                Map r = d.reserve instanceof Map ? d.reserve as Map : [:]
+                if (!(equip in ['sac', 'collier', 'gilet']) || !(r.type in RESERVES)) {
+                    errors << "${where} : \"reserve\" va sur un sac, un collier ou un gilet, avec \"type\" : ${RESERVES.join(', ')}."
+                } else {
+                    reserve = [type: r.type, places: number(r.places, 1, 1, 2, true, "${where} : \"places\" de \"reserve\"")]
+                }
+            }
             // Protection : un nombre, ou un nombre par pièce ({"chest": 1, "legs": 0.5}) ; sinon la toute petite armure d'un vêtement.
             Map armures = [:]
             Outfit.SLOTS.each { slot ->
@@ -615,6 +626,7 @@ abstract class GenerateContentTask extends DefaultTask {
                              dossier: dossier(slot, equip, armures[slot] as double, matiere, pareBalles as int)]
                 if (equip) piece.equipement = equip
                 if (places != null) piece.places = places
+                if (reserve != null) piece.reserve = reserve
                 pieces << piece
                 write(new File(out, "assets/${modId}/models/item/${item}.json"), [
                         parent : 'minecraft:builtin/entity',
