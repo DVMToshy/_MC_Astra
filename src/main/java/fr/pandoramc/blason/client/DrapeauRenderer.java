@@ -87,7 +87,7 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
         ps.mulPose(Axis.YP.rotationDegrees(-DrapeauBlock.angle(state)));
         ps.translate(-0.5F, 0, -0.5F);
         DrapeauBlock.Taille taille = DrapeauBlock.taille(state);
-        float e = taille.bois(), s = taille.toile();
+        float e = taille.bois(), s = mur ? taille.tenture() : taille.toile();
         if (mur) {
             // La barre s'allonge avec la toile et reste collée au mur, en haut du bloc.
             morceau(ps, buffers, BARRE, 0.5F - s / 2, 1 - e, 1 - e, s, e, e, light);
@@ -140,7 +140,7 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
      */
     private static Vector3f[][] toile(DrapeauBlockEntity be, DrapeauBlock.Taille taille, boolean mur, float partial) {
         BlockPos pos = be.getBlockPos();
-        float s = taille.toile(), e = taille.bois();
+        float s = mur ? taille.tenture() : taille.toile(), e = taille.bois();
         // L'horloge de l'ordinateur : celle du monde est recalée par le serveur chaque seconde, la toile sauterait.
         double t = Util.getMillis() / 1000.0;
         // Les rafales traversent le monde d'ouest en est ; « avance » est le chemin parcouru par le vent, il accélère avec elles.
@@ -149,30 +149,33 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
             vent += o[0] * Math.sin(ici * o[1] + o[2]);
             avance -= 0.5 * o[0] / o[1] * Math.cos(ici * o[1] + o[2]);
         }
-        vent += 0.3 * be.getLevel().getRainLevel(partial) + 0.2 * be.getLevel().getThunderLevel(partial);
+        // Il reste toujours un peu d'air : une toile qui retombe tout à fait se déforme.
+        vent = 0.62 + 0.65 * (vent - 0.5) + 0.3 * be.getLevel().getRainLevel(partial) + 0.2 * be.getLevel().getThunderLevel(partial);
         // Chaque drapeau a ses propres plis, et une grande toile bouge plus lentement.
         double graine = (pos.getX() * 31 + pos.getY() * 17 + pos.getZ() * 57 & 1023) * 1.37;
-        avance = avance / Math.sqrt(s) + graine;
+        avance = avance / Math.pow(s, 0.35) + graine;
         return mur ? pendue(s, e, vent, avance) : auMat(taille, s, e, vent, avance);
     }
 
     private static Vector3f[][] auMat(DrapeauBlock.Taille taille, float s, float e, double vent, double avance) {
-        int colonnes = s > 2 ? 36 : 24, lignes = 6;
+        int colonnes = s > 2 ? 40 : 24, lignes = 6;
         Vector3f[][] p = new Vector3f[colonnes + 1][lignes + 1];
-        double pas = s * L / colonnes, mou = Math.max(0, 0.85 - vent);
+        double pas = s * L / colonnes, mou = Math.max(0, 0.8 - vent);
+        // Une grande toile fait plus de plis, pas les mêmes en plus gros.
+        double plis = Math.pow(s, 0.45);
         // Toute la toile vire lentement d'un côté puis de l'autre.
-        double virage = 0.4 * bruit(avance * 0.35, 7.5);
+        double virage = 0.35 * bruit(avance * 0.35, 7.5) / plis;
         for (int j = 0; j <= lignes; j++) {
-            double v = j / (double) lignes, x = 8 - DEPART * e, y = taille.mat() * 16 - BORD * e - v * H * s, z = 8;
+            double v = j / (double) lignes, x = 8 - DEPART * e, y = taille.mat() * 16 - BORD * e, z = 8;
             for (int i = 0; i <= colonnes; i++) {
-                p[i][j] = new Vector3f((float) x, (float) y, (float) z);
                 double u = (i + 0.5) / colonnes, libre = Math.min(1, u * 2.2);
+                // Sans vent, le bout descend un peu ; les fils verticaux penchent avec lui, sinon la toile devient un losange.
+                double chute = 0.04 + mou * (0.12 + 0.55 * u) + 0.06 * u * bruit(avance * 0.9 - u, 90.5), penche = chute * 0.75 * libre;
+                p[i][j] = new Vector3f((float) (x + v * H * s * Math.sin(penche)), (float) (y - v * H * s * Math.cos(penche)), (float) z);
                 // Une onde qui part du mât, dont la longueur et la force changent sans arrêt ; le bas suit avec un peu de retard.
-                double onde = u * 5.6 - avance * 4.6 + v * 0.8 + 1.5 * bruit(u * 1.3 - avance * 0.8, v * 0.7 + avance * 0.23);
-                double force = (0.3 + 0.45 * vent) * (0.8 + 0.45 * bruit(u - avance * 0.7, 31.5 + avance * 0.3));
-                double cap = libre * (virage + force * Math.sin(onde) + u * 0.22 * bruit(u * 4 - avance * 3.1, v * 1.6 + 60));
-                // Sans vent, le tissu pend.
-                double chute = 0.06 + mou * (0.35 + 0.75 * u) + 0.1 * u * bruit(avance * 0.9 - u, 90.5);
+                double onde = u * 5.6 * plis - avance * 4.6 + v * 0.8 + 1.5 * bruit(u * 1.3 * plis - avance * 0.8, v * 0.7 + avance * 0.23);
+                double force = (0.3 + 0.45 * vent) * (0.8 + 0.45 * bruit(u * plis - avance * 0.7, 31.5 + avance * 0.3));
+                double cap = libre * (virage + force * Math.sin(onde) + u * 0.22 * bruit(u * 4 * plis - avance * 3.1, v * 1.6 + 60));
                 x -= pas * Math.cos(cap) * Math.cos(chute);
                 z += pas * Math.sin(cap) * Math.cos(chute);
                 y -= pas * Math.sin(chute);
@@ -223,8 +226,9 @@ public class DrapeauRenderer implements BlockEntityRenderer<DrapeauBlockEntity> 
     public AABB getRenderBoundingBox(DrapeauBlockEntity be) {
         AABB bloc = new AABB(be.getBlockPos());
         DrapeauBlock.Taille t = DrapeauBlock.taille(be.getBlockState());
-        float s = t.toile();
-        return be.getBlockState().getValue(DrapeauBlock.MUR) ? bloc.inflate(0.7 * s, 0, 0.7 * s).expandTowards(0, -2.2 * s, 0)
+        boolean mur = be.getBlockState().getValue(DrapeauBlock.MUR);
+        float s = mur ? t.tenture() : t.toile();
+        return mur ? bloc.inflate(0.7 * s, 0, 0.7 * s).expandTowards(0, -2.2 * s, 0)
                 : bloc.inflate(2 * s, 0, 2 * s).expandTowards(0, t.mat(), 0);
     }
 
