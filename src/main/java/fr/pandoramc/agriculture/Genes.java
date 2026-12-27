@@ -44,7 +44,7 @@ public record Genes(List<Trait> traits, int stabilite, String nom) {
         if (!g.nom.isEmpty()) s.set(DataComponents.CUSTOM_NAME, Component.literal(g.nom).withStyle(st -> st.withItalic(false)));
     }
 
-    /** Gènes de cette semence une fois en terre : une lignée stable et renommée à l'enclume transmet son nom. */
+    /** Gènes de cette semence une fois en terre : une lignée stable et renommée, même à l'enclume, transmet son nom. */
     @Nullable
     static Genes aSemer(ItemStack s) {
         Genes g = de(s);
