@@ -15,8 +15,10 @@ import fr.pandoramc.armes.client.TaczGunList;
 import fr.pandoramc.mob.Bandit;
 import fr.pandoramc.mob.Bandits;
 import fr.pandoramc.mob.Comportement;
+import fr.pandoramc.mob.Contagion;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
+import fr.pandoramc.mob.Traine;
 import fr.pandoramc.mob.Zones;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -504,16 +506,19 @@ public class MobScreen extends Screen {
         g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF8A8E95, false);
         y += 14;
         int q = (ew - 8) / 3;
-        for (int i = 0; i < d.stats().size(); i++) {
-            Mobs.Stat s = d.stats().get(i);
+        List<Mobs.Stat> stats = d.stats().stream().filter(s -> !s.key().startsWith(Traine.CLE) && !s.key().startsWith(Contagion.CLE)).toList();
+        for (int i = 0; i < stats.size(); i++) {
+            Mobs.Stat s = stats.get(i);
             int sx = ex + (i % 3) * (q + 4), sy = y + (i / 3) * 32;
             stepper(g, s.label(), show(s, value(d, s.key())), sx, sy, q, hx, hy, delta -> set(d, s.key(), value(d, s.key()) + delta));
         }
-        y += ((d.stats().size() + 2) / 3) * 32 + 2;
+        y += ((stats.size() + 2) / 3) * 32 + 2;
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "2 PV = 1 cœur. Un joueur qui sprinte court à 5,6 blocs/s.", ew)),
                 ex, y, 0xFF8A8E95, false);
         y += 18;
 
+        y = renderTraine(g, d, ex, y, ew, hx, hy);
+        y = renderContagion(g, d, ex, y, ew, hx, hy);
         y = renderBehaviour(g, d, ex, y, ew, hx, hy);
         y = renderLoot(g, d, ex, y, ew, hx, hy);
 
@@ -843,6 +848,70 @@ public class MobScreen extends Screen {
             case AGRESSIF -> "Il attaque ce qu'il voit ou entend, puis cherche encore un moment.";
             case TRES_AGRESSIF -> "Une fois lancé, il ne lâche qu'à la distance d'abandon.";
         };
+    }
+
+    // ---- traînée et effets transmis ----
+
+    /** Ne garde, parmi les zones cliquables ajoutées depuis {@code avant}, que celles qui sont visibles. */
+    private void trier(int avant) {
+        List<Hit> added = new ArrayList<>(hits.subList(avant, hits.size()));
+        hits.subList(avant, hits.size()).clear();
+        for (Hit h : added) vis(bodyTop() + 1, y0() + H() - 4, h);
+    }
+
+    private void reglage(GuiGraphics g, Mobs.Def d, Mobs.Stat s, int x, int y, int w, int hx, int hy) {
+        stepper(g, s.label(), show(s, value(d, s.key())), x, y, w, hx, hy, delta -> set(d, s.key(), value(d, s.key()) + delta));
+    }
+
+    /** Le monstre qui attrape les joueurs par les jambes : chance, distance, difficulté pour se libérer. */
+    private int renderTraine(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
+        List<Mobs.Stat> stats = d.stats().stream().filter(s -> s.key().startsWith(Traine.CLE)).toList();
+        if (stats.isEmpty()) return y;
+        int before = hits.size(), q = (ew - 8) / 3;
+        g.drawString(font, Ui.modernBold("Traînée par les jambes"), ex, y, Ui.TEXT, false);
+        y += 14;
+        for (int i = 0; i < stats.size(); i++) reglage(g, d, stats.get(i), ex + (i % 3) * (q + 4), y + (i / 3) * 32, q, hx, hy);
+        y += (stats.size() + 2) / 3 * 32 + 2;
+        String hint = value(d, Traine.CLE + "chance") == 0 ? "0 % : il n'attrape jamais les joueurs."
+                : "Le joueur se libère avec gauche et droite. Prise : ½ morsure, fin du trajet : 1 morsure.";
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, hint, ew)), ex, y, 0xFF8A8E95, false);
+        trier(before);
+        return y + 18;
+    }
+
+    /** Ce que chaque couleur transmet en frappant : maladie ou effet, chance, durée et force. */
+    private int renderContagion(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
+        if (d.stat(Contagion.SORTE + 0) == null) return y;
+        int before = hits.size();
+        g.drawString(font, Ui.modernBold("Maladies et effets par couleur"), ex, y, Ui.TEXT, false);
+        y += 14;
+        for (int i = 0; i < d.variants().size(); i++) {
+            Mobs.Stat sorte = d.stat(Contagion.SORTE + i), chance = d.stat(Contagion.CHANCE + i), duree = d.stat(Contagion.DUREE + i),
+                    force = d.stat(Contagion.FORCE + i);
+            if (sorte == null || chance == null || duree == null || force == null) continue;
+            Mobs.Variant v = d.variants().get(i);
+            Contagion c = Contagion.of(value(d, sorte.key()));
+            int h = c == Contagion.AUCUNE ? 32 : 64, sw = 130, in = ew - 12;
+            Ui.smoothRound(g, ex, y, ew, h, 6, 0x10FFFFFF);
+            Ui.smoothRound(g, ex + 7, y + 13, 6, 6, 3, 0xFF000000 | v.color());
+            g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, v.name(), ew - sw - 34)), ex + 18, ty(y + 8, 16), Ui.TEXT, false);
+            int n = Contagion.values().length;
+            stepper(g, sorte.label(), c.nom, ex + ew - sw - 6, y + 2, sw, hx, hy,
+                    delta -> set(d, sorte.key(), Math.floorMod(value(d, sorte.key()) + Integer.signum(delta), n)));
+            if (c != Contagion.AUCUNE) {
+                int nb = c.dure() ? 3 : 2, q = (in - 4 * (nb - 1)) / nb, x = ex + 6, sy = y + 33;
+                reglage(g, d, chance, x, sy, q, hx, hy);
+                if (c.dure()) reglage(g, d, duree, x + q + 4, sy, q, hx, hy);
+                // Une infection n'a que trois niveaux.
+                int max = c == Contagion.INFECTION ? 3 : force.max(), f = Math.min(max, value(d, force.key()));
+                stepper(g, force.label(), c.force(f), x + (nb - 1) * (q + 4), sy, q, hx, hy, delta -> set(d, force.key(), Math.min(max, f + delta)));
+            }
+            y += h + 4;
+        }
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Infection : soignée par les antibiotiques (réglée dans Systèmes › Médical).", ew)),
+                ex, y, 0xFF8A8E95, false);
+        trier(before);
+        return y + 18;
     }
 
     // ---- butin et cadavre ----

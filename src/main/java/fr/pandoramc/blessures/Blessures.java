@@ -436,6 +436,25 @@ public final class Blessures {
                 ? s.avec(s.sale(), -Math.min(s.infecte(), Soins.get().infection().maladie() * 1200)) : s).toList());
     }
 
+    /**
+     * Un monstre malade infecte la dernière plaie qu'il vient de faire (un bleu ne s'infecte pas).
+     *
+     * @param force 1 = l'infection commence, 2 = elle est avancée, 3 = le joueur est tout de suite malade
+     */
+    public static void contaminer(ServerPlayer player, int force) {
+        if (!Soins.get().infection().actif()) return;
+        List<Suivi> marques = new ArrayList<>(player.getData(DATA));
+        for (int i = marques.size() - 1; i >= 0; i--) {
+            Suivi s = marques.get(i);
+            if (!s.b().plaie()) continue;
+            int malade = Soins.get().infection().maladie() * 1200, ticks = force <= 1 ? 1 : force == 2 ? malade / 2 : malade;
+            if (s.infecte() >= ticks) return;
+            marques.set(i, s.infectee(Math.max(1, ticks)));
+            changer(player, marques);
+            return;
+        }
+    }
+
     /** Il se relève du coma : ses blessures et ses garrots sont partis, comme après une mort. */
     public static void repartir(ServerPlayer player) {
         changer(player, List.of());
@@ -703,6 +722,11 @@ public final class Blessures {
             return vise != null && vise.cible() == player.getId() && Math.abs(frappeur.tickCount - vise.tick()) < 10 ? vise.point() : viser(player, frappeur);
         }
         if (direct instanceof LivingEntity attaquant && Degat.coup(source)) {
+            // Le fossoyeur qui traîne sa proie la tient par les jambes.
+            if (attaquant instanceof fr.pandoramc.mob.Fossoyeur f && f.traine() != fr.pandoramc.mob.Traine.RIEN) {
+                RandomSource r = player.getRandom();
+                return new Impact.Point(Impact.JAMBE_DROITE + r.nextInt(2), r.nextInt(4), 0.2F + 0.6F * r.nextFloat(), 0.5F + 0.35F * r.nextFloat());
+            }
             // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut ; toujours du côté où il se trouve.
             double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
             Vec3 vers = player.position().subtract(attaquant.position());

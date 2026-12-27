@@ -36,6 +36,7 @@ public abstract class HumanoidModelMixin {
     private void pandoramc$search(LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                                   float netHeadYaw, float headPitch, CallbackInfo ci) {
         DeuxMainsClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.armes.client.PortClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.lumiere.client.LumiereClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.polaroid.client.PolaroidRendu.pose((HumanoidModel<?>) (Object) this, entity);
         SearchAnimations.pose((HumanoidModel<?>) (Object) this, entity);
@@ -47,6 +48,7 @@ public abstract class HumanoidModelMixin {
         CueilletteClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.defibrillateur.client.DefibrillateurClient.pose((HumanoidModel<?>) (Object) this, entity);
         SoinsAnimations.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.mob.client.TraineClient.pose((HumanoidModel<?>) (Object) this, entity);
         MortsClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.defibrillateur.client.DefibrillateurClient.degager((HumanoidModel<?>) (Object) this, entity);
     }
