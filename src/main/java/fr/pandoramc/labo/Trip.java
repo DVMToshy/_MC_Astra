@@ -80,7 +80,7 @@ public final class Trip {
     }
 
     /** Le temps s'ajoute quand on en reprend, jusqu'à la limite réglée. {@code message} vide : le message habituel. */
-    static void commencer(ServerPlayer p, List<String> effets, int ticks, int force, String message) {
+    public static void commencer(ServerPlayer p, List<String> effets, int ticks, int force, String message) {
         Etat old = p.getData(ETAT);
         List<String> tous = new ArrayList<>(old.reste() > 0 ? old.effets() : List.of());
         for (Effet e : Effet.liste(effets)) {

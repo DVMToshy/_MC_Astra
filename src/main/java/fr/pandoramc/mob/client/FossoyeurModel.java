@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import fr.pandoramc.mob.Fossoyeur;
+import fr.pandoramc.mob.Traine;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
@@ -18,12 +19,13 @@ import net.minecraft.util.Mth;
  */
 public class FossoyeurModel extends EntityModel<Fossoyeur> {
     /** Distance parcourue pendant un cycle de marche et un cycle de galop, en blocs. */
-    private static final float WALK_CYCLE = 0.7F, RUN_CYCLE = 4.0F;
+    private static final float WALK_CYCLE = 0.7F, RUN_CYCLE = 4.0F, DRAG_CYCLE = 1.06F;
     private static final float FPS = 24F / 20F; // images d'animation par tick
 
     private final MobGeo geo = MobGeo.get(Fossoyeur.ID);
     private final float[] pose = new float[geo.bones() * 7];
     private final float[] other = new float[geo.bones() * 7];
+    private final float[] extra = new float[geo.bones() * 7];
     private final int neck = geo.bone("cou"), head = geo.bone("tete");
     private final Quaternionf rotation = new Quaternionf();
     private final Quaternionf look = new Quaternionf();
@@ -50,7 +52,7 @@ public class FossoyeurModel extends EntityModel<Fossoyeur> {
             MobGeo.Anim anim = geo.anim(entity.previewAnim);
             if (anim == null) anim = idle;
             String name = entity.previewAnim;
-            boolean loop = name.equals("idle") || name.equals("marche") || name.equals("course");
+            boolean loop = name.equals("idle") || name.equals("marche") || name.equals("course") || name.equals("traine");
             float frame = entity.previewTicks * FPS;
             // Attaques et mort : la dernière pose tient une seconde avant de recommencer.
             if (!loop) frame = frame % (anim.frames() - 1 + 24);
@@ -87,6 +89,36 @@ public class FossoyeurModel extends EntityModel<Fossoyeur> {
             }
         }
 
+        // Traînée par les jambes : il attrape, tire en reculant, secoue sa proie ou reçoit un coup de pied.
+        float drag = Mth.lerp(partialTick, entity.tireO, entity.tire);
+        if (drag > 0F && entity.animTraine != Traine.RIEN) {
+            float time = entity.tickCount - entity.animTraineStart + partialTick;
+            MobGeo.Anim pull = geo.anim("traine"), clip = geo.anim(switch (entity.animTraine) {
+                case Traine.SECOUE -> "secoue";
+                case Traine.REPOUSSE -> "repousse";
+                default -> "saisie";
+            });
+            if (pull != null && clip != null) {
+                float step = limbSwing / 4F / DRAG_CYCLE * (pull.frames() - 1);
+                if (entity.animTraine == Traine.TIRE) {
+                    geo.sample(clip, clip.frames() - 1, false, other);
+                    geo.sample(pull, step, true, extra);
+                    geo.blend(other, extra, smooth(time / 4F));
+                } else {
+                    geo.sample(clip, time * FPS, false, other);
+                    if (entity.animTraine != Traine.SAISIE && time < 3F) {
+                        geo.sample(pull, step, true, extra);
+                        geo.blend(other, extra, 1F - smooth(time / 3F));
+                    }
+                }
+                geo.blend(pose, other, smooth(drag));
+                busy = Math.max(busy, smooth(drag) * 1.67F);
+                // Chaque coup de pied lui déporte la tête.
+                float hit = TraineClient.coup(entity, partialTick);
+                if (hit > 0F) turn(head, (entity.coupDroite ? -0.3F : 0.3F) * hit, -0.22F * hit);
+            }
+        }
+
         // Mort : il s'effondre et reste couché sur le flanc.
         float dead = 0F;
         if (entity.deathTime > 0) {
@@ -101,7 +133,7 @@ public class FossoyeurModel extends EntityModel<Fossoyeur> {
         }
 
         // Regard : le cou et la tête suivent ce qu'il regarde (moins pendant une attaque, plus du tout mort).
-        float follow = (1F - dead) * (1F - 0.6F * busy);
+        float follow = (1F - dead) * Math.max(0F, 1F - 0.6F * busy);
         if (follow > 0F) {
             float yaw = Mth.clamp(netHeadYaw, -50F, 50F) * Mth.DEG_TO_RAD * follow;
             float pitch = Mth.clamp(headPitch, -30F, 30F) * Mth.DEG_TO_RAD * follow;

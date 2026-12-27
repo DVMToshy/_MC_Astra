@@ -170,6 +170,9 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.blessures.client.QteSoinClient.class);
         fr.pandoramc.defibrillateur.client.DefibrillateurClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.defibrillateur.client.DefibrillateurClient.class);
+        // Fossoyeur : joueur traîné par les jambes, sa vue et ses coups de pied.
+        modEventBus.addListener(fr.pandoramc.mob.client.TraineClient::couches);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.TraineClient.class);
         // Coma : regard vers le ciel, voile rouge et compte à rebours.
         modEventBus.addListener(fr.pandoramc.coma.client.ComaClient::couches);
         NeoForge.EVENT_BUS.register(fr.pandoramc.coma.client.ComaClient.class);

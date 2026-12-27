@@ -243,13 +243,19 @@ public final class Mobs {
         }
     }
 
+    @SafeVarargs
+    private static List<Stat> stats(List<Stat>... groupes) {
+        return java.util.Arrays.stream(groupes).flatMap(List::stream).toList();
+    }
+
     public static final List<Def> DEFS = List.of(
             new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
                     List.of(new Variant("Standard", 0x8A4A47), new Variant("Muté", 0x9C8A45),
                             new Variant("Cendré", 0xC4BCBD)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
-                            new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
-                    List.of(
+                            new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("saisie", "Attrape"),
+                            new Anim("traine", "Traîne"), new Anim("mort", "Mort")),
+                    stats(List.of(
                             new Stat("vie", "Vie", "PV", 1, 1000, 40, 1),
                             new Stat("armure", "Armure", "", 0, 30, 4, 1),
                             new Stat("recul", "Résistance au recul", "%", 0, 100, 50, 1),
@@ -258,6 +264,10 @@ public final class Mobs {
                             new Stat("cadence", "Délai entre attaques", "s", 10, 100, 16, 10),
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 9, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
+                            Traine.REGLAGES,
+                            // Une maladie ou un effet par couleur : standard, muté, cendré.
+                            Contagion.reglages(new Contagion.Base(Contagion.AUCUNE, 30, 10, 1),
+                                    new Contagion.Base(Contagion.POISON, 35, 8, 1), new Contagion.Base(Contagion.INFECTION, 40, 10, 1))),
                     Comportement.settings(Comportement.AGRESSIF, 24, 16, 5, 8, 12, 40)),
             new Def(Veilleur.ID, "Veilleur", "Grand monstre voûté, attrape et mord à la gorge", 0xB5793F, VEILLEUR,
                     List.of(new Variant("Standard", 0x5C4A3A), new Variant("Noir", 0x26262B)),
@@ -373,6 +383,10 @@ public final class Mobs {
         // Veilleur : le joueur qu'il tient ne peut ni se dégager ni se sauver en se déconnectant.
         NeoForge.EVENT_BUS.addListener(Veilleur::onMount);
         NeoForge.EVENT_BUS.addListener(Veilleur::onLogout);
+        // Fossoyeur : le joueur traîné doit se débattre pour se libérer.
+        modEventBus.addListener(Traine::register);
+        NeoForge.EVENT_BUS.addListener(Traine::onMount);
+        NeoForge.EVENT_BUS.addListener(Traine::onLogout);
         // Bandits : apparences et armes (menu Mob), dégâts de leurs balles.
         modEventBus.addListener(Bandits::register);
         modEventBus.addListener(BanditAdmin::register);
