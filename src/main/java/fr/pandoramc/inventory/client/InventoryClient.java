@@ -1,5 +1,8 @@
 package fr.pandoramc.inventory.client;
 
+import java.util.List;
+
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -9,12 +12,15 @@ import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ContainerScreenEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import fr.pandoramc.inventory.EquipSlot;
 import fr.pandoramc.inventory.Equipment;
@@ -44,6 +50,20 @@ public final class InventoryClient {
         if (columns > 0) {
             event.setNewScreen(new StorageScreen(((AbstractContainerScreen<?>) next).getMenu(), mc.player.getInventory(),
                     next.getTitle(), columns));
+        }
+    }
+
+    /** Un sac retiré avec des objets dedans : on lit son contenu en passant la souris dessus. */
+    @SubscribeEvent
+    public static void onTooltip(ItemTooltipEvent event) {
+        ItemStack bag = event.getItemStack();
+        if (Equipment.kindOf(bag) != Equipment.Kind.SAC) return;
+        List<ItemStack> content = Equipment.content(bag).nonEmptyStream().toList();
+        if (content.isEmpty()) return;
+        event.getToolTip().add(Component.literal("Dans le sac :").withStyle(ChatFormatting.GRAY));
+        for (ItemStack stack : content) {
+            event.getToolTip().add(Component.literal("  " + stack.getCount() + " × ").append(stack.getHoverName())
+                    .withStyle(ChatFormatting.GRAY));
         }
     }
 

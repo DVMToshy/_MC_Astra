@@ -321,7 +321,7 @@ public final class ItemEdits {
                     String kind = in.get("equipement").getAsString();
                     out.addProperty("equipement", Equipment.Kind.byId(kind) != null ? kind : "");
                 }
-                if (in.has("places")) out.addProperty("places", Math.clamp(in.get("places").getAsInt(), 1, Equipment.BAG_MAX));
+                if (in.has("places")) out.addProperty("places", Equipment.clampPlaces(in.get("places").getAsInt()));
             }
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : modification ignorée pour {}", id, e);

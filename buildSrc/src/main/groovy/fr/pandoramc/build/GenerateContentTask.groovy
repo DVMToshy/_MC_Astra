@@ -553,7 +553,7 @@ abstract class GenerateContentTask extends DefaultTask {
                 errors << "${where} : \"equipement\" doit être ${EQUIPMENTS.join(', ')}."
             }
             // Un sac porté ouvre des places dans l'inventaire, comme les sacs de content/items.
-            def places = equip == 'sac' ? number(d.places, 2, 1, 8, true, "${where} : \"places\" (places du sac)") : null
+            def places = equip == 'sac' ? number(d.places, 2, 0, 8, true, "${where} : \"places\" (places du sac)") : null
             String forced = d.piece instanceof String ? d.piece as String : (equip ? 'chest' : null)
             if (forced != null && !(forced in Outfit.SLOTS)) errors << "${where} : \"piece\" doit être head, chest, legs ou feet."
             File bbmodel = new File(dir, "${id}.bbmodel")
@@ -1147,7 +1147,7 @@ abstract class GenerateContentTask extends DefaultTask {
             } else {
                 item.equipement = data.equipement
                 item.stack = 1
-                if (data.equipement == 'sac') item.places = number(data.places, 2, 1, 8, true, "${where} : \"places\" (places du sac)")
+                if (data.equipement == 'sac') item.places = number(data.places, 2, 0, 8, true, "${where} : \"places\" (places du sac)")
             }
         }
 
