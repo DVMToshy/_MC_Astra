@@ -113,7 +113,8 @@ public class AtelierScreen extends Screen {
 
     private void recharger() {
         Recette avant = recette;
-        recettes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty()).toList();
+        recettes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty())
+                .filter(r -> Atelier.permis(dossier, r.item(), Minecraft.getInstance().level.getBlockState(pos).getBlock())).toList();
         page = 0;
         for (int i = 0; i < recettes.size(); i++) if (recettes.get(i).item().equals(DERNIERE.get(dossier))) page = i;
         recette = recettes.isEmpty() ? null : recettes.get(page);

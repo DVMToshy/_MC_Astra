@@ -250,11 +250,7 @@ public class Veilleur extends Monster implements Mobs.Custom {
     @Override
     public @Nullable SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
                                                   MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
-        int mask = Mobs.get(ID, Mobs.VARIANTS) & ((1 << VARIANTS) - 1);
-        if (mask == 0) mask = 1;
-        int pick = random.nextInt(VARIANTS);
-        while ((mask & (1 << pick)) == 0) pick = (pick + 1) % VARIANTS;
-        setVariant(pick);
+        setVariant(Mobs.pickVariant(this, level, spawnType));
         return super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
     }
 
