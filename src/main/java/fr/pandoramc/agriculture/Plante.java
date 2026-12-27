@@ -114,7 +114,7 @@ public enum Plante {
         return AgriReglages.v("plantes", id(), param);
     }
 
-    static Item item(String id) {
+    public static Item item(String id) {
         return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, id));
     }
 

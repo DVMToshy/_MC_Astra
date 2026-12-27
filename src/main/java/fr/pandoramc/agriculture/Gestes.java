@@ -270,7 +270,9 @@ public final class Gestes {
     }
 
     static void donner(ServerPlayer p, ItemStack s) {
+        ItemStack nommer = Variete.aNommer(s) ? s.copy() : ItemStack.EMPTY;
         if (!p.getInventory().add(s)) p.drop(s, false);
+        if (!nommer.isEmpty()) Variete.demander(p, nommer);
     }
 
     private static void son(ServerLevel level, BacBlockEntity be, SoundEvent son, float hauteur) {
