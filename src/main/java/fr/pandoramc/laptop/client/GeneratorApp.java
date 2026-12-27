@@ -137,13 +137,15 @@ public final class GeneratorApp {
         s.text(g, "Position · " + gen.get("distance").getAsInt() + " blocs", px + 10, cy + 6, MUTED, 0, false);
         s.text(g, s.fit(gen.get("pos").getAsString(), half - 20, 1), px + 10, cy + 18, INK, 1, false);
         String faction = st.get("faction").getAsString();
-        int fcolor = st.has("color") ? 0xFF000000 | st.get("color").getAsInt() : INK;
         int fx = px + half + 6;
         round(g, fx, cy, half, 34, 8, WHITE);
-        round(g, fx + 10, cy + 8, 6, 6, 3, fcolor);
+        if (st.has("color")) s.pastilleVraie(g, fx + 10, cy + 8, 6, 6, 3, st.get("color").getAsInt());
+        else round(g, fx + 10, cy + 8, 6, 6, 3, INK);
         String mem = st.has("membres") ? " · " + st.get("membres").getAsInt() + (st.get("membres").getAsInt() > 1 ? " membres" : " membre") : "";
         s.text(g, s.fit("Faction" + mem, half - 30, 0), fx + 20, cy + 6, MUTED, 0, false);
-        s.text(g, s.fit(faction, half - 20, 1), fx + 10, cy + 18, INK, 1, false);
+        String nom = s.fit(faction, half - 20, 1);
+        if (st.has("color")) s.texteVrai(g, nom, fx + 10, cy + 18, st.get("color").getAsInt(), 1);
+        else s.text(g, nom, fx + 10, cy + 18, INK, 1, false);
         cy += 40;
 
         // Ce qui consomme : le moteur, les frigos, les coffres de vente… (page de détail).

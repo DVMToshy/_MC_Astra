@@ -105,6 +105,7 @@ public final class BaseAdmin {
                     if (o.has("portee")) b.range = Math.clamp(integer(o, "portee", b.range), Bases.MIN_RANGE, Bases.MAX_RANGE);
                     if (o.has("pannes")) b.pannes = Math.clamp(integer(o, "pannes", b.pannes), 0, 3);
                     if (o.has("verrou")) b.verrou = integer(o, "verrou", 0) != 0;
+                    if (o.has("nom") || o.has("couleur")) Comptes.actualiserPc(server);
                     if (o.has("conso")) b.conso = Math.clamp(integer(o, "conso", b.conso), Carburant.MIN_CONSO, Carburant.MAX_CONSO);
                     if (o.has("reservoir")) b.reservoir = Math.clamp(integer(o, "reservoir", b.reservoir), Carburant.MIN_RESERVOIR, Carburant.MAX_RESERVOIR);
                     if (str(o, "silencieux").isEmpty()) msg = "Faction enregistrée.";

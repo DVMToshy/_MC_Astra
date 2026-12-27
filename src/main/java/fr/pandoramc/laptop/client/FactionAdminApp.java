@@ -135,7 +135,7 @@ public final class FactionAdminApp {
             tx += tw + 4;
         }
         String head = s.fit(st.get("faction").getAsString() + " · " + st.get("moi").getAsString(), Math.min(170, x + w - 16 - tx), 1);
-        s.text(g, head, x + w - 10 - s.width(head, 1), y + 11, 0xFF000000 | st.get("couleur").getAsInt(), 1, false);
+        s.texteVrai(g, head, x + w - 10 - s.width(head, 1), y + 11, st.get("couleur").getAsInt(), 1);
         int cy = y + 30, ch = h - 34;
         s.clipBegin(g, x, cy, x + w, y + h);
         switch (tab) {
@@ -221,8 +221,7 @@ public final class FactionAdminApp {
             if (gr != null) {
                 String gn = gr.get("nom").getAsString();
                 int pw = s.width(gn, 0) + 10;
-                round(g, x + 130, ry + 3, pw, 10, 4, 0xFF000000 | gr.get("couleur").getAsInt());
-                s.text(g, gn, x + 135, ry + 4, 0xFF101418, 0, false);
+                s.etiquetteVraie(g, gn, x + 130, ry + 3, pw, 10, gr.get("couleur").getAsInt());
             }
             s.text(g, s.fit(acc.isEmpty() ? "sans compte" : "compte : " + acc, 90, 0), x + 206, ry + 4, acc.isEmpty() ? MUTED : INK, 0, false);
             if (manage && m.get("modifiable").getAsBoolean()) {
@@ -256,7 +255,7 @@ public final class FactionAdminApp {
     private void pill(GuiGraphics g, int x, int y, int w, String label, int color, Runnable onClick) {
         boolean hov = s.over(x, y, w, 18);
         round(g, x, y, w, 18, 6, hov ? 0xFFDCE3EB : LINE);
-        round(g, x + 6, y + 6, 6, 6, 3, 0xFF000000 | color);
+        s.pastilleVraie(g, x + 6, y + 6, 6, 6, 3, color);
         s.text(g, s.fit(label, w - 22, 0), x + 16, y + 5, INK, 0, false);
         s.hit(x, y, w, 18, LaptopScreen.HitKind.CLICK, onClick);
     }
@@ -326,8 +325,7 @@ public final class FactionAdminApp {
             if (gr != null) {
                 String gn = gr.get("nom").getAsString();
                 int pw = s.width(gn, 0) + 10;
-                round(g, x + 130, ry + 3, pw, 10, 4, 0xFF000000 | gr.get("couleur").getAsInt());
-                s.text(g, gn, x + 135, ry + 4, 0xFF101418, 0, false);
+                s.etiquetteVraie(g, gn, x + 130, ry + 3, pw, 10, gr.get("couleur").getAsInt());
             }
             String owner = a.has("membre") ? a.get("membre").getAsString() : "";
             String who = owner.isEmpty() ? a.get("joueur").getAsString() : "→ " + owner;
@@ -387,7 +385,7 @@ public final class FactionAdminApp {
             int id = gr.get("id").getAsInt(), ry = y + k * rowH;
             boolean on = id == selGrade, hov = s.over(x, ry, lw, rowH - 2);
             round(g, x, ry, lw, rowH - 2, 5, on ? INK : hov ? 0xFFDCE3EB : WHITE);
-            round(g, x + 6, ry + 5, 6, 6, 3, 0xFF000000 | gr.get("couleur").getAsInt());
+            s.pastilleVraie(g, x + 6, ry + 5, 6, 6, 3, gr.get("couleur").getAsInt());
             s.text(g, s.fit((k + 1) + ". " + gr.get("nom").getAsString(), lw - 44, 0), x + 16, ry + 4, on ? WHITE : INK, 0, false);
             s.text(g, String.valueOf(gr.get("comptes").getAsLong()), x + lw - 28, ry + 4, on ? 0xFFB7C3D0 : MUTED, 0, false);
             s.hit(x, ry, lw - 20, rowH - 2, LaptopScreen.HitKind.CLICK, () -> {
@@ -417,7 +415,7 @@ public final class FactionAdminApp {
         if (gr == null) return;
         int rx = x + lw + 10, rw = w - lw - 10, ry = y;
         boolean edit = manage && gr.get("modifiable").getAsBoolean();
-        s.text(g, s.fit(gr.get("nom").getAsString(), rw - 80, 2), rx, ry, 0xFF000000 | gr.get("couleur").getAsInt(), 2, false);
+        s.texteVrai(g, s.fit(gr.get("nom").getAsString(), rw - 80, 2), rx, ry, gr.get("couleur").getAsInt(), 2);
         if (edit) {
             final int id = gr.get("id").getAsInt();
             s.smallButton(g, rx + rw - 64, ry - 2, 64, 14, "Supprimer", () -> {
@@ -429,7 +427,7 @@ public final class FactionAdminApp {
             for (int k = 0; k < COLORS.length; k++) {
                 int sx = rx + k * 13;
                 if (COLORS[k] == gr.get("couleur").getAsInt()) round(g, sx - 1, ry - 1, 12, 12, 4, INK);
-                round(g, sx, ry, 10, 10, 3, 0xFF000000 | COLORS[k]);
+                s.pastilleVraie(g, sx, ry, 10, 10, 3, COLORS[k]);
                 final int c = COLORS[k];
                 s.hit(sx, ry, 10, 10, LaptopScreen.HitKind.CLICK, () -> {
                     JsonObject o = new JsonObject();
@@ -493,7 +491,7 @@ public final class FactionAdminApp {
         fr.pandoramc.blason.Blason b = GSON.fromJson(st.get("blason"), fr.pandoramc.blason.Blason.class);
         LaptopScreen.image(g, BlasonImages.image("faction", st.get("couleur").getAsInt(), b, BlasonImages.Forme.ECU), x + 8, y + 7, 36, 42, 36, 42, 1F);
         s.text(g, "Faction", x + 52, y + 8, MUTED, 0, false);
-        s.text(g, s.fit(st.get("faction").getAsString(), w - 66, 2), x + 52, y + 20, INK, 2, false);
+        s.texteVrai(g, s.fit(st.get("faction").getAsString(), w - 66, 2), x + 52, y + 20, st.get("couleur").getAsInt(), 2);
         int members = list(st, "membres").size(), accounts = list(st, "comptes").size(), grades = list(st, "grades").size();
         s.text(g, members + (members > 1 ? " membres" : " membre") + " · " + accounts + (accounts > 1 ? " comptes" : " compte") + " · " + grades + " grades",
                 x + 52, y + 40, MUTED, 0, false);
