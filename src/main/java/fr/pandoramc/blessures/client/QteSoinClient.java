@@ -146,7 +146,8 @@ public final class QteSoinClient {
         g.resultat = reussi ? 1 : 0;
         g.finA = Util.getMillis();
         envoyer(g, reussi ? Actes.REUSSI : Actes.ECHEC);
-        son(reussi ? SoundEvents.PLAYER_LEVELUP : SoundEvents.VILLAGER_NO, 0.35F, reussi ? 1.7F : 0.9F);
+        // Au défibrillateur, on entend la décharge.
+        if (!reussi || g.p.acte() != Soins.DEFIBRILLER) son(reussi ? SoundEvents.PLAYER_LEVELUP : SoundEvents.VILLAGER_NO, 0.35F, reussi ? 1.7F : 0.9F);
         if (g.essai) SoinsAnimations.finEssai(g.p.soignant());
     }
 
