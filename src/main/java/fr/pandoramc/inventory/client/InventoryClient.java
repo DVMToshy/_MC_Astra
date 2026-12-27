@@ -58,6 +58,12 @@ public final class InventoryClient {
     public static void onTooltip(ItemTooltipEvent event) {
         ItemStack bag = event.getItemStack();
         if (Equipment.kindOf(bag) != Equipment.Kind.SAC) return;
+        int places = Equipment.places(bag);
+        if (places > 0) {
+            event.getToolTip().add(Math.min(1, event.getToolTip().size()),
+                    Component.literal("+" + places + (places > 1 ? " places" : " place") + " dans l'inventaire")
+                            .withStyle(ChatFormatting.GRAY));
+        }
         List<ItemStack> content = Equipment.content(bag).nonEmptyStream().toList();
         if (content.isEmpty()) return;
         event.getToolTip().add(Component.literal("Dans le sac :").withStyle(ChatFormatting.GRAY));
