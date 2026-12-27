@@ -1,16 +1,20 @@
 package fr.pandoramc.inventory;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 import fr.pandoramc.PandoraMC;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameRules;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -27,6 +31,8 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  *
  * - Il ne garde que 2 rangées : la barre rapide (cases 0 à 8) et une rangée (9 à 17).
  * - Le sac équipé débloque des places en plus (cases 18 à 25 de l'inventaire Minecraft, 8 au maximum).
+ *   Quand on retire le sac, ce qu'il y a dans ces places part avec lui, gardé dans l'item : il le garde dans
+ *   un coffre, par terre ou sur un autre joueur, et le rend à celui qui le porte.
  *   Les autres cases (26 à 35) restent fermées : rien ne peut y aller (voir les mixins).
  * - 5 cases d'équipement en plus de l'armure : cagoule, collier, gilet pare-balles, sac et montre.
  *   Elles sont gardées sur le joueur (attachement) et ajoutées au menu d'inventaire.
@@ -62,6 +68,8 @@ public final class Equipment {
     /** Première case débloquée par un sac, et nombre maximal de places d'un sac. */
     public static final int BAG_START = 18;
     public static final int BAG_MAX = 8;
+    /** Un sac donne au moins 2 places ; 0 pour un objet porté dans le dos sans rangement (bouclier...). */
+    public static final int BAG_MIN = 2;
     /** Taille de la partie « sac » de l'inventaire Minecraft (36 cases). */
     private static final int MAIN = 36;
 
@@ -85,7 +93,12 @@ public final class Equipment {
         Kind k = Kind.byId(kind);
         if (k == null) return;
         KINDS.put(itemId, k);
-        if (k == Kind.SAC) PLACES.put(itemId, Math.clamp(places, 1, BAG_MAX));
+        if (k == Kind.SAC) PLACES.put(itemId, clampPlaces(places));
+    }
+
+    /** Nombre de places permis pour un sac : 0, ou de 2 à 8. */
+    public static int clampPlaces(int places) {
+        return places <= 0 ? 0 : Math.clamp(places, BAG_MIN, BAG_MAX);
     }
 
     /** Change (ou retire, avec un type inconnu ou vide) la case d'un item pendant la partie. */
@@ -125,19 +138,69 @@ public final class Equipment {
         return index >= BAG_START + bagPlaces(player);
     }
 
-    /** Refus de poser {@code stack} dans la case {@code index} : case fermée, ou sac dans un sac. */
+    /** Refus de poser {@code stack} dans la case {@code index} : case fermée, ou sac (ou boîte) dans un sac. */
     public static boolean refuses(Player player, int index, ItemStack stack) {
         if (locked(player, index)) return true;
-        return index >= BAG_START && index < BAG_START + BAG_MAX && kindOf(stack) == Kind.SAC;
+        return index >= BAG_START && index < BAG_START + BAG_MAX && !fitsInBag(stack);
     }
 
-    /** Nombre de places de sac occupées, en comptant jusqu'à la dernière case non vide. */
-    public static int bagNeeded(Player player) {
+    /** Un sac garde son contenu : pas de sac, ni de boîte de Shulker, dans un sac. */
+    public static boolean fitsInBag(ItemStack stack) {
+        return kindOf(stack) != Kind.SAC && stack.canFitInsideContainerItems();
+    }
+
+    // ----- Contenu gardé dans le sac -----
+
+    /** Avant de retirer {@code bag} (le sac porté) : ce qu'il y a dans ses places passe dans l'item. */
+    public static void pack(Player player, ItemStack bag) {
+        if (kindOf(bag) != Kind.SAC) return;
         Inventory inv = player.getInventory();
-        for (int i = BAG_START + BAG_MAX - 1; i >= BAG_START; i--) {
-            if (!inv.items.get(i).isEmpty()) return i - BAG_START + 1;
+        List<ItemStack> content = new ArrayList<>();
+        for (int i = 0; i < places(bag); i++) {
+            ItemStack stack = inv.items.get(BAG_START + i);
+            boolean keep = !stack.isEmpty() && fitsInBag(stack);
+            content.add(keep ? stack : ItemStack.EMPTY);
+            if (keep) inv.items.set(BAG_START + i, ItemStack.EMPTY);
         }
-        return 0;
+        // Ce qui n'avait pas tenu dans les places reste au fond du sac.
+        for (ItemStack stack : content(bag).nonEmptyItemsCopy()) content.add(stack);
+        setContent(bag, content);
+        inv.setChanged();
+    }
+
+    /** Après avoir mis {@code bag} dans la case du sac : son contenu revient dans les places. */
+    public static void unpack(Player player, ItemStack bag) {
+        if (kindOf(bag) != Kind.SAC || !bag.has(DataComponents.CONTAINER)) return;
+        Inventory inv = player.getInventory();
+        ItemContainerContents saved = content(bag);
+        int places = places(bag);
+        List<ItemStack> waiting = new ArrayList<>();
+        for (int i = 0; i < saved.getSlots(); i++) {
+            ItemStack stack = saved.getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            if (i < places && inv.items.get(BAG_START + i).isEmpty()) inv.items.set(BAG_START + i, stack);
+            else waiting.add(stack);
+        }
+        for (int i = 0; i < places && !waiting.isEmpty(); i++) {
+            if (inv.items.get(BAG_START + i).isEmpty()) inv.items.set(BAG_START + i, waiting.remove(0));
+        }
+        setContent(bag, waiting);
+        inv.setChanged();
+    }
+
+    public static ItemContainerContents content(ItemStack bag) {
+        return bag.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
+    }
+
+    private static void setContent(ItemStack bag, List<ItemStack> content) {
+        if (content.stream().allMatch(ItemStack::isEmpty)) bag.remove(DataComponents.CONTAINER);
+        else bag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(content));
+    }
+
+    /** Première case libre hors du sac (pour un sac qu'on ramasse ou qu'on retire), ou -1. */
+    public static int freeOpenSlot(Inventory inv) {
+        for (int i = 0; i < OPEN; i++) if (inv.items.get(i).isEmpty()) return i;
+        return -1;
     }
 
     // ----- Remplacements de Inventory.getFreeSlot / getSlotWithRemainingSpace (mixin) -----
@@ -176,8 +239,8 @@ public final class Equipment {
         Inventory inv = player.getInventory();
         boolean changed = false;
         for (int i = OPEN; i < MAIN; i++) {
-            if (!locked(player, i) || inv.items.get(i).isEmpty()) continue;
             ItemStack stack = inv.items.get(i);
+            if (stack.isEmpty() || !locked(player, i) && kindOf(stack) != Kind.SAC) continue;
             inv.items.set(i, ItemStack.EMPTY);
             store(inv, stack);
             if (!stack.isEmpty()) player.drop(stack, false);
@@ -199,12 +262,12 @@ public final class Equipment {
         }
         for (int i = 0; i < MAIN && !stack.isEmpty(); i++) {
             if (locked(inv.player, i) || !inv.items.get(i).isEmpty()) continue;
-            if (i >= BAG_START && kindOf(stack) == Kind.SAC) continue;
+            if (i >= BAG_START && !fitsInBag(stack)) continue;
             inv.items.set(i, stack.split(stack.getCount()));
         }
     }
 
-    /** À la mort (sans keepInventory), l'équipement tombe par terre comme le reste. */
+    /** À la mort (sans keepInventory), l'équipement tombe par terre comme le reste (le sac avec son contenu). */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer player)) return;
@@ -213,6 +276,7 @@ public final class Equipment {
         for (int k = 0; k < handler.getSlots(); k++) {
             ItemStack stack = handler.getStackInSlot(k);
             if (stack.isEmpty()) continue;
+            if (k == Kind.SAC.ordinal()) pack(player, stack);
             handler.setStackInSlot(k, ItemStack.EMPTY);
             player.drop(stack, true, false);
         }

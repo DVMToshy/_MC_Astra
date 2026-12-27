@@ -9,8 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Une case d'équipement (cagoule, collier, gilet, sac, montre) du menu d'inventaire.
- * La case du sac refuse un sac trop petit pour ce qu'il y a dedans, et ne se vide pas
- * tant que ses places sont occupées.
+ * Le sac part avec son contenu quand on le retire, et le rend quand on le remet.
  */
 public class EquipSlot extends Slot {
     /** Vrai quand l'inventaire créatif de Minecraft est ouvert (réglé côté client). */
@@ -27,15 +26,21 @@ public class EquipSlot extends Slot {
 
     @Override
     public boolean mayPlace(ItemStack stack) {
-        if (Equipment.kindOf(stack) != kind) return false;
-        return kind != Equipment.Kind.SAC || Equipment.places(stack) >= Equipment.bagNeeded(owner);
+        return Equipment.kindOf(stack) == kind;
+    }
+
+    /** Un clic du joueur (pas la synchronisation, qui passe par {@link #set}). */
+    @Override
+    public void setByPlayer(ItemStack stack, ItemStack old) {
+        if (kind == Equipment.Kind.SAC) Equipment.pack(owner, getItem());
+        super.setByPlayer(stack, old);
+        if (kind == Equipment.Kind.SAC) Equipment.unpack(owner, stack);
     }
 
     @Override
-    public boolean mayPickup(Player player) {
-        if (kind != Equipment.Kind.SAC) return true;
-        // On peut échanger le sac contre un sac assez grand, ou le retirer s'il est vide.
-        return Equipment.places(player.containerMenu.getCarried()) >= Equipment.bagNeeded(player);
+    public ItemStack remove(int amount) {
+        if (kind == Equipment.Kind.SAC) Equipment.pack(owner, getItem());
+        return super.remove(amount);
     }
 
     @Override

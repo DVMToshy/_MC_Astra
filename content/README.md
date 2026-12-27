@@ -31,7 +31,7 @@ Le nom du fichier devient l'identifiant en jeu (`pandoramc:mon_item`, utilisable
 | `fireproof` | `true` : résiste à la lave et au feu |
 | `handheld` | `true` : tenu comme un outil (items simples) |
 | `equipement` | Case d'équipement de l'inventaire (items simples) : `cagoule`, `collier`, `gilet`, `sac` ou `montre`. L'item ne s'empile plus. |
-| `places` | Avec `"equipement": "sac"` : places en plus dans l'inventaire, 1 à 8 |
+| `places` | Avec `"equipement": "sac"` : places en plus dans l'inventaire, 2 à 8 (0 : porté dans le dos sans rangement). Le sac garde son contenu quand on le retire |
 | `lumiere` | Lumière portable (items simples), allumée ou éteinte au clic droit : `force` (1 à 15), `rayon` (blocs autour du porteur), `faisceau` (portée de la lampe vers ce qu'on regarde, 0 = aucun), `flamme` (s'éteint sous l'eau), `tete` (se porte sur la tête), `son` (`bouton`, `flamme`, `fusee`, `baton`, `bocal`). Il faut aussi le modèle allumé `mon_item_allume.bbmodel` ; une lampe éclaire vers le nord de son modèle. |
 
 **Nourriture** (`"type": "food"`) :
@@ -123,6 +123,6 @@ Modélise la tenue autour d'un Steve (un groupe nommé `steve…`, ignoré : il 
 
 `pieces` (facultatif) donne un nom à chaque pièce, sinon : « Nom (haut) », « Nom (bas) »… `origin` (facultatif, `[x, y, z]`) : le point au sol entre les pieds du Steve, si le modèle n'a pas de Steve. Les éléments cachés dans Blockbench sont ignorés.
 
-`piece` (facultatif, `head`, `chest`, `legs` ou `feet`) : toute la tenue dans un seul emplacement ; l'item s'appelle alors `ma_tenue`. `equipement` (facultatif, `gilet`, `collier`, `cagoule`, `sac` ou `montre`) : accessoire (gilet pare-balles, sac à dos, gants, médaille…) rangé dans cette case d'équipement et dessiné par-dessus les vêtements ; il s'écarte tout seul selon l'épaisseur du vêtement porté dessous. Un sac prend aussi `places` (1 à 8, places ajoutées à l'inventaire). Un groupe nommé `os_head`, `os_body`, `os_right_arm`, `os_left_arm`, `os_right_leg` ou `os_left_leg` impose la partie du corps de ses éléments. `"normales": "modele"` (facultatif, conseillé pour les chaussures) : l'éclairage suit le sens des faces du modèle, sinon le dessus d'une chaussure sort trop sombre.
+`piece` (facultatif, `head`, `chest`, `legs` ou `feet`) : toute la tenue dans un seul emplacement ; l'item s'appelle alors `ma_tenue`. `equipement` (facultatif, `gilet`, `collier`, `cagoule`, `sac` ou `montre`) : accessoire (gilet pare-balles, sac à dos, gants, médaille…) rangé dans cette case d'équipement et dessiné par-dessus les vêtements ; il s'écarte tout seul selon l'épaisseur du vêtement porté dessous. Un sac prend aussi `places` (2 à 8, places ajoutées à l'inventaire ; 0 pour un objet sans rangement). Un groupe nommé `os_head`, `os_body`, `os_right_arm`, `os_left_arm`, `os_right_leg` ou `os_left_leg` impose la partie du corps de ses éléments. `"normales": "modele"` (facultatif, conseillé pour les chaussures) : l'éclairage suit le sens des faces du modèle, sinon le dessus d'une chaussure sort trop sombre.
 
 Les tenues ne protègent pas (ce sont des vêtements). Sous un vêtement, la 2e couche du skin est cachée pour ne pas passer à travers.
