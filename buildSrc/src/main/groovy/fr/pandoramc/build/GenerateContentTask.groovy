@@ -682,6 +682,8 @@ abstract class GenerateContentTask extends DefaultTask {
     }
 
     static final List<String> FORMATS_PHOTO = ['paysage', 'portrait', 'carre']
+    /** Autres supports d'un code d'énigme ("indice") : images dans content/photos/<support>, modèles content/cadres/indice_<support>_<mur|pose>. */
+    static final List<String> SUPPORTS_INDICE = ['postit', 'note', 'ardoise', 'graffiti']
 
     /**
      * Cadres photo tirés au hasard à la pose (voir fr.pandoramc.cadre) :
@@ -690,7 +692,7 @@ abstract class GenerateContentTask extends DefaultTask {
      */
     protected Map readCadres(File content, File out, String modId) {
         Map photos = [:], modeles = [:]
-        FORMATS_PHOTO.each { String format ->
+        (FORMATS_PHOTO + SUPPORTS_INDICE).each { String format ->
             List<String> noms = []
             File dir = new File(content, "photos/${format}")
             File[] images = dir.isDirectory() ? dir.listFiles({ File f -> f.name.toLowerCase().endsWith('.png') } as FileFilter) : new File[0]
@@ -711,8 +713,8 @@ abstract class GenerateContentTask extends DefaultTask {
         File[] fichiers = dir.isDirectory() ? dir.listFiles({ File f -> f.name.endsWith('.bbmodel') } as FileFilter) : new File[0]
         fichiers.sort { it.name }.each { File f ->
             String id = f.name[0..<-'.bbmodel'.length()]
-            def nom = id =~ /^([a-z0-9]+)_(paysage|portrait|carre)_(mur|pose)$/
-            if (!nom.matches()) {
+            def nom = id =~ /^([a-z0-9]+)_([a-z]+)_(mur|pose)$/
+            if (!nom.matches() || !((nom.group(1) == 'indice' ? SUPPORTS_INDICE : FORMATS_PHOTO).contains(nom.group(2)))) {
                 errors << "content/cadres/${f.name} : le nom doit être <style>_<paysage|portrait|carre>_<mur|pose>.bbmodel.".toString()
                 return
             }
@@ -744,6 +746,12 @@ abstract class GenerateContentTask extends DefaultTask {
                     [rot ? rot.angle as double : 0d, rot ? rot.origin[1] as double : 0d, rot ? rot.origin[2] as double : 0d]
         }
         if (mur) return [boite(model.elements, null)]
+        // À plat (post-it, note, peinture au sol) : une boîte assez haute pour qu'on puisse la viser.
+        if (!model.elements.any { it.rotation?.axis == 'x' }) {
+            List<Double> plat = boite(model.elements, null) as List<Double>
+            plat[4] = Math.max(plat[4], 1d)
+            return [plat]
+        }
         return model.elements.findAll { it.rotation?.axis == 'x' }.groupBy { [it.rotation.angle, it.rotation.origin[1], it.rotation.origin[2]] }
                 .values().collect { List<Map> cubes -> boite(cubes, cubes[0].rotation as Map) }
     }
@@ -1093,6 +1101,11 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.drapeau == true) block.drapeau = true
         // Cadre vide : style du cadre (content/cadres) ; on y met une photo prise avec l'appareil instantané.
         if (data.cadre == true && data.cadre_vide) block.cadre_vide = data.cadre_vide.toString()
+        // Support d'un code d'énigme : postit, note, ardoise ou graffiti (images au hasard dans content/photos/<support>).
+        if (data.cadre == true && data.indice) {
+            if (!SUPPORTS_INDICE.contains(data.indice.toString())) errors << "${data.name} : \"indice\" doit être ${SUPPORTS_INDICE.join(', ')}.".toString()
+            block.indice = data.indice.toString()
+        }
         // Établi d'armes : clic droit = atelier d'armurier (plans d'armes TaCZ, voir fr.pandoramc.armes.Armurerie).
         // { x, y, z } = où l'arme en cours de montage est posée sur le modèle, en pixels.
         if (data.armurier) {
