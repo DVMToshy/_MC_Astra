@@ -1,6 +1,6 @@
 {
   "name": "Lampe à manivelle",
-  "description": "Clic droit : allumer ou éteindre.",
+  "description": "Clic droit : allumer ou éteindre.\nMaj + clic droit : tourner la manivelle pour la recharger.",
   "tab": "lumieres",
   "type": "simple",
   "stack": 1,
@@ -9,6 +9,8 @@
     "force": 14,
     "rayon": 5,
     "faisceau": 18,
+    "duree": 5,
+    "manivelle": true,
     "son": "bouton"
   }
 }
