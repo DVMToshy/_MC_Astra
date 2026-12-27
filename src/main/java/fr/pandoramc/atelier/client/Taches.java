@@ -19,7 +19,7 @@ final class Taches {
             case "tracer" -> new Decoupe.Tracer(e);
             case "scier" -> new Decoupe.Couper(e, Decoupe.SCIE);
             case "couper" -> new Decoupe.Couper(e, Decoupe.CISEAUX);
-            case "cisailler" -> new Decoupe.Couper(e, Decoupe.CISAILLE);
+            case "chalumeau" -> new Decoupe.Couper(e, Decoupe.CHALUMEAU);
             case "tailler" -> new Decoupe.Tailler(e);
             case "tronconner" -> new Decoupe.Tronconner(e, etape.sujet());
             case "limer" -> new Decoupe.Limer(e);

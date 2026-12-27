@@ -80,7 +80,7 @@ final class EtabliVue {
             case "trier" -> new float[] {60 + 6 * Mth.sin(t * 5), 14 + 16 * Mth.sin(t * 1.7F), 0, 60 + 6 * Mth.sin(t * 4 + 2), 18 + 12 * Mth.sin(t * 1.3F + 1), 42, 12 * Mth.sin(t * 1.5F)};
             case "redresser" -> new float[] {60 + 50 * marteau(t), 12, 0, 60, 26, 38, 0};
             case "percer" -> new float[] {84 + 3 * Mth.sin(t * 9), 20, 0, 70 + 9 * Mth.cos(t * 9), 24 + 7 * Mth.sin(t * 9), 40, 0};
-            case "cisailler" -> new float[] {64 + 7 * Mth.sin(t * 5), 24 - 22 * doux(t % 3 / 3), 0, 60, 24, 42, 10 * Mth.cos(t)};
+            case "chalumeau" -> new float[] {62 + 2 * Mth.sin(t * 3), 24 - 22 * doux(t % 3 / 3), 0, 60, 24, 42, 10 * Mth.cos(t)};
             case "tailler" -> {
                 // de grands coups qui s'éloignent du corps
                 float p = t % 1.1F / 1.1F, k = p < 0.4F ? doux(p / 0.4F) : 1 - doux((p - 0.4F) / 0.6F);
@@ -146,7 +146,14 @@ final class EtabliVue {
                 ps.translate(0, -3.4F / 16, -13F / 16);
                 Maille.de("marteau").dessiner(ps, buffers, light);
             }
-            case "cisailler" -> ciseaux(ps, buffers, light, "cisaille", 0.5F, 9.5F, 9 + 7 * Mth.sin(temps() * 5));
+            case "chalumeau" -> {
+                // la buse et sa flamme vers la pièce
+                ps.mulPose(Axis.YP.rotationDegrees(180));
+                outil(ps, buffers, light, "chalumeau", 0.5F, 17, 34);
+                ps.mulPose(Axis.XP.rotationDegrees(-76));
+                ps.scale(2.2F, 3.6F, 2.2F);
+                Maille.de("dard").dessiner(ps, buffers, 0xF000F0);
+            }
             case "bander", "enrouler" -> rouleau(ps, buffers, light);
             case "epingler" -> outil(ps, buffers, light, "epingle", 0.7F, 4.6F, 40);
             case "coudre" -> outil(ps, buffers, light, "aiguille", 0.6F, 8, 20);

@@ -2,6 +2,7 @@ package fr.pandoramc.atelier.client;
 
 import java.util.List;
 
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
@@ -9,18 +10,19 @@ import org.joml.Vector3f;
 
 /** Donner sa forme à la matière : tracer le contour de l'objet, le découper, tailler un bâton, couper un tuyau, limer les bords. */
 final class Decoupe {
-    static final int SCIE = 0, CISEAUX = 1, CISAILLE = 2;
+    static final int SCIE = 0, CISEAUX = 1, CHALUMEAU = 2;
     private static final int SCIURE = 0xF0E2BE84, LIMAILLE = 0xFFFFD080;
 
     private Decoupe() {
     }
 
     /** Le contour de l'objet au crayon, à la craie ou à la pointe. */
-    static final class Tracer extends Gestes.Suivre {
+    static final class Tracer extends Gestes.Guider {
         private final boolean bois, tole;
+        private final Maille trait = new Maille(Chantier.image("blanc"), false, true);
 
         Tracer(Chantier e) {
-            super(e, 0.85F, 28);
+            super(e, 0.8F, 14, 0);
             bois = e.matiere.equals("bois");
             tole = e.matiere.equals("tole");
         }
@@ -59,41 +61,31 @@ final class Decoupe {
         @Override
         void scene(Scene3D s, float t) {
             e.dessinerPiece();
-            float[] blanc = {0.93F, 0.90F, 0.80F}, trait = bois ? new float[] {0.16F, 0.13F, 0.12F} : blanc;
-            // les parts déjà tracées restent sur la pièce
-            if (e.faits() > 0) {
-                Maille m = new Maille(Chantier.image("blanc"), false, true);
-                for (int i = 0; i < Math.min(e.faits(), e.coups() - 1); i++) m.ruban(Gestes.contour(e, i, e.coups()).stream().map(p -> new Vector3f(p[0], e.epaisseur + 0.02F, p[1])).toList(), 0.2F);
-                s.pose(m, new Matrix4f()).teinte(trait[0], trait[1], trait[2]).relief(0).sansOmbre();
-                jeter.add(m);
-            }
-            ligne(s, e.epaisseur + 0.02F, 0.2F, bois ? new float[] {0.98F, 0.94F, 0.82F} : new float[] {0.80F, 0.82F, 0.84F}, trait);
-            float[] p = point(fait);
-            float x = tient ? p[0] : e.x, z = tient ? p[1] : e.z, leve = tient ? 0 : 1.6F;
+            float[] encre = bois ? new float[] {0.16F, 0.13F, 0.12F} : new float[] {0.93F, 0.90F, 0.80F};
+            trait.vider();
+            passage(trait, e.epaisseur + 0.03F, 0.2F, 0, Float.MAX_VALUE);
+            s.pose(trait, new Matrix4f()).teinte(encre[0], encre[1], encre[2]).relief(0).sansOmbre();
+            ligne(s, e.epaisseur + 0.02F, 0.2F, bois ? new float[] {0.98F, 0.94F, 0.82F} : new float[] {0.80F, 0.82F, 0.84F}, null);
+            float x = tient ? ox : e.x, z = tient ? oz : e.z, leve = tient ? 0 : 1.6F;
             Matrix4f m = Chantier.outil(x, e.epaisseur + leve, z, 62, 60, 0, 0.7F);
             s.pose(bois ? "crayon" : tole ? "pointe" : "craie", m);
             Vector3f main = Chantier.lieu(m, 0, tole || bois ? 6.6F : 4F, 0);
             e.main(true, main.x, main.y, main.z);
             e.tenir(e.piece.plaque[0] + 2.6F, e.epaisseur + 1.2F, e.piece.plaque[3] - 0.8F);
-            vider();
-        }
-
-        /** Les petits modèles d'une image, libérés à la suivante. */
-        private final java.util.ArrayDeque<Maille> jeter = new java.util.ArrayDeque<>();
-
-        private void vider() {
-            while (jeter.size() > 2) jeter.poll().close();
         }
     }
 
     /** Découper en suivant le trait : les chutes tombent et la pièce a la forme de l'objet. */
-    static final class Couper extends Gestes.Suivre {
+    static final class Couper extends Gestes.Guider {
         private final int outil;
         private final Maille trait = new Maille(Chantier.image("blanc"), false, true);
+        /** Au chalumeau, la coupe encore chaude : jaune, orange puis rouge. */
+        private final Maille[] chauds = {new Maille(Chantier.image("blanc"), false, true), new Maille(Chantier.image("blanc"), false, true), new Maille(Chantier.image("blanc"), false, true)};
+        private static final float[][] CHAUDS = {{0, 0.35F, 2.6F, 1.7F, 0.7F}, {0.35F, 1, 1.9F, 0.7F, 0.10F}, {1, 2.4F, 0.8F, 0.12F, 0.02F}};
         private float tombe, va;
 
         Couper(Chantier e, int outil) {
-            super(e, outil == CISEAUX ? 0.95F : 0.85F, outil == CISEAUX ? 20 : 16);
+            super(e, outil == CHALUMEAU ? 0.68F : 0.78F, outil == CISEAUX ? 11 : outil == SCIE ? 9 : 8, outil == CHALUMEAU ? 0.3F : 0);
             this.outil = outil;
             e.etat = Chantier.PLAQUE;
         }
@@ -110,8 +102,8 @@ final class Decoupe {
 
         @Override
         String consigne() {
-            if (tient) return outil == SCIE ? "Suis le trait, laisse la lame travailler" : "Avance le long du trait";
-            return outil == SCIE ? "Pose la scie sur le cercle et garde le clic" : "Place les lames sur le cercle et garde le clic";
+            if (tient) return lent > 0.5F ? "Avance, le métal fond !" : outil == SCIE ? "Suis le trait, laisse la lame travailler" : outil == CISEAUX ? "Avance le long du trait" : "Suis le trait d'un geste régulier, l'allure dans le vert";
+            return outil == SCIE ? "Pose la scie sur le cercle et garde le clic" : outil == CISEAUX ? "Place les lames sur le cercle et garde le clic" : "Mets la flamme sur le cercle et garde le clic";
         }
 
         @Override
@@ -121,7 +113,12 @@ final class Decoupe {
 
         @Override
         String tropVite() {
-            return outil == SCIE ? "Trop vite, la lame se tord" : outil == CISEAUX ? "Trop vite, le tissu se plisse" : "Trop vite, la tôle se plie";
+            return outil == SCIE ? "Trop vite, la lame se tord" : outil == CISEAUX ? "Trop vite, le tissu se plisse" : "Trop vite, la flamme ne perce pas";
+        }
+
+        @Override
+        String tropLent() {
+            return "Trop lent, le métal a fondu";
         }
 
         @Override
@@ -133,8 +130,10 @@ final class Decoupe {
                 }
                 case CISEAUX -> e.son(SoundEvents.SHEEP_SHEAR, 1.5F, 0.22F);
                 default -> {
-                    e.son(SoundEvents.CHAIN_BREAK, 1.6F, 0.25F);
-                    e.eclats(x, e.epaisseur, z, 2, LIMAILLE, 0.7F);
+                    e.son(SoundEvents.FIRE_AMBIENT, 1.7F, 0.5F);
+                    if (e.hasard.nextInt(3) == 0) e.son(SoundEvents.LAVA_POP, 1.5F, 0.3F);
+                    e.eclats(x, e.epaisseur, z, 6, LIMAILLE, 1);
+                    if (e.hasard.nextInt(3) == 0) e.bouffee(x, e.epaisseur + 1, z, 0x50A8A8A8, 5);
                 }
             }
         }
@@ -156,18 +155,20 @@ final class Decoupe {
             if (e.etat == Chantier.DECOUPE) e.chutes(tombe);
             else {
                 trait.vider();
-                for (int i = 0; i < e.faits(); i++) trait.ruban(Gestes.contour(e, i, e.coups()).stream().map(p -> new Vector3f(p[0], e.epaisseur + 0.02F, p[1])).toList(), 0.3F);
-                List<Vector3f> l = new java.util.ArrayList<>();
-                for (float d = 0; d <= fait; d += 0.25F) l.add(new Vector3f(point(d)[0], e.epaisseur + 0.02F, point(d)[1]));
-                trait.ruban(l, 0.3F);
+                passage(trait, e.epaisseur + 0.02F, 0.3F, 0, Float.MAX_VALUE);
                 s.pose(trait, new Matrix4f()).teinte(0.05F, 0.035F, 0.03F).relief(0).sansOmbre();
+                if (outil == CHALUMEAU) for (int i = 0; i < chauds.length; i++) {
+                    float[] c = CHAUDS[i];
+                    chauds[i].vider();
+                    passage(chauds[i], e.epaisseur + 0.03F, 0.34F, c[0], c[1]);
+                    s.pose(chauds[i], new Matrix4f()).teinte(0, 0, 0).lueur(c[2], c[3], c[4], 1).relief(0).sansOmbre();
+                }
                 ligne(s, e.epaisseur + 0.03F, 0.16F, e.matiere.equals("bois") ? new float[] {0.16F, 0.13F, 0.12F} : new float[] {0.93F, 0.90F, 0.80F}, null);
             }
-            float[] p = point(fait);
             boolean pose = tient || e.etat == Chantier.DECOUPE;
-            float x = pose ? p[0] : e.x, z = pose ? p[1] : e.z, leve = pose ? 0 : 1.8F;
+            float x = pose ? ox : e.x, z = pose ? oz : e.z, leve = pose ? 0 : 1.8F;
             // l'outil reste tourné vers le fond ; il se penche du côté où va le trait
-            float cap = 58 + 12 * Mth.cos(p[2]);
+            float cap = 58 + 12 * Mth.cos(point(fait)[2]);
             if (e.etat == Chantier.DECOUPE) {
                 x += 6 * Gestes.doux(tombe);
                 z += 9 * Gestes.doux(tombe);
@@ -179,17 +180,31 @@ final class Decoupe {
                 s.pose("scie_guichet", m);
                 Vector3f main = Chantier.lieu(m, 0, 14.6F, 0);
                 e.main(true, main.x, main.y, main.z);
+            } else if (outil == CHALUMEAU) {
+                boolean coupe = tient && e.etat != Chantier.DECOUPE;
+                float y = e.epaisseur + leve + 0.55F, force = (coupe ? 1.35F : 0.75F) * (1 + 0.12F * Mth.sin(t * 31) + 0.08F * Mth.sin(t * 47));
+                Matrix4f m = Chantier.outil(x, y, z, cap, 62, 0, 0.72F);
+                s.pose("chalumeau", m);
+                s.pose("dard", new Matrix4f().translate(x, y + 0.3F, z).scale(0.9F, force, 0.9F)).relief(0).sansOmbre();
+                s.feu.set(x, y + 1.2F, z, (coupe ? 1.3F : 0.35F) * force);
+                Vector3f main = Chantier.lieu(m, 0, 15, -2.4F);
+                e.main(true, main.x, main.y, main.z);
             } else {
-                float ouvre = tient ? 7 + 9 * (0.5F + 0.5F * Mth.sin(va * 1.6F)) : 13, k = outil == CISEAUX ? 0.74F : 0.7F;
-                String nom = outil == CISEAUX ? "ciseaux" : "cisaille";
-                Matrix4f m = Chantier.outil(x, e.epaisseur + leve + 0.1F, z, cap, 76, 0, k).translate(0, 5.4F, 0);
-                s.pose(nom + "_a", new Matrix4f(m).rotateZ((float) Math.toRadians(ouvre)));
-                s.pose(nom + "_b", new Matrix4f(m).rotateZ((float) Math.toRadians(-ouvre)));
-                Vector3f main = Chantier.lieu(m, 0.4F, outil == CISEAUX ? 7.4F : 9.5F, 0);
+                float ouvre = tient ? 7 + 9 * (0.5F + 0.5F * Mth.sin(va * 1.6F)) : 13;
+                Matrix4f m = Chantier.outil(x, e.epaisseur + leve + 0.1F, z, cap, 76, 0, 0.74F).translate(0, 5.4F, 0);
+                s.pose("ciseaux_a", new Matrix4f(m).rotateZ((float) Math.toRadians(ouvre)));
+                s.pose("ciseaux_b", new Matrix4f(m).rotateZ((float) Math.toRadians(-ouvre)));
+                Vector3f main = Chantier.lieu(m, 0.4F, 7.4F, 0);
                 e.main(true, main.x, main.y + 0.3F, main.z);
             }
             float[] r = e.piece.plaque;
             e.tenir(r[0] + 2.6F, e.epaisseur + 1.2F, r[3] - 0.8F);
+        }
+
+        @Override
+        void reperes(GuiGraphics g, float t) {
+            super.reperes(g, t);
+            if (outil == CHALUMEAU && tient) e.halo(g, ox, e.epaisseur, oz, 5.5F, 0xFFFFA850, 0.75F);
         }
     }
 
