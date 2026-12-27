@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Ajoute au menu d'inventaire du joueur les 5 cases d'équipement (index 46 à 50),
  * et Maj + clic sur un de ces équipements le range directement dans sa case.
- * Maj + clic sur le sac porté le range dans l'inventaire, avec son contenu.
+ * Maj + clic sur un sac (ou une cartouchière, un gilet à poches) porté le range dans l'inventaire, avec son contenu.
  */
 @Mixin(InventoryMenu.class)
 public abstract class InventoryMenuMixin extends AbstractContainerMenu {
@@ -39,7 +39,7 @@ public abstract class InventoryMenuMixin extends AbstractContainerMenu {
     @Inject(method = "quickMoveStack", at = @At("HEAD"), cancellable = true)
     private void pandoramc$quickEquip(Player player, int index, CallbackInfoReturnable<ItemStack> cir) {
         if (index > 45 && index < this.slots.size() && this.slots.get(index) instanceof EquipSlot worn
-                && worn.kind == Equipment.Kind.SAC) {
+                && Equipment.storage(worn.getItem())) {
             int free = Equipment.freeOpenSlot(player.getInventory());
             if (free >= 0 && worn.hasItem()) player.getInventory().setItem(free, worn.remove(1));
             cir.setReturnValue(ItemStack.EMPTY);
