@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
 
 /**
  * Une pièce de tenue (couvre-chef, haut, bas ou chaussures). Elle se range dans l'emplacement d'armure
- * correspondant (clic droit, maj + clic, ou glisser) mais ne protège pas : c'est un vêtement.
+ * correspondant (clic droit, maj + clic, ou glisser) et protège selon son "armure" (voir Protection).
  * L'emplacement est synchronisé par Minecraft avec tous les joueurs ; le dessin est fait par OutfitLayer.
  */
 public class OutfitItem extends OutfitPieceItem implements Equipable {

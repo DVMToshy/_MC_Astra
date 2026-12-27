@@ -34,8 +34,9 @@ public final class Outfits {
      * @param key    head, chest, legs ou feet (clé dans la géométrie)
      * @param covers parties du corps bien couvertes : la 2e couche du skin y est cachée pour ne pas dépasser
      * @param equipement case d'équipement d'un accessoire (gilet, collier...), ou null pour un vêtement
+     * @param armure points d'armure, et {@code pareBalles} : part (en %) d'une balle arrêtée là où la pièce couvre (voir Protection)
      */
-    public record Piece(String outfit, String key, EquipmentSlot slot, Set<Bone> covers, String equipement) {}
+    public record Piece(String outfit, String key, EquipmentSlot slot, Set<Bone> covers, String equipement, double armure, int pareBalles) {}
 
     private Outfits() {}
 
@@ -58,7 +59,8 @@ public final class Outfits {
                 Set<Bone> covers = EnumSet.noneOf(Bone.class);
                 for (JsonElement b : pj.getAsJsonArray("covers")) covers.add(Bone.valueOf(b.getAsString().toUpperCase()));
                 String equipement = pj.has("equipement") ? pj.get("equipement").getAsString() : null;
-                Piece piece = new Piece(outfit, key, slot, covers, equipement);
+                Piece piece = new Piece(outfit, key, slot, covers, equipement,
+                        pj.get("armure").getAsDouble(), pj.get("pare_balles").getAsInt());
                 String name = pj.get("name").getAsString();
                 String itemId = pj.get("item").getAsString();
                 DeferredItem<? extends Item> item;
@@ -67,7 +69,8 @@ public final class Outfits {
                     item = PandoraMC.ITEMS.register(itemId, () -> new OutfitAccessoryItem(
                             "sac".equals(equipement) ? properties(name, description).stacksTo(1) : properties(name, description), piece));
                 } else {
-                    item = PandoraMC.ITEMS.register(itemId, () -> new OutfitItem(properties(name, description), piece));
+                    item = PandoraMC.ITEMS.register(itemId, () -> new OutfitItem(
+                            properties(name, description).attributes(Protection.attributs(slot, piece.armure())), piece));
                 }
                 itemsByTab.computeIfAbsent(tab, k -> new ArrayList<>()).add(item);
             }
