@@ -3,8 +3,10 @@ package fr.pandoramc.atelier;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -17,7 +19,11 @@ import fr.pandoramc.armes.Montage;
 import fr.pandoramc.content.ItemEditsNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -30,6 +36,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -41,8 +48,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
- * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur), réglé
- * dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son dossier avec le champ "atelier" de son JSON.
+ * Crafts des tables par métier et des forges : un {@link Dossier} de recettes par table (les 3 forges partagent le leur, chaque
+ * craft pouvant être réservé à certaines), réglé dans F6 › Systèmes › Craft et gardé dans la sauvegarde. Un bloc choisit son
+ * dossier avec le champ "atelier" de son JSON.
  * Fabriquer = poser les ingrédients à leur place puis réussir les gestes du métier (joués dans client.Fabrication : les
  * étapes de {@link Etapes}, choisies d'après la recette) ; à trop d'erreurs, c'est raté et un ingrédient est perdu. Le serveur garde l'avancée, vérifie la place du joueur, les
  * ingrédients et le temps minimum de la recette, et montre le travail à ceux qui voient le joueur (client.AtelierClient).
@@ -110,6 +118,8 @@ public final class Atelier {
     }
 
     private static volatile Map<Dossier, List<Recette>> recettes = Map.of();
+    /** Les crafts réservés à certaines forges : objet → blocs des forges qui le font. Un objet absent se fait sur toutes. */
+    private static volatile Map<String, Set<String>> reserves = Map.of();
     private static final Map<UUID, Travail> TRAVAUX = new HashMap<>();
 
     /** Côté client, branchés par l'interface. */
@@ -129,12 +139,65 @@ public final class Atelier {
         return null;
     }
 
+    // ---- forges ----
+
+    /** Tous les modèles de forge du jeu (identifiants des blocs). */
+    public static List<String> forges() {
+        return BuiltInRegistries.BLOCK.stream().filter(b -> b instanceof AmbianceBlock a && a.atelier() == Dossier.FORGE).map(Atelier::id).sorted().toList();
+    }
+
+    private static String id(Block b) {
+        return BuiltInRegistries.BLOCK.getKey(b).toString();
+    }
+
+    /** Les forges auxquelles cet objet est réservé ; vide = il se fait sur toutes. */
+    public static Set<String> reserve(String item) {
+        return reserves.getOrDefault(item, Set.of());
+    }
+
+    /** Cet objet peut-il se fabriquer sur ce bloc (une table de ce dossier) ? */
+    public static boolean permis(Dossier d, String item, Block bloc) {
+        Set<String> l = reserve(item);
+        return d != Dossier.FORGE || l.isEmpty() || l.contains(id(bloc));
+    }
+
     // ---- sauvegarde ----
 
     private static CompoundTag write() {
         CompoundTag tag = new CompoundTag();
-        recettes.forEach((d, l) -> tag.put(d.id(), Composants.write(l)));
+        recettes.forEach((d, l) -> tag.put(d.id(), d == Dossier.FORGE ? writeForge(l, reserves) : Composants.write(l)));
         return tag;
+    }
+
+    /** Les recettes des forges et, dans « Forges », celles qui sont réservées à certaines. */
+    public static CompoundTag writeForge(List<Recette> l, Map<String, Set<String>> reserves) {
+        CompoundTag tag = Composants.write(l);
+        ListTag out = new ListTag();
+        for (Recette r : l) {
+            Set<String> blocs = reserves.getOrDefault(r.item(), Set.of());
+            if (blocs.isEmpty()) continue;
+            CompoundTag t = new CompoundTag();
+            t.putString("Item", r.item());
+            ListTag ids = new ListTag();
+            blocs.forEach(b -> ids.add(StringTag.valueOf(b)));
+            t.put("Blocs", ids);
+            out.add(t);
+        }
+        tag.put("Forges", out);
+        return tag;
+    }
+
+    /** Une forge retirée du jeu est oubliée ; un craft qui n'en a plus aucune redevient possible partout. */
+    private static Map<String, Set<String>> readForge(CompoundTag tag) {
+        List<String> toutes = forges();
+        Map<String, Set<String>> out = new HashMap<>();
+        for (Tag e : tag.getList("Forges", Tag.TAG_COMPOUND)) {
+            CompoundTag t = (CompoundTag) e;
+            Set<String> blocs = new LinkedHashSet<>();
+            for (Tag b : t.getList("Blocs", Tag.TAG_STRING)) if (toutes.contains(b.getAsString())) blocs.add(b.getAsString());
+            if (!blocs.isEmpty() && blocs.size() < toutes.size()) out.put(t.getString("Item"), blocs);
+        }
+        return out;
     }
 
     private static Map<Dossier, List<Recette>> read(CompoundTag tag) {
@@ -184,6 +247,7 @@ public final class Atelier {
     public static void onServerStarted(ServerStartedEvent event) {
         Data data = Data.get(event.getServer());
         recettes = read(data.tag);
+        reserves = readForge(data.tag.getCompound(Dossier.FORGE.id()));
         proposer(data, "TuyauPropose", Dossier.MECANICIEN, new Recette("pandoramc:tuyau_d_arrosage", 8, 8,
                 List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:tuyau_en_caoutchouc", 1))));
         proposer(data, "RaccordPropose", Dossier.MECANICIEN, new Recette("pandoramc:raccord_de_tuyaux", 2, 6,
@@ -193,6 +257,7 @@ public final class Atelier {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         recettes = Map.of();
+        reserves = Map.of();
         TRAVAUX.clear();
     }
 
@@ -228,6 +293,7 @@ public final class Atelier {
         Recette r = d == null ? null : recette(d, item);
         if (d == null) refuse(player, "Rapproche-toi de la table.");
         else if (r == null || Composants.stack(r.item(), 1).isEmpty()) refuse(player, "Cette recette n'existe plus.");
+        else if (!permis(d, item, player.level().getBlockState(pos).getBlock())) refuse(player, "Cette forge ne permet pas ce craft.");
         else if (TRAVAUX.values().stream().anyMatch(t -> t.level() == player.level() && t.pos().equals(pos))) refuse(player, "Quelqu'un travaille déjà ici.");
         else if (Composants.manque(player, r) > 0) refuse(player, "Il te manque des ingrédients.");
         else {
@@ -438,6 +504,7 @@ public final class Atelier {
         var r = event.registrar("1");
         r.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             recettes = read(p.tag());
+            reserves = readForge(p.tag().getCompound(Dossier.FORGE.id()));
             List.copyOf(LISTENERS).forEach(Runnable::run);
         }));
         r.playToClient(OpenPayload.TYPE, OpenPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -466,6 +533,7 @@ public final class Atelier {
             m.putAll(recettes);
             m.put(d, Composants.read(p.tag()));
             recettes = m;
+            if (d == Dossier.FORGE) reserves = readForge(p.tag());
             Data data = Data.get(player.server);
             data.tag = data.tag.copy().merge(write());
             data.setDirty();
