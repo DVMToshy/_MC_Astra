@@ -110,8 +110,11 @@ public final class RenduClient {
         float[] h = new float[POINTS * POINTS];
         for (int x = 0; x < POINTS; x++) for (int z = 0; z < POINTS; z++) {
             float somme = 0;
-            for (int k = 0; k < 4; k++) somme += Math.max(mc.level.getSeaLevel(), mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    x0 + x * PAS + (k & 1) * 4 - 2, z0 + z * PAS + (k >> 1) * 4 - 2));
+            // L'eau compte comme le sol. Pas encore chargé, ou vide : la hauteur du joueur. (Ne pas prendre getSeaLevel : 63 même en monde plat.)
+            for (int k = 0; k < 4; k++) {
+                int y = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0 + x * PAS + (k & 1) * 4 - 2, z0 + z * PAS + (k >> 1) * 4 - 2);
+                somme += y > mc.level.getMinBuildHeight() ? y : p.getY() - 2;
+            }
             h[x * POINTS + z] = somme / 4;
         }
         solX = x0;
