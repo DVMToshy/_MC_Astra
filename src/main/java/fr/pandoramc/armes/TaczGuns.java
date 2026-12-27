@@ -6,6 +6,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.resource.index.CommonGunIndex;
@@ -34,6 +35,23 @@ public final class TaczGuns {
 
     public static boolean isGun(ItemStack stack) {
         return !stack.isEmpty() && IGun.getIGunOrNull(stack) != null;
+    }
+
+    /** Ce qui se voit de l'arme : son modèle, son habillage et ses accessoires, sans les balles. */
+    public static String apparence(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) return "";
+        StringBuilder s = new StringBuilder().append(gun.getGunId(stack)).append(gun.getGunDisplayId(stack));
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type != AttachmentType.NONE) s.append('|').append(gun.getAttachmentId(stack, type));
+        }
+        return s.toString();
+    }
+
+    /** Une arme de poing, qui se porte à la ceinture. */
+    public static boolean estPoing(ItemStack stack) {
+        CommonGunIndex index = index(stack);
+        return index != null && "pistol".equals(index.getType());
     }
 
     /** Écart entre l'endroit où TaCZ a testé la balle (joueur vu par le tireur, avec le réseau) et le joueur maintenant. */

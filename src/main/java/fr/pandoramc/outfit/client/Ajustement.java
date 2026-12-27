@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
  * de ce qu'il faut pour ne pas rentrer dedans. On compare l'épaisseur des pièces vue de face, de dos,
  * des deux côtés (et du dessus pour la tête). Le calcul n'est refait que quand la tenue change.
  */
-final class Ajustement {
+public final class Ajustement {
     /** Précision (cases par pixel) et taille de la grille : x de -16 à 16, y de -18 à 26, en pixels du modèle. */
     private static final int R = 4, NU = 128, NV = 176;
     private static final int FACE = 23;
@@ -42,7 +42,12 @@ final class Ajustement {
     /** Une pièce portée ; type = case d'équipement, ou head, chest, legs, feet pour un vêtement. */
     record Porte(String type, Mesh mesh) {}
 
-    private record Cache(List<Porte> porte, List<Mesh> resultat) {}
+    private record Cache(List<Porte> porte, List<Mesh> resultat, Epaisseur epaisseur) {}
+
+    /** Ce que la tenue ajoute au corps, en pixels, là où se rangent les armes : dans le dos, et sur chaque hanche. */
+    public record Epaisseur(float dos, float droite, float gauche) {
+        static final Epaisseur NUE = new Epaisseur(0, 0, 0);
+    }
 
     private static final Map<LivingEntity, Cache> CACHE = new WeakHashMap<>();
     private static final Map<Mesh, Map<Bone, float[][]>> GRILLES = new IdentityHashMap<>();
@@ -56,6 +61,14 @@ final class Ajustement {
 
     /** Tout ce que porte l'entité, dans l'ordre du dessin, déjà ajusté. */
     static List<Mesh> tenue(LivingEntity entity) {
+        return cache(entity).resultat;
+    }
+
+    public static Epaisseur epaisseur(LivingEntity entity) {
+        return cache(entity).epaisseur;
+    }
+
+    private static Cache cache(LivingEntity entity) {
         List<Porte> porte = new ArrayList<>(9);
         for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD}) {
             if (entity.getItemBySlot(slot).getItem() instanceof OutfitItem item && item.piece().slot() == slot) ajoute(porte, slot.getName(), item.piece());
@@ -66,10 +79,34 @@ final class Ajustement {
         }
         Cache cache = CACHE.get(entity);
         if (cache == null || !pareil(cache.porte, porte)) {
-            cache = new Cache(porte, habille(porte));
+            List<Mesh> resultat = habille(porte);
+            cache = new Cache(porte, resultat, mesure(resultat));
             CACHE.put(entity, cache);
         }
-        return cache.resultat;
+        return cache;
+    }
+
+    private static Epaisseur mesure(List<Mesh> tenue) {
+        float dos = 0, droite = 0, gauche = 0;
+        for (Mesh mesh : tenue) for (Map.Entry<Bone, float[][]> e : grille(mesh).entrySet()) {
+            Bone bone = e.getKey();
+            if (bone == Bone.BODY) dos = Math.max(dos, relief(e.getValue()[1], -4, 4, 0, 12, 2));
+            if (bone == Bone.BODY || bone == Bone.LEFT_LEG) gauche = Math.max(gauche, relief(e.getValue()[2], -2, 2, 11, 17, 4));
+            if (bone == Bone.BODY || bone == Bone.RIGHT_LEG) droite = Math.max(droite, relief(e.getValue()[3], -2, 2, 11, 17, 4));
+        }
+        return dos + droite + gauche == 0 ? Epaisseur.NUE : new Epaisseur(dos, droite, gauche);
+    }
+
+    /** Hauteur d'une pièce au-dessus du corps dans un rectangle, sans compter les quelques points les plus hauts. */
+    private static float relief(float[] g, float u0, float u1, float v0, float v1, float corps) {
+        float[] haut = new float[NU * NV];
+        int n = 0;
+        for (int v = (int) ((v0 + 18) * R); v < (v1 + 18) * R; v++) for (int u = (int) ((u0 + 16) * R); u < (u1 + 16) * R; u++) {
+            if (g[v * NU + u] > corps) haut[n++] = g[v * NU + u] - corps;
+        }
+        if (n == 0) return 0;
+        Arrays.sort(haut, 0, n);
+        return haut[Math.min(n - 1, (int) (n * 0.95f))];
     }
 
     private static void ajoute(List<Porte> porte, String type, Outfits.Piece piece) {

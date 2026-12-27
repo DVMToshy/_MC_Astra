@@ -25,9 +25,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SwordItem;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
@@ -75,10 +77,20 @@ public final class DeuxMainsClient {
             @Override
             public boolean applyForgeHandTransform(PoseStack pose, LocalPlayer player, HumanoidArm arm, ItemStack stack,
                                                    float partialTick, float equipProcess, float swingProcess) {
-                firstPerson(arme, pose, arm == HumanoidArm.RIGHT ? 1 : -1, equip(arme, player, stack, equipProcess), swingProcess);
+                firstPerson(arme, pose, player, stack, arm == HumanoidArm.RIGHT ? 1 : -1, equip(arme, player, stack, equipProcess), swingProcess);
                 return true;
             }
         }, item)));
+        // Les autres armes blanches gardent la tenue habituelle, sauf le temps de les sortir ou de les ranger.
+        Item[] autres = BuiltInRegistries.ITEM.stream().filter(i -> (i instanceof SwordItem || i instanceof AxeItem)
+                && !ARMES.containsKey(BuiltInRegistries.ITEM.getKey(i))).toArray(Item[]::new);
+        event.registerItem(new IClientItemExtensions() {
+            @Override
+            public boolean applyForgeHandTransform(PoseStack pose, LocalPlayer player, HumanoidArm arm, ItemStack stack,
+                                                   float partialTick, float equipProcess, float swingProcess) {
+                return PortClient.uneMain(pose, player, stack, arm, equipProcess, swingProcess);
+            }
+        }, autres);
     }
 
     /** L'arme tenue à deux mains par ce joueur, ou null. */
@@ -199,7 +211,9 @@ public final class DeuxMainsClient {
         return swungItem != null ? 0F : equip;
     }
 
-    private static void firstPerson(Arme arme, PoseStack pose, int side, float equip, float swing) {
+    private static void firstPerson(Arme arme, PoseStack pose, LocalPlayer player, ItemStack stack, int side, float equip, float swing) {
+        // Prise dans le dos, elle arrive par-dessus l'épaule au lieu de monter du bas de l'écran.
+        if (PortClient.premierePersonne(pose, player, stack, side, equip)) equip = 0F;
         if (arme.hache()) {
             pose.translate(side * (0.56F + chop(swing, -0.08F, -0.22F)), -0.52F + chop(swing, 0.14F, 0.02F) - 0.6F * equip,
                     -0.72F + chop(swing, 0.05F, -0.25F));
@@ -227,7 +241,7 @@ public final class DeuxMainsClient {
         float drop = -0.6F * equip;
 
         PoseStack held = new PoseStack();
-        firstPerson(arme, held, side, equip, swing);
+        firstPerson(arme, held, player, event.getItemStack(), side, equip, swing);
         mc.getItemRenderer().getModel(event.getItemStack(), player.level(), player, 0).getTransforms()
                 .getTransform(right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND)
                 .apply(!right, held);

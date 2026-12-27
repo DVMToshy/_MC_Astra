@@ -49,6 +49,7 @@ public class PandoraMCClient {
         // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);
+        fr.pandoramc.armes.client.PortClient.register(modEventBus);
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.tente.client.TenteClient.class);
