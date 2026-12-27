@@ -554,6 +554,13 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             // Un sac porté ouvre des places dans l'inventaire, comme les sacs de content/items.
             def places = equip == 'sac' ? number(d.places, 2, 0, 8, true, "${where} : \"places\" (places du sac)") : null
+            // Protection : un nombre, ou un nombre par pièce ({"chest": 1, "legs": 0.5}) ; sinon la toute petite armure d'un vêtement.
+            Map armures = [:]
+            Outfit.SLOTS.each { slot ->
+                def valeur = d.armure instanceof Map ? (d.armure as Map)[slot] : d.armure
+                armures[slot] = number(valeur, equip ? 0 : ARMURE_VETEMENT[slot], 0, 20, false, "${where} : \"armure\"")
+            }
+            def pareBalles = number(d.pare_balles, 0, 0, 90, true, "${where} : \"pare_balles\" (en %)")
             String forced = d.piece instanceof String ? d.piece as String : (equip ? 'chest' : null)
             if (forced != null && !(forced in Outfit.SLOTS)) errors << "${where} : \"piece\" doit être head, chest, legs ou feet."
             File bbmodel = new File(dir, "${id}.bbmodel")
@@ -594,7 +601,8 @@ abstract class GenerateContentTask extends DefaultTask {
                 String pieceName = names[slot] instanceof String && (names[slot] as String).trim() ? (names[slot] as String).trim()
                         : (single ? name : "${name} (${OUTFIT_PIECES[slot][1]})".toString())
                 geometry.pieces[slot] = [bounds: outfit.bounds(slot) as List, bones: outfit.pieces[slot]]
-                Map piece = [slot: slot, item: item, name: pieceName, covers: equip ? [] : outfit.covers(slot)]
+                Map piece = [slot: slot, item: item, name: pieceName, covers: equip ? [] : outfit.covers(slot),
+                             armure: armures[slot], pare_balles: pareBalles]
                 if (equip) piece.equipement = equip
                 if (places != null) piece.places = places
                 pieces << piece
@@ -620,6 +628,9 @@ abstract class GenerateContentTask extends DefaultTask {
         }
         return outfits
     }
+
+    /** Points d'armure d'un vêtement qui n'a pas "armure" dans son fichier. */
+    static final Map<String, Number> ARMURE_VETEMENT = [head: 0.25, chest: 0.5, legs: 0.5, feet: 0.25]
 
     static final List<String> FORMATS_PHOTO = ['paysage', 'portrait', 'carre']
 

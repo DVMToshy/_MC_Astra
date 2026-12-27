@@ -81,7 +81,8 @@ public final class Blessures {
     private static final int[] DUREE = {8 * 1200, 12 * 1200, 25 * 1200, 15 * 1200, 30 * 1200};
     private static final int[] DUREE_PAR_TAILLE = {2 * 1200, 5 * 1200, 5 * 1200, 5 * 1200, 5 * 1200};
 
-    private static final TagKey<DamageType> BALLES =
+    /** Balles des armes à feu (TaCZ). */
+    public static final TagKey<DamageType> BALLES =
             TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("tacz", "bullets"));
 
     /** Avec des antibiotiques, une infection avancée disparaît en une minute. */
@@ -563,10 +564,8 @@ public final class Blessures {
                 grossir(player, taille);
                 return;
             }
-            Vec3 depart = direct.position();
-            // TaCZ compare la balle à l'endroit où le tireur voyait le joueur (décalage du réseau).
-            if (Tacz.loaded()) depart = depart.subtract(TaczGuns.hitboxShift(player, source.getEntity()));
-            marquer(player, Blessure.BALLE, taille, depart, direct.getDeltaMovement(), retard(source.getEntity()));
+            Impact.Point point = impact(player, source);
+            if (point != null) ajouter(player, Blessure.BALLE, taille, point);
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null) {
             boolean pointe = direct instanceof net.minecraft.world.entity.projectile.AbstractArrow;
             int type = pointe ? Blessure.BALLE : Blessure.BLEU;
@@ -650,10 +649,6 @@ public final class Blessures {
         if (point != null) ajouter(player, type, taille, point);
     }
 
-    private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction) {
-        marquer(player, type, taille, depart, direction, 0);
-    }
-
     /** Coup d'un joueur dont l'écran n'a rien dit : on cherche ce qu'il visait, là où il voyait sa cible à cet instant. */
     private static void viser(ServerPlayer player, int type, int taille, Player frappeur) {
         Trace t = trace(player);
@@ -672,13 +667,32 @@ public final class Blessures {
         if (point != null) ajouter(player, type, taille, point);
     }
 
-    /** {@code retard} : le corps est tourné comme il l'était il y a autant de ticks. */
-    private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction, int retard) {
-        if (direction.lengthSqr() < 1.0E-6) direction = player.getBoundingBox().getCenter().subtract(depart);
-        if (direction.lengthSqr() < 1.0E-6) return;
-        Impact.Point point = Impact.chercher(pose(player, trace(player).corps[trace(player).index(retard)]), depart.subtract(player.position()).toVector3f(),
-                direction.normalize().toVector3f());
+    /** Endroit du corps touché par une balle, sur un joueur ou un bandit ; null si on ne peut pas le savoir. */
+    @Nullable
+    public static Impact.Point impact(LivingEntity cible, DamageSource source) {
+        Entity balle = source.getDirectEntity();
+        if (balle == null) return null;
+        Vec3 depart = balle.position(), direction = balle.getDeltaMovement();
+        if (!(cible instanceof ServerPlayer player)) {
+            return chercher(new Impact.Pose(cible.yBodyRot, cible.getYHeadRot(), cible.getXRot(), cible.getScale(), cible.isCrouching(),
+                    cible.isPassenger(), false, Tacz.loaded() && TaczGuns.isGun(cible.getMainHandItem())), cible, depart, direction);
+        }
+        // TaCZ compare la balle à l'endroit où le tireur voyait le joueur (décalage du réseau).
+        if (Tacz.loaded()) depart = depart.subtract(TaczGuns.hitboxShift(player, source.getEntity()));
+        Trace t = trace(player);
+        return chercher(pose(player, t.corps[t.index(retard(source.getEntity()))]), player, depart, direction);
+    }
+
+    private static void marquer(ServerPlayer player, int type, int taille, Vec3 depart, Vec3 direction) {
+        Impact.Point point = chercher(pose(player, trace(player).corps[trace(player).index(0)]), player, depart, direction);
         if (point != null) ajouter(player, type, taille, point);
+    }
+
+    @Nullable
+    private static Impact.Point chercher(Impact.Pose pose, LivingEntity cible, Vec3 depart, Vec3 direction) {
+        if (direction.lengthSqr() < 1.0E-6) direction = cible.getBoundingBox().getCenter().subtract(depart);
+        if (direction.lengthSqr() < 1.0E-6) return null;
+        return Impact.chercher(pose, depart.subtract(cible.position()).toVector3f(), direction.normalize().toVector3f());
     }
 
     /** Position actuelle d'un joueur, le corps tourné à {@code corps} degrés. */

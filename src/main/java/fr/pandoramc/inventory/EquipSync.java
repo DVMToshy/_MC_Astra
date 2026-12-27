@@ -75,7 +75,14 @@ public final class EquipSync {
         List<ItemStack> now = snapshot(player);
         if (same(SENT.get(player), now)) return;
         SENT.put(player, now);
+        fr.pandoramc.outfit.Protection.actualiser(player);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Payload(player.getId(), now));
+    }
+
+    /** Le joueur qui réapparaît garde son numéro : sans ça, il passerait pour déjà à jour, sans l'armure de ses accessoires. */
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        SENT.remove(event.getEntity());
     }
 
     /** Un joueur en voit un autre : il reçoit son équipement. */
