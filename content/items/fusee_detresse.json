@@ -1,6 +1,6 @@
 {
   "name": "Fusée de détresse",
-  "description": "Clic droit : allumer ou éteindre.",
+  "description": "Clic droit : l'allumer. Elle brûle ensuite jusqu'au bout.",
   "tab": "lumieres",
   "type": "simple",
   "stack": 1,
@@ -9,7 +9,7 @@
     "force": 15,
     "rayon": 14,
     "duree": 5,
-    "jetable": true,
+    "definitif": true,
     "son": "fusee"
   }
 }

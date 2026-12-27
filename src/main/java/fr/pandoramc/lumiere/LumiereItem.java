@@ -161,7 +161,7 @@ public class LumiereItem extends Item {
     private boolean recharger(ItemStack stack, Player player) {
         Item recharge = itemRecharge();
         if (recharge == null) {
-            dire(player, reglages.manivelle() ? "Vide : Maj + clic droit pour tourner la manivelle" : reglages.definitif() ? "Consommé : il ne se rallume plus" : "Il n'en reste plus rien");
+            dire(player, reglages.manivelle() ? "Vide : Maj + clic droit pour tourner la manivelle" : reglages.definitif() ? "Tout est consommé : impossible à rallumer" : "Il n'en reste plus rien");
             return false;
         }
         if (!player.hasInfiniteMaterials()) {
@@ -233,7 +233,7 @@ public class LumiereItem extends Item {
         if (reglages.duree() <= 0) return;
         int reste = reste(stack);
         if (reste <= 0 && reglages.definitif()) {
-            lignes.add(Component.literal("Consommé").withStyle(ChatFormatting.RED));
+            lignes.add(Component.literal("Éclairage : consommé").withStyle(ChatFormatting.RED));
             return;
         }
         String temps = reste <= 0 ? "vide" : reste < MINUTE ? "moins d'une minute" : Math.round(reste / (float) MINUTE) + " min";
