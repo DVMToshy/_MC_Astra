@@ -69,6 +69,8 @@ public class FloreBlock extends ContentBlock {
     private final boolean mushroom;
     /** Empoisonne les joueurs proches de base (voir {@link Poison}) ; se change dans les réglages. */
     private final boolean toxic;
+    /** Buissons : aucun cadre quand on les vise, et seul le milieu se vise (« contour »: false). */
+    private final boolean outlined;
     /** Le modèle pend du plafond (lianes) au lieu de pousser depuis le sol. */
     private final boolean hangs;
     @Nullable
@@ -77,11 +79,12 @@ public class FloreBlock extends ContentBlock {
     /** Formes par âge, par surface (ordre de AttachFace), puis par direction (nord, est, sud, ouest). */
     private final VoxelShape[][][] shapes = new VoxelShape[MUR + 1][3][4];
 
-    public FloreBlock(Properties properties, double[][] boxes, double[] wallBox, boolean hangs, boolean mushroom, boolean toxic, @Nullable Particules particles) {
+    public FloreBlock(Properties properties, double[][] boxes, double[] wallBox, boolean hangs, boolean mushroom, boolean toxic, boolean outlined, @Nullable Particules particles) {
         super(properties, boxes);
         this.hangs = hangs;
         this.mushroom = mushroom;
         this.toxic = toxic;
+        this.outlined = outlined;
         this.particles = particles;
         for (AttachFace face : AttachFace.values()) {
             double[] full = face == AttachFace.WALL ? wallBox : boxes[0];
@@ -90,6 +93,10 @@ public class FloreBlock extends ContentBlock {
                 double[] b = new double[6];
                 // Une souche reste entière : seuls ses champignons repoussent.
                 for (int i = 0; i < 6; i++) b[i] = stump() ? full[i] : roots[i] + (full[i] - roots[i]) * age / MUR;
+                if (!outlined) {
+                    b[0] = b[2] = 5;
+                    b[3] = b[5] = 11;
+                }
                 for (Direction facing : Direction.Plane.HORIZONTAL) {
                     Vec3 p = place(face, facing, b[0], b[1], b[2]), q = place(face, facing, b[3], b[4], b[5]);
                     shapes[age][face.ordinal()][index(facing)] = Block.box(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.min(p.z, q.z),
@@ -107,6 +114,7 @@ public class FloreBlock extends ContentBlock {
         return new FloreBlock(props.pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY), boxes, wall,
                 json.get("surfaces").getAsString().equals("plafond"), !json.get("sound").getAsString().equals("grass"),
                 json.has("toxique") && json.get("toxique").getAsBoolean(),
+                !json.has("contour") || json.get("contour").getAsBoolean(),
                 json.has("particules") ? Particules.fromJson(json.getAsJsonObject("particules")) : null);
     }
 
@@ -122,9 +130,13 @@ public class FloreBlock extends ContentBlock {
         return toxic;
     }
 
-    /** Nom de la plante, commun à ses variantes : « morilles » pour morilles, morilles_seul et morilles_duo. */
+    public boolean outlined() {
+        return outlined;
+    }
+
+    /** Nom de la plante, commun à ses variantes : « morilles » pour morilles_seul et morilles_duo, « buisson » pour buisson_petit et buisson_grand. */
     public String plante() {
-        if (plante == null) plante = BuiltInRegistries.BLOCK.getKey(this).getPath().replaceFirst("_(seul|duo)$", "");
+        if (plante == null) plante = BuiltInRegistries.BLOCK.getKey(this).getPath().replaceFirst("_(seul|duo|petit|grand|tres_grand)$", "");
         return plante;
     }
 

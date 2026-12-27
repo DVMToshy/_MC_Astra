@@ -959,6 +959,11 @@ abstract class GenerateContentTask extends DefaultTask {
             if (!data.surfaces) errors << "${where} : \"toxique\" demande aussi \"surfaces\"."
             block.toxique = true
         }
+        // Buissons : pas de cadre quand on les vise, et seul le milieu se vise (on peut frapper ou cliquer au travers des bords).
+        if (data.contour == false) {
+            if (!data.surfaces) errors << "${where} : \"contour\" demande aussi \"surfaces\"."
+            block.contour = false
+        }
         // Particules colorées (spores, pollen, braises...) des blocs avec "surfaces". Zone de départ en pixels du modèle.
         if (data.particules != null) {
             Map q = data.particules instanceof Map ? data.particules as Map : [:]
