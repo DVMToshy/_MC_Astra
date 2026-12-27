@@ -16,6 +16,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -27,6 +28,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -84,6 +86,14 @@ public final class Eau {
         Gestes.geste(p, Gestes.Type.REMPLIR);
         level.playSound(null, hit.getBlockPos(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.8F, 1.1F);
         p.displayClientMessage(Component.literal("Bouteille remplie, eau non potable"), true);
+    }
+
+    /** Accroupi avec un objet en main, un clic droit sur une cuve de pluie ouvre quand même son toit. Un bloc ou un tuyau se pose. */
+    @SubscribeEvent
+    public static void onToit(PlayerInteractEvent.RightClickBlock event) {
+        if (!event.getEntity().isSecondaryUseActive() || event.getEntity().getMainHandItem().getItem() instanceof BlockItem) return;
+        Level level = event.getLevel();
+        if (level.getBlockState(EauBlockEntity.principal(level, event.getPos())).getBlock() instanceof EauBlock b && b.machine().cuve()) event.setUseBlock(TriState.TRUE);
     }
 
     /** Une bouteille bue redevient une bouteille vide. */
