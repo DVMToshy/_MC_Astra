@@ -24,6 +24,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
@@ -88,8 +89,62 @@ public class TuyauModel extends BakedModelWrapper<BakedModel> {
         for (int i = 0; i < n; i++) l.add(new Morceau("tuyau_" + mieux, s.de().relative(s.vers(), part * i), s.vers(), travers(s.vers()), (float) (part * 100 / mieux)));
     }
 
-    static Morceau coude(Vec3 p) {
+    /** Plus court, il n'y a pas la place pour un manchon ou une bague. */
+    private static final double COURT = 4.5;
+
+    /** Un angle : une boule, et un manchon sur chaque tuyau qui en part. */
+    static void angle(List<Morceau> l, Vec3 p, Segment avant, Segment apres) {
+        l.add(noyau(p));
+        if (avant.longueur() >= COURT) l.add(manchon(p, avant.vers().getOpposite()));
+        if (apres.longueur() >= COURT) l.add(manchon(p, apres.vers()));
+    }
+
+    static Morceau noyau(Vec3 p) {
         return new Morceau("tuyau_coude", p, Direction.EAST, Direction.DOWN, 1);
+    }
+
+    static Morceau manchon(Vec3 p, Direction d) {
+        return new Morceau("tuyau_manchon", p, d, travers(d), 1);
+    }
+
+    /** Des tuyaux bout à bout, avec leurs angles. */
+    static void chemin(List<Morceau> l, List<Segment> b) {
+        for (int i = 0; i < b.size(); i++) {
+            tube(l, b.get(i));
+            if (i < b.size() - 1) angle(l, b.get(i).fin(), b.get(i), b.get(i + 1));
+        }
+    }
+
+    /** Le collier qui tient un tuyau droit. Si le support est plus bas que le bloc (bac, table), deux tiges descendent jusqu'à lui. */
+    private static void bride(List<Morceau> l, BlockAndTintGetter level, BlockPos pos, Vec3 n, Direction x, Direction support) {
+        BlockPos q = pos.relative(support);
+        List<AABB> boites = level.getBlockState(q).getCollisionShape(level, q).toAabbs();
+        Vec3 cote = Vec3.atLowerCornerOf(x.getNormal()).cross(Vec3.atLowerCornerOf(support.getNormal()));
+        List<Morceau> tiges = new ArrayList<>();
+        boolean tenu = boites.isEmpty();
+        for (int i = -1; i <= 1; i += 2) {
+            Vec3 p = n.add(cote.scale(i * 2.3)).relative(support, TuyauBlock.ECART);
+            double vide = vide(boites, p.scale(1 / 16.0), support) * 16;
+            if (vide > 15.9) continue;
+            tenu = true;
+            if (vide < 0.3) continue;
+            tiges.add(new Morceau("tuyau_tige", p, support, travers(support), (float) (vide / 8)));
+            tiges.add(new Morceau("tuyau_semelle", p.relative(support, vide), support, travers(support), 1));
+        }
+        if (!tenu) return;
+        l.add(new Morceau("tuyau_bride", n, x, support, 1));
+        l.addAll(tiges);
+    }
+
+    /** Distance de {@code p}, sur le bord du bloc, à la première boîte du bloc voisin ; 1 s'il n'y a rien. */
+    private static double vide(List<AABB> boites, Vec3 p, Direction d) {
+        double mieux = 1;
+        for (AABB b : boites) {
+            boolean face = true;
+            for (Direction.Axis a : Direction.Axis.values()) if (a != d.getAxis() && (p.get(a) < b.min(a) || p.get(a) > b.max(a))) face = false;
+            if (face) mieux = Math.min(mieux, d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? b.min(d.getAxis()) : 1 - b.max(d.getAxis()));
+        }
+        return Math.max(0, mieux);
     }
 
     static Morceau bague(Vec3 p, Direction d) {
@@ -100,31 +155,37 @@ public class TuyauModel extends BakedModelWrapper<BakedModel> {
         List<Morceau> l = new ArrayList<>();
         Vec3 n = TuyauBlock.noeud(state);
         Direction support = state.getValue(TuyauBlock.SUPPORT);
-        List<Direction> departs = new ArrayList<>();
+        List<Segment> departs = new ArrayList<>();
         for (Direction d : Direction.values()) {
             if (!TuyauBlock.relie(level, pos, d)) continue;
             List<Segment> b = TuyauBlock.branche(level, pos, state, d);
-            for (int i = 0; i < b.size(); i++) {
-                tube(l, b.get(i));
-                if (i < b.size() - 1) l.add(coude(b.get(i).fin()));
-            }
-            departs.add(b.get(0).vers());
+            chemin(l, b);
+            departs.add(b.get(0));
             Segment bout = b.get(b.size() - 1);
-            if (bout.vers() != d) l.add(coude(bout.fin()));   // décalage au bord : un angle de chaque côté
-            else if (!(level.getBlockState(pos.relative(d)).getBlock() instanceof TuyauBlock) || d.getAxisDirection() == Direction.AxisDirection.POSITIVE) l.add(bague(bout.fin(), d));
+            boolean tuyau = level.getBlockState(pos.relative(d)).getBlock() instanceof TuyauBlock;
+            if (bout.vers() != d) angle(l, bout.fin(), bout, new Segment(bout.fin(), d, 8));   // décalage au bord : un angle de chaque côté
+            else if (bout.longueur() < COURT) continue;
+            else if (!tuyau) l.add(bague(bout.fin().relative(d, -1.2), d));   // contre une machine, la bague reste de notre côté
+            else if (d.getAxisDirection() == Direction.AxisDirection.POSITIVE) l.add(bague(bout.fin(), d));
         }
         if (state.getBlock() instanceof TuyauBlock.Raccord) {
             l.add(new Morceau("tuyau_raccord", n, Direction.EAST, Direction.DOWN, 1));
+            for (Segment s : departs) l.add(new Morceau("tuyau_manchonl", n, s.vers(), travers(s.vers()), 1));
             return l;
         }
         if (departs.isEmpty()) for (Direction d : TuyauBlock.seul(state)) {
-            departs.add(d);
-            tube(l, new Segment(n, d, 8));
+            Segment s = new Segment(n, d, 8);
+            departs.add(s);
+            tube(l, s);
             l.add(bague(n.relative(d, 7), d));
         }
-        boolean droit = departs.stream().distinct().count() == 2 && departs.contains(departs.get(0).getOpposite());
-        if (!droit) l.add(coude(n));
-        else if (departs.get(0).getAxis() != support.getAxis()) l.add(new Morceau("tuyau_bride", n, departs.get(0), support, 1));
+        List<Direction> sens = departs.stream().map(Segment::vers).distinct().toList();
+        if (sens.size() == 2 && sens.get(0) == sens.get(1).getOpposite()) {
+            if (sens.get(0).getAxis() != support.getAxis()) bride(l, level, pos, n, sens.get(0), support);
+            return l;
+        }
+        l.add(noyau(n));
+        for (Segment s : departs) if (s.longueur() >= COURT) l.add(manchon(n, s.vers()));
         return l;
     }
 

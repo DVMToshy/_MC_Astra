@@ -59,6 +59,11 @@ public class RampeModel extends BakedModelWrapper<BakedModel> {
         return rampe(s) && s.getValue(MaterielBlock.FACING) == state.getValue(MaterielBlock.FACING);
     }
 
+    /** La vanne est sur la première rampe d'une rangée. */
+    static boolean vanne(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        return !suite(level, pos.relative(state.getValue(MaterielBlock.FACING).getCounterClockWise()), state);
+    }
+
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         // L'axe x du modèle, une fois le bloc tourné.
