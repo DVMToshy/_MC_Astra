@@ -1785,6 +1785,47 @@ public class LaptopScreen extends Screen {
         }
     }
 
+    /** Cette couleur (RVB) telle quelle, ou éclaircie juste ce qu'il faut pour se lire sur l'écran sombre d'un PC de faction (noir, bleu nuit...). */
+    int lisible(int rgb) {
+        if (!terminal) return 0xFF000000 | rgb;
+        float lum = luminance(rgb), k = lum >= LISIBLE ? 0 : (LISIBLE - lum) / (1 - lum);
+        int out = 0xFF000000;
+        for (int sh = 0; sh <= 16; sh += 8) {
+            int c = (rgb >> sh) & 255;
+            out |= Math.round(c + (255 - c) * k) << sh;
+        }
+        return out;
+    }
+
+    private static final float LISIBLE = 0.42F;
+
+    private static float luminance(int rgb) {
+        return (0.299F * ((rgb >> 16) & 255) + 0.587F * ((rgb >> 8) & 255) + 0.114F * (rgb & 255)) / 255F;
+    }
+
+    /** Texte dans la vraie couleur d'une faction ou d'un grade, jamais ramenée au vert. */
+    void texteVrai(GuiGraphics g, String texte, int x, int y, int rgb, int style) {
+        realColors(() -> text(g, texte, x, y, lisible(rgb), style, false));
+    }
+
+    /** Pastille dans la vraie couleur, avec un liseré clair si elle se confond avec l'écran. */
+    void pastilleVraie(GuiGraphics g, int x, int y, int w, int h, int r, int rgb) {
+        realColors(() -> {
+            if (!terminal) {
+                Ui.smoothRound(g, x, y, w, h, r, 0xFF000000 | rgb);
+                return;
+            }
+            if (luminance(rgb) < 0.2F) g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF6E8A68);
+            g.fill(x, y, x + w, y + h, 0xFF000000 | rgb);
+        });
+    }
+
+    /** Nom de grade sur une étiquette de sa vraie couleur : écrit en noir ou en blanc selon ce qui se lit. */
+    void etiquetteVraie(GuiGraphics g, String texte, int x, int y, int w, int h, int rgb) {
+        pastilleVraie(g, x, y, w, h, 4, rgb);
+        realColors(() -> text(g, texte, x + 5, y + 1, luminance(rgb) > 0.45F ? 0xFF101418 : 0xFFF4F7F2, 0, false));
+    }
+
     /** Petits pictogrammes 12×12 en pixels de phosphore (les icônes colorées font trop moderne ici). */
     private static final Map<String, String[]> GLYPHS = Map.ofEntries(
             Map.entry("dossier", new String[] {
@@ -1884,7 +1925,9 @@ public class LaptopScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(fx, fy, 0);
         g.pose().scale(2F, 2F, 1F);
-        mono(g, faction, 0, 0, Ui.alpha(PHOS, 0.12F * da));
+        // À la couleur de la faction, sur une ombre pour rester un filigrane.
+        int couleur = acc != null && acc.has("creee") && acc.get("creee").getAsBoolean() ? lisible(acc.get("factionCouleur").getAsInt()) : 0;
+        mono(g, faction, 0, 0, couleur == 0 ? Ui.alpha(PHOS, 0.12F * da) : Ui.alpha(couleur, 0.55F * da));
         g.pose().popPose();
         String sub = adminPc ? "ADMINISTRATION · TERMINAL RELIÉ AU GÉNÉRATEUR" : "TERMINAL RELIÉ AU GÉNÉRATEUR";
         mono(g, sub, SW - 22 - font.width(sub), fy + 20, Ui.alpha(PHOS_DIM, 0.5F * da));
@@ -1964,12 +2007,9 @@ public class LaptopScreen extends Screen {
         if (acc != null && acc.has("pseudo")) {
             String grade = "[" + acc.get("grade").getAsString().toUpperCase(java.util.Locale.ROOT) + "]";
             int gc = acc.get("gradeCouleur").getAsInt();
-            // Couleur du grade, ramenée vers le vert du terminal pour rester dans le ton.
-            int mixed = 0xFF000000;
-            for (int sh = 0; sh <= 16; sh += 8) mixed |= ((((gc >> sh) & 255) + ((PHOS >> sh) & 255)) / 2) << sh;
             rx -= 10 + font.width(grade);
             g.fill(rx - 4, cy + 3, rx - 3, cy + 15, 0x605F7F59);
-            mono(g, grade, rx, cy + 5, mixed);
+            mono(g, grade, rx, cy + 5, lisible(gc));
             String who = acc.get("pseudo").getAsString().toUpperCase(java.util.Locale.ROOT);
             int maxW = Math.max(30, rx - 8 - qx - 6);
             while (who.length() > 1 && font.width(who) > maxW) who = who.substring(0, who.length() - 1);
