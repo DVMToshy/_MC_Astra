@@ -11,7 +11,8 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Emplacements réservés d'un équipement porté : 1 ou 2 cases en plus où ne va qu'une sorte d'items
- * (soins dans un sac de secours, munitions dans une cartouchière, chargeurs dans un gros gilet).
+ * (soins dans un sac de secours, munitions et chargeurs dans une cartouchière ou un gros gilet).
+ * « munitions » et « chargeurs » acceptent la même chose : seule l'icône de la case vide change.
  *
  * Réglage dans content/outfits/<id>.json : {@code "reserve": {"type": "soins", "places": 2}}.
  */
@@ -21,7 +22,7 @@ public record Reserve(Type type, int places) {
 
     public enum Type {
         SOINS("soins", "aux soins"),
-        MUNITIONS("munitions", "aux munitions"),
+        MUNITIONS("munitions", "aux chargeurs et munitions"),
         CHARGEURS("chargeurs", "aux chargeurs et munitions");
 
         public final String id;
@@ -46,8 +47,7 @@ public record Reserve(Type type, int places) {
             String path = key.getPath();
             return switch (this) {
                 case SOINS -> ours && CARE.contains(path);
-                case MUNITIONS -> ammo(stack, key, ours);
-                case CHARGEURS -> ammo(stack, key, ours) || ours && MAGAZINES.contains(path);
+                case MUNITIONS, CHARGEURS -> ammo(stack, key, ours) || magazine(key, ours);
             };
         }
 
@@ -56,6 +56,12 @@ public record Reserve(Type type, int places) {
             String path = key.getPath();
             if ("tacz".equals(key.getNamespace())) return path.equals("ammo") || path.equals("ammo_box");
             return ours && path.equals("boite_de_munitions") || stack.is(ItemTags.ARROWS);
+        }
+
+        /** Chargeurs à remplir du mod TaCZ Magazines (un seul item pour toutes les armes), et nos pièces d'arme « chargeur ». */
+        private static boolean magazine(ResourceLocation key, boolean ours) {
+            if ("taczmagazines".equals(key.getNamespace())) return key.getPath().equals("magazine");
+            return ours && MAGAZINES.contains(key.getPath());
         }
     }
 
