@@ -1,20 +1,26 @@
 package fr.pandoramc.atelier.client;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
 
+import fr.pandoramc.outfit.OutfitPieceItem;
+import fr.pandoramc.outfit.client.OutfitModels;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
@@ -50,7 +56,18 @@ final class Piece3D {
     private boolean change = true;
     private Maille enMatiere;
 
-    private record Face(Vector3f[] p, float[][] uv, int couleur, TextureAtlasSprite sprite) {
+    private record Face(Vector3f[] p, float[][] uv, int couleur, Feuille feuille) {
+    }
+
+    /** L'image d'une face : ses pixels, où elle est dans la texture {@code id}. */
+    private record Feuille(NativeImage pixels, float u0, float v0, float u1, float v1, int id) {
+        static Feuille de(TextureAtlasSprite s) {
+            return new Feuille(s.contents().getOriginalImage(), s.getU0(), s.getV0(), s.getU1(), s.getV1(), Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getId());
+        }
+
+        int pixel(float u, float v) {
+            return pixels.getPixelRGBA(Mth.clamp((int) ((u - u0) / (u1 - u0) * pixels.getWidth()), 0, pixels.getWidth() - 1), Mth.clamp((int) ((v - v0) / (v1 - v0) * pixels.getHeight()), 0, pixels.getHeight() - 1));
+        }
     }
 
     /** L'objet à fabriquer. */
@@ -96,12 +113,11 @@ final class Piece3D {
     static float[] couleur(ItemStack stack) {
         double[] c = new double[4];
         for (Face f : faces(stack)) {
-            NativeImage img = f.sprite.contents().getOriginalImage();
             double aire = new Vector3f(f.p[1]).sub(f.p[0]).cross(new Vector3f(f.p[3]).sub(f.p[0])).length();
             for (int i = 0; i < 9; i++) {
                 float a = (i % 3 + 0.5F) / 3, b = (i / 3 + 0.5F) / 3;
                 float u = Mth.lerp(a, f.uv[0][0], f.uv[2][0]), v = Mth.lerp(b, f.uv[0][1], f.uv[2][1]);
-                int x = Mth.clamp((int) (f.sprite.getUOffset(u) * img.getWidth()), 0, img.getWidth() - 1), y = Mth.clamp((int) (f.sprite.getVOffset(v) * img.getHeight()), 0, img.getHeight() - 1), p = img.getPixelRGBA(x, y);
+                int p = f.feuille.pixel(u, v);
                 int r = p & 255, g = p >> 8 & 255, bl = p >> 16 & 255;
                 if ((p >>> 24) < 128) continue;
                 // les couleurs vives comptent plus que le blanc de l'étiquette
@@ -137,8 +153,9 @@ final class Piece3D {
                 uv[i] = new float[] {Float.intBitsToFloat(v[i * pas + 4]), Float.intBitsToFloat(v[i * pas + 5])};
             }
             int c = q.isTinted() ? mc.getItemColors().getColor(stack, q.getTintIndex()) | 0xFF000000 : -1;
-            out.add(new Face(p, uv, c, q.getSprite()));
+            out.add(new Face(p, uv, c, Feuille.de(q.getSprite())));
         }
+        if (out.isEmpty() && stack.getItem() instanceof OutfitPieceItem item) tenue(item, out);
         // un objet dessiné par du code (rare) : un paquet à sa place
         if (out.isEmpty()) {
             TextureAtlasSprite s = mc.getItemRenderer().getItemModelShaper().getItemModel(net.minecraft.world.item.Items.BARREL).getParticleIcon();
@@ -146,10 +163,61 @@ final class Piece3D {
                 Vector3f n = d.step(), u = Math.abs(n.y) > 0.5F ? new Vector3f(1, 0, 0) : new Vector3f(0, 1, 0), w = new Vector3f(n).cross(u);
                 Vector3f[] p = new Vector3f[4];
                 for (int i = 0; i < 4; i++) p[i] = new Vector3f(n).mul(3).add(new Vector3f(u).mul(i < 2 ? 3 : -3)).add(new Vector3f(w).mul(i == 0 || i == 3 ? 5 : -5));
-                out.add(new Face(p, new float[][] {{s.getU0(), s.getV0()}, {s.getU1(), s.getV0()}, {s.getU1(), s.getV1()}, {s.getU0(), s.getV1()}}, -1, s));
+                out.add(new Face(p, new float[][] {{s.getU0(), s.getV0()}, {s.getU1(), s.getV0()}, {s.getU1(), s.getV1()}, {s.getU0(), s.getV1()}}, -1, Feuille.de(s)));
             }
         }
         return out;
+    }
+
+    /** Les images des vêtements vus récemment, toutes celles d'une pièce mises l'une sous l'autre. */
+    private static final Map<OutfitPieceItem, Feuille> TENUES = new LinkedHashMap<>(16, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<OutfitPieceItem, Feuille> e) {
+            if (size() <= 24) return false;
+            e.getValue().pixels.close();
+            TextureUtil.releaseTextureId(e.getValue().id);
+            return true;
+        }
+    };
+
+    /** Un vêtement ou un accessoire : son modèle porté, au repos, avec sa propre texture. */
+    private static void tenue(OutfitPieceItem item, List<Face> out) {
+        OutfitModels.Mesh mesh = OutfitModels.mesh(item.piece());
+        if (mesh == null) return;
+        int n = mesh.textures().size();
+        Feuille feuille = TENUES.computeIfAbsent(item, i -> feuille(mesh.textures()));
+        OutfitModels.parcourir(mesh, (t, p, uv, normale) -> {
+            for (float[] c : uv) c[1] = (Mth.clamp(c[1], 0, 1) + t) / n;
+            Vector3f tour = new Vector3f(p[1]).sub(p[0]).cross(new Vector3f(p[2]).sub(p[0]));
+            boolean bon = tour.dot(normale) >= 0;
+            out.add(bon ? new Face(p, uv, -1, feuille) : new Face(new Vector3f[] {p[3], p[2], p[1], p[0]}, new float[][] {uv[3], uv[2], uv[1], uv[0]}, -1, feuille));
+        });
+    }
+
+    private static Feuille feuille(List<ResourceLocation> textures) {
+        List<NativeImage> images = new ArrayList<>();
+        int w = 1, h = 1;
+        for (ResourceLocation t : textures) {
+            NativeImage image;
+            try (InputStream in = Minecraft.getInstance().getResourceManager().open(t)) {
+                image = NativeImage.read(in);
+            } catch (IOException e) {
+                image = new NativeImage(1, 1, true);
+            }
+            images.add(image);
+            w = Math.max(w, image.getWidth());
+            h = Math.max(h, image.getHeight());
+        }
+        NativeImage tout = new NativeImage(w, h * images.size(), false);
+        for (int i = 0; i < images.size(); i++) {
+            NativeImage a = images.get(i);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) tout.setPixelRGBA(x, i * h + y, a.getPixelRGBA(x * a.getWidth() / w, y * a.getHeight() / h));
+            a.close();
+        }
+        int id = TextureUtil.generateTextureId();
+        TextureUtil.prepareImage(id, w, tout.getHeight());
+        tout.upload(0, 0, 0, false);
+        return new Feuille(tout, 0, 0, 1, 1, id);
     }
 
     private static Vector3f[] bornes(List<Face> faces, Matrix3f r) {
@@ -188,7 +256,7 @@ final class Piece3D {
     private static void poser(Maille maille, List<Face> faces, Matrix3f r, boolean debout, float longueur) {
         Vector3f[] b = bornes(faces, r);
         float k = echelle(b, debout, longueur), cx = (b[0].x + b[1].x) / 2, cz = (b[0].z + b[1].z) / 2;
-        maille.image = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getId();
+        maille.image = faces.get(0).feuille.id;
         for (Face f : faces) {
             Vector3f[] p = new Vector3f[4];
             for (int i = 0; i < 4; i++) {
@@ -222,7 +290,7 @@ final class Piece3D {
                 Vector3f v = r.transform(f.p[q[i]], new Vector3f());
                 p[i] = new float[] {((v.x - cx) * k + demi) / pas, ((v.z - cz) * k + demi) / pas, f.uv[q[i]][0], f.uv[q[i]][1]};
             }
-            remplir(plein, p, f.sprite);
+            remplir(plein, p, f.feuille);
         }
         // les petits vides se bouchent, puis on garde le plus gros morceau
         plein = gonfler(gonfler(plein, true), true);
@@ -240,7 +308,7 @@ final class Piece3D {
         return out;
     }
 
-    private static void remplir(boolean[] plein, float[][] p, TextureAtlasSprite s) {
+    private static void remplir(boolean[] plein, float[][] p, Feuille s) {
         int x0 = Mth.clamp(Mth.floor(Math.min(p[0][0], Math.min(p[1][0], p[2][0]))), 0, GRILLE - 1), x1 = Mth.clamp(Mth.ceil(Math.max(p[0][0], Math.max(p[1][0], p[2][0]))), 0, GRILLE - 1);
         int y0 = Mth.clamp(Mth.floor(Math.min(p[0][1], Math.min(p[1][1], p[2][1]))), 0, GRILLE - 1), y1 = Mth.clamp(Mth.ceil(Math.max(p[0][1], Math.max(p[1][1], p[2][1]))), 0, GRILLE - 1);
         float aire = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
@@ -249,9 +317,7 @@ final class Piece3D {
             float px = x + 0.5F, py = y + 0.5F;
             float b = ((px - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (py - p[0][1])) / aire, c = ((p[1][0] - p[0][0]) * (py - p[0][1]) - (px - p[0][0]) * (p[1][1] - p[0][1])) / aire, a = 1 - b - c;
             if (a < -0.02F || b < -0.02F || c < -0.02F) continue;
-            float u = (a * p[0][2] + b * p[1][2] + c * p[2][2] - s.getU0()) / (s.getU1() - s.getU0()), v = (a * p[0][3] + b * p[1][3] + c * p[2][3] - s.getV0()) / (s.getV1() - s.getV0());
-            var image = s.contents();
-            if (!image.isTransparent(0, Mth.clamp((int) (u * image.width()), 0, image.width() - 1), Mth.clamp((int) (v * image.height()), 0, image.height() - 1))) plein[y * GRILLE + x] = true;
+            if (s.pixel(a * p[0][2] + b * p[1][2] + c * p[2][2], a * p[0][3] + b * p[1][3] + c * p[2][3]) >>> 24 != 0) plein[y * GRILLE + x] = true;
         }
     }
 

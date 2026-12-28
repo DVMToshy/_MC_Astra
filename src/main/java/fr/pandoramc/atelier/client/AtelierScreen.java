@@ -15,6 +15,7 @@ import fr.pandoramc.armes.Composants.Ingredient;
 import fr.pandoramc.armes.Composants.Recette;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
+import fr.pandoramc.atelier.Demontage;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -63,7 +64,8 @@ public class AtelierScreen extends Screen {
             Dossier.PHARMACIE, new Style(0xFF1C2846, 0xFF68707E, 0xFF226E3C, 0xFFB02218, 0xFFB02218, false, new String[] {"PRÉPARATIONS", ""}, 0xFF3A8054),
             Dossier.ELECTRONIQUE, new Style(0xFF8CFFB0, 0xFF46A870, 0xFF8CFFB0, 0xFFFF9646, 0xFF8CFFB0, true, null, 0),
             Dossier.MECANICIEN, new Style(0xFFE8F0F6, 0xFF8EACC8, 0xFF96E28C, 0xFFFF9270, 0xFFFFC454),
-            Dossier.FORGE, new Style(0xFFECEADE, 0xFFA0A29C, 0xFFA8DC8C, 0xFFFF8C60, 0xFFFFAA46)));
+            Dossier.FORGE, new Style(0xFFECEADE, 0xFFA0A29C, 0xFFA8DC8C, 0xFFFF8C60, 0xFFFFAA46),
+            Dossier.DEMONTAGE, new Style(0xFF241A10, 0xFF624A2E, 0xFF285820, 0xFF9E2214, 0xFFB25410)));
 
     /** Dernière recette regardée de chaque dossier, gardée d'une ouverture à l'autre. */
     private static final Map<Dossier, String> DERNIERE = new HashMap<>();
@@ -115,6 +117,8 @@ public class AtelierScreen extends Screen {
         Recette avant = recette;
         recettes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty())
                 .filter(r -> Atelier.permis(dossier, r.item(), Minecraft.getInstance().level.getBlockState(pos).getBlock())).toList();
+        // d'abord ce que le joueur a sur lui
+        if (demontage()) recettes = recettes.stream().sorted(java.util.Comparator.comparingInt(r -> Composants.manque(Minecraft.getInstance().player, r))).toList();
         page = 0;
         for (int i = 0; i < recettes.size(); i++) if (recettes.get(i).item().equals(DERNIERE.get(dossier))) page = i;
         recette = recettes.isEmpty() ? null : recettes.get(page);
@@ -122,9 +126,22 @@ public class AtelierScreen extends Screen {
         if (jeu != null && !avant.equals(recette)) arreter();
     }
 
+    private boolean demontage() {
+        return dossier == Dossier.DEMONTAGE;
+    }
+
+    private String annoncer(Atelier.ResultPayload p) {
+        return p.ok() ? (demontage() ? "Récupéré : " : "Fabriqué : ") + p.text() : p.text();
+    }
+
     private void resultat(Atelier.ResultPayload p) {
+        // l'objet cède sous les yeux du joueur avant de revenir à la liste
+        if (demontage() && annonce == null && jeu != null && jeu.metier() instanceof Chantier c && (p.ok() || p.text().startsWith(Demontage.CASSE))) {
+            if (p.ok()) c.obtenir(p.text());
+            else c.briser();
+        }
         // on admire la pièce finie avant de revenir à la liste
-        if (p.ok() && annonce == null && jeu != null && jeu.metier() != null) {
+        if ((p.ok() || p.text().startsWith(Demontage.CASSE)) && annonce == null && jeu != null && jeu.metier() != null) {
             annonce = p;
             annonceAt = Util.getMillis();
             return;
@@ -132,7 +149,7 @@ public class AtelierScreen extends Screen {
         annonce = null;
         jeu = null;
         msgOk = p.ok();
-        msg = p.ok() ? "Fabriqué : " + p.text() : p.text();
+        msg = annoncer(p);
         msgAt = Util.getMillis();
     }
 
@@ -253,11 +270,11 @@ public class AtelierScreen extends Screen {
         if (pochoir) {
             pochoir(g, style.pochoir()[0], X0 + (dossier == Dossier.PHARMACIE ? 27 : 11), style.peinture());
             pochoir(g, style.pochoir()[1], XM + 5, style.peinture());
-        } else ecrire(g, "Recettes", true, X0 + 9, Y0 + 11, XM - X0 - 14, 1, style.encre());
+        } else ecrire(g, demontage() ? "À démonter" : "Recettes", true, X0 + 9, Y0 + 11, XM - X0 - 14, 1, style.encre());
         if (recette == null) {
             boolean admin = minecraft.player.hasPermissions(2);
             float x = XM + 9, max = X1 - XM - 18;
-            ecrire(g, "Rien à fabriquer", false, x, Y0 + 40, max, 1, style.encre());
+            ecrire(g, demontage() ? "Rien à démonter" : "Rien à fabriquer", false, x, Y0 + 40, max, 1, style.encre());
             ecrire(g, "pour l'instant.", false, x, Y0 + 50, max, 1, style.encre());
             if (admin) {
                 ecrire(g, "Ajoute des crafts dans", false, x, Y0 + 72, max, 1, style.pale());
@@ -336,7 +353,34 @@ public class AtelierScreen extends Screen {
         return nb < 2 ? 21 : Math.min(21, (Y1 - 15 - ingredientY(0)) / (nb - 1));
     }
 
+    /** Pour un objet à démonter : ses chances, et ce qu'il peut rendre. */
+    private void fiche(GuiGraphics g, Demontage.Fiche f) {
+        float x = XM + 9, droite = X1 - 10, y = Y0 + 32;
+        ecrire(g, icone(f.item()).getHoverName().getString(), true, x, Y0 + 12, droite - x, 1, style.encre());
+        String c = f.reussite() + " %";
+        float cw = font.width(texte(c, true));
+        ecrire(g, "Réussite", false, x, y, droite - x - cw - 4, 1, style.pale());
+        ecrire(g, c, true, droite - cw, y, cw, 1, f.reussite() >= 75 ? style.ok() : f.reussite() >= 50 ? style.trait() : style.manque());
+        int n = f.butins().size();
+        ecrire(g, n == 0 ? "Rien à récupérer." : "Tu peux récupérer :", false, x, y + 16, droite - x, 1, style.pale());
+        y += 34;
+        float pas = n < 2 ? 21 : Math.min(21, (Y1 - 18 - y) / (n - 1));
+        for (Demontage.Butin b : f.butins()) {
+            String q = b.chance() < 100 ? b.chance() + " %" : b.nombre() > 1 ? "× " + b.nombre() : "";
+            float w = font.width(texte(q, false)), t = Math.min(16, pas);
+            item(g, icone(b.item()), x + (16 - t) / 2, y, t);
+            ecrire(g, q, false, droite - w, y, Math.max(1, w), 1, b.chance() < 100 ? style.trait() : style.ok());
+            nom(g, (b.chance() < 100 && b.nombre() > 1 ? b.nombre() + " × " : "") + icone(b.item()).getHoverName().getString(), x + 20, y, droite - x - 23 - w, style.encre(), pas < 19);
+            y += pas;
+        }
+    }
+
     private void recette(GuiGraphics g, boolean pochoir) {
+        Demontage.Fiche f = demontage() ? Demontage.fiche(recette.item()) : null;
+        if (f != null) {
+            fiche(g, f);
+            return;
+        }
         float x = XM + 9, droite = X1 - 10, y = Y0 + 34 + (pochoir ? 12 : 0);
         String n = (recette.nombre() > 1 ? recette.nombre() + " × " : "") + icone(recette.item()).getHoverName().getString();
         ecrire(g, n, true, x, Y0 + (pochoir ? 28 : 11), droite - x, 1, style.encre());
@@ -371,9 +415,11 @@ public class AtelierScreen extends Screen {
         if (jeu != null) jeu.dessiner(g, (float) mx, (float) my);
         boolean travail = jeu != null, frais = !msg.isEmpty() && Util.getMillis() - msgAt < 3500;
         int manque = Composants.manque(minecraft.player, recette);
-        String t = travail ? jeu.consigne() : frais ? msg : manque == 0 ? "Tu as tout ce qu'il faut" : manque == 1 ? "Il manque 1 ingrédient" : "Il manque " + manque + " ingrédients";
+        String t = travail ? jeu.consigne() : frais ? msg : demontage() ? manque == 0 ? "Prêt à démonter" : "Tu n'as pas cet objet sur toi" : manque == 0 ? "Tu as tout ce qu'il faut" : manque == 1 ? "Il manque 1 ingrédient" : "Il manque " + manque + " ingrédients";
         int couleur = travail ? jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8 : (frais ? msgOk : manque == 0) ? 0xFFB0E28C : 0xFFFF9678;
         Component c = Ui.modernBold(t);
+        // la liste de ce qu'on a récupéré peut être longue
+        if (font.width(c) > W - X1 - 30) c = Ui.modernBold(font.plainSubstrByWidth(t, W - X1 - 46) + "…");
         int tw = font.width(c), tx = Math.min(Math.round(cx - tw / 2F), W - 8 - tw);
         g.fill(tx - 5, 182, tx + tw + 5, 194, 0xBE0E0C0A);
         g.drawString(font, c, tx, 184, couleur, false);
@@ -385,13 +431,26 @@ public class AtelierScreen extends Screen {
     /** Le travail par étapes prend toute la place : la consigne et le bouton passent en bas. */
     private void travail(GuiGraphics g, Metier metier, double mx, double my) {
         // le temps de voir l'objet fini compte à partir de son apparition
-        if (annonce != null && !metier.fini()) annonceAt = Util.getMillis();
+        if (annonce != null && annonce.ok() && !metier.fini()) annonceAt = Util.getMillis();
         metier.scene(g, minecraft, icone(recette.item()), 150 * taille(recette.item()), (float) mx, (float) my, Util.getMillis());
         g.pose().pushPose();
         g.pose().translate(0, 0, 600);
         ForgeScene.image(g, "consigne", W / 2F, 211, 250, 18, 0, 0xFFFFFFFF, false);
-        Component c = Ui.modernBold(annonce == null ? jeu.consigne() : "Fabriqué : " + annonce.text());
-        g.drawString(font, c, Math.round((W - font.width(c)) / 2F), 207, jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8, true);
+        Component c = Ui.modernBold(annonce == null ? jeu.consigne() : annoncer(annonce));
+        float s = Math.min(1, 400F / Math.max(1, font.width(c)));
+        g.pose().pushPose();
+        g.pose().translate((W - font.width(c) * s) / 2F, 207, 0);
+        g.pose().scale(s, s, 1);
+        g.drawString(font, c, 0, 0, annonce == null ? jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8 : annonce.ok() ? 0xFFB0E28C : 0xFFFF9678, true);
+        g.pose().popPose();
+        Demontage.Fiche f = demontage() ? Demontage.fiche(recette.item()) : null;
+        if (f != null && annonce == null) {
+            // chaque erreur fait baisser les chances : on le voit tout de suite
+            int p = f.chances(jeu.erreurs());
+            Component r = Ui.modernBold("Réussite " + p + " %");
+            g.fill(150 - font.width(r) - 12, 227, 150, 243, 0xA00C0A09);
+            g.drawString(font, r, 150 - font.width(r) - 6, 231, p >= 75 ? 0xFFB0E28C : p >= 50 ? 0xFFFFC454 : 0xFFFF9678, true);
+        }
         g.fill(296, 227, 354, 243, 0xA00C0A09);
         jeu.croix(g, 325, 235);
         if (annonce == null) bouton(g, true, true, mx, my);
@@ -448,7 +507,13 @@ public class AtelierScreen extends Screen {
         Lighting.setupFor3DItems();
         RenderSystem.enableDepthTest();
         var items = minecraft.getItemRenderer();
-        if (alpha < 1) {
+        if (alpha < 1 && items.getModel(stack, minecraft.level, null, 0).isCustomRenderer()) {
+            // un vêtement ne sait pas être transparent : il reste dans l'ombre
+            RenderSystem.setShaderColor(0.4F, 0.42F, 0.46F, 1);
+            items.renderStatic(stack, ItemDisplayContext.FIXED, 0xF000F0, OverlayTexture.NO_OVERLAY, ps, g.bufferSource(), minecraft.level, 0);
+            g.flush();
+            RenderSystem.setShaderColor(1, 1, 1, 1);
+        } else if (alpha < 1) {
             // d'abord la profondeur seule : sinon les faces cachées se voient à travers
             RenderSystem.colorMask(false, false, false, false);
             items.renderStatic(stack, ItemDisplayContext.FIXED, 0xF000F0, OverlayTexture.NO_OVERLAY, ps, g.bufferSource(), minecraft.level, 0);

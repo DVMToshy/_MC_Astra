@@ -703,7 +703,7 @@ final class Gestes {
 
         abstract String tropVite();
 
-        /** 1 : seulement dans le sens des aiguilles d'une montre ; 0 : les deux. */
+        /** 1 : seulement dans le sens des aiguilles d'une montre ; -1 : à l'envers ; 0 : les deux. */
         int sens() {
             return 0;
         }
@@ -779,10 +779,11 @@ final class Gestes {
             g.pose().pushPose();
             g.pose().translate(p[0], p[1], 0);
             g.pose().scale(1, 0.75F, 1);
+            int w = sens() < 0 ? -1 : 1;
             for (int i = 0; i < 2; i++) {
-                double a = t * 2.4 % (Math.PI * 2) + i * Math.PI;
-                float px = r * (float) Math.cos(a), py = r * (float) Math.sin(a), wx = -(float) Math.sin(a), wy = (float) Math.cos(a);
-                Dessin.arc(g, 0, 0, r, 2.4F, a - 1.5, a, 0xB0F4EAD0);
+                double a = w * (t * 2.4 % (Math.PI * 2)) + i * Math.PI;
+                float px = r * (float) Math.cos(a), py = r * (float) Math.sin(a), wx = -w * (float) Math.sin(a), wy = w * (float) Math.cos(a);
+                Dessin.arc(g, 0, 0, r, 2.4F, w > 0 ? a - 1.5 : a, w > 0 ? a : a + 1.5, 0xB0F4EAD0);
                 for (int s = -1; s <= 1; s += 2) Dessin.ligne(g, px + wx * 5, py + wy * 5, px - wx * 3 + s * wy * 6, py - wy * 3 - s * wx * 6, 2.4F, 0xF0F4EAD0);
             }
             g.flush();

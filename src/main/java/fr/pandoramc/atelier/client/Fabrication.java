@@ -45,7 +45,7 @@ final class Fabrication {
         this.recette = recette;
         this.cx = cx;
         this.cy = cy;
-        int n = recette.ingredients().size();
+        int n = Atelier.aPoser(dossier, recette);
         posees = new boolean[n];
         // les silhouettes sont mélangées : il faut les reconnaître
         List<Integer> ordre = new ArrayList<>();
@@ -80,6 +80,10 @@ final class Fabrication {
     /** L'écran s'assombrit avant de passer au travail. */
     float noir() {
         return travail() && geste instanceof Metier ? Math.min(1, (Util.getMillis() - travailAt) / (float) GLISSE_MS) : 0;
+    }
+
+    int erreurs() {
+        return erreurs;
     }
 
     int coups() {
@@ -211,7 +215,8 @@ final class Fabrication {
 
     /** Les erreurs : des croix, rouges quand elles sont perdues. */
     void croix(GuiGraphics g, float x, float y) {
-        for (int i = 0; i < dossier.erreurs(); i++) croix(g, x + (i - (dossier.erreurs() - 1) / 2F) * 12, y, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
+        int n = dossier.erreurs();
+        for (int i = 0; i < n; i++) croix(g, x + (i - (n - 1) / 2F) * Math.min(12, 54F / n), y, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
     }
 
     private static void croix(GuiGraphics g, float x, float y, int couleur) {

@@ -26,6 +26,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import org.joml.Vector3f;
 
 /**
  * Géométrie des tenues (assets/pandoramc/outfits/<id>.json, produite par le build) et son dessin.
@@ -181,6 +182,31 @@ public final class OutfitModels implements ResourceManagerReloadListener {
                 emit(entry.getValue(), pose, consumer, light, overlay);
                 pose.popPose();
             }
+        }
+    }
+
+    /** Reçoit une face au repos, debout et vue de face : sa texture (rang dans la pièce), ses 4 sommets en pixels, leurs u v, sa normale. */
+    public interface FaceVue {
+        void face(int texture, Vector3f[] sommets, float[][] uv, Vector3f normale);
+    }
+
+    /** Parcourt les faces de la pièce, pour la montrer ailleurs que sur un joueur (l'établi). */
+    public static void parcourir(Mesh mesh, FaceVue vers) {
+        for (int t = 0; t < mesh.textures().size(); t++) {
+            int texture = t;
+            mesh.faces().get(t).forEach((bone, d) -> {
+                float[] c = PIVOTS.get(bone);
+                for (int i = 0; i + FACE <= d.length; i += FACE) {
+                    Vector3f[] p = new Vector3f[4];
+                    float[][] uv = new float[4][];
+                    for (int v = 0; v < 4; v++) {
+                        int o = i + v * 5;
+                        p[v] = new Vector3f(d[o] + c[0], -d[o + 1] - c[1], -d[o + 2] - c[2]);
+                        uv[v] = new float[] {d[o + 3], d[o + 4]};
+                    }
+                    vers.face(texture, p, uv, new Vector3f(d[i + 20], -d[i + 21], -d[i + 22]));
+                }
+            });
         }
     }
 
