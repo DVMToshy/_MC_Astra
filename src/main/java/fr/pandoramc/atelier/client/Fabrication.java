@@ -215,7 +215,8 @@ final class Fabrication {
 
     /** Les erreurs : des croix, rouges quand elles sont perdues. */
     void croix(GuiGraphics g, float x, float y) {
-        for (int i = 0; i < dossier.erreurs(); i++) croix(g, x + (i - (dossier.erreurs() - 1) / 2F) * 12, y, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
+        int n = dossier.erreurs();
+        for (int i = 0; i < n; i++) croix(g, x + (i - (n - 1) / 2F) * Math.min(12, 54F / n), y, i < erreurs ? 0xFFFF5A40 : 0x70FFFFFF);
     }
 
     private static void croix(GuiGraphics g, float x, float y, int couleur) {

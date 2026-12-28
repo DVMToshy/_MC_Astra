@@ -91,7 +91,7 @@ public final class Atelier {
 
         /** Erreurs qui ratent l'objet. */
         public int erreurs() {
-            return 4;
+            return this == DEMONTAGE ? Demontage.regles().erreurs() : 4;
         }
 
         /** Le dossier de cet identifiant, ou null. */
@@ -177,7 +177,7 @@ public final class Atelier {
     /** Tout ce que les joueurs doivent savoir : les recettes, et ce qui se démonte. */
     private static StatePayload etat() {
         CompoundTag tag = write();
-        tag.put(Dossier.DEMONTAGE.id(), Demontage.write(Demontage.fiches()));
+        tag.put(Dossier.DEMONTAGE.id(), Demontage.write(Demontage.fiches(), Demontage.regles()));
         return new StatePayload(tag);
     }
 
@@ -262,7 +262,8 @@ public final class Atelier {
         reserves = readForge(data.tag.getCompound(Dossier.FORGE.id()));
         // tant qu'un admin n'y a pas touché, les fiches livrées avec le mod
         String demontage = Dossier.DEMONTAGE.id();
-        Demontage.remplacer(data.tag.contains(demontage) ? Demontage.read(data.tag.getCompound(demontage)) : Demontage.defauts());
+        if (data.tag.contains(demontage)) Demontage.remplacer(data.tag.getCompound(demontage));
+        else Demontage.defaut();
         proposer(data, "TuyauPropose", Dossier.MECANICIEN, new Recette("pandoramc:tuyau_d_arrosage", 8, 8,
                 List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:tuyau_en_caoutchouc", 1))));
         proposer(data, "RaccordPropose", Dossier.MECANICIEN, new Recette("pandoramc:raccord_de_tuyaux", 2, 6,
@@ -273,7 +274,7 @@ public final class Atelier {
     public static void onServerStopped(ServerStoppedEvent event) {
         recettes = Map.of();
         reserves = Map.of();
-        Demontage.remplacer(Demontage.defauts());
+        Demontage.defaut();
         TRAVAUX.clear();
     }
 
@@ -547,7 +548,7 @@ public final class Atelier {
         r.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             recettes = read(p.tag());
             reserves = readForge(p.tag().getCompound(Dossier.FORGE.id()));
-            Demontage.remplacer(Demontage.read(p.tag().getCompound(Dossier.DEMONTAGE.id())));
+            Demontage.remplacer(p.tag().getCompound(Dossier.DEMONTAGE.id()));
             List.copyOf(LISTENERS).forEach(Runnable::run);
         }));
         r.playToClient(OpenPayload.TYPE, OpenPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -575,8 +576,8 @@ public final class Atelier {
             Data data = Data.get(player.server);
             data.tag = data.tag.copy();
             if (d == Dossier.DEMONTAGE) {
-                Demontage.remplacer(Demontage.read(p.tag()));
-                data.tag.put(d.id(), Demontage.write(Demontage.fiches()));
+                Demontage.remplacer(p.tag());
+                data.tag.put(d.id(), Demontage.write(Demontage.fiches(), Demontage.regles()));
             } else {
                 Map<Dossier, List<Recette>> m = new EnumMap<>(Dossier.class);
                 m.putAll(recettes);

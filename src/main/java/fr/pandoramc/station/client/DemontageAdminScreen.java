@@ -15,6 +15,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * qu'on en récupère. Les fiches sont celles de {@link ComposantsAdminScreen} : leurs « ingrédients » sont ici les pièces récupérées.
  */
 final class DemontageAdminScreen extends ComposantsAdminScreen {
+    private Demontage.Regles regles = Demontage.regles();
+
     DemontageAdminScreen(Screen parent) {
         super(parent, "Désassemblage");
     }
@@ -41,12 +43,13 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
 
     @Override
     List<Fiche> lire() {
+        regles = Demontage.regles();
         return Demontage.fiches().stream().map(DemontageAdminScreen::fiche).toList();
     }
 
     @Override
     String envoyer() {
-        PacketDistributor.sendToServer(new Atelier.EditPayload(Atelier.Dossier.DEMONTAGE.id(), Demontage.write(new ArrayList<>(fiches.stream().map(DemontageAdminScreen::ecrire).toList()))));
+        PacketDistributor.sendToServer(new Atelier.EditPayload(Atelier.Dossier.DEMONTAGE.id(), Demontage.write(new ArrayList<>(fiches.stream().map(DemontageAdminScreen::ecrire).toList()), regles)));
         return "Désassemblage actualisé pour tout le serveur";
     }
 
@@ -80,7 +83,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
         regle(g, "Chances de réussite", q.reussite + " %", x, y, half, mx, my, d -> q.reussite = pas(q.reussite, d));
         y = regle(g, "Temps de travail", q.temps < 60 ? q.temps + " s" : q.temps / 60 + " min " + q.temps % 60 + " s", x + half + 8, y, half, mx, my,
                 d -> q.temps = Math.clamp(q.temps + d, Composants.MIN_TEMPS, Composants.MAX_TEMPS));
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Chaque erreur du joueur retire " + Demontage.PAR_ERREUR + " %. Raté : l'objet est perdu.", w)), x, y, 0xFF8A8E95, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Raté : l'objet est perdu et rien n'est récupéré.", w)), x, y, 0xFF8A8E95, false);
         y += 15;
         g.drawString(font, Ui.modernBig("Pièces récupérées"), x, y, Ui.TEXT, false);
         if (!q.ingredients.isEmpty()) {
@@ -118,7 +121,12 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
             fiches.set(fiches.indexOf(q), f);
         })) + 6;
         supprimer(g, q, bx, y, mx, my);
-        return y + 22;
+        y += 26;
+        g.drawString(font, Ui.modernBig("Pour tous les objets"), x, y, Ui.TEXT, false);
+        y += 15;
+        regle(g, "Chances perdues par erreur", regles.parErreur() + " %", x, y, half, mx, my, d -> regles = new Demontage.Regles(regles.parErreur() + 5 * d, regles.erreurs()));
+        y = regle(g, "Erreurs qui cassent l'objet", String.valueOf(regles.erreurs()), x + half + 8, y, half, mx, my, d -> regles = new Demontage.Regles(regles.parErreur(), regles.erreurs() + d));
+        return y;
     }
 
     /** De 5 en 5 (25 avec Maj), entre 5 et 100 %. */

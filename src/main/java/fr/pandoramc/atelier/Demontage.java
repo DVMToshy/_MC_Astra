@@ -21,8 +21,19 @@ import net.minecraft.util.RandomSource;
  */
 public final class Demontage {
     public static final int MAX_FICHES = 256, MAX_BUTINS = 9;
-    /** Chaque erreur du joueur retire autant de chances de réussite (en %), sans descendre sous le minimum. */
-    public static final int PAR_ERREUR = 10, CHANCE_MIN = 5;
+    /** Les erreurs ne font pas descendre les chances de réussite plus bas (en %). */
+    private static final int CHANCE_MIN = 5;
+    public static final int MAX_PAR_ERREUR = 50, MAX_ERREURS = 6;
+
+    /** Pour tous les objets : ce que chaque erreur retire de chances (en %), et le nombre d'erreurs qui casse l'objet. */
+    public record Regles(int parErreur, int erreurs) {
+        public Regles {
+            parErreur = Math.clamp(parErreur, 0, MAX_PAR_ERREUR);
+            erreurs = Math.clamp(erreurs, 1, MAX_ERREURS);
+        }
+    }
+
+    public static final Regles REGLES_DE_BASE = new Regles(10, 4);
 
     /** Début du message quand l'objet cède : le client le montre en morceaux. */
     public static final String CASSE = "Cassé ! ";
@@ -39,7 +50,7 @@ public final class Demontage {
 
         /** Les chances après ces erreurs. */
         public int chances(int erreurs) {
-            return erreurs == 0 ? reussite : Math.max(Math.min(CHANCE_MIN, reussite), reussite - erreurs * PAR_ERREUR);
+            return erreurs == 0 ? reussite : Math.max(Math.min(CHANCE_MIN, reussite), reussite - erreurs * regles.parErreur());
         }
 
         /** Ce qu'on sort de l'objet pendant le travail : trois sortes de pièces au plus, les plus sûres d'abord. */
@@ -48,6 +59,7 @@ public final class Demontage {
         }
     }
 
+    private static volatile Regles regles = REGLES_DE_BASE;
     private static volatile List<Fiche> fiches = defauts();
     private static volatile List<Recette> recettes = fiches.stream().map(Fiche::recette).toList();
 
@@ -56,6 +68,10 @@ public final class Demontage {
 
     public static List<Fiche> fiches() {
         return fiches;
+    }
+
+    public static Regles regles() {
+        return regles;
     }
 
     static List<Recette> recettes() {
@@ -67,7 +83,17 @@ public final class Demontage {
         return null;
     }
 
-    static void remplacer(List<Fiche> l) {
+    /** Les fiches et les règles livrées avec le mod. */
+    static void defaut() {
+        remplacer(defauts(), REGLES_DE_BASE);
+    }
+
+    static void remplacer(CompoundTag tag) {
+        remplacer(read(tag), tag.contains("Erreurs") ? new Regles(tag.getInt("ParErreur"), tag.getInt("Erreurs")) : REGLES_DE_BASE);
+    }
+
+    private static void remplacer(List<Fiche> l, Regles r) {
+        regles = r;
         fiches = l;
         recettes = l.stream().map(Fiche::recette).toList();
     }
@@ -154,8 +180,10 @@ public final class Demontage {
 
     // ---- lecture / écriture (sauvegarde et réseau) ----
 
-    public static CompoundTag write(List<Fiche> list) {
+    public static CompoundTag write(List<Fiche> list, Regles regles) {
         CompoundTag tag = new CompoundTag();
+        tag.putInt("ParErreur", regles.parErreur());
+        tag.putInt("Erreurs", regles.erreurs());
         ListTag out = new ListTag();
         for (Fiche f : list) {
             CompoundTag t = new CompoundTag();
@@ -182,7 +210,7 @@ public final class Demontage {
     }
 
     /** Lit et nettoie : valeurs bornées, un objet et un butin une seule fois. */
-    public static List<Fiche> read(CompoundTag tag) {
+    private static List<Fiche> read(CompoundTag tag) {
         List<Fiche> out = new ArrayList<>();
         Set<String> vus = new HashSet<>();
         for (Tag e : tag.getList("Fiches", Tag.TAG_COMPOUND)) {
