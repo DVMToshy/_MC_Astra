@@ -57,6 +57,7 @@ final class MondeScreen extends Screen {
 
     private final Fond fond;
     private final boolean harlan;
+    private final JoueursCarte joueurs = new JoueursCarte();
     private double cx, cz;
     /** Zoom affiché et zoom voulu, en pixels d'écran par bloc. */
     private double zoom, zoomVoulu;
@@ -149,7 +150,7 @@ final class MondeScreen extends Screen {
         RenderSystem.disableBlend();
         fond.dessiner(g, vue, zoom);
         if (harlan) dessinerLieux(g, vue, mouseX, mouseY);
-        dessinerJoueur(g, vue, partialTick);
+        dessinerJoueurs(g, vue, partialTick);
 
         g.pose().pushPose();
         g.pose().translate(0, 0, 20);
@@ -161,7 +162,7 @@ final class MondeScreen extends Screen {
             Ui.smoothRound(g, boutonX(), boutonY(i), BOUTON, BOUTON, 5, bouton(mouseX, mouseY) == i ? SURVOL : PANNEAU);
             int x = boutonX() + BOUTON / 2, y = boutonY(i) + BOUTON / 2;
             if (i == 2) {
-                fleche(g, x, y, 180, 0.8F);
+                fleche(g, x, y, 0.8F);
                 continue;
             }
             g.fill(x - 4, y - 1, x + 4, y + 1, Ui.TEXT);
@@ -210,12 +211,17 @@ final class MondeScreen extends Screen {
             if (pris.stream().anyMatch(p -> place[0] < p[2] && p[0] < place[2] && place[1] < p[3] && p[1] < place[3])) continue;
             pris.add(place);
             pris.add(new int[] {Mth.floor(x) - r, Mth.floor(y) - r, Mth.ceil(x) + r, Mth.ceil(y) + r});
-            for (int i = 0; i < 9; i++) {
-                if (i != 4) ecrire(g, nom, x - large / 2F + (i % 3 - 1) * 0.5F, y + r + 2 + (i / 3 - 1) * 0.5F, 0xFF14181A, 0);
-            }
-            ecrire(g, nom, x - large / 2F, y + r + 2, l == survole ? ORANGE : l.genre.texte, 1);
+            contour(g, nom, x - large / 2F, y + r + 2, l == survole ? ORANGE : l.genre.texte, 0);
         }
         g.flush();
+    }
+
+    /** Texte bordé de sombre, lisible sur n'importe quel terrain. */
+    private void contour(GuiGraphics g, Component texte, float x, float y, int couleur, int devant) {
+        for (int i = 0; i < 9; i++) {
+            if (i != 4) ecrire(g, texte, x + (i % 3 - 1) * 0.5F, y + (i / 3 - 1) * 0.5F, 0xFF14181A, devant);
+        }
+        ecrire(g, texte, x, y, couleur, devant + 1);
     }
 
     private void ecrire(GuiGraphics g, Component texte, float x, float y, int couleur, int devant) {
@@ -233,17 +239,27 @@ final class MondeScreen extends Screen {
         g.pose().popPose();
     }
 
-    private void dessinerJoueur(GuiGraphics g, Fond.Vue vue, float partialTick) {
+    private void dessinerJoueurs(GuiGraphics g, Fond.Vue vue, float partialTick) {
+        for (JoueursCarte.Marque m : joueurs.avancer(partialTick)) {
+            float x = vue.x(m.x), y = vue.y(m.z);
+            if (x < -60 || y < -20 || x > width + 60 || y > height + 20) continue;
+            JoueursCarte.carre(g, JoueursCarte.skin(m.cible.id()), x, y, m.cible.angle(), 0xFFFFFFFF);
+            Component nom = Ui.modernBold(m.cible.nom());
+            contour(g, nom, x - font.width(nom) / 2F, y + 17, 0xFFFFFFFF, 10);
+        }
+        // soi-même par-dessus, et toujours à l'écran
         LocalPlayer j = minecraft.player;
         float x = vue.x(Mth.lerp(partialTick, j.xo, j.getX())), y = vue.y(Mth.lerp(partialTick, j.zo, j.getZ()));
-        fleche(g, Mth.clamp(x, 10, boutonX() - 10), Mth.clamp(y, 10, height - 10), j.getViewYRot(partialTick), 1.5F);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 2);
+        JoueursCarte.carre(g, j.getSkin(), Mth.clamp(x, 16, boutonX() - 16), Mth.clamp(y, 16, height - 16), j.getViewYRot(partialTick), ORANGE);
+        g.pose().popPose();
     }
 
-    /** Flèche orange tournée comme le joueur (0 = sud, donc vers le bas de la carte). */
-    private static void fleche(GuiGraphics g, float x, float y, float angle, float taille) {
+    /** Flèche orange du bouton « Ma position ». */
+    private static void fleche(GuiGraphics g, float x, float y, float taille) {
         g.pose().pushPose();
         g.pose().translate(x, y, 10);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(angle + 180));
         g.pose().scale(taille / 4, taille / 4, 1);
         pointe(g, -31, 24, 0xFF14181A);
         pointe(g, -24, 18, 0xFFFFFFFF);
@@ -355,11 +371,13 @@ final class MondeScreen extends Screen {
     public void tick() {
         // plus en créatif, ou passé dans une autre dimension
         if (!Teleportation.permise(minecraft.player) || !harlan && !CarteTouche.estActuel(fond)) onClose();
+        else joueurs.tick();
     }
 
     @Override
     public void removed() {
         fond.ranger();
+        joueurs.fermer();
     }
 
     @Override
