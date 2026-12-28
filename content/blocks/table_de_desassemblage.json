@@ -1,0 +1,80 @@
+{
+  "name": "Table de désassemblage",
+  "tab": "tables",
+  "sound": "metal",
+  "hardness": 1.5,
+  "light": 5,
+  "morceaux": true,
+  "atelier": "demontage",
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "scie": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 1.4,
+        "periode": 3.4
+      },
+      "masse": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 1.6,
+        "periode": 3.9
+      },
+      "tenaille": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.6,
+        "periode": 2.7
+      },
+      "baladeuse": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 4,
+        "periode": 3.1
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:electric_spark",
+        "point": [11, 18.5, 5],
+        "etendue": [4, 3],
+        "montee": 0.02,
+        "delai": 60
+      },
+      {
+        "type": "minecraft:electric_spark",
+        "point": [11, 18.5, 5],
+        "etendue": [4, 3],
+        "montee": 0.03,
+        "delai": 14,
+        "proche": true
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [11, 23.4, 8],
+        "etendue": [3, 1],
+        "montee": 0.02,
+        "delai": 22,
+        "proche": true
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.chain.step",
+        "volume": 0.1,
+        "ton": 1.4,
+        "delai": 170,
+        "point": [5, 26, 13]
+      },
+      {
+        "son": "minecraft:block.redstone_torch.burnout",
+        "volume": 0.06,
+        "ton": 2,
+        "delai": 90,
+        "point": [11, 18, 6],
+        "proche": true
+      }
+    ]
+  }
+}

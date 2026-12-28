@@ -75,6 +75,18 @@ final class EtabliVue {
             case "tester" -> new float[] {62, 10 + 3 * Mth.sin(t * 4), 18 * Mth.sin(t * 2), 60, 14, 34, 6 * s};
             case "degripper" -> new float[] {64 + 5 * Mth.sin(t * 11), 16 + 13 * Mth.sin(t * 11), 0, 60, 26, 40, 3 * s};
             case "visser" -> new float[] {74 + 2 * Mth.sin(t * 9), 18, 26 * Mth.sin(t * 4.5F), 60, 24, 42, 0};
+            case "devisser" -> new float[] {74 + 2 * Mth.sin(t * 9), 18, -26 * Mth.sin(t * 4.5F), 60, 24, 42, 0};
+            case "decoudre" -> new float[] {62 + 5 * Mth.sin(t * 6), 24 - 24 * doux(t % 2.6F / 2.6F), 0, 60, 26, 44, 9 * Mth.cos(t * 1.2F)};
+            case "forcer" -> {
+                // les deux mains pèsent sur la barre, puis la relèvent d'un coup
+                float p = t % 1.7F / 1.7F, k = p < 0.75F ? doux(p / 0.75F) : 1 - doux((p - 0.75F) / 0.25F);
+                yield new float[] {92 - 40 * k + 1.5F * k * Mth.sin(t * 40), 2, 0, 78 - 26 * k, 22, 30 + 10 * k, 0};
+            }
+            case "casser" -> new float[] {58 + 62 * marteau(t), 12, 0, 58, 28, 40, 0};
+            case "extraire" -> {
+                float k = doux(0.5F + 0.7F * Mth.sin(t * 2.2F));
+                yield new float[] {58 + 12 * k, 26 - 34 * k, 0, 60, 20, 44, 10 - 18 * k};
+            }
             case "demarrer" -> new float[] {66 + 12 * Mth.cos(t * 8), 12 + 11 * Mth.sin(t * 8), 0, 58, 22, 34, 0};
             case "graisser" -> new float[] {70 + 4 * doux(0.5F + 0.7F * Mth.sin(t * 2.2F)), 16 + 10 * Mth.sin(t * 0.7F), 0, 58 + 6 * Mth.cos(t * 2), 22 + 6 * Mth.sin(t * 2), 40, 0};
             case "trier" -> new float[] {60 + 6 * Mth.sin(t * 5), 14 + 16 * Mth.sin(t * 1.7F), 0, 60 + 6 * Mth.sin(t * 4 + 2), 18 + 12 * Mth.sin(t * 1.3F + 1), 42, 12 * Mth.sin(t * 1.5F)};
@@ -138,7 +150,14 @@ final class EtabliVue {
                 ps.mulPose(Axis.YP.rotationDegrees(180));
                 outil(ps, buffers, light, "brosse", 0.6F, 13.4F, 25);
             }
-            case "redresser", "clouer" -> {
+            case "devisser" -> {
+                ps.mulPose(Axis.XP.rotationDegrees(56));
+                ps.mulPose(Axis.YP.rotationDegrees(-temps() * 240 % 360));
+                outil(ps, buffers, light, "tournevis", 0.5F, 15, 0);
+            }
+            case "decoudre" -> outil(ps, buffers, light, "decoud_vite", 0.6F, 8.6F, 25);
+            case "forcer" -> outil(ps, buffers, light, "pied_de_biche", 0.7F, 12, 10);
+            case "redresser", "clouer", "casser" -> {
                 // la tête devant, la frappe vers la table
                 ps.mulPose(Axis.XP.rotationDegrees(90));
                 ps.mulPose(Axis.ZP.rotationDegrees(180));

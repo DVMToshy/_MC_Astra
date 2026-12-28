@@ -61,6 +61,11 @@ final class Taches {
             case "epingler" -> new Textile.Epingler(e);
             case "piquer" -> new Textile.Piquer(e);
             case "repasser" -> new Textile.Repasser(e);
+            case "devisser" -> new Demonter.Devisser(e);
+            case "decoudre" -> new Demonter.Decoudre(e);
+            case "forcer" -> new Demonter.Forcer(e);
+            case "casser" -> new Demonter.Casser(e);
+            case "extraire" -> new Demonter.Extraire(e);
             case "coudre" -> new Assemblage.Coudre(e);
             default -> new Assemblage.Monter(e, etape.sujet());
         };
