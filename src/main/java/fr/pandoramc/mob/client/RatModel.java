@@ -23,6 +23,10 @@ public class RatModel extends EntityModel<Rat> {
     private final MobGeo geo;
     private final float[] pose, other;
     private final int head;
+    /** Os de la tête et de la queue : les seuls à bouger pour un geste fait assis ou couché. */
+    private final boolean[] extremities;
+    /** Grossissement de la tête (petits). */
+    private float headScale = 1F;
     private final Quaternionf rotation = new Quaternionf();
     private final Quaternionf look = new Quaternionf();
     private final Vector3f normal = new Vector3f();
@@ -37,6 +41,11 @@ public class RatModel extends EntityModel<Rat> {
         pose = new float[geo.bones() * 7];
         other = new float[geo.bones() * 7];
         head = geo.bone("tete");
+        extremities = new boolean[geo.bones()];
+        for (int i = 0; i < extremities.length; i++) {
+            String name = geo.names[i];
+            extremities[i] = name.startsWith("tete") || name.startsWith("oreille") || name.startsWith("queue") || name.startsWith("machoire");
+        }
     }
 
     @Override
@@ -47,6 +56,7 @@ public class RatModel extends EntityModel<Rat> {
     @Override
     public void setupAnim(Rat entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
         plain = false;
+        headScale = 1F + 0.35F * entity.enfance();
         if (geo.bones() == 0) return;
         MobGeo.Anim idle = geo.anim("idle");
         if (idle == null) return;
@@ -81,6 +91,15 @@ public class RatModel extends EntityModel<Rat> {
             }
         }
 
+        // Assis, couché : la pose tenue remplace le repos.
+        float held = 0F;
+        MobGeo.Anim hold = geo.anim(entity.poseVue());
+        if (hold != null) {
+            held = smooth(entity.posePart(partialTick)) * (1F - moving);
+            geo.sample(hold, ageInTicks * FPS, true, other);
+            geo.blend(pose, other, held);
+        }
+
         // Geste (renifler, fouiller le sol) : seulement à l'arrêt, avec une entrée et une sortie en douceur.
         MobGeo.Anim sniff = geo.anim(entity.gesteAnim);
         float busy = 0F;
@@ -89,11 +108,13 @@ public class RatModel extends EntityModel<Rat> {
             float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) ;
             // En boule, même poussé par le coup, il le reste.
             boolean ball = entity.gesteAnim.equals("boule");
-            if (!ball) w *= 1F - moving;
+            // Une morsure se voit aussi en pleine course ; les autres gestes se font à l'arrêt.
+            boolean bite = entity.gesteAnim.equals("morsure");
+            if (!ball && !bite) w *= 1F - moving;
             geo.sample(sniff, sniffFrame, false, other);
-            geo.blend(pose, other, w);
+            geo.blend(pose, other, w, held > 0.5F || bite && moving > 0.5F ? extremities : null);
             // Museau au sol ou en boule : la tête ne suit plus le regard.
-            if (ball || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote")) busy = w;
+            if (ball || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote") || entity.gesteAnim.equals("mange")) busy = w;
         }
 
         // Mort : il tombe et reste couché sur le flanc.
@@ -110,6 +131,7 @@ public class RatModel extends EntityModel<Rat> {
         }
 
         // Regard : la tête suit ce qu'il regarde (plus du tout une fois mort).
+        if (entity.poseVue().equals("dort")) busy = Math.max(busy, held);
         float follow = (1F - dead) * (1F - busy);
         if (follow > 0F) {
             float yaw = Mth.clamp(netHeadYaw, -40F, 40F) * Mth.DEG_TO_RAD * follow;
@@ -158,6 +180,7 @@ public class RatModel extends EntityModel<Rat> {
         poseStack.pushPose();
         poseStack.translate(pose[o], pose[o + 1], pose[o + 2]);
         poseStack.mulPose(rotation.set(pose[o + 3], pose[o + 4], pose[o + 5], pose[o + 6]));
+        if (bone == head && headScale != 1F) poseStack.scale(headScale, headScale, headScale);
         float[] q = faces[bone];
         if (q.length > 0) {
             PoseStack.Pose last = poseStack.last();

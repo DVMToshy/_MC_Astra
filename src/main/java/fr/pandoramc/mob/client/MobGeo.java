@@ -138,9 +138,15 @@ public final class MobGeo {
 
     /** {@code pose} glisse vers {@code other} : poids 0 = inchangée, 1 = l'autre pose. */
     public void blend(float[] pose, float[] other, float weight) {
+        blend(pose, other, weight, null);
+    }
+
+    /** Pareil, mais seulement pour les os marqués vrais dans {@code only} (null = tous). */
+    public void blend(float[] pose, float[] other, float weight, boolean @Nullable [] only) {
         if (weight <= 0F) return;
         float w = Math.min(1F, weight);
         for (int i = 0; i < names.length * 7; i += 7) {
+            if (only != null && !only[i / 7]) continue;
             for (int j = 0; j < 3; j++) pose[i + j] += (other[i + j] - pose[i + j]) * w;
             mixRotation(pose, i + 3, other, i + 3, w, pose, i + 3);
         }
