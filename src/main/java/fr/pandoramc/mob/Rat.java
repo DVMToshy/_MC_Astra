@@ -64,6 +64,9 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** Tick où le dernier geste a commencé (-1000 = aucun) et son animation. */
     public int gesteStart = -1000;
     public String gesteAnim = "renifle";
+    /** Tick où la dernière attaque a commencé (-1000 = aucune) et son animation. */
+    public int attaqueStart = -1000;
+    public String attaqueAnim = "morsure";
     /** Aperçu du menu Mob : animation imposée (null en jeu) et temps écoulé en ticks. */
     public @Nullable String previewAnim = null;
     public float previewTicks = 0F;
@@ -141,14 +144,20 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** Ses comportements (fuyant par défaut, curieux, agressif…) et ses sens, réglés dans Systèmes › Mob. */
     private Cerveau brain;
 
-    private Cerveau brain() {
+    protected Cerveau brain() {
         if (brain == null) brain = new Cerveau(this, id(), () -> walkFactor);
         return brain;
     }
 
     @Override
     protected void registerGoals() {
-        brain().install(goalSelector, targetSelector, new MeleeAttackGoal(this, 1.0, false) {
+        brain().install(goalSelector, targetSelector, hunt());
+        goalSelector.addGoal(5, new GesteGoal());
+    }
+
+    /** Sa façon de poursuivre et d'attaquer. */
+    protected Goal hunt() {
+        return new MeleeAttackGoal(this, 1.0, false) {
             @Override
             public boolean canUse() {
                 return brain().validTarget(getTarget()) && super.canUse();
@@ -158,8 +167,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
             public boolean canContinueToUse() {
                 return brain().validTarget(getTarget()) && super.canContinueToUse();
             }
-        });
-        goalSelector.addGoal(5, new GesteGoal());
+        };
     }
 
     @Override
@@ -170,14 +178,24 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     // ---- réglages du système Mob ----
 
+    /** Un de ses réglages dans le système Mob. */
+    protected int stat(String key) {
+        return Mobs.get(id(), key);
+    }
+
+    /** Vitesse de marche par rapport à la course, pour ses déplacements au pas. */
+    protected double walkFactor() {
+        return walkFactor;
+    }
+
     @Override
     public void applyStats() {
-        double runSpeed = Mobs.get(id(), "course") / 10.0;
-        double walkSpeed = Math.min(runSpeed, Mobs.get(id(), "marche") / 10.0);
+        double runSpeed = stat("course") / 10.0;
+        double walkSpeed = Math.min(runSpeed, stat("marche") / 10.0);
         float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
-        setBase(Attributes.MAX_HEALTH, Mobs.get(id(), "vie"));
-        setBase(Attributes.SCALE, Mobs.get(id(), "taille") / 100.0 * grandeur());
-        setBase(Attributes.ATTACK_DAMAGE, Mobs.get(id(), "morsure"));
+        setBase(Attributes.MAX_HEALTH, stat("vie"));
+        setBase(Attributes.SCALE, stat("taille") / 100.0 * grandeur());
+        setBase(Attributes.ATTACK_DAMAGE, stat("morsure"));
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
         if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
@@ -190,7 +208,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         }
     }
 
-    private void setBase(Holder<Attribute> attribute, double value) {
+    protected void setBase(Holder<Attribute> attribute, double value) {
         AttributeInstance instance = getAttribute(attribute);
         if (instance != null && instance.getBaseValue() != value) instance.setBaseValue(value);
     }

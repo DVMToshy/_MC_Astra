@@ -55,9 +55,12 @@ public class RatModel extends EntityModel<Rat> {
         if (entity.previewAnim != null) {
             MobGeo.Anim anim = geo.anim(entity.previewAnim);
             if (anim == null) anim = idle;
-            boolean loop = !entity.previewAnim.equals("mort");
+            boolean loop = switch (entity.previewAnim) {
+                case "mort", "morsure", "griffe", "menace", "dresse", "hurle" -> false;
+                default -> true;
+            };
             float frame = entity.previewTicks * FPS;
-            // Mort : la dernière pose tient une seconde avant de recommencer.
+            // Mort, attaques : la dernière pose tient une seconde avant de recommencer.
             if (!loop) frame = frame % (anim.frames() - 1 + 24);
             geo.sample(anim, frame, loop, pose);
             return;
@@ -94,6 +97,16 @@ public class RatModel extends EntityModel<Rat> {
             geo.blend(pose, other, w);
             // Museau au sol ou en boule : la tête ne suit plus le regard.
             if (ball || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote")) busy = w;
+        }
+
+        // Attaque : elle prend le dessus, même en pleine course, avec une entrée et une sortie en douceur.
+        MobGeo.Anim attack = geo.anim(entity.attaqueAnim);
+        float attackFrame = (entity.tickCount - entity.attaqueStart + partialTick) * FPS;
+        if (attack != null && attackFrame >= 0F && attackFrame <= attack.frames() - 1) {
+            float w = Math.min(1F, Math.min(attackFrame / 2F, (attack.frames() - 1 - attackFrame) / 3F));
+            geo.sample(attack, attackFrame, false, other);
+            geo.blend(pose, other, w);
+            busy = Math.max(busy, 0.6F * w);
         }
 
         // Mort : il tombe et reste couché sur le flanc.
