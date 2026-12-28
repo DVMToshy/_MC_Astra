@@ -398,7 +398,7 @@ public final class Mobs {
                             new Stat("succession", "Nouvel alpha après", "min", 0, 60, 5, 1)),
                             Apparitions.reglages(0, 30)),
                     Comportement.settings(Comportement.AGRESSIF, 20, 14, 5, 8, 12, 40)),
-            new Def(Loup.MUTANT, "Loup mutant", "Meute mutante, sa morsure transmet l'infection", 0xB5D23C, LOUP_MUTANT,
+            new Def(Loup.MUTANT, "Loup mutant", "Chasse en meute, sa morsure infecte", 0xB5D23C, LOUP_MUTANT,
                     List.of(new Variant("Mutant", 0x6A5A55), new Variant("Alpha", 0xA89F9C)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("hurle", "Hurle"), new Anim("menace", "Menace"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -435,7 +435,7 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
                             Apparitions.reglages(0, 40)),
                     Comportement.settings(Comportement.AGRESSIF, 16, 12, 5, 8, 12, 36)),
-            new Def(Ours.MUTANT, "Ours mutant", "Énorme et enragé, ses coups transmettent l'infection", 0x8FA83A, OURS_MUTANT,
+            new Def(Ours.MUTANT, "Ours mutant", "Énorme et enragé, ses coups infectent", 0x8FA83A, OURS_MUTANT,
                     List.of(new Variant("Mutant", 0x5A4038)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("dresse", "Se dresse"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     stats(List.of(

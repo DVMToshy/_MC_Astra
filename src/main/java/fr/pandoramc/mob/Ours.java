@@ -104,7 +104,7 @@ public class Ours extends Fauve {
 
     @Override
     public float previewZoom() {
-        return 0.8F;
+        return 1.45F;
     }
 
     @Override

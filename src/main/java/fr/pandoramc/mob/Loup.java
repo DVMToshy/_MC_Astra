@@ -446,7 +446,7 @@ public class Loup extends Fauve {
 
         @Override
         public boolean canUse() {
-            if (!alpha() || getTarget() != null || random.nextInt(reducedTickDelay(300)) != 0) return false;
+            if (!alpha() || getTarget() != null || random.nextInt(reducedTickDelay(160)) != 0) return false;
             but = LandRandomPos.getPos(Loup.this, 28, 8);
             return but != null;
         }
@@ -497,7 +497,7 @@ public class Loup extends Fauve {
 
     @Override
     public float previewZoom() {
-        return 0.62F;
+        return 1.05F;
     }
 
     @Override

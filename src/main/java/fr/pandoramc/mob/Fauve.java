@@ -228,8 +228,13 @@ public abstract class Fauve extends Rat {
                 getNavigation().stop();
                 return;
             }
-            if (cooldown <= 0 && peutAttaquer() && aPortee(target) && getSensing().hasLineOfSight(target)) {
-                attaquer(target);
+            if (peutAttaquer() && aPortee(target) && getSensing().hasLineOfSight(target)) {
+                if (cooldown <= 0) attaquer(target);
+                else {
+                    // Entre deux coups, il reste face à sa proie.
+                    getNavigation().stop();
+                    faireFace(target);
+                }
                 return;
             }
             if (--repath <= 0) {
