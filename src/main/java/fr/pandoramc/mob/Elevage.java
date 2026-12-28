@@ -1,7 +1,9 @@
 package fr.pandoramc.mob;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import fr.pandoramc.PandoraMC;
@@ -222,6 +224,16 @@ public enum Elevage {
         return List.of(new Mobs.Stat("vie", "Vie", "PV", 1, 400, s.vie(), 1), new Mobs.Stat("taille", "Taille", "%", 50, 300, 100, 1),
                 new Mobs.Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, s.marche(), 10), new Mobs.Stat("course", "Vitesse de course", "blocs/s", 5, 100, s.course(), 10),
                 new Mobs.Stat("morsure", coup, "PV", 0, 100, s.morsure(), 1));
+    }
+
+    /** Ils apparaissent seuls dans les prés, par petits troupeaux, et ne disparaissent pas : on peut les avoir mis dans un enclos. */
+    static Map<String, Apparitions.Regle> regles() {
+        Map<String, Apparitions.Regle> map = new LinkedHashMap<>();
+        for (Elevage e : values()) {
+            int min = e == MOUTON || e == POULE ? 3 : 2;
+            map.put(e.id, new Apparitions.Regle(min, min + 1, Apparitions.Milieu.PRE, true));
+        }
+        return map;
     }
 
     static void attributs(java.util.function.BiConsumer<EntityType<? extends LivingEntity>, AttributeSupplier> put) {

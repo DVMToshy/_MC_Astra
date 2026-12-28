@@ -127,7 +127,7 @@ public class RatModel extends EntityModel<Rat> {
             geo.sample(sniff, sniffFrame, false, other);
             geo.blend(pose, other, w, held > 0.5F || bite && moving > 0.5F ? extremities : null);
             // Museau au sol ou en boule : la tête ne suit plus le regard.
-            if (ball || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote") || entity.gesteAnim.equals("mange")) busy = w;
+            if (ball || bite || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote") || entity.gesteAnim.equals("mange")) busy = w;
         }
 
         // Mort : il tombe et reste couché sur le flanc.

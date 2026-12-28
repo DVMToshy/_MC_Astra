@@ -251,6 +251,10 @@ public class PandoraMCClient {
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.typeMutant.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                     e.mutant.id(), fr.pandoramc.mob.BetailMutant.pelage(e), ombre));
         }
+        for (fr.pandoramc.mob.Gibier.Espece e : fr.pandoramc.mob.Gibier.Espece.values()) {
+            event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Gibier.type(e), context ->
+                    new fr.pandoramc.mob.client.RatRenderer(context, e.id, new String[] {e.mutant() ? "mutant" : "sauvage"}, e.ombre()));
+        }
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.ambiance.Ambiance.TYPE.get(), fr.pandoramc.ambiance.client.AmbianceRenderer::new);

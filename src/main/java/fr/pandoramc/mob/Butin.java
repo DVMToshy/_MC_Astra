@@ -102,10 +102,11 @@ public final class Butin {
     public static Entry base(String mob) {
         Entry base = BASE.get(mob);
         if (base == null) base = Elevage.butin(mob);
+        if (base == null) base = GIBIER.get(mob);
         return base == null ? DEFAULT : base;
     }
 
-    private static Drop skin(String item, int min, int max, int chance) {
+    static Drop skin(String item, int min, int max, int chance) {
         return new Drop(PandoraMC.MODID + ":" + item, min, max, chance, true);
     }
 
@@ -154,6 +155,9 @@ public final class Butin {
             Map.entry(RatonLaveur.ID, new Entry(CORPS_DEF, 3, withParts(RatonLaveur.ID, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50))))),
             Map.entry(Chenille.ID, new Entry(CORPS_DEF, 2, withParts(Chenille.ID, List.of(skin("chair_de_chenille", 1, 2, 100), skin("soie_de_chenille", 1, 2, 60))))),
             Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)));
+
+    /** Cerf, biche, sanglier, castor, lièvre et leurs mutants. */
+    private static final Map<String, Entry> GIBIER = Gibier.butins();
 
     public static Map<String, Entry> all() {
         return values;

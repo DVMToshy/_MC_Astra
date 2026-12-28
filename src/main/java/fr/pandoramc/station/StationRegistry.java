@@ -95,6 +95,7 @@ public final class StationRegistry {
                         output.accept(fr.pandoramc.mob.Mobs.MULOT_EGG.get());
                         output.accept(fr.pandoramc.mob.Mobs.RATON_LAVEUR_EGG.get());
                         output.accept(fr.pandoramc.mob.Mobs.CHENILLE_EGG.get());
+                        fr.pandoramc.mob.Gibier.oeufs(output::accept);
                         output.accept(fr.pandoramc.mob.Mobs.VEILLEUR_EGG.get());
                     })
                     .build());

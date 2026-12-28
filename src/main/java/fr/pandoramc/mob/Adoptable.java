@@ -1108,7 +1108,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         @Override
         public boolean canUse() {
             Espece.Etape e = etape();
-            if (e == null || e.action() != Espece.Action.PATIENTER || tickCount % 10 != 0) return false;
+            if (e == null || e.action() != Espece.Action.PATIENTER || getRandom().nextInt(5) != 0) return false;
             p = patient(e);
             return p != null;
         }

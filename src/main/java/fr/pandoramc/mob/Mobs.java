@@ -248,14 +248,12 @@ public final class Mobs {
         return java.util.Arrays.stream(groupes).flatMap(List::stream).toList();
     }
 
-    /** Les mobs écrits ici, puis ceux qui ont leur propre fichier. */
-    private static List<Def> avec(List<Def> autres, Def... defs) {
-        List<Def> list = new java.util.ArrayList<>(List.of(defs));
-        list.addAll(autres);
-        return List.copyOf(list);
+    @SafeVarargs
+    private static List<Def> defs(List<Def>... groupes) {
+        return java.util.Arrays.stream(groupes).flatMap(List::stream).toList();
     }
 
-    public static final List<Def> DEFS = avec(Elevage.defs(),
+    public static final List<Def> DEFS = defs(List.of(
             new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
                     List.of(new Variant("Standard", 0x8A4A47), new Variant("Muté", 0x9C8A45),
                             new Variant("Cendré", 0xC4BCBD)),
@@ -367,7 +365,8 @@ public final class Mobs {
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 2, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 2, 100, 4, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
-                    Comportement.settings(Comportement.FUYANT, 5, 4, 2, 4, 6, 12)));
+                    Comportement.settings(Comportement.FUYANT, 5, 4, 2, 4, 6, 12))),
+            Gibier.defs(), Elevage.defs());
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();
@@ -408,6 +407,7 @@ public final class Mobs {
         event.put(MULOT.get(), Mulot.createAttributes().build());
         event.put(RATON_LAVEUR.get(), RatonLaveur.createAttributes().build());
         event.put(CHENILLE.get(), Chenille.createAttributes().build());
+        Gibier.attributs(event);
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
         Elevage.attributs(event::put);
@@ -421,6 +421,7 @@ public final class Mobs {
             event.accept(MULOT_EGG.get());
             event.accept(RATON_LAVEUR_EGG.get());
             event.accept(CHENILLE_EGG.get());
+            Gibier.oeufs(event::accept);
             event.accept(VEILLEUR_EGG.get());
             event.accept(BANDIT_EGG.get());
             Elevage.oeufs().forEach(event::accept);

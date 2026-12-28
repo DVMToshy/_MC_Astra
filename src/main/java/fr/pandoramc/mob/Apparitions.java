@@ -55,13 +55,14 @@ public final class Apparitions {
     }
 
     /** Un animal par ligne. */
-    private static final Map<String, Regle> REGLES = Map.ofEntries(
-            Map.entry("mouton", new Regle(3, 4, Milieu.PRE, true)),
-            Map.entry("chevre", new Regle(2, 3, Milieu.PRE, true)),
-            Map.entry("vache", new Regle(2, 3, Milieu.PRE, true)),
-            Map.entry("cochon", new Regle(2, 3, Milieu.PRE, true)),
-            Map.entry("poule", new Regle(3, 4, Milieu.PRE, true)),
-            Map.entry("dindon", new Regle(2, 3, Milieu.PRE, true)));
+    private static final Map<String, Regle> REGLES = regles(Elevage.regles(), Gibier.regles());
+
+    @SafeVarargs
+    private static Map<String, Regle> regles(Map<String, Regle>... groupes) {
+        Map<String, Regle> toutes = new java.util.LinkedHashMap<>();
+        for (Map<String, Regle> g : groupes) toutes.putAll(g);
+        return toutes;
+    }
 
     /** Les deux réglages d'apparition d'un animal ({@code nombre} 0 = il n'apparaît jamais tout seul). */
     public static List<Mobs.Stat> reglages(int nombre, int delai) {
