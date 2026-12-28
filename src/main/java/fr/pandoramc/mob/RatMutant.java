@@ -43,6 +43,9 @@ public class RatMutant extends Fauve {
     /** Effort du joueur pour se dégager, de 0 à 100 (sur le premier rat de la marée). */
     private static final EntityDataAccessor<Integer> EFFORT = SynchedEntityData.defineId(RatMutant.class, EntityDataSerializers.INT);
 
+    /** Vers où pointent les pieds du joueur couché, en degrés. */
+    private static final EntityDataAccessor<Float> AXE = SynchedEntityData.defineId(RatMutant.class, EntityDataSerializers.FLOAT);
+
     private @Nullable Maree maree;
     private boolean dechire, dechireGriffe;
     /** Ticks pendant lesquels il s'écarte, et ce qu'il fuit. */
@@ -68,6 +71,7 @@ public class RatMutant extends Fauve {
         builder.define(MAREE, 0);
         builder.define(PROIE, -1);
         builder.define(EFFORT, 0);
+        builder.define(AXE, 0F);
     }
 
     @Override
@@ -161,6 +165,14 @@ public class RatMutant extends Fauve {
         entityData.set(MAREE, entityData.get(MAREE) & 15 | place << 4 | places << 12);
     }
 
+    void axe(float axe) {
+        entityData.set(AXE, axe);
+    }
+
+    public float axe() {
+        return entityData.get(AXE);
+    }
+
     void etape(int phase, int proie) {
         entityData.set(PROIE, proie);
         entityData.set(MAREE, entityData.get(MAREE) & ~15 | phase);
@@ -202,13 +214,13 @@ public class RatMutant extends Fauve {
         return entityData.get(EFFORT) / 100F;
     }
 
-    /** Il garde sa place autour du joueur, plus près si un mur le gêne. */
-    void entourer(ServerPlayer p, int places) {
+    /** Il garde sa place autour du joueur couché, plus près si un mur le gêne. */
+    void entourer(ServerPlayer p, int places, float axe) {
         getNavigation().stop();
-        double a = Maree.angle(place(), places);
-        Vec3 but = p.position();
-        for (double r = Maree.CERCLE; r > 0.2; r -= 0.25) {
-            Vec3 la = p.position().add(Math.cos(a) * r, 0, Math.sin(a) * r);
+        Maree.Place place = Maree.place(place(), places, axe);
+        Vec3 corps = p.position().add(place.corps()), but = p.position();
+        for (double r = place.rayon(); r > 0; r -= 0.25) {
+            Vec3 la = corps.add(Math.cos(place.angle()) * r, 0, Math.sin(place.angle()) * r);
             if (!level().noCollision(this, getBoundingBox().move(la.subtract(position())).deflate(0.12).move(0, 0.12, 0))) continue;
             but = la;
             break;
@@ -258,7 +270,7 @@ public class RatMutant extends Fauve {
 
     @Override
     protected void pushEntities() {
-        if (etapeMaree() == Maree.RIEN) super.pushEntities();
+        if (etapeMaree() == Maree.RIEN && isAlive()) super.pushEntities();
     }
 
     @Override
@@ -352,9 +364,9 @@ public class RatMutant extends Fauve {
         passageO = passage;
         passage = Mth.approach(passage, 1F, 0.08F);
         if (proie() >= 0) proieVue = proie();
-        // Il ne grimpe qu'une fois arrivé au pied du joueur.
+        // Il ne se jette sur lui qu'une fois arrivé à sa place.
         boolean grimpe = etape == Maree.ENGLOUTIT
-                && (prise > 0F || level().getEntity(proieVue) instanceof Entity p && distanceToSqr(p) < 1.5 * 1.5);
+                && (prise > 0F || level().getEntity(proieVue) instanceof Entity p && distanceToSqr(p.position().add(Maree.place(place(), places(), axe()).ou())) < 1);
         prise = Mth.approach(prise, grimpe ? 1F : 0F, grimpe ? 0.09F : 0.14F);
         if (etape == Maree.RIEN || placeVue == place() && placesVues == places()) return;
         placeAvant = placeVue;

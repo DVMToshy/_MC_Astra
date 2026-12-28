@@ -19,11 +19,13 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -32,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * La marée de {@link RatMutant} : assez nombreux près d'un joueur repéré, ils se rassemblent en tas, déferlent sur lui
- * et l'engloutissent. Cloué sur place, il est griffé et mordu sans arrêt jusqu'à ce qu'il se dégage (touches gauche et
+ * et l'engloutissent. Renversé sur le dos et cloué au sol, il est griffé et mordu sans arrêt jusqu'à ce qu'il se dégage (touches gauche et
  * droite, l'une après l'autre), qu'on l'aide en frappant les rats, ou qu'il n'en reste plus assez.
  * Une seule marée par joueur. Rien n'est enregistré : après un redémarrage, ce sont de simples rats.
  */
@@ -41,8 +43,8 @@ public final class Maree {
     public static final int RIEN = 0, RASSEMBLE = 1, DEFERLE = 2, ENGLOUTIT = 3;
     /** Rats au plus dans une marée : au-delà, les autres chassent autour. */
     static final int MAX = 14;
-    /** Distance entre le joueur englouti et le milieu des rats qui l'entourent. */
-    public static final double CERCLE = 0.95;
+    /** Le corps couché du joueur, de sa tête (à ses pieds d'avant la chute) vers ses pieds : les rats bordent cette partie. */
+    private static final double HAUT = 0.1, BAS = 1.35;
     /** Temps minimum passé en tas (le joueur les voit venir), puis temps maximum. */
     private static final int TAS_MIN = 40, TAS_MAX = 130;
     /** Ils abandonnent la vague au bout de ce temps sans l'avoir rattrapé. */
@@ -77,6 +79,8 @@ public final class Maree {
     private int phase = RASSEMBLE, ticks, coups, dernierGeste, sens = -1;
     private Vec3 tas;
     private float effort;
+    /** Vers où pointent les pieds du joueur couché, en degrés. */
+    private float axe;
     private @Nullable Vec3 ici;
 
     private Maree(ServerPlayer cible, List<RatMutant> rats) {
@@ -102,14 +106,51 @@ public final class Maree {
         return Mobs.get(RatMutant.ID, CLE + cle);
     }
 
-    /** Combien de rats se dressent contre le joueur ; les autres grimpent sur lui, dans les intervalles. */
-    public static int auPied(int places) {
+    /** Dans le tas, combien de rats tournent dans le grand cercle ; les autres sont dans le petit. */
+    private static int auPied(int places) {
         return (places + 1) / 2;
     }
 
-    /** Direction, vue du joueur, du rat à cette place : les pairs au pied, les impairs entre eux. */
-    public static double angle(int place, int places) {
+    /** Direction, vue du milieu du tas, du rat à cette place : les pairs dehors, les impairs entre eux. */
+    private static double angle(int place, int places) {
         return (place / 2 + (place % 2 == 0 ? 0 : 0.5)) * Math.PI * 2 / auPied(places);
+    }
+
+    /**
+     * Une place sur le joueur couché : le point du corps qu'il mord (vers les pieds), sa direction autour de ce point et
+     * la distance où il se tient. {@code dessus} : il est monté sur lui.
+     */
+    public record Place(Vec3 corps, double angle, double rayon, boolean dessus) {
+        public Vec3 ou() {
+            return corps.add(Math.cos(angle) * rayon, 0, Math.sin(angle) * rayon);
+        }
+    }
+
+    /**
+     * Le premier rat monte sur le joueur, les autres se serrent le long de ses deux côtés, d'autant plus près les uns des
+     * autres qu'ils sont nombreux. {@code axe} : vers où pointent ses pieds, en degrés.
+     */
+    public static Place place(int place, int places, float axe) {
+        Vec3 pieds = Vec3.directionFromRotation(0F, axe), cote = new Vec3(-pieds.z, 0, pieds.x);
+        if (place == 0) return new Place(pieds.scale(0.7), Math.atan2(pieds.z, pieds.x), 0.35, true);
+        int autour = Math.max(1, places - 1), i = place - 1, droite = (autour + 1) / 2, n = i % 2 == 0 ? droite : Math.max(1, autour / 2);
+        double r = 0.8 + 0.05 * Math.max(0, droite - 4);
+        // Le long d'un côté : d'abord en biais vers les pieds, puis tout droit, puis en biais vers la tête.
+        double coin = Math.toRadians(50), tempe = Math.toRadians(60), droit = BAS - HAUT;
+        double s = (i / 2 + (i % 2 == 0 ? 0.35 : 0.65)) / n * (coin * r + droit + tempe * r);
+        double le, a;
+        if (s < coin * r) {
+            le = BAS;
+            a = Math.PI / 2 - coin + s / r;
+        } else if (s < coin * r + droit) {
+            le = BAS - (s - coin * r);
+            a = Math.PI / 2;
+        } else {
+            le = HAUT;
+            a = Math.PI / 2 + (s - coin * r - droit) / r;
+        }
+        Vec3 dehors = pieds.scale(Math.cos(a)).add(cote.scale(i % 2 == 0 ? Math.sin(a) : -Math.sin(a)));
+        return new Place(pieds.scale(le), Math.atan2(dehors.z, dehors.x), r, false);
     }
 
     // ---- début ----
@@ -159,7 +200,8 @@ public final class Maree {
         // Un rat de moins : les autres se répartissent de nouveau autour du joueur.
         if (rats.size() != places) {
             places = rats.size();
-            for (int i = 0; i < places; i++) rats.get(i).rejoindre(this, i, places);
+            if (phase == ENGLOUTIT) repartir();
+            else for (int i = 0; i < places; i++) rats.get(i).rejoindre(this, i, places);
         }
         // Trop peu de survivants pour tenir quelqu'un.
         if (rats.size() < Math.max(2, (stat("nombre") + 1) / 2) || !rats.get(0).brain().validTarget(cible)) return false;
@@ -205,31 +247,46 @@ public final class Maree {
         return ticks < TAS_MAX;
     }
 
-    /** Le plus proche mène, les autres le suivent en rangs serrés. */
+    /** Un nombre de 0 à 1 propre à ce rat, toujours le même. */
+    private static double propre(RatMutant r, double graine) {
+        return Mth.frac(r.getId() * graine);
+    }
+
+    /**
+     * Une ruée en désordre : chacun part à son moment, court à son allure et zigzague sur son propre chemin. Ils
+     * s'évitent, et se resserrent en arrivant sur le joueur.
+     */
     private boolean deferler() {
         RatMutant tete = rats.get(0);
         for (RatMutant r : rats) if (r.distanceToSqr(cible) < tete.distanceToSqr(cible)) tete = r;
         double allure = Math.sqrt(stat("vitesse") / (double) Math.max(1, Mobs.get(RatMutant.ID, "course")));
-        Vec3 vers = cible.position().subtract(tete.position()).multiply(1, 0, 1);
-        double loin = vers.length();
-        vers = loin < 1.0E-3 ? new Vec3(1, 0, 0) : vers.scale(1 / loin);
-        Vec3 cote = new Vec3(-vers.z, 0, vers.x);
-        int rang = 0;
+        double loin = cible.position().subtract(tete.position()).horizontalDistance(), large = Math.min(4.5, 1.8 + 0.25 * places);
         for (RatMutant r : rats) {
             r.getLookControl().setLookAt(cible, 30F, 30F);
-            if (r != tete) rang++;
-            boolean vue = r.getSensing().hasLineOfSight(cible) && Math.abs(r.getY() - cible.getY()) < 1.2;
-            if (r == tete || !vue || r.distanceToSqr(tete) > 6 * 6) {
-                if (ticks % 5 == r.place() % 5 || r.getNavigation().isDone()) r.getNavigation().moveTo(cible, r == tete ? allure : allure * 1.12);
+            double a = propre(r, 0.6180339), b = propre(r, 0.7548776), c = propre(r, 0.5698402);
+            if (ticks < b * 26) continue;
+            Vec3 vers = cible.position().subtract(r.position()).multiply(1, 0, 1);
+            double d = vers.length();
+            vers = d < 1.0E-3 ? new Vec3(1, 0, 0) : vers.scale(1 / d);
+            Vec3 cote = new Vec3(-vers.z, 0, vers.x);
+            double devie = (a * 2 - 1) * large * Math.min(1, d / 8) + 0.9 * Math.sin(ticks * (0.12 + 0.08 * c) + b * 6.28) * Math.min(1, d / 4);
+            Vec3 sens = cible.position().add(cote.scale(devie)).subtract(r.position()).multiply(1, 0, 1).normalize();
+            for (RatMutant autre : rats) {
+                Vec3 e = r.position().subtract(autre.position()).multiply(1, 0, 1);
+                double pres = e.length();
+                if (autre != r && pres > 1.0E-3 && pres < 1.8) sens = sens.add(e.scale(1.3 * (1.8 - pres) / pres));
+            }
+            sens = sens.lengthSqr() < 1.0E-4 ? vers : sens.normalize();
+            boolean droit = r.getSensing().hasLineOfSight(cible) && Math.abs(r.getY() - cible.getY()) < 1.2
+                    && r.level().noCollision(r, r.getBoundingBox().move(sens.x * 0.8, 1.05, sens.z * 0.8));
+            // Les derniers forcent un peu pour ne pas se faire distancer.
+            double rythme = allure * (0.8 + 0.34 * c + 0.14 * Math.sin(ticks * 0.15 + a * 6.28) + (d > loin + 6 ? 0.2 : 0));
+            if (!droit) {
+                if (ticks % 5 == r.place() % 5 || r.getNavigation().isDone()) r.getNavigation().moveTo(cible, rythme);
                 continue;
             }
             r.getNavigation().stop();
-            // Rangs de trois : à gauche, à droite, puis au milieu, assez espacés pour courir sans se toucher.
-            int colonne = rang % 3 == 0 ? 0 : rang % 3 == 1 ? -1 : 1;
-            double derriere = 1.5 * ((rang - 1) / 3) + (colonne == 0 ? 1.5 : 0.65);
-            Vec3 place = tete.position().add(vers.scale(1.4 - derriere)).add(cote.scale(0.95 * colonne));
-            double retard = place.subtract(r.position()).dot(vers);
-            r.getMoveControl().setWantedPosition(place.x, cible.getY(), place.z, allure * Mth.clamp(0.75 + 0.25 * retard, 0.6, 1.25));
+            r.getMoveControl().setWantedPosition(r.getX() + sens.x * 1.5, cible.getY(), r.getZ() + sens.z * 1.5, rythme);
         }
         if (loin < 1.55 && Math.abs(tete.getY() - cible.getY()) < 1.4 && tete.getSensing().hasLineOfSight(cible)) {
             if (cible.isInWater()) return false;
@@ -241,6 +298,9 @@ public final class Maree {
 
     private void saisir() {
         cible.stopRiding();
+        axe = tomber();
+        repartir();
+        cible.setForcedPose(Pose.SWIMMING);
         cible.stopUsingItem();
         cible.setSprinting(false);
         if (cible.containerMenu != cible.inventoryMenu) cible.closeContainer();
@@ -253,6 +313,40 @@ public final class Maree {
         ici = null;
         etape(ENGLOUTIT);
         cible.level().playSound(null, cible.blockPosition(), SoundEvents.RAVAGER_ATTACK, SoundSource.HOSTILE, 1.3F, 1.5F);
+    }
+
+    /** Il tombe à la renverse, les pieds vers les rats ; dans un autre sens si un mur ou un trou est là. */
+    private float tomber() {
+        Vec3 milieu = Vec3.ZERO;
+        for (RatMutant r : rats) milieu = milieu.add(r.position().scale(1.0 / rats.size()));
+        Vec3 d = milieu.subtract(cible.position());
+        float vers = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+        for (int ecart : new int[] {0, 35, -35, 70, -70, 110, -110, 150, -150, 180}) if (place(vers + ecart)) return Mth.wrapDegrees(vers + ecart);
+        return Mth.wrapDegrees(vers);
+    }
+
+    /** A-t-il la place de s'étendre dans cette direction, sur un sol plein ? */
+    private boolean place(float vers) {
+        Vec3 d = Vec3.directionFromRotation(0F, vers);
+        for (double loin = 0.5; loin <= 1.5; loin += 0.5) {
+            AABB b = AABB.ofSize(cible.position().add(d.scale(loin)).add(0, 0.4, 0), 0.5, 0.6, 0.5);
+            if (!cible.level().noCollision(cible, b) || cible.level().noCollision(cible, b.move(0, -0.6, 0))) return false;
+        }
+        return true;
+    }
+
+    /** Chacun prend la place libre la plus proche, pour ne pas se croiser. */
+    private void repartir() {
+        List<RatMutant> reste = new ArrayList<>(rats);
+        rats.clear();
+        for (int i = 0; i < places; i++) {
+            Vec3 la = cible.position().add(place(i, places, axe).ou());
+            RatMutant r = java.util.Collections.min(reste, java.util.Comparator.comparingDouble(a -> a.distanceToSqr(la)));
+            reste.remove(r);
+            rats.add(r);
+            r.rejoindre(this, i, places);
+            r.axe(axe);
+        }
     }
 
     private void clouer(Holder<Attribute> attribut, double valeur, AttributeModifier.Operation op) {
@@ -271,7 +365,7 @@ public final class Maree {
         // Téléporté ailleurs : il leur échappe. Une chute ou un courant ne suffit pas.
         if (ici != null && cible.position().distanceToSqr(ici) > 4 * 4) return false;
         ici = cible.position();
-        for (RatMutant r : rats) r.entourer(cible, places);
+        for (RatMutant r : rats) r.entourer(cible, places, axe);
         effort = Math.max(0F, effort - RELACHE * 5F / stat("coups"));
         rats.get(0).effort(effort);
         if (ticks < 8) return true;
@@ -284,7 +378,10 @@ public final class Maree {
     private boolean frapper() {
         float degats = stat("degats") * RYTHME / 20F;
         if (degats <= 0) return true;
-        rats.get(cible.getRandom().nextInt(rats.size())).dechirer(cible, degats, ++coups % 2 == 1);
+        // Seulement ceux qui sont déjà sur lui.
+        List<RatMutant> la = rats.stream().filter(r -> r.distanceToSqr(cible.position().add(place(r.place(), places, axe).ou())) < 1).toList();
+        if (la.isEmpty()) return true;
+        la.get(cible.getRandom().nextInt(la.size())).dechirer(cible, degats, ++coups % 2 == 1);
         return MAREES.get(cible.getUUID()) == this && cible.isAlive() && !Coma.actif(cible);
     }
 
@@ -322,6 +419,8 @@ public final class Maree {
         if (!MAREES.remove(cible.getUUID(), this)) return;
         liberer(cible);
         boolean tenait = phase == ENGLOUTIT;
+        // Le coma le garde couché.
+        if (tenait && !Coma.actif(cible)) cible.setForcedPose(null);
         REPIT.put(cible.getUUID(), cible.level().getGameTime() + (tenait ? stat("delai") * 20L : 160L));
         for (RatMutant r : rats) {
             r.quitter(this);
