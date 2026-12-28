@@ -251,9 +251,18 @@ abstract class AccueilScreen extends TitleScreen {
 
     /** Ombre à gauche, pour que le menu se lise sur tous les décors. */
     private void fondMenu(GuiGraphics g) {
-        int a = 0xE0000000, b = 0x99000000, c = 0x00000000;
+        int a = 0xE0000000, b = 0x99000000;
         degrade(g, 0, 0, 410, vh, a, b, b, a, false);
-        degrade(g, 410, 0, 820, vh, b, c, c, b, false);
+        // la fin s'éteint en douceur, sinon son bord se voit sur un ciel clair
+        int pas = 12;
+        for (int i = 0; i < pas; i++) {
+            int c = ombre((float) i / pas), d = ombre((i + 1F) / pas);
+            degrade(g, 410 + 500F * i / pas, 0, 410 + 500F * (i + 1) / pas, vh, c, d, d, c, false);
+        }
+    }
+
+    private static int ombre(float v) {
+        return alpha(0, 0.6F * (1 - v * v * (3 - 2 * v)));
     }
 
     /** Le titre et le menu sont les mêmes sur tous les écrans d'accueil : seul le décor change. */
