@@ -143,8 +143,8 @@ public class Betail extends Adoptable {
     @Override
     protected void registerGoals() {
         super.registerGoals();
-        // Il suit celui qui tient de quoi le nourrir : on peut le mener à l'enclos.
-        goalSelector.addGoal(3, new TemptGoal(this, allureMarche() * 1.2, s -> s.is(espece().nourriture()), false) {
+        // Il suit celui qui tient de quoi le nourrir : on peut le mener à l'enclos (chercher un partenaire passe avant).
+        goalSelector.addGoal(4, new TemptGoal(this, allureMarche() * 1.2, s -> s.is(espece().nourriture()), false) {
             @Override
             public boolean canUse() {
                 return poseTenue() == null && super.canUse();

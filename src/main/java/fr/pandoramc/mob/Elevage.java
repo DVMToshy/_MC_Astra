@@ -200,6 +200,7 @@ public enum Elevage {
         for (Elevage e : values()) {
             List<Mobs.Stat> stats = new ArrayList<>(reglages(e.stats, e.volaille() ? "Dégâts du bec" : "Dégâts du coup de tête"));
             if (e.produit != Produit.RIEN) stats.add(new Mobs.Stat(PRODUCTION, e.produit.reglage, "min", 1, 2880, e.minutes, 1));
+            stats.addAll(Apparitions.reglages(e == MOUTON || e == POULE ? 4 : 3, 30));
             stats.addAll(Adoption.reglages(e.espece, e.adopt.faim(), e.adopt.gestation(), e.adopt.petits(), e.adopt.croissance(), e.adopt.repos()));
             List<Mobs.Anim> anims = new ArrayList<>(List.of(new Mobs.Anim("idle", "Repos"), new Mobs.Anim("mange", e.volaille() ? "Picore" : e == COCHON ? "Fouille" : "Broute"),
                     new Mobs.Anim("marche", "Marche"), new Mobs.Anim("course", "Course"), new Mobs.Anim("cri", "Cri"), new Mobs.Anim("secoue", "S'ébroue"),
