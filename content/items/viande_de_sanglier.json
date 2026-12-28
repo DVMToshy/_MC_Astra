@@ -1,0 +1,23 @@
+{
+  "name": "Viande de sanglier",
+  "description": "Un carré de côtes, cru.",
+  "tab": "depecage",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 3,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 25,
+        "chance": 60
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "viande_de_sanglier_cuite",
+    "duree": 35
+  }
+}

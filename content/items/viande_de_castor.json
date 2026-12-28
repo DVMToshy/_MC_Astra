@@ -1,0 +1,23 @@
+{
+  "name": "Viande de castor",
+  "description": "Un pavé cru couvert de gras.",
+  "tab": "depecage",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 40
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "viande_de_castor_cuite",
+    "duree": 30
+  }
+}
