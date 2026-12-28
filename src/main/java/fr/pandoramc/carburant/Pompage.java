@@ -283,6 +283,39 @@ public final class Pompage {
         r.setDirty();
     }
 
+    // ---- cuve reliée à un générateur par des tuyaux (voir generateur.Carburant) ----
+
+    private static @Nullable Loot.Fuel ruleAt(ServerLevel level, BlockPos pos) {
+        return level.isLoaded(pos) ? rule(level.getBlockState(pos).getBlock()) : null;
+    }
+
+    /** Litres dans cette cuve (0 si elle n'est pas chargée ou retirée des réglages). */
+    public static double contenu(ServerLevel level, BlockPos pos) {
+        Loot.Fuel rule = ruleAt(level, pos);
+        return rule == null ? 0 : level(level, pos, rule);
+    }
+
+    /** Ce que cette cuve peut contenir, en litres. */
+    public static int capacite(ServerLevel level, BlockPos pos) {
+        Loot.Fuel rule = ruleAt(level, pos);
+        return rule == null ? 0 : rule.litres();
+    }
+
+    /** Prend au plus {@code litres} dans la cuve ; rend ce qui a été pris. */
+    public static double puiser(ServerLevel level, BlockPos pos, double litres) {
+        double l = contenu(level, pos), pris = Math.min(l, litres);
+        if (pris > 0) set(level, pos, l - pris);
+        return Math.max(0, pris);
+    }
+
+    /** Verse ces litres dans la cuve ; faux s'il n'y a pas la place. */
+    public static boolean verser(ServerLevel level, BlockPos pos, double litres) {
+        double l = contenu(level, pos);
+        if (l + litres > capacite(level, pos)) return false;
+        set(level, pos, l + litres);
+        return true;
+    }
+
     static void forget(ServerLevel level, BlockPos pos) {
         Reserves r = Reserves.get(level.getServer());
         if (r.map.remove(key(level, pos)) != null) r.setDirty();

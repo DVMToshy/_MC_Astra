@@ -101,10 +101,16 @@ public final class GeneratorApp {
             double fuel = gen.get("carburant").getAsDouble();
             int cap = Math.max(1, gen.get("reservoir").getAsInt()), base = Math.max(1, gen.get("conso").getAsInt());
             double conso = gen.has("consoTotale") ? Math.max(0.1, gen.get("consoTotale").getAsDouble()) : base;
+            // Une cuve reliée compte avec le réservoir.
+            boolean reliee = gen.has("cuves") && gen.get("cuves").getAsInt() > 0;
+            if (reliee) {
+                fuel += gen.get("cuveL").getAsDouble();
+                cap += gen.get("cuveMax").getAsInt();
+            }
             double pct = Math.min(1, fuel / cap);
             int fc = pct < 0.15 ? RED : pct < 0.35 ? AMBER : GREEN;
             round(g, px, cy, half, 76, 8, WHITE);
-            s.text(g, "Carburant", px + 10, cy + 7, MUTED, 0, false);
+            s.text(g, reliee ? "Carburant + cuve" : "Carburant", px + 10, cy + 7, MUTED, 0, false);
             String p = Math.round(pct * 100) + " %";
             s.text(g, p, px + half - 10 - s.width(p, 2), cy + 5, fc, 2, false);
             round(g, px + 10, cy + 22, half - 20, 8, 4, 0xFFE3E8EE);
@@ -115,7 +121,7 @@ public final class GeneratorApp {
 
             int usure = gen.get("usure").getAsInt();
             int mx = px + half + 6;
-            boolean urgent = usure >= 75, conseil = usure >= 50, possible = usure >= 25;
+            boolean urgent = usure >= gen.get("urgent").getAsInt(), conseil = usure >= 50, possible = usure >= 25;
             int uc = urgent ? RED : conseil ? AMBER : GREEN;
             boolean alert = conseil && (now / 600) % 2 == 0;
             round(g, mx, cy, half, 76, 8, conseil ? ((uc & 0x00FFFFFF) | (alert ? 0x30000000 : 0x18000000)) : WHITE);
@@ -127,7 +133,7 @@ public final class GeneratorApp {
             if (usure > 0) round(g, mx + 10, cy + 22, Math.max(6, (half - 20) * usure / 100), 8, 4, uc);
             String state = urgent ? "À faire tout de suite !" : conseil ? "À faire bientôt" : possible ? "Possible" : "Pas besoin";
             s.text(g, s.fit(state, half - 20, 1), mx + 10, cy + 36, uc, 1, false);
-            s.text(g, s.fit(urgent ? "Risque de panne" : "Usure du moteur", half - 20, 0), mx + 10, cy + 49, INK, 0, false);
+            s.text(g, s.fit((urgent ? "Risque de panne" : "Usure du moteur") + (gen.get("pieces").getAsInt() > 0 ? " · " + gen.get("pieces").getAsInt() + "/3 pièces" : ""), half - 20, 0), mx + 10, cy + 49, INK, 0, false);
             s.text(g, s.fit("Tournevis + bouton Maintenance", half - 20, 0), mx + 10, cy + 61, MUTED, 0, false);
             cy += 82;
         }
@@ -176,7 +182,7 @@ public final class GeneratorApp {
         s.button(g, px, cy, 70, 18, "< Retour", LaptopScreen.BLUE, WHITE, () -> detail = false);
         double total = gen.has("consoTotale") ? gen.get("consoTotale").getAsDouble() : 0;
         String head = "Total " + litres(total) + " L/h";
-        if (gen.has("carburant") && total > 0) head += " · reste " + duration(gen.get("carburant").getAsDouble() / total);
+        if (gen.has("carburant") && total > 0) head += " · reste " + duration((gen.get("carburant").getAsDouble() + (gen.has("cuveL") ? gen.get("cuveL").getAsDouble() : 0)) / total);
         s.text(g, s.fit(head, pw - 80, 1), px + 80, cy + 5, INK, 1, false);
         cy += 26;
 

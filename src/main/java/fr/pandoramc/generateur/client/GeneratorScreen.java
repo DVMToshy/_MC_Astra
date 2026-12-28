@@ -2,6 +2,7 @@ package fr.pandoramc.generateur.client;
 
 import fr.pandoramc.generateur.Carburant;
 import fr.pandoramc.generateur.GeneratorMenu;
+import fr.pandoramc.generateur.Piece;
 import fr.pandoramc.inventory.Equipment;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,13 +18,15 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Interface du groupe électrogène (clic droit) : tôle jaune du pupitre KORVAN, case du jerrican, jauge du réservoir
  * (litres, %, autonomie, consommation), jauge d'usure (maintenance conseillée / urgente), boutons Démarrer / Arrêter
- * et Maintenance ; l'inventaire du joueur en dessous.
+ * et Maintenance ; l'inventaire du joueur en dessous. Volet de droite : les pièces d'amélioration et la cuve reliée.
  */
 public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     private static final int W = 240, X = 22, BOX = 20, PITCH = 22, OFF = -10000;
     private static final int YELLOW = 0xFFD9A41E, YELLOW_D = 0xFFA87A10, DARK = 0xFF1C1E22, INK = 0xFF231C08;
     private static final int GREEN = 0xFF4CC870, AMBER = 0xFFF2B33D, RED = 0xFFE5484D;
     private static final int SLOT_X = 18, SLOT_Y = 48, BTN_Y = 124, BTN_H = 18;
+    /** Volet de droite. */
+    private static final int VX = W + 4, VW = 112, VY = 20, VPAS = 26;
 
     private final Player player;
     private int places = -1, invY, invH, bagY, rowsY;
@@ -38,6 +41,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     protected void init() {
         layout();
         super.init();
+        leftPos = Math.max(2, (width - VX - VW) / 2);
         topPos = Math.max(2, (height - imageHeight) / 2);
     }
 
@@ -51,6 +55,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         for (Slot slot : menu.slots) {
             int i = slot.index, bx = OFF, by = OFF;
             if (i == 0) { bx = SLOT_X; by = SLOT_Y; }
+            else if (i < GeneratorMenu.SIZE) { bx = VX + 6; by = VY + (i - 1) * VPAS; }
             else {
                 int inv = i - GeneratorMenu.SIZE + 9;
                 if (inv <= 17) { bx = X + (inv - 9) * PITCH; by = rowsY; }
@@ -102,6 +107,8 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         String tip = null;
         if (menu.getCarried().isEmpty() && hoveredSlot != null && hoveredSlot.index == 0 && !hoveredSlot.hasItem()) {
             tip = "Pose un jerrican : il est vidé dans le réservoir (" + Carburant.JERRICAN + " L)";
+        } else if (menu.getCarried().isEmpty() && hoveredSlot != null && hoveredSlot.index > 0 && hoveredSlot.index < GeneratorMenu.SIZE && !hoveredSlot.hasItem()) {
+            tip = menu.get(GeneratorMenu.VERROU) != 0 ? "Réservé à la faction de ce générateur" : "Pose ici : " + Piece.values()[hoveredSlot.index - 1].nom;
         } else if (in(mouseX, mouseY, btn(1), BTN_Y, 104, BTN_H)) {
             if (etat() == 2) tip = "En panne : répare-le avec le tournevis (clic droit dessus)";
             else if (!maintOk()) tip = "Pas encore utile : possible dès " + Carburant.MAINT_MIN + " % d'usure";
@@ -125,11 +132,56 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     }
 
     @Override
+    protected boolean hasClickedOutside(double mx, double my, int left, int top, int button) {
+        return super.hasClickedOutside(mx, my, left, top, button) && !in(mx, my, leftPos + VX, 0, VW, invY);
+    }
+
+    /** Volet de droite : une ligne par pièce d'amélioration, puis la cuve de gazole. */
+    private void volet(GuiGraphics g, int x, int y) {
+        Ui.smoothRound(g, x, y, VW, invY + 4, 8, YELLOW_D);
+        Ui.smoothRound(g, x, y, VW, invY, 8, YELLOW);
+        g.drawString(font, Ui.modernBold("Améliorations"), x + 8, y + 8, INK, false);
+        for (Piece p : Piece.values()) {
+            int py = y + VY + p.ordinal() * VPAS;
+            boolean la = menu.getSlot(p.slot()).hasItem();
+            Ui.smoothRound(g, x + 6, py, BOX, BOX, 4, la ? 0xFF2E8A4E : 0xFF4A4D52);
+            Ui.smoothRound(g, x + 7, py + 1, BOX - 2, BOX - 2, 3, 0xFF2A2C30);
+            if (!la) g.renderFakeItem(new ItemStack(p.item()), x + 8, py + 2);
+            if (!la) g.fill(net.minecraft.client.renderer.RenderType.guiGhostRecipeOverlay(), x + 7, py + 1, x + 5 + BOX, py - 1 + BOX, 0xB02A2C30);
+            petit(g, Ui.modernBold(p.nom), x + 30, py + 2, INK);
+            petit(g, Ui.modern(p.effet), x + 30, py + 11, la ? 0xFF1D5E33 : 0xFF5A4410);
+        }
+        int cy = y + VY + Piece.values().length * VPAS + 2;
+        g.fill(x + 8, cy - 2, x + VW - 8, cy - 1, 0x50231C08);
+        int n = menu.get(GeneratorMenu.CUVES), max = Math.max(1, menu.get(GeneratorMenu.CUVE_MAX)), l = menu.get(GeneratorMenu.CUVE);
+        g.drawString(font, Ui.modernBold(n > 1 ? n + " cuves reliées" : "Cuve de gazole"), x + 8, cy + 3, INK, false);
+        if (n == 0) {
+            petit(g, Ui.modern("Aucune : relie-la avec des"), x + 8, cy + 16, 0xFF5A4410);
+            petit(g, Ui.modern("tuyaux de carburant"), x + 8, cy + 25, 0xFF5A4410);
+            return;
+        }
+        double pct = Math.min(1, l / (double) max);
+        Ui.smoothRound(g, x + 8, cy + 14, VW - 16, 12, 4, DARK);
+        if (pct > 0) Ui.smoothRound(g, x + 10, cy + 16, Math.max(4, (int) ((VW - 20) * pct)), 8, 3, pct < 0.15 ? RED : pct < 0.35 ? AMBER : GREEN);
+        g.drawString(font, Ui.modern(l + " / " + max + " L"), x + 8, cy + 29, INK, false);
+    }
+
+    /** Texte aux trois quarts de la taille, pour tenir dans le volet. */
+    private void petit(GuiGraphics g, Component c, int x, int y, int color) {
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(0.75F, 0.75F, 1);
+        g.drawString(font, c, 0, 0, color, false);
+        g.pose().popPose();
+    }
+
+    @Override
     protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         int x0 = leftPos, y0 = topPos, w = imageWidth;
         long t = System.currentTimeMillis();
         int etat = etat();
 
+        volet(g, x0 + VX, y0);
         // Tôle jaune du pupitre, bande noire et jaune en haut, rivets.
         Ui.smoothRound(g, x0, y0, w, invY + 4, 8, YELLOW_D);
         Ui.smoothRound(g, x0, y0, w, invY, 8, YELLOW);
@@ -177,24 +229,25 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         for (int k = 1; k < 4; k++) g.fill(gx + gw * k / 4, gy + 12, gx + gw * k / 4 + 1, gy + 22, 0x40000000);
         String l1 = litres(fuel) + " / " + cap + " L";
         g.drawString(font, Ui.modern(l1), gx, gy + 26, INK, false);
-        String auto = "Autonomie " + duration(fuel / conso);
+        String auto = "Autonomie " + duration((fuel + menu.get(GeneratorMenu.CUVE)) / conso);
         Component ac = Ui.modern(auto);
         g.drawString(font, ac, gx + gw - font.width(ac), gy + 26, INK, false);
         g.drawString(font, Ui.modern("Consommation " + litres(conso) + " L/h"), gx, gy + 37, 0xFF5A4410, false);
 
         // Usure.
         double usure = menu.usure();
+        int urgent = Piece.urgent(menu.pieces());
         int uy = y0 + 98;
         g.drawString(font, Ui.modernBold("Usure"), x0 + 14, uy + 2, INK, false);
         int ux = x0 + 58, uw = w - 58 - 14;
         Ui.smoothRound(g, ux, uy, uw, 10, 4, DARK);
-        int uc = usure >= Carburant.MAINT_URGENT ? RED : usure >= Carburant.MAINT_CONSEIL ? AMBER : GREEN;
+        int uc = usure >= urgent ? RED : usure >= Carburant.MAINT_CONSEIL ? AMBER : GREEN;
         if (usure > 0.5) Ui.smoothRound(g, ux + 2, uy + 2, Math.max(3, (int) ((uw - 4) * usure / 100)), 6, 3, uc);
-        int mark = ux + 2 + (int) ((uw - 4) * Carburant.MAINT_URGENT / 100.0);
+        int mark = ux + 2 + (int) ((uw - 4) * urgent / 100.0);
         g.fill(mark, uy - 1, mark + 1, uy + 11, 0x90FFFFFF);
-        String us = (int) usure + " %  ·  " + (usure >= Carburant.MAINT_URGENT ? "maintenance urgente : risque de panne"
+        String us = (int) usure + " %  ·  " + (usure >= urgent ? "maintenance urgente : risque de panne"
                 : usure >= Carburant.MAINT_CONSEIL ? "maintenance conseillée" : usure >= Carburant.MAINT_MIN ? "maintenance possible" : "bon état");
-        g.drawString(font, Ui.modern(us), ux, uy + 12, usure >= Carburant.MAINT_URGENT && (t / 500) % 2 == 0 ? 0xFF8A1E1E : INK, false);
+        g.drawString(font, Ui.modern(us), ux, uy + 12, usure >= urgent && (t / 500) % 2 == 0 ? 0xFF8A1E1E : INK, false);
 
         // Boutons.
         button(g, btn(0), y0 + BTN_Y, etat == 1 ? "Arrêter" : "Démarrer", etat != 2, etat == 1 ? 0xFF3A3D42 : 0xFF2E8A4E, mouseX, mouseY);
@@ -205,7 +258,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         if (places > 0) g.drawString(font, Ui.modern("Sac"), x0 + X, y0 + bagY - 10, 0xFF9A9EA5, false);
         int selected = GeneratorMenu.SIZE + 27 + player.getInventory().selected;
         for (Slot slot : menu.slots) {
-            if (slot.x == OFF || !slot.isActive() || slot.index == 0) continue;
+            if (slot.x == OFF || !slot.isActive() || slot.index < GeneratorMenu.SIZE) continue;
             Ui.smoothRound(g, x0 + slot.x - 2, y0 + slot.y - 2, BOX, BOX, 5, slot.index == selected ? 0x36FFFFFF : 0x14FFFFFF);
         }
         Slot fuelSlot = menu.getSlot(0);
