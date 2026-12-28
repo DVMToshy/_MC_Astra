@@ -22,7 +22,7 @@ import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.server.RegistryLayer;
 import net.minecraft.world.level.storage.PrimaryLevelData;
 
-/** Un nouveau monde en survie est la carte du comté de Harlan : elle est installée juste avant la création du monde. */
+/** Un nouveau monde est la carte du comté de Harlan : elle est installée juste avant la création du monde. */
 @Mixin(CreateWorldScreen.class)
 public abstract class CreateWorldScreenMixin {
     @Shadow
