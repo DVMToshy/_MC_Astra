@@ -33,7 +33,7 @@ a{color:inherit;text-underline-offset:3px}
 .bande{padding:clamp(56px,7vw,96px) max(5vw,20px)}
 .bande>*{max-width:1240px;margin-inline:auto}
 
-.accueil{position:relative;min-height:min(100svh,900px);display:flex;flex-direction:column;justify-content:center;background:#0c0907 url(img/rue.jpg) 72% 50%/cover;overflow:hidden;isolation:isolate}
+.accueil{position:relative;min-height:min(100svh,900px);display:flex;flex-direction:column;justify-content:center;background:#0c0907 url(img/rue.jpg?v=2) 72% 50%/cover;overflow:hidden;isolation:isolate}
 .accueil video{position:absolute;z-index:-1;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:72% 50%;pointer-events:none}
 .accueil video::-webkit-media-controls-start-playback-button{display:none!important}
 .accueil .fige{position:absolute;right:20px;bottom:20px;z-index:1;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;color:#efe6d8;background:#0c0907b3;border:1px solid #efe6d855;cursor:pointer}
@@ -156,11 +156,11 @@ footer p{max-width:1240px;margin:0 auto}
   // Fond animé : la photo reste seule si le visiteur a réduit les animations ou économise ses données.
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) {
     const v = document.createElement('video'), b = document.createElement('button');
-    Object.assign(v, { muted: true, loop: true, autoplay: true, playsInline: true, poster: 'img/rue.jpg' });
+    Object.assign(v, { muted: true, loop: true, autoplay: true, playsInline: true, poster: 'img/rue.jpg?v=2' });
     v.setAttribute('muted', '');
     v.setAttribute('playsinline', '');
     v.setAttribute('aria-hidden', 'true');
-    v.src = innerWidth <= 960 ? 'img/rue-petit.mp4' : 'img/rue.mp4';
+    v.src = innerWidth <= 960 ? 'img/rue-petit.mp4?v=2' : 'img/rue.mp4?v=2';
     v.onerror = () => { v.remove(); b.remove(); };
     b.type = 'button';
     b.className = 'fige';
