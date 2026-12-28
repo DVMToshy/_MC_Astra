@@ -32,8 +32,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public enum Elevage {
     MOUTON("mouton", "Mouton", "Animal d'élevage, donne de la laine", 0xF0E9DA, 0xE2D6C1, new Forme(0.85F, 1.0F, 0.85F, 0.517F, 1.358F),
-            List.of(new Mobs.Variant("Blanc", 0xE8E0CF), new Mobs.Variant("Noir", 0x4A4140), new Mobs.Variant("Tête noire", 0x8A8076)),
-            new String[] {"blanc", "noir", "tete_noire"}, Comportement.PAISIBLE, new Stats(8, 8, 40, 1), new Adopt(120, 30, 2, 60, 60),
+            List.of(new Mobs.Variant("Blanc", 0xE8E0CF), new Mobs.Variant("Noir", 0x4A4140), new Mobs.Variant("Tête noire", 0x8A8076),
+                    new Mobs.Variant("Brun", 0x76543C),
+                    new Mobs.Variant("Gris", 0x9A9693),
+                    new Mobs.Variant("Roux", 0xB9804F),
+                    new Mobs.Variant("Tacheté", 0xA08D78)),
+            new String[] {"blanc", "noir", "tete_noire", "brun", "gris", "roux", "tachete"}, Comportement.PAISIBLE, new Stats(8, 8, 40, 1), new Adopt(120, 30, 2, 60, 60),
             Produit.LAINE, 40, new Voix(() -> SoundEvents.SHEEP_AMBIENT, () -> SoundEvents.SHEEP_HURT, () -> SoundEvents.SHEEP_DEATH, () -> SoundEvents.SHEEP_STEP, 1F),
             new Espece("Bélier", "Brebis", "Agneau", Espece.aliments("herbe"), "du blé, du trèfle ou du foin",
                     List.of(Etape.patienter(15, Espece.ACCROUPI_IMMOBILE, "Accroupis-toi près de lui et ne bouge plus : il viendra te sentir."),
@@ -45,8 +49,12 @@ public enum Elevage {
             List.of(drop("minecraft:mutton", 2, 4, 100), drop("minecraft:leather", 1, 1, 70), drop("pandoramc:laine", 1, 3, 100), drop("pandoramc:os", 1, 2, 60))),
 
     CHEVRE("chevre", "Chèvre", "Animal d'élevage têtu, donne du lait", 0xA9774A, 0x3A2A22, new Forme(0.75F, 1.1F, 0.95F, 0.517F, 1.358F),
-            List.of(new Mobs.Variant("Chamoisée", 0xA9774A), new Mobs.Variant("Blanche", 0xDAD3C4), new Mobs.Variant("Pie", 0x3A3536)),
-            new String[] {"chamoisee", "blanche", "pie"}, Comportement.NEUTRE, new Stats(10, 10, 48, 3), new Adopt(120, 30, 2, 60, 60),
+            List.of(new Mobs.Variant("Chamoisée", 0xA9774A), new Mobs.Variant("Blanche", 0xDAD3C4), new Mobs.Variant("Pie", 0x3A3536),
+                    new Mobs.Variant("Noire", 0x211D1E),
+                    new Mobs.Variant("Tête rousse", 0x8A4526),
+                    new Mobs.Variant("Grise", 0x8C8A8A),
+                    new Mobs.Variant("Tachetée", 0xC08A5C)),
+            new String[] {"chamoisee", "blanche", "pie", "noire", "boer", "grise", "tachetee"}, Comportement.NEUTRE, new Stats(10, 10, 48, 3), new Adopt(120, 30, 2, 60, 60),
             Produit.LAIT, 25, new Voix(() -> SoundEvents.GOAT_AMBIENT, () -> SoundEvents.GOAT_HURT, () -> SoundEvents.GOAT_DEATH, () -> SoundEvents.GOAT_STEP, 1F),
             new Espece("Bouc", "Chèvre", "Chevreau", Espece.aliments("feuillage"), "des feuilles ou de l'herbe",
                     List.of(Etape.donner(Espece.aliments("feuillage"), 2, 5, Espece.TOUJOURS, "Donne-lui 2 fois des feuilles d'arbre ou de l'herbe.", ""),
@@ -57,8 +65,13 @@ public enum Elevage {
             List.of(drop("minecraft:mutton", 1, 3, 100), drop("minecraft:leather", 1, 1, 80), drop("pandoramc:os", 1, 2, 60), drop("pandoramc:tendons", 1, 1, 40))),
 
     VACHE("vache", "Vache", "Animal d'élevage, donne du lait", 0xE2DCD0, 0x2B2728, new Forme(0.98F, 1.5F, 1.3F, 0.922F, 2.421F),
-            List.of(new Mobs.Variant("Pie noire", 0xB9B4AC), new Mobs.Variant("Rousse", 0x9A5530), new Mobs.Variant("Brune", 0x5A4334)),
-            new String[] {"pie_noire", "rousse", "brune"}, Comportement.PAISIBLE, new Stats(20, 9, 40, 4), new Adopt(120, 45, 1, 90, 90),
+            List.of(new Mobs.Variant("Pie noire", 0xB9B4AC), new Mobs.Variant("Rousse", 0x9A5530), new Mobs.Variant("Brune", 0x5A4334),
+                    new Mobs.Variant("Noire", 0x2C2829),
+                    new Mobs.Variant("Blanche", 0xE9E1CF),
+                    new Mobs.Variant("Pie rouge", 0xB8765A),
+                    new Mobs.Variant("Grise", 0xA7A19A),
+                    new Mobs.Variant("Bringée", 0x6A3F28)),
+            new String[] {"pie_noire", "rousse", "brune", "noire", "blanche", "pie_rouge", "grise", "bringee"}, Comportement.PAISIBLE, new Stats(20, 9, 40, 4), new Adopt(120, 45, 1, 90, 90),
             Produit.LAIT, 20, new Voix(() -> SoundEvents.COW_AMBIENT, () -> SoundEvents.COW_HURT, () -> SoundEvents.COW_DEATH, () -> SoundEvents.COW_STEP, 1F),
             new Espece("Taureau", "Vache", "Veau", Espece.aliments("herbe"), "du blé, du trèfle ou du foin",
                     List.of(Etape.donner(Espece.aliments("herbe"), 3, 8, Espece.TOUJOURS, "Donne-lui 3 fois du blé, du trèfle ou du foin, sans te presser.", ""),
@@ -71,8 +84,12 @@ public enum Elevage {
             List.of(drop("pandoramc:boeuf_cru", 3, 6, 100), drop("minecraft:leather", 1, 3, 100), drop("pandoramc:os", 2, 3, 80), drop("pandoramc:tendons", 1, 2, 50))),
 
     COCHON("cochon", "Cochon", "Animal d'élevage, fouille le sol", 0xDDA193, 0xCC7C74, new Forme(0.85F, 0.85F, 0.6F, 0.360F, 0.945F),
-            List.of(new Mobs.Variant("Rose", 0xDDA193), new Mobs.Variant("Tacheté", 0x8E6F6A), new Mobs.Variant("Noir", 0x453C3D)),
-            new String[] {"rose", "tachete", "noir"}, Comportement.PAISIBLE, new Stats(12, 8, 42, 3), new Adopt(90, 30, 5, 60, 60),
+            List.of(new Mobs.Variant("Rose", 0xDDA193), new Mobs.Variant("Tacheté", 0x8E6F6A), new Mobs.Variant("Noir", 0x453C3D),
+                    new Mobs.Variant("Roux", 0xA4583A),
+                    new Mobs.Variant("Ceinturé", 0x8A605A),
+                    new Mobs.Variant("Gris", 0x8A8182),
+                    new Mobs.Variant("Brun", 0x6E4E3A)),
+            new String[] {"rose", "tachete", "noir", "roux", "ceinture", "gris", "brun"}, Comportement.PAISIBLE, new Stats(12, 8, 42, 3), new Adopt(90, 30, 5, 60, 60),
             Produit.RIEN, 0, new Voix(() -> SoundEvents.PIG_AMBIENT, () -> SoundEvents.PIG_HURT, () -> SoundEvents.PIG_DEATH, () -> SoundEvents.PIG_STEP, 1F),
             new Espece("Verrat", "Truie", "Porcelet", Espece.aliments("racines"), "des légumes, des pommes ou du pain",
                     List.of(Etape.jeter(Espece.aliments("racines"), 3, "Jette-lui 3 légumes par terre : il aime fouiller pour manger."),
@@ -83,8 +100,12 @@ public enum Elevage {
             List.of(drop("pandoramc:cotelette_de_porc_crue", 2, 5, 100), drop("minecraft:leather", 1, 1, 60), drop("pandoramc:os", 1, 2, 60))),
 
     POULE("poule", "Poule", "Volaille, pond des œufs", 0xA55C33, 0xC2352E, new Forme(0.4F, 0.45F, 0.36F, 0.189F, 0.476F),
-            List.of(new Mobs.Variant("Rousse", 0xA55C33), new Mobs.Variant("Blanche", 0xE9E3D6), new Mobs.Variant("Noire", 0x2B292E)),
-            new String[] {"rousse", "blanche", "noire"}, Comportement.PAISIBLE, new Stats(4, 6, 35, 1), new Adopt(90, 15, 5, 30, 40),
+            List.of(new Mobs.Variant("Rousse", 0xA55C33), new Mobs.Variant("Blanche", 0xE9E3D6), new Mobs.Variant("Noire", 0x2B292E),
+                    new Mobs.Variant("Cendrée", 0x8B8F98),
+                    new Mobs.Variant("Herminée", 0xC9C4BA),
+                    new Mobs.Variant("Coucou", 0x85848A),
+                    new Mobs.Variant("Dorée", 0xC99545)),
+            new String[] {"rousse", "blanche", "noire", "cendree", "herminee", "coucou", "doree"}, Comportement.PAISIBLE, new Stats(4, 6, 35, 1), new Adopt(90, 15, 5, 30, 40),
             Produit.OEUFS, 15, new Voix(() -> SoundEvents.CHICKEN_AMBIENT, () -> SoundEvents.CHICKEN_HURT, () -> SoundEvents.CHICKEN_DEATH, () -> SoundEvents.CHICKEN_STEP, 1F),
             new Espece("Coq", "Poule", "Poussin", Espece.aliments("graines"), "des graines",
                     List.of(Etape.jeter(Espece.aliments("graines"), 4, "Jette-lui 4 fois des graines par terre."),
@@ -95,8 +116,11 @@ public enum Elevage {
             List.of(drop("pandoramc:poulet_cru", 1, 1, 100), drop("minecraft:feather", 1, 3, 100))),
 
     DINDON("dindon", "Dindon", "Grosse volaille, fait la roue", 0x5E4630, 0xC4332D, new Forme(0.6F, 0.95F, 0.8F, 0.378F, 0.951F),
-            List.of(new Mobs.Variant("Bronze", 0x5E4630), new Mobs.Variant("Blanc", 0xE6E0D4)),
-            new String[] {"bronze", "blanc"}, Comportement.NEUTRE, new Stats(8, 7, 38, 2), new Adopt(90, 20, 4, 40, 50),
+            List.of(new Mobs.Variant("Bronze", 0x5E4630), new Mobs.Variant("Blanc", 0xE6E0D4),
+                    new Mobs.Variant("Noir", 0x2A272D),
+                    new Mobs.Variant("Ardoise", 0x737E8C),
+                    new Mobs.Variant("Roux", 0x7E3A22)),
+            new String[] {"bronze", "blanc", "noir", "ardoise", "roux"}, Comportement.NEUTRE, new Stats(8, 7, 38, 2), new Adopt(90, 20, 4, 40, 50),
             Produit.OEUFS, 40, new Voix(() -> SoundEvents.CHICKEN_AMBIENT, () -> SoundEvents.CHICKEN_HURT, () -> SoundEvents.CHICKEN_DEATH, () -> SoundEvents.CHICKEN_STEP, 0.6F),
             new Espece("Dindon", "Dinde", "Dindonneau", Espece.aliments("graines"), "des graines",
                     List.of(Etape.special(4, "Reste près de lui, debout. Dès qu'il glougloute, réponds-lui en t'accroupissant (4 fois)."),
@@ -117,7 +141,21 @@ public enum Elevage {
 
     public record Voix(Supplier<SoundEvent> cri, Supplier<SoundEvent> blesse, Supplier<SoundEvent> mort, Supplier<SoundEvent> pas, float hauteur) {}
 
-    public record Mutant(String id, String nom, String desc, Stats stats, float grandeur) {}
+    public record Mutant(String id, String nom, String desc, Stats stats, float grandeur) {
+        private boolean feminin() {
+            return id.endsWith("mutante");
+        }
+
+        /** Fichiers des textures, dans l'ordre des {@link #variantes}. */
+        public String[] pelages() {
+            return new String[] {feminin() ? "mutante" : "mutant", "cendre", "ecorche", "moisi"};
+        }
+
+        List<Mobs.Variant> variantes() {
+            String e = feminin() ? "e" : "";
+            return List.of(new Mobs.Variant("Mutant" + e, 0x8E4344), new Mobs.Variant("Cendré" + e, 0xB9B4AE), new Mobs.Variant("Écorché" + e, 0xB0483C), new Mobs.Variant("Moisi" + e, 0x7A8A54));
+        }
+    }
 
     /** Ce qu'il donne vivant, et le nom du réglage qui dit en combien de temps. */
     public enum Produit {
@@ -215,7 +253,7 @@ public enum Elevage {
         for (Elevage e : values()) {
             List<Mobs.Anim> anims = List.of(new Mobs.Anim("idle", "Repos"), new Mobs.Anim("mange", "Mange"), new Mobs.Anim("marche", "Marche"), new Mobs.Anim("course", "Course"),
                     new Mobs.Anim("cri", "Cri"), new Mobs.Anim("secoue", "S'ébroue"), new Mobs.Anim("morsure", "Morsure"), new Mobs.Anim("mort", "Mort"));
-            list.add(new Mobs.Def(e.mutant.id(), e.mutant.nom(), e.mutant.desc(), 0x9A3F3B, e.typeMutant, List.of(new Mobs.Variant("Mutant", 0x8E4344)), anims,
+            list.add(new Mobs.Def(e.mutant.id(), e.mutant.nom(), e.mutant.desc(), 0x9A3F3B, e.typeMutant, e.mutant.variantes(), anims,
                     reglages(e.mutant.stats(), "Dégâts de morsure"), Comportement.settings(Comportement.AGRESSIF, 18, 14, 5, 6, 12, 32)));
         }
         return list;
@@ -245,6 +283,15 @@ public enum Elevage {
             list.add(new Marques.Ligne(PandoraMC.MODID + ":" + e.mutant.id(), e.mutant.nom(), Blessure.MORSURE));
         }
         return list;
+    }
+
+    /** Nombre de couleurs de ce mob dans la version 0.1.509, qui ne le notait pas dans la sauvegarde ; 0 = pas un animal d'élevage. */
+    static int couleursAvant(String mob) {
+        for (Elevage e : values()) {
+            if (e.id.equals(mob)) return e == DINDON ? 2 : 3;
+            if (e.mutant.id().equals(mob)) return 1;
+        }
+        return 0;
     }
 
     static void attributs(java.util.function.BiConsumer<EntityType<? extends LivingEntity>, AttributeSupplier> put) {

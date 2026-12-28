@@ -265,7 +265,7 @@ public class PandoraMCClient {
             float ombre = e.forme.largeur() * 0.6F;
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.type.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context, e.id, e.pelages, ombre));
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.typeMutant.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
-                    e.mutant.id(), fr.pandoramc.mob.BetailMutant.pelage(e), ombre));
+                    e.mutant.id(), e.mutant.pelages(), ombre));
         }
         for (fr.pandoramc.mob.Gibier.Espece e : fr.pandoramc.mob.Gibier.Espece.values()) {
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Gibier.type(e), context ->
