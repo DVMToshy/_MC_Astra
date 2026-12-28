@@ -1,0 +1,25 @@
+{
+  "name": "Viande mutante cuite",
+  "description": "Même grillée, elle sent mauvais.",
+  "tab": "ingredients",
+  "type": "food",
+  "stack": 64,
+  "food": {
+    "nutrition": 5,
+    "saturation": 0.4,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 15,
+        "chance": 40
+      },
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 8,
+        "chance": 20
+      }
+    ]
+  }
+}
