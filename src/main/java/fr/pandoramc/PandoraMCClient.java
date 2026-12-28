@@ -66,6 +66,7 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::registerModels);
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::wrap);
         modEventBus.addListener(fr.pandoramc.agriculture.client.TuyauModel::wrap);
+        modEventBus.addListener(fr.pandoramc.generateur.client.GeneratorModel::wrap);
         modEventBus.addListener(fr.pandoramc.agriculture.client.RampeModel::wrap);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::registerModels);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::wrap);

@@ -3,6 +3,7 @@ package fr.pandoramc.generateur;
 import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.agriculture.TuyauBlock;
 import fr.pandoramc.content.ContentBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -17,11 +18,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -32,6 +37,9 @@ import net.minecraft.world.phys.Vec3;
  * des textures animées ; la fumée et les étincelles sont des particules (positions en pixels du modèle tourné vers le nord).
  */
 public class GeneratorBlock extends ContentBlock {
+    /** Les pièces d'amélioration montées, un bit par {@link Piece} : le client les dessine sur le moteur. */
+    public static final IntegerProperty PIECES = IntegerProperty.create("pieces", 0, (1 << Piece.values().length) - 1);
+
     public enum Etat { ETEINT, ALLUME, PANNE }
 
 
@@ -46,6 +54,29 @@ public class GeneratorBlock extends ContentBlock {
         this.allume = allume;
         this.panne = panne;
         this.codec = simpleCodec(p -> new GeneratorBlock(p, boxes, etat, eteint, allume, panne));
+        registerDefaultState(defaultBlockState().setValue(PIECES, 0));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(PIECES);
+    }
+
+    /** Met le modèle à jour quand une pièce vient d'être montée ou retirée. */
+    BlockState montrer(ServerLevel level, BlockPos pos, BlockState state, int pieces) {
+        int avant = state.getValue(PIECES);
+        if (avant == pieces) return state;
+        BlockState s = state.setValue(PIECES, pieces);
+        level.setBlock(pos, s, Block.UPDATE_ALL);
+        level.playSound(null, pos, (pieces & ~avant) != 0 ? SoundEvents.SMITHING_TABLE_USE : SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.BLOCKS, 0.7F, 0.9F);
+        return s;
+    }
+
+    /** Châssis renforcé : trois fois plus long à casser. */
+    @Override
+    protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+        return super.getDestroyProgress(state, player, level, pos) / (Piece.CHASSIS.dans(state.getValue(PIECES)) ? 3 : 1);
     }
 
     /** "generateur": {"eteint": id, "allume": id, "panne": id} ; l'état de ce bloc = celui qui porte son id. */
@@ -120,7 +151,7 @@ public class GeneratorBlock extends ContentBlock {
     private static void become(Level level, BlockPos pos, BlockState state, ResourceLocation id) {
         Block target = BuiltInRegistries.BLOCK.get(id);
         if (!(target instanceof GeneratorBlock)) return;
-        level.setBlock(pos, target.defaultBlockState().setValue(FACING, state.getValue(FACING)), Block.UPDATE_ALL);
+        level.setBlock(pos, target.defaultBlockState().setValue(FACING, state.getValue(FACING)).setValue(PIECES, state.getValue(PIECES)), Block.UPDATE_ALL);
     }
 
     private static boolean repairs(ItemStack stack) {
@@ -130,6 +161,8 @@ public class GeneratorBlock extends ContentBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
+        // Tuyau en main : on le pose contre le générateur.
+        if (stack.getItem() instanceof BlockItem b && TuyauBlock.carburant(b.getBlock().defaultBlockState())) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if (etat != Etat.PANNE || !repairs(stack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (player instanceof net.minecraft.server.level.ServerPlayer sp) Reparation.start(sp, pos);
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -178,10 +211,11 @@ public class GeneratorBlock extends ContentBlock {
         return super.getStateForPlacement(context);
     }
 
-    /** Un admin qui pose un générateur règle tout de suite sa faction (nom, couleur…). */
+    /** Les tuyaux de carburant déjà posés à côté s'y branchent. Un admin qui le pose règle tout de suite sa faction (nom, couleur…). */
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide) TuyauBlock.brancher(level, pos);
         if (level instanceof ServerLevel sl && placer instanceof net.minecraft.server.level.ServerPlayer sp && BaseAdmin.isAdmin(sp)) {
             BaseAdmin.open(sp, sl, pos);
         }

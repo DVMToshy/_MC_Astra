@@ -1,11 +1,14 @@
 package fr.pandoramc.generateur;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.agriculture.TuyauBlock;
+import fr.pandoramc.carburant.Pompage;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -53,6 +56,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * - Usure : elle monte quand il tourne (100 % en 2 h avec des pannes « normales », 4 h « rares », 1 h « fréquentes »,
  *   jamais si les pannes sont coupées). Au-delà de 75 % il peut tomber en panne, à 100 % il casse à coup sûr.
  *   La maintenance (mini-jeu, avec le tournevis) la remet à zéro ; possible dès 25 %, conseillée à 50 %.
+ * - Cuve de gazole reliée par des tuyaux de carburant : elle remplit le réservoir au fur et à mesure.
+ * - Pièces d'amélioration (voir {@link Piece}) : moins d'usure, moins de pannes, plus résistant.
  * Clic droit sur le générateur : son interface (jerrican, jauges, démarrer / arrêter, maintenance).
  */
 public final class Carburant {
@@ -102,19 +107,40 @@ public final class Carburant {
 
     // --- Données ------------------------------------------------------------------------------------
 
-    /** Un générateur : carburant (litres), usure (%), case du jerrican. */
+    /** Un générateur : carburant (litres), usure (%), case du jerrican puis une case par pièce d'amélioration. */
     static final class Tank extends SimpleContainer {
         final Data data;
         double fuel, usure;
+        /** Les cuves reliées, et quand on les a cherchées. */
+        private List<BlockPos> cuves = List.of();
+        private int vuVersion = -1;
+        private long vuHeure;
 
         Tank(Data data) {
-            super(1);
+            super(GeneratorMenu.SIZE);
             this.data = data;
+        }
+
+        /** Les pièces montées, un bit par pièce. */
+        int pieces() {
+            int bits = 0;
+            for (Piece p : Piece.values()) if (p.est(getItem(p.slot()))) bits |= 1 << p.ordinal();
+            return bits;
+        }
+
+        List<BlockPos> cuves(ServerLevel level, BlockPos pos) {
+            long h = level.getGameTime();
+            if (vuVersion != TuyauBlock.version() || Math.abs(h - vuHeure) >= 200) {
+                cuves = TuyauBlock.cuvesDeGazole(level, pos);
+                vuVersion = TuyauBlock.version();
+                vuHeure = h;
+            }
+            return cuves;
         }
 
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
-            return isFuel(stack);
+            return slot == 0 ? isFuel(stack) : Piece.values()[slot - 1].est(stack);
         }
 
         @Override
@@ -140,9 +166,9 @@ public final class Carburant {
                 Tank tank = new Tank(d);
                 tank.fuel = t.getDouble("Carburant");
                 tank.usure = t.getDouble("Usure");
-                NonNullList<ItemStack> items = NonNullList.withSize(1, ItemStack.EMPTY);
+                NonNullList<ItemStack> items = NonNullList.withSize(GeneratorMenu.SIZE, ItemStack.EMPTY);
                 ContainerHelper.loadAllItems(t, items, registries);
-                tank.setItem(0, items.get(0));
+                for (int k = 0; k < items.size(); k++) tank.setItem(k, items.get(k));
                 d.tanks.put(t.getString("Cle"), tank);
             }
             return d;
@@ -208,7 +234,17 @@ public final class Carburant {
         o.addProperty("conso", conso(server, key));
         o.addProperty("consoTotale", Math.round(totalConso(server, key) * 10) / 10.0);
         o.addProperty("usure", (int) Math.floor(t.usure));
-        o.addProperty("usureH", usureHours(pannes(server, key)));
+        int pieces = t.pieces();
+        o.addProperty("usureH", usureHours(pannes(server, key)) * Piece.endurance(pieces));
+        o.addProperty("urgent", Piece.urgent(pieces));
+        o.addProperty("pieces", Integer.bitCount(pieces));
+        ServerLevel level = Bases.level(server, key);
+        if (level != null && level.isLoaded(Bases.pos(key))) {
+            List<BlockPos> cuves = t.cuves(level, Bases.pos(key));
+            o.addProperty("cuves", cuves.size());
+            o.addProperty("cuveL", Math.round(contenu(level, cuves) * 10) / 10.0);
+            o.addProperty("cuveMax", capacite(level, cuves));
+        }
         // Détail de la consommation : le moteur, puis chaque appareil branché (appli Générateur).
         com.google.gson.JsonArray list = new com.google.gson.JsonArray();
         com.google.gson.JsonObject engine = new com.google.gson.JsonObject();
@@ -222,6 +258,17 @@ public final class Carburant {
         fr.pandoramc.agriculture.Courant.consumers(server, key, gp, list);
         o.add("consos", list);
     }
+
+    private static double contenu(ServerLevel level, List<BlockPos> cuves) {
+        return cuves.stream().mapToDouble(c -> Pompage.contenu(level, c)).sum();
+    }
+
+    private static int capacite(ServerLevel level, List<BlockPos> cuves) {
+        return cuves.stream().mapToInt(c -> Pompage.capacite(level, c)).sum();
+    }
+
+    /** Litres par seconde qui passent de la cuve au réservoir. */
+    private static final double DEBIT = 2;
 
     // --- Tour de jeu : consommation, usure, pannes -------------------------------------------------
 
@@ -238,19 +285,31 @@ public final class Carburant {
             BlockState state = level.getBlockState(pos);
             if (!(state.getBlock() instanceof GeneratorBlock gen)) continue;
             Tank t = tank(server, key);
+            int pieces = t.pieces();
+            state = gen.montrer(level, pos, state, pieces);
+            List<BlockPos> cuves = t.cuves(level, pos);
             int cap = reservoir(server, key);
-            // Jerrican posé : on le vide dans le réservoir dès qu'il y a au moins 10 L de place.
-            if (isFuel(t.getItem(0)) && cap - t.fuel >= 10) {
+            // Jerrican posé : on le vide dans le réservoir dès qu'il y a au moins 10 L de place, sinon dans une cuve reliée.
+            boolean place = cap - t.fuel >= 10;
+            if (isFuel(t.getItem(0)) && (place || cuves.stream().anyMatch(c -> Pompage.verser(level, c, JERRICAN)))) {
                 // Le jerrican vidé reste dans la case : on le reprend pour aller le remplir (draisine, cuve...).
                 t.setItem(0, emptied(t.getItem(0)));
-                t.fuel = Math.min(cap, t.fuel + JERRICAN);
+                if (place) t.fuel = Math.min(cap, t.fuel + JERRICAN);
                 t.setChanged();
                 level.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.6F, 0.7F);
             }
             if (t.fuel > cap) t.fuel = cap;
+            double manque = Math.min(DEBIT, cap - t.fuel);
+            for (BlockPos c : cuves) {
+                if (manque <= 0) break;
+                double pris = Pompage.puiser(level, c, manque);
+                manque -= pris;
+                t.fuel += pris;
+                if (pris > 0) d.setDirty();
+            }
             if (gen.etat() != GeneratorBlock.Etat.ALLUME) continue;
             t.fuel = Math.max(0, t.fuel - totalConso(server, key) / 3600.0);
-            double hours = usureHours(pannes(server, key));
+            double hours = usureHours(pannes(server, key)) * Piece.endurance(pieces);
             if (hours > 0) t.usure = Math.min(100, t.usure + 100 / (hours * 3600));
             d.setDirty();
             if (t.fuel <= 0) {
@@ -259,9 +318,7 @@ public final class Carburant {
                 notify(level, pos, "Panne sèche : le générateur n'a plus de carburant.");
                 continue;
             }
-            boolean breaks = t.usure >= 100
-                    || (t.usure >= MAINT_URGENT && level.random.nextDouble() < (t.usure - MAINT_URGENT) / (100 - MAINT_URGENT) / 300.0);
-            if (breaks) gen.breakDown(level, pos, state);
+            if (level.random.nextDouble() < Piece.risque(pieces, t.usure)) gen.breakDown(level, pos, state);
         }
     }
 
@@ -296,7 +353,10 @@ public final class Carburant {
                         GeneratorBlock.Etat e = Bases.etat(level, pos);
                         yield e == null ? 0 : e.ordinal();
                     }
-                    case GeneratorMenu.USURE_H -> (int) Math.round(usureHours(pannes(server, key)) * 10);
+                    case GeneratorMenu.CUVES -> t.cuves(level, pos).size();
+                    case GeneratorMenu.CUVE -> (int) Math.min(Short.MAX_VALUE, contenu(level, t.cuves(level, pos)));
+                    case GeneratorMenu.CUVE_MAX -> Math.min(Short.MAX_VALUE, capacite(level, t.cuves(level, pos)));
+                    case GeneratorMenu.VERROU -> Bases.locked(level, pos, player) ? 1 : 0;
                     default -> 0;
                 };
             }
@@ -331,7 +391,7 @@ public final class Carburant {
             }
             if (gen.etat() == GeneratorBlock.Etat.ETEINT && t.fuel <= 0.05) {
                 level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.8F, 0.6F);
-                player.displayClientMessage(Component.literal("Réservoir vide : mets un jerrican dans le générateur."), true);
+                player.displayClientMessage(Component.literal("Réservoir vide : mets un jerrican, ou relie une cuve pleine."), true);
                 return;
             }
             gen.toggle(level, pos, state);
@@ -357,7 +417,7 @@ public final class Carburant {
         return isTool(player.getOffhandItem());
     }
 
-    /** Générateur cassé : le jerrican posé dedans tombe par terre. */
+    /** Générateur cassé : le jerrican posé dedans et ses pièces tombent par terre. */
     static void dropAll(ServerLevel level, BlockPos pos) {
         Data d = Data.get(level.getServer());
         Tank t = d.tanks.remove(Bases.key(level, pos));
