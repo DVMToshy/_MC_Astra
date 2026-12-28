@@ -114,15 +114,15 @@ public final class Butin {
 
     /** Butin de départ des mobs qui ont leurs items de dépeçage (cuir, viande, os, œil, tendons) ; modifiable en jeu. */
     /** Parties du corps propres à chaque animal (ajoutées une fois aux réglages déjà enregistrés). */
-    private static final Map<String, List<Drop>> PARTS = Map.of(
-            Fossoyeur.ID, List.of(skin("griffe_de_fossoyeur", 1, 3, 60), skin("croc_de_fossoyeur", 1, 2, 50)),
-            Veilleur.ID, List.of(skin("doigt_de_veilleur", 1, 2, 60), skin("machoire_de_veilleur", 1, 1, 25)),
-            Rat.ID, List.of(skin("queue_de_rat", 1, 1, 70), skin("incisives_de_rat", 1, 1, 40)),
-            Mulot.ID, List.of(skin("queue_de_mulot", 1, 1, 70)),
-            RatonLaveur.ID, List.of(skin("peau_de_raton_laveur", 1, 1, 100), skin("queue_de_raton_laveur", 1, 1, 80),
-                    skin("patte_de_raton_laveur", 1, 2, 50)),
-            Chenille.ID, List.of(skin("poils_urticants", 1, 3, 80), skin("filaments_de_chenille", 1, 2, 80), skin("epines_de_chenille", 1, 2, 80),
-                    skin("glande_luisante", 1, 1, 80), skin("corne_de_chenille", 1, 2, 80)));
+    private static final Map<String, List<Drop>> PARTS = Map.ofEntries(
+            Map.entry(Fossoyeur.ID, List.of(skin("griffe_de_fossoyeur", 1, 3, 60), skin("croc_de_fossoyeur", 1, 2, 50))),
+            Map.entry(Veilleur.ID, List.of(skin("doigt_de_veilleur", 1, 2, 60), skin("machoire_de_veilleur", 1, 1, 25))),
+            Map.entry(Rat.ID, List.of(skin("queue_de_rat", 1, 1, 70), skin("incisives_de_rat", 1, 1, 40))),
+            Map.entry(Mulot.ID, List.of(skin("queue_de_mulot", 1, 1, 70))),
+            Map.entry(RatonLaveur.ID, List.of(skin("peau_de_raton_laveur", 1, 1, 100), skin("queue_de_raton_laveur", 1, 1, 80),
+                    skin("patte_de_raton_laveur", 1, 2, 50))),
+            Map.entry(Chenille.ID, List.of(skin("poils_urticants", 1, 3, 80), skin("filaments_de_chenille", 1, 2, 80), skin("epines_de_chenille", 1, 2, 80),
+                    skin("glande_luisante", 1, 1, 80), skin("corne_de_chenille", 1, 2, 80))));
 
     /** Items qui ne viennent que d'une variante de chenille (ex. la corne, de la cornue). */
     private static final Map<String, String> VARIANTES = Map.of(
@@ -144,16 +144,20 @@ public final class Butin {
         return List.copyOf(out);
     }
 
-    private static final Map<String, Entry> BASE = Map.of(
-            Fossoyeur.ID, new Entry(CORPS_DEF, COUPES_DEF, withParts(Fossoyeur.ID, List.of(skin("cuir_fossoyeur", 1, 2, 100), skin("viande_de_fossoyeur", 2, 3, 100),
-                    skin("os", 1, 2, 70), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 50)))),
-            Veilleur.ID, new Entry(CORPS_DEF, 5, withParts(Veilleur.ID, List.of(skin("cuir_veilleur", 1, 2, 100), skin("viande_de_veilleur", 2, 4, 100),
-                    skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60)))),
-            Rat.ID, new Entry(CORPS_DEF, 2, withParts(Rat.ID, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30)))),
-            Mulot.ID, new Entry(CORPS_DEF, 2, withParts(Mulot.ID, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20)))),
-            RatonLaveur.ID, new Entry(CORPS_DEF, 3, withParts(RatonLaveur.ID, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50)))),
-            Chenille.ID, new Entry(CORPS_DEF, 2, withParts(Chenille.ID, List.of(skin("chair_de_chenille", 1, 2, 100), skin("soie_de_chenille", 1, 2, 60)))),
-            Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN));
+    private static final Map<String, Entry> BASE = Map.ofEntries(
+            Map.entry(Fossoyeur.ID, new Entry(CORPS_DEF, COUPES_DEF, withParts(Fossoyeur.ID, List.of(skin("cuir_fossoyeur", 1, 2, 100), skin("viande_de_fossoyeur", 2, 3, 100),
+                    skin("os", 1, 2, 70), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 50))))),
+            Map.entry(Veilleur.ID, new Entry(CORPS_DEF, 5, withParts(Veilleur.ID, List.of(skin("cuir_veilleur", 1, 2, 100), skin("viande_de_veilleur", 2, 4, 100),
+                    skin("os", 1, 3, 80), skin("oeil", 1, 2, 40), skin("tendons", 1, 3, 60))))),
+            Map.entry(Rat.ID, new Entry(CORPS_DEF, 2, withParts(Rat.ID, List.of(skin("peau_de_rat", 1, 1, 100), skin("viande_de_rat", 1, 1, 100), skin("os", 1, 1, 30))))),
+            Map.entry(Mulot.ID, new Entry(CORPS_DEF, 2, withParts(Mulot.ID, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))))),
+            Map.entry(RatonLaveur.ID, new Entry(CORPS_DEF, 3, withParts(RatonLaveur.ID, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50))))),
+            Map.entry(Chenille.ID, new Entry(CORPS_DEF, 2, withParts(Chenille.ID, List.of(skin("chair_de_chenille", 1, 2, 100), skin("soie_de_chenille", 1, 2, 60))))),
+            Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)),
+            Map.entry(Chien.ID, new Entry(CORPS_DEF, 3, List.of(skin("os", 1, 2, 80), skin("tendons", 1, 1, 40)))),
+            Map.entry(Chat.ID, new Entry(CORPS_DEF, 2, List.of(skin("os", 1, 1, 50)))),
+            Map.entry(ChienMutant.ID, new Entry(CORPS_DEF, COUPES_DEF, List.of(skin("viande_mutante", 2, 3, 100), skin("os", 1, 3, 80), skin("oeil", 1, 1, 40), skin("tendons", 1, 2, 50)))),
+            Map.entry(ChatMutant.ID, new Entry(CORPS_DEF, 3, List.of(skin("viande_mutante", 1, 2, 100), skin("os", 1, 2, 60), skin("oeil", 1, 3, 50)))));
 
     /** Cerf, biche, sanglier, castor, lièvre et leurs mutants. */
     private static final Map<String, Entry> GIBIER = Gibier.butins();

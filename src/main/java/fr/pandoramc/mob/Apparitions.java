@@ -55,7 +55,12 @@ public final class Apparitions {
     }
 
     /** Un animal par ligne. */
-    private static final Map<String, Regle> REGLES = regles(Map.ofEntries(), Gibier.regles());
+    private static final Map<String, Regle> REGLES = regles(Map.ofEntries(
+            // Chiens et chats : errants ; les mutants seulement si on leur met un nombre.
+            Map.entry(Chien.ID, new Regle(1, 2, Milieu.PRE)),
+            Map.entry(Chat.ID, new Regle(1, 1, Milieu.PRE)),
+            Map.entry(ChienMutant.ID, new Regle(1, 2, Milieu.PRE)),
+            Map.entry(ChatMutant.ID, new Regle(1, 1, Milieu.PRE))), Gibier.regles());
 
     @SafeVarargs
     private static Map<String, Regle> regles(Map<String, Regle>... groupes) {
