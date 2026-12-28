@@ -222,13 +222,13 @@ public final class TraineClient {
         Genou.plier(part, k * (0.08F + 1.5F * coup));
     }
 
-    /** À la première personne, Minecraft ne dessine pas le corps : ici on voit ses jambes dans la gueule. */
+    /** À la première personne, Minecraft ne dessine pas le corps : ici on voit ses jambes dans la gueule, ou sous les rats. */
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || event.getCamera().isDetached() || event.getCamera().getEntity() != p || monstre(p) == null || !ETATS.containsKey(p)) return;
+        if (p == null || event.getCamera().isDetached() || event.getCamera().getEntity() != p || (monstre(p) == null || !ETATS.containsKey(p)) && !(MareeClient.tenu() && MareeClient.couche(p, 1F) > 0.92F)) return;
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         Vec3 ici = p.getPosition(partial).subtract(event.getCamera().getPosition());
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -246,8 +246,10 @@ public final class TraineClient {
 
     /** Appelé à la fin de Camera.setup : il relève la tête pour voir ce qui le tient. */
     public static @Nullable Vec3 oeil(Entity entity, boolean detached, Vec3 position, float partial) {
-        Etat e = detached || !(entity instanceof Player p) || entity != Minecraft.getInstance().player ? null : ETATS.get(p);
-        return e == null ? null : position.add(0, 0.22 * doux(Mth.lerp(partial, e.kO, e.k)), 0);
+        if (detached || !(entity instanceof Player p) || entity != Minecraft.getInstance().player) return null;
+        Etat e = ETATS.get(p);
+        float k = e == null ? MareeClient.couche(p, partial) : doux(Mth.lerp(partial, e.kO, e.k));
+        return k <= 0F ? null : position.add(0, 0.22 * k, 0);
     }
 
     @SubscribeEvent
