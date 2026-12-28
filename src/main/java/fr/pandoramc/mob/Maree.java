@@ -200,7 +200,8 @@ public final class Maree {
         // Un rat de moins : les autres se répartissent de nouveau autour du joueur.
         if (rats.size() != places) {
             places = rats.size();
-            for (int i = 0; i < places; i++) rats.get(i).rejoindre(this, i, places);
+            if (phase == ENGLOUTIT) repartir();
+            else for (int i = 0; i < places; i++) rats.get(i).rejoindre(this, i, places);
         }
         // Trop peu de survivants pour tenir quelqu'un.
         if (rats.size() < Math.max(2, (stat("nombre") + 1) / 2) || !rats.get(0).brain().validTarget(cible)) return false;
@@ -334,12 +335,12 @@ public final class Maree {
         return true;
     }
 
-    /** Chacun prend la place libre la plus proche, pour ne pas se croiser ; le premier arrivé monte sur le joueur. */
+    /** Chacun prend la place libre la plus proche, pour ne pas se croiser. */
     private void repartir() {
         List<RatMutant> reste = new ArrayList<>(rats);
         rats.clear();
         for (int i = 0; i < places; i++) {
-            Vec3 la = i == 0 ? cible.position() : cible.position().add(place(i, places, axe).ou());
+            Vec3 la = cible.position().add(place(i, places, axe).ou());
             RatMutant r = java.util.Collections.min(reste, java.util.Comparator.comparingDouble(a -> a.distanceToSqr(la)));
             reste.remove(r);
             rats.add(r);

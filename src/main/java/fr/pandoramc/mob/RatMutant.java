@@ -270,7 +270,7 @@ public class RatMutant extends Fauve {
 
     @Override
     protected void pushEntities() {
-        if (etapeMaree() == Maree.RIEN) super.pushEntities();
+        if (etapeMaree() == Maree.RIEN && isAlive()) super.pushEntities();
     }
 
     @Override
