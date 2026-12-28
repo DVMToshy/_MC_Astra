@@ -328,6 +328,15 @@ public final class Mobs {
                       Supplier<? extends EntityType<? extends LivingEntity>> type,
                       List<Variant> variants, List<Anim> anims, List<Stat> stats,
                       List<Comportement.Setting> ai) {
+        public Def {
+            // Les mutants s'en prennent à tous les animaux, le loup chasse ; l'ours peut chasser si on le règle.
+            if (famille == Famille.MUTANT || famille == Famille.PREDATEUR) {
+                List<Comportement.Setting> tous = new java.util.ArrayList<>(ai);
+                tous.addAll(Comportement.chasse(!id.equals(Ours.ID), famille == Famille.MUTANT ? 5 : 90));
+                ai = List.copyOf(tous);
+            }
+        }
+
         public @Nullable Stat stat(String key) {
             for (Stat s : stats) if (s.key().equals(key)) return s;
             for (Comportement.Setting a : ai) if (a.stat().key().equals(key)) return a.stat();

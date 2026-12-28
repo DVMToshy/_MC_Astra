@@ -38,6 +38,8 @@ public enum Comportement {
 
     /** Clés des réglages de comportement (communes à tous les monstres). */
     public static final String KEY = "comportement", DEAF = "sourd", BLIND = "aveugle";
+    /** Chasse les autres animaux (voir {@link Chasse}), et combien de secondes il s'arrête après une prise. */
+    public static final String CHASSE = "chasse", CHASSE_PAUSE = "chasse_pause";
 
     /** Un réglage de comportement et les comportements pour lesquels il sert (un bit par comportement). */
     public record Setting(Mobs.Stat stat, int mask) {
@@ -50,6 +52,13 @@ public enum Comportement {
         int m = 0;
         for (Comportement c : list) m |= 1 << c.ordinal();
         return m;
+    }
+
+    /** Les réglages d'un mob qui peut s'en prendre aux animaux. */
+    static List<Setting> chasse(boolean active, int pause) {
+        int m = mask(NEUTRE, AGRESSIF, TRES_AGRESSIF);
+        return List.of(new Setting(new Mobs.Stat(CHASSE, "Chasse les animaux", "", 0, 1, active ? 1 : 0, 1), m),
+                new Setting(new Mobs.Stat(CHASSE_PAUSE, "Pause après une prise", "s", 0, 600, pause, 1), m));
     }
 
     private static final int ALL = (1 << values().length) - 1;

@@ -54,6 +54,10 @@ public final class Cerveau {
     private int vue, ouie, peur, cachette, approche, abandon, memoire, rage, meute;
     /** Curieux : il ne revient pas tout de suite après avoir fui ou s'être lassé. */
     private long calmUntil = 0;
+    /** Ceux qui chassent avec lui (la meute) : après une prise, ils s'arrêtent ensemble. */
+    public java.util.function.Supplier<java.util.List<Cerveau>> groupe = java.util.List::of;
+    /** Après une prise, il ne cherche plus d'animal avant ce moment. */
+    private long repuUntil = 0;
 
     public Cerveau(PathfinderMob mob, String id, DoubleSupplier walk) {
         this.mob = mob;
@@ -104,6 +108,8 @@ public final class Cerveau {
         if (fights) targets.addGoal(2, fr.pandoramc.station.MerchantTargets.goal(mob, e -> !spare.test(e)));
         // Bandits réglés « Attaqué par les mobs » (un bandit, lui, épargne toujours les autres bandits).
         if (fights) targets.addGoal(2, fr.pandoramc.station.MerchantTargets.banditGoal(mob, e -> !spare.test(e)));
+        // Les autres animaux passent après les joueurs, les marchands et les bandits.
+        if (fights && stat.applyAsInt(Comportement.CHASSE) != 0) targets.addGoal(3, new ProieGoal());
     }
 
     // ---- sens ----
@@ -431,6 +437,70 @@ public final class Cerveau {
             target = null;
             AttributeInstance speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
             if (speed != null) speed.removeModifier(RAGE);
+        }
+    }
+
+    /**
+     * Chasse aux animaux (loups, mutants) : le plus proche qu'il voit ou entend. Il renonce à une proie
+     * qu'il n'arrive pas à toucher, et s'arrête un moment après une prise.
+     */
+    private class ProieGoal extends Goal {
+        /** Sans la blesser pendant ce temps, il laisse filer sa proie, et ne la reprend pas tout de suite. */
+        private static final int PATIENCE = 300, OUBLI = 600;
+        private LivingEntity target, perdue;
+        private long perdueUntil, dernier;
+        private float vie;
+
+        ProieGoal() {
+            setFlags(EnumSet.of(Goal.Flag.TARGET));
+        }
+
+        private boolean sent(LivingEntity e) {
+            double d = mob.distanceToSqr(e), pres = deaf ? TOUCH : Math.max(TOUCH, ouie * 0.4);
+            return d <= pres * pres || !blind && d <= (double) vue * vue && mob.getSensing().hasLineOfSight(e);
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.getTarget() != null || mob.getRandom().nextInt(reducedTickDelay(20)) != 0) return false;
+            long now = mob.level().getGameTime();
+            if (now < repuUntil) return false;
+            double r = blind ? ouie : vue;
+            target = mob.level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(r, 8, r),
+                            e -> e != mob && Chasse.proie(mob, e) && prey(e) && (e != perdue || now >= perdueUntil)).stream()
+                    .sorted(java.util.Comparator.comparingDouble(mob::distanceToSqr)).limit(8).filter(this::sent).findFirst().orElse(null);
+            return target != null;
+        }
+
+        @Override
+        public void start() {
+            mob.setTarget(target);
+            vie = target.getHealth();
+            dernier = mob.level().getGameTime();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            if (!prey(target) || mob.getTarget() != target) return false;
+            if (mob.distanceToSqr(target) > (double) abandon * abandon) return false;
+            long now = mob.level().getGameTime();
+            if (target.getHealth() < vie) dernier = now;
+            vie = target.getHealth();
+            if (now - dernier <= PATIENCE) return true;
+            perdue = target;
+            perdueUntil = now + OUBLI;
+            return false;
+        }
+
+        @Override
+        public void stop() {
+            if (target.isDeadOrDying()) {
+                long fin = mob.level().getGameTime() + stat.applyAsInt(Comportement.CHASSE_PAUSE) * 20L;
+                repuUntil = fin;
+                for (Cerveau c : groupe.get()) c.repuUntil = fin;
+            }
+            if (mob.getTarget() == target) mob.setTarget(null);
+            target = null;
         }
     }
 
