@@ -77,6 +77,11 @@ public abstract class Fauve extends Rat {
 
     // ---- réglages ----
 
+    /** Un de ses réglages dans le système Mob, avec ce qui le multiplie pour lui (alpha). */
+    protected int stat(String key) {
+        return (int) Math.round(Mobs.get(id(), key) * facteur(key));
+    }
+
     @Override
     public void applyStats() {
         super.applyStats();

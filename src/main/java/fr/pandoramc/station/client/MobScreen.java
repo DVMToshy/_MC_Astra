@@ -9,6 +9,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import fr.pandoramc.personnage.client.PersonnageScreen;
+import fr.pandoramc.mob.Adoption;
 import fr.pandoramc.mob.Butin;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.client.TaczGunList;
@@ -64,6 +65,8 @@ public class MobScreen extends Screen {
     private int sel = 0;
     private boolean dirty = false;
     private int scroll = 0, contentH = 0;
+    /** Défilement de la liste de gauche. */
+    private int listScroll = 0, listH = 0;
     /** Aperçu : animation jouée, depuis quand, couleur montrée et angle. */
     private String anim = "idle";
     private long animAt = Util.getMillis();
@@ -338,7 +341,10 @@ public class MobScreen extends Screen {
     }
 
     private void renderList(GuiGraphics g, int mx, int my) {
-        int x = x0() + 6, y = bodyTop() + 8, w = LEFT - 12;
+        int top = bodyTop() + 1, bottom = y0() + H() - 4, before = hits.size();
+        if (my < top || my >= bottom) mx = my = -1;
+        g.enableScissor(x0(), top, x0() + LEFT - 1, bottom);
+        int x = x0() + 6, y = bodyTop() + 8 - listScroll, w = LEFT - 12;
         g.drawString(font, Ui.modernBold("MONSTRES"), x + 4, y, 0xFF8A8E95, false);
         y += 12;
         for (int i = 0; i < defs().size(); i++) {
@@ -395,6 +401,15 @@ public class MobScreen extends Screen {
         if (hover) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
         g.drawString(font, Ui.modern("+ Nouvelle catégorie"), x + 4, ty(y, 16), 0xFF9FE3BF, false);
         hits.add(new Hit(x, y, w, 16, this::newCat));
+        g.disableScissor();
+        trier(before);
+        listH = y + 22 + listScroll - top;
+        listScroll = Math.max(0, Math.min(listScroll, listH - (bottom - top)));
+        if (listH > bottom - top) {
+            int bar = Math.max(12, (bottom - top) * (bottom - top) / listH);
+            int by = top + (bottom - top - bar) * listScroll / (listH - (bottom - top));
+            g.fill(x0() + LEFT - 3, by, x0() + LEFT - 1, by + bar, 0x40FFFFFF);
+        }
     }
 
     private void newCat() {
@@ -506,7 +521,8 @@ public class MobScreen extends Screen {
         g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF8A8E95, false);
         y += 14;
         int q = (ew - 8) / 3;
-        List<Mobs.Stat> stats = d.stats().stream().filter(s -> !s.key().startsWith(Traine.CLE) && !s.key().startsWith(Contagion.CLE)).toList();
+        List<Mobs.Stat> stats = d.stats().stream().filter(s -> !s.key().startsWith(Traine.CLE) && !s.key().startsWith(Contagion.CLE)
+                && !s.key().startsWith(Adoption.CLE)).toList();
         for (int i = 0; i < stats.size(); i++) {
             Mobs.Stat s = stats.get(i);
             int sx = ex + (i % 3) * (q + 4), sy = y + (i / 3) * 32;
@@ -517,6 +533,7 @@ public class MobScreen extends Screen {
                 ex, y, 0xFF8A8E95, false);
         y += 18;
 
+        y = renderAdoption(g, d, ex, y, ew, hx, hy);
         y = renderTraine(g, d, ex, y, ew, hx, hy);
         y = renderContagion(g, d, ex, y, ew, hx, hy);
         y = renderBehaviour(g, d, ex, y, ew, hx, hy);
@@ -861,6 +878,20 @@ public class MobScreen extends Screen {
 
     private void reglage(GuiGraphics g, Mobs.Def d, Mobs.Stat s, int x, int y, int w, int hx, int hy) {
         stepper(g, s.label(), show(s, value(d, s.key())), x, y, w, hx, hy, delta -> set(d, s.key(), value(d, s.key()) + delta));
+    }
+
+    /** L'animal qu'on peut apprivoiser : difficulté, faim, reproduction, croissance. */
+    private int renderAdoption(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
+        List<Mobs.Stat> stats = d.stats().stream().filter(s -> s.key().startsWith(Adoption.CLE)).toList();
+        if (stats.isEmpty()) return y;
+        int before = hits.size(), q = (ew - 8) / 3;
+        g.drawString(font, Ui.modernBold("Adoption et reproduction"), ex, y, Ui.TEXT, false);
+        y += 14;
+        for (int i = 0; i < stats.size(); i++) reglage(g, d, stats.get(i), ex + (i % 3) * (q + 4), y + (i / 3) * 32, q, hx, hy);
+        y += (stats.size() + 2) / 3 * 32 + 2;
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "En jeu : Maj + clic droit, main vide, sur l'animal ouvre sa fiche.", ew)), ex, y, 0xFF8A8E95, false);
+        trier(before);
+        return y + 18;
     }
 
     /** Le monstre qui attrape les joueurs par les jambes : chance, distance, difficulté pour se libérer. */
@@ -1511,7 +1542,9 @@ public class MobScreen extends Screen {
             pickScroll = Math.max(0, Math.min(pickMax, pickScroll - (int) Math.round(scrollY * 18)));
             return true;
         }
-        if (mx >= x0() + LEFT) {
+        if (mx < x0() + LEFT) {
+            listScroll = Math.max(0, Math.min(Math.max(0, listH - (H() - HEAD - 6)), listScroll - (int) Math.round(scrollY * 18)));
+        } else {
             int view = H() - HEAD - 5;
             scroll = Math.max(0, Math.min(Math.max(0, contentH - view), scroll - (int) Math.round(scrollY * 18)));
         }

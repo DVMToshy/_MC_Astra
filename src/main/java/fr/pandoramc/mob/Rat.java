@@ -170,6 +170,16 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         };
     }
 
+    /** L'objectif des gestes à l'arrêt, pour un animal qui pose lui-même ses objectifs. */
+    protected Goal gesteGoal() {
+        return new GesteGoal();
+    }
+
+    /** Vitesse de marche, à donner aux déplacements (la course vaut 1). */
+    protected double allureMarche() {
+        return walkFactor;
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
@@ -178,24 +188,29 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     // ---- réglages du système Mob ----
 
-    /** Un de ses réglages dans le système Mob. */
-    protected int stat(String key) {
-        return Mobs.get(id(), key);
+    /** Ce qui multiplie un réglage pour cet animal-là (qualités héritées de ses parents…). */
+    protected double facteur(String reglage) {
+        return 1;
     }
 
-    /** Vitesse de marche par rapport à la course, pour ses déplacements au pas. */
-    protected double walkFactor() {
-        return walkFactor;
+    /** Taille par rapport à l'adulte : moins de 1 pour un petit. */
+    protected double tailleAge() {
+        return 1;
+    }
+
+    /** Applique la taille (réglage × âge). */
+    protected void applySize() {
+        setBase(Attributes.SCALE, Mobs.get(id(), "taille") / 100.0 * grandeur() * tailleAge());
     }
 
     @Override
     public void applyStats() {
-        double runSpeed = stat("course") / 10.0;
-        double walkSpeed = Math.min(runSpeed, stat("marche") / 10.0);
+        double runSpeed = Mobs.get(id(), "course") / 10.0 * facteur("course");
+        double walkSpeed = Math.min(runSpeed, Mobs.get(id(), "marche") / 10.0);
         float ratio = getMaxHealth() > 0F ? getHealth() / getMaxHealth() : 1F;
-        setBase(Attributes.MAX_HEALTH, stat("vie"));
-        setBase(Attributes.SCALE, stat("taille") / 100.0 * grandeur());
-        setBase(Attributes.ATTACK_DAMAGE, stat("morsure"));
+        setBase(Attributes.MAX_HEALTH, Math.max(1, Math.round(Mobs.get(id(), "vie") * facteur("vie"))));
+        applySize();
+        setBase(Attributes.ATTACK_DAMAGE, Mobs.get(id(), "morsure") * facteur("morsure"));
         setBase(Attributes.MOVEMENT_SPEED, Math.sqrt(runSpeed / SPEED_K));
         walkFactor = Math.sqrt(walkSpeed / runSpeed);
         if (!isDeadOrDying()) setHealth(Math.max(1F, ratio * getMaxHealth()));
@@ -267,6 +282,59 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** Fait jouer un geste chez tous les joueurs qui le voient. */
     protected void showGeste(int geste) {
         level().broadcastEntityEvent(this, (byte) (EVENT_GESTE + geste));
+    }
+
+    /** Le geste joué quand il attaque (numéro dans {@link #gestes()}), ou -1 ; les animations « morsure » et « griffe » se voient aussi en courant. */
+    protected int gesteAttaque() {
+        return -1;
+    }
+
+    @Override
+    public boolean doHurtTarget(Entity target) {
+        if (gesteAttaque() >= 0) showGeste(gesteAttaque());
+        return super.doHurtTarget(target);
+    }
+
+    // ---- pose tenue (assis, couché) ----
+
+    /** Animation en boucle qui remplace le repos (assis, couché…), ou null. Lue côté client : elle doit venir de données synchronisées. */
+    public @Nullable String poseTenue() {
+        return null;
+    }
+
+    /** Son collier se voit (os « collier » du modèle). */
+    public boolean collier() {
+        return false;
+    }
+
+    /** 1 = nouveau-né, 0 = adulte : le modèle lui fait une plus grosse tête. */
+    public float enfance() {
+        return 0F;
+    }
+
+    private String poseVue = "";
+    private float poseK, poseKO;
+
+    /** La pose tenue à dessiner (la dernière, pendant qu'il en sort). */
+    public String poseVue() {
+        return poseVue;
+    }
+
+    /** Sa part dans le dessin : 0 = debout, 1 = dans la pose. */
+    public float posePart(float partialTick) {
+        return Mth.lerp(partialTick, poseKO, poseK);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide) return;
+        String pose = poseTenue();
+        poseKO = poseK;
+        // D'une pose à l'autre (assis puis couché), il repasse d'abord par la position debout.
+        boolean tient = pose != null && (poseVue.equals(pose) || poseK <= 0F);
+        if (tient) poseVue = pose;
+        poseK = Mth.approach(poseK, tient ? 1F : 0F, 0.125F);
     }
 
     /** De temps en temps, à l'arrêt, il fait un geste (se dresse et renifle, fouille le sol). La fuite passe avant. */

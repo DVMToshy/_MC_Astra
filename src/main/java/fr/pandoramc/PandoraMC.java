@@ -224,6 +224,8 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.mob.Butin::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Butin.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Corps.class);
+        // Adoption : apprivoiser, élever et faire se reproduire les animaux du mod.
+        modEventBus.addListener(fr.pandoramc.mob.Adoption::register);
         // Atelier d'armurier : crafts d'armes TaCZ (établi d'armes, plans, pièces avec un état).
         fr.pandoramc.armes.Armurerie.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Armurerie.class);

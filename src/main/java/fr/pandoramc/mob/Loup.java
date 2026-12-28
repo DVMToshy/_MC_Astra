@@ -121,14 +121,12 @@ public class Loup extends Fauve {
 
     /** L'alpha est plus grand, plus solide et mord plus fort que les autres (réglable). */
     @Override
-    protected int stat(String key) {
-        int v = super.stat(key);
-        if (!alpha()) return v;
-        return switch (key) {
-            case "vie" -> v * super.stat("alpha_vie") / 100;
-            case "morsure" -> v * super.stat("alpha_degats") / 100;
-            case "taille" -> v * 115 / 100;
-            default -> v;
+    protected double facteur(String reglage) {
+        if (!alpha()) return 1;
+        return switch (reglage) {
+            case "vie" -> Mobs.get(id(), "alpha_vie") / 100.0;
+            case "morsure" -> Mobs.get(id(), "alpha_degats") / 100.0;
+            default -> 1;
         };
     }
 
@@ -433,7 +431,7 @@ public class Loup extends Fauve {
             int rang = Math.floorMod(getUUID().hashCode(), 7);
             double cote = (rang % 2 == 0 ? 1 : -1) * (1.2 + rang % 3 * 0.7), arriere = 1.6 + rang * 0.6;
             Vec3 f = Vec3.directionFromRotation(0F, tete.yBodyRot);
-            double d = distanceTo(tete), allure = d > 12 ? 1.0 : d > 6 ? walkFactor() * 1.5 : walkFactor() * 1.05;
+            double d = distanceTo(tete), allure = d > 12 ? 1.0 : d > 6 ? allureMarche() * 1.5 : allureMarche() * 1.05;
             getNavigation().moveTo(tete.getX() - f.x * arriere - f.z * cote, tete.getY(), tete.getZ() - f.z * arriere + f.x * cote, Math.min(1.0, allure));
         }
     }
@@ -455,7 +453,7 @@ public class Loup extends Fauve {
 
         @Override
         public void start() {
-            getNavigation().moveTo(but.x, but.y, but.z, walkFactor());
+            getNavigation().moveTo(but.x, but.y, but.z, allureMarche());
         }
 
         @Override
@@ -494,7 +492,7 @@ public class Loup extends Fauve {
 
     @Override
     public float grandeur() {
-        return mutant() ? 1.12F : 1F;
+        return (mutant() ? 1.12F : 1F) * (alpha() ? 1.15F : 1F);
     }
 
     @Override
