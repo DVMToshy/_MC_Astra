@@ -261,6 +261,12 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.ChienMutant.ID, fr.pandoramc.mob.ChienMutant.COLORS, 0.4F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHAT_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.ChatMutant.ID, fr.pandoramc.mob.ChatMutant.COLORS, 0.22F));
+        for (fr.pandoramc.mob.Elevage e : fr.pandoramc.mob.Elevage.values()) {
+            float ombre = e.forme.largeur() * 0.6F;
+            event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.type.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context, e.id, e.pelages, ombre));
+            event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.typeMutant.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                    e.mutant.id(), fr.pandoramc.mob.BetailMutant.pelage(e), ombre));
+        }
         for (fr.pandoramc.mob.Gibier.Espece e : fr.pandoramc.mob.Gibier.Espece.values()) {
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Gibier.type(e), context ->
                     new fr.pandoramc.mob.client.RatRenderer(context, e.id, new String[] {e.mutant() ? "mutant" : "sauvage"}, e.ombre()));

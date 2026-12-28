@@ -13,7 +13,8 @@ public enum Comportement {
     CURIEUX("Curieux", "Rôde autour des joueurs, détale si on l'approche"),
     NEUTRE("Neutre", "Vit sa vie, se défend si on le frappe"),
     AGRESSIF("Agressif", "Attaque les joueurs qu'il repère"),
-    TRES_AGRESSIF("Très agressif", "Traque sans lâcher, plus vite, appelle les siens");
+    TRES_AGRESSIF("Très agressif", "Traque sans lâcher, plus vite, appelle les siens"),
+    PAISIBLE("Paisible", "Ignore les joueurs, fuit si on le frappe");
 
     public final String label;
     public final String desc;

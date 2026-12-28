@@ -596,7 +596,7 @@ public final class Mobs {
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 5, 1)),
                             Adoption.reglages(ChatMutant.ESPECE, 60, 45, 3, 75, 120), Apparitions.reglages(0, 40)),
                     Comportement.settings(Comportement.AGRESSIF, 16, 18, 5, 8, 12, 32))),
-            Gibier.defs());
+            Gibier.defs(), Elevage.defs());
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();
@@ -648,6 +648,7 @@ public final class Mobs {
         event.put(CHAT.get(), Chat.createAttributes().build());
         event.put(CHIEN_MUTANT.get(), ChienMutant.createAttributes().build());
         event.put(CHAT_MUTANT.get(), ChatMutant.createAttributes().build());
+        Elevage.attributs(event::put);
     }
 
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
@@ -671,6 +672,7 @@ public final class Mobs {
             event.accept(CHAT_EGG.get());
             event.accept(CHIEN_MUTANT_EGG.get());
             event.accept(CHAT_MUTANT_EGG.get());
+            Elevage.oeufs().forEach(event::accept);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
             event.accept(ZONE_WAND.get());

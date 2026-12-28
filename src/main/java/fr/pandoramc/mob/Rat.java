@@ -307,6 +307,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         return false;
     }
 
+    /** Ce morceau du modèle se voit : pour les os dont le nom finit par « _m » (mâle), « _f » (femelle) ou « _l » (laine). */
+    public boolean montre(String os) {
+        return true;
+    }
+
     /** 1 = nouveau-né, 0 = adulte : le modèle lui fait une plus grosse tête. */
     public float enfance() {
         return 0F;

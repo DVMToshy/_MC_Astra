@@ -107,6 +107,7 @@ public final class StationRegistry {
                         output.accept(fr.pandoramc.mob.Mobs.CHAT_EGG.get());
                         output.accept(fr.pandoramc.mob.Mobs.CHIEN_MUTANT_EGG.get());
                         output.accept(fr.pandoramc.mob.Mobs.CHAT_MUTANT_EGG.get());
+                        fr.pandoramc.mob.Elevage.oeufs().forEach(output::accept);
                     })
                     .build());
 
