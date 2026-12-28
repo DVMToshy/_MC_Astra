@@ -339,6 +339,8 @@ public final class Etapes {
         // en électronique : la carte d'abord, les fils à la fin
         if (d == Dossier.ELECTRONIQUE) ordre.sort(Comparator.comparingInt(i -> Matiere.de(i.item()) == Matiere.CABLE ? 2 : Matiere.carte(i.item()) ? 0 : 1));
         for (Ingredient i : ordre) {
+            // le patron guide la coupe, il ne se monte pas
+            if (Atelier.garde(i.item())) continue;
             Matiere m = Matiere.de(i.item());
             int n = Math.clamp(i.nombre(), 2, 4);
             switch (m) {
@@ -347,8 +349,8 @@ public final class Etapes {
                 case BOULONS -> s.plus("boulonner", 2, "");
                 case COLLE -> s.plus("coller");
                 case CORDE -> {
-                    // en couture, la corde est une sangle à fixer
-                    if (d == Dossier.COUTURE) s.plus("monter", 0, i.item());
+                    // une sangle se fixe, et en couture une corde aussi
+                    if (d == Dossier.COUTURE || i.item().contains("sangle")) s.plus("monter", 0, i.item());
                     else s.plus("nouer");
                 }
                 case ADHESIF -> s.plus("bander");
@@ -367,7 +369,8 @@ public final class Etapes {
                 }
                 case LIQUIDE -> {
                     if (Matiere.huile(i.item())) s.plus("graisser");
-                    else if (base == Matiere.TISSU) s.plus("imbiber");
+                    else if (Matiere.teinture(i.item()) && d != Dossier.COUTURE) s.plus("vernir");
+                    else if (base == Matiere.TISSU || d == Dossier.COUTURE) s.plus("imbiber");
                     else s.plus("monter", 0, i.item());
                 }
                 case FERRAILLE, TUYAU -> {

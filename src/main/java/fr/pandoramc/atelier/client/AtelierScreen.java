@@ -1,9 +1,15 @@
 package fr.pandoramc.atelier.client;
 
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,6 +22,7 @@ import fr.pandoramc.armes.Composants.Recette;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
 import fr.pandoramc.atelier.Demontage;
+import fr.pandoramc.outfit.OutfitPieceItem;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -70,13 +77,51 @@ public class AtelierScreen extends Screen {
     /** Dernière recette regardée de chaque dossier, gardée d'une ouverture à l'autre. */
     private static final Map<Dossier, String> DERNIERE = new HashMap<>();
 
+    /** À partir de tant de recettes, on peut chercher et choisir un rayon. */
+    private static final int BEAUCOUP = 14;
+    /** Le rayon regardé en dernier dans chaque dossier. */
+    private static final Map<Dossier, Rayon> RAYONS = new EnumMap<>(Dossier.class);
+
+    /** Les rayons d'une table qui sait faire beaucoup de choses ; TOUT et PRET ne sont pas des sortes d'objets. */
+    private enum Rayon {
+        TOUT("Tout"), PRET("Faisable"), HAUTS("Hauts"), BAS("Bas"), CHAUSSURES("Chaussures"), TETES("Têtes"), VISAGES("Visages"), COU("Cou"), GILETS("Gilets"), SACS("Sacs"), MAINS("Mains"), MATERIEL("Matériel");
+
+        final String nom;
+
+        Rayon(String nom) {
+            this.nom = nom;
+        }
+
+        static Rayon de(Recette r) {
+            if (!(icone(r.item()).getItem() instanceof OutfitPieceItem p)) return MATERIEL;
+            String e = p.piece().equipement();
+            if (e != null) return switch (e) {
+                case "cagoule" -> VISAGES;
+                case "collier" -> COU;
+                case "gilet" -> GILETS;
+                case "sac" -> SACS;
+                default -> MAINS;
+            };
+            return switch (p.piece().slot()) {
+                case HEAD -> TETES;
+                case LEGS -> BAS;
+                case FEET -> CHAUSSURES;
+                default -> HAUTS;
+            };
+        }
+    }
+
     private final BlockPos pos;
     private final Dossier dossier;
     private final Style style;
     private final ResourceLocation fond;
     private final Runnable listener = this::recharger;
-    private List<Recette> recettes = List.of();
+    /** Toutes celles de la table, puis celles du rayon et de la recherche. */
+    private List<Recette> toutes = List.of(), recettes = List.of();
     private Recette recette;
+    private List<Rayon> rayons = List.of();
+    private String cherche = "";
+    private boolean ecrit;
     private int page;
 
     private float yaw, pitch = 18;
@@ -115,15 +160,55 @@ public class AtelierScreen extends Screen {
 
     private void recharger() {
         Recette avant = recette;
-        recettes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty())
+        toutes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty())
                 .filter(r -> Atelier.permis(dossier, r.item(), Minecraft.getInstance().level.getBlockState(pos).getBlock())).toList();
         // d'abord ce que le joueur a sur lui
-        if (demontage()) recettes = recettes.stream().sorted(java.util.Comparator.comparingInt(r -> Composants.manque(Minecraft.getInstance().player, r))).toList();
+        if (demontage()) toutes = toutes.stream().sorted(java.util.Comparator.comparingInt(r -> Composants.manque(Minecraft.getInstance().player, r))).toList();
+        Set<Rayon> la = EnumSet.noneOf(Rayon.class);
+        toutes.forEach(r -> la.add(Rayon.de(r)));
+        // un seul rayon : pas de choix à faire
+        rayons = new ArrayList<>(la.size() < 2 ? List.of() : List.of(Rayon.TOUT, Rayon.PRET));
+        if (la.size() > 1) rayons.addAll(la);
+        filtrer();
+        // un admin vient de changer ou de supprimer la recette en cours
+        if (jeu != null && !avant.equals(recette)) arreter();
+    }
+
+    private boolean beaucoup() {
+        return toutes.size() > BEAUCOUP;
+    }
+
+    private Rayon rayon() {
+        Rayon r = RAYONS.getOrDefault(dossier, Rayon.TOUT);
+        return beaucoup() && rayons.contains(r) ? r : Rayon.TOUT;
+    }
+
+    /** Garde les recettes du rayon dont le nom contient tous les mots cherchés, et revient à la dernière regardée si elle y est. */
+    private void filtrer() {
+        Rayon r = rayon();
+        String[] mots = simple(cherche).split(" +");
+        recettes = !beaucoup() ? toutes : toutes.stream().filter(q -> r == Rayon.TOUT || (r == Rayon.PRET ? Composants.manque(Minecraft.getInstance().player, q) == 0 : Rayon.de(q) == r))
+                .filter(q -> cherche.isBlank() || Arrays.stream(mots).allMatch(simple(icone(q.item()).getHoverName().getString())::contains)).toList();
         page = 0;
         for (int i = 0; i < recettes.size(); i++) if (recettes.get(i).item().equals(DERNIERE.get(dossier))) page = i;
         recette = recettes.isEmpty() ? null : recettes.get(page);
-        // un admin vient de changer ou de supprimer la recette en cours
-        if (jeu != null && !avant.equals(recette)) arreter();
+        touched = false;
+    }
+
+    /** Sans majuscules ni accents. */
+    private static String simple(String t) {
+        return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).strip();
+    }
+
+    private void chercher(String t) {
+        cherche = t;
+        filtrer();
+    }
+
+    private void changerRayon(int sens) {
+        RAYONS.put(dossier, rayons.get(Math.floorMod(rayons.indexOf(rayon()) + sens, rayons.size())));
+        filtrer();
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F));
     }
 
     private boolean demontage() {
@@ -267,15 +352,19 @@ public class AtelierScreen extends Screen {
         g.blit(fond, 0, 0, W, H, 0, 0, W, H, W, H);
         g.drawString(font, Ui.modernTitle(dossier.nom), 14, 239, 0xFFE2D8BE, true);
         boolean pochoir = style.pochoir() != null;
-        if (pochoir) {
+        if (beaucoup()) filtres(g, mx, my);
+        if (pochoir && beaucoup()) pochoir(g, style.pochoir()[1], XM + 5, style.peinture());
+        else if (beaucoup()) {
+            // la recherche a pris la place du titre
+        } else if (pochoir) {
             pochoir(g, style.pochoir()[0], X0 + (dossier == Dossier.PHARMACIE ? 27 : 11), style.peinture());
             pochoir(g, style.pochoir()[1], XM + 5, style.peinture());
         } else ecrire(g, demontage() ? "À démonter" : "Recettes", true, X0 + 9, Y0 + 11, XM - X0 - 14, 1, style.encre());
         if (recette == null) {
-            boolean admin = minecraft.player.hasPermissions(2);
+            boolean filtre = !toutes.isEmpty(), admin = !filtre && minecraft.player.hasPermissions(2);
             float x = XM + 9, max = X1 - XM - 18;
-            ecrire(g, demontage() ? "Rien à démonter" : "Rien à fabriquer", false, x, Y0 + 40, max, 1, style.encre());
-            ecrire(g, "pour l'instant.", false, x, Y0 + 50, max, 1, style.encre());
+            ecrire(g, filtre ? "Rien ne correspond" : demontage() ? "Rien à démonter" : "Rien à fabriquer", false, x, Y0 + 40, max, 1, style.encre());
+            ecrire(g, filtre ? "dans cette liste." : "pour l'instant.", false, x, Y0 + 50, max, 1, style.encre());
             if (admin) {
                 ecrire(g, "Ajoute des crafts dans", false, x, Y0 + 72, max, 1, style.pale());
                 ecrire(g, "F6 › Systèmes › Craft", false, x, Y0 + 82, max, 1, style.pale());
@@ -304,11 +393,43 @@ public class AtelierScreen extends Screen {
 
     /** Sept recettes par page ; six s'il y a plusieurs pages, pour laisser la place des flèches. */
     private int parPage() {
-        return recettes.size() > 7 ? 6 : 7;
+        return beaucoup() || recettes.size() > 7 ? 6 : 7;
     }
 
     private float ligneY(int i) {
-        return Y0 + 34 + i * PAS;
+        return Y0 + (beaucoup() && !rayons.isEmpty() ? 43 : 34) + i * PAS;
+    }
+
+    private static final int[] CHERCHER = {X0 + 6, Y0 + 3, XM - X0 - 10, 15}, RAYON = {X0 + 6, Y0 + 19, XM - X0 - 10, 13};
+
+    /** Au-dessus de la liste : la recherche, puis le rayon entre ses deux flèches. */
+    private void filtres(GuiGraphics g, double mx, double my) {
+        int trait = style.encre() & 0xFFFFFF;
+        g.fill(CHERCHER[0], CHERCHER[1], CHERCHER[0] + CHERCHER[2], CHERCHER[1] + CHERCHER[3], trait | (ecrit || in(mx, my, CHERCHER) ? 0x2C000000 : 0x18000000));
+        boolean vide = cherche.isEmpty();
+        float max = CHERCHER[2] - (vide ? 8 : 18), y = CHERCHER[1] + 8;
+        String t = vide && !ecrit ? "Chercher..." : cherche + (ecrit && Util.getMillis() / 500 % 2 == 0 ? "_" : "");
+        ecrire(g, t, false, CHERCHER[0] + 4, y, max, 1, vide ? style.pale() : style.encre());
+        if (!vide) ecrire(g, "x", false, CHERCHER[0] + CHERCHER[2] - 10, y, 10, 1, style.manque());
+        if (rayons.isEmpty()) return;
+        String n = rayon().nom;
+        float w = Math.min(RAYON[2] - 32, font.width(texte(n, false))), cy = RAYON[1] + 7;
+        ecrire(g, n, false, RAYON[0] + (RAYON[2] - w) / 2, cy, RAYON[2] - 32, 1, style.encre());
+        boolean dessus = in(mx, my, RAYON), gauche = mx < RAYON[0] + RAYON[2] / 2F;
+        ecrire(g, "<", true, RAYON[0] + 4, cy, 12, 0.8F, dessus && gauche ? style.trait() : style.pale());
+        ecrire(g, ">", true, RAYON[0] + RAYON[2] - 12, cy, 12, 0.8F, dessus && !gauche ? style.trait() : style.pale());
+    }
+
+    /** Clic sur la recherche ou le rayon ; ailleurs, la recherche n'écoute plus le clavier. */
+    private boolean clicFiltres(double mx, double my) {
+        if (jeu != null || !beaucoup()) return false;
+        ecrit = in(mx, my, CHERCHER);
+        if (ecrit && mx > CHERCHER[0] + CHERCHER[2] - 13 && !cherche.isEmpty()) chercher("");
+        if (!ecrit && !rayons.isEmpty() && in(mx, my, RAYON)) {
+            changerRayon(mx < RAYON[0] + RAYON[2] / 2F ? -1 : 1);
+            return true;
+        }
+        return ecrit;
     }
 
     private int[] fleche(int sens) {
@@ -391,7 +512,8 @@ public class AtelierScreen extends Screen {
             Ingredient i = recette.ingredients().get(rang);
             int a = Composants.compte(minecraft.player, i.item());
             boolean ok = a >= i.nombre();
-            String c = Math.min(a, i.nombre()) + "/" + i.nombre();
+            // le patron n'est pas pris : il faut juste l'avoir
+            String c = Atelier.garde(i.item()) ? ok ? "gardé" : "requis" : Math.min(a, i.nombre()) + "/" + i.nombre();
             float cw = font.width(texte(c, false)), t = Math.min(16, pas);
             item(g, icone(i.item()), x + (16 - t) / 2, y, t);
             ecrire(g, c, false, droite - cw, y, cw, 1, ok ? style.ok() : style.manque());
@@ -573,8 +695,9 @@ public class AtelierScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double realX, double realY, int button) {
-        if (recette == null || button != 0 || annonce != null) return true;
+        if (button != 0 || annonce != null) return true;
         double mx = (realX - x0) / k, my = (realY - y0) / k;
+        if (clicFiltres(mx, my) || recette == null) return true;
         int premier = page / parPage() * parPage();
         if (in(mx, my, zoneBouton())) fabriquer();
         else if (jeu != null) {
@@ -618,12 +741,26 @@ public class AtelierScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        choisir(page - (int) Math.signum(sy));
+        // une longue liste se feuillette page par page
+        choisir(page - (int) Math.signum(sy) * (beaucoup() ? parPage() : 1));
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(char c, int mods) {
+        if (!ecrit) return super.charTyped(c, mods);
+        if (c >= ' ' && cherche.length() < 24) chercher(cherche + c);
         return true;
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (ecrit) {
+            // Retour arrière efface, Entrée et Échap rendent le clavier ; le reste est du texte
+            if (key == 259 && !cherche.isEmpty()) chercher(hasControlDown() ? "" : cherche.substring(0, cherche.length() - 1));
+            else if (key == 256 || key == 257 || key == 335) ecrit = false;
+            return true;
+        }
         if (key == 32) {
             if (jeu != null && !espace) jeu.presser(Float.NaN, Float.NaN);
             espace = true;

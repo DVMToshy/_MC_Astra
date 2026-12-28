@@ -41,6 +41,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     private Set<Dossier> dejaTables = Set.of();
     private final List<Hit> choix = new ArrayList<>();
     private final List<String> forges = Atelier.forges();
+    private Map<String, List<Fiche>> parItem = Map.of();
 
     TablesAdminScreen(Screen parent) {
         super(parent, "Tables de craft");
@@ -75,7 +76,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
                 de(d).forEach(q -> reserves.put(q.item, q.forges));
                 if (!l.equals(Atelier.recettes(d)) || de(d).stream().anyMatch(q -> !q.forges.equals(Atelier.reserve(q.item))))
                     PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Atelier.writeForge(l, reserves)));
-            } else if (!l.equals(Atelier.recettes(d))) PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Composants.write(l)));
+            } else if (!l.equals(Atelier.recettes(d))) PacketDistributor.sendToServer(new Atelier.EditPayload(d.id(), Atelier.ecrire(d, l)));
         }
         return "Crafts actualisés pour tout le serveur";
     }
@@ -87,7 +88,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     @Override
     Composants.Recette base(Fiche q) {
-        return null;
+        return Atelier.base(q.table, q.item);
     }
 
     @Override
@@ -101,7 +102,13 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     /** Toutes les recettes de cet objet, une par table. */
     private List<Fiche> de(String item) {
-        return fiches.stream().filter(q -> q.item.equals(item)).toList();
+        return parItem.getOrDefault(item, List.of());
+    }
+
+    /** Refait à chaque image et à chaque ajout : il y a des centaines de crafts, on ne les reparcourt pas pour chaque ligne. */
+    private void ranger() {
+        parItem = new HashMap<>();
+        for (Fiche q : fiches) parItem.computeIfAbsent(q.item, i -> new ArrayList<>()).add(q);
     }
 
     private static ItemStack icone(Dossier d) {
@@ -110,12 +117,19 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     /** Sans majuscules ni accents, pour la recherche et l'ordre alphabétique. */
     private static String simple(String t) {
+        return SIMPLES.computeIfAbsent(t, TablesAdminScreen::simplifier);
+    }
+
+    private static final Map<String, String> SIMPLES = new HashMap<>();
+
+    private static String simplifier(String t) {
         return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace("œ", "oe").replace("Œ", "oe").toLowerCase(Locale.ROOT).strip();
     }
 
     /** Trouvé par le nom de l'objet ou celui de sa table. */
     private boolean trouve(Fiche q) {
-        String s = simple(recherche.value());
+        if (recherche.value().isBlank()) return true;
+        String s = simplifier(recherche.value());
         return simple(q.nom()).contains(s) || simple(q.table.nom).contains(s);
     }
 
@@ -146,12 +160,13 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     private void ajouter(String item, Dossier d, Fiche modele) {
         Fiche q = de(item).stream().filter(o -> o.table == d).findFirst().orElse(null);
         if (q != null) toast("Cet objet a déjà un craft sur cette table");
-        else if (de(d).size() >= Composants.MAX_RECETTES) {
-            toast("Cette table est pleine : " + Composants.MAX_RECETTES + " crafts");
+        else if (Atelier.ajoutees(d, de(d).stream().map(Fiche::ecrire).toList()) >= Atelier.MAX_CHANGEES) {
+            toast("Cette table est pleine : " + Atelier.MAX_CHANGEES + " crafts ajoutés ou changés");
             return;
         } else {
             q = new Fiche(modele == null ? new Composants.Recette(item, 1, 10, List.of()) : modele.ecrire(), d);
             fiches.add(q);
+            ranger();
             dirty = true;
         }
         PLIES.remove(d);
@@ -281,6 +296,8 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     /** Une ligne : l'objet, et dessous {@code sous} s'il y a quelque chose à dire de ses tables (en vert s'il y en a plusieurs). Renvoie le y suivant. */
     private int ligne(GuiGraphics g, Fiche q, String sous, List<Dossier> tables, boolean on, int x, int y, int w, int mx, int my) {
         int h = sous.isEmpty() ? LIGNE : LIGNE2;
+        // hors de la liste visible : rien à dessiner
+        if (y + h < listeTop() || y > bottom()) return y + h;
         boolean hov = SystemsScreen.in(mx, my, x, y, w, h - 1);
         if (on || hov) Ui.smoothRound(g, x, y, w, h - 1, 5, on ? 0x34FFFFFF : 0x18FFFFFF);
         g.renderItem(q.icone, x + 2, y + (h - 17) / 2);
@@ -387,6 +404,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     @Override
     public void render(GuiGraphics g, int realX, int realY, float partialTick) {
         bulle = List.of();
+        ranger();
         super.render(g, realX, realY, partialTick);
         if (!bulle.isEmpty() && !couvert())
             g.renderComponentTooltip(font, bulle.stream().map(d -> Ui.modern(d.nom)).toList(), realX, realY);
