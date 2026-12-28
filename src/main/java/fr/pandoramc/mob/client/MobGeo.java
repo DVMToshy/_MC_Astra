@@ -17,12 +17,26 @@ import org.jetbrains.annotations.Nullable;
  * accrochées à chaque os, et les animations image par image (24 par seconde).
  * Une pose = 7 nombres par os : position (x, y, z) puis rotation (quaternion x, y, z, w), dans le repère
  * des modèles de Minecraft (en blocs, y vers le bas, l'avant vers -z).
+ *
+ * <p>Format 2 (animaux) : au lieu de faces rigides, une peau souple dont chaque point suit jusqu'à quatre os, en deux
+ * finesses (de près, de loin). Voir {@link Peau}.
  */
 public final class MobGeo {
     /** Nombres par face : normale (3) puis 4 sommets (x, y, z, u, v). */
     public static final int QUAD = 23;
 
-    public record Anim(int frames, float fps, float[] data) {}
+    /** {@code distance} : blocs parcourus pendant un cycle à la taille 1 (0 : sur place, ou format 1). */
+    public record Anim(int frames, float fps, float[] data, float distance) {}
+
+    /**
+     * Morceau de peau souple. {@code os} : l'os qui permet de le cacher (cornes du mâle, laine, collier…), -1 = toujours visible.
+     * Chaque point a une place et une normale au repos, quatre os et leurs poids ; chaque face a quatre points et leurs coins de texture.
+     */
+    public record Peau(int os, float[] places, float[] normales, int[] bones, float[] poids, int[] faces, float[] uv, boolean[] lueur) {
+        public int points() {
+            return places.length / 3;
+        }
+    }
 
     private static final Map<String, MobGeo> CACHE = new HashMap<>();
 
@@ -33,8 +47,14 @@ public final class MobGeo {
     /** Faces de chaque os, et celles qui brillent dans le noir (yeux). */
     public final float[][] quads, glow;
     private final Map<String, Anim> anims;
+    /** Place de chaque os au repos (3 nombres par os), et la peau par finesse ; null au format 1. */
+    public final float @Nullable [] rest;
+    public final Peau @Nullable [][] peau;
 
-    private MobGeo(String[] names, int[] parent, float[][] quads, float[][] glow, Map<String, Anim> anims) {
+    private MobGeo(String[] names, int[] parent, float[][] quads, float[][] glow, Map<String, Anim> anims,
+                   float @Nullable [] rest, Peau @Nullable [][] peau) {
+        this.rest = rest;
+        this.peau = peau;
         this.names = names;
         this.parent = parent;
         this.quads = quads;
@@ -75,7 +95,10 @@ public final class MobGeo {
         try (InputStream raw = MobGeo.class.getResourceAsStream(path)) {
             if (raw == null) throw new IOException("fichier absent");
             DataInputStream in = new DataInputStream(new BufferedInputStream(raw));
-            if (in.readInt() != 0x50414E44 || in.readInt() != 1) throw new IOException("format inconnu");
+            if (in.readInt() != 0x50414E44) throw new IOException("format inconnu");
+            int version = in.readInt();
+            if (version == 2) return souple(in);
+            if (version != 1) throw new IOException("format inconnu");
             in.readInt(); // largeur de la texture
             in.readInt(); // hauteur de la texture
             int n = in.readInt();
@@ -95,13 +118,56 @@ public final class MobGeo {
                 String name = in.readUTF();
                 int frames = in.readInt();
                 float fps = in.readFloat();
-                anims.put(name, new Anim(frames, fps, floats(in, frames * n * 7)));
+                anims.put(name, new Anim(frames, fps, floats(in, frames * n * 7), 0F));
             }
-            return new MobGeo(names, parent, quads, glow, anims);
+            return new MobGeo(names, parent, quads, glow, anims, null, null);
         } catch (IOException | RuntimeException e) {
             PandoraMC.LOGGER.error("PandoraMC : modèle de monstre illisible ({})", path, e);
-            return new MobGeo(new String[0], new int[0], new float[0][], new float[0][], new HashMap<>());
+            return new MobGeo(new String[0], new int[0], new float[0][], new float[0][], new HashMap<>(), null, null);
         }
+    }
+
+    private static MobGeo souple(DataInputStream in) throws IOException {
+        in.readInt(); // largeur de la texture
+        in.readInt(); // hauteur de la texture
+        int n = in.readInt();
+        String[] names = new String[n];
+        int[] parent = new int[n];
+        float[] rest = new float[n * 3];
+        for (int b = 0; b < n; b++) {
+            names[b] = in.readUTF();
+            parent[b] = in.readInt();
+            for (int k = 0; k < 3; k++) rest[b * 3 + k] = in.readFloat();
+        }
+        Peau[][] peau = new Peau[in.readInt()][in.readInt()];
+        for (Peau[] finesse : peau) for (int g = 0; g < finesse.length; g++) {
+            String nom = in.readUTF();
+            int os = -1;
+            for (int b = 0; b < n; b++) if (names[b].equals(nom)) os = b;
+            int points = in.readInt(), faces = in.readInt();
+            float[] places = floats(in, points * 3), normales = new float[points * 3], poids = new float[points * 4];
+            for (int i = 0; i < normales.length; i++) normales[i] = in.readByte() / 127F;
+            int[] bones = new int[points * 4], quatre = new int[faces * 4];
+            for (int i = 0; i < bones.length; i++) bones[i] = in.readUnsignedByte();
+            for (int i = 0; i < poids.length; i++) poids[i] = in.readUnsignedByte() / 255F;
+            for (int i = 0; i < quatre.length; i++) quatre[i] = in.readUnsignedShort();
+            float[] uv = new float[faces * 8];
+            for (int i = 0; i < uv.length; i++) uv[i] = in.readUnsignedShort() / 65535F;
+            boolean[] lueur = new boolean[faces];
+            for (int i = 0; i < faces; i++) lueur[i] = in.readBoolean();
+            finesse[g] = new Peau(os, places, normales, bones, poids, quatre, uv, lueur);
+        }
+        Map<String, Anim> anims = new HashMap<>();
+        int count = in.readInt();
+        for (int a = 0; a < count; a++) {
+            String name = in.readUTF();
+            int frames = in.readInt();
+            float fps = in.readFloat(), distance = in.readFloat();
+            float[] data = new float[frames * n * 7];
+            for (int i = 0; i < data.length; i++) data[i] = in.readShort() / (i % 7 < 3 ? 8192F : 32767F);
+            anims.put(name, new Anim(frames, fps, data, distance));
+        }
+        return new MobGeo(names, parent, new float[n][0], new float[n][0], anims, rest, peau);
     }
 
     private static float[] floats(DataInputStream in, int count) throws IOException {
