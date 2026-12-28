@@ -64,6 +64,9 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** Tick où le dernier geste a commencé (-1000 = aucun) et son animation. */
     public int gesteStart = -1000;
     public String gesteAnim = "renifle";
+    /** Tick où la dernière attaque a commencé (-1000 = aucune) et son animation. */
+    public int attaqueStart = -1000;
+    public String attaqueAnim = "morsure";
     /** Aperçu du menu Mob : animation imposée (null en jeu) et temps écoulé en ticks. */
     public @Nullable String previewAnim = null;
     public float previewTicks = 0F;
@@ -148,7 +151,13 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     @Override
     protected void registerGoals() {
-        brain().install(goalSelector, targetSelector, new MeleeAttackGoal(this, 1.0, true) {
+        brain().install(goalSelector, targetSelector, hunt());
+        goalSelector.addGoal(5, new GesteGoal());
+    }
+
+    /** Sa façon de poursuivre et d'attaquer. */
+    protected Goal hunt() {
+        return new MeleeAttackGoal(this, 1.0, true) {
             @Override
             public boolean canUse() {
                 return brain().validTarget(getTarget()) && super.canUse();
@@ -158,8 +167,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
             public boolean canContinueToUse() {
                 return brain().validTarget(getTarget()) && super.canContinueToUse();
             }
-        });
-        goalSelector.addGoal(5, new GesteGoal());
+        };
     }
 
     /** L'objectif des gestes à l'arrêt, pour un animal qui pose lui-même ses objectifs. */
@@ -215,7 +223,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         }
     }
 
-    private void setBase(Holder<Attribute> attribute, double value) {
+    protected void setBase(Holder<Attribute> attribute, double value) {
         AttributeInstance instance = getAttribute(attribute);
         if (instance != null && instance.getBaseValue() != value) instance.setBaseValue(value);
     }

@@ -245,6 +245,14 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.RatonLaveur.ID, fr.pandoramc.mob.RatonLaveur.COLORS, 0.2F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHENILLE.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Chenille.ID, fr.pandoramc.mob.Chenille.COLORS, fr.pandoramc.mob.Chenille.MODELES, 0.12F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.LOUP.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.Loup.ID, fr.pandoramc.mob.Loup.COLORS, fr.pandoramc.mob.Loup.MODELES, 0.5F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.LOUP_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.Loup.MUTANT, fr.pandoramc.mob.Loup.COLORS_MUTANT, fr.pandoramc.mob.Loup.MODELES_MUTANT, 0.55F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.OURS.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.Ours.ID, fr.pandoramc.mob.Ours.COLORS, 0.9F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.OURS_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.Ours.MUTANT, fr.pandoramc.mob.Ours.COLORS_MUTANT, 1F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHIEN.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Chien.ID, fr.pandoramc.mob.Chien.COLORS, 0.35F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHAT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,

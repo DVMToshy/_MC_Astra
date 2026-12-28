@@ -54,6 +54,12 @@ public final class Marques {
             mod(Mulot.ID, "Mulot", Blessure.MORSURE),
             mod(RatonLaveur.ID, "Raton laveur", Blessure.MORSURE),
             mod(Chenille.ID, "Chenille", Blessure.MORSURE),
+            mod(Loup.ID, "Loup", Blessure.MORSURE),
+            mod(Loup.MUTANT, "Loup mutant", Blessure.MORSURE),
+            mod(Ours.ID, "Ours : morsure", Blessure.MORSURE),
+            mod(Ours.ID + GRIFFE, "Ours : griffe", Blessure.COUPURE),
+            mod(Ours.MUTANT, "Ours mutant : morsure", Blessure.MORSURE),
+            mod(Ours.MUTANT + GRIFFE, "Ours mutant : griffe", Blessure.COUPURE),
             mod(Chien.ID, "Chien", Blessure.MORSURE), mod(Chat.ID, "Chat", Blessure.COUPURE),
             mod(ChienMutant.ID, "Chien mutant", Blessure.MORSURE), mod(ChatMutant.ID, "Chat mutant", Blessure.COUPURE),
             mc("zombie", Blessure.MORSURE), mc("husk", Blessure.MORSURE), mc("drowned", Blessure.MORSURE),
@@ -93,7 +99,7 @@ public final class Marques {
     /** Ligne du menu de ce mob, pour l'attaque qu'il est en train de faire ; null s'il n'y est pas. */
     public static Ligne ligne(LivingEntity mob) {
         String cle = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString();
-        if (mob instanceof Fossoyeur f && !f.mord()) cle += GRIFFE;
+        if (mob instanceof Fossoyeur f && !f.mord() || mob instanceof Fauve v && v.griffe()) cle += GRIFFE;
         return ligne(cle);
     }
 

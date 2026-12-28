@@ -51,7 +51,8 @@ public final class FoodSettings {
     private static final List<String> NEW_MEATS_4 = List.of("chair_de_chenille");
     /** Toutes les suivantes, à la fin de cette liste : la sauvegarde note celles déjà ajoutées (« viandesVues »). */
     private static final List<String> NEW_MEATS_NEXT = List.of("viande_mutante",
-            "viande_de_cerf", "viande_de_sanglier", "viande_de_castor", "viande_de_lievre");
+            "viande_de_cerf", "viande_de_sanglier", "viande_de_castor", "viande_de_lievre",
+            "viande_de_loup", "viande_d_ours");
 
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,

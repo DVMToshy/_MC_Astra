@@ -56,6 +56,10 @@ public final class Apparitions {
 
     /** Un animal par ligne. */
     private static final Map<String, Regle> REGLES = regles(Map.ofEntries(
+            Map.entry(Loup.ID, new Regle(3, 6, Milieu.FORET)),
+            Map.entry(Loup.MUTANT, new Regle(3, 6, Milieu.FORET)),
+            Map.entry(Ours.ID, new Regle(1, 1, Milieu.FORET)),
+            Map.entry(Ours.MUTANT, new Regle(1, 1, Milieu.FORET)),
             // Chiens et chats : errants ; les mutants seulement si on leur met un nombre.
             Map.entry(Chien.ID, new Regle(1, 2, Milieu.PRE)),
             Map.entry(Chat.ID, new Regle(1, 1, Milieu.PRE)),
