@@ -149,6 +149,70 @@ public final class Mobs {
             PandoraMC.ITEMS.register("veilleur_spawn_egg",
                     () -> new DeferredSpawnEggItem(VEILLEUR, 0x2E241C, 0xD9772B, new Item.Properties()));
 
+    // --- Loups et ours (et leurs mutants) ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Loup>> LOUP =
+            ENTITIES.register(Loup.ID, () -> EntityType.Builder.of(Loup::new, MobCategory.CREATURE)
+                    .sized(0.75F, 0.9F)
+                    .eyeHeight(0.78F)
+                    .clientTrackingRange(10)
+                    .build(Loup.ID));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Loup>> LOUP_MUTANT =
+            ENTITIES.register(Loup.MUTANT, () -> EntityType.Builder.of(Loup::new, MobCategory.MONSTER)
+                    .sized(0.75F, 0.9F)
+                    .eyeHeight(0.78F)
+                    .clientTrackingRange(10)
+                    .build(Loup.MUTANT));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Ours>> OURS =
+            ENTITIES.register(Ours.ID, () -> EntityType.Builder.of(Ours::new, MobCategory.CREATURE)
+                    .sized(1.4F, 1.25F)
+                    .eyeHeight(1.0F)
+                    .clientTrackingRange(10)
+                    .build(Ours.ID));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Ours>> OURS_MUTANT =
+            ENTITIES.register(Ours.MUTANT, () -> EntityType.Builder.of(Ours::new, MobCategory.MONSTER)
+                    .sized(1.4F, 1.25F)
+                    .eyeHeight(1.0F)
+                    .clientTrackingRange(10)
+                    .build(Ours.MUTANT));
+
+    /** Pose l'alpha, qui amène sa meute. Déclaré avant l'œuf simple, qui reste celui du clic du milieu. */
+    public static final DeferredItem<DeferredSpawnEggItem> MEUTE_LOUPS_EGG =
+            PandoraMC.ITEMS.register("meute_de_loups_spawn_egg",
+                    () -> new DeferredSpawnEggItem(LOUP, 0xB9BCC2, 0x3A3B40, meute(Loup.ID, "alpha")));
+
+    public static final DeferredItem<DeferredSpawnEggItem> LOUP_EGG =
+            PandoraMC.ITEMS.register("loup_spawn_egg",
+                    () -> new DeferredSpawnEggItem(LOUP, 0x74706C, 0xC9BFB0, new Item.Properties()));
+
+    /** Pose l'alpha, qui amène sa meute. Déclaré avant l'œuf simple, qui reste celui du clic du milieu. */
+    public static final DeferredItem<DeferredSpawnEggItem> MEUTE_LOUPS_MUTANTS_EGG =
+            PandoraMC.ITEMS.register("meute_de_loups_mutants_spawn_egg",
+                    () -> new DeferredSpawnEggItem(LOUP_MUTANT, 0x8E8480, 0xB5D23C, meute(Loup.MUTANT, "mutant_alpha")));
+
+    public static final DeferredItem<DeferredSpawnEggItem> LOUP_MUTANT_EGG =
+            PandoraMC.ITEMS.register("loup_mutant_spawn_egg",
+                    () -> new DeferredSpawnEggItem(LOUP_MUTANT, 0x4A3F3E, 0xB5D23C, new Item.Properties()));
+
+    public static final DeferredItem<DeferredSpawnEggItem> OURS_EGG =
+            PandoraMC.ITEMS.register("ours_spawn_egg",
+                    () -> new DeferredSpawnEggItem(OURS, 0x5B3E28, 0xA98058, new Item.Properties()));
+
+    public static final DeferredItem<DeferredSpawnEggItem> OURS_MUTANT_EGG =
+            PandoraMC.ITEMS.register("ours_mutant_spawn_egg",
+                    () -> new DeferredSpawnEggItem(OURS_MUTANT, 0x3E2E28, 0xB5D23C, new Item.Properties()));
+
+    private static Item.Properties meute(String id, String alpha) {
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        tag.putString("id", PandoraMC.MODID + ":" + id);
+        tag.putString("Couleur", alpha);
+        return new Item.Properties().component(net.minecraft.core.component.DataComponents.ENTITY_DATA,
+                net.minecraft.world.item.component.CustomData.of(tag));
+    }
+
     // --- Bandit ---
 
     public static final DeferredHolder<EntityType<?>, EntityType<Bandit>> BANDIT =
@@ -312,6 +376,81 @@ public final class Mobs {
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 25, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 50, 10)),
                     Comportement.settings(Comportement.AGRESSIF, 32, 16, 5, 8, 12, 48)),
+            // Loups et ours : dangereux, ils n'apparaissent pas tout seuls au départ (réglable).
+            new Def(Loup.ID, "Loup", "Chasse en meute derrière un loup alpha", 0x8C8F96, LOUP,
+                    List.of(new Variant("Gris", 0x8A8782), new Variant("Brun", 0x7A5A3E), new Variant("Noir", 0x2C2B2E), new Variant("Alpha", 0xC9CCD2)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("hurle", "Hurle"), new Anim("menace", "Menace"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 16, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 0, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 0, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 3, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 5, 100, 16, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 14, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 58, 10),
+                            // Meute : combien de loups l'alpha amène avec lui, et combien attaquent en même temps.
+                            new Stat("meute_taille", "Loups amenés par l'alpha", "", 0, 12, 5, 1),
+                            new Stat("assaut", "Loups qui attaquent à la fois", "", 1, 12, 2, 1),
+                            new Stat("alpha_vie", "Vie de l'alpha", "%", 100, 500, 200, 1),
+                            new Stat("alpha_degats", "Morsure de l'alpha", "%", 100, 500, 150, 1),
+                            // 0 = la meute reste sans chef.
+                            new Stat("succession", "Nouvel alpha après", "min", 0, 60, 5, 1)),
+                            Apparitions.reglages(0, 30)),
+                    Comportement.settings(Comportement.AGRESSIF, 20, 14, 5, 8, 12, 40)),
+            new Def(Loup.MUTANT, "Loup mutant", "Meute mutante, sa morsure transmet l'infection", 0xB5D23C, LOUP_MUTANT,
+                    List.of(new Variant("Mutant", 0x6A5A55), new Variant("Alpha", 0xA89F9C)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("hurle", "Hurle"), new Anim("menace", "Menace"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 30, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 2, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 20, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 5, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 5, 100, 14, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 14, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 60, 10),
+                            // Meute : combien de loups l'alpha amène avec lui, et combien attaquent en même temps.
+                            new Stat("meute_taille", "Loups amenés par l'alpha", "", 0, 12, 5, 1),
+                            new Stat("assaut", "Loups qui attaquent à la fois", "", 1, 12, 2, 1),
+                            new Stat("alpha_vie", "Vie de l'alpha", "%", 100, 500, 200, 1),
+                            new Stat("alpha_degats", "Morsure de l'alpha", "%", 100, 500, 150, 1),
+                            // 0 = la meute reste sans chef.
+                            new Stat("succession", "Nouvel alpha après", "min", 0, 60, 5, 1)),
+                            Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 25, 10, 1), new Contagion.Base(Contagion.INFECTION, 35, 10, 1)),
+                            Apparitions.reglages(0, 45)),
+                    Comportement.settings(Comportement.AGRESSIF, 26, 16, 5, 8, 12, 48)),
+            new Def(Ours.ID, "Ours", "Solitaire ; se dresse et rugit avant de charger", 0x7A5434, OURS,
+                    List.of(new Variant("Brun", 0x6B4A2E), new Variant("Noir", 0x2A2624)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("dresse", "Se dresse"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 60, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 4, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 70, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 9, 1),
+                            new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 7, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 5, 100, 20, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 10, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
+                            Apparitions.reglages(0, 40)),
+                    Comportement.settings(Comportement.AGRESSIF, 16, 12, 5, 8, 12, 36)),
+            new Def(Ours.MUTANT, "Ours mutant", "Énorme et enragé, ses coups transmettent l'infection", 0x8FA83A, OURS_MUTANT,
+                    List.of(new Variant("Mutant", 0x5A4038)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("dresse", "Se dresse"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 120, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 8, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 90, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 13, 1),
+                            new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 14, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 5, 100, 22, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 10, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 52, 10)),
+                            Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 30, 10, 1)),
+                            Apparitions.reglages(0, 60)),
+                    Comportement.settings(Comportement.AGRESSIF, 22, 16, 5, 8, 12, 44)),
             new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
                             new Variant("Albinos", 0xE6E2DC)),
@@ -402,6 +541,10 @@ public final class Mobs {
         event.put(RATON_LAVEUR.get(), RatonLaveur.createAttributes().build());
         event.put(CHENILLE.get(), Chenille.createAttributes().build());
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
+        event.put(LOUP.get(), Fauve.createAttributes().build());
+        event.put(LOUP_MUTANT.get(), Fauve.createAttributes().build());
+        event.put(OURS.get(), Fauve.createAttributes().build());
+        event.put(OURS_MUTANT.get(), Fauve.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
     }
 
@@ -414,6 +557,12 @@ public final class Mobs {
             event.accept(RATON_LAVEUR_EGG.get());
             event.accept(CHENILLE_EGG.get());
             event.accept(VEILLEUR_EGG.get());
+            event.accept(LOUP_EGG.get());
+            event.accept(MEUTE_LOUPS_EGG.get());
+            event.accept(LOUP_MUTANT_EGG.get());
+            event.accept(MEUTE_LOUPS_MUTANTS_EGG.get());
+            event.accept(OURS_EGG.get());
+            event.accept(OURS_MUTANT_EGG.get());
             event.accept(BANDIT_EGG.get());
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {

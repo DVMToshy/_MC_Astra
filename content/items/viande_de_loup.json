@@ -1,0 +1,24 @@
+{
+  "name": "Viande de loup",
+  "description": "Un gigot cru, maigre et coriace.",
+  "tab": "depecage",
+  "type": "food",
+  "keepDisplay": true,
+  "stack": 64,
+  "food": {
+    "nutrition": 3,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 50
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "viande_de_loup_cuite",
+    "duree": 25
+  }
+}

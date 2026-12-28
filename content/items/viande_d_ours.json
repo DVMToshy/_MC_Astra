@@ -1,0 +1,24 @@
+{
+  "name": "Viande d'ours",
+  "description": "Un gros morceau cru, avec son gras.",
+  "tab": "depecage",
+  "type": "food",
+  "keepDisplay": true,
+  "stack": 64,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.2,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 50
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "viande_d_ours_cuite",
+    "duree": 35
+  }
+}
