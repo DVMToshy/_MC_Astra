@@ -190,7 +190,7 @@ public class Gibier extends Rat {
                     new Mobs.Stat("course", "Vitesse de course", "blocs/s", 5, 120, e.course, 10),
                     new Mobs.Stat("morsure", "Dégâts", "PV", 0, 100, e.degats, 1)));
             stats.addAll(Apparitions.reglages(apparition, e.petit() ? 8 : 12));
-            defs.add(new Mobs.Def(e.id, e.nom, e.description, e.teinte, TYPES.get(e),
+            defs.add(new Mobs.Def(e.id, e.mutant() ? Famille.MUTANT : Famille.GIBIER, e.nom, e.description, e.teinte, TYPES.get(e),
                     pelages(e).stream().map(p -> new Mobs.Variant(p.nom(), p.teinte())).toList(),
                     List.of(new Mobs.Anim("idle", "Repos"), new Mobs.Anim("cherche", sol), new Mobs.Anim("renifle", debout),
                             new Mobs.Anim("marche", "Marche"), new Mobs.Anim("course", "Course"), new Mobs.Anim("morsure", "Attaque"),
