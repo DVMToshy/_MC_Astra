@@ -66,6 +66,8 @@ final class Surface {
 
         Vernir(Chantier e) {
             super(e, e.piece, 2.1F, 2.4F);
+            // un objet déjà monté est marqué fini : il reste à le couvrir
+            e.piece.effacer();
             e.etat = Chantier.FORME;
         }
 
@@ -172,6 +174,7 @@ final class Surface {
 
         Polir(Chantier e) {
             super(e, e.piece, 2.6F, 4);
+            e.piece.effacer();
             e.etat = Chantier.FORME;
         }
 

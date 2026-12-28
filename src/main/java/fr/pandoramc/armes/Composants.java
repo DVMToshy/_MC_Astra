@@ -172,10 +172,14 @@ public final class Composants {
 
     /** Lit et nettoie : valeurs bornées, une seule recette par pièce, un même ingrédient une seule fois. */
     public static List<Recette> read(CompoundTag tag) {
+        return read(tag, MAX_RECETTES);
+    }
+
+    public static List<Recette> read(CompoundTag tag, int max) {
         List<Recette> out = new ArrayList<>();
         Set<String> vus = new HashSet<>();
         ListTag list = tag.getList("Recettes", Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size() && out.size() < MAX_RECETTES; i++) {
+        for (int i = 0; i < list.size() && out.size() < max; i++) {
             CompoundTag rt = list.getCompound(i);
             String item = rt.getString("Item");
             if (ResourceLocation.tryParse(item) == null || item.isEmpty() || item.length() > 120 || !vus.add(item)) continue;
