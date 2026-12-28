@@ -370,7 +370,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         lieu = t.contains("Lieu") ? BlockPos.of(t.getLong("Lieu")) : null;
         eleveur = t.hasUUID("Eleveur") ? t.getUUID("Eleveur") : null;
         if (elevage() && maitre != null) {
-            // Apprivoisé avant la version 0.1.520 : il n'a plus de maître ni d'ordres, mais il reste là.
+            // Apprivoisé avant la version 0.1.523 : il n'a plus de maître ni d'ordres, mais il reste là.
             eleveur = maitre;
             relacher();
             setPersistenceRequired();
