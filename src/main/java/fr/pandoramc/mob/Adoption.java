@@ -48,9 +48,12 @@ public final class Adoption {
      * @param repos      temps entre deux portées
      */
     public static List<Mobs.Stat> reglages(Espece espece, int faim, int gestation, int petits, int croissance, int repos) {
-        List<Mobs.Stat> list = new ArrayList<>(List.of(
-                new Mobs.Stat(CLE + "actif", "Adoptable", "", 0, 1, 1, 1),
-                new Mobs.Stat(CLE + "effort", "Effort pour l'adopter", "%", 25, 400, 100, 1),
+        List<Mobs.Stat> list = new ArrayList<>();
+        if (!espece.elevage()) {
+            list.add(new Mobs.Stat(CLE + "actif", "Adoptable", "", 0, 1, 1, 1));
+            list.add(new Mobs.Stat(CLE + "effort", "Effort pour l'adopter", "%", 25, 400, 100, 1));
+        }
+        list.addAll(List.of(
                 new Mobs.Stat(CLE + "faim", "Ventre vide en", "min", 5, 2880, faim, 1),
                 new Mobs.Stat(CLE + "gestation", espece.accouplement().couvee() ? "Durée de la couvée" : "Durée de gestation", "min", 1, 2880, gestation, 1),
                 new Mobs.Stat(CLE + "petits", "Petits au maximum", "", 1, 12, petits, 1),
@@ -136,7 +139,8 @@ public final class Adoption {
             if (animal.distanceToSqr(player) > PORTEE * PORTEE) return;
             if (!payload.action().equals("voir")) {
                 boolean maitre = player.getUUID().equals(animal.getOwnerUUID());
-                if (animal.getOwnerUUID() == null || !maitre && !ItemEditsNetwork.canEdit(player)) {
+                // Un animal d'élevage n'a pas de maître : tout le monde peut le nommer, comme avec une étiquette.
+                if (animal.elevage() ? !payload.action().equals("nom") : animal.getOwnerUUID() == null || !maitre && !ItemEditsNetwork.canEdit(player)) {
                     player.displayClientMessage(Component.literal("Cet animal ne t'appartient pas."), true);
                     return;
                 }
