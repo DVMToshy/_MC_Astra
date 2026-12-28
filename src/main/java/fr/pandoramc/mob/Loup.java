@@ -174,7 +174,7 @@ public class Loup extends Fauve {
 
     private void amenerMeute(ServerLevel level) {
         for (int i = stat("meute_taille"), essais = 40; i > 0 && essais > 0; essais--) {
-            double a = random.nextDouble() * Math.PI * 2, d = 1.8 + random.nextDouble() * 3;
+            double a = random.nextDouble() * Math.PI * 2, d = 2.5 + random.nextDouble() * 4;
             Loup l = (Loup) getType().create(level);
             if (l == null) return;
             l.moveTo(getX() + Math.cos(a) * d, getY(), getZ() + Math.sin(a) * d, random.nextFloat() * 360F, 0F);
@@ -356,7 +356,7 @@ public class Loup extends Fauve {
                 return;
             }
             // Pas son tour : il tourne autour de la proie, chacun de son côté, en montrant les crocs.
-            double cercle = 4.5 + (getId() % 3) * 0.8;
+            double cercle = 5.4 + (getId() % 3);
             if (d > cercle + 8) {
                 getNavigation().moveTo(target, 1.0);
                 return;
@@ -405,13 +405,13 @@ public class Loup extends Fauve {
         @Override
         public boolean canUse() {
             tete = getTarget() == null ? chef() : null;
-            return tete != null && distanceToSqr(tete) > 6 * 6;
+            return tete != null && distanceToSqr(tete) > 7.5 * 7.5;
         }
 
         @Override
         public boolean canContinueToUse() {
             return tete != null && tete.isAlive() && getTarget() == null
-                    && (!tete.getNavigation().isDone() || distanceToSqr(tete) > 3.5 * 3.5 && !getNavigation().isDone());
+                    && (!tete.getNavigation().isDone() || distanceToSqr(tete) > 4.5 * 4.5 && !getNavigation().isDone());
         }
 
         @Override
@@ -429,7 +429,7 @@ public class Loup extends Fauve {
             if (--repath > 0) return;
             repath = 5;
             int rang = Math.floorMod(getUUID().hashCode(), 7);
-            double cote = (rang % 2 == 0 ? 1 : -1) * (1.2 + rang % 3 * 0.7), arriere = 1.6 + rang * 0.6;
+            double cote = (rang % 2 == 0 ? 1 : -1) * (1.7 + rang % 3), arriere = 2.3 + rang * 0.8;
             Vec3 f = Vec3.directionFromRotation(0F, tete.yBodyRot);
             double d = distanceTo(tete), allure = d > 12 ? 1.0 : d > 6 ? allureMarche() * 1.5 : allureMarche() * 1.05;
             getNavigation().moveTo(tete.getX() - f.x * arriere - f.z * cote, tete.getY(), tete.getZ() - f.z * arriere + f.x * cote, Math.min(1.0, allure));
@@ -492,7 +492,7 @@ public class Loup extends Fauve {
 
     @Override
     public float grandeur() {
-        return (mutant() ? 1.12F : 1F) * (alpha() ? 1.15F : 1F);
+        return (mutant() ? 1.65F : 1.45F) * (alpha() ? 1.2F : 1F);
     }
 
     @Override

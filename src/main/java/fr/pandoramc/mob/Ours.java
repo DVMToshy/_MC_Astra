@@ -56,7 +56,7 @@ public class Ours extends Fauve {
 
     @Override
     protected double portee() {
-        return 1.3;
+        return 1.15;
     }
 
     @Override
@@ -99,7 +99,7 @@ public class Ours extends Fauve {
 
     @Override
     public float grandeur() {
-        return mutant() ? 1.2F : 1F;
+        return mutant() ? 2.2F : 1.65F;
     }
 
     @Override
