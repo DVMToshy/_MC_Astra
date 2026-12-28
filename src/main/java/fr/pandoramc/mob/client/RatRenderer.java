@@ -44,6 +44,9 @@ public class RatRenderer extends MobRenderer<Rat, RatModel> {
     @Override
     public void render(Rat entity, float yaw, float partialTick, PoseStack poseStack, MultiBufferSource buffer, int light) {
         model = models[Math.min(entity.getVariant(), models.length - 1)];
+        // De loin, un modèle plus simple suffit (jamais dans les menus).
+        double loin = 22 * Math.max(0.6F, entity.getScale());
+        model.finesse = entity.previewAnim == null && entityRenderDispatcher.distanceToSqr(entity) > loin * loin ? 1 : 0;
         super.render(entity, yaw, partialTick, poseStack, buffer, light);
     }
 

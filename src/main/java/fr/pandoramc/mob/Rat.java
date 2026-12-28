@@ -71,6 +71,9 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     public @Nullable String previewAnim = null;
     public float previewTicks = 0F;
 
+    /** Mouvement adouci, pour les modèles à peau souple (côté client). */
+    public final Allure mouvement = new Allure();
+
     /** Nom du mob dans le système Mob (le mulot, bâti sur le rat, donne le sien). */
     public String id() {
         return ID;
@@ -334,6 +337,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     public void tick() {
         super.tick();
         if (!level().isClientSide) return;
+        mouvement.tick(this);
         String pose = poseTenue();
         poseKO = poseK;
         // D'une pose à l'autre (assis puis couché), il repasse d'abord par la position debout.
