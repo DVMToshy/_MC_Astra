@@ -269,7 +269,7 @@ public class PandoraMCClient {
         }
         for (fr.pandoramc.mob.Gibier.Espece e : fr.pandoramc.mob.Gibier.Espece.values()) {
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Gibier.type(e), context ->
-                    new fr.pandoramc.mob.client.RatRenderer(context, e.id, new String[] {e.mutant() ? "mutant" : "sauvage"}, e.ombre()));
+                    new fr.pandoramc.mob.client.RatRenderer(context, e.id, fr.pandoramc.mob.Gibier.couleurs(e), e.ombre()));
         }
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);

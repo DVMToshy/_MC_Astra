@@ -153,28 +153,28 @@ public final class Mobs {
 
     public static final DeferredHolder<EntityType<?>, EntityType<Loup>> LOUP =
             ENTITIES.register(Loup.ID, () -> EntityType.Builder.of(Loup::new, MobCategory.CREATURE)
-                    .sized(0.75F, 0.9F)
+                    .sized(0.57F, 0.9F)
                     .eyeHeight(0.78F)
                     .clientTrackingRange(10)
                     .build(Loup.ID));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Loup>> LOUP_MUTANT =
             ENTITIES.register(Loup.MUTANT, () -> EntityType.Builder.of(Loup::new, MobCategory.MONSTER)
-                    .sized(0.75F, 0.9F)
+                    .sized(0.57F, 0.9F)
                     .eyeHeight(0.78F)
                     .clientTrackingRange(10)
                     .build(Loup.MUTANT));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Ours>> OURS =
             ENTITIES.register(Ours.ID, () -> EntityType.Builder.of(Ours::new, MobCategory.CREATURE)
-                    .sized(1.4F, 1.25F)
+                    .sized(1.15F, 1.2F)
                     .eyeHeight(1.0F)
                     .clientTrackingRange(10)
                     .build(Ours.ID));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Ours>> OURS_MUTANT =
             ENTITIES.register(Ours.MUTANT, () -> EntityType.Builder.of(Ours::new, MobCategory.MONSTER)
-                    .sized(1.4F, 1.25F)
+                    .sized(0.9F, 1.2F)
                     .eyeHeight(1.0F)
                     .clientTrackingRange(10)
                     .build(Ours.MUTANT));
@@ -728,6 +728,8 @@ public final class Mobs {
                 JsonObject root = JsonParser.parseString(json).getAsJsonObject();
                 JsonObject mobs = root.has("mobs") && root.get("mobs").isJsonObject() ? root.getAsJsonObject("mobs") : new JsonObject();
                 boolean fourColors = !root.has("v");   // réglages d'avant le retrait de la couleur « blessé »
+                // Avant la version 3, une seule couleur était cochée faute d'autres : les nouvelles le sont aussi.
+                boolean oneColor = fourColors || root.get("v").getAsInt() < 3;
                 for (Def d : DEFS) {
                     if (!mobs.has(d.id()) || !mobs.get(d.id()).isJsonObject()) continue;
                     JsonObject o = mobs.getAsJsonObject(d.id());
@@ -742,10 +744,14 @@ public final class Mobs {
                             if (fourColors && key.equals(VARIANTS) && d.id().equals(Fossoyeur.ID)) {
                                 value = (value & 1) | ((value >> 2 & 1) << 1) | ((value >> 3 & 1) << 2);
                             }
+<<<<<<< HEAD
                             if (key.equals(VARIANTS)) {
                                 int vues = o.has(VARIANTS_VUES) ? o.get(VARIANTS_VUES).getAsInt() : Elevage.couleursAvant(d.id());
                                 if (vues > 0) value |= d.base(VARIANTS) & -(1 << vues);
                             }
+=======
+                            if (oneColor && key.equals(VARIANTS) && Gibier.nouvellesCouleurs(d.id())) value = d.base(VARIANTS);
+>>>>>>> origin/main
                             m.put(key, d.clamp(key, value));
                         } catch (Exception ignored) {
                             // valeur illisible : on garde celle de base
@@ -781,7 +787,7 @@ public final class Mobs {
             mobs.add(e.getKey(), o);
         }
         JsonObject root = new JsonObject();
-        root.addProperty("v", 2);
+        root.addProperty("v", 3);
         root.add("mobs", mobs);
         return root.toString();
     }
