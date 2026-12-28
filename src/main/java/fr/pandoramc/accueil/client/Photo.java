@@ -18,11 +18,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /** Grande image JPEG envoyée à la carte graphique (Minecraft ne lit que le PNG, dix fois plus lourd ici). */
-final class Photo extends AbstractTexture {
+public final class Photo extends AbstractTexture {
     final int largeur, hauteur;
 
     /** Image décodée, hors de la mémoire de Java : à fermer. */
-    record Pixels(ByteBuffer octets, int largeur, int hauteur) implements AutoCloseable {
+    public record Pixels(ByteBuffer octets, int largeur, int hauteur) implements AutoCloseable {
         /** Copie un morceau (depuis {@code u}, {@code v}) dans la texture active, en ({@code x}, {@code y}). */
         void envoyer(int x, int y, int u, int v, int w, int h) {
             GlStateManager._pixelStore(GL11.GL_UNPACK_ROW_LENGTH, largeur);
@@ -38,18 +38,22 @@ final class Photo extends AbstractTexture {
         }
     }
 
-    Photo(ResourceLocation fichier) throws IOException {
+    public Photo(Pixels image) {
+        largeur = image.largeur;
+        hauteur = image.hauteur;
+        TextureUtil.prepareImage(getId(), largeur, hauteur);
+        setFilter(true, false);
+        image.envoyer(0, 0, 0, 0, largeur, hauteur);
+    }
+
+    static Photo lire(ResourceLocation fichier) throws IOException {
         try (InputStream in = Minecraft.getInstance().getResourceManager().open(fichier); Pixels image = decoder(in.readAllBytes())) {
-            largeur = image.largeur;
-            hauteur = image.hauteur;
-            TextureUtil.prepareImage(getId(), largeur, hauteur);
-            setFilter(true, false);
-            image.envoyer(0, 0, 0, 0, largeur, hauteur);
+            return new Photo(image);
         }
     }
 
     /** Peut être appelé depuis n'importe quel fil. */
-    static Pixels decoder(byte[] jpeg) throws IOException {
+    public static Pixels decoder(byte[] jpeg) throws IOException {
         ByteBuffer source = MemoryUtil.memAlloc(jpeg.length);
         try (MemoryStack pile = MemoryStack.stackPush()) {
             source.put(jpeg).flip();

@@ -27,6 +27,11 @@ final class PackHarlanClient {
 
     private PackHarlanClient() {}
 
+    /** Vrai pendant qu'on est sur un monde de Harlan. */
+    static boolean surHarlan() {
+        return actif;
+    }
+
     @SubscribeEvent
     static void trouver(AddPackFindersEvent event) {
         if (event.getPackType() != PackType.CLIENT_RESOURCES) return;
