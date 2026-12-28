@@ -15,9 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
@@ -48,12 +46,9 @@ final class Paquet implements Closeable {
     }
 
     private final FileChannel canal;
-    private final Map<String, String> remplace;
     final List<Region> regions = new ArrayList<>();
 
-    /** {@code remplace} : les blocs à remplacer par d'autres, sans le « minecraft: » du début. */
-    Paquet(Path fichier, Map<String, String> remplace) throws IOException {
-        this.remplace = remplace;
+    Paquet(Path fichier) throws IOException {
         canal = FileChannel.open(fichier, StandardOpenOption.READ);
         try {
             ByteBuffer b = lire(0, 12);
@@ -102,13 +97,6 @@ final class Paquet implements Closeable {
         DataInputStream in = new DataInputStream(new BufferedInputStream(new ByteArrayInputStream(brut)));
         CompoundTag[] blocs = new CompoundTag[in.readUnsignedShort()];
         for (int i = 0; i < blocs.length; i++) blocs[i] = bloc(in.readUTF());
-        // deux blocs remplacés par le même ne font plus qu'une entrée de palette
-        int[] unique = new int[blocs.length];
-        Map<CompoundTag, Integer> vus = new HashMap<>();
-        for (int i = 0; i < blocs.length; i++) {
-            Integer deja = vus.putIfAbsent(blocs[i], i);
-            unique[i] = deja == null ? i : deja;
-        }
         CompoundTag[] biomes = new CompoundTag[in.readUnsignedShort()];
         for (int i = 0; i < biomes.length; i++) biomes[i] = biome(in);
         int[] biomeDe = numeros(in), blocDe = numeros(in);
@@ -136,13 +124,13 @@ final class Paquet implements Closeable {
                         // rangés z, x, y dans le paquet ; le jeu les veut y, z, x
                         for (int i = 0; i < BLOCS; i++) {
                             int de = p + ((i >> 4 & 15) << 8 | (i & 15) << 4 | i >> 8);
-                            tranche[i] = unique[bas[de] & 255 | (haut == null ? 0 : (haut[de] & 255) << 8)];
+                            tranche[i] = bas[de] & 255 | (haut == null ? 0 : (haut[de] & 255) << 8);
                         }
                         section.put("block_states", etats(tranche, blocs, local));
                     } else {
                         CompoundTag etats = new CompoundTag();
                         ListTag palette = new ListTag();
-                        palette.add(blocs[unique[blocDe[n]]]);
+                        palette.add(blocs[blocDe[n]]);
                         etats.put("palette", palette);
                         section.put("block_states", etats);
                     }
@@ -214,11 +202,10 @@ final class Paquet implements Closeable {
     }
 
     /** {@code minecraft:oak_log[axis=y]} comme le jeu l'enregistre. */
-    private CompoundTag bloc(String nom) {
+    private static CompoundTag bloc(String nom) {
         CompoundTag bloc = new CompoundTag();
         int crochet = nom.indexOf('[');
-        String id = (crochet < 0 ? nom : nom.substring(0, crochet)).substring("minecraft:".length());
-        bloc.putString("Name", "minecraft:" + remplace.getOrDefault(id, id));
+        bloc.putString("Name", crochet < 0 ? nom : nom.substring(0, crochet));
         if (crochet >= 0) {
             CompoundTag proprietes = new CompoundTag();
             for (String p : nom.substring(crochet + 1, nom.length() - 1).split(",")) {

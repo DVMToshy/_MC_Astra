@@ -2,11 +2,9 @@ package fr.pandoramc.carte;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -15,10 +13,8 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -34,7 +30,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -113,12 +108,8 @@ public final class Carte {
         return true;
     }
 
-    /**
-     * Télécharge la carte si besoin, puis l'installe dans le dossier d'un nouveau monde. À appeler hors du fil du jeu.
-     * {@code pack} : le joueur a le pack de textures pour lequel la carte a été construite ; sinon, les blocs qui n'ont
-     * la bonne allure qu'avec lui (l'or y est de la brique, la laine du bitume…) sont remplacés.
-     */
-    public static void installer(Path monde, boolean pack, Suivi suivi) throws IOException, InterruptedException {
+    /** Télécharge la carte si besoin, puis l'installe dans le dossier d'un nouveau monde. À appeler hors du fil du jeu. */
+    public static void installer(Path monde, Suivi suivi) throws IOException, InterruptedException {
         Files.createDirectories(dossier());
         Path enCours = dossier().resolve("en-cours");
         effacer(enCours);   // reste d'une installation interrompue
@@ -128,7 +119,7 @@ public final class Carte {
         telecharger(suivi);
         try {
             Files.createDirectories(enCours);
-            extraire(enCours, pack ? Map.of() : sansPack(), suivi);
+            extraire(enCours, suivi);
             Files.createDirectories(monde);
             Path region = monde.resolve("region");
             if (Files.exists(region)) throw new IOException("Ce monde existe déjà : " + monde);
@@ -222,16 +213,7 @@ public final class Carte {
 
     // --- Installation --------------------------------------------------------------------------
 
-    /** Bloc du pack → bloc qui lui ressemble avec les textures de Minecraft. */
-    private static Map<String, String> sansPack() throws IOException {
-        Map<String, String> m = new HashMap<>();
-        try (InputStream in = Carte.class.getResourceAsStream("/data/pandoramc/carte/sans_pack.json")) {
-            GsonHelper.parse(new InputStreamReader(in, StandardCharsets.UTF_8)).asMap().forEach((bloc, par) -> m.put(bloc, par.getAsString()));
-        }
-        return m;
-    }
-
-    private static void extraire(Path vers, Map<String, String> remplace, Suivi suivi) throws IOException, InterruptedException {
+    private static void extraire(Path vers, Suivi suivi) throws IOException, InterruptedException {
         // une région demande environ 60 Mo de mémoire : on n'en fait pas trop à la fois
         int fils = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, 4);
         ExecutorService equipe = Executors.newFixedThreadPool(fils, r -> {
@@ -239,7 +221,7 @@ public final class Carte {
             t.setDaemon(true);
             return t;
         });
-        try (Paquet paquet = new Paquet(fichier(), remplace)) {
+        try (Paquet paquet = new Paquet(fichier())) {
             List<Future<?>> travaux = new ArrayList<>();
             for (Paquet.Region r : paquet.regions) {
                 travaux.add(equipe.submit(() -> {

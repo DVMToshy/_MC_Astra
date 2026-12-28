@@ -1,28 +1,21 @@
 package fr.pandoramc.carte.client;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.concurrent.CancellationException;
 
-import com.google.common.hash.Hashing;
 import com.mojang.logging.LogUtils;
 
 import fr.pandoramc.carte.Carte;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /** Attente pendant que la carte se télécharge (la première fois) puis s'installe dans le nouveau monde. */
 public final class CarteScreen extends Screen {
     private static final int LARGEUR = 260, ORANGE = 0xFFD9822B;
-
-    private static final String OR_DU_PACK = "d959e00a6c71b81ed8f6bdf1aad022faec30a376047d2a55665b92bf71023ec1";
 
     private final Screen retour;
     private final Path monde;
@@ -61,10 +54,9 @@ public final class CarteScreen extends Screen {
     private void demarrer() {
         lance = true;
         part = 0;
-        boolean pack = packActif();
         Thread t = new Thread(() -> {
             try {
-                Carte.installer(monde, pack, new Carte.Suivi() {
+                Carte.installer(monde, new Carte.Suivi() {
                     @Override
                     public void avance(Carte.Etape e, float p, long f, long n) {
                         etape = e;
@@ -88,15 +80,6 @@ public final class CarteScreen extends Screen {
         }, "PandoraMC installation de la carte");
         t.setDaemon(true);
         t.start();
-    }
-
-    /** Vrai si le pack de textures de la carte est allumé : on le reconnaît à son bloc d'or, qui est un mur de briques. */
-    private static boolean packActif() {
-        try (InputStream in = Minecraft.getInstance().getResourceManager().open(ResourceLocation.withDefaultNamespace("textures/block/gold_block.png"))) {
-            return Hashing.sha256().hashBytes(in.readAllBytes()).toString().equals(OR_DU_PACK);
-        } catch (IOException e) {
-            return false;
-        }
     }
 
     private void echec(Throwable e) {

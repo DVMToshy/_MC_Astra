@@ -81,7 +81,9 @@ Tu peux aussi prendre juste `pandoramc-X.Y.Z.jar` dans la Release et le glisser 
 
 Créer un monde en survie donne la carte (12 000 × 12 000 blocs) au lieu d'un monde au hasard. Pour un monde habituel : onglet **Monde**, bouton **Type de monde**.
 
-La carte (415 Mo) n'est pas dans le `.jar` : elle est dans la Release `carte-harlan-1`, et le jeu la télécharge une seule fois, au premier monde créé, dans `cartes/` à côté du dossier `saves`. Avec le pack The Last of Us allumé, la carte garde ses blocs d'origine ; sans lui, ils sont remplacés d'après `data/pandoramc/carte/sans_pack.json`.
+La carte (415 Mo) n'est pas dans le `.jar` : elle est dans la Release `carte-harlan-1`, et le jeu la télécharge une seule fois, au premier monde créé, dans `cartes/` à côté du dossier `saves`.
+
+La carte est construite pour un pack de textures (`resourcepacks/harlan`). Il change les blocs de Minecraft : le mod le met donc tout seul sur les mondes de Harlan, en solo comme sur un serveur, et l'enlève sur les autres.
 
 ## Publier une nouvelle version
 
@@ -126,3 +128,4 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - Sons du Fossoyeur : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
 - Sons du Veilleur (le Sombre) : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
 - Symboles des blasons de faction : icônes de [game-icons.net](https://game-icons.net) (Lorc, Delapouite et contributeurs), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), converties en images 64 x 64.
+- Textures de la carte de Harlan : « The Last Of Us - Apocalyptic Resourcepack » d'Emiel97 ([planetminecraft.com](https://www.planetminecraft.com/texture-pack/the-last-of-us---apocalyptic-resourcepack-18/)), avec son accord, adaptées à la 1.21.1. Ses tableaux et ses sons ne sont pas repris.
