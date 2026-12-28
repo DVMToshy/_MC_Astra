@@ -88,7 +88,8 @@ public class RatModel extends EntityModel<Rat> {
         if (sniff != null && sniffFrame >= 0F && sniffFrame <= sniff.frames() - 1) {
             float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) ;
             // En boule, même poussé par le coup, il le reste.
-            boolean ball = entity.gesteAnim.equals("boule");
+            // Une attaque se joue aussi en courant.
+            boolean ball = entity.gesteAnim.equals("boule") || entity.gesteAnim.equals("morsure");
             if (!ball) w *= 1F - moving;
             geo.sample(sniff, sniffFrame, false, other);
             geo.blend(pose, other, w);

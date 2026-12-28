@@ -64,6 +64,8 @@ public class MobScreen extends Screen {
     private int sel = 0;
     private boolean dirty = false;
     private int scroll = 0, contentH = 0;
+    /** Défilement de la liste de gauche. */
+    private int listScroll = 0, listH = 0;
     /** Aperçu : animation jouée, depuis quand, couleur montrée et angle. */
     private String anim = "idle";
     private long animAt = Util.getMillis();
@@ -338,7 +340,10 @@ public class MobScreen extends Screen {
     }
 
     private void renderList(GuiGraphics g, int mx, int my) {
-        int x = x0() + 6, y = bodyTop() + 8, w = LEFT - 12;
+        int top = bodyTop() + 1, bottom = y0() + H() - 4, before = hits.size();
+        if (my < top || my >= bottom) mx = my = -1;
+        g.enableScissor(x0(), top, x0() + LEFT - 1, bottom);
+        int x = x0() + 6, y = bodyTop() + 8 - listScroll, w = LEFT - 12;
         g.drawString(font, Ui.modernBold("MONSTRES"), x + 4, y, 0xFF8A8E95, false);
         y += 12;
         for (int i = 0; i < defs().size(); i++) {
@@ -395,6 +400,15 @@ public class MobScreen extends Screen {
         if (hover) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
         g.drawString(font, Ui.modern("+ Nouvelle catégorie"), x + 4, ty(y, 16), 0xFF9FE3BF, false);
         hits.add(new Hit(x, y, w, 16, this::newCat));
+        g.disableScissor();
+        trier(before);
+        listH = y + 22 + listScroll - top;
+        listScroll = Math.max(0, Math.min(listScroll, listH - (bottom - top)));
+        if (listH > bottom - top) {
+            int bar = Math.max(12, (bottom - top) * (bottom - top) / listH);
+            int by = top + (bottom - top - bar) * listScroll / (listH - (bottom - top));
+            g.fill(x0() + LEFT - 3, by, x0() + LEFT - 1, by + bar, 0x40FFFFFF);
+        }
     }
 
     private void newCat() {
@@ -1511,7 +1525,9 @@ public class MobScreen extends Screen {
             pickScroll = Math.max(0, Math.min(pickMax, pickScroll - (int) Math.round(scrollY * 18)));
             return true;
         }
-        if (mx >= x0() + LEFT) {
+        if (mx < x0() + LEFT) {
+            listScroll = Math.max(0, Math.min(Math.max(0, listH - (H() - HEAD - 6)), listScroll - (int) Math.round(scrollY * 18)));
+        } else {
             int view = H() - HEAD - 5;
             scroll = Math.max(0, Math.min(Math.max(0, contentH - view), scroll - (int) Math.round(scrollY * 18)));
         }
