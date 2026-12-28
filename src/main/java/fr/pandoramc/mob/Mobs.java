@@ -744,14 +744,11 @@ public final class Mobs {
                             if (fourColors && key.equals(VARIANTS) && d.id().equals(Fossoyeur.ID)) {
                                 value = (value & 1) | ((value >> 2 & 1) << 1) | ((value >> 3 & 1) << 2);
                             }
-<<<<<<< HEAD
                             if (key.equals(VARIANTS)) {
                                 int vues = o.has(VARIANTS_VUES) ? o.get(VARIANTS_VUES).getAsInt() : Elevage.couleursAvant(d.id());
                                 if (vues > 0) value |= d.base(VARIANTS) & -(1 << vues);
                             }
-=======
                             if (oneColor && key.equals(VARIANTS) && Gibier.nouvellesCouleurs(d.id())) value = d.base(VARIANTS);
->>>>>>> origin/main
                             m.put(key, d.clamp(key, value));
                         } catch (Exception ignored) {
                             // valeur illisible : on garde celle de base
