@@ -280,6 +280,8 @@ public final class Mobs {
 
     /** Réglage spécial : les couleurs qui peuvent apparaître (un bit par couleur). */
     public static final String VARIANTS = "couleurs";
+    /** Dans la sauvegarde : combien de couleurs existaient ; celles ajoutées depuis sont permises. */
+    private static final String VARIANTS_VUES = "couleursVues";
 
     /** Un réglage d'un monstre. La valeur est un entier ; {@code div} = 10 quand elle compte des dixièmes. */
     public record Stat(String key, String label, String unit, int min, int max, int def, int div) {}
@@ -742,6 +744,10 @@ public final class Mobs {
                             if (fourColors && key.equals(VARIANTS) && d.id().equals(Fossoyeur.ID)) {
                                 value = (value & 1) | ((value >> 2 & 1) << 1) | ((value >> 3 & 1) << 2);
                             }
+                            if (key.equals(VARIANTS)) {
+                                int vues = o.has(VARIANTS_VUES) ? o.get(VARIANTS_VUES).getAsInt() : Elevage.couleursAvant(d.id());
+                                if (vues > 0) value |= d.base(VARIANTS) & -(1 << vues);
+                            }
                             if (oneColor && key.equals(VARIANTS) && Gibier.nouvellesCouleurs(d.id())) value = d.base(VARIANTS);
                             m.put(key, d.clamp(key, value));
                         } catch (Exception ignored) {
@@ -773,6 +779,8 @@ public final class Mobs {
         for (Map.Entry<String, Map<String, Integer>> e : all.entrySet()) {
             JsonObject o = new JsonObject();
             for (Map.Entry<String, Integer> v : e.getValue().entrySet()) o.addProperty(v.getKey(), v.getValue());
+            Def d = def(e.getKey());
+            if (d != null) o.addProperty(VARIANTS_VUES, d.variants().size());
             mobs.add(e.getKey(), o);
         }
         JsonObject root = new JsonObject();

@@ -12,12 +12,12 @@ import net.minecraft.world.phys.AABB;
 
 /** Version mutante d'un animal d'élevage ({@link Elevage}) : plus grosse, hostile, et on ne l'apprivoise pas. */
 public class BetailMutant extends Rat implements Enemy {
-    private static final String[] PELAGE = {"mutant"}, PELAGE_F = {"mutante"};
     private static final Geste[] GESTES = {new Geste("mange", 92), new Geste("secoue", 27), new Geste("cri", 33), new Geste("morsure", 20)};
     private static final Geste[] VOLAILLE = {new Geste("mange", 83), new Geste("secoue", 25), new Geste("cri", 33), new Geste("morsure", 18)};
 
     // Pas de valeur de départ : le constructeur du Rat s'en sert avant qu'elle soit posée.
     private Elevage race;
+    private String[] pelages;
 
     public BetailMutant(EntityType<? extends BetailMutant> type, Level level) {
         super(type, level);
@@ -29,11 +29,6 @@ public class BetailMutant extends Rat implements Enemy {
         return race;
     }
 
-    /** Fichier de la texture : accordé avec le nom de l'animal. */
-    public static String[] pelage(Elevage e) {
-        return e.mutant.id().endsWith("mutante") ? PELAGE_F : PELAGE;
-    }
-
     @Override
     public String id() {
         return race().mutant.id();
@@ -41,7 +36,8 @@ public class BetailMutant extends Rat implements Enemy {
 
     @Override
     public String[] colors() {
-        return pelage(race());
+        if (pelages == null) pelages = race().mutant.pelages();
+        return pelages;
     }
 
     @Override
