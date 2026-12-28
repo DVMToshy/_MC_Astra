@@ -54,6 +54,10 @@ import org.jetbrains.annotations.Nullable;
 public abstract class Adoptable extends Rat implements OwnableEntity {
     /** Distance à laquelle un joueur qui patiente compte, en blocs. */
     public static final double PROCHE = 7;
+    /** Distance d'où il vient voir un joueur qui patiente. */
+    private static final double REPERE = 16;
+    /** Bien nourri et en confiance, un animal adopté est plus solide qu'un sauvage. */
+    private static final double SOIGNE = 1.5;
     /** Un petit sauvage sur tant à l'apparition. */
     private static final int CHANCE_PETIT = 8;
     /** Pas de nouvelle naissance au-delà, tout autour : l'élevage ne doit pas étouffer le serveur. */
@@ -96,6 +100,9 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
     private @Nullable UUID candidat;
     private int etape = 0, fait = 0;
     private long derniereFois = 0;
+
+    /** Le joueur dont il va manger ce qui est au sol, tant qu'il y va. */
+    private @Nullable UUID hote;
 
     private @Nullable BlockPos lieu;
     private long derniereCaresse = -10_000;
@@ -227,7 +234,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         return switch (reglage) {
             case "morsure" -> 0.7 + 0.1 * force;
             case "course" -> 0.85 + 0.05 * vitesse;
-            case "vie" -> (0.7 + 0.1 * robustesse) * (estPetit() ? 0.5 : 1);
+            case "vie" -> (0.7 + 0.1 * robustesse) * (estPetit() ? 0.5 : 1) * (estApprivoise() ? SOIGNE : 1);
             default -> 1;
         };
     }
@@ -582,13 +589,13 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
     private void patienter() {
         Espece.Etape e = etape();
         if (e == null || e.action() != Espece.Action.PATIENTER) return;
-        ServerPlayer p = patient(e);
+        ServerPlayer p = patient(e, PROCHE);
         if (p != null) avancer(p, 1);
     }
 
-    private @Nullable ServerPlayer patient(Espece.Etape e) {
+    private @Nullable ServerPlayer patient(Espece.Etape e, double rayon) {
         for (Player q : level().players()) {
-            if (q instanceof ServerPlayer p && p.isAlive() && !p.isSpectator() && distanceToSqr(p) < PROCHE * PROCHE
+            if (q instanceof ServerPlayer p && p.isAlive() && !p.isSpectator() && distanceToSqr(p) < rayon * rayon
                     && peutTenter(p) && e.condition().ok(this, p) && hasLineOfSight(p)) return p;
         }
         return null;
@@ -742,7 +749,9 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         if (estApprivoise()) return true;
         Espece.Etape e = etape();
         if (e == null || p.isSprinting() || !peutTenter(p)) return false;
-        return confianceDe(p) || p instanceof ServerPlayer sp && p.isShiftKeyDown() && e.condition().ok(this, sp);
+        // Attiré par ce que ce joueur lui a jeté : tant qu'on ne lui fonce pas dessus, la faim l'emporte sur la peur.
+        if (p.getUUID().equals(hote) && distanceToSqr(p) > 1.5 * 1.5) return true;
+        return confianceDe(p) && level().getGameTime() - derniereFois < 2 * 60 * 20 || p instanceof ServerPlayer sp && p.isShiftKeyDown() && e.condition().ok(this, sp);
     }
 
     // ---- reproduction ----
@@ -996,7 +1005,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
         @Override
         public boolean canUse() {
-            if (envie <= 0 || getRandom().nextInt(5) != 0) return false;
+            if (envie <= 0 || getRandom().nextInt(reducedTickDelay(10)) != 0) return false;
             autre = level().getEntitiesOfClass(Adoptable.class, getBoundingBox().inflate(12), Adoptable.this::compatible).stream()
                     .min(Comparator.comparingDouble(Adoptable.this::distanceToSqr)).orElse(null);
             return autre != null;
@@ -1066,6 +1075,13 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         @Override
         public void start() {
             reste = 300;
+            hote = plat.getOwner() instanceof Player p ? p.getUUID() : null;
+        }
+
+        @Override
+        public void stop() {
+            hote = null;
+            getNavigation().stop();
         }
 
         @Override
@@ -1077,7 +1093,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         public void tick() {
             reste--;
             getLookControl().setLookAt(plat, 30F, getMaxHeadXRot());
-            double pres = 0.7 + getBbWidth() * 0.6;
+            double pres = 1.2 + getBbWidth() * 0.6;
             if (distanceToSqr(plat) > pres * pres) {
                 if (reste % 10 == 0) getNavigation().moveTo(plat, allureMarche());
                 return;
@@ -1108,15 +1124,15 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         @Override
         public boolean canUse() {
             Espece.Etape e = etape();
-            if (e == null || e.action() != Espece.Action.PATIENTER || getRandom().nextInt(5) != 0) return false;
-            p = patient(e);
+            if (e == null || e.action() != Espece.Action.PATIENTER || getRandom().nextInt(reducedTickDelay(10)) != 0) return false;
+            p = patient(e, REPERE);
             return p != null;
         }
 
         @Override
         public boolean canContinueToUse() {
             Espece.Etape e = etape();
-            return e != null && e.action() == Espece.Action.PATIENTER && p != null && p == patient(e);
+            return e != null && e.action() == Espece.Action.PATIENTER && p != null && p == patient(e, REPERE);
         }
 
         @Override

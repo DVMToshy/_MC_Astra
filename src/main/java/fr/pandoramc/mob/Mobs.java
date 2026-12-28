@@ -162,6 +162,52 @@ public final class Mobs {
             PandoraMC.ITEMS.register("bandit_spawn_egg",
                     () -> new DeferredSpawnEggItem(BANDIT, 0x3A3F36, 0xB0463C, new Item.Properties()));
 
+    // --- Chiens et chats (à adopter), et leurs mutants ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Chien>> CHIEN =
+            ENTITIES.register(Chien.ID, () -> EntityType.Builder.of(Chien::new, MobCategory.CREATURE)
+                    .sized(0.75F, 0.72F)
+                    .eyeHeight(0.62F)
+                    .clientTrackingRange(10)
+                    .build(Chien.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> CHIEN_EGG =
+            PandoraMC.ITEMS.register("chien_spawn_egg",
+                    () -> new DeferredSpawnEggItem(CHIEN, 0x8A6746, 0x2E2723, new Item.Properties()));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<Chat>> CHAT =
+            ENTITIES.register(Chat.ID, () -> EntityType.Builder.of(Chat::new, MobCategory.CREATURE)
+                    .sized(0.42F, 0.4F)
+                    .eyeHeight(0.3F)
+                    .clientTrackingRange(10)
+                    .build(Chat.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> CHAT_EGG =
+            PandoraMC.ITEMS.register("chat_spawn_egg",
+                    () -> new DeferredSpawnEggItem(CHAT, 0xD2CABC, 0xA0622F, new Item.Properties()));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<ChienMutant>> CHIEN_MUTANT =
+            ENTITIES.register(ChienMutant.ID, () -> EntityType.Builder.of(ChienMutant::new, MobCategory.MONSTER)
+                    .sized(0.75F, 0.75F)
+                    .eyeHeight(0.65F)
+                    .clientTrackingRange(10)
+                    .build(ChienMutant.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> CHIEN_MUTANT_EGG =
+            PandoraMC.ITEMS.register("chien_mutant_spawn_egg",
+                    () -> new DeferredSpawnEggItem(CHIEN_MUTANT, 0x3B3330, 0xF0431C, new Item.Properties()));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<ChatMutant>> CHAT_MUTANT =
+            ENTITIES.register(ChatMutant.ID, () -> EntityType.Builder.of(ChatMutant::new, MobCategory.MONSTER)
+                    .sized(0.42F, 0.4F)
+                    .eyeHeight(0.3F)
+                    .clientTrackingRange(10)
+                    .build(ChatMutant.ID));
+
+    public static final DeferredItem<DeferredSpawnEggItem> CHAT_MUTANT_EGG =
+            PandoraMC.ITEMS.register("chat_mutant_spawn_egg",
+                    () -> new DeferredSpawnEggItem(CHAT_MUTANT, 0xA88A84, 0xF2A21C, new Item.Properties()));
+
     /** Délimiteur de zone : pose les zones anti-spawn (catégories réglées dans Systèmes › Mob). */
     public static final DeferredItem<ZoneWandItem> ZONE_WAND =
             PandoraMC.ITEMS.register("delimiteur_zone", () -> new ZoneWandItem(new Item.Properties()));
@@ -365,7 +411,52 @@ public final class Mobs {
                             new Stat("marche", "Vitesse de marche", "blocs/s", 2, 40, 2, 10),
                             new Stat("course", "Vitesse de course", "blocs/s", 2, 100, 4, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
-                    Comportement.settings(Comportement.FUYANT, 5, 4, 2, 4, 6, 12))),
+                    Comportement.settings(Comportement.FUYANT, 5, 4, 2, 4, 6, 12)),
+            // Chiens et chats : apprivoisement et reproduction, voir Adoption.
+            new Def(Chien.ID, "Chien", "Chien errant, qu'on peut adopter", 0x8A6746, CHIEN,
+                    List.of(new Variant("Berger", 0x8A6746), new Variant("Noir et feu", 0x3A2A22), new Variant("Tacheté", 0xD8D0C2), new Variant("Sable", 0xC2A377)),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("aboie", "Aboie"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 24, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 14, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 62, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 4, 1)),
+                            Adoption.reglages(Chien.ESPECE, 120, 40, 5, 60, 60), Apparitions.reglages(2, 20)),
+                    Comportement.settings(Comportement.CURIEUX, 14, 14, 3, 5, 12, 24)),
+            new Def(Chat.ID, "Chat", "Chat errant, qu'on peut adopter", 0xA0622F, CHAT,
+                    List.of(new Variant("Calico", 0xD2CABC), new Variant("Tigré", 0x857A6B), new Variant("Noir", 0x2C292C), new Variant("Roux", 0xB07340)),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("toilette", "Toilette"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 10, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 10, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 56, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 3, 1)),
+                            Adoption.reglages(Chat.ESPECE, 100, 30, 5, 45, 60), Apparitions.reglages(2, 20)),
+                    Comportement.settings(Comportement.CURIEUX, 14, 14, 4, 6, 12, 24)),
+            new Def(ChienMutant.ID, "Chien mutant", "Hostile, mâchoire fendue ; se soumet au plus fort", 0xF0431C, CHIEN_MUTANT,
+                    List.of(new Variant("Mutant", 0x3B3330)),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("aboie", "Aboie"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 40, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 12, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 50, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 7, 1)),
+                            Adoption.reglages(ChienMutant.ESPECE, 60, 60, 3, 90, 120), Apparitions.reglages(0, 40)),
+                    Comportement.settings(Comportement.TRES_AGRESSIF, 20, 18, 5, 8, 12, 40)),
+            new Def(ChatMutant.ID, "Chat mutant", "Hostile, trois yeux ; ne supporte pas la lumière", 0xF2A21C, CHAT_MUTANT,
+                    List.of(new Variant("Mutant", 0xA88A84)),
+                    List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 22, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 11, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 56, 10),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 5, 1)),
+                            Adoption.reglages(ChatMutant.ESPECE, 60, 45, 3, 75, 120), Apparitions.reglages(0, 40)),
+                    Comportement.settings(Comportement.AGRESSIF, 16, 18, 5, 8, 12, 32))),
             Gibier.defs(), Elevage.defs());
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
@@ -410,6 +501,10 @@ public final class Mobs {
         Gibier.attributs(event);
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
+        event.put(CHIEN.get(), Chien.createAttributes().build());
+        event.put(CHAT.get(), Chat.createAttributes().build());
+        event.put(CHIEN_MUTANT.get(), ChienMutant.createAttributes().build());
+        event.put(CHAT_MUTANT.get(), ChatMutant.createAttributes().build());
         Elevage.attributs(event::put);
     }
 
@@ -424,6 +519,10 @@ public final class Mobs {
             Gibier.oeufs(event::accept);
             event.accept(VEILLEUR_EGG.get());
             event.accept(BANDIT_EGG.get());
+            event.accept(CHIEN_EGG.get());
+            event.accept(CHAT_EGG.get());
+            event.accept(CHIEN_MUTANT_EGG.get());
+            event.accept(CHAT_MUTANT_EGG.get());
             Elevage.oeufs().forEach(event::accept);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
