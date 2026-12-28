@@ -60,7 +60,7 @@ public final class Apparitions {
             Map.entry(Chien.ID, new Regle(1, 2, Milieu.PRE)),
             Map.entry(Chat.ID, new Regle(1, 1, Milieu.PRE)),
             Map.entry(ChienMutant.ID, new Regle(1, 2, Milieu.PRE)),
-            Map.entry(ChatMutant.ID, new Regle(1, 1, Milieu.PRE))), Gibier.regles());
+            Map.entry(ChatMutant.ID, new Regle(1, 1, Milieu.PRE))), Gibier.regles(), Elevage.regles());
 
     @SafeVarargs
     private static Map<String, Regle> regles(Map<String, Regle>... groupes) {

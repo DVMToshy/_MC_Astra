@@ -864,6 +864,7 @@ public class MobScreen extends Screen {
             case NEUTRE -> "Il ignore les joueurs, mais riposte si on le frappe.";
             case AGRESSIF -> "Il attaque ce qu'il voit ou entend, puis cherche encore un moment.";
             case TRES_AGRESSIF -> "Une fois lancé, il ne lâche qu'à la distance d'abandon.";
+            case PAISIBLE -> "Il ignore les joueurs et ne se défend pas : si on le frappe, il s'enfuit.";
         };
     }
 

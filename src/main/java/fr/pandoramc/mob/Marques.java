@@ -46,7 +46,7 @@ public final class Marques {
 
     private static final String GRIFFE = "#griffe";
 
-    public static final List<Ligne> LIGNES = java.util.stream.Stream.concat(Gibier.marques().stream(), java.util.stream.Stream.of(
+    public static final List<Ligne> LIGNES = java.util.stream.Stream.concat(java.util.stream.Stream.of(Gibier.marques(), Elevage.marques()).flatMap(List::stream), java.util.stream.Stream.of(
             mod(Fossoyeur.ID, "Fossoyeur : morsure", Blessure.MORSURE),
             mod(Fossoyeur.ID + GRIFFE, "Fossoyeur : griffe", Blessure.COUPURE),
             mod(Veilleur.ID, "Veilleur : griffe", Blessure.COUPURE),
