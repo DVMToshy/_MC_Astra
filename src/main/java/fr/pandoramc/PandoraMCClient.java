@@ -245,6 +245,12 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.RatonLaveur.ID, fr.pandoramc.mob.RatonLaveur.COLORS, 0.2F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHENILLE.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Chenille.ID, fr.pandoramc.mob.Chenille.COLORS, fr.pandoramc.mob.Chenille.MODELES, 0.12F));
+        for (fr.pandoramc.mob.Elevage e : fr.pandoramc.mob.Elevage.values()) {
+            float ombre = e.forme.largeur() * 0.6F;
+            event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.type.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context, e.id, e.pelages, ombre));
+            event.<fr.pandoramc.mob.Rat>registerEntityRenderer(e.typeMutant.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                    e.mutant.id(), fr.pandoramc.mob.BetailMutant.pelage(e), ombre));
+        }
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.ambiance.Ambiance.TYPE.get(), fr.pandoramc.ambiance.client.AmbianceRenderer::new);

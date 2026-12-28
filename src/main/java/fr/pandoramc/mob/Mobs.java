@@ -248,7 +248,14 @@ public final class Mobs {
         return java.util.Arrays.stream(groupes).flatMap(List::stream).toList();
     }
 
-    public static final List<Def> DEFS = List.of(
+    /** Les mobs écrits ici, puis ceux qui ont leur propre fichier. */
+    private static List<Def> avec(List<Def> autres, Def... defs) {
+        List<Def> list = new java.util.ArrayList<>(List.of(defs));
+        list.addAll(autres);
+        return List.copyOf(list);
+    }
+
+    public static final List<Def> DEFS = avec(Elevage.defs(),
             new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
                     List.of(new Variant("Standard", 0x8A4A47), new Variant("Muté", 0x9C8A45),
                             new Variant("Cendré", 0xC4BCBD)),
@@ -403,6 +410,7 @@ public final class Mobs {
         event.put(CHENILLE.get(), Chenille.createAttributes().build());
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
+        Elevage.attributs(event::put);
     }
 
     /** Les œufs des monstres rejoignent aussi l'onglet « Œufs d'apparition » de Minecraft. */
@@ -415,6 +423,7 @@ public final class Mobs {
             event.accept(CHENILLE_EGG.get());
             event.accept(VEILLEUR_EGG.get());
             event.accept(BANDIT_EGG.get());
+            Elevage.oeufs().forEach(event::accept);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES || event.getTabKey() == CreativeModeTabs.OP_BLOCKS) {
             event.accept(ZONE_WAND.get());

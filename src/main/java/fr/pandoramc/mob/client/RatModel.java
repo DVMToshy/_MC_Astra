@@ -28,6 +28,8 @@ public class RatModel extends EntityModel<Rat> {
     /** Os du collier, dessiné seulement sur un animal apprivoisé ; -1 si le modèle n'en a pas. */
     private final int collar;
     private boolean collarShown = false;
+    /** Os cachés pour cet animal-là (cornes du mâle, laine tondue…). */
+    private final boolean[] hidden;
     /** Grossissement de la tête (petits). */
     private float headScale = 1F;
     private final Quaternionf rotation = new Quaternionf();
@@ -45,10 +47,12 @@ public class RatModel extends EntityModel<Rat> {
         other = new float[geo.bones() * 7];
         head = geo.bone("tete");
         collar = geo.bone("collier");
+        hidden = new boolean[geo.bones()];
         extremities = new boolean[geo.bones()];
         for (int i = 0; i < extremities.length; i++) {
             String name = geo.names[i];
-            extremities[i] = name.startsWith("tete") || name.startsWith("oreille") || name.startsWith("queue") || name.startsWith("machoire");
+            extremities[i] = name.startsWith("tete") || name.startsWith("oreille") || name.startsWith("queue") || name.startsWith("machoire")
+                    || name.startsWith("cou") || name.startsWith("caroncule") || name.startsWith("plume");
         }
     }
 
@@ -62,6 +66,10 @@ public class RatModel extends EntityModel<Rat> {
         plain = false;
         collarShown = entity.collier();
         headScale = 1F + 0.35F * entity.enfance();
+        for (int i = 0; i < hidden.length; i++) {
+            String name = geo.names[i];
+            if (name.length() > 2 && name.charAt(name.length() - 2) == '_') hidden[i] = !entity.montre(name);
+        }
         if (geo.bones() == 0) return;
         MobGeo.Anim idle = geo.anim("idle");
         if (idle == null) return;
@@ -181,6 +189,7 @@ public class RatModel extends EntityModel<Rat> {
     }
 
     private void draw(int bone, float[][] faces, PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
+        if (hidden[bone]) return;
         if (bone == collar && !collarShown) return;
         int o = bone * 7;
         poseStack.pushPose();

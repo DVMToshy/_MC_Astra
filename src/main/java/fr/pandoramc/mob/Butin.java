@@ -101,6 +101,7 @@ public final class Butin {
     /** Butin de départ d'un mob (bouton « Butin de base » du menu). */
     public static Entry base(String mob) {
         Entry base = BASE.get(mob);
+        if (base == null) base = Elevage.butin(mob);
         return base == null ? DEFAULT : base;
     }
 
