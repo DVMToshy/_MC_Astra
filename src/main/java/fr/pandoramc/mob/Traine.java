@@ -43,7 +43,7 @@ public final class Traine {
 
     private Traine() {}
 
-    /** Client → serveur : le joueur traîné donne un coup de pied (jambe gauche ou droite). */
+    /** Client → serveur : le joueur traîné donne un coup de pied (jambe gauche ou droite) ; sous une {@link Maree}, il se débat. */
     public record CoupPayload(boolean droite) implements CustomPacketPayload {
         public static final Type<CoupPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "traine_coup"));
         public static final StreamCodec<ByteBuf, CoupPayload> STREAM_CODEC =
@@ -58,6 +58,7 @@ public final class Traine {
     static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").playToServer(CoupPayload.TYPE, CoupPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player().getVehicle() instanceof Fossoyeur f) f.coupDePied(ctx.player(), p.droite());
+            else if (ctx.player() instanceof net.minecraft.server.level.ServerPlayer joueur) Maree.geste(joueur, p.droite());
         }));
     }
 

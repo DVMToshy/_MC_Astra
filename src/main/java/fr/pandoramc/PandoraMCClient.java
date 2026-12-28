@@ -177,6 +177,8 @@ public class PandoraMCClient {
         // Fossoyeur : joueur traîné par les jambes, sa vue et ses coups de pied.
         modEventBus.addListener(fr.pandoramc.mob.client.TraineClient::couches);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.TraineClient.class);
+        // Marée de rats mutants : le joueur englouti.
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.MareeClient.class);
         // Coma : regard vers le ciel, voile rouge et compte à rebours.
         modEventBus.addListener(fr.pandoramc.coma.client.ComaClient::couches);
         NeoForge.EVENT_BUS.register(fr.pandoramc.coma.client.ComaClient.class);
@@ -253,6 +255,7 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.Ours.ID, fr.pandoramc.mob.Ours.COLORS, 0.9F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.OURS_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Ours.MUTANT, fr.pandoramc.mob.Ours.COLORS_MUTANT, 1F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.RAT_MUTANT.get(), fr.pandoramc.mob.client.RatMutantRenderer::new);
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHIEN.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Chien.ID, fr.pandoramc.mob.Chien.COLORS, 0.35F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHAT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,

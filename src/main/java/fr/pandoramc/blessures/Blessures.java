@@ -727,6 +727,8 @@ public final class Blessures {
                 RandomSource r = player.getRandom();
                 return new Impact.Point(Impact.JAMBE_DROITE + r.nextInt(2), r.nextInt(4), 0.2F + 0.6F * r.nextFloat(), 0.5F + 0.35F * r.nextFloat());
             }
+            // Sous une marée de rats, les coups viennent de partout.
+            if (attaquant instanceof fr.pandoramc.mob.RatMutant r && r.dechire()) return auHasard(player, null, 0.05, 0.97);
             // Un mob frappe à sa hauteur : un rat aux jambes, un grand monstre plus haut ; toujours du côté où il se trouve.
             double portee = (attaquant.getEyeY() + 0.5 - player.getY()) / player.getBbHeight();
             Vec3 vers = player.position().subtract(attaquant.position());
