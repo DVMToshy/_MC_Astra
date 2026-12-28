@@ -47,12 +47,14 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 
 /**
  * La carte du comté de Harlan (12 000 × 12 000 blocs), proposée comme type de monde. Elle est trop lourde pour le .jar du
- * mod, qui est retéléchargé à chaque version : elle a sa propre page de téléchargement sur GitHub, et chaque joueur ne la
- * télécharge qu'une fois. Pour en publier une nouvelle : changer NOM, TAILLE et SHA256.
+ * mod, qui est retéléchargé à chaque version : elle est dans une branche à part du dépôt, et chaque joueur ne la télécharge
+ * qu'une fois. Pour en publier une nouvelle : pousser la branche, puis changer NOM, TAILLE et SHA256.
  */
 public final class Carte {
     private static final String NOM = "harlan-1";
-    private static final String ADRESSE = "https://github.com/DVMToshy/_MC_Astra/releases/download/carte-" + NOM + "/" + NOM + ".carte";
+    private static final String ADRESSE = "https://raw.githubusercontent.com/DVMToshy/_MC_Astra/carte-" + NOM + "/" + NOM + ".carte.";
+    /** GitHub refuse les fichiers de plus de 100 Mo : la carte y est coupée en morceaux de cette taille, numérotés à partir de 0. */
+    private static final long MORCEAU = 90_000_000L;
     private static final long TAILLE = 415157500L;
     private static final String SHA256 = "14ef4f3faa638b09bdecf316ee4b0ccfe155f8ea39cfe638a79d5ef55f77d5b9";
     /** Place prise par un monde une fois la carte installée. */
@@ -148,38 +150,41 @@ public final class Carte {
             Files.delete(partiel);
             fait = 0;
         }
-        if (fait < TAILLE) {
-            HttpURLConnection c = (HttpURLConnection) URI.create(ADRESSE).toURL().openConnection();
-            c.setConnectTimeout(15_000);
-            c.setReadTimeout(30_000);
-            c.setRequestProperty("User-Agent", "PandoraMC");
-            if (fait > 0) c.setRequestProperty("Range", "bytes=" + fait + "-");
-            try {
-                int code = c.getResponseCode();
-                if (code != 200 && code != 206) throw new IOException("Réponse " + code + " de " + ADRESSE);
-                if (code == 200) fait = 0;   // le serveur renvoie tout depuis le début
-                try (InputStream in = c.getInputStream();
-                        OutputStream out = Files.newOutputStream(partiel, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
-                                fait > 0 ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING)) {
-                    byte[] b = new byte[1 << 16];
-                    for (int lu; (lu = in.read(b)) > 0; ) {
-                        if (suivi.getAsBoolean()) throw new CancellationException();
-                        out.write(b, 0, lu);
-                        fait += lu;
-                        suivi.avance(Etape.TELECHARGEMENT, (float) fait / TAILLE, fait, TAILLE);
-                    }
-                }
-            } finally {
-                c.disconnect();
-            }
-            if (fait < TAILLE) throw new IOException("Téléchargement coupé à " + fait + " octets sur " + TAILLE);
-        }
+        while (fait < TAILLE) fait = morceau(partiel, fait, suivi);
         if (!SHA256.equals(empreinte(partiel, suivi))) {
             Files.delete(partiel);
             throw new IOException("Le fichier téléchargé est abîmé");
         }
         Files.move(partiel, fichier(), StandardCopyOption.REPLACE_EXISTING);
         oublierAnciennes();
+    }
+
+    /** Télécharge la suite du morceau où l'on en est ; renvoie la nouvelle taille du fichier. */
+    private static long morceau(Path partiel, long fait, Suivi suivi) throws IOException {
+        long numero = fait / MORCEAU, deja = fait % MORCEAU, fin = Math.min((numero + 1) * MORCEAU, TAILLE);
+        HttpURLConnection c = (HttpURLConnection) URI.create(ADRESSE + numero).toURL().openConnection();
+        c.setConnectTimeout(15_000);
+        c.setReadTimeout(30_000);
+        c.setRequestProperty("User-Agent", "PandoraMC");
+        if (deja > 0) c.setRequestProperty("Range", "bytes=" + deja + "-");
+        try {
+            int code = c.getResponseCode();
+            if (code != (deja > 0 ? 206 : 200)) throw new IOException("Réponse " + code + " de " + c.getURL());
+            try (InputStream in = c.getInputStream();
+                    OutputStream out = Files.newOutputStream(partiel, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+                byte[] b = new byte[1 << 16];
+                for (int lu; (lu = in.read(b)) > 0; ) {
+                    if (suivi.getAsBoolean()) throw new CancellationException();
+                    out.write(b, 0, lu);
+                    fait += lu;
+                    suivi.avance(Etape.TELECHARGEMENT, (float) fait / TAILLE, fait, TAILLE);
+                }
+            }
+        } finally {
+            c.disconnect();
+        }
+        if (fait != fin) throw new IOException("Téléchargement coupé à " + fait + " octets sur " + TAILLE);
+        return fait;
     }
 
     private static String empreinte(Path p, Suivi suivi) throws IOException {
