@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.mob.Espece.Accouplement;
 import fr.pandoramc.mob.Espece.Etape;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -236,6 +237,16 @@ public enum Elevage {
         return map;
     }
 
+    /** Marque laissée par leurs coups : bleu des cornes et des sabots, coupure du bec, morsure des mutants. */
+    static List<Marques.Ligne> marques() {
+        List<Marques.Ligne> list = new ArrayList<>();
+        for (Elevage e : values()) {
+            list.add(new Marques.Ligne(PandoraMC.MODID + ":" + e.id, e.nom, e.volaille() ? Blessure.COUPURE : Blessure.BLEU));
+            list.add(new Marques.Ligne(PandoraMC.MODID + ":" + e.mutant.id(), e.mutant.nom(), Blessure.MORSURE));
+        }
+        return list;
+    }
+
     static void attributs(java.util.function.BiConsumer<EntityType<? extends LivingEntity>, AttributeSupplier> put) {
         for (Elevage e : values()) {
             put.accept(e.type.get(), Rat.createAttributes().build());
@@ -243,7 +254,7 @@ public enum Elevage {
         }
     }
 
-    static List<Item> oeufs() {
+    public static List<Item> oeufs() {
         List<Item> list = new ArrayList<>();
         for (Elevage e : values()) list.add(e.oeuf.get());
         for (Elevage e : values()) list.add(e.oeufMutant.get());
