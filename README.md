@@ -65,7 +65,7 @@ Par défaut : **3 jours de jeu** (1 jour de jeu = 20 minutes). Réglable pour ch
 ## Installer PandoraMC (pour jouer)
 
 1. Lance une fois le **launcher Minecraft officiel** et connecte-toi, puis ferme-le.
-2. Va dans l'onglet **Releases** du dépôt (à droite sur la page GitHub) et télécharge `PandoraMC-Installer-X.Y.Z.jar`.
+2. Va sur **https://dvmtoshy.github.io/_MC_Astra/telecharger/** et télécharge l'installateur (toujours la dernière version).
 3. Double-clique sur le fichier, puis clique sur **Installer**. L'installeur télécharge NeoForge, copie le mod et crée un profil **PandoraMC** dans le launcher.
 4. Ouvre le launcher, choisis le profil **PandoraMC** et clique sur **Jouer**.
 
@@ -118,6 +118,7 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - `src/main/java/fr/pandoramc/content/` : chargement des items et onglets du dossier `content/`
 - `content/` : les dossiers et items (JSON + images), gérés par la plateforme
 - `plateforme/index.html` : la plateforme de contenu (page web, sans serveur)
+- `plateforme/telecharger/` : le site où les joueurs téléchargent l'installateur (en ligne sur GitHub Pages)
 - `buildSrc/` : transforme `content/` en textures et modèles Minecraft au moment du build
 - `installer/` : l'installeur (fenêtre Java simple)
 - `updater/` : la mise à jour automatique (agent Java lancé par le launcher juste avant le jeu)

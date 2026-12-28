@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PandoraMC, télécharger le jeu</title>
+<meta name="description" content="Télécharge l'installateur de PandoraMC, le serveur Minecraft de survie roleplay post-apocalyptique.">
+<meta name="theme-color" content="#0c0907">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="PandoraMC">
+<meta property="og:description" content="Survie roleplay post-apocalyptique sur Minecraft. Télécharge l'installateur et rejoins le refuge.">
+<meta property="og:url" content="https://dvmtoshy.github.io/_MC_Astra/telecharger/">
+<meta property="og:image" content="https://dvmtoshy.github.io/_MC_Astra/telecharger/img/partage.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0907'/%3E%3Cpath fill='%23fff' d='M8 5h5v22H8zM15 5h4a7 7 0 0 1 0 14h-4v-5h3a2 2 0 0 0 0-4h-3z'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/saira-stencil.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face{font-family:Pochoir;src:url(fonts/saira-stencil.ttf);font-display:swap}
+@font-face{font-family:Texte;src:url(fonts/inter-medium.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:Texte;src:url(fonts/inter-semibold.ttf);font-weight:600;font-display:swap}
+:root{color-scheme:dark;--fond:#0c0907;--terre:#1b130d;--encre:#fff;--doux:#cdc0b3;--trait:#4a3a2d;--feu:#ff9d4d}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fond);color:var(--encre);font:500 17px/1.6 Texte,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Pochoir,Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(52px,9vw,104px)}
+h2{font-size:clamp(32px,4vw,48px)}
+h3{font-size:19px;font-weight:600;line-height:1.3;margin:0 0 6px}
+p{margin:0}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--feu);outline-offset:3px}
+.bande{padding:clamp(56px,7vw,96px) max(5vw,20px)}
+.bande>*{max-width:1240px;margin-inline:auto}
+
+.accueil{position:relative;min-height:min(100svh,900px);display:flex;flex-direction:column;justify-content:center;background:#0c0907 url(img/refuge.jpg) 60% 50%/cover}
+.accueil::before{content:"";position:absolute;inset:0;max-width:none;background:linear-gradient(90deg,#0c0907e6 0,#0c0907a6 38%,#0c090700 68%),linear-gradient(0deg,#0c0907 0,#0c090700 22%)}
+.accueil>div{position:relative;width:100%}
+.accroche{font-size:clamp(18px,2vw,21px);max-width:30em;margin:14px 0 30px}
+.boutons{display:flex;flex-wrap:wrap;gap:14px;align-items:stretch}
+.bouton{display:flex;flex-direction:column;justify-content:center;min-height:68px;padding:10px 26px;border:2px solid #fff;background:#fff;color:#0c0907;font:600 18px/1.3 Texte,system-ui,sans-serif;text-align:left;text-decoration:none}
+.bouton small{font-size:14px;font-weight:500;color:#4d4239}
+a.bouton:hover{background:var(--feu);border-color:var(--feu)}
+a.bouton:hover small{color:#2a1a0c}
+.bouton[disabled]{background:#0c0907b3;border:2px dashed #a89a8c;color:#d8cdc2;cursor:not-allowed;opacity:1}
+.bouton[disabled] small{color:var(--feu)}
+.note{margin-top:20px;font-size:15px;color:var(--doux);max-width:36em}
+#mobile{display:none;margin-top:20px;padding:14px 16px;background:#0c0907d9;border:1px solid var(--trait);max-width:34em;font-size:16px}
+#mobile button{margin-top:10px;min-height:44px;padding:8px 18px;border:2px solid #fff;background:none;color:#fff;font:600 16px Texte,system-ui,sans-serif;cursor:pointer}
+
+.etapes{list-style:none;counter-reset:e;padding:0;margin-top:36px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px}
+.etapes li{counter-increment:e;color:var(--doux)}
+.etapes li::before{content:counter(e);display:block;font:400 56px/1 Pochoir,Impact,sans-serif;color:var(--feu);margin-bottom:14px}
+.etapes h3{color:#fff}
+
+.photos{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-width:none}
+.photos figure{margin:0;position:relative}
+.photos img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+.photos figcaption{position:absolute;left:0;bottom:0;padding:8px 16px;background:#0c0907;font-size:15px}
+
+.aide{background:var(--terre)}
+.deux{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:clamp(32px,6vw,88px)}
+.deux ul{margin:24px 0 0;padding-left:1.1em;color:var(--doux)}
+.deux li{margin-bottom:10px}
+details{border-top:1px solid var(--trait)}
+details:last-child{border-bottom:1px solid var(--trait)}
+summary{padding:18px 0;font-weight:600;font-size:18px;cursor:pointer}
+details p{padding:0 0 20px;color:var(--doux);max-width:62ch}
+code{font-size:15px;background:#0c0907;padding:3px 7px;overflow-wrap:anywhere}
+footer{padding:32px max(5vw,20px);font-size:14px;color:var(--doux)}
+footer p{max-width:1240px;margin:0 auto}
+
+@media(max-width:960px){.etapes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+  .accueil{min-height:0;display:block;padding-top:58vw;background-position:72% 0;background-size:auto 68vw;background-repeat:no-repeat}
+  .accueil::before{background:linear-gradient(180deg,#0c090700 34vw,#0c0907 66vw)}
+  .bouton{width:100%}
+  .etapes,.photos,.deux{grid-template-columns:minmax(0,1fr)}
+  .etapes{gap:26px}
+  .etapes li{display:grid;grid-template-columns:52px minmax(0,1fr)}
+  .etapes li::before{font-size:44px;margin:0}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="accueil bande">
+  <div>
+    <h1>PandoraMC</h1>
+    <p class="accroche">Survie roleplay dans un monde en ruine, sur Minecraft&nbsp;1.21.1.</p>
+    <div class="boutons">
+      <!-- Lien de secours : le script le remplace par celui de la dernière version. -->
+      <a class="bouton" id="telecharger" href="https://github.com/DVMToshy/_MC_Astra/releases/download/v0.1.516/PandoraMC-Installer-0.1.516.jar">Télécharger l'installateur<small id="infos">Windows, Mac et Linux</small></a>
+      <button class="bouton" id="launcher" type="button" disabled>Launcher PandoraMC<small>Bientôt disponible</small></button>
+    </div>
+    <div id="mobile">
+      <p>L'installateur s'ouvre sur un ordinateur. Envoie-toi le lien de cette page pour la retrouver dessus.</p>
+      <button type="button" id="partager">Envoyer le lien</button>
+    </div>
+    <p class="note">Il faut Minecraft Java Edition et Java sur l'ordinateur. <a href="#installer">Voir&nbsp;comment&nbsp;installer</a></p>
+  </div>
+</header>
+
+<main>
+<section class="bande" id="installer">
+  <h2>Installer le jeu</h2>
+  <ol class="etapes">
+    <li><div><h3>Prépare Minecraft</h3><p>Ouvre une fois le launcher Minecraft officiel, connecte-toi, puis ferme-le.</p></div></li>
+    <li><div><h3>Installe Java</h3><p>Si tu ne l'as pas déjà, prends-le sur <a href="https://adoptium.net/temurin/releases/">adoptium.net</a>. C'est gratuit.</p></div></li>
+    <li><div><h3>Lance l'installateur</h3><p>Double-clique sur le fichier téléchargé, puis clique sur Installer.</p></div></li>
+    <li><div><h3>Joue</h3><p>Rouvre le launcher Minecraft, choisis le profil PandoraMC et clique sur Jouer.</p></div></li>
+  </ol>
+</section>
+
+<section class="photos" aria-label="Images du jeu">
+  <figure><img src="img/camp.jpg" width="1280" height="720" loading="lazy" alt="Un camp de survivants éclairé par une lanterne, la nuit"><figcaption>Un camp, la nuit</figcaption></figure>
+  <figure><img src="img/aube.jpg" width="1280" height="720" loading="lazy" alt="Des tentes au lever du soleil"><figcaption>Le même camp à l'aube</figcaption></figure>
+  <figure><img src="img/animaux.jpg" width="1280" height="720" loading="lazy" alt="Un cerf, une biche, un sanglier, un castor et un lièvre près d'une forêt"><figcaption>Le gibier à chasser</figcaption></figure>
+  <figure><img src="img/grotte.jpg" width="1280" height="720" loading="lazy" alt="Un couloir sombre éclairé à la lampe torche"><figcaption>À la lampe torche</figcaption></figure>
+</section>
+
+<section class="bande aide">
+  <div class="deux">
+    <div>
+      <h2>Bon à savoir</h2>
+      <ul>
+        <li>Le jeu se met à jour tout seul à chaque lancement. Tu n'as pas à revenir ici à chaque version.</li>
+        <li>PandoraMC a son propre dossier : tes mondes et tes mods habituels ne bougent pas.</li>
+        <li>4 Go de mémoire sont réservés au jeu.</li>
+      </ul>
+    </div>
+    <div>
+      <details><summary>Le double-clic ne fait rien</summary><p>Java n'est sans doute pas installé : fais l'étape 2, puis réessaie. Si ça ne marche toujours pas, ouvre un terminal dans le dossier du fichier et tape <code id="commande">java -jar PandoraMC-Installer-0.1.516.jar</code></p></details>
+      <details><summary>Le navigateur dit que le fichier peut être dangereux</summary><p>Il affiche ce message pour beaucoup de fichiers .jar. Si tu l'as bien pris sur cette page, choisis Conserver.</p></details>
+      <details><summary>L'installateur ne trouve pas Minecraft</summary><p>Ouvre le launcher Minecraft officiel une première fois, connecte-toi, ferme-le, puis relance l'installateur.</p></details>
+      <details><summary>Le profil PandoraMC n'apparaît pas</summary><p>Ferme complètement le launcher Minecraft et rouvre-le. Le profil est dans la liste à gauche du bouton Jouer.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer><p>PandoraMC est un projet de fans, sans lien avec Mojang ni Microsoft. <a href="https://github.com/DVMToshy/_MC_Astra/releases">Toutes les versions</a></p></footer>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+
+  // Bouton toujours réglé sur la dernière version publiée. En cas d'échec, le lien de secours reste :
+  // il marche aussi, puisque le jeu se met à jour au lancement.
+  fetch('https://api.github.com/repos/DVMToshy/_MC_Astra/releases/latest')
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(v => {
+      const f = v.assets.find(a => /^PandoraMC-Installer-[\d.]+\.jar$/.test(a.name));
+      if (!f) return;
+      $('telecharger').href = f.browser_download_url;
+      $('infos').textContent = `Version ${v.tag_name.replace(/^v/, '')}, ${Math.round(f.size / 1048576)} Mo`;
+      $('commande').textContent = `java -jar ${f.name}`;
+    })
+    .catch(() => {});
+
+  // iPad récent : se présente comme un Mac, mais avec un écran tactile.
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (mobile) $('mobile').style.display = 'block';
+  $('partager').onclick = async () => {
+    const url = location.href.split('#')[0];
+    try {
+      if (navigator.share) await navigator.share({ title: 'PandoraMC', url });
+      else { await navigator.clipboard.writeText(url); $('partager').textContent = 'Lien copié'; }
+    } catch (e) { /* partage annulé */ }
+  };
+}
+</script>
+</body>
+</html>
