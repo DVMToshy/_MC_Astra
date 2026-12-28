@@ -98,6 +98,36 @@ public class Gibier extends Rat {
         }
     }
 
+    /** Un pelage : sa texture (et son nom dans la sauvegarde), son nom dans le menu, une teinte pour le reconnaître. */
+    private record Pelage(String texture, String nom, int teinte) {}
+
+    /** Les couleurs d'une espèce. En ajouter à la fin seulement : les réglages retiennent leur rang. */
+    private static List<Pelage> pelages(Espece e) {
+        return switch (e) {
+            case SANGLIER -> List.of(new Pelage("sauvage", "Sauvage", 0x5A4838), new Pelage("roux", "Roux", 0x9A5426), new Pelage("gris", "Gris", 0x8A8785),
+                    new Pelage("noir", "Noir", 0x262324), new Pelage("blond", "Blond", 0xC29A66), new Pelage("tachete", "Tacheté", 0xD8B79C));
+            case LIEVRE -> List.of(new Pelage("sauvage", "Sauvage", 0x8F7554), new Pelage("roux", "Roux", 0xB8682C), new Pelage("gris", "Gris", 0x8E8C8A),
+                    new Pelage("noir", "Noir", 0x2A2728), new Pelage("blanc", "Blanc", 0xEDEAE4), new Pelage("tachete", "Tacheté", 0xC9A27C));
+            default -> List.of(new Pelage(e.mutant() ? "mutant" : "sauvage", e.mutant() ? "Mutant" : "Sauvage", e.teinte));
+        };
+    }
+
+    private static final Map<Espece, String[]> COULEURS = new EnumMap<>(Espece.class);
+
+    static {
+        for (Espece e : Espece.values()) COULEURS.put(e, pelages(e).stream().map(Pelage::texture).toArray(String[]::new));
+    }
+
+    /** Les textures d'une espèce, dans l'ordre de ses couleurs. */
+    public static String[] couleurs(Espece e) {
+        return COULEURS.get(e);
+    }
+
+    /** Le sanglier et le lièvre n'avaient qu'une couleur avant la version 3 des réglages. */
+    static boolean nouvellesCouleurs(String id) {
+        return id.equals(Espece.SANGLIER.id) || id.equals(Espece.LIEVRE.id);
+    }
+
     private static final Map<String, Espece> PAR_ID = new LinkedHashMap<>();
     private static final Map<Espece, DeferredHolder<EntityType<?>, EntityType<Gibier>>> TYPES = new EnumMap<>(Espece.class);
     private static final Map<Espece, DeferredItem<DeferredSpawnEggItem>> OEUFS = new EnumMap<>(Espece.class);
@@ -161,7 +191,7 @@ public class Gibier extends Rat {
                     new Mobs.Stat("morsure", "Dégâts", "PV", 0, 100, e.degats, 1)));
             stats.addAll(Apparitions.reglages(apparition, e.petit() ? 8 : 12));
             defs.add(new Mobs.Def(e.id, e.nom, e.description, e.teinte, TYPES.get(e),
-                    List.of(new Mobs.Variant(e.mutant() ? "Mutant" : "Sauvage", e.teinte)),
+                    pelages(e).stream().map(p -> new Mobs.Variant(p.nom(), p.teinte())).toList(),
                     List.of(new Mobs.Anim("idle", "Repos"), new Mobs.Anim("cherche", sol), new Mobs.Anim("renifle", debout),
                             new Mobs.Anim("marche", "Marche"), new Mobs.Anim("course", "Course"), new Mobs.Anim("morsure", "Attaque"),
                             new Mobs.Anim("mort", "Mort")),
@@ -238,7 +268,6 @@ public class Gibier extends Rat {
     /** Au repos : la tête au sol deux fois sur trois, sinon il se redresse et guette. L'attaque n'est pas spontanée. */
     private static final Geste[] GESTES = {new Geste("cherche", 100), new Geste("cherche", 100), new Geste("renifle", 70), new Geste("morsure", 21)};
     private static final int ATTAQUE = 3;
-    private static final String[] MUTANT = {"mutant"}, SAUVAGE = {"sauvage"};
 
     public Gibier(EntityType<? extends Gibier> type, Level level) {
         super(type, level);
@@ -273,7 +302,7 @@ public class Gibier extends Rat {
 
     @Override
     public String[] colors() {
-        return espece().mutant() ? MUTANT : SAUVAGE;
+        return couleurs(espece());
     }
 
     @Override

@@ -726,6 +726,8 @@ public final class Mobs {
                 JsonObject root = JsonParser.parseString(json).getAsJsonObject();
                 JsonObject mobs = root.has("mobs") && root.get("mobs").isJsonObject() ? root.getAsJsonObject("mobs") : new JsonObject();
                 boolean fourColors = !root.has("v");   // réglages d'avant le retrait de la couleur « blessé »
+                // Avant la version 3, une seule couleur était cochée faute d'autres : les nouvelles le sont aussi.
+                boolean oneColor = fourColors || root.get("v").getAsInt() < 3;
                 for (Def d : DEFS) {
                     if (!mobs.has(d.id()) || !mobs.get(d.id()).isJsonObject()) continue;
                     JsonObject o = mobs.getAsJsonObject(d.id());
@@ -740,6 +742,7 @@ public final class Mobs {
                             if (fourColors && key.equals(VARIANTS) && d.id().equals(Fossoyeur.ID)) {
                                 value = (value & 1) | ((value >> 2 & 1) << 1) | ((value >> 3 & 1) << 2);
                             }
+                            if (oneColor && key.equals(VARIANTS) && Gibier.nouvellesCouleurs(d.id())) value = d.base(VARIANTS);
                             m.put(key, d.clamp(key, value));
                         } catch (Exception ignored) {
                             // valeur illisible : on garde celle de base
@@ -773,7 +776,7 @@ public final class Mobs {
             mobs.add(e.getKey(), o);
         }
         JsonObject root = new JsonObject();
-        root.addProperty("v", 2);
+        root.addProperty("v", 3);
         root.add("mobs", mobs);
         return root.toString();
     }
