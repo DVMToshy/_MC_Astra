@@ -23,6 +23,16 @@ import org.jetbrains.annotations.Nullable;
 public record Espece(String male, String femelle, String petit, TagKey<Item> nourriture, String nomNourriture,
                      List<Etape> etapes, Accouplement accouplement, boolean garde) {
 
+    /** Un animal d'élevage : on ne l'apprivoise pas, on l'attrape à la laisse, et tout le monde peut s'en occuper. */
+    public Espece(String male, String femelle, String petit, TagKey<Item> nourriture, String nomNourriture, Accouplement accouplement) {
+        this(male, femelle, petit, nourriture, nomNourriture, List.of(), accouplement, false);
+    }
+
+    /** Sans étape d'apprivoisement, c'est un animal d'élevage : ni maître, ni ordres. */
+    public boolean elevage() {
+        return etapes.isEmpty();
+    }
+
     /** Tag d'items « pandoramc:animaux/&lt;nom&gt; ». */
     public static TagKey<Item> aliments(String nom) {
         return TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "animaux/" + nom));
@@ -99,7 +109,7 @@ public record Espece(String male, String femelle, String petit, TagKey<Item> nou
     }
 
     /**
-     * La reproduction : un mâle et une femelle du même type, adultes, apprivoisés, en confiance et pas affamés ;
+     * La reproduction : un mâle et une femelle du même type, adultes, pas affamés, et en confiance s'ils ont un maître ;
      * on donne à chacun la nourriture demandée quand la condition est remplie. Les durées se règlent dans Systèmes › Mob.
      *
      * @param couvee    faux = la mère porte ses petits ; vrai = elle reste assise à couver, un coup la fait se lever

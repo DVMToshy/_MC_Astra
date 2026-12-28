@@ -23,6 +23,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * Fiche d'un animal (Maj + clic droit, main vide). Sauvage : où en est son apprivoisement. Apprivoisé : nom, état,
  * qualités, reproduction et ordres ; les boutons ne sont montrés qu'à son maître (et aux administrateurs).
+ * Élevage : pas de maître ni d'ordres, seulement sa faim et sa reproduction.
  */
 public class FicheAnimalScreen extends Screen {
     private static final int W = 330, H = 214, GAUCHE = 112;
@@ -110,7 +111,8 @@ public class FicheAnimalScreen extends Screen {
         int ly = y + 107;
         ligne(g, "Sexe", t.getBoolean("Male") ? "Mâle" : "Femelle", x + 10, ly);
         ligne(g, "Âge", t.getString("Age"), x + 10, ly + 12);
-        ligne(g, "Maître", apprivoise ? t.getString("Maitre") : "Sauvage", x + 10, ly + 24);
+        if (t.getBoolean("Elevage")) ligne(g, "Laisse", t.getString("Laisse"), x + 10, ly + 24);
+        else ligne(g, "Maître", apprivoise ? t.getString("Maitre") : "Sauvage", x + 10, ly + 24);
         int qy = ly + 42;
         for (String q : new String[] {"Force", "Vitesse", "Robustesse"}) {
             g.drawString(font, Ui.modern(q), x + 10, qy, 0xFFB4B8BE, false);
@@ -133,8 +135,20 @@ public class FicheAnimalScreen extends Screen {
         int ry = y + 45;
         barre(g, "Vie", t.getFloat("Vie"), t.getFloat("VieMax"), Math.round(t.getFloat("Vie")) + " / " + Math.round(t.getFloat("VieMax")), 0xFFD0565B, rx, ry, rw);
         ry += 13;
-        if (apprivoise) apprivoise(g, rx, ry, rw, sien, mx, my);
+        if (t.getBoolean("Elevage")) elevage(g, rx, ry, rw);
+        else if (apprivoise) apprivoise(g, rx, ry, rw, sien, mx, my);
         else sauvage(g, rx, ry, rw);
+    }
+
+    private void elevage(GuiGraphics g, int rx, int ry, int rw) {
+        float faim = t.getFloat("Faim");
+        barre(g, "Faim", faim, 100, Math.round(faim) + " %", 0xFFD98B3F, rx, ry, rw);
+        ry = texte(g, "Broute seul sur l'herbe. Mange aussi " + t.getString("Mange") + ".", rx, ry + 17, rw, 0xFF9DA1A8);
+        g.drawString(font, Ui.modernBold("Reproduction"), rx, ry + 5, Ui.TEXT, false);
+        ry = texte(g, t.getString("Portee"), rx, ry + 17, rw, 0xFF9FE3BF);
+        ry = texte(g, t.getString("Methode"), rx, ry, rw, 0xFF9DA1A8);
+        g.drawString(font, Ui.modernBold("L'emmener"), rx, ry + 5, Ui.TEXT, false);
+        texte(g, "Clic droit avec une laisse pour l'attraper, puis sur une barrière pour l'attacher.", rx, ry + 17, rw, 0xFF9DA1A8);
     }
 
     private void apprivoise(GuiGraphics g, int rx, int ry, int rw, boolean sien, int mx, int my) {

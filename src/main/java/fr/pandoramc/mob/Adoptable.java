@@ -38,6 +38,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,7 +46,8 @@ import org.jetbrains.annotations.Nullable;
  * Un animal qu'on peut apprivoiser, bâti sur le {@link Rat} (même rendu, mêmes comportements à l'état sauvage).
  * Sauvage : il suit les réglages de Systèmes › Mob, et chaque espèce a sa méthode d'apprivoisement ({@link Espece#etapes()}).
  * Apprivoisé : un maître, des ordres, de la faim, de la confiance, de l'énergie, trois qualités héritées de ses
- * parents, et des petits. Tout se passe côté serveur et se garde dans la sauvegarde ; la fiche est envoyée à la demande.
+ * parents, et des petits. Un animal d'élevage ({@link Espece#elevage()}) n'a jamais de maître : on l'emmène à la laisse,
+ * et n'importe qui le nourrit et le fait se reproduire. Tout se passe côté serveur et se garde dans la sauvegarde ; la fiche est envoyée à la demande.
  *
  * <p>Pour une nouvelle espèce : étendre cette classe, donner {@link #espece()}, {@link #id()}, {@link #colors()},
  * {@link #gestes()} et une ligne dans {@link Mobs#DEFS} avec {@link Adoption#reglages}. Le modèle peut avoir les
@@ -110,6 +112,8 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
     // Reproduction.
     private int envie = 0, repos = 0, gestation = 0;
     private @Nullable CompoundTag pere;
+    /** Animal d'élevage : le joueur qui l'a fait se reproduire, à prévenir des naissances. */
+    private @Nullable UUID eleveur;
 
     protected Adoptable(EntityType<? extends Adoptable> type, Level level) {
         super(type, level);
@@ -180,6 +184,21 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
     public boolean estApprivoise() {
         return etat(APPRIVOISE);
+    }
+
+    /** Animal d'élevage : pas de maître, on l'attrape à la laisse. */
+    public final boolean elevage() {
+        return espece().elevage();
+    }
+
+    /** On peut s'en occuper : le nourrir, le faire se reproduire. */
+    private boolean soignable() {
+        return elevage() || estApprivoise();
+    }
+
+    /** On lui a donné envie de se reproduire. */
+    protected final boolean enChaleur() {
+        return envie > 0;
     }
 
     public boolean estPetit() {
@@ -324,6 +343,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         t.putInt("Repos", repos);
         t.putInt("Gestation", gestation);
         if (pere != null) t.put("Pere", pere);
+        if (eleveur != null) t.putUUID("Eleveur", eleveur);
         tag.put("Adoption", t);
     }
 
@@ -348,6 +368,13 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         etape = t.getInt("Etape");
         fait = t.getInt("Fait");
         lieu = t.contains("Lieu") ? BlockPos.of(t.getLong("Lieu")) : null;
+        eleveur = t.hasUUID("Eleveur") ? t.getUUID("Eleveur") : null;
+        if (elevage() && maitre != null) {
+            // Apprivoisé avant la version 0.1.523 : il n'a plus de maître ni d'ordres, mais il reste là.
+            eleveur = maitre;
+            relacher();
+            setPersistenceRequired();
+        }
         repos = t.getInt("Repos");
         gestation = t.getInt("Gestation");
         pere = t.contains("Pere") ? t.getCompound("Pere") : null;
@@ -374,12 +401,21 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
     private void seconde() {
         if (estPetit()) majAge();
         production();
-        if (estApprivoise()) vivre();
+        if (elevage()) paitre();
+        else if (estApprivoise()) vivre();
         else patienter();
         if (gestation > 0) {
             gestation -= 20;
             if (gestation <= 0) mettreBas();
         }
+    }
+
+    /** Animal d'élevage : sur l'herbe il se nourrit seul, ailleurs il compte sur nous. Affamé, il ne donne plus rien mais n'en meurt pas. */
+    private void paitre() {
+        float pas = 100F / Math.max(1, reglage("faim") * 60);
+        boolean pre = level().getBlockState(getOnPos()).is(Blocks.GRASS_BLOCK);
+        faim = Mth.clamp(faim + (pre ? 2 * pas : -pas), 0, 100);
+        if (faim > 50 && tickCount % 200 < 20) heal(1F);
     }
 
     private void vivre() {
@@ -411,8 +447,9 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
     }
 
     private void dire(String texte, ChatFormatting couleur) {
-        if (maitre != null && level().getServer() != null) {
-            ServerPlayer p = level().getServer().getPlayerList().getPlayer(maitre);
+        UUID qui = maitre != null ? maitre : eleveur;
+        if (qui != null && level().getServer() != null) {
+            ServerPlayer p = level().getServer().getPlayerList().getPlayer(qui);
             if (p != null) p.sendSystemMessage(Component.literal(texte).withStyle(couleur));
         }
     }
@@ -447,7 +484,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         // Le bras bouge chez tout le monde.
         if (!(player instanceof ServerPlayer p)) return InteractionResult.SUCCESS;
         if (stack.isEmpty() && p.isShiftKeyDown() && !(!estApprivoise() && attend(Espece.Action.CARESSER) && confianceDe(p))) Adoption.envoyer(p, this, true);
-        else if (estApprivoise()) soigner(p, stack);
+        else if (soignable()) soigner(p, stack);
         else approcher(p, stack);
         return InteractionResult.SUCCESS;
     }
@@ -463,11 +500,12 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         p.displayClientMessage(Component.literal(texte), true);
     }
 
-    /** Apprivoisé : nourrir, caresser, accoupler. */
+    /** Apprivoisé, ou animal d'élevage : nourrir, caresser, accoupler. */
     private void soigner(ServerPlayer p, ItemStack stack) {
         boolean sien = p.getUUID().equals(maitre);
         if (stack.isEmpty()) {
             jouer(gesteCaresse());
+            if (elevage() && !isLeashed()) info(p, "Une laisse en main, clic droit pour l'attraper.");
             long now = level().getGameTime();
             if (now - derniereCaresse > 20 * 20) {
                 derniereCaresse = now;
@@ -488,6 +526,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
             stack.consume(1, p);
             manger();
             envie = ENVIE_TICKS;
+            if (elevage()) eleveur = p.getUUID();
             coeur(5);
             info(p, nom() + " cherche un partenaire.");
             return;
@@ -519,7 +558,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
     /** Son apprivoisement est possible (réglage « Adoptable »). */
     public boolean adoptable() {
-        return reglage("actif") != 0;
+        return !elevage() && reglage("actif") != 0;
     }
 
     /** L'étape où il en est, ou null (déjà apprivoisé, ou pas adoptable). */
@@ -732,7 +771,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
     @Override
     public void die(DamageSource source) {
-        if (!level().isClientSide && !isRemoved() && !dead) dire(nom() + " est mort.", ChatFormatting.RED);
+        if (!level().isClientSide && !isRemoved() && !dead && maitre != null) dire(nom() + " est mort.", ChatFormatting.RED);
         super.die(source);
     }
 
@@ -758,11 +797,11 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
     /** Pourquoi il ne peut pas se reproduire maintenant, ou null. */
     private @Nullable String refusAccouplement(ServerPlayer p, boolean sien) {
-        if (!sien) return "Seul son maître peut le faire se reproduire.";
+        if (!sien && !elevage()) return "Seul son maître peut le faire se reproduire.";
         if (estPetit()) return nom() + " est encore trop jeune.";
         if (gestation > 0) return espece().accouplement().couvee() ? nom() + " couve déjà." : nom() + " attend déjà des petits.";
         if (repos > 0) return nom() + " doit se reposer encore " + duree(repos) + ".";
-        if (confiance < 60) return "Il ne te fait pas encore assez confiance.";
+        if (confiance < 60 && !elevage()) return "Il ne te fait pas encore assez confiance.";
         if (faim < 50) return nom() + " a trop faim.";
         if (!espece().accouplement().condition().ok(this, p)) return espece().accouplement().refus();
         return null;
@@ -787,6 +826,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         mere.pere = pere.qualites();
         mere.gestation = mere.minutes("gestation");
         mere.repos += mere.gestation;
+        mere.setPersistenceRequired();
         boolean couvee = espece().accouplement().couvee();
         mere.etat(COUVE, couvee);
         mere.dire(couvee ? mere.nom() + " s'est mise à couver." : mere.nom() + " attend des petits.", ChatFormatting.GREEN);
@@ -843,9 +883,11 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         t.putFloat("Vie", getHealth());
         t.putFloat("VieMax", getMaxHealth());
         t.putBoolean("Apprivoise", estApprivoise());
-        t.putBoolean("Sien", sien || maitre != null && fr.pandoramc.content.ItemEditsNetwork.canEdit(p));
+        t.putBoolean("Elevage", elevage());
+        t.putBoolean("Sien", elevage() || sien || maitre != null && fr.pandoramc.content.ItemEditsNetwork.canEdit(p));
         t.putString("Maitre", nomMaitre);
-        if (estApprivoise()) {
+        if (elevage()) t.putString("Laisse", getLeashHolder() instanceof Player q ? q.getGameProfile().getName() : isLeashed() ? "Attaché" + (estMale() ? "" : "e") : "Non");
+        if (soignable()) {
             t.putFloat("Faim", faim);
             t.putFloat("Confiance", confiance);
             t.putFloat("Energie", energie);
@@ -883,7 +925,12 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         if (!estApprivoise()) {
             super.registerGoals();
             goalSelector.addGoal(3, new MangerAuSolGoal());
-            goalSelector.addGoal(3, new VenirVoirGoal());
+            if (elevage()) {
+                goalSelector.addGoal(1, new ResterGoal());
+                goalSelector.addGoal(3, new PartenaireGoal());
+            } else {
+                goalSelector.addGoal(3, new VenirVoirGoal());
+            }
             return;
         }
         brain().reload();
@@ -1041,7 +1088,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         }
     }
 
-    /** Il va manger ce qu'on lui a jeté au sol (étape « jeter », ou repas d'un animal apprivoisé qui a faim). */
+    /** Il va manger ce qu'on lui a jeté au sol (étape « jeter », ou repas d'un animal dont on s'occupe et qui a faim). */
     private class MangerAuSolGoal extends Goal {
         private @Nullable ItemEntity plat;
         private int reste;
@@ -1052,7 +1099,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
         private boolean bon(ItemEntity item) {
             if (!item.isAlive() || item.getItem().isEmpty() || !item.onGround()) return false;
-            if (estApprivoise()) return faim < 70 && item.getItem().is(espece().nourriture());
+            if (soignable()) return faim < 70 && item.getItem().is(espece().nourriture());
             Espece.Etape e = etape();
             return e != null && e.action() == Espece.Action.JETER && item.getItem().is(e.objet())
                     && item.getOwner() instanceof ServerPlayer p && peutTenter(p) && e.condition().ok(Adoptable.this, p);
@@ -1061,7 +1108,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         @Override
         public boolean canUse() {
             if (immobile() || getRandom().nextInt(reducedTickDelay(10)) != 0) return false;
-            if (estApprivoise() ? faim >= 70 : !attend(Espece.Action.JETER)) return false;
+            if (soignable() ? faim >= 70 : !attend(Espece.Action.JETER)) return false;
             plat = level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(12, 4, 12), this::bon).stream()
                     .min(Comparator.comparingDouble(Adoptable.this::distanceToSqr)).orElse(null);
             return plat != null;
@@ -1102,7 +1149,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
             stack.shrink(1);
             if (stack.isEmpty()) plat.discard();
             else plat.setItem(stack);
-            if (estApprivoise()) {
+            if (soignable()) {
                 nourrir(25, false);
             } else {
                 manger();
