@@ -3,6 +3,8 @@ package fr.pandoramc.atelier;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -122,6 +124,11 @@ public final class Atelier {
         }
     }
 
+    /** Recettes qu'un admin peut ajouter ou changer à une table, en plus de celles livrées avec le mod. */
+    public static final int MAX_CHANGEES = 512;
+    /** Le patron sert à chaque fois : il faut l'avoir, il n'est jamais perdu. */
+    private static final String PATRON = "pandoramc:patron_de_couture";
+
     private static volatile Map<Dossier, List<Recette>> recettes = Map.of();
     /** Les crafts réservés à certaines forges : objet → blocs des forges qui le font. Un objet absent se fait sur toutes. */
     private static volatile Map<String, Set<String>> reserves = Map.of();
@@ -170,7 +177,7 @@ public final class Atelier {
 
     private static CompoundTag write() {
         CompoundTag tag = new CompoundTag();
-        recettes.forEach((d, l) -> tag.put(d.id(), d == Dossier.FORGE ? writeForge(l, reserves) : Composants.write(l)));
+        recettes.forEach((d, l) -> tag.put(d.id(), d == Dossier.FORGE ? writeForge(l, reserves) : ecrire(d, l)));
         return tag;
     }
 
@@ -179,6 +186,57 @@ public final class Atelier {
         CompoundTag tag = write();
         tag.put(Dossier.DEMONTAGE.id(), Demontage.write(Demontage.fiches(), Demontage.regles()));
         return new StatePayload(tag);
+    }
+
+    /** Les recettes d'une table : seulement ce qui change de celles livrées avec le mod ({@link Base}), et celles qui sont retirées. */
+    public static CompoundTag ecrire(Dossier d, List<Recette> l) {
+        Set<Recette> base = new HashSet<>(Base.de(d));
+        CompoundTag tag = Composants.write(l.stream().filter(r -> !base.contains(r)).toList());
+        Set<String> gardes = new HashSet<>();
+        l.forEach(r -> gardes.add(r.item()));
+        ListTag retirees = new ListTag();
+        for (Recette r : Base.de(d)) if (!gardes.contains(r.item())) retirees.add(StringTag.valueOf(r.item()));
+        if (!retirees.isEmpty()) tag.put("Retirees", retirees);
+        return tag;
+    }
+
+    /** La recette de cet objet livrée avec le mod, ou null. */
+    public static Recette base(Dossier d, String item) {
+        for (Recette r : Base.de(d)) if (r.item().equals(item)) return r;
+        return null;
+    }
+
+    /** Combien de ces recettes ne sont pas celles livrées avec le mod. */
+    public static int ajoutees(Dossier d, List<Recette> l) {
+        Set<Recette> base = new HashSet<>(Base.de(d));
+        return (int) l.stream().filter(r -> !base.contains(r)).count();
+    }
+
+    /** Celles d'un admin d'abord, puis celles du mod, à leur place même si un admin les a changées. */
+    private static List<Recette> lire(Dossier d, CompoundTag tag) {
+        Map<String, Recette> changees = new LinkedHashMap<>();
+        for (Recette r : Composants.read(tag, MAX_CHANGEES)) changees.put(r.item(), r);
+        Set<String> retirees = new HashSet<>();
+        for (Tag t : tag.getList("Retirees", Tag.TAG_STRING)) retirees.add(t.getAsString());
+        List<Recette> base = new ArrayList<>();
+        for (Recette r : Base.de(d)) {
+            Recette c = changees.remove(r.item());
+            if (c != null) base.add(c);
+            else if (!retirees.contains(r.item())) base.add(r);
+        }
+        List<Recette> out = new ArrayList<>(changees.values());
+        out.addAll(base);
+        return List.copyOf(out);
+    }
+
+    /** Un outil qu'il faut avoir pour ce craft, mais qui n'est pas pris. */
+    public static boolean garde(String item) {
+        return item.equals(PATRON);
+    }
+
+    /** La même recette sans les outils : ce qui est vraiment pris au joueur. */
+    private static Recette consomme(Recette r) {
+        return new Recette(r.item(), r.nombre(), r.temps(), r.ingredients().stream().filter(i -> !garde(i.item())).toList());
     }
 
     /** Les recettes des forges et, dans « Forges », celles qui sont réservées à certaines. */
@@ -214,7 +272,7 @@ public final class Atelier {
 
     private static Map<Dossier, List<Recette>> read(CompoundTag tag) {
         Map<Dossier, List<Recette>> out = new EnumMap<>(Dossier.class);
-        for (Dossier d : Dossier.CRAFTS) if (tag.contains(d.id())) out.put(d, Composants.read(tag.getCompound(d.id())));
+        for (Dossier d : Dossier.CRAFTS) out.put(d, lire(d, tag.getCompound(d.id())));
         return out;
     }
 
@@ -393,7 +451,7 @@ public final class Atelier {
         montrer(player);
         t.level().playSound(null, t.pos(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.6F, 0.8F);
         Recette r = recette(t.dossier(), t.item());
-        List<Composants.Ingredient> la = r == null ? List.of() : r.ingredients().stream().filter(i -> Composants.compte(player, i.item()) > 0).toList();
+        List<Composants.Ingredient> la = r == null ? List.of() : (t.dossier() == Dossier.DEMONTAGE ? r : consomme(r)).ingredients().stream().filter(i -> Composants.compte(player, i.item()) > 0).toList();
         if (la.isEmpty()) {
             refuse(player, "Raté !");
             return;
@@ -427,7 +485,7 @@ public final class Atelier {
             montrer(player);
             return;
         }
-        Composants.prendre(player, r);
+        Composants.prendre(player, t.dossier() == Dossier.DEMONTAGE ? r : consomme(r));
         List<Composants.Ingredient> obtenus = List.of(new Composants.Ingredient(r.item(), r.nombre()));
         Demontage.Fiche f = t.dossier() == Dossier.DEMONTAGE ? Demontage.fiche(t.item()) : null;
         if (f != null) obtenus = Demontage.tirer(f, player.getRandom());
@@ -581,7 +639,7 @@ public final class Atelier {
             } else {
                 Map<Dossier, List<Recette>> m = new EnumMap<>(Dossier.class);
                 m.putAll(recettes);
-                m.put(d, Composants.read(p.tag()));
+                m.put(d, lire(d, p.tag()));
                 recettes = m;
                 if (d == Dossier.FORGE) reserves = readForge(p.tag());
                 data.tag.merge(write());

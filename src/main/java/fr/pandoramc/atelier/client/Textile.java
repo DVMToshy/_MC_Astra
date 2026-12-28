@@ -105,6 +105,11 @@ final class Textile {
                 }
                 z[i] = bas < haut ? 0 : Mth.lerp(e.coups() == 1 ? 0.5F : ligne % 2 == 0 ? 0.8F : 0.2F, haut, bas) + 0.35F * Mth.sin(x * 0.8F + ligne * 2);
             }
+            // au bout d'une manche, le bord saute d'un coup : le trait coupe en biais dans l'étoffe, on doit pouvoir le suivre
+            boolean bord = ligne % 2 == 0;
+            float pente = 0.4F * (x1 - x0) / n;
+            for (int i = 1; i <= n; i++) z[i] = bord ? Math.min(z[i], z[i - 1] + pente) : Math.max(z[i], z[i - 1] - pente);
+            for (int i = n - 1; i >= 0; i--) z[i] = bord ? Math.min(z[i], z[i + 1] + pente) : Math.max(z[i], z[i + 1] - pente);
             // une main ne tourne pas à angle droit : le trait est adouci
             for (int k = 0; k < 6; k++) for (int i = 1; i < n; i++) z[i] = (z[i - 1] + 2 * z[i] + z[i + 1]) / 4;
             for (int i = 0; i <= n; i++) trace.add(new float[] {Mth.lerp(i / (float) n, x1, x0), z[i]});
