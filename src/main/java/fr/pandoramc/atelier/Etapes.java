@@ -108,6 +108,11 @@ public final class Etapes {
         modele(8, "coudre", "Coudre à la main", 3, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.7F, 1.4F);
         modele(6, "monter", "Monter :", 1, SoundEvents.CHAIN_PLACE, 0.8F, 1);
         modele(6, "affuter", "Affûter la lame", 1, SoundEvents.GRINDSTONE_USE, 0.5F, 1.4F);
+        modele(9, "devisser", "Dévisser", 3, SoundEvents.CHAIN_STEP, 0.9F, 1.1F);
+        modele(9, "decoudre", "Découdre", 3, SoundEvents.WOOL_BREAK, 0.8F, 1.4F);
+        modele(9, "forcer", "Forcer au pied-de-biche", 2, SoundEvents.WOOD_BREAK, 0.8F, 0.8F);
+        modele(9, "casser", "Casser au marteau", 3, SoundEvents.ANVIL_LAND, 0.2F, 1.3F);
+        modele(9, "extraire", "Récupérer les pièces", 3, SoundEvents.CHAIN_PLACE, 0.8F, 1.2F);
         modele(4, "polir", "Astiquer au chiffon", 1, SoundEvents.WOOL_STEP, 0.9F, 1.3F);
     }
 
@@ -172,7 +177,7 @@ public final class Etapes {
 
     /** Un appareil dont rien ne se découpe : il garde ses couleurs du début à la fin. */
     public static boolean appareil(Dossier d, Recette r) {
-        return d != Dossier.FORGE && principale(d, r) == null && (d == Dossier.ELECTRONIQUE || Matiere.machine(r.item()));
+        return d == Dossier.DEMONTAGE || d != Dossier.FORGE && principale(d, r) == null && (d == Dossier.ELECTRONIQUE || Matiere.machine(r.item()));
     }
 
     private static Matiere defaut(Dossier d) {
@@ -267,7 +272,35 @@ public final class Etapes {
         return s.limiter(MAX_FORGE);
     }
 
+    private static final Set<Matiere> MECANIQUES = EnumSet.of(Matiere.VIS, Matiere.CABLE, Matiere.CIRCUIT, Matiere.PILE, Matiere.LUMIERE, Matiere.ROUAGE);
+
+    /** Une étoffe se découd, un appareil se dévisse, une vitre ou un bouchon se force, le reste se casse ; puis on sort les pièces une à une. */
+    private static List<Etape> demontage(Recette r) {
+        Demontage.Fiche f = Demontage.fiche(r.item());
+        List<Demontage.Butin> butins = f == null ? List.of() : f.butins();
+        List<Matiere> l = butins.stream().map(b -> Matiere.de(b.item())).toList();
+        int total = butins.stream().mapToInt(Demontage.Butin::nombre).sum(), souple = butins.stream().filter(b -> Matiere.souple(b.item())).mapToInt(Demontage.Butin::nombre).sum();
+        Suite s = new Suite();
+        if (l.stream().anyMatch(MECANIQUES::contains)) s.plus("devisser").plus("forcer");
+        else if (l.contains(Matiere.VERRE) || l.contains(Matiere.LIQUIDE)) s.plus("forcer", 3, "");
+        else if (souple * 2 > total) {
+            s.plus("decoudre");
+            // une boucle, une plaque ou une coque tient encore au tissu
+            if (souple < total) s.plus("forcer");
+        } else {
+            s.plus("casser");
+            if (l.size() > 1) s.plus("forcer");
+        }
+        return s.plus("extraire", f == null ? 1 : Math.clamp(f.visibles().size(), 1, 3), "").limiter(MAX);
+    }
+
+    /** Au démontage, les gestes à réussir avant que l'objet soit ouvert. */
+    static int avantExtraire(List<Etape> l) {
+        return coups(l.stream().filter(e -> !e.icone().equals("extraire")).toList());
+    }
+
     private static List<Etape> atelier(Dossier d, Recette r) {
+        if (d == Dossier.DEMONTAGE) return demontage(r);
         if (d == Dossier.FORGE) return forge(r);
         if (d == Dossier.PHARMACIE && principale(d, r) == null && !ingredients(r, Matiere.SEC, Matiere.PLANTE, Matiere.LIQUIDE).isEmpty()) return pharmacie(r);
         if (d == Dossier.MUNITIONS && (Matiere.munition(r.item()) || !ingredients(r, Matiere.DOUILLE).isEmpty())) return munitions(r);

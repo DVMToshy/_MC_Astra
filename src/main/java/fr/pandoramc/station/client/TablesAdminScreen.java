@@ -57,7 +57,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     @Override
     List<Fiche> lire() {
         List<Fiche> out = new ArrayList<>();
-        for (Dossier d : Dossier.values()) for (Composants.Recette r : Atelier.recettes(d)) {
+        for (Dossier d : Dossier.CRAFTS) for (Composants.Recette r : Atelier.recettes(d)) {
             Fiche q = new Fiche(r, d);
             if (d == Dossier.FORGE) q.forges.addAll(Atelier.reserve(r.item()));
             out.add(q);
@@ -68,7 +68,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     /** N'envoie que les tables dont les crafts ont changé. */
     @Override
     String envoyer() {
-        for (Dossier d : Dossier.values()) {
+        for (Dossier d : Dossier.CRAFTS) {
             List<Composants.Recette> l = de(d).stream().map(Fiche::ecrire).toList();
             if (d == Dossier.FORGE) {
                 Map<String, Set<String>> reserves = new HashMap<>();
@@ -218,7 +218,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     private int tables(GuiGraphics g, int x, int y, int w, int mx, int my) {
         boolean cherche = !recherche.value().isBlank(), rien = true;
-        for (Dossier d : Dossier.values()) {
+        for (Dossier d : Dossier.CRAFTS) {
             List<Fiche> l = de(d).stream().filter(this::trouve).toList();
             if (cherche && l.isEmpty()) continue;
             rien = false;
@@ -327,7 +327,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
             vis(cx, y, cw, 16, () -> montrer(o));
             cx += cw + 4;
         }
-        if (l.size() < Dossier.values().length) {
+        if (l.size() < Dossier.CRAFTS.size()) {
             String t = "+ Autre table";
             int cw = font.width(Ui.modernBold(t)) + 20;
             if (cx > x && cx + cw > x + w) {
@@ -392,13 +392,13 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
             g.renderComponentTooltip(font, bulle.stream().map(d -> Ui.modern(d.nom)).toList(), realX, realY);
         choix.clear();
         if (choixTable == null) return;
-        int n = Dossier.values().length, w = Math.min(width - 24, 300), cw = (w - 22) / 2, h = 34 + (n + 1) / 2 * 25, x = (width - w) / 2, y = (height - h) / 2;
+        int n = Dossier.CRAFTS.size(), w = Math.min(width - 24, 300), cw = (w - 22) / 2, h = 34 + (n + 1) / 2 * 25, x = (width - w) / 2, y = (height - h) / 2;
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
         g.fill(0, 0, width, height, 0x80000000);
         Ui.smoothRound(g, x, y, w, h, 8, 0xF61B1D22);
         g.drawString(font, Ui.modernBig("Sur quelle table ?"), x + 9, y + 9, Ui.TEXT, false);
-        for (Dossier d : Dossier.values()) {
+        for (Dossier d : Dossier.CRAFTS) {
             int i = d.ordinal(), cx = x + 8 + i % 2 * (cw + 6), cy = y + 28 + i / 2 * 25;
             boolean deja = dejaTables.contains(d);
             Ui.smoothRound(g, cx, cy, cw, 22, 6, !deja && SystemsScreen.in(realX, realY, cx, cy, cw, 22) ? 0x34FFFFFF : deja ? 0x0AFFFFFF : 0x18FFFFFF);

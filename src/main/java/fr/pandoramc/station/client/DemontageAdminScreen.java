@@ -1,0 +1,129 @@
+package fr.pandoramc.station.client;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import fr.pandoramc.armes.Composants;
+import fr.pandoramc.atelier.Atelier;
+import fr.pandoramc.atelier.Demontage;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Menu Systèmes › Craft › Désassemblage : les objets qui se démontent à la table de désassemblage, leurs chances de réussite et ce
+ * qu'on en récupère. Les fiches sont celles de {@link ComposantsAdminScreen} : leurs « ingrédients » sont ici les pièces récupérées.
+ */
+final class DemontageAdminScreen extends ComposantsAdminScreen {
+    DemontageAdminScreen(Screen parent) {
+        super(parent, "Désassemblage");
+    }
+
+    private static Fiche fiche(Demontage.Fiche d) {
+        Fiche q = new Fiche(new Composants.Recette(d.item(), 1, d.temps(), List.of()));
+        q.reussite = d.reussite();
+        for (Demontage.Butin b : d.butins()) {
+            Ing i = new Ing(b.item(), b.nombre());
+            i.chance = b.chance();
+            q.ingredients.add(i);
+        }
+        return q;
+    }
+
+    private static Demontage.Fiche ecrire(Fiche q) {
+        return new Demontage.Fiche(q.item, q.reussite, q.temps, q.ingredients.stream().map(i -> new Demontage.Butin(i.item, i.nombre, i.chance)).toList());
+    }
+
+    @Override
+    List<Runnable> listeners() {
+        return Atelier.LISTENERS;
+    }
+
+    @Override
+    List<Fiche> lire() {
+        return Demontage.fiches().stream().map(DemontageAdminScreen::fiche).toList();
+    }
+
+    @Override
+    String envoyer() {
+        PacketDistributor.sendToServer(new Atelier.EditPayload(Atelier.Dossier.DEMONTAGE.id(), Demontage.write(new ArrayList<>(fiches.stream().map(DemontageAdminScreen::ecrire).toList()))));
+        return "Désassemblage actualisé pour tout le serveur";
+    }
+
+    @Override
+    String vide() {
+        return "Aucun objet à démonter.";
+    }
+
+    @Override
+    int liste() {
+        return 158;
+    }
+
+    @Override
+    int maximum() {
+        return Demontage.MAX_FICHES;
+    }
+
+    @Override
+    String[] ajout() {
+        return new String[] {"+ Ajouter un objet", "Objet à démonter", "Cet objet se démonte déjà"};
+    }
+
+    @Override
+    int renderFiche(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        Fiche q = f;
+        g.renderItem(q.icone, x, y - 2);
+        g.drawString(font, Ui.modernBig(SystemsScreen.fit(font, q.nom(), w - 26)), x + 22, y + 1, Ui.TEXT, false);
+        y += 20;
+        int half = (w - 8) / 2;
+        regle(g, "Chances de réussite", q.reussite + " %", x, y, half, mx, my, d -> q.reussite = pas(q.reussite, d));
+        y = regle(g, "Temps de travail", q.temps < 60 ? q.temps + " s" : q.temps / 60 + " min " + q.temps % 60 + " s", x + half + 8, y, half, mx, my,
+                d -> q.temps = Math.clamp(q.temps + d, Composants.MIN_TEMPS, Composants.MAX_TEMPS));
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Chaque erreur du joueur retire " + Demontage.PAR_ERREUR + " %. Raté : l'objet est perdu.", w)), x, y, 0xFF8A8E95, false);
+        y += 15;
+        g.drawString(font, Ui.modernBig("Pièces récupérées"), x, y, Ui.TEXT, false);
+        if (!q.ingredients.isEmpty()) {
+            g.drawString(font, Ui.modern("Nombre"), x + w - 137, y, 0xFF8A8E95, false);
+            g.drawString(font, Ui.modern("Chance"), x + w - 74, y, 0xFF8A8E95, false);
+        }
+        y += 15;
+        if (q.ingredients.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucune : l'objet est détruit pour rien."), x, y, 0xFF8A8E95, false);
+            y += 13;
+        }
+        for (Ing i : List.copyOf(q.ingredients)) {
+            Ui.smoothRound(g, x, y, w, 20, 6, 0x10FFFFFF);
+            g.renderItem(i.icone, x + 3, y + 2);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, nom(i.icone, i.item), w - 172)), x + 24, ty(y, 20), Ui.TEXT, false);
+            compteur(g, String.valueOf(i.nombre), x + w - 144, y + 2, 56, mx, my, d -> i.nombre = Math.clamp(i.nombre + d, 1, Composants.MAX_NOMBRE));
+            compteur(g, i.chance + " %", x + w - 85, y + 2, 64, mx, my, d -> i.chance = pas(i.chance, d));
+            retirer(g, x + w - 17, y + 3, mx, my, () -> q.ingredients.remove(i));
+            y += 23;
+        }
+        if (q.ingredients.size() < Demontage.MAX_BUTINS) {
+            bouton(g, "+ Ajouter une pièce", 0xFF9FE3BF, x, y, mx, my, () -> {
+                pickerTitre = "Pièce récupérée : " + q.nom();
+                picker.show(id -> {
+                    if (q.ingredients.stream().anyMatch(i -> i.item.equals(id))) toast("Déjà dans la liste");
+                    else change(() -> q.ingredients.add(new Ing(id, 1)));
+                });
+            });
+            y += 22;
+        }
+        int bx = x;
+        Demontage.Fiche base = Demontage.defauts().stream().filter(d -> d.item().equals(q.item)).findFirst().orElse(null);
+        if (base != null) bx += bouton(g, "Réglage de base", Ui.TEXT, bx, y, mx, my, () -> change(() -> {
+            f = fiche(base);
+            fiches.set(fiches.indexOf(q), f);
+        })) + 6;
+        supprimer(g, q, bx, y, mx, my);
+        return y + 22;
+    }
+
+    /** De 5 en 5 (25 avec Maj), entre 5 et 100 %. */
+    private static int pas(int valeur, int d) {
+        int n = Math.abs(d) > 1 ? 25 : 5;
+        return Math.clamp((d > 0 ? valeur / 5 * 5 : (valeur + 4) / 5 * 5) + Integer.signum(d) * n, 5, 100);
+    }
+}

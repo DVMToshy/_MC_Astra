@@ -29,20 +29,21 @@ public class SystemsScreen extends Screen {
     private static final int HEAD = 34;
     private static final int TOAST_MS = 2600;
 
-    /** {@code open} : écran ouvert par la tuile (il reçoit ce menu comme parent), ou null si pas encore fait. */
+    /** {@code icon} : un dessin du menu, ou « bloc: » et le bloc montré ; {@code open} : écran ouvert par la tuile (il reçoit ce menu comme parent), ou null si pas encore fait. */
     private record Sys(String name, String desc, String icon, int color, UnaryOperator<Screen> open) {}
 
     /** Tous les crafts, rangés dans la tuile Craft. */
     private static final List<Sys> CRAFTS = List.of(
             new Sys("Craft Arme", "Fabrication des armes", "craft_arm", 0xA0B4CD, ArmurerieAdminScreen::new),
             new Sys("Craft Composant", "Pièces des armes", "craft_comp", 0xA0B4CD, ComposantsAdminScreen::new),
-            new Sys("Tables de craft", null, "etabli_menuisier", 0xC9A06A, TablesAdminScreen::new));
+            new Sys("Tables de craft", null, "bloc:etabli_menuisier", 0xC9A06A, TablesAdminScreen::new),
+            new Sys("Désassemblage", "Réussite, pièces récupérées", "bloc:table_de_desassemblage", 0x9FB06A, DemontageAdminScreen::new));
 
-    /** Sous-titre d'une tuile ; pour les tables de craft (icône = une table) : combien de crafts en tout. */
+    /** Sous-titre d'une tuile ; pour les tables de craft : combien de crafts en tout. */
     private static String desc(Sys s) {
         if (s.desc() != null) return s.desc();
         int n = 0;
-        for (Atelier.Dossier d : Atelier.Dossier.values()) n += Atelier.recettes(d).size();
+        for (Atelier.Dossier d : Atelier.Dossier.CRAFTS) n += Atelier.recettes(d).size();
         return n == 0 ? "Aucun craft" : n == 1 ? "1 craft" : n + " crafts";
     }
 
@@ -175,7 +176,7 @@ public class SystemsScreen extends Screen {
             Sys s = systems.get(i);
             Ui.smoothRound(g, tx, ty, TILE_W, TILE_H, 7, hover ? 0x26FFFFFF : 0x14FFFFFF);
             Ui.smoothRound(g, tx + 8, ty + 8, 22, 22, 6, Ui.alpha(s.color(), 0.2F));
-            if (s.desc() == null) g.renderItem(ItemPicker.stack("pandoramc:" + s.icon()), tx + 11, ty + 11);
+            if (s.icon().startsWith("bloc:")) g.renderItem(ItemPicker.stack("pandoramc:" + s.icon().substring(5)), tx + 11, ty + 11);
             else Ui.icon(g, icon(s.icon()), tx + 11, ty + 11, 16);
             g.drawString(font, Ui.modernBig(s.name()), tx + 8, ty + TILE_H - 24, Ui.TEXT, false);
             g.drawString(font, Ui.modern(fit(font, desc(s), TILE_W - 24)), tx + 8, ty + TILE_H - 12, 0xFFA8ACB3, false);

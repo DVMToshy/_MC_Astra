@@ -45,7 +45,7 @@ final class Fabrication {
         this.recette = recette;
         this.cx = cx;
         this.cy = cy;
-        int n = recette.ingredients().size();
+        int n = Atelier.aPoser(dossier, recette);
         posees = new boolean[n];
         // les silhouettes sont mélangées : il faut les reconnaître
         List<Integer> ordre = new ArrayList<>();
@@ -80,6 +80,10 @@ final class Fabrication {
     /** L'écran s'assombrit avant de passer au travail. */
     float noir() {
         return travail() && geste instanceof Metier ? Math.min(1, (Util.getMillis() - travailAt) / (float) GLISSE_MS) : 0;
+    }
+
+    int erreurs() {
+        return erreurs;
     }
 
     int coups() {
