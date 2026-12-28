@@ -46,7 +46,7 @@ public final class Photo extends AbstractTexture {
         image.envoyer(0, 0, 0, 0, largeur, hauteur);
     }
 
-    static Photo lire(ResourceLocation fichier) throws IOException {
+    public static Photo lire(ResourceLocation fichier) throws IOException {
         try (InputStream in = Minecraft.getInstance().getResourceManager().open(fichier); Pixels image = decoder(in.readAllBytes())) {
             return new Photo(image);
         }
