@@ -152,7 +152,11 @@ public final class Butin {
             Map.entry(Mulot.ID, new Entry(CORPS_DEF, 2, withParts(Mulot.ID, List.of(skin("peau_de_mulot", 1, 1, 100), skin("viande_de_mulot", 1, 1, 100), skin("os", 1, 1, 20))))),
             Map.entry(RatonLaveur.ID, new Entry(CORPS_DEF, 3, withParts(RatonLaveur.ID, List.of(skin("viande_de_raton_laveur", 1, 2, 100), skin("os", 1, 1, 50))))),
             Map.entry(Chenille.ID, new Entry(CORPS_DEF, 2, withParts(Chenille.ID, List.of(skin("chair_de_chenille", 1, 2, 100), skin("soie_de_chenille", 1, 2, 60))))),
-            Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)));
+            Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)),
+            Map.entry(Chien.ID, new Entry(CORPS_DEF, 3, List.of(skin("os", 1, 2, 80), skin("tendons", 1, 1, 40)))),
+            Map.entry(Chat.ID, new Entry(CORPS_DEF, 2, List.of(skin("os", 1, 1, 50)))),
+            Map.entry(ChienMutant.ID, new Entry(CORPS_DEF, COUPES_DEF, List.of(skin("viande_mutante", 2, 3, 100), skin("os", 1, 3, 80), skin("oeil", 1, 1, 40), skin("tendons", 1, 2, 50)))),
+            Map.entry(ChatMutant.ID, new Entry(CORPS_DEF, 3, List.of(skin("viande_mutante", 1, 2, 100), skin("os", 1, 2, 60), skin("oeil", 1, 3, 50)))));
 
     public static Map<String, Entry> all() {
         return values;

@@ -742,7 +742,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         if (estApprivoise()) return true;
         Espece.Etape e = etape();
         if (e == null || p.isSprinting() || !peutTenter(p)) return false;
-        return confianceDe(p) || p instanceof ServerPlayer sp && p.isShiftKeyDown() && e.condition().ok(this, sp);
+        return confianceDe(p) && level().getGameTime() - derniereFois < 2 * 60 * 20 || p instanceof ServerPlayer sp && p.isShiftKeyDown() && e.condition().ok(this, sp);
     }
 
     // ---- reproduction ----
