@@ -15,13 +15,13 @@ final class Assemblage {
     }
 
     /** Un point de fixation sur la pièce, à la hauteur de sa surface. */
-    private static Vector3f place(Chantier e, int i, int n) {
+    static Vector3f place(Chantier e, int i, int n) {
         float[] p = e.piece.point(i, n);
         return new Vector3f(p[0], Math.max(0.2F, e.dessus(p[0], p[1])), p[1]);
     }
 
     /** La caméra se rapproche de ce point : {@code part} de son écart, un peu plus haut, à cette distance. */
-    private static float[] vers(Vector3f c, float part, float plus, float loin) {
+    static float[] vers(Vector3f c, float part, float plus, float loin) {
         return new float[] {c.x * part, c.y * 0.75F + plus, c.z * 0.7F, loin};
     }
 
@@ -88,7 +88,7 @@ final class Assemblage {
     }
 
     /** Le marteau qui se lève avec l'élan et retombe sur le point visé. */
-    private static void marteau(Chantier e, Scene3D s, Gestes.Frapper f) {
+    static void marteau(Chantier e, Scene3D s, Gestes.Frapper f) {
         float y = f.chute > 0 || f.elan > 0 ? 0 : 0.8F, a = 78 * Math.min(1.05F, f.elan);
         // le poignet tourne autour du bout du manche, vers le joueur
         Matrix4f m = new Matrix4f().translate(f.tx, f.cible().y + y + 0.05F, f.tz).rotateY((float) Math.toRadians(22)).translate(0, 0, 9).rotateX((float) Math.toRadians(a)).translate(0, 3.2F * Math.min(1, f.elan), -9);

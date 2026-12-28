@@ -47,7 +47,7 @@ abstract class GenerateContentTask extends DefaultTask {
     /** Mouvements possibles des particules d'une plante. */
     static final List<String> PARTICLES = ['monte', 'tombe', 'flotte', 'jet', 'goutte']
     /** Dossiers de crafts des tables (voir fr.pandoramc.atelier.Atelier.Dossier). */
-    static final List<String> ATELIERS = ['fortune', 'munitions', 'menuisier', 'couture', 'pharmacie', 'electronique', 'mecanicien', 'forge']
+    static final List<String> ATELIERS = ['fortune', 'munitions', 'menuisier', 'couture', 'pharmacie', 'electronique', 'mecanicien', 'forge', 'demontage']
     private static final List LABO = ['sechoir', 'broyeur', 'cuve', 'presse', 'alambic']
 
     @InputDirectory

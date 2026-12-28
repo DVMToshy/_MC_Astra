@@ -12,6 +12,7 @@ import fr.pandoramc.armes.ArmurierBlock;
 import fr.pandoramc.armes.Composants;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
+import fr.pandoramc.atelier.Demontage;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -152,7 +153,7 @@ public final class AtelierClient {
             ly = p[4];
             head = p[5];
             headY = p[6];
-        } else if (v.phase() == Atelier.FINAL) {
+        } else if (v.phase() == Atelier.FINAL && v.dossier() != Dossier.DEMONTAGE) {
             float k = leve(v);
             rx = lx = 58 + 22 * k;
             ry = ly = 14 + 8 * k;
@@ -251,11 +252,27 @@ public final class AtelierClient {
             return;
         }
         float k = v.phase() == Atelier.FINAL ? 1 : v.phase() == Atelier.TRAVAIL ? 0.35F + 0.65F * Math.min(1F, v.coups() / (float) total) : 0;
+        if (v.dossier() == Dossier.DEMONTAGE) {
+            demontage(ps, buffers, v, state, joueur, cam, mx, mz, total);
+            return;
+        }
         if (k <= 0) return;
         float leve = leve(v);
         Vec3 p = sur(v, state, joueur, mx, mz);
         if (leve > 0) p = p.lerp(AmbianceBlock.point(v.pos(), state, mx, 23.5, 2.8), leve);
         objet(ps, buffers, v, state, cam, v.item(), p, 0.5F * k, 0, leve);
+    }
+
+    /** Au démontage, l'objet se vide peu à peu ; à la fin il ne reste que ses pièces. */
+    private static void demontage(PoseStack ps, MultiBufferSource buffers, Vue v, BlockState state, Player joueur, Vec3 cam, double mx, double mz, int total) {
+        boolean fini = v.phase() == Atelier.FINAL;
+        if (!fini) objet(ps, buffers, v, state, cam, v.item(), sur(v, state, joueur, mx, mz), 0.5F * (1 - 0.45F * Math.min(1F, v.coups() / (float) total)), 0, 0);
+        Demontage.Fiche f = Demontage.fiche(v.item());
+        if (f == null || !v.etape().equals("extraire")) return;
+        List<Demontage.Butin> l = f.visibles();
+        // les pièces déjà sorties, alignées à côté
+        int sorties = fini ? l.size() : Math.max(0, l.size() - (total - v.coups()));
+        for (int i = 0; i < sorties; i++) objet(ps, buffers, v, state, cam, l.get(i).item(), sur(v, state, joueur, mx - 5.5, mz - 2.6 + 2.6 * i), 0.24F, 35 * i, 0);
     }
 
     /** Le point du plateau sous (x, z), quel que soit ce qui traîne dessus. */
