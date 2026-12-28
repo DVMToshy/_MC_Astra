@@ -46,6 +46,9 @@ public class PandoraMCClient {
         // Touche F7 : profil du joueur.
         modEventBus.addListener(fr.pandoramc.profil.client.ProfilKeys::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.profil.client.ProfilKeys.class);
+        // Touche M : carte du monde, en créatif.
+        modEventBus.addListener(fr.pandoramc.carte.client.CarteTouche::register);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.carte.client.CarteTouche.class);
         // Tenues : dessin sur les joueurs, icônes, manches en vue à la 1re personne.
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);

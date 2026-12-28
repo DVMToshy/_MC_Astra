@@ -77,7 +77,7 @@ abstract class AccueilScreen extends TitleScreen {
     }
 
     Photo photo(String nom) throws IOException {
-        Photo p = new Photo(Accueil.id("accueil/" + nom + ".jpg"));
+        Photo p = Photo.lire(Accueil.id("accueil/" + nom + ".jpg"));
         ResourceLocation id = decorId(nom);
         Minecraft.getInstance().getTextureManager().register(id, p);
         ouvertes.add(id);
