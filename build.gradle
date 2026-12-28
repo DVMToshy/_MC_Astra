@@ -125,6 +125,11 @@ dependencies {
     // il est chargé partout où PandoraMC l'est, et la mise à jour automatique le tient à jour avec lui.
     jarJar(project(':editeur'))
 
+    // Lecture du format .xz, pour la carte du comté de Harlan (carte/Paquet.java) : rangé aussi dans le .jar.
+    implementation "org.tukaani:xz:1.10"
+    jarJar "org.tukaani:xz:1.10"
+    additionalRuntimeClasspath "org.tukaani:xz:1.10"
+
     // TaCZ 1.2.0-hotfix2 (même version que dans armes/Tacz.java) : seulement pour compiler.
     // Le code qui s'en sert n'est appelé que si TaCZ est chargé.
     compileOnly "maven.modrinth:SzzJttH8:ynVt8gti"

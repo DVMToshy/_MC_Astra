@@ -77,6 +77,12 @@ Il faut Java installé sur l'ordinateur pour ouvrir l'installeur (n'importe quel
 
 Tu peux aussi prendre juste `pandoramc-X.Y.Z.jar` dans la Release et le glisser dans le dossier `mods` d'une installation NeoForge 1.21.1 existante.
 
+## La carte du comté de Harlan
+
+Créer un monde en survie donne la carte (12 000 × 12 000 blocs) au lieu d'un monde au hasard. Pour un monde habituel : onglet **Monde**, bouton **Type de monde**.
+
+La carte (415 Mo) n'est pas dans le `.jar` : elle est dans la Release `carte-harlan-1`, et le jeu la télécharge une seule fois, au premier monde créé, dans `cartes/` à côté du dossier `saves`. Avec le pack The Last of Us allumé, la carte garde ses blocs d'origine ; sans lui, ils sont remplacés d'après `data/pandoramc/carte/sans_pack.json`.
+
 ## Publier une nouvelle version
 
 Change `mod_version` dans `gradle.properties` puis fusionne sur `main` : GitHub compile tout et crée automatiquement une Release avec le mod et l'installeur. Chaque build est aussi téléchargeable dans l'onglet **Actions** (section *Artifacts*).
