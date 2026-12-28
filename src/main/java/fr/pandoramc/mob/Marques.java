@@ -46,7 +46,7 @@ public final class Marques {
 
     private static final String GRIFFE = "#griffe";
 
-    public static final List<Ligne> LIGNES = List.of(
+    public static final List<Ligne> LIGNES = java.util.stream.Stream.concat(Gibier.marques().stream(), java.util.stream.Stream.of(
             mod(Fossoyeur.ID, "Fossoyeur : morsure", Blessure.MORSURE),
             mod(Fossoyeur.ID + GRIFFE, "Fossoyeur : griffe", Blessure.COUPURE),
             mod(Veilleur.ID, "Veilleur : griffe", Blessure.COUPURE),
@@ -69,7 +69,7 @@ public final class Marques {
             mc("piglin", Blessure.BLEU), mc("piglin_brute", Blessure.BLEU), mc("wither_skeleton", Blessure.BLEU),
             mc("vindicator", Blessure.BLEU), mc("vex", Blessure.COUPURE), mc("enderman", Blessure.BLEU),
             mc("iron_golem", Blessure.BLEU), mc("slime", Blessure.BLEU), mc("magma_cube", Blessure.BLEU),
-            mc("warden", Blessure.BLEU));
+            mc("warden", Blessure.BLEU))).toList();
 
     /** Choix faits en jeu, différents ou non de la base (serveur : la sauvegarde ; client : sa copie). */
     private static volatile Map<String, Integer> choix = Map.of();

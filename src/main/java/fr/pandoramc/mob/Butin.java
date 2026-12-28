@@ -101,10 +101,11 @@ public final class Butin {
     /** Butin de départ d'un mob (bouton « Butin de base » du menu). */
     public static Entry base(String mob) {
         Entry base = BASE.get(mob);
+        if (base == null) base = GIBIER.get(mob);
         return base == null ? DEFAULT : base;
     }
 
-    private static Drop skin(String item, int min, int max, int chance) {
+    static Drop skin(String item, int min, int max, int chance) {
         return new Drop(PandoraMC.MODID + ":" + item, min, max, chance, true);
     }
 
@@ -161,6 +162,9 @@ public final class Butin {
             Map.entry(Ours.ID, new Entry(CORPS_DEF, 5, withParts(Ours.ID, List.of(skin("viande_d_ours", 3, 5, 100), skin("os", 2, 3, 80), skin("tendons", 1, 3, 60))))),
             Map.entry(Ours.MUTANT, new Entry(CORPS_DEF, 6, withParts(Ours.MUTANT, List.of(skin("viande_mutante", 3, 6, 100), skin("os", 2, 4, 80), skin("oeil", 1, 2, 50), skin("tendons", 1, 3, 60))))),
             Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)));
+
+    /** Cerf, biche, sanglier, castor, lièvre et leurs mutants. */
+    private static final Map<String, Entry> GIBIER = Gibier.butins();
 
     public static Map<String, Entry> all() {
         return values;

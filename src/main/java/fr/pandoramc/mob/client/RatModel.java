@@ -115,12 +115,11 @@ public class RatModel extends EntityModel<Rat> {
         if (sniff != null && sniffFrame >= 0F && sniffFrame <= sniff.frames() - 1) {
             float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) ;
             // En boule, même poussé par le coup, il le reste.
-            boolean ball = entity.gesteAnim.equals("boule");
-            // Une attaque se voit aussi en pleine course ; les autres gestes se font à l'arrêt.
-            boolean bite = entity.gesteAnim.equals("morsure") || entity.gesteAnim.equals("griffe");
-            if (!ball && !bite) w *= 1F - moving;
+            // Une attaque se joue aussi en courant.
+            boolean ball = entity.gesteAnim.equals("boule") || entity.gesteAnim.equals("morsure") || entity.gesteAnim.equals("griffe");
+            if (!ball) w *= 1F - moving;
             geo.sample(sniff, sniffFrame, false, other);
-            geo.blend(pose, other, w, held > 0.5F || bite && moving > 0.5F ? extremities : null);
+            geo.blend(pose, other, w, held > 0.5F ? extremities : null);
             // Museau au sol ou en boule : la tête ne suit plus le regard.
             if (ball || entity.gesteAnim.equals("cherche") || entity.gesteAnim.equals("grignote") || entity.gesteAnim.equals("mange")) busy = w;
         }

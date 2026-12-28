@@ -157,7 +157,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     /** Sa façon de poursuivre et d'attaquer. */
     protected Goal hunt() {
-        return new MeleeAttackGoal(this, 1.0, false) {
+        return new MeleeAttackGoal(this, 1.0, true) {
             @Override
             public boolean canUse() {
                 return brain().validTarget(getTarget()) && super.canUse();
