@@ -26,7 +26,7 @@ final class Accueil {
     static void ouvrir(ScreenEvent.Opening event) {
         // seulement l'accueil d'origine : celui d'un autre mod reste en place
         if (event.getNewScreen() == null || event.getNewScreen().getClass() != TitleScreen.class) return;
-        event.setNewScreen(ThreadLocalRandom.current().nextBoolean() ? new RefugeScreen() : new InfirmerieScreen());
+        event.setNewScreen(ThreadLocalRandom.current().nextBoolean() ? new AshwoodScreen() : new InfirmerieScreen());
     }
 
     static ResourceLocation id(String chemin) {
