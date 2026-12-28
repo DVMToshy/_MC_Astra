@@ -13,6 +13,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
@@ -51,10 +52,10 @@ public class RatMutant extends Fauve {
     private int nuee;
 
     // Côté client.
-    /** Le grouillement qui l'accompagne dans la marée, de 0 à 1, et son passage sur le corps du joueur. */
-    public float masse, masseO, prise, priseO;
-    /** Le dernier joueur englouti et sa place autour de lui. */
-    public int proieVue = -1, placeVue, placesVues = 1;
+    /** Son passage sur le corps du joueur, de 0 à 1, et d'une place à une autre quand leur nombre change. */
+    public float prise, priseO, passage = 1F, passageO = 1F;
+    /** Le dernier joueur englouti, sa place autour de lui et celle d'avant. */
+    public int proieVue = -1, placeVue, placesVues = 1, placeAvant, placesAvant = 1;
 
     public RatMutant(EntityType<? extends RatMutant> type, Level level) {
         super(type, level);
@@ -157,7 +158,7 @@ public class RatMutant extends Fauve {
 
     void rejoindre(Maree m, int place, int places) {
         maree = m;
-        entityData.set(MAREE, place << 4 | places << 12);
+        entityData.set(MAREE, entityData.get(MAREE) & 15 | place << 4 | places << 12);
     }
 
     void etape(int phase, int proie) {
@@ -202,9 +203,9 @@ public class RatMutant extends Fauve {
     }
 
     /** Il garde sa place autour du joueur, plus près si un mur le gêne. */
-    void entourer(ServerPlayer p, int places, int ticks) {
+    void entourer(ServerPlayer p, int places) {
         getNavigation().stop();
-        double a = place() * Math.PI * 2 / places;
+        double a = Maree.angle(place(), places);
         Vec3 but = p.position();
         for (double r = Maree.CERCLE; r > 0.2; r -= 0.25) {
             Vec3 la = p.position().add(Math.cos(a) * r, 0, Math.sin(a) * r);
@@ -212,7 +213,9 @@ public class RatMutant extends Fauve {
             but = la;
             break;
         }
-        Vec3 la = position().lerp(but, ticks < 8 ? 0.35 : 0.6);
+        // Les derniers finissent de courir jusqu'à leur place.
+        Vec3 pas = but.subtract(position());
+        Vec3 la = pas.lengthSqr() > 0.42 * 0.42 ? position().add(pas.normalize().scale(0.42)) : but;
         setPos(la.x, la.y, la.z);
         setDeltaMovement(Vec3.ZERO);
         fallDistance = 0F;
@@ -345,20 +348,26 @@ public class RatMutant extends Fauve {
         super.tick();
         if (!level().isClientSide) return;
         int etape = isAlive() ? etapeMaree() : Maree.RIEN;
-        masseO = masse;
         priseO = prise;
-        masse = Mth.approach(masse, etape == Maree.RIEN ? 0F : 1F, etape == Maree.RIEN ? 0.06F : 0.035F);
-        prise = Mth.approach(prise, etape == Maree.ENGLOUTIT ? 1F : 0F, etape == Maree.ENGLOUTIT ? 0.1F : 0.14F);
-        if (etape == Maree.RIEN) return;
+        passageO = passage;
+        passage = Mth.approach(passage, 1F, 0.08F);
+        if (proie() >= 0) proieVue = proie();
+        // Il ne grimpe qu'une fois arrivé au pied du joueur.
+        boolean grimpe = etape == Maree.ENGLOUTIT
+                && (prise > 0F || level().getEntity(proieVue) instanceof Entity p && distanceToSqr(p) < 1.5 * 1.5);
+        prise = Mth.approach(prise, grimpe ? 1F : 0F, grimpe ? 0.09F : 0.14F);
+        if (etape == Maree.RIEN || placeVue == place() && placesVues == places()) return;
+        placeAvant = placeVue;
+        placesAvant = placesVues;
         placeVue = place();
         placesVues = places();
-        if (proie() >= 0) proieVue = proie();
+        passage = passageO = prise > 0F ? 0F : 1F;
     }
 
     @Override
     public AABB getBoundingBoxForCulling() {
         AABB b = super.getBoundingBoxForCulling();
-        return masse > 0F ? b.inflate(1.5, 1.2, 1.5) : b;
+        return prise > 0F ? b.inflate(1.2, 1.4, 1.2) : b;
     }
 
     // ---- sons ----
