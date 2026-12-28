@@ -38,7 +38,7 @@ import org.jetbrains.annotations.Nullable;
  * Système Mob : les monstres du mod et leurs réglages (vie, dégâts, vitesse…), modifiables en jeu
  * dans le menu Systèmes › Mob. Les réglages sont gardés dans la sauvegarde du monde et appliqués
  * tout de suite aux monstres déjà présents.
- * Pour ajouter un monstre : son entité, son œuf, puis une ligne dans {@link #DEFS}.
+ * Pour ajouter un monstre : son entité, son œuf, puis une ligne dans {@link #DEFS}, avec sa {@link Famille}.
  */
 public final class Mobs {
     public static final DeferredRegister<EntityType<?>> ENTITIES =
@@ -324,7 +324,7 @@ public final class Mobs {
         }
     }
 
-    public record Def(String id, String name, String desc, int color,
+    public record Def(String id, Famille famille, String name, String desc, int color,
                       Supplier<? extends EntityType<? extends LivingEntity>> type,
                       List<Variant> variants, List<Anim> anims, List<Stat> stats,
                       List<Comportement.Setting> ai) {
@@ -392,7 +392,7 @@ public final class Mobs {
     }
 
     public static final List<Def> DEFS = defs(List.of(
-            new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
+            new Def(Fossoyeur.ID, Famille.MONSTRE, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
                     List.of(new Variant("Standard", 0x8A4A47), new Variant("Muté", 0x9C8A45),
                             new Variant("Cendré", 0xC4BCBD)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
@@ -412,7 +412,7 @@ public final class Mobs {
                             Contagion.reglages(new Contagion.Base(Contagion.AUCUNE, 30, 10, 1),
                                     new Contagion.Base(Contagion.POISON, 35, 8, 1), new Contagion.Base(Contagion.INFECTION, 40, 10, 1))),
                     Comportement.settings(Comportement.AGRESSIF, 24, 16, 5, 8, 12, 40)),
-            new Def(Veilleur.ID, "Veilleur", "Grand monstre voûté, attrape et mord à la gorge", 0xB5793F, VEILLEUR,
+            new Def(Veilleur.ID, Famille.MONSTRE, "Veilleur", "Grand monstre voûté, attrape et mord à la gorge", 0xB5793F, VEILLEUR,
                     List.of(new Variant("Standard", 0x5C4A3A), new Variant("Noir", 0x26262B)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"),
                             new Anim("griffe", "Griffe"), new Anim("morsure", "Morsure mortelle"), new Anim("mort", "Mort"),
@@ -435,7 +435,7 @@ public final class Mobs {
                             new Stat("trous", "Bras par les trous", "", 0, 1, 1, 1)),
                     Comportement.settings(Comportement.AGRESSIF, 28, 16, 5, 8, 12, 48)),
             // Bandit : apparences (créateur de personnage + tenue) et armes réglées à part, voir Bandits.
-            new Def(Bandit.ID, "Bandit", "Humain hostile, armé (armes à feu TaCZ ou armes blanches)", 0xB0463C, BANDIT,
+            new Def(Bandit.ID, Famille.HUMAIN, "Bandit", "Humain hostile, armé (armes à feu TaCZ ou armes blanches)", 0xB0463C, BANDIT,
                     List.of(),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course")),
                     List.of(
@@ -456,7 +456,7 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 50, 10)),
                     Comportement.settings(Comportement.AGRESSIF, 32, 16, 5, 8, 12, 48)),
             // Loups et ours : dangereux, ils n'apparaissent pas tout seuls au départ (réglable).
-            new Def(Loup.ID, "Loup", "Chasse en meute derrière un loup alpha", 0x8C8F96, LOUP,
+            new Def(Loup.ID, Famille.PREDATEUR, "Loup", "Chasse en meute derrière un loup alpha", 0x8C8F96, LOUP,
                     List.of(new Variant("Gris", 0x8A8782), new Variant("Brun", 0x7A5A3E), new Variant("Noir", 0x2C2B2E), new Variant("Alpha", 0xC9CCD2)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("hurle", "Hurle"), new Anim("menace", "Menace"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -477,7 +477,7 @@ public final class Mobs {
                             new Stat("succession", "Nouvel alpha après", "min", 0, 60, 5, 1)),
                             Apparitions.reglages(0, 30)),
                     Comportement.settings(Comportement.AGRESSIF, 20, 14, 5, 8, 12, 40)),
-            new Def(Loup.MUTANT, "Loup mutant", "Chasse en meute, sa morsure infecte", 0xB5D23C, LOUP_MUTANT,
+            new Def(Loup.MUTANT, Famille.MUTANT, "Loup mutant", "Chasse en meute, sa morsure infecte", 0xB5D23C, LOUP_MUTANT,
                     List.of(new Variant("Mutant", 0x6A5A55), new Variant("Alpha", 0xA89F9C)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("hurle", "Hurle"), new Anim("menace", "Menace"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -499,7 +499,7 @@ public final class Mobs {
                             Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 25, 10, 1), new Contagion.Base(Contagion.INFECTION, 35, 10, 1)),
                             Apparitions.reglages(0, 45)),
                     Comportement.settings(Comportement.AGRESSIF, 26, 16, 5, 8, 12, 48)),
-            new Def(Ours.ID, "Ours", "Solitaire ; se dresse et rugit avant de charger", 0x7A5434, OURS,
+            new Def(Ours.ID, Famille.PREDATEUR, "Ours", "Solitaire ; se dresse et rugit avant de charger", 0x7A5434, OURS,
                     List.of(new Variant("Brun", 0x6B4A2E), new Variant("Noir", 0x2A2624)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("dresse", "Se dresse"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -514,7 +514,7 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 54, 10)),
                             Apparitions.reglages(0, 40)),
                     Comportement.settings(Comportement.AGRESSIF, 16, 12, 5, 8, 12, 36)),
-            new Def(Ours.MUTANT, "Ours mutant", "Énorme et enragé, ses coups infectent", 0x8FA83A, OURS_MUTANT,
+            new Def(Ours.MUTANT, Famille.MUTANT, "Ours mutant", "Énorme et enragé, ses coups infectent", 0x8FA83A, OURS_MUTANT,
                     List.of(new Variant("Mutant", 0x5A4038)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("dresse", "Se dresse"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -530,7 +530,7 @@ public final class Mobs {
                             Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 30, 10, 1)),
                             Apparitions.reglages(0, 60)),
                     Comportement.settings(Comportement.AGRESSIF, 22, 16, 5, 8, 12, 44)),
-            new Def(RatMutant.ID, "Rat mutant", "À plusieurs, une marée qui engloutit le joueur", 0xC98A84, RAT_MUTANT,
+            new Def(RatMutant.ID, Famille.MUTANT, "Rat mutant", "À plusieurs, une marée qui engloutit le joueur", 0xC98A84, RAT_MUTANT,
                     List.of(new Variant("Mutant", 0x6A5552)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -547,7 +547,7 @@ public final class Mobs {
                             Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 12, 10, 1)),
                             Apparitions.reglages(0, 45)),
                     Comportement.settings(Comportement.AGRESSIF, 20, 16, 5, 8, 12, 40)),
-            new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
+            new Def(Rat.ID, Famille.PETIT, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
                             new Variant("Albinos", 0xE6E2DC)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"),
@@ -559,7 +559,7 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 100, 40, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
                     Comportement.settings(Comportement.FUYANT, 12, 10, 5, 6, 12, 24)),
-            new Def(Mulot.ID, "Mulot", "Petite souris d'ambiance, discrète", 0xE0A39C, MULOT,
+            new Def(Mulot.ID, Famille.PETIT, "Mulot", "Petite souris d'ambiance, discrète", 0xE0A39C, MULOT,
                     List.of(new Variant("Sauvage", 0x7A5A42), new Variant("Gris", 0x8A8A8E),
                             new Variant("Noir", 0x2E2D2F), new Variant("Albinos", 0xE6E2DC)),
                     List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"),
@@ -571,7 +571,7 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 100, 35, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
                     Comportement.settings(Comportement.FUYANT, 10, 10, 5, 5, 10, 20)),
-            new Def(RatonLaveur.ID, "Raton laveur", "Animal d'ambiance, fouille le sol et fuit", 0xB8A78E, RATON_LAVEUR,
+            new Def(RatonLaveur.ID, Famille.PETIT, "Raton laveur", "Animal d'ambiance, fouille le sol et fuit", 0xB8A78E, RATON_LAVEUR,
                     List.of(new Variant("Sauvage", 0x7A6E62)),
                     List.of(new Anim("idle", "Repos"), new Anim("cherche", "Cherche"), new Anim("renifle", "Renifle"),
                             new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("mort", "Mort")),
@@ -583,7 +583,7 @@ public final class Mobs {
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 2, 1)),
                     Comportement.settings(Comportement.FUYANT, 14, 12, 6, 6, 14, 24)),
             // Très lente et peu méfiante : elle ne remarque un joueur que de près.
-            new Def(Chenille.ID, "Chenille", "Animal d'ambiance, très lent", 0xC8702F, CHENILLE,
+            new Def(Chenille.ID, Famille.PETIT, "Chenille", "Animal d'ambiance, très lent", 0xC8702F, CHENILLE,
                     List.of(new Variant("Verte", 0x6B7A35), new Variant("Ourson", 0x9A5228), new Variant("Rayée", 0xD9B23C),
                             new Variant("Épineuse", 0x2E3040), new Variant("Luisante", 0xB4CC48), new Variant("Cornue", 0x3F8C7C)),
                     List.of(new Anim("idle", "Repos"), new Anim("grignote", "Grignote"), new Anim("dresse", "Se dresse"),
@@ -597,7 +597,7 @@ public final class Mobs {
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 40, 1, 1)),
                     Comportement.settings(Comportement.FUYANT, 5, 4, 2, 4, 6, 12)),
             // Chiens et chats : apprivoisement et reproduction, voir Adoption.
-            new Def(Chien.ID, "Chien", "Chien errant, qu'on peut adopter", 0x8A6746, CHIEN,
+            new Def(Chien.ID, Famille.COMPAGNON, "Chien", "Chien errant, qu'on peut adopter", 0x8A6746, CHIEN,
                     List.of(new Variant("Berger", 0x8A6746), new Variant("Noir et feu", 0x3A2A22), new Variant("Tacheté", 0xD8D0C2), new Variant("Sable", 0xC2A377)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("aboie", "Aboie"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -608,7 +608,7 @@ public final class Mobs {
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 4, 1)),
                             Adoption.reglages(Chien.ESPECE, 120, 40, 5, 60, 60), Apparitions.reglages(2, 20)),
                     Comportement.settings(Comportement.CURIEUX, 14, 14, 3, 5, 12, 24)),
-            new Def(Chat.ID, "Chat", "Chat errant, qu'on peut adopter", 0xA0622F, CHAT,
+            new Def(Chat.ID, Famille.COMPAGNON, "Chat", "Chat errant, qu'on peut adopter", 0xA0622F, CHAT,
                     List.of(new Variant("Calico", 0xD2CABC), new Variant("Tigré", 0x857A6B), new Variant("Noir", 0x2C292C), new Variant("Roux", 0xB07340)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("toilette", "Toilette"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -619,7 +619,7 @@ public final class Mobs {
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 3, 1)),
                             Adoption.reglages(Chat.ESPECE, 100, 30, 5, 45, 60), Apparitions.reglages(2, 20)),
                     Comportement.settings(Comportement.CURIEUX, 14, 14, 4, 6, 12, 24)),
-            new Def(ChienMutant.ID, "Chien mutant", "Hostile, mâchoire fendue ; se soumet au plus fort", 0xF0431C, CHIEN_MUTANT,
+            new Def(ChienMutant.ID, Famille.MUTANT, "Chien mutant", "Hostile, mâchoire fendue ; se soumet au plus fort", 0xF0431C, CHIEN_MUTANT,
                     List.of(new Variant("Mutant", 0x3B3330)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("aboie", "Aboie"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     stats(List.of(
@@ -630,7 +630,7 @@ public final class Mobs {
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 7, 1)),
                             Adoption.reglages(ChienMutant.ESPECE, 60, 60, 3, 90, 120), Apparitions.reglages(0, 40)),
                     Comportement.settings(Comportement.TRES_AGRESSIF, 20, 18, 5, 8, 12, 40)),
-            new Def(ChatMutant.ID, "Chat mutant", "Hostile, trois yeux ; ne supporte pas la lumière", 0xF2A21C, CHAT_MUTANT,
+            new Def(ChatMutant.ID, Famille.MUTANT, "Chat mutant", "Hostile, trois yeux ; ne supporte pas la lumière", 0xF2A21C, CHAT_MUTANT,
                     List.of(new Variant("Mutant", 0xA88A84)),
                     List.of(new Anim("idle", "Repos"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("renifle", "Renifle"), new Anim("mange", "Mange"), new Anim("content", "Content"), new Anim("assis", "Assis"), new Anim("dort", "Couché"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
                     stats(List.of(

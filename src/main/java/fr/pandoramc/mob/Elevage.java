@@ -248,12 +248,12 @@ public enum Elevage {
                     new Mobs.Anim("content", "Content"), new Mobs.Anim("morsure", e.volaille() ? "Bec" : "Coup de tête"), new Mobs.Anim("assis", e.volaille() ? "Couve" : "Couché"),
                     new Mobs.Anim("dort", "Dort"), new Mobs.Anim("mort", "Mort")));
             if (e == DINDON) anims.add(2, new Mobs.Anim("roue", "Fait la roue"));
-            list.add(new Mobs.Def(e.id, e.nom, e.desc, e.couleur, e.type, e.variantes, anims, stats, Comportement.settings(e.comportement, 10, 8, 4, 5, 12, 16)));
+            list.add(new Mobs.Def(e.id, Famille.ELEVAGE, e.nom, e.desc, e.couleur, e.type, e.variantes, anims, stats, Comportement.settings(e.comportement, 10, 8, 4, 5, 12, 16)));
         }
         for (Elevage e : values()) {
             List<Mobs.Anim> anims = List.of(new Mobs.Anim("idle", "Repos"), new Mobs.Anim("mange", "Mange"), new Mobs.Anim("marche", "Marche"), new Mobs.Anim("course", "Course"),
                     new Mobs.Anim("cri", "Cri"), new Mobs.Anim("secoue", "S'ébroue"), new Mobs.Anim("morsure", "Morsure"), new Mobs.Anim("mort", "Mort"));
-            list.add(new Mobs.Def(e.mutant.id(), e.mutant.nom(), e.mutant.desc(), 0x9A3F3B, e.typeMutant, e.mutant.variantes(), anims,
+            list.add(new Mobs.Def(e.mutant.id(), Famille.MUTANT, e.mutant.nom(), e.mutant.desc(), 0x9A3F3B, e.typeMutant, e.mutant.variantes(), anims,
                     reglages(e.mutant.stats(), "Dégâts de morsure"), Comportement.settings(Comportement.AGRESSIF, 18, 14, 5, 6, 12, 32)));
         }
         return list;

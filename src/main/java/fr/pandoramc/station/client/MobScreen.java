@@ -1,6 +1,9 @@
 package fr.pandoramc.station.client;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +13,7 @@ import org.joml.Vector3f;
 
 import fr.pandoramc.personnage.client.PersonnageScreen;
 import fr.pandoramc.mob.Adoption;
+import fr.pandoramc.mob.Apparitions;
 import fr.pandoramc.mob.Butin;
 import fr.pandoramc.armes.Tacz;
 import fr.pandoramc.armes.client.TaczGunList;
@@ -17,6 +21,8 @@ import fr.pandoramc.mob.Bandit;
 import fr.pandoramc.mob.Bandits;
 import fr.pandoramc.mob.Comportement;
 import fr.pandoramc.mob.Contagion;
+import fr.pandoramc.mob.Famille;
+import fr.pandoramc.mob.Fossoyeur;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
 import fr.pandoramc.mob.Maree;
@@ -43,13 +49,14 @@ import java.util.Locale;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Menu Systèmes › Mob : la liste des monstres du mod et, pour chacun, un aperçu animé (animations et
+ * Menu Systèmes › Mob : la liste des monstres du mod (rangés par catégorie, comportement ou apparition, avec une
+ * recherche) et, pour chacun, un aperçu animé (animations et
  * couleurs) et ses réglages : vie, armure, dégâts, vitesses, détection… « Actualiser » les applique à tout
  * le serveur, y compris aux monstres déjà présents. « Faire apparaître » en pose un devant soi.
  */
 public class MobScreen extends Screen {
     private static final int HEAD = 34;
-    private static final int LEFT = 104;
+    private static final int LEFT = 118;
     private static final int TOAST_MS = 2600;
     private static final int PREVIEW_W = 138, PREVIEW_H = 116;
 
@@ -63,11 +70,32 @@ public class MobScreen extends Screen {
     private final List<Hit> hits = new ArrayList<>();
     /** Réglages en cours de modification : monstre → réglage → valeur. */
     private final Map<String, Map<String, Integer>> edit = new LinkedHashMap<>();
-    private int sel = 0;
+    private int sel = Math.max(0, DEFS.indexOf(Mobs.def(Fossoyeur.ID)));
     private boolean dirty = false;
     private int scroll = 0, contentH = 0;
     /** Défilement de la liste de gauche. */
     private int listScroll = 0, listH = 0;
+
+    /** Façons de ranger la liste des mobs. */
+    private enum Tri {
+        FAMILLE("Par catégorie"), COMPORTEMENT("Par comportement"), APPARITION("Par apparition"), NOM("De A à Z");
+
+        final String label;
+
+        Tri(String label) {
+            this.label = label;
+        }
+    }
+
+    /** Un groupe de la liste ; {@code nom} est vide pour la liste de A à Z. */
+    private record Groupe(String nom, List<Mobs.Def> mobs) {}
+
+    /** Rangement choisi et groupes dépliés : gardés quand on ferme le menu. */
+    private static Tri tri = Tri.FAMILLE;
+    private static final Set<String> OUVERTS = new HashSet<>(Set.of(cle(Tri.FAMILLE, Famille.MONSTRE.label)));
+    private static final Set<Famille> ZONE_OUVERTES = new HashSet<>();
+    private boolean menuTri = false;
+    private final ModernField filtre = new ModernField(24, "Rechercher", c -> true);
     /** Aperçu : animation jouée, depuis quand, couleur montrée et angle. */
     private String anim = "idle";
     private long animAt = Util.getMillis();
@@ -80,7 +108,7 @@ public class MobScreen extends Screen {
     private long toastAt = -TOAST_MS;
     private String toastText = "";
 
-    /** Zones anti-spawn : catégorie ouverte (index dans {@link #cats}, -1 = un monstre est ouvert). */
+    /** Zones anti-spawn : catégorie ouverte (index dans {@link #cats}, -1 = un monstre est ouvert, -2 = « Partout »). */
     private static final class Cat {
         int id;
         String name;
@@ -178,6 +206,12 @@ public class MobScreen extends Screen {
                 namePending = true;
             }
         };
+        filtre.onChange = v -> listScroll = 0;
+        filtre.onEnter = () -> {
+            List<Groupe> trouves = groupes();
+            if (!trouves.isEmpty()) choisir(trouves.get(0).mobs().get(0));
+            filtre.focused = false;
+        };
         nameField.onEnter = () -> {
             nameField.focused = false;
             pushCats();
@@ -196,7 +230,7 @@ public class MobScreen extends Screen {
     private void reloadCats() {
         cats.clear();
         for (Zones.Category c : Zones.categories()) cats.add(new Cat(c));
-        if (cat >= cats.size()) cat = cats.size() - 1;
+        if (cat >= cats.size()) cat = cats.isEmpty() ? -2 : cats.size() - 1;
         if (cat >= 0 && !nameField.focused) nameField.setValue(cats.get(cat).name);
     }
 
@@ -227,7 +261,8 @@ public class MobScreen extends Screen {
     }
 
     /** Les monstres réglés ici. Les bandits sont des PNJ posés : réglés un par un (Maj + clic droit sur eux). */
-    private static final List<Mobs.Def> DEFS = Mobs.DEFS.stream().filter(d -> !d.id().equals(Bandit.ID)).toList();
+    private static final List<Mobs.Def> DEFS = Mobs.DEFS.stream().filter(d -> !d.id().equals(Bandit.ID))
+            .sorted(Comparator.comparing(d -> simple(d.name()))).toList();
 
     private static List<Mobs.Def> defs() {
         return DEFS;
@@ -264,7 +299,7 @@ public class MobScreen extends Screen {
     // ---- géométrie ----
 
     private int W() {
-        return Math.min(width - 16, 440);
+        return Math.min(width - 16, 454);
     }
 
     private int H() {
@@ -310,9 +345,14 @@ public class MobScreen extends Screen {
         renderHeader(g, mx, my);
         g.fill(x0, y0 + HEAD, x0 + W, y0 + HEAD + 1, 0x18FFFFFF);
         g.fill(x0 + LEFT - 1, bodyTop(), x0 + LEFT, y0 + H - 4, 0x14FFFFFF);
-        renderList(g, mx, my);
-        renderEditor(g, picking ? -1 : mx, picking ? -1 : my);
+        boolean devant = picking || menuTri;
+        renderList(g, devant ? -1 : mx, devant ? -1 : my);
+        renderEditor(g, devant ? -1 : mx, devant ? -1 : my);
         renderToast(g);
+        if (menuTri) {
+            hits.clear();
+            renderMenuTri(g, mx, my);
+        }
         if (picking) {
             hits.clear();
             renderPicker(g, mx, my);
@@ -341,53 +381,205 @@ public class MobScreen extends Screen {
         hits.add(new Hit(ax, by, aw, 16, this::spawn));
     }
 
+    // ---- liste de gauche : onglets, recherche, rangement ----
+
+    /** Sans accents ni majuscules, pour chercher et ranger. */
+    private static String simple(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).strip();
+    }
+
+    private static String cle(Tri tri, String groupe) {
+        return tri + "/" + groupe;
+    }
+
+    /** Le groupe d'un mob dans ce rangement, d'après ses réglages en cours. */
+    private String groupeDe(Mobs.Def d, Tri tri) {
+        return switch (tri) {
+            case FAMILLE -> d.famille().label;
+            case COMPORTEMENT -> Comportement.of(value(d, Comportement.KEY)).label;
+            case APPARITION -> value(d, Apparitions.NOMBRE) > 0 ? "Viennent seuls" : "Posés à la main";
+            case NOM -> "";
+        };
+    }
+
+    /** Les groupes dans l'ordre d'affichage, sans les vides ni les mobs que la recherche écarte. */
+    private List<Groupe> groupes() {
+        List<String> noms = new ArrayList<>();
+        switch (tri) {
+            case FAMILLE -> {
+                for (Famille f : Famille.values()) noms.add(f.label);
+            }
+            case COMPORTEMENT -> {
+                for (Comportement c : List.of(Comportement.TRES_AGRESSIF, Comportement.AGRESSIF)) noms.add(c.label);
+                for (Comportement c : Comportement.values()) if (!noms.contains(c.label)) noms.add(c.label);
+            }
+            case APPARITION -> noms.addAll(List.of("Viennent seuls", "Posés à la main"));
+            case NOM -> noms.add("");
+        }
+        Map<String, List<Mobs.Def>> parNom = new LinkedHashMap<>();
+        for (String nom : noms) parNom.put(nom, new ArrayList<>());
+        String[] mots = simple(filtre.value()).split("\\s+");
+        for (Mobs.Def d : defs()) {
+            String texte = simple(d.name() + " " + groupeDe(d, Tri.FAMILLE) + " " + groupeDe(d, Tri.COMPORTEMENT));
+            boolean garde = true;
+            for (String mot : mots) garde &= texte.contains(mot);
+            if (garde) parNom.get(groupeDe(d, tri)).add(d);
+        }
+        return parNom.entrySet().stream().filter(e -> !e.getValue().isEmpty()).map(e -> new Groupe(e.getKey(), e.getValue())).toList();
+    }
+
+    /** Ouvre la fiche d'un mob, et le groupe où il est rangé. */
+    private void choisir(Mobs.Def d) {
+        if (namePending) pushCats();
+        cat = -1;
+        nameField.focused = false;
+        sel = defs().indexOf(d);
+        scroll = 0;
+        look = 0;
+        weaponSel = 0;
+        pickingGun = false;
+        anim = "idle";
+        animAt = Util.getMillis();
+        OUVERTS.add(cle(tri, groupeDe(d, tri)));
+    }
+
+    private void ouvrirPartout() {
+        if (namePending) pushCats();
+        cat = -2;
+        scroll = 0;
+        nameField.focused = false;
+    }
+
     private void renderList(GuiGraphics g, int mx, int my) {
-        int top = bodyTop() + 1, bottom = y0() + H() - 4, before = hits.size();
-        if (my < top || my >= bottom) mx = my = -1;
+        boolean zones = cat != -1;
+        int x = x0() + 6, w = LEFT - 12, y = bodyTop() + 6;
+        int top = y + (zones ? 22 : 56), bottom = y0() + H() - 4, before = hits.size();
+        boolean dedans = my >= top && my < bottom;
         g.enableScissor(x0(), top, x0() + LEFT - 1, bottom);
-        int x = x0() + 6, y = bodyTop() + 8 - listScroll, w = LEFT - 12;
-        g.drawString(font, Ui.modernBold("MONSTRES"), x + 4, y, 0xFF8A8E95, false);
-        y += 12;
-        for (int i = 0; i < defs().size(); i++) {
-            Mobs.Def d = defs().get(i);
-            boolean on = cat < 0 && i == sel, hover = SystemsScreen.in(mx, my, x, y, w, 16);
-            if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
-            Ui.smoothRound(g, x + 6, y + 6, 4, 4, 2, 0xFF000000 | d.color());
-            g.drawString(font, Ui.modern(SystemsScreen.fit(font, d.name(), w - 20)), x + 14, ty(y, 16), Ui.TEXT, false);
-            int idx = i;
-            hits.add(new Hit(x, y, w, 16, () -> {
-                if (namePending) pushCats();
-                cat = -1;
-                nameField.focused = false;
-                sel = idx;
-                scroll = 0;
-                look = 0;
-                weaponSel = 0;
-                pickingGun = false;
-                anim = "idle";
-                animAt = Util.getMillis();
-            }));
-            y += 17;
+        int fin = zones ? renderZones(g, dedans ? mx : -1, dedans ? my : -1, x, top + 2 - listScroll, w)
+                : renderMobs(g, dedans ? mx : -1, dedans ? my : -1, x, top + 2 - listScroll, w);
+        g.disableScissor();
+        // Une ligne à moitié cachée ne se clique que sur sa partie visible.
+        List<Hit> lignes = new ArrayList<>(hits.subList(before, hits.size()));
+        hits.subList(before, hits.size()).clear();
+        for (Hit h : lignes) {
+            int haut = Math.max(h.y(), top), bas = Math.min(h.y() + h.h(), bottom);
+            if (bas > haut) hits.add(new Hit(h.x(), haut, h.w(), bas - haut, h.action()));
+        }
+        listH = fin + 4 + listScroll - top;
+        listScroll = Math.max(0, Math.min(listScroll, listH - (bottom - top)));
+        if (listH > bottom - top) {
+            int bar = Math.max(12, (bottom - top) * (bottom - top) / listH);
+            int by = top + (bottom - top - bar) * listScroll / (listH - (bottom - top));
+            g.fill(x0() + LEFT - 3, by, x0() + LEFT - 1, by + bar, 0x40FFFFFF);
         }
 
-        // Zones anti-spawn : une ligne par catégorie.
-        y += 8;
-        g.drawString(font, Ui.modernBold("ZONES"), x + 4, y, 0xFF8A8E95, false);
-        y += 12;
-        {
-            boolean on = cat == -2, hover = SystemsScreen.in(mx, my, x, y, w, 16);
-            if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
-            boolean any = Zones.vanillaMonsters() || Zones.vanillaOthers();
-            Ui.smoothRound(g, x + 5, y + 5, 6, 6, 3, any ? 0xFFD0464B : 0x40FFFFFF);
-            g.drawString(font, Ui.modern("Partout"), x + 14, ty(y, 16), Ui.TEXT, false);
-            hits.add(new Hit(x, y, w, 16, () -> {
-                if (namePending) pushCats();
-                cat = -2;
-                scroll = 0;
-                nameField.focused = false;
+        // Onglets Mobs / Zones.
+        int half = (w - 2) / 2;
+        Ui.smoothRound(g, x, y, w, 16, 5, 0x14FFFFFF);
+        onglet(g, mx, my, "Mobs", x, y, half, !zones, () -> {
+            if (namePending) pushCats();
+            nameField.focused = false;
+            cat = -1;
+            scroll = listScroll = 0;
+        });
+        onglet(g, mx, my, "Zones", x + half + 2, y, half, zones, () -> {
+            ouvrirPartout();
+            listScroll = 0;
+        });
+        if (zones) return;
+
+        // Recherche.
+        y += 19;
+        Ui.smoothRound(g, x, y, w, 16, 5, filtre.focused ? 0x2EFFFFFF : 0x16FFFFFF);
+        Ui.icon(g, Ui.ICON_SEARCH, x + 5, y + 4, 8);
+        filtre.render(g, font, x + 17, ty(y, 16), w - 36, Ui.TEXT, false);
+        hits.add(new Hit(x, y, w, 16, () -> filtre.focused = true));
+        if (!filtre.value().isEmpty()) {
+            boolean hover = SystemsScreen.in(mx, my, x + w - 16, y, 16, 16);
+            g.drawString(font, Ui.modern("×"), x + w - 11, ty(y, 16), hover ? 0xFFFFFFFF : 0xFF9DA1A8, false);
+            hits.add(new Hit(x + w - 16, y, 16, 16, () -> {
+                filtre.setValue("");
+                listScroll = 0;
             }));
-            y += 17;
         }
+
+        // Rangement.
+        y += 19;
+        boolean hover = SystemsScreen.in(mx, my, x, y, w, 14);
+        if (hover || menuTri) Ui.smoothRound(g, x, y, w, 14, 5, 0x1CFFFFFF);
+        g.drawString(font, Ui.modern(tri.label), x + 5, ty(y, 14), 0xFFB4B8BE, false);
+        fleche(g, x + w - 11, y + 5, true, 0xFFB4B8BE);
+        hits.add(new Hit(x, y, w, 14, () -> menuTri = true));
+    }
+
+    private void onglet(GuiGraphics g, int mx, int my, String nom, int x, int y, int w, boolean on, Runnable action) {
+        boolean hover = SystemsScreen.in(mx, my, x, y, w, 16);
+        pill(g, on ? Ui.modernBold(nom) : Ui.modern(nom), x, y, w, 16, on ? 0xFFE6E6E6 : hover ? 0x20FFFFFF : 0, on ? 0xFF111111 : Ui.TEXT);
+        hits.add(new Hit(x, y, w, 16, action));
+    }
+
+    /** Petite flèche de 5 pixels : vers le bas (déplié) ou vers la droite (replié). */
+    private static void fleche(GuiGraphics g, int x, int y, boolean bas, int color) {
+        // Dessinée deux fois plus grande puis réduite : le bord est plus fin.
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(0.5F, 0.5F, 1F);
+        for (int i = 0; i < 5; i++) {
+            if (bas) g.fill(i, i, 10 - i, i + 1, color);
+            else g.fill(2 + i, i - 2, 3 + i, 8 - i, color);
+        }
+        g.pose().popPose();
+    }
+
+    /** Les mobs, rangés en groupes qu'on déplie ; pendant une recherche tout est déplié. Renvoie le y de fin. */
+    private int renderMobs(GuiGraphics g, int mx, int my, int x, int y, int w) {
+        List<Groupe> groupes = groupes();
+        boolean cherche = !filtre.value().isBlank();
+        if (groupes.isEmpty()) {
+            g.drawString(font, Ui.modern("Aucun mob trouvé"), x + 4, y + 4, 0xFF8A8E95, false);
+            return y + 17;
+        }
+        for (Groupe groupe : groupes) {
+            boolean titre = !groupe.nom().isEmpty();
+            String cle = cle(tri, groupe.nom());
+            boolean ouvert = !titre || cherche || OUVERTS.contains(cle);
+            if (titre) {
+                if (SystemsScreen.in(mx, my, x, y, w, 16)) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
+                fleche(g, x + 3, y + 7, ouvert, 0xFF8A8E95);
+                Component nombre = Ui.modern(String.valueOf(groupe.mobs().size()));
+                // Replié, le groupe du mob affiché reste reconnaissable à son nom en blanc.
+                boolean contient = groupe.mobs().contains(def());
+                g.drawString(font, Ui.modernBold(groupe.nom()), x + 12, ty(y, 16), contient ? Ui.TEXT : 0xFFB4B8BE, false);
+                g.drawString(font, nombre, x + w - 5 - font.width(nombre), ty(y, 16), 0xFF8A8E95, false);
+                hits.add(new Hit(x, y, w, 16, () -> {
+                    if (!OUVERTS.remove(cle)) OUVERTS.add(cle);
+                }));
+                y += 17;
+            }
+            if (!ouvert) continue;
+            int retrait = titre ? 8 : 0;
+            for (Mobs.Def d : groupe.mobs()) {
+                boolean on = d == def(), hover = SystemsScreen.in(mx, my, x, y, w, 16);
+                if (on || hover) Ui.smoothRound(g, x, y, w, 16, 5, on ? 0x2AFFFFFF : 0x12FFFFFF);
+                Ui.smoothRound(g, x + 5 + retrait, y + 6, 4, 4, 2, 0xFF000000 | d.color());
+                g.drawString(font, Ui.modern(SystemsScreen.fit(font, d.name(), w - 17 - retrait)), x + 13 + retrait, ty(y, 16), Ui.TEXT, false);
+                hits.add(new Hit(x, y, w, 16, () -> choisir(d)));
+                y += 17;
+            }
+        }
+        return y;
+    }
+
+    /** Les zones anti-spawn : « Partout », puis une ligne par catégorie. Renvoie le y de fin. */
+    private int renderZones(GuiGraphics g, int mx, int my, int x, int y, int w) {
+        boolean partout = cat == -2, survol = SystemsScreen.in(mx, my, x, y, w, 16);
+        if (partout || survol) Ui.smoothRound(g, x, y, w, 16, 5, partout ? 0x2AFFFFFF : 0x12FFFFFF);
+        boolean any = Zones.vanillaMonsters() || Zones.vanillaOthers();
+        Ui.smoothRound(g, x + 5, y + 5, 6, 6, 3, any ? 0xFFD0464B : 0x40FFFFFF);
+        g.drawString(font, Ui.modern("Partout"), x + 14, ty(y, 16), Ui.TEXT, false);
+        hits.add(new Hit(x, y, w, 16, this::ouvrirPartout));
+        y += 17;
         for (int i = 0; i < cats.size(); i++) {
             Cat c = cats.get(i);
             boolean on = i == cat, hover = SystemsScreen.in(mx, my, x, y, w, 16);
@@ -398,19 +590,33 @@ public class MobScreen extends Screen {
             hits.add(new Hit(x, y, w, 16, () -> openCat(idx)));
             y += 17;
         }
-        boolean hover = SystemsScreen.in(mx, my, x, y, w, 16);
-        if (hover) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
+        if (SystemsScreen.in(mx, my, x, y, w, 16)) Ui.smoothRound(g, x, y, w, 16, 5, 0x12FFFFFF);
         g.drawString(font, Ui.modern("+ Nouvelle catégorie"), x + 4, ty(y, 16), 0xFF9FE3BF, false);
         hits.add(new Hit(x, y, w, 16, this::newCat));
-        g.disableScissor();
-        trier(before);
-        listH = y + 22 + listScroll - top;
-        listScroll = Math.max(0, Math.min(listScroll, listH - (bottom - top)));
-        if (listH > bottom - top) {
-            int bar = Math.max(12, (bottom - top) * (bottom - top) / listH);
-            int by = top + (bottom - top - bar) * listScroll / (listH - (bottom - top));
-            g.fill(x0() + LEFT - 3, by, x0() + LEFT - 1, by + bar, 0x40FFFFFF);
+        return y + 17;
+    }
+
+    /** Le choix du rangement, par-dessus la liste. */
+    private void renderMenuTri(GuiGraphics g, int mx, int my) {
+        int x = x0() + 6, w = LEFT - 12, y = bodyTop() + 60;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        hits.add(new Hit(0, 0, width, height, () -> menuTri = false));
+        Ui.smoothRound(g, x, y, w, Tri.values().length * 17 + 5, 6, 0xFF24272C);
+        int ly = y + 3;
+        for (Tri t : Tri.values()) {
+            boolean on = t == tri, hover = SystemsScreen.in(mx, my, x + 3, ly, w - 6, 16);
+            if (on || hover) Ui.smoothRound(g, x + 3, ly, w - 6, 16, 5, on ? 0x2AFFFFFF : 0x14FFFFFF);
+            g.drawString(font, Ui.modern(t.label), x + 9, ty(ly, 16), Ui.TEXT, false);
+            hits.add(new Hit(x + 3, ly, w - 6, 16, () -> {
+                tri = t;
+                menuTri = false;
+                listScroll = 0;
+                OUVERTS.add(cle(t, groupeDe(def(), t)));
+            }));
+            ly += 17;
         }
+        g.pose().popPose();
     }
 
     private void newCat() {
@@ -1210,7 +1416,7 @@ public class MobScreen extends Screen {
             }
             deleteAskedAt = -10_000;
             cats.remove(c);
-            cat = -1;
+            cat = -2;
             nameField.focused = false;
             pushCats();
             toast("Catégorie et ses zones supprimées");
@@ -1237,9 +1443,9 @@ public class MobScreen extends Screen {
         g.drawString(font, Ui.modernBold("Mobs du mod"), ex, y, 0xFFB4B8BE, false);
         y += 12;
         g.drawString(font, Ui.modern(SystemsScreen.fit(font,
-                "Oui / Non : tout le mob. Clic sur une variante : elle seule est interdite ou autorisée.", ew)), ex, y, 0xFF8A8E95, false);
+                "Clic sur un nom : déplie. Oui / Non : toute la catégorie, un mob, ou une seule variante.", ew)), ex, y, 0xFF8A8E95, false);
         y += 13;
-        for (Mobs.Def d : defs()) y = mobRules(g, hx, hy, ex, y, ew, c, d);
+        for (Famille f : Famille.values()) y = familleRules(g, hx, hy, ex, y, ew, c, f);
         y += 4;
 
         // Taux d'apparition.
@@ -1336,6 +1542,36 @@ public class MobScreen extends Screen {
             toast(blocked ? title + " : autorisés" : title + " : bloqués partout");
         }));
         return y + 32;
+    }
+
+    /** Une famille de mobs dans une catégorie de zones : Oui / Non pour toute la famille, et ses mobs une fois dépliée. */
+    private int familleRules(GuiGraphics g, int hx, int hy, int x, int y, int w, Cat c, Famille f) {
+        List<Mobs.Def> mobs = defs().stream().filter(d -> d.famille() == f).toList();
+        if (mobs.isEmpty()) return y;
+        Zones.Category regles = c.freeze();
+        boolean aucun = mobs.stream().allMatch(d -> c.blocked.contains(Zones.mobKey(d)));
+        boolean tous = mobs.stream().allMatch(d -> regles.blockedVariants(d) == 0);
+        boolean ouvert = ZONE_OUVERTES.contains(f);
+        int top = bodyTop() + 1, bottom = y0() + H() - 4;
+        Ui.smoothRound(g, x, y, w, 16, 5, SystemsScreen.in(hx, hy, x, y, w, 16) ? 0x30FFFFFF : 0x20FFFFFF);
+        fleche(g, x + 5, y + 7, ouvert, 0xFFB4B8BE);
+        Component nom = Ui.modernBold(f.label);
+        g.drawString(font, nom, x + 15, ty(y, 16), Ui.TEXT, false);
+        g.drawString(font, Ui.modern(String.valueOf(mobs.size())), x + 21 + font.width(nom), ty(y, 16), 0xFF8A8E95, false);
+        Component etat = Ui.modernBold(aucun ? "Non" : tous ? "Oui" : "En partie");
+        int pw = Math.max(30, font.width(etat) + 12), px = x + w - pw - 3;
+        pill(g, etat, px, y + 2, pw, 12, aucun ? 0xFFD0464B : tous ? 0xFF30A55E : 0xFFB9791F, 0xFFFFFFFF);
+        vis(top, bottom, new Hit(x, y, w, 16, () -> {
+            if (!ZONE_OUVERTES.remove(f)) ZONE_OUVERTES.add(f);
+        }));
+        vis(top, bottom, new Hit(px, y, pw + 3, 16, () -> {
+            for (Mobs.Def d : mobs) setBanned(c, d, aucun ? 0 : d.base(Mobs.VARIANTS), !aucun);
+            pushCats();
+        }));
+        y += 18;
+        if (!ouvert) return y;
+        for (Mobs.Def d : mobs) y = mobRules(g, hx, hy, x + 8, y, w - 8, c, d);
+        return y + 3;
     }
 
     /** Un mob du mod dans une catégorie : Oui / Non pour tout le mob, puis une case par variante ; renvoie le y suivant. */
@@ -1518,6 +1754,7 @@ public class MobScreen extends Screen {
             }
             return true;
         }
+        filtre.focused = false;
         if (nameField.focused) {
             nameField.focused = false;
             if (namePending) pushCats();
@@ -1561,8 +1798,10 @@ public class MobScreen extends Screen {
             pickScroll = Math.max(0, Math.min(pickMax, pickScroll - (int) Math.round(scrollY * 18)));
             return true;
         }
+        if (menuTri) return true;
         if (mx < x0() + LEFT) {
-            listScroll = Math.max(0, Math.min(Math.max(0, listH - (H() - HEAD - 6)), listScroll - (int) Math.round(scrollY * 18)));
+            // Le bas de la liste est borné au dessin.
+            listScroll = Math.max(0, listScroll - (int) Math.round(scrollY * 18));
         } else {
             int view = H() - HEAD - 5;
             scroll = Math.max(0, Math.min(Math.max(0, contentH - view), scroll - (int) Math.round(scrollY * 18)));
@@ -1581,6 +1820,11 @@ public class MobScreen extends Screen {
             search.keyPressed(key);
             return true;
         }
+        if (menuTri && key == 256) {
+            menuTri = false;
+            return true;
+        }
+        if (filtre.keyPressed(key)) return true;
         if (nameField.focused) {
             boolean was = nameField.focused;
             nameField.keyPressed(key);
@@ -1596,7 +1840,7 @@ public class MobScreen extends Screen {
             if (search.charTyped(c)) pickScroll = 0;
             return true;
         }
-        return nameField.charTyped(c) || super.charTyped(c, modifiers);
+        return filtre.charTyped(c) || nameField.charTyped(c) || super.charTyped(c, modifiers);
     }
 
     private void click() {
