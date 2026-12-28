@@ -143,6 +143,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.carte.PackHarlan::register);
         modEventBus.addListener(fr.pandoramc.carte.PackHarlan::taches);
         modEventBus.addListener(fr.pandoramc.carte.Teleportation::register);
+        modEventBus.addListener(fr.pandoramc.carte.PositionsJoueurs::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.rendu.RenduReglages.class);
         // Départs des nouveaux joueurs : lieux posés par le staff (F6 › Systèmes › Spawn), choix à la création du personnage.
         modEventBus.addListener(fr.pandoramc.depart.Departs::register);
