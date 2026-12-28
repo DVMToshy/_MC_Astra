@@ -1089,12 +1089,13 @@ public class MobScreen extends Screen {
         stepper(g, s.label(), show(s, value(d, s.key())), x, y, w, hx, hy, delta -> set(d, s.key(), value(d, s.key()) + delta));
     }
 
-    /** L'animal qu'on peut apprivoiser : difficulté, faim, reproduction, croissance. */
+    /** L'animal qu'on peut apprivoiser ou élever : difficulté, faim, reproduction, croissance. */
     private int renderAdoption(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
         List<Mobs.Stat> stats = d.stats().stream().filter(s -> s.key().startsWith(Adoption.CLE)).toList();
         if (stats.isEmpty()) return y;
         int before = hits.size(), q = (ew - 8) / 3;
-        g.drawString(font, Ui.modernBold("Adoption et reproduction"), ex, y, Ui.TEXT, false);
+        boolean elevage = stats.stream().noneMatch(s -> s.key().equals(Adoption.CLE + "actif"));
+        g.drawString(font, Ui.modernBold(elevage ? "Élevage et reproduction" : "Adoption et reproduction"), ex, y, Ui.TEXT, false);
         y += 14;
         for (int i = 0; i < stats.size(); i++) reglage(g, d, stats.get(i), ex + (i % 3) * (q + 4), y + (i / 3) * 32, q, hx, hy);
         y += (stats.size() + 2) / 3 * 32 + 2;

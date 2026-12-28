@@ -9,10 +9,10 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.TemptGoal;
@@ -24,11 +24,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * Un animal d'élevage : mouton, chèvre, vache, cochon, poule ou dindon, voir {@link Elevage}. Il broute ou picore,
- * suit celui qui tient sa nourriture, et donne laine, lait ou œufs. Mâle, femelle et petit n'ont pas la même silhouette.
+ * suit celui qui tient sa nourriture, s'attrape à la laisse, et donne laine, lait ou œufs. Mâle, femelle et petit n'ont pas la même silhouette.
  */
 public class Betail extends Adoptable {
     private static final EntityDataAccessor<Boolean> TONDU = SynchedEntityData.defineId(Betail.class, EntityDataSerializers.BOOLEAN);
@@ -38,8 +37,6 @@ public class Betail extends Adoptable {
             new Geste("cri", 33), new Geste("content", 37), new Geste("morsure", 20)};
     private static final Geste[] VOLAILLE = {new Geste("mange", 83), new Geste("mange", 83), new Geste("secoue", 25),
             new Geste("cri", 33), new Geste("content", 33), new Geste("morsure", 18), new Geste("roue", 108)};
-    /** Temps pour répondre au glougloutement du dindon, en ticks. */
-    private static final int REPONSE = 40;
     /** Temps après la parade pendant lequel les dindes acceptent un mâle, en ticks. */
     private static final int PARADE = 45 * 20;
 
@@ -53,10 +50,6 @@ public class Betail extends Adoptable {
     /** Fin du geste en cours : un cri ne coupe pas un repas. */
     private int occupe = 0;
     private long derniereRoue = -PARADE;
-    /** Dindon : le dernier appel auquel personne n'a encore répondu. */
-    private int appel = -REPONSE;
-    private final java.util.Set<java.util.UUID> debout = new java.util.HashSet<>();
-
     public Betail(EntityType<? extends Betail> type, Level level) {
         super(type, level);
     }
@@ -157,9 +150,9 @@ public class Betail extends Adoptable {
         });
     }
 
-    /** Une chèvre adoptée reste sur son perchoir quand on lui tend à manger d'en bas : c'est là qu'elle s'accouple. */
+    /** Une chèvre reste sur son perchoir quand on lui tend à manger d'en bas : c'est là qu'elle s'accouple. */
     private boolean perchee(Player p) {
-        return race() == Elevage.CHEVRE && estApprivoise() && getY() >= p.getY() + 0.9;
+        return race() == Elevage.CHEVRE && getY() >= p.getY() + 0.9;
     }
 
     @Override
@@ -167,13 +160,34 @@ public class Betail extends Adoptable {
         super.aiStep();
         if (!isAlive()) return;
         if (race().volaille() && !onGround() && getDeltaMovement().y < 0) setDeltaMovement(getDeltaMovement().multiply(1, 0.6, 1));
-        if (!level().isClientSide && race() == Elevage.DINDON && attendSpecial()) repondre();
     }
 
     /** Une volaille bat des ailes : elle ne se fait pas mal en tombant. */
     @Override
     public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
         return !race().volaille() && super.causeFallDamage(distance, multiplier, source);
+    }
+
+    // ---- laisse ----
+
+    @Override
+    public void setLeashedTo(Entity holder, boolean broadcast) {
+        super.setLeashedTo(holder, broadcast);
+        // Attrapé une fois, il ne disparaît plus, même détaché.
+        if (!level().isClientSide) setPersistenceRequired();
+    }
+
+    /** Tenu en laisse, il marche à côté du joueur ; attaché à une barrière, il broute autour. */
+    @Override
+    protected boolean shouldStayCloseToLeashHolder() {
+        return getLeashHolder() instanceof Player && poseTenue() == null && !enChaleur();
+    }
+
+    /** Au pas quand on marche, au trot dès que la laisse se tend. */
+    @Override
+    protected double followLeashSpeed() {
+        Entity tient = getLeashHolder();
+        return tient != null && distanceToSqr(tient) > 3.5 * 3.5 ? 1.0 : Math.min(1.0, allureMarche() * 1.4);
     }
 
     // ---- laine, lait, œufs ----
@@ -185,7 +199,7 @@ public class Betail extends Adoptable {
     @Override
     protected void production() {
         if (attente > 0) attente -= 20;
-        boolean nourri = !estApprivoise() || faim() > 20;
+        boolean nourri = faim() > 20;
         switch (race().produit) {
             case LAINE -> {
                 if (tondu() && attente <= 0 && nourri) entityData.set(TONDU, false);
@@ -211,10 +225,6 @@ public class Betail extends Adoptable {
             derniereRoue = level().getGameTime();
             jouer(geste("roue"));
         }
-        if (attendSpecial()) {
-            if (race() == Elevage.CHEVRE && tickCount > occupe) coupDeTete();
-            if (race() == Elevage.DINDON && tickCount > occupe && random.nextInt(4) == 0 && level().getNearestPlayer(this, PROCHE) != null) appeler();
-        }
     }
 
     @Override
@@ -235,9 +245,9 @@ public class Betail extends Adoptable {
         boolean seau = stack.is(Items.BUCKET);
         if (p == Elevage.Produit.LAIT && (seau || stack.is(Items.GLASS_BOTTLE))) {
             if (estMale() || estPetit()) return info(player, "Pas de lait à traire ici.");
-            if (!estApprivoise()) return info(player, "Elle ne se laisse pas traire : apprivoise-la d'abord.");
             if (level().isClientSide) return InteractionResult.CONSUME;
             if (attente > 0) return info(player, "Elle n'a plus de lait pour l'instant.");
+            if (faim() <= 20) return info(player, "Elle a trop faim pour donner du lait.");
             attente = delai();
             playSound(SoundEvents.COW_MILK, 1F, 1F);
             ItemStack plein = new ItemStack(seau ? Items.MILK_BUCKET : Elevage.item("lait", Items.MILK_BUCKET));
@@ -252,50 +262,7 @@ public class Betail extends Adoptable {
         return InteractionResult.sidedSuccess(level().isClientSide);
     }
 
-    // ---- apprivoisement et reproduction propres à chaque espèce ----
-
-    private boolean attendSpecial() {
-        Espece.Etape e = etape();
-        return e != null && e.action() == Espece.Action.SPECIAL;
-    }
-
-    /** Chèvre : elle donne un petit coup de tête à celui qui reste accroupi contre elle. */
-    private void coupDeTete() {
-        for (Player q : level().players()) {
-            if (!(q instanceof ServerPlayer p) || !p.isAlive() || p.isSpectator() || !p.isShiftKeyDown() || distanceToSqr(p) > 2.5 * 2.5) continue;
-            getNavigation().stop();
-            getLookControl().setLookAt(p, 90F, 90F);
-            jouer(geste("morsure"));
-            playSound(SoundEvents.GOAT_RAM_IMPACT, 0.7F, 1.2F);
-            Vec3 v = p.position().subtract(position()).multiply(1, 0, 1).normalize().scale(0.25);
-            p.push(v.x, 0.1, v.z);
-            p.hurtMarked = true;
-            avancer(p, 1);
-            return;
-        }
-    }
-
-    /** Dindon : il glougloute et attend une réponse. */
-    private void appeler() {
-        appel = tickCount;
-        debout.clear();
-        jouer(geste("cri"));
-        playSound(race().voix.cri().get(), 1.2F, getVoicePitch());
-    }
-
-    /** Le premier joueur debout qui s'accroupit juste après l'appel a répondu. */
-    private void repondre() {
-        if (tickCount - appel >= REPONSE) return;
-        for (Player q : level().players()) {
-            if (!(q instanceof ServerPlayer p) || !p.isAlive() || p.isSpectator() || distanceToSqr(p) > PROCHE * PROCHE) continue;
-            if (!p.isShiftKeyDown()) debout.add(p.getUUID());
-            else if (debout.contains(p.getUUID())) {
-                appel = tickCount - REPONSE;
-                avancer(p, 1);
-                return;
-            }
-        }
-    }
+    // ---- reproduction propre à chaque espèce ----
 
     /** Combien ils sont de cette espèce dans ce rayon, lui compris. */
     static int troupeau(Adoptable a, double rayon) {
@@ -313,12 +280,6 @@ public class Betail extends Adoptable {
     static boolean parade(Adoptable a) {
         long now = a.level().getGameTime();
         return !a.level().getEntitiesOfClass(Betail.class, a.getBoundingBox().inflate(10), b -> b.getType() == a.getType() && b.estMale() && now - b.derniereRoue < PARADE).isEmpty();
-    }
-
-    /** Le joueur est sur le côté de l'animal, ni devant ni derrière. */
-    static boolean surLeFlanc(Adoptable a, ServerPlayer j) {
-        double angle = Mth.wrapDegrees(Math.toDegrees(Math.atan2(j.getZ() - a.getZ(), j.getX() - a.getX())) - 90 - a.yBodyRot);
-        return Math.abs(angle) > 45 && Math.abs(angle) < 135;
     }
 
     // ---- sauvegarde ----
@@ -347,7 +308,6 @@ public class Betail extends Adoptable {
 
     @Override
     public void playAmbientSound() {
-        if (attendSpecial() && race() == Elevage.DINDON) return;   // il n'appelle alors que pour qu'on lui réponde
         super.playAmbientSound();
         if (!level().isClientSide && tickCount > occupe && poseTenue() == null) jouer(geste("cri"));
     }

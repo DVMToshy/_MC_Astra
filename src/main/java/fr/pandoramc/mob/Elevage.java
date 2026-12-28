@@ -9,7 +9,6 @@ import java.util.function.Supplier;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.blessures.Blessure;
 import fr.pandoramc.mob.Espece.Accouplement;
-import fr.pandoramc.mob.Espece.Etape;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -27,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Les animaux d'élevage et leur version mutante : tout ce qui change d'une espèce à l'autre (taille, voix, réglages
- * de base, méthode d'apprivoisement et de reproduction, butin). Le reste est commun : {@link Betail} pour les animaux,
+ * de base, méthode de reproduction, butin). Le reste est commun : {@link Betail} pour les animaux,
  * {@link BetailMutant} pour les mutants. Pour en ajouter un : une constante ici, ses modèles et ses traductions.
  */
 public enum Elevage {
@@ -40,11 +39,8 @@ public enum Elevage {
             new String[] {"blanc", "noir", "tete_noire", "brun", "gris", "roux", "tachete"}, Comportement.PAISIBLE, new Stats(8, 8, 40, 1), new Adopt(120, 30, 2, 60, 60),
             Produit.LAINE, 40, new Voix(() -> SoundEvents.SHEEP_AMBIENT, () -> SoundEvents.SHEEP_HURT, () -> SoundEvents.SHEEP_DEATH, () -> SoundEvents.SHEEP_STEP, 1F),
             new Espece("Bélier", "Brebis", "Agneau", Espece.aliments("herbe"), "du blé, du trèfle ou du foin",
-                    List.of(Etape.patienter(15, Espece.ACCROUPI_IMMOBILE, "Accroupis-toi près de lui et ne bouge plus : il viendra te sentir."),
-                            Etape.donner(Espece.aliments("herbe"), 2, 5, Espece.ACCROUPI, "Donne-lui 2 fois du blé ou du trèfle, toujours accroupi.",
-                                    "Debout, tu lui fais peur : accroupis-toi.")),
                     new Accouplement(Espece.aliments("herbe"), (a, j) -> Betail.troupeau(a, 12) >= 3, "Il lui faut un troupeau : au moins 3 moutons ensemble.",
-                            false, 1, "Dans un troupeau d'au moins 3 moutons, donne du blé au bélier et à la brebis."), false),
+                            false, 1, "Dans un troupeau d'au moins 3 moutons, donne du blé au bélier et à la brebis.")),
             new Mutant("mouton_mutant", "Mouton mutant", "Bélier difforme aux crocs de carnassier", new Stats(26, 9, 46, 5), 1.15F),
             List.of(drop("minecraft:mutton", 2, 4, 100), drop("minecraft:leather", 1, 1, 70), drop("pandoramc:laine", 1, 3, 100), drop("pandoramc:os", 1, 2, 60))),
 
@@ -57,10 +53,8 @@ public enum Elevage {
             new String[] {"chamoisee", "blanche", "pie", "noire", "boer", "grise", "tachetee"}, Comportement.NEUTRE, new Stats(10, 10, 48, 3), new Adopt(120, 30, 2, 60, 60),
             Produit.LAIT, 25, new Voix(() -> SoundEvents.GOAT_AMBIENT, () -> SoundEvents.GOAT_HURT, () -> SoundEvents.GOAT_DEATH, () -> SoundEvents.GOAT_STEP, 1F),
             new Espece("Bouc", "Chèvre", "Chevreau", Espece.aliments("feuillage"), "des feuilles ou de l'herbe",
-                    List.of(Etape.donner(Espece.aliments("feuillage"), 2, 5, Espece.TOUJOURS, "Donne-lui 2 fois des feuilles d'arbre ou de l'herbe.", ""),
-                            Etape.special(3, "Elle te teste : reste accroupi contre elle et encaisse 3 coups de tête.")),
                     new Accouplement(Espece.aliments("feuillage"), (a, j) -> a.getY() >= j.getY() + 0.9, "Elle doit être perchée : au moins un bloc plus haut que toi.",
-                            false, 1, "Quand ils sont perchés au moins un bloc plus haut que toi, donne-leur des feuilles."), false),
+                            false, 1, "Quand ils sont perchés au moins un bloc plus haut que toi, donne-leur des feuilles.")),
             new Mutant("chevre_mutante", "Chèvre mutante", "Quatre cornes, un œil au milieu du front", new Stats(28, 11, 52, 6), 1.15F),
             List.of(drop("minecraft:mutton", 1, 3, 100), drop("minecraft:leather", 1, 1, 80), drop("pandoramc:os", 1, 2, 60), drop("pandoramc:tendons", 1, 1, 40))),
 
@@ -74,12 +68,9 @@ public enum Elevage {
             new String[] {"pie_noire", "rousse", "brune", "noire", "blanche", "pie_rouge", "grise", "bringee"}, Comportement.PAISIBLE, new Stats(20, 9, 40, 4), new Adopt(120, 45, 1, 90, 90),
             Produit.LAIT, 20, new Voix(() -> SoundEvents.COW_AMBIENT, () -> SoundEvents.COW_HURT, () -> SoundEvents.COW_DEATH, () -> SoundEvents.COW_STEP, 1F),
             new Espece("Taureau", "Vache", "Veau", Espece.aliments("herbe"), "du blé, du trèfle ou du foin",
-                    List.of(Etape.donner(Espece.aliments("herbe"), 3, 8, Espece.TOUJOURS, "Donne-lui 3 fois du blé, du trèfle ou du foin, sans te presser.", ""),
-                            Etape.caresser(4, 2, Betail::surLeFlanc, "Caresse-la 4 fois, main vide, en te tenant sur son flanc.",
-                                    "Pas devant ni derrière elle : mets-toi sur son flanc.")),
                     new Accouplement(Espece.aliments("herbe"), Espece.JOUR.et((a, j) -> a.level().getBlockState(a.blockPosition().below()).is(Blocks.GRASS_BLOCK)),
                             "Il lui faut un pré : de l'herbe sous ses pattes, en plein jour.", false, 1,
-                            "De jour, sur de l'herbe, donne du blé ou du foin au taureau et à la vache."), false),
+                            "De jour, sur de l'herbe, donne du blé ou du foin au taureau et à la vache.")),
             new Mutant("vache_mutante", "Vache mutante", "Deux têtes, les côtes à nu", new Stats(60, 10, 44, 9), 1.1F),
             List.of(drop("pandoramc:boeuf_cru", 3, 6, 100), drop("minecraft:leather", 1, 3, 100), drop("pandoramc:os", 2, 3, 80), drop("pandoramc:tendons", 1, 2, 50))),
 
@@ -92,10 +83,8 @@ public enum Elevage {
             new String[] {"rose", "tachete", "noir", "roux", "ceinture", "gris", "brun"}, Comportement.PAISIBLE, new Stats(12, 8, 42, 3), new Adopt(90, 30, 5, 60, 60),
             Produit.RIEN, 0, new Voix(() -> SoundEvents.PIG_AMBIENT, () -> SoundEvents.PIG_HURT, () -> SoundEvents.PIG_DEATH, () -> SoundEvents.PIG_STEP, 1F),
             new Espece("Verrat", "Truie", "Porcelet", Espece.aliments("racines"), "des légumes, des pommes ou du pain",
-                    List.of(Etape.jeter(Espece.aliments("racines"), 3, "Jette-lui 3 légumes par terre : il aime fouiller pour manger."),
-                            Etape.caresser(5, 1, Espece.TOUJOURS, "Gratte-lui le dos 5 fois, main vide.", "")),
                     new Accouplement(Espece.aliments("racines"), Espece.PRES_DE_L_EAU, "Il lui faut de l'eau tout près pour se vautrer.",
-                            false, 3, "Près de l'eau, donne un légume au verrat et à la truie."), false),
+                            false, 3, "Près de l'eau, donne un légume au verrat et à la truie.")),
             new Mutant("cochon_mutant", "Cochon mutant", "Bossu, défenses énormes", new Stats(36, 9, 48, 7), 1.2F),
             List.of(drop("pandoramc:cotelette_de_porc_crue", 2, 5, 100), drop("minecraft:leather", 1, 1, 60), drop("pandoramc:os", 1, 2, 60))),
 
@@ -108,10 +97,8 @@ public enum Elevage {
             new String[] {"rousse", "blanche", "noire", "cendree", "herminee", "coucou", "doree"}, Comportement.PAISIBLE, new Stats(4, 6, 35, 1), new Adopt(90, 15, 5, 30, 40),
             Produit.OEUFS, 15, new Voix(() -> SoundEvents.CHICKEN_AMBIENT, () -> SoundEvents.CHICKEN_HURT, () -> SoundEvents.CHICKEN_DEATH, () -> SoundEvents.CHICKEN_STEP, 1F),
             new Espece("Coq", "Poule", "Poussin", Espece.aliments("graines"), "des graines",
-                    List.of(Etape.jeter(Espece.aliments("graines"), 4, "Jette-lui 4 fois des graines par terre."),
-                            Etape.caresser(1, 0, Espece.ACCROUPI, "Accroupis-toi et attrape-la en douceur, main vide.", "Accroupis-toi, sinon elle se sauve.")),
                     new Accouplement(Espece.aliments("graines"), (a, j) -> Betail.nid(a), "Il lui faut un nid : une botte de foin à moins de 3 blocs.",
-                            true, 2, "Avec une botte de foin tout près pour le nid, donne des graines au coq et à la poule. Elle couve ensuite ses œufs."), false),
+                            true, 2, "Avec une botte de foin tout près pour le nid, donne des graines au coq et à la poule. Elle couve ensuite ses œufs.")),
             new Mutant("poule_mutante", "Poule mutante", "Déplumée, le bec plein de dents", new Stats(14, 8, 50, 4), 1.9F),
             List.of(drop("pandoramc:poulet_cru", 1, 1, 100), drop("minecraft:feather", 1, 3, 100))),
 
@@ -123,10 +110,8 @@ public enum Elevage {
             new String[] {"bronze", "blanc", "noir", "ardoise", "roux"}, Comportement.NEUTRE, new Stats(8, 7, 38, 2), new Adopt(90, 20, 4, 40, 50),
             Produit.OEUFS, 40, new Voix(() -> SoundEvents.CHICKEN_AMBIENT, () -> SoundEvents.CHICKEN_HURT, () -> SoundEvents.CHICKEN_DEATH, () -> SoundEvents.CHICKEN_STEP, 0.6F),
             new Espece("Dindon", "Dinde", "Dindonneau", Espece.aliments("graines"), "des graines",
-                    List.of(Etape.special(4, "Reste près de lui, debout. Dès qu'il glougloute, réponds-lui en t'accroupissant (4 fois)."),
-                            Etape.donner(Espece.aliments("graines"), 2, 4, Espece.TOUJOURS, "Donne-lui 2 fois des graines ou du maïs dans la main.", "")),
                     new Accouplement(Espece.aliments("graines"), (a, j) -> Betail.parade(a), "Attends que le dindon fasse la roue.",
-                            true, 2, "Le dindon fait la roue près d'une dinde, en plein jour. Juste après, donne des graines aux deux. Elle couve ensuite ses œufs."), false),
+                            true, 2, "Le dindon fait la roue près d'une dinde, en plein jour. Juste après, donne des graines aux deux. Elle couve ensuite ses œufs.")),
             new Mutant("dindon_mutant", "Dindon mutant", "La queue en os, le cou couvert de pustules", new Stats(22, 9, 48, 5), 1.35F),
             List.of(drop("pandoramc:poulet_cru", 2, 4, 100), drop("minecraft:feather", 2, 5, 100), drop("pandoramc:os", 1, 1, 40)));
 
