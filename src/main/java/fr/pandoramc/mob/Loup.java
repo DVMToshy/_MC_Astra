@@ -308,6 +308,7 @@ public class Loup extends Fauve {
 
     @Override
     protected void registerGoals() {
+        brain().groupe = () -> meute().stream().map(Loup::brain).toList();
         super.registerGoals();
         goalSelector.addGoal(1, new DerouteGoal());
         goalSelector.addGoal(3, new SuivreGoal());
