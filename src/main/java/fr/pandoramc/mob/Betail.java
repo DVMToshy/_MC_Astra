@@ -147,14 +147,19 @@ public class Betail extends Adoptable {
         goalSelector.addGoal(4, new TemptGoal(this, allureMarche() * 1.2, s -> s.is(espece().nourriture()), false) {
             @Override
             public boolean canUse() {
-                return poseTenue() == null && super.canUse();
+                return poseTenue() == null && super.canUse() && !perchee(player);
             }
 
             @Override
             public boolean canContinueToUse() {
-                return poseTenue() == null && super.canContinueToUse();
+                return poseTenue() == null && super.canContinueToUse() && !perchee(player);
             }
         });
+    }
+
+    /** Une chèvre adoptée reste sur son perchoir quand on lui tend à manger d'en bas : c'est là qu'elle s'accouple. */
+    private boolean perchee(Player p) {
+        return race() == Elevage.CHEVRE && estApprivoise() && getY() >= p.getY() + 0.9;
     }
 
     @Override
