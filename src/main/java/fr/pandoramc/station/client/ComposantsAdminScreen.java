@@ -1,7 +1,9 @@
 package fr.pandoramc.station.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.IntConsumer;
@@ -19,7 +21,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Menu Systèmes › Craft › Craft Composant : les pièces que fabrique la machine, leurs ingrédients, le temps de travail et la
- * quantité obtenue. « Actualiser » applique les recettes à tout le serveur. Sert aussi de base à {@link TablesAdminScreen}.
+ * quantité obtenue. « Actualiser » applique les recettes à tout le serveur. Sert aussi de base à {@link TablesAdminScreen}
+ * et à {@link DemontageAdminScreen}.
  */
 public class ComposantsAdminScreen extends Screen {
     static final int HEAD = 34, TOAST_MS = 2600, LIGNE = 19;
@@ -31,6 +34,8 @@ public class ComposantsAdminScreen extends Screen {
         final String item;
         final ItemStack icone;
         int nombre;
+        /** Au désassemblage : la chance de récupérer cette pièce, en %. */
+        int chance = 100;
 
         Ing(String item, int nombre) {
             this.item = item;
@@ -46,6 +51,10 @@ public class ComposantsAdminScreen extends Screen {
         /** Table de craft qui a cette recette ; null pour la machine à composants. */
         final Atelier.Dossier table;
         int nombre, temps;
+        /** Au désassemblage : les chances de réussite, en %. */
+        int reussite = 80;
+        /** Au désassemblage : les gestes du mini-jeu et leur nombre ; vide = automatique. */
+        final Map<String, Integer> gestes = new HashMap<>();
         final List<Ing> ingredients = new ArrayList<>();
         /** Pour un craft de forge : les seules forges qui le font ; vide = toutes. */
         final Set<String> forges = new TreeSet<>();
@@ -138,6 +147,15 @@ public class ComposantsAdminScreen extends Screen {
     /** Dessiné entre le nom de l'objet et ses réglages ; renvoie le y suivant. */
     int sousLeNom(GuiGraphics g, Fiche q, int x, int y, int w, int mx, int my) {
         return y;
+    }
+
+    int maximum() {
+        return Composants.MAX_RECETTES;
+    }
+
+    /** Le bouton d'ajout, le titre du choix de l'objet, et le refus s'il y est déjà. */
+    String[] ajout() {
+        return new String[] {"+ Ajouter une pièce", "Pièce à fabriquer", "Cette pièce a déjà une recette"};
     }
 
     /** Une fenêtre est posée par-dessus le menu : rien d'autre ne réagit. */
@@ -273,9 +291,9 @@ public class ComposantsAdminScreen extends Screen {
         listeScroll = Math.clamp(listeScroll, 0, Math.max(0, fiches.size() * LIGNE + 30 - h));
         int y = top() + 4 - listeScroll;
         g.enableScissor(x0(), top(), x0() + liste(), bottom());
-        if (fiches.size() < Composants.MAX_RECETTES) {
+        if (fiches.size() < maximum()) {
             boolean hov = my >= top() && SystemsScreen.in(mx, my, x, y, w, 16);
-            pill(g, Ui.modernBold("+ Ajouter une pièce"), x, y, w, 16, hov ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
+            pill(g, Ui.modernBold(ajout()[0]), x, y, w, 16, hov ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
             vis(x, y, w, 16, this::ajouter);
             y += 20;
         }
@@ -295,20 +313,20 @@ public class ComposantsAdminScreen extends Screen {
     }
 
     private void ajouter() {
-        pickerTitre = "Pièce à fabriquer";
+        pickerTitre = ajout()[1];
         picker.show(id -> {
             Fiche deja = fiches.stream().filter(q -> q.item.equals(id)).findFirst().orElse(null);
             if (deja == null) {
                 deja = new Fiche(new Composants.Recette(id, 1, 10, List.of()));
                 fiches.add(0, deja);
                 dirty = true;
-            } else toast("Cette pièce a déjà une recette");
+            } else toast(ajout()[2]);
             f = deja;
             scroll = listeScroll = 0;
         });
     }
 
-    private int renderFiche(GuiGraphics g, int x, int y, int w, int mx, int my) {
+    int renderFiche(GuiGraphics g, int x, int y, int w, int mx, int my) {
         Fiche q = f;
         g.renderItem(q.icone, x, y - 2);
         g.drawString(font, Ui.modernBig(SystemsScreen.fit(font, q.nom(), w - 26)), x + 22, y + 1, Ui.TEXT, false);
@@ -328,10 +346,7 @@ public class ComposantsAdminScreen extends Screen {
             Ui.smoothRound(g, x, y, w, 20, 6, 0x10FFFFFF);
             g.renderItem(i.icone, x + 3, y + 2);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, nom(i.icone, i.item), w - 110)), x + 24, ty(y, 20), Ui.TEXT, false);
-            int bx = x + w - 17;
-            Ui.smoothRound(g, bx, y + 3, 14, 14, 4, SystemsScreen.in(mx, my, bx, y + 3, 14, 14) ? 0xFFB83A3F : 0x22FFFFFF);
-            g.drawString(font, Ui.modern("×"), bx + 4, ty(y + 3, 14), 0xFFFFFFFF, false);
-            vis(bx, y + 3, 14, 14, () -> change(() -> q.ingredients.remove(i)));
+            retirer(g, x + w - 17, y + 3, mx, my, () -> q.ingredients.remove(i));
             compteur(g, String.valueOf(i.nombre), x + w - 82, y + 2, 60, mx, my, d -> i.nombre = Math.clamp(i.nombre + d, 1, Composants.MAX_NOMBRE));
             y += 23;
         }
@@ -345,14 +360,29 @@ public class ComposantsAdminScreen extends Screen {
             });
             y += 22;
         }
-        boolean sur = Util.getMillis() - suppressionAt < 3000;
         Composants.Recette base = base(q);
         int bx = x;
         if (base != null) bx += bouton(g, "Recette de base", Ui.TEXT, bx, y, mx, my, () -> change(() -> {
             f = new Fiche(base, q.table);
             fiches.set(fiches.indexOf(q), f);
         })) + 6;
-        bouton(g, sur ? "Cliquer encore" : "Supprimer", 0xFFF29A8B, bx, y, mx, my, () -> {
+        supprimer(g, q, bx, y, mx, my);
+        return y + 22;
+    }
+
+    // ---- petits éléments ----
+
+    /** La petite croix rouge d'une ligne. */
+    void retirer(GuiGraphics g, int x, int y, int mx, int my, Runnable action) {
+        Ui.smoothRound(g, x, y, 14, 14, 4, SystemsScreen.in(mx, my, x, y, 14, 14) ? 0xFFB83A3F : 0x22FFFFFF);
+        g.drawString(font, Ui.modern("×"), x + 4, ty(y, 14), 0xFFFFFFFF, false);
+        vis(x, y, 14, 14, () -> change(action));
+    }
+
+    /** Il faut cliquer deux fois. */
+    void supprimer(GuiGraphics g, Fiche q, int x, int y, int mx, int my) {
+        boolean sur = Util.getMillis() - suppressionAt < 3000;
+        bouton(g, sur ? "Cliquer encore" : "Supprimer", 0xFFF29A8B, x, y, mx, my, () -> {
             if (!sur) {
                 suppressionAt = Util.getMillis();
                 return;
@@ -362,19 +392,16 @@ public class ComposantsAdminScreen extends Screen {
             // reste sur le même objet s'il se fabrique encore ailleurs
             f = fiches.stream().filter(o -> o.item.equals(q.item)).findFirst().orElse(fiches.isEmpty() ? null : fiches.get(0));
         });
-        return y + 22;
     }
 
-    // ---- petits éléments ----
-
     /** Étiquette et « − valeur + » (Maj : par 10) ; renvoie le y suivant. */
-    private int regle(GuiGraphics g, String label, String valeur, int x, int y, int w, int mx, int my, IntConsumer pas) {
+    int regle(GuiGraphics g, String label, String valeur, int x, int y, int w, int mx, int my, IntConsumer pas) {
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, label, w)), x, y, 0xFFB4B8BE, false);
         compteur(g, valeur, x, y + 10, w, mx, my, pas);
         return y + 31;
     }
 
-    private void compteur(GuiGraphics g, String valeur, int x, int y, int w, int mx, int my, IntConsumer pas) {
+    void compteur(GuiGraphics g, String valeur, int x, int y, int w, int mx, int my, IntConsumer pas) {
         Ui.smoothRound(g, x, y, w, 16, 5, 0x16FFFFFF);
         Ui.smoothRound(g, x + 2, y + 2, 12, 12, 6, SystemsScreen.in(mx, my, x, y, 16, 16) ? 0x40FFFFFF : 0x20FFFFFF);
         Ui.smoothRound(g, x + w - 14, y + 2, 12, 12, 6, SystemsScreen.in(mx, my, x + w - 16, y, 16, 16) ? 0x40FFFFFF : 0x20FFFFFF);

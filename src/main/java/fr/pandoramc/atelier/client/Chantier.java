@@ -5,6 +5,7 @@ import java.util.List;
 
 import fr.pandoramc.armes.Composants.Recette;
 import fr.pandoramc.atelier.Atelier.Dossier;
+import fr.pandoramc.atelier.Demontage;
 import fr.pandoramc.atelier.Etapes;
 import fr.pandoramc.atelier.Etapes.Etape;
 import net.minecraft.client.Minecraft;
@@ -56,6 +57,11 @@ final class Chantier extends Metier {
     String matiere = "bois";
     float epaisseur = 1.1F, brillance = 0.05F;
     private Maille plaque, bloc;
+    /** Au démontage : ce qui reste de la hauteur de l'objet après le marteau, le temps depuis qu'il a cédé (0 : intact), et ce qu'on a obtenu. */
+    float ecrase = 1;
+    private float brise;
+    private String obtenu = "";
+    private List<Piece3D> butins;
     private final Maille tranche = new Maille(0, false, false);
     /** Clous, vis, liens… posés par les étapes déjà faites. */
     final List<Reste> restes = new ArrayList<>();
@@ -174,8 +180,25 @@ final class Chantier extends Metier {
         return sortie > 0 ? "Bien joué" : tache().consigne();
     }
 
+    /** L'objet a cédé : il tombe en morceaux, et le travail s'arrête là. */
+    void briser() {
+        brise = 0.001F;
+        choc = 1;
+        if (tache != null) tache.tient = false;
+        for (int i = -1; i <= 1; i++) {
+            eclats(3 * i, 1.5F, 0, 14, 0xFFB8A888, 1.3F);
+            bouffee(3 * i, 1, 1, 0x70A89878, 11);
+        }
+    }
+
+    /** Le nom de ce que le serveur a donné : seules ces pièces sont montrées à la fin. */
+    void obtenir(String noms) {
+        obtenu = noms;
+        butins = null;
+    }
+
     private boolean libre() {
-        return entree <= 0 && sortie <= 0 && !fini;
+        return brise == 0 && entree <= 0 && sortie <= 0 && !fini;
     }
 
     @Override
@@ -198,7 +221,8 @@ final class Chantier extends Metier {
             montre += dt;
         }
         cadrer(dt);
-        if (fini) return;
+        if (brise > 0) brise += dt;
+        if (fini || brise > 0) return;
         Vector3f p = scene.sol(px, py, tache().hauteur());
         x = Mth.clamp(p.x, -21, 21);
         z = Mth.clamp(p.z, -11, 12);
@@ -235,7 +259,7 @@ final class Chantier extends Metier {
 
     @Override
     float voile() {
-        return Math.max(super.voile(), sortie > 0 ? 1 - sortie / NOIR : 0);
+        return Math.max(brise > 0 ? 0 : super.voile(), brise > 0 ? 0 : sortie > 0 ? 1 - sortie / NOIR : 0);
     }
 
     // ---- scène ----
@@ -255,17 +279,38 @@ final class Chantier extends Metier {
             default -> 0;
         };
         scene.pose(fini ? dernierDecor : tache().decor(), new Matrix4f().translate(0, -tapis, 0));
-        if (fini) {
+        if (brise > 0) morceaux();
+        else if (fini && dossier == Dossier.DEMONTAGE) butins(t);
+        else if (fini) {
             float k = Mth.clamp(montre * 1.4F, 0, 1), haut = 0.6F + 1.6F * k + 0.25F * Mth.sin(t * 2);
             piece.fini(scene, new Matrix4f().translate(0, haut, 0).rotateY(0.12F * Mth.sin(t * 0.8F) - (piece.debout ? 0.35F : 0)).rotateX(piece.debout ? 0 : 0.32F * k));
         } else tache().scene(scene, t);
         scene.rendre(g);
     }
 
+    /** L'objet cassé en deux, les moitiés écartées. */
+    private void morceaux() {
+        float k = Gestes.doux(brise * 2.6F);
+        piece.moitie(scene, new Matrix4f().translate(-1.6F * k, 0, 0.8F * k).rotateY(0.28F * k).rotateZ(0.05F * k), 0, true);
+        piece.moitie(scene, new Matrix4f().translate(1.8F * k, 0, -0.5F * k).rotateY(-0.22F * k).rotateZ(-0.07F * k), 0, false);
+    }
+
+    /** À la fin du démontage : la caisse et, au-dessus, tout ce qu'on en a tiré. */
+    private void butins(float t) {
+        if (butins == null) {
+            butins = new ArrayList<>();
+            Demontage.Fiche f = Demontage.fiche(recette.item());
+            if (f != null) for (Demontage.Butin b : f.butins()) if (obtenu.contains(AtelierScreen.icone(b.item()).getHoverName().getString())) butins.add(objet(b.item(), 7));
+        }
+        int n = butins.size();
+        float k = Gestes.doux(montre * 1.4F), pas = Math.min(8.5F, 26F / Math.max(1, n));
+        for (int i = 0; i < n; i++) butins.get(i).fini(scene, new Matrix4f().translate((i - (n - 1) / 2F) * pas, 0.4F + 1.8F * k + 0.25F * Mth.sin(t * 2 + i), 0.6F * (i % 2)).scale(Math.min(1, pas / 7.5F)).rotateY(0.3F * Mth.sin(t * 0.8F + i)).rotateX(0.3F * k));
+    }
+
     @Override
     void reperes(GuiGraphics g, double t) {
         if (piece == null) return;
-        if (!fini && sortie <= 0) tache().reperes(g, (float) t);
+        if (!fini && sortie <= 0 && brise == 0) tache().reperes(g, (float) t);
         g.flush();
         if (!fini) onde(g, onde[0], onde[1]);
     }

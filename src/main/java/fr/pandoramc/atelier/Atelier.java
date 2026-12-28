@@ -65,7 +65,12 @@ public final class Atelier {
         PHARMACIE("Table de pharmacie", "table_de_pharmacie", "Préparer"),
         ELECTRONIQUE("Établi d'électronicien", "etabli_electronique", "Souder"),
         MECANICIEN("Établi de mécanicien", "etabli_mecanicien", "Monter"),
-        FORGE("Forge", "forge_four", "Forger");
+        FORGE("Forge", "forge_four", "Forger"),
+        /** Le contraire des autres : on ouvre un objet pour récupérer ses pièces ({@link Demontage}). */
+        DEMONTAGE("Table de désassemblage", "table_de_desassemblage", "Démonter");
+
+        /** Les tables où l'on fabrique. */
+        public static final List<Dossier> CRAFTS = List.of(FORTUNE, MUNITIONS, MENUISIER, COUTURE, PHARMACIE, ELECTRONIQUE, MECANICIEN, FORGE);
 
         public final String nom, bloc, action;
 
@@ -86,7 +91,7 @@ public final class Atelier {
 
         /** Erreurs qui ratent l'objet. */
         public int erreurs() {
-            return 4;
+            return this == DEMONTAGE ? Demontage.regles().erreurs() : 4;
         }
 
         /** Le dossier de cet identifiant, ou null. */
@@ -131,7 +136,7 @@ public final class Atelier {
     private Atelier() {}
 
     public static List<Recette> recettes(Dossier d) {
-        return recettes.getOrDefault(d, List.of());
+        return d == Dossier.DEMONTAGE ? Demontage.recettes() : recettes.getOrDefault(d, List.of());
     }
 
     private static Recette recette(Dossier d, String item) {
@@ -169,6 +174,13 @@ public final class Atelier {
         return tag;
     }
 
+    /** Tout ce que les joueurs doivent savoir : les recettes, et ce qui se démonte. */
+    private static StatePayload etat() {
+        CompoundTag tag = write();
+        tag.put(Dossier.DEMONTAGE.id(), Demontage.write(Demontage.fiches(), Demontage.regles()));
+        return new StatePayload(tag);
+    }
+
     /** Les recettes des forges et, dans « Forges », celles qui sont réservées à certaines. */
     public static CompoundTag writeForge(List<Recette> l, Map<String, Set<String>> reserves) {
         CompoundTag tag = Composants.write(l);
@@ -202,7 +214,7 @@ public final class Atelier {
 
     private static Map<Dossier, List<Recette>> read(CompoundTag tag) {
         Map<Dossier, List<Recette>> out = new EnumMap<>(Dossier.class);
-        for (Dossier d : Dossier.values()) if (tag.contains(d.id())) out.put(d, Composants.read(tag.getCompound(d.id())));
+        for (Dossier d : Dossier.CRAFTS) if (tag.contains(d.id())) out.put(d, Composants.read(tag.getCompound(d.id())));
         return out;
     }
 
@@ -248,6 +260,10 @@ public final class Atelier {
         Data data = Data.get(event.getServer());
         recettes = read(data.tag);
         reserves = readForge(data.tag.getCompound(Dossier.FORGE.id()));
+        // tant qu'un admin n'y a pas touché, les fiches livrées avec le mod
+        String demontage = Dossier.DEMONTAGE.id();
+        if (data.tag.contains(demontage)) Demontage.remplacer(data.tag.getCompound(demontage));
+        else Demontage.defaut();
         proposer(data, "TuyauPropose", Dossier.MECANICIEN, new Recette("pandoramc:tuyau_d_arrosage", 8, 8,
                 List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:tuyau_en_caoutchouc", 1))));
         proposer(data, "RaccordPropose", Dossier.MECANICIEN, new Recette("pandoramc:raccord_de_tuyaux", 2, 6,
@@ -258,12 +274,13 @@ public final class Atelier {
     public static void onServerStopped(ServerStoppedEvent event) {
         recettes = Map.of();
         reserves = Map.of();
+        Demontage.defaut();
         TRAVAUX.clear();
     }
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, new StatePayload(write()));
+        if (event.getEntity() instanceof ServerPlayer player) PacketDistributor.sendToPlayer(player, etat());
     }
 
     @SubscribeEvent
@@ -297,11 +314,16 @@ public final class Atelier {
         else if (TRAVAUX.values().stream().anyMatch(t -> t.level() == player.level() && t.pos().equals(pos))) refuse(player, "Quelqu'un travaille déjà ici.");
         else if (Composants.manque(player, r) > 0) refuse(player, "Il te manque des ingrédients.");
         else {
-            TRAVAUX.put(player.getUUID(), new Travail(player.serverLevel(), pos, d, item, Etapes.pour(d, r), d.coups(r), r.ingredients().size(), player.server.getTickCount(), r.temps() * 20, 0, 0, 0));
+            TRAVAUX.put(player.getUUID(), new Travail(player.serverLevel(), pos, d, item, Etapes.pour(d, r), d.coups(r), aPoser(d, r), player.server.getTickCount(), r.temps() * 20, 0, 0, 0));
             BlockState state = player.level().getBlockState(pos);
             if (state.getBlock() instanceof AmbianceBlock b) Montage.placer(player, state, AmbianceBlock.point(pos, state, poste(b), 0, -5.8));
             montrer(player);
         }
+    }
+
+    /** Combien d'ingrédients le joueur place avant de travailler : aucun s'il démonte, l'objet est déjà devant lui. */
+    public static int aPoser(Dossier d, Recette r) {
+        return d == Dossier.DEMONTAGE ? 0 : r.ingredients().size();
     }
 
     /** Où l'on travaille sur la largeur de la table, en pixels du modèle : au milieu, mais devant l'enclume pour les forges. */
@@ -343,6 +365,10 @@ public final class Atelier {
             Etapes.Etape e = t.etapes().get(Etapes.rang(t.etapes(), t.coups()));
             t.level().playSound(null, t.pos(), e.son(), SoundSource.BLOCKS, e.volume(), e.ton() * hasard);
             t = t.avec(t.posees(), t.coups() + 1, t.erreurs());
+            if (casse(player, t)) {
+                rater(player, t);
+                return;
+            }
         } else if (type == ERREUR) {
             t = t.avec(t.posees(), t.coups(), t.erreurs() + 1);
             if (t.erreurs() >= t.dossier().erreurs()) {
@@ -352,6 +378,13 @@ public final class Atelier {
         } else return;
         TRAVAUX.put(player.getUUID(), t);
         if (type != ERREUR) montrer(player);
+    }
+
+    /** Au démontage, l'objet vient de s'ouvrir : cède-t-il, selon ses chances et les erreurs du joueur ? */
+    private static boolean casse(ServerPlayer player, Travail t) {
+        if (t.dossier() != Dossier.DEMONTAGE) return false;
+        Demontage.Fiche f = Demontage.fiche(t.item());
+        return f != null && t.coups() == Etapes.avantExtraire(t.etapes()) && player.getRandom().nextInt(100) >= f.chances(t.erreurs());
     }
 
     /** Trop d'erreurs : un exemplaire d'un ingrédient au hasard est perdu, le reste est gardé. */
@@ -368,7 +401,7 @@ public final class Atelier {
         String perdu = la.get(player.getRandom().nextInt(la.size())).item();
         String nom = Composants.stack(perdu, 1).getHoverName().getString();
         Composants.prendre(player, new Recette(r.item(), r.nombre(), r.temps(), List.of(new Composants.Ingredient(perdu, 1))));
-        refuse(player, "Raté ! Tu perds : " + nom);
+        refuse(player, t.dossier() == Dossier.DEMONTAGE ? Demontage.CASSE + "Rien à récupérer : " + nom : "Raté ! Tu perds : " + nom);
     }
 
     @SubscribeEvent
@@ -395,8 +428,18 @@ public final class Atelier {
             return;
         }
         Composants.prendre(player, r);
-        String nom = (r.nombre() > 1 ? r.nombre() + " × " : "") + objet.getHoverName().getString();
-        while (!objet.isEmpty()) player.getInventory().placeItemBackInInventory(objet.split(objet.getMaxStackSize()));
+        List<Composants.Ingredient> obtenus = List.of(new Composants.Ingredient(r.item(), r.nombre()));
+        Demontage.Fiche f = t.dossier() == Dossier.DEMONTAGE ? Demontage.fiche(t.item()) : null;
+        if (f != null) obtenus = Demontage.tirer(f, player.getRandom());
+        List<String> noms = new ArrayList<>();
+        for (Composants.Ingredient i : obtenus) {
+            ItemStack s = Composants.stack(i.item(), i.nombre());
+            if (s.isEmpty()) continue;
+            noms.add((i.nombre() > 1 ? i.nombre() + " × " : "") + s.getHoverName().getString());
+            while (!s.isEmpty()) player.getInventory().placeItemBackInInventory(s.split(s.getMaxStackSize()));
+        }
+        String nom = noms.isEmpty() ? "rien d'utilisable" : String.join(", ", noms);
+        if (nom.length() > 250) nom = nom.substring(0, 250);
         t.level().playSound(null, t.pos(), SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.6F, 0.8F);
         PacketDistributor.sendToPlayer(player, new ResultPayload(true, nom));
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new VuePayload(player.getId(), t.pos(), t.dossier().id(), t.item(), t.etape(), FINAL, 0, t.total()));
@@ -505,6 +548,7 @@ public final class Atelier {
         r.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             recettes = read(p.tag());
             reserves = readForge(p.tag().getCompound(Dossier.FORGE.id()));
+            Demontage.remplacer(p.tag().getCompound(Dossier.DEMONTAGE.id()));
             List.copyOf(LISTENERS).forEach(Runnable::run);
         }));
         r.playToClient(OpenPayload.TYPE, OpenPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -529,15 +573,21 @@ public final class Atelier {
                 player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent modifier les crafts."), true);
                 return;
             }
-            Map<Dossier, List<Recette>> m = new EnumMap<>(Dossier.class);
-            m.putAll(recettes);
-            m.put(d, Composants.read(p.tag()));
-            recettes = m;
-            if (d == Dossier.FORGE) reserves = readForge(p.tag());
             Data data = Data.get(player.server);
-            data.tag = data.tag.copy().merge(write());
+            data.tag = data.tag.copy();
+            if (d == Dossier.DEMONTAGE) {
+                Demontage.remplacer(p.tag());
+                data.tag.put(d.id(), Demontage.write(Demontage.fiches(), Demontage.regles()));
+            } else {
+                Map<Dossier, List<Recette>> m = new EnumMap<>(Dossier.class);
+                m.putAll(recettes);
+                m.put(d, Composants.read(p.tag()));
+                recettes = m;
+                if (d == Dossier.FORGE) reserves = readForge(p.tag());
+                data.tag.merge(write());
+            }
             data.setDirty();
-            PacketDistributor.sendToAllPlayers(new StatePayload(write()));
+            PacketDistributor.sendToAllPlayers(etat());
         }));
     }
 }

@@ -118,6 +118,14 @@ enum Matiere {
         return un(id, "fusil", "ak", "sniper", "mitrailleuse", "rifle", "long", "lourd", "762", "556") ? 1 : 0;
     }
 
+    /** Au démontage, ce qui se découd avec le tissu sans forcer. */
+    static boolean souple(String id) {
+        return switch (de(id)) {
+            case TISSU, CUIR, CAOUTCHOUC, FIL, CORDE -> true;
+            default -> un(id, "ouate", "bouton", "fermeture", "bande", "elastique");
+        };
+    }
+
     /** L'objet fabriqué est fait de cachets. */
     static boolean cachets(String id) {
         return un(id, "doliprane", "antibiotique", "vitamine", "medicament", "pastille", "comprime", "cachet", "pilule", "gelule", "pill");
