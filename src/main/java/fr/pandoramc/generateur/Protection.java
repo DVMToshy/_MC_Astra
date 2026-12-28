@@ -42,7 +42,7 @@ public final class Protection {
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         event.getAffectedBlocks().removeIf(p -> level.getBlockState(p).getBlock() instanceof GeneratorBlock
-                && Bases.protege(level.getServer(), Bases.key(level, p)));
+                && (Piece.CHASSIS.dans(level.getBlockState(p).getValue(GeneratorBlock.PIECES)) || Bases.protege(level.getServer(), Bases.key(level, p))));
     }
 
     @SubscribeEvent

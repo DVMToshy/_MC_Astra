@@ -1,5 +1,9 @@
 package fr.pandoramc.carburant;
 
+import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.BlockItem;
+import fr.pandoramc.agriculture.TuyauBlock;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.MapCodec;
 
@@ -93,6 +97,11 @@ public class FuelSourceBlock extends ContentBlock {
         return ouvert != null;
     }
 
+    /** Une cuve : les tuyaux de carburant s'y branchent. */
+    public boolean raccordable() {
+        return ouvert == null && ferme == null && ramasser == null;
+    }
+
     public boolean isOpen() {
         return open;
     }
@@ -116,6 +125,10 @@ public class FuelSourceBlock extends ContentBlock {
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
         if (ramasser != null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        // Tuyau en main : on le pose contre la cuve.
+        if (raccordable() && stack.getItem() instanceof BlockItem b && TuyauBlock.carburant(b.getBlock().defaultBlockState())) {
+            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        }
         Loot.Fuel rule = Pompage.rule(this);
         if (rule == null || hand != InteractionHand.MAIN_HAND) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         boolean pour = Pompage.canPour(stack, rule);
@@ -168,8 +181,16 @@ public class FuelSourceBlock extends ContentBlock {
     }
 
     @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && raccordable()) TuyauBlock.brancher(level, pos);
+        TuyauBlock.change();
+    }
+
+    @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
         if (level instanceof ServerLevel sl && !(now.getBlock() instanceof FuelSourceBlock)) Pompage.forget(sl, pos);
         super.onRemove(state, level, pos, now, moving);
+        TuyauBlock.change();
     }
 }

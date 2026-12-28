@@ -326,6 +326,16 @@ public final class Atelier {
                 List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:tuyau_en_caoutchouc", 1))));
         proposer(data, "RaccordPropose", Dossier.MECANICIEN, new Recette("pandoramc:raccord_de_tuyaux", 2, 6,
                 List.of(new Composants.Ingredient("pandoramc:tuyau_en_metal", 1), new Composants.Ingredient("pandoramc:ecrous", 1))));
+        proposer(data, "TuyauGazolePropose", Dossier.MECANICIEN, new Recette("pandoramc:tuyau_de_carburant", 8, 8,
+                List.of(new Composants.Ingredient("pandoramc:plaque_de_cuivre", 1), new Composants.Ingredient("pandoramc:tuyau_en_caoutchouc", 1))));
+        proposer(data, "RaccordGazolePropose", Dossier.MECANICIEN, new Recette("pandoramc:raccord_de_carburant", 2, 6,
+                List.of(new Composants.Ingredient("pandoramc:plaque_de_cuivre", 1), new Composants.Ingredient("pandoramc:ecrous", 1))));
+        proposer(data, "FiltresPropose", Dossier.MECANICIEN, new Recette("pandoramc:filtres_longue_duree", 1, 12,
+                List.of(new Composants.Ingredient("pandoramc:plaque_de_fer", 2), new Composants.Ingredient("pandoramc:plaque_de_mousse", 2), new Composants.Ingredient("pandoramc:ressort", 1))));
+        proposer(data, "MoteurPropose", Dossier.MECANICIEN, new Recette("pandoramc:pieces_moteur_renforcees", 1, 16,
+                List.of(new Composants.Ingredient("pandoramc:engrenage", 2), new Composants.Ingredient("pandoramc:roulement_a_billes", 2), new Composants.Ingredient("pandoramc:courroie", 1))));
+        proposer(data, "ChassisPropose", Dossier.MECANICIEN, new Recette("pandoramc:chassis_renforce", 1, 16,
+                List.of(new Composants.Ingredient("pandoramc:tole_d_acier", 4), new Composants.Ingredient("pandoramc:ecrous", 2))));
     }
 
     @SubscribeEvent

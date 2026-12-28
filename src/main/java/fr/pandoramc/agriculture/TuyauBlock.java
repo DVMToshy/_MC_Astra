@@ -12,7 +12,9 @@ import com.mojang.serialization.MapCodec;
 
 import fr.pandoramc.content.ContentBlock;
 import fr.pandoramc.content.GiantPartBlock;
+import fr.pandoramc.carburant.FuelSourceBlock;
 import fr.pandoramc.eau.EauBlock;
+import fr.pandoramc.generateur.GeneratorBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -57,6 +59,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * Tuyau d'arrosage posé par les joueurs ({@code "tuyau": true} dans content/blocks). Il longe le sol, un mur ou un plafond et relie
  * les cuves à pompe aux rampes et aux asperseurs : l'eau ne passe que par là. Un tuyau n'a que deux bouts ; pour partager l'eau, il
  * faut un raccord ({@link Raccord}), qui s'ouvre de tous les côtés.
+ * Le tuyau de carburant se pose pareil, mais relie les cuves de gazole aux générateurs ; il ne se branche jamais sur l'eau.
  */
 public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, EntityBlock {
     /** Ses réglages, dans la page « arrosage » du F6. */
@@ -86,6 +89,8 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     }
 
     private final MapCodec<TuyauBlock> codec;
+    /** Tuyau de carburant, et non d'eau. */
+    private final boolean carburant;
 
     /** Un morceau droit, en pixels depuis le coin du bloc. */
     public record Segment(Vec3 de, Direction vers, double longueur) {
@@ -96,18 +101,20 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
 
     /** Plusieurs tuyaux s'y rejoignent. */
     public static final class Raccord extends TuyauBlock {
-        private Raccord(Properties properties, double[][] boxes) {
-            super(properties, boxes);
+        private Raccord(Properties properties, double[][] boxes, boolean carburant) {
+            super(properties, boxes, carburant);
         }
     }
 
     public static TuyauBlock creer(Properties properties, double[][] boxes, String id) {
-        return id.equals("raccord_de_tuyaux") ? new Raccord(properties, boxes) : new TuyauBlock(properties, boxes);
+        boolean carburant = id.endsWith("_de_carburant");
+        return id.startsWith("raccord_") ? new Raccord(properties, boxes, carburant) : new TuyauBlock(properties, boxes, carburant);
     }
 
-    private TuyauBlock(Properties properties, double[][] boxes) {
+    private TuyauBlock(Properties properties, double[][] boxes, boolean carburant) {
         super(properties.noCollission().dynamicShape(), boxes);
-        this.codec = simpleCodec(p -> new TuyauBlock(p, boxes));
+        this.carburant = carburant;
+        this.codec = simpleCodec(p -> new TuyauBlock(p, boxes, carburant));
         registerDefaultState(defaultBlockState().setValue(SUPPORT, Direction.DOWN).setValue(LIENS, 0).setValue(FUITE, false).setValue(WATERLOGGED, false));
     }
 
@@ -147,9 +154,10 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
         }
         for (Direction e : bouts) {
             BlockPos q = p.relative(e);
-            if (libre(s) && (libre(level.getBlockState(q)) || machine(level, q) != null)) s = lier(s, e, true);
+            BlockState v = level.getBlockState(q);
+            if (libre(s) && (libre(v) && meme(s, v) || machine(level, q, carburant) != null)) s = lier(s, e, true);
         }
-        if (clique.getBlock() instanceof TuyauBlock && !libre(clique) && level.isClientSide && c.getPlayer() != null) {
+        if (meme(s, clique) && !libre(clique) && level.isClientSide && c.getPlayer() != null) {
             c.getPlayer().displayClientMessage(Component.literal("Ce tuyau a déjà ses deux bouts : mets un raccord dessus pour partager l’eau"), true);
         }
         return s;
@@ -164,7 +172,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
             else player.displayClientMessage(Component.literal("Les boulons sont bien serrés"), true);
             return ItemInteractionResult.CONSUME;
         }
-        if (libre(state) || !(stack.getItem() instanceof BlockItem b) || !(b.getBlock() instanceof Raccord r)) return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        if (libre(state) || !(stack.getItem() instanceof BlockItem b) || !(b.getBlock() instanceof Raccord r) || ((TuyauBlock) r).carburant != carburant) return super.useItemOn(stack, state, level, pos, player, hand, hit);
         if (!player.mayBuild()) return ItemInteractionResult.FAIL;
         if (!level.isClientSide) {
             level.setBlock(pos, r.withPropertiesOf(state).setValue(LIENS, 0).setValue(FUITE, false), Block.UPDATE_ALL);
@@ -176,6 +184,16 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
             }
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Un tuyau de carburant ? */
+    public static boolean carburant(BlockState s) {
+        return s.getBlock() instanceof TuyauBlock t && t.carburant;
+    }
+
+    /** Deux tuyaux qui transportent la même chose ? */
+    private static boolean meme(BlockState a, BlockState b) {
+        return a.getBlock() instanceof TuyauBlock t && b.getBlock() instanceof TuyauBlock u && t.carburant == u.carburant;
     }
 
     /** Ouvert de ce côté ? */
@@ -199,7 +217,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
         for (BlockPos c : cases(level, machine)) for (Direction d : Direction.values()) {
             BlockPos q = c.relative(d);
             BlockState s = level.getBlockState(q);
-            if (libre(s) && !ouvert(s, d.getOpposite())) level.setBlock(q, lier(s, d.getOpposite(), true), Block.UPDATE_ALL);
+            if (libre(s) && !ouvert(s, d.getOpposite()) && machine(level, c, carburant(s)) != null) level.setBlock(q, lier(s, d.getOpposite(), true), Block.UPDATE_ALL);
         }
     }
 
@@ -229,27 +247,33 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     protected BlockState updateShape(BlockState state, Direction d, BlockState voisin, LevelAccessor level, BlockPos pos, BlockPos autre) {
         if (state.getValue(WATERLOGGED)) level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         // Le voisin s'ouvre vers nous : on s'y branche s'il reste un bout ; il n'est plus là : ce bout se libère.
-        boolean tuyau = voisin.getBlock() instanceof TuyauBlock && ouvert(voisin, d.getOpposite());
+        boolean tuyau = meme(state, voisin) && ouvert(voisin, d.getOpposite());
         if (tuyau && !ouvert(state, d) && libre(state)) state = lier(state, d, true);
-        else if (!tuyau && ouvert(state, d) && machine(level, autre) == null) state = lier(state, d, false);
+        else if (!tuyau && ouvert(state, d) && machine(level, autre, carburant) == null) state = lier(state, d, false);
         return super.updateShape(state, d, voisin, level, pos, autre);
     }
 
     // ---- les raccords ----
 
-    /** La cuve, la rampe, l'asperseur ou la machine à eau qui occupe cette case, ou null. */
+    /**
+     * La cuve, la rampe, l'asperseur ou la machine à eau qui occupe cette case, ou null ;
+     * pour le carburant, le générateur ou la cuve de gazole.
+     */
     @Nullable
-    static BlockPos machine(BlockGetter level, BlockPos p) {
+    private static BlockPos machine(BlockGetter level, BlockPos p, boolean carburant) {
         BlockState s = level.getBlockState(p);
         if (s.getBlock() instanceof GiantPartBlock) s = level.getBlockState(p = GiantPartBlock.main(s, p));
+        if (carburant) return s.getBlock() instanceof GeneratorBlock || s.getBlock() instanceof FuelSourceBlock f && f.raccordable() ? p : null;
         return s.getBlock() instanceof EauBlock || s.getBlock() instanceof MaterielBlock m && m.materiel().prise() ? p : null;
     }
 
     /** Ce tuyau se raccorde-t-il de ce côté ? */
     public static boolean relie(BlockGetter level, BlockPos p, Direction d) {
-        if (!ouvert(level.getBlockState(p), d)) return false;
+        BlockState s = level.getBlockState(p);
+        if (!ouvert(s, d)) return false;
         BlockPos q = p.relative(d);
-        return ouvert(level.getBlockState(q), d.getOpposite()) || machine(level, q) != null;
+        BlockState v = level.getBlockState(q);
+        return meme(s, v) && ouvert(v, d.getOpposite()) || machine(level, q, carburant(s)) != null;
     }
 
     /** Le milieu du tuyau, en pixels. */
@@ -388,7 +412,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     /** Les cases d'une machine : son bloc, et le morceau du dessus si elle est haute ; toutes ses cases pour une machine à eau. */
     public static List<BlockPos> cases(BlockGetter level, BlockPos p) {
         BlockState s = level.getBlockState(p);
-        if (s.getBlock() instanceof EauBlock b) return b.cases(s, p);
+        if (s.getBlock() instanceof EauBlock || s.getBlock() instanceof FuelSourceBlock) return ((ContentBlock) s.getBlock()).cases(s, p);
         BlockState h = level.getBlockState(p.above());
         return h.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(h, p.above()).equals(p) ? List.of(p, p.above()) : List.of(p);
     }
@@ -425,7 +449,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
                     if (e.loin < max && vus.add(q)) file.add(new Etape(q, e.loin + 1));
                     continue;
                 }
-                BlockPos m = machine(level, q);
+                BlockPos m = machine(level, q, false);
                 if (m == null || vus.contains(m)) continue;
                 BlockState t = level.getBlockState(m);
                 if (t.getBlock() instanceof EauBlock) {
@@ -441,5 +465,35 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
             }
         }
         return new Reseau(cuves, eaux, tuyaux);
+    }
+
+    // ---- le carburant ----
+
+    /** Longueur maximale entre un générateur et une cuve de gazole, en tuyaux. */
+    private static final int LONGUEUR_CARBURANT = 64;
+
+    /** Les cuves de gazole reliées à ce générateur, de la plus proche à la plus loin. Le gazole passe aussi d'une cuve à la suivante. */
+    public static List<BlockPos> cuvesDeGazole(Level level, BlockPos generateur) {
+        record Etape(BlockPos p, int loin) {}
+        List<BlockPos> cuves = new ArrayList<>();
+        Set<BlockPos> vus = new LinkedHashSet<>(List.of(generateur));
+        ArrayDeque<Etape> file = new ArrayDeque<>(List.of(new Etape(generateur, 0)));
+        while (!file.isEmpty()) {
+            Etape e = file.poll();
+            boolean tuyau = level.getBlockState(e.p).getBlock() instanceof TuyauBlock;
+            for (BlockPos c : tuyau ? List.of(e.p) : cases(level, e.p)) for (Direction d : Direction.values()) {
+                BlockPos q = c.relative(d);
+                if (!level.isLoaded(q)) continue;
+                if (carburant(level.getBlockState(q))) {
+                    if (relie(level, q, d.getOpposite()) && e.loin < LONGUEUR_CARBURANT && vus.add(q)) file.add(new Etape(q, e.loin + 1));
+                } else if (tuyau && relie(level, c, d)) {
+                    BlockPos m = machine(level, q, true);
+                    if (m == null || !level.isLoaded(m) || !(level.getBlockState(m).getBlock() instanceof FuelSourceBlock) || !vus.add(m)) continue;
+                    cuves.add(m);
+                    file.add(new Etape(m, e.loin));
+                }
+            }
+        }
+        return cuves;
     }
 }

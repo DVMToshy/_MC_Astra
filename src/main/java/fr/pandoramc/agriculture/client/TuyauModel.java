@@ -12,6 +12,8 @@ import com.mojang.math.Transformation;
 
 import fr.pandoramc.agriculture.TuyauBlock;
 import fr.pandoramc.agriculture.TuyauBlock.Segment;
+import fr.pandoramc.carburant.FuelSourceBlock;
+import fr.pandoramc.content.GiantPartBlock;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -74,6 +76,11 @@ public class TuyauModel extends BakedModelWrapper<BakedModel> {
                 models.computeIfPresent(BlockModelShaper.stateToModelLocation(state), (k, b) -> b instanceof TuyauModel ? b : new TuyauModel(b));
             }
         }
+    }
+
+    /** Un modèle de content/cultures, de la taille d'un bloc posé, tourné comme lui. */
+    public static List<BakedQuad> tourne(String modele, Direction face, RandomSource rand, @Nullable RenderType type) {
+        return new Morceau(modele, new Vec3(8, 8, 8), face.getClockWise(), Direction.DOWN, 1).quads(rand, type);
     }
 
     private static Direction travers(Direction d) {
@@ -151,7 +158,54 @@ public class TuyauModel extends BakedModelWrapper<BakedModel> {
         return new Morceau("tuyau_bague", p, d, travers(d), 1);
     }
 
+    /** Le bout d'un tuyau de carburant va jusqu'à la tôle de la machine ; au pied d'une cuve, il passe dessous et remonte jusqu'à elle. */
+    private static void prolonger(List<Morceau> l, BlockAndTintGetter level, BlockPos pos, BlockState state, Segment bout, Direction d) {
+        Vec3 bord = bout.fin();
+        BlockPos q = pos.relative(d);
+        BlockState machine = level.getBlockState(q);
+        boolean pied = state.getValue(TuyauBlock.SUPPORT) == Direction.DOWN
+                && (machine.getBlock() instanceof FuelSourceBlock || machine.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(machine, q).getY() == q.getY());
+        if (!pied) {
+            double loin = vide(machine.getShape(level, q).toAabbs(), bord.scale(1 / 16.0), d) * 16;
+            if (loin > 0.3 && loin < 15.9) tube(l, new Segment(bord, d, loin));
+            return;
+        }
+        // On avance sous la cuve jusqu'à entrer dans son socle, ou jusqu'à avoir sa tôle au-dessus.
+        for (int loin = 2; loin < 48; loin++) {
+            Vec3 p = bord.relative(d, loin);
+            double haut = tole(level, pos, p);
+            if (haut < 0) continue;
+            Segment dessous = new Segment(bord, d, haut == 0 ? loin : loin + 2);
+            if (haut == 0) tube(l, dessous);
+            else chemin(l, List.of(dessous, new Segment(dessous.fin(), Direction.UP, haut + 1)));
+            return;
+        }
+    }
+
+    /** Hauteur de la première tôle au-dessus de {@code p} (pixels, depuis {@code pos}), 0 si {@code p} est dedans, -1 s'il n'y en a pas. */
+    private static double tole(BlockAndTintGetter level, BlockPos pos, Vec3 p) {
+        Vec3 v = p.scale(1 / 16.0).add(Vec3.atLowerCornerOf(pos));
+        double mieux = -1;
+        for (int i = 0; i < 3; i++) {
+            BlockPos c = BlockPos.containing(v).above(i);
+            for (AABB b : level.getBlockState(c).getShape(level, c).toAabbs()) {
+                AABB m = b.move(c);
+                // L'échelle et la rambarde sont trop fines pour y brancher un tuyau.
+                if (Math.min(b.getXsize(), b.getZsize()) < 0.25 || v.x < m.minX || v.x > m.maxX || v.z < m.minZ || v.z > m.maxZ || v.y > m.maxY) continue;
+                double haut = Math.max(0, m.minY - v.y) * 16;
+                if (mieux < 0 || haut < mieux) mieux = haut;
+            }
+        }
+        return mieux;
+    }
+
     private static List<Morceau> morceaux(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        List<Morceau> l = assembler(level, pos, state);
+        if (TuyauBlock.carburant(state)) l.replaceAll(m -> new Morceau(m.modele.replace("tuyau_", "fioul_"), m.ou, m.x, m.bas, m.etire));
+        return l;
+    }
+
+    private static List<Morceau> assembler(BlockAndTintGetter level, BlockPos pos, BlockState state) {
         List<Morceau> l = new ArrayList<>();
         Vec3 n = TuyauBlock.noeud(state);
         Direction support = state.getValue(TuyauBlock.SUPPORT);
@@ -163,6 +217,7 @@ public class TuyauModel extends BakedModelWrapper<BakedModel> {
             departs.add(b.get(0));
             Segment bout = b.get(b.size() - 1);
             boolean tuyau = level.getBlockState(pos.relative(d)).getBlock() instanceof TuyauBlock;
+            if (!tuyau && bout.vers() == d && TuyauBlock.carburant(state)) prolonger(l, level, pos, state, bout, d);
             if (bout.vers() != d) angle(l, bout.fin(), bout, new Segment(bout.fin(), d, 8));   // décalage au bord : un angle de chaque côté
             else if (bout.longueur() < COURT) continue;
             else if (!tuyau) l.add(bague(bout.fin().relative(d, -1.2), d));   // contre une machine, la bague reste de notre côté
