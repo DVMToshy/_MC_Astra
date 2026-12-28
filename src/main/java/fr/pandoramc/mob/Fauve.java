@@ -195,7 +195,7 @@ public abstract class Fauve extends Rat {
             setAggressive(true);
             repath = 0;
             LivingEntity target = getTarget();
-            if (target != null && menaceWait <= 0 && getLastHurtByMob() != target && distanceToSqr(target) > 25) avertir();
+            if (target != null && !Chasse.animal(target) && menaceWait <= 0 && getLastHurtByMob() != target && distanceToSqr(target) > 25) avertir();
         }
 
         @Override
