@@ -161,7 +161,11 @@ public final class Butin {
             Map.entry(Loup.MUTANT, new Entry(CORPS_DEF, 4, withParts(Loup.MUTANT, List.of(skin("viande_mutante", 1, 3, 100), skin("os", 1, 2, 60), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 40))))),
             Map.entry(Ours.ID, new Entry(CORPS_DEF, 5, withParts(Ours.ID, List.of(skin("viande_d_ours", 3, 5, 100), skin("os", 2, 3, 80), skin("tendons", 1, 3, 60))))),
             Map.entry(Ours.MUTANT, new Entry(CORPS_DEF, 6, withParts(Ours.MUTANT, List.of(skin("viande_mutante", 3, 6, 100), skin("os", 2, 4, 80), skin("oeil", 1, 2, 50), skin("tendons", 1, 3, 60))))),
-            Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)));
+            Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)),
+            Map.entry(Chien.ID, new Entry(CORPS_DEF, 3, List.of(skin("os", 1, 2, 80), skin("tendons", 1, 1, 40)))),
+            Map.entry(Chat.ID, new Entry(CORPS_DEF, 2, List.of(skin("os", 1, 1, 50)))),
+            Map.entry(ChienMutant.ID, new Entry(CORPS_DEF, COUPES_DEF, List.of(skin("viande_mutante", 2, 3, 100), skin("os", 1, 3, 80), skin("oeil", 1, 1, 40), skin("tendons", 1, 2, 50)))),
+            Map.entry(ChatMutant.ID, new Entry(CORPS_DEF, 3, List.of(skin("viande_mutante", 1, 2, 100), skin("os", 1, 2, 60), skin("oeil", 1, 3, 50)))));
 
     /** Cerf, biche, sanglier, castor, lièvre et leurs mutants. */
     private static final Map<String, Entry> GIBIER = Gibier.butins();

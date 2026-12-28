@@ -60,6 +60,8 @@ public final class Marques {
             mod(Ours.ID + GRIFFE, "Ours : griffe", Blessure.COUPURE),
             mod(Ours.MUTANT, "Ours mutant : morsure", Blessure.MORSURE),
             mod(Ours.MUTANT + GRIFFE, "Ours mutant : griffe", Blessure.COUPURE),
+            mod(Chien.ID, "Chien", Blessure.MORSURE), mod(Chat.ID, "Chat", Blessure.COUPURE),
+            mod(ChienMutant.ID, "Chien mutant", Blessure.MORSURE), mod(ChatMutant.ID, "Chat mutant", Blessure.COUPURE),
             mc("zombie", Blessure.MORSURE), mc("husk", Blessure.MORSURE), mc("drowned", Blessure.MORSURE),
             mc("zombie_villager", Blessure.MORSURE), mc("zombified_piglin", Blessure.BLEU),
             mc("wolf", Blessure.MORSURE), mc("spider", Blessure.MORSURE), mc("cave_spider", Blessure.MORSURE),

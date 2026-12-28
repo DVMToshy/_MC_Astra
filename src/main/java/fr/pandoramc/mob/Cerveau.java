@@ -46,6 +46,8 @@ public final class Cerveau {
     public Comportement type = Comportement.NEUTRE;
     /** Ceux qu'il épargne toujours (bandit : membres et PNJ des factions choisies). */
     public java.util.function.Predicate<LivingEntity> spare = e -> false;
+    /** Joueurs qui ne lui font pas peur (il se laisse approcher : propriétaire, joueur en train de l'apprivoiser). */
+    public java.util.function.Predicate<Player> calme = p -> false;
     /** D'où viennent ses réglages (par défaut ceux de son espèce dans le système Mob ; un bandit a les siens). */
     public java.util.function.ToIntFunction<String> stat;
     public boolean deaf, blind;
@@ -214,6 +216,7 @@ public final class Cerveau {
         }
 
         private boolean threat(Player p) {
+            if (calme.test(p)) return false;
             double d = Math.sqrt(mob.distanceToSqr(p));
             if (d <= peur && perceives(p)) return true;
             if (type == Comportement.FUYANT) return watchedBy(p);
@@ -256,7 +259,7 @@ public final class Cerveau {
         @Override
         public boolean canUse() {
             if (mob.getRandom().nextInt(10) != 0) return false;
-            Player p = nearest(pl -> perceives(pl) && pl.hasLineOfSight(mob), Math.max(vue, ouie));
+            Player p = nearest(pl -> !calme.test(pl) && perceives(pl) && pl.hasLineOfSight(mob), Math.max(vue, ouie));
             if (p == null) return false;
             spot = hideSpot(p, Math.max(6, cachette / 2), true);
             return spot != null;
@@ -344,7 +347,7 @@ public final class Cerveau {
 
         @Override
         public boolean canUse() {
-            if (type == Comportement.FUYANT && nearest(Cerveau.this::perceives, Math.max(vue, ouie)) != null) return false;
+            if (type == Comportement.FUYANT && nearest(p -> !calme.test(p) && perceives(p), Math.max(vue, ouie)) != null) return false;
             return super.canUse();
         }
 

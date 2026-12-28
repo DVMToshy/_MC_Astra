@@ -235,6 +235,7 @@ public class PandoraMCClient {
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.FOSSOYEUR.get(), fr.pandoramc.mob.client.FossoyeurRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.VEILLEUR.get(), fr.pandoramc.mob.client.VeilleurRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.BANDIT.get(), fr.pandoramc.mob.client.BanditRenderer::new);
+        fr.pandoramc.mob.Adoption.surFiche = fr.pandoramc.station.client.FicheAnimalScreen::recevoir;
         fr.pandoramc.mob.BanditAdmin.onState = fr.pandoramc.station.client.BanditScreen::receive;
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.RAT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Rat.ID, new String[] {"classique", "urbain", "albinos"}, 0.15F));
@@ -252,6 +253,14 @@ public class PandoraMCClient {
                 fr.pandoramc.mob.Ours.ID, fr.pandoramc.mob.Ours.COLORS, 0.9F));
         event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.OURS_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
                 fr.pandoramc.mob.Ours.MUTANT, fr.pandoramc.mob.Ours.COLORS_MUTANT, 1F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHIEN.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.Chien.ID, fr.pandoramc.mob.Chien.COLORS, 0.35F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHAT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.Chat.ID, fr.pandoramc.mob.Chat.COLORS, 0.2F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHIEN_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.ChienMutant.ID, fr.pandoramc.mob.ChienMutant.COLORS, 0.4F));
+        event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Mobs.CHAT_MUTANT.get(), context -> new fr.pandoramc.mob.client.RatRenderer(context,
+                fr.pandoramc.mob.ChatMutant.ID, fr.pandoramc.mob.ChatMutant.COLORS, 0.22F));
         for (fr.pandoramc.mob.Gibier.Espece e : fr.pandoramc.mob.Gibier.Espece.values()) {
             event.<fr.pandoramc.mob.Rat>registerEntityRenderer(fr.pandoramc.mob.Gibier.type(e), context ->
                     new fr.pandoramc.mob.client.RatRenderer(context, e.id, new String[] {e.mutant() ? "mutant" : "sauvage"}, e.ombre()));
