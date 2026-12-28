@@ -1005,7 +1005,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
 
         @Override
         public boolean canUse() {
-            if (envie <= 0 || tickCount % 10 != 0) return false;
+            if (envie <= 0 || getRandom().nextInt(reducedTickDelay(10)) != 0) return false;
             autre = level().getEntitiesOfClass(Adoptable.class, getBoundingBox().inflate(12), Adoptable.this::compatible).stream()
                     .min(Comparator.comparingDouble(Adoptable.this::distanceToSqr)).orElse(null);
             return autre != null;
@@ -1124,7 +1124,7 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
         @Override
         public boolean canUse() {
             Espece.Etape e = etape();
-            if (e == null || e.action() != Espece.Action.PATIENTER || tickCount % 10 != 0) return false;
+            if (e == null || e.action() != Espece.Action.PATIENTER || getRandom().nextInt(reducedTickDelay(10)) != 0) return false;
             p = patient(e, REPERE);
             return p != null;
         }
