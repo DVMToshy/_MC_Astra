@@ -45,14 +45,14 @@ public class Gibier extends Rat {
      * d'un cycle de marche et de course du modèle ; {@code grandeur} = grossissement du modèle à 100 %.
      */
     public enum Espece {
-        CERF("cerf", "Cerf", "Grand gibier des bois, très farouche", 0x8E5A34, 0xD9C9AC, 1.1F, 1.9F, 1F, 0.97F, 2.94F, 24, 5, 14, 82),
-        BICHE("biche", "Biche", "Gibier des bois, vit en petit groupe", 0xA86C3C, 0xE8DCC4, 0.9F, 1.6F, 0.86F, 0.97F, 2.94F, 18, 3, 14, 80),
-        SANGLIER("sanglier", "Sanglier", "Fouille le sol, charge si on le blesse", 0x42362A, 0xC58A7B, 1.0F, 1.0F, 1F, 0.71F, 2.12F, 26, 5, 11, 62),
+        CERF("cerf", "Cerf", "Grand gibier des bois, très farouche", 0x8E5A34, 0xD9C9AC, 1.6F, 2.8F, 1.55F, 0.97F, 2.94F, 24, 5, 14, 82),
+        BICHE("biche", "Biche", "Gibier des bois, vit en petit groupe", 0xA86C3C, 0xE8DCC4, 1.35F, 2.4F, 1.35F, 0.97F, 2.94F, 18, 3, 14, 80),
+        SANGLIER("sanglier", "Sanglier", "Fouille le sol, charge si on le blesse", 0x42362A, 0xC58A7B, 1.5F, 1.55F, 1.6F, 0.71F, 2.12F, 26, 5, 11, 62),
         CASTOR("castor", "Castor", "Vit au bord de l'eau, ronge du bois", 0x6A3A20, 0xE08A28, 0.6F, 0.45F, 1.15F, 0.27F, 0.64F, 10, 2, 7, 32),
         LIEVRE("lievre", "Lièvre", "Petit gibier des prés, très rapide", 0x8F7554, 0xE8DCC4, 0.45F, 0.5F, 1.1F, 0.27F, 1.67F, 5, 1, 8, 74),
-        CERF_MUTANT("cerf_mutant", "Cerf mutant", "Charge avec sa ramure déformée", 0x4A382E, 0xFF5A1E, 1.3F, 2.2F, 1.18F, 0.84F, 2.71F, 60, 9, 13, 64),
-        BICHE_MUTANT("biche_mutant", "Biche mutante", "Une seconde tête lui pousse au cou", 0x4A382E, 0xC6CE3E, 1.1F, 1.9F, 1.02F, 0.84F, 2.71F, 45, 7, 13, 64),
-        SANGLIER_MUTANT("sanglier_mutant", "Sanglier mutant", "Énorme, quatre défenses et une crête d'os", 0x33262A, 0xFF5A1E, 1.4F, 1.4F, 1.35F, 0.71F, 2.12F, 80, 11, 11, 58),
+        CERF_MUTANT("cerf_mutant", "Cerf mutant", "Charge avec sa ramure déformée", 0x4A382E, 0xFF5A1E, 1.85F, 3.2F, 1.75F, 0.84F, 2.71F, 60, 9, 13, 64),
+        BICHE_MUTANT("biche_mutant", "Biche mutante", "Une seconde tête lui pousse au cou", 0x4A382E, 0xC6CE3E, 1.6F, 2.8F, 1.55F, 0.84F, 2.71F, 45, 7, 13, 64),
+        SANGLIER_MUTANT("sanglier_mutant", "Sanglier mutant", "Énorme, quatre défenses et une crête d'os", 0x33262A, 0xFF5A1E, 1.9F, 2.0F, 2F, 0.71F, 2.12F, 80, 11, 11, 58),
         CASTOR_MUTANT("castor_mutant", "Castor mutant", "Incisives géantes, queue couverte de lames", 0x402A20, 0xE08A28, 1.0F, 0.75F, 1.9F, 0.27F, 0.64F, 35, 7, 8, 44),
         LIEVRE_MUTANT("lievre_mutant", "Lièvre mutant", "Quatre oreilles, dents de sabre, bondit sur sa proie", 0x4C3E36, 0xFF5A1E, 0.85F, 0.95F, 2.0F, 0.27F, 1.67F, 20, 5, 10, 68);
 
