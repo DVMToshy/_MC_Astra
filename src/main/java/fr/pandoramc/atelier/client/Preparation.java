@@ -612,7 +612,7 @@ final class Preparation {
             String id = l.isEmpty() ? "minecraft:potion" : l.get(0);
             bouteille = e.objet(id, 15);
             c = Piece3D.couleur(AtelierScreen.icone(id));
-            if (e.etat == Chantier.DECOUPE) e.piece.effacer();
+            e.piece.effacer();
             e.etat = Chantier.FORME;
         }
 

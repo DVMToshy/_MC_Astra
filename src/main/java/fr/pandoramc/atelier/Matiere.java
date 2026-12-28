@@ -94,6 +94,10 @@ enum Matiere {
         return mots(id).stream().anyMatch(m -> m.startsWith("circuit") || m.equals("redstone") || m.equals("repeater") || m.equals("comparator"));
     }
 
+    static boolean teinture(String id) {
+        return mots(id).stream().anyMatch(m -> m.startsWith("teinture"));
+    }
+
     static boolean huile(String id) {
         return mots(id).stream().anyMatch(m -> m.equals("huile") || m.equals("graisse") || m.equals("oil") || m.equals("burette"));
     }
