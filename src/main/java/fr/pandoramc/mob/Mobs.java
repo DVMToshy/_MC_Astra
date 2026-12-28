@@ -153,28 +153,28 @@ public final class Mobs {
 
     public static final DeferredHolder<EntityType<?>, EntityType<Loup>> LOUP =
             ENTITIES.register(Loup.ID, () -> EntityType.Builder.of(Loup::new, MobCategory.CREATURE)
-                    .sized(0.75F, 0.9F)
+                    .sized(0.57F, 0.9F)
                     .eyeHeight(0.78F)
                     .clientTrackingRange(10)
                     .build(Loup.ID));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Loup>> LOUP_MUTANT =
             ENTITIES.register(Loup.MUTANT, () -> EntityType.Builder.of(Loup::new, MobCategory.MONSTER)
-                    .sized(0.75F, 0.9F)
+                    .sized(0.57F, 0.9F)
                     .eyeHeight(0.78F)
                     .clientTrackingRange(10)
                     .build(Loup.MUTANT));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Ours>> OURS =
             ENTITIES.register(Ours.ID, () -> EntityType.Builder.of(Ours::new, MobCategory.CREATURE)
-                    .sized(1.4F, 1.25F)
+                    .sized(1.15F, 1.2F)
                     .eyeHeight(1.0F)
                     .clientTrackingRange(10)
                     .build(Ours.ID));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Ours>> OURS_MUTANT =
             ENTITIES.register(Ours.MUTANT, () -> EntityType.Builder.of(Ours::new, MobCategory.MONSTER)
-                    .sized(1.4F, 1.25F)
+                    .sized(0.9F, 1.2F)
                     .eyeHeight(1.0F)
                     .clientTrackingRange(10)
                     .build(Ours.MUTANT));
