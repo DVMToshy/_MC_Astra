@@ -205,6 +205,32 @@ public final class Mobs {
             PandoraMC.ITEMS.register("ours_mutant_spawn_egg",
                     () -> new DeferredSpawnEggItem(OURS_MUTANT, 0x3E2E28, 0xB5D23C, new Item.Properties()));
 
+    // --- Rat mutant ---
+
+    public static final DeferredHolder<EntityType<?>, EntityType<RatMutant>> RAT_MUTANT =
+            ENTITIES.register(RatMutant.ID, () -> EntityType.Builder.of(RatMutant::new, MobCategory.MONSTER)
+                    .sized(0.5F, 0.5F)
+                    .eyeHeight(0.36F)
+                    .clientTrackingRange(10)
+                    .build(RatMutant.ID));
+
+    /** En pose huit d'un coup, de quoi former une marée. Déclaré avant l'œuf simple, qui reste celui du clic du milieu. */
+    public static final DeferredItem<DeferredSpawnEggItem> NUEE_RATS_EGG =
+            PandoraMC.ITEMS.register("nuee_de_rats_mutants_spawn_egg",
+                    () -> new DeferredSpawnEggItem(RAT_MUTANT, 0x8A6F68, 0xB5D23C, nuee(7)));
+
+    public static final DeferredItem<DeferredSpawnEggItem> RAT_MUTANT_EGG =
+            PandoraMC.ITEMS.register("rat_mutant_spawn_egg",
+                    () -> new DeferredSpawnEggItem(RAT_MUTANT, 0x4A3B39, 0xC98A84, new Item.Properties()));
+
+    private static Item.Properties nuee(int autres) {
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        tag.putString("id", PandoraMC.MODID + ":" + RatMutant.ID);
+        tag.putInt("Nuee", autres);
+        return new Item.Properties().component(net.minecraft.core.component.DataComponents.ENTITY_DATA,
+                net.minecraft.world.item.component.CustomData.of(tag));
+    }
+
     private static Item.Properties meute(String id, String alpha) {
         net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
         tag.putString("id", PandoraMC.MODID + ":" + id);
@@ -504,6 +530,23 @@ public final class Mobs {
                             Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 30, 10, 1)),
                             Apparitions.reglages(0, 60)),
                     Comportement.settings(Comportement.AGRESSIF, 22, 16, 5, 8, 12, 44)),
+            new Def(RatMutant.ID, "Rat mutant", "À plusieurs, une marée qui engloutit le joueur", 0xC98A84, RAT_MUTANT,
+                    List.of(new Variant("Mutant", 0x6A5552)),
+                    List.of(new Anim("idle", "Repos"), new Anim("renifle", "Renifle"), new Anim("marche", "Marche"), new Anim("course", "Course"), new Anim("morsure", "Morsure"), new Anim("griffe", "Griffe"), new Anim("mort", "Mort")),
+                    stats(List.of(
+                            new Stat("vie", "Vie", "PV", 1, 1000, 18, 1),
+                            new Stat("armure", "Armure", "", 0, 30, 0, 1),
+                            new Stat("recul", "Résistance au recul", "%", 0, 100, 0, 1),
+                            new Stat("taille", "Taille", "%", 50, 400, 100, 1),
+                            new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 4, 1),
+                            new Stat("griffe", "Dégâts de griffe", "PV", 0, 200, 3, 1),
+                            new Stat("cadence", "Délai entre attaques", "s", 5, 100, 16, 10),
+                            new Stat("marche", "Vitesse de marche", "blocs/s", 2, 60, 12, 10),
+                            new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 52, 10)),
+                            Maree.REGLAGES,
+                            Contagion.reglages(new Contagion.Base(Contagion.INFECTION, 12, 10, 1)),
+                            Apparitions.reglages(0, 45)),
+                    Comportement.settings(Comportement.AGRESSIF, 20, 16, 5, 8, 12, 40)),
             new Def(Rat.ID, "Rat", "Petit animal d'ambiance, discret", 0xD9908A, RAT,
                     List.of(new Variant("Classique", 0x5A5152), new Variant("Urbain", 0x7A5536),
                             new Variant("Albinos", 0xE6E2DC)),
@@ -625,6 +668,10 @@ public final class Mobs {
         modEventBus.addListener(Traine::register);
         NeoForge.EVENT_BUS.addListener(Traine::onMount);
         NeoForge.EVENT_BUS.addListener(Traine::onLogout);
+        // Rats mutants : la marée qui engloutit un joueur.
+        NeoForge.EVENT_BUS.addListener(Maree::onTick);
+        NeoForge.EVENT_BUS.addListener(Maree::onLogout);
+        NeoForge.EVENT_BUS.addListener(Maree::onStop);
         // Bandits : apparences et armes (menu Mob), dégâts de leurs balles.
         modEventBus.addListener(Bandits::register);
         modEventBus.addListener(BanditAdmin::register);
@@ -645,6 +692,7 @@ public final class Mobs {
         event.put(LOUP_MUTANT.get(), Fauve.createAttributes().build());
         event.put(OURS.get(), Fauve.createAttributes().build());
         event.put(OURS_MUTANT.get(), Fauve.createAttributes().build());
+        event.put(RAT_MUTANT.get(), Fauve.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
         event.put(CHIEN.get(), Chien.createAttributes().build());
         event.put(CHAT.get(), Chat.createAttributes().build());
@@ -669,6 +717,8 @@ public final class Mobs {
             event.accept(MEUTE_LOUPS_MUTANTS_EGG.get());
             event.accept(OURS_EGG.get());
             event.accept(OURS_MUTANT_EGG.get());
+            event.accept(RAT_MUTANT_EGG.get());
+            event.accept(NUEE_RATS_EGG.get());
             event.accept(BANDIT_EGG.get());
             event.accept(CHIEN_EGG.get());
             event.accept(CHAT_EGG.get());

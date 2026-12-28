@@ -60,6 +60,7 @@ public final class Apparitions {
             Map.entry(Loup.MUTANT, new Regle(3, 6, Milieu.FORET)),
             Map.entry(Ours.ID, new Regle(1, 1, Milieu.FORET)),
             Map.entry(Ours.MUTANT, new Regle(1, 1, Milieu.FORET)),
+            Map.entry(RatMutant.ID, new Regle(4, 8, Milieu.PRE)),
             // Chiens et chats : errants ; les mutants seulement si on leur met un nombre.
             Map.entry(Chien.ID, new Regle(1, 2, Milieu.PRE)),
             Map.entry(Chat.ID, new Regle(1, 1, Milieu.PRE)),

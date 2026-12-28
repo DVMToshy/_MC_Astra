@@ -78,6 +78,11 @@ public final class TraineClient {
         return e != null && e.getVehicle() instanceof Fossoyeur f ? f : null;
     }
 
+    /** Suis-je tenu, par un fossoyeur ou sous une marée de rats ? */
+    private static boolean tenu() {
+        return monstre(Minecraft.getInstance().player) != null || MareeClient.tenu();
+    }
+
     private static float doux(float t) {
         t = Mth.clamp(t, 0F, 1F);
         return t * t * (3F - 2F * t);
@@ -145,7 +150,7 @@ public final class TraineClient {
         }
     }
 
-    private static void commencer(Minecraft mc) {
+    static void commencer(Minecraft mc) {
         dernier = null;
         if (mc.screen instanceof AbstractContainerScreen<?>) mc.player.closeContainer();
         // Minecraft affiche « Appuyez sur … pour descendre » : ici il faut se débattre.
@@ -259,7 +264,7 @@ public final class TraineClient {
 
     @SubscribeEvent
     public static void onHand(RenderHandEvent event) {
-        if (monstre(Minecraft.getInstance().player) != null) event.setCanceled(true);
+        if (tenu()) event.setCanceled(true);
     }
 
     // --- Se débattre ------------------------------------------------------------------------------
@@ -267,7 +272,7 @@ public final class TraineClient {
     @SubscribeEvent
     public static void onKey(InputEvent.Key event) {
         Minecraft mc = Minecraft.getInstance();
-        if (event.getAction() != InputConstants.PRESS || mc.screen != null || monstre(mc.player) == null) return;
+        if (event.getAction() != InputConstants.PRESS || mc.screen != null || !tenu()) return;
         if (mc.options.keyLeft.matches(event.getKey(), event.getScanCode())) frapper(false);
         else if (mc.options.keyRight.matches(event.getKey(), event.getScanCode())) frapper(true);
     }
@@ -282,19 +287,19 @@ public final class TraineClient {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouse(InputEvent.MouseButton.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (monstre(mc.player) != null && mc.screen == null) event.setCanceled(true);
+        if (tenu() && mc.screen == null) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onClick(InputEvent.InteractionKeyMappingTriggered event) {
-        if (monstre(Minecraft.getInstance().player) == null) return;
+        if (!tenu()) return;
         event.setSwingHand(false);
         event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void onScreen(ScreenEvent.Opening event) {
-        if (monstre(Minecraft.getInstance().player) != null && event.getNewScreen() instanceof AbstractContainerScreen) event.setCanceled(true);
+        if (tenu() && event.getNewScreen() instanceof AbstractContainerScreen) event.setCanceled(true);
     }
 
     public static void couches(RegisterGuiLayersEvent event) {
@@ -310,15 +315,18 @@ public final class TraineClient {
     /** Les deux touches de part et d'autre de l'effort ; celle à presser est claire. */
     private static void dessiner(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
+        if (mc.options.hideGui) return;
+        MareeClient.voile(g);
+        if (!tenu()) return;
         Fossoyeur f = monstre(mc.player);
-        if (f == null || mc.options.hideGui) return;
+        float effort = f != null ? f.effort() : MareeClient.effort();
         Font font = mc.font;
         int w = 140, h = 9, x = (g.guiWidth() - w) / 2, y = Math.round(g.guiHeight() * 0.7F);
         Component titre = Ui.modernBig("Débats-toi !");
         g.drawString(font, titre, (g.guiWidth() - font.width(titre)) / 2, y - 19, 0xFFFFFFFF, true);
         Ui.smoothRound(g, x, y, w, h, 4, 0xB0101216);
-        int plein = Math.round((w - 2) * f.effort());
-        if (plein >= 5) Ui.smoothRound(g, x + 1, y + 1, plein, h - 2, 3, f.effort() > 0.7F ? 0xFF6FD08A : 0xFFE8E8E8);
+        int plein = Math.round((w - 2) * effort);
+        if (plein >= 5) Ui.smoothRound(g, x + 1, y + 1, plein, h - 2, 3, effort > 0.7F ? 0xFF6FD08A : 0xFFE8E8E8);
         boolean droite = dernier != null && !dernier;
         touche(g, font, mc.options.keyLeft, x - 6, y + h / 2, true, !droite);
         touche(g, font, mc.options.keyRight, x + w + 6, y + h / 2, false, droite);

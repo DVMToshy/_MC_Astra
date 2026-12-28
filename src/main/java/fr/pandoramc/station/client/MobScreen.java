@@ -19,6 +19,7 @@ import fr.pandoramc.mob.Comportement;
 import fr.pandoramc.mob.Contagion;
 import fr.pandoramc.mob.MobNetwork;
 import fr.pandoramc.mob.Mobs;
+import fr.pandoramc.mob.Maree;
 import fr.pandoramc.mob.Traine;
 import fr.pandoramc.mob.Zones;
 import java.util.LinkedHashSet;
@@ -521,7 +522,7 @@ public class MobScreen extends Screen {
         g.drawString(font, hint, ex + ew - font.width(hint), y, 0xFF8A8E95, false);
         y += 14;
         int q = (ew - 8) / 3;
-        List<Mobs.Stat> stats = d.stats().stream().filter(s -> !s.key().startsWith(Traine.CLE) && !s.key().startsWith(Contagion.CLE)
+        List<Mobs.Stat> stats = d.stats().stream().filter(s -> !s.key().startsWith(Traine.CLE) && !s.key().startsWith(Maree.CLE) && !s.key().startsWith(Contagion.CLE)
                 && !s.key().startsWith(Adoption.CLE)).toList();
         for (int i = 0; i < stats.size(); i++) {
             Mobs.Stat s = stats.get(i);
@@ -535,6 +536,7 @@ public class MobScreen extends Screen {
 
         y = renderAdoption(g, d, ex, y, ew, hx, hy);
         y = renderTraine(g, d, ex, y, ew, hx, hy);
+        y = renderMaree(g, d, ex, y, ew, hx, hy);
         y = renderContagion(g, d, ex, y, ew, hx, hy);
         y = renderBehaviour(g, d, ex, y, ew, hx, hy);
         y = renderLoot(g, d, ex, y, ew, hx, hy);
@@ -906,6 +908,22 @@ public class MobScreen extends Screen {
         y += (stats.size() + 2) / 3 * 32 + 2;
         String hint = value(d, Traine.CLE + "chance") == 0 ? "0 % : il n'attrape jamais les joueurs."
                 : "Le joueur se libère avec gauche et droite. Prise : ½ morsure, fin du trajet : 1 morsure.";
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, hint, ew)), ex, y, 0xFF8A8E95, false);
+        trier(before);
+        return y + 18;
+    }
+
+    /** Les rats mutants qui se rassemblent : combien, à quelle vitesse, et la difficulté pour se dégager. */
+    private int renderMaree(GuiGraphics g, Mobs.Def d, int ex, int y, int ew, int hx, int hy) {
+        List<Mobs.Stat> stats = d.stats().stream().filter(s -> s.key().startsWith(Maree.CLE)).toList();
+        if (stats.isEmpty()) return y;
+        int before = hits.size(), q = (ew - 8) / 3;
+        g.drawString(font, Ui.modernBold("Marée de rats"), ex, y, Ui.TEXT, false);
+        y += 14;
+        for (int i = 0; i < stats.size(); i++) reglage(g, d, stats.get(i), ex + (i % 3) * (q + 4), y + (i / 3) * 32, q, hx, hy);
+        y += (stats.size() + 2) / 3 * 32 + 2;
+        String hint = value(d, Maree.CLE + "nombre") < 2 ? "0 ou 1 rat : ils ne se rassemblent jamais."
+                : "Assez nombreux, ils engloutissent le joueur, qui se dégage avec gauche et droite.";
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, hint, ew)), ex, y, 0xFF8A8E95, false);
         trier(before);
         return y + 18;
