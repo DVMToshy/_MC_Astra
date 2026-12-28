@@ -148,7 +148,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     @Override
     protected void registerGoals() {
-        brain().install(goalSelector, targetSelector, new MeleeAttackGoal(this, 1.0, false) {
+        brain().install(goalSelector, targetSelector, new MeleeAttackGoal(this, 1.0, true) {
             @Override
             public boolean canUse() {
                 return brain().validTarget(getTarget()) && super.canUse();

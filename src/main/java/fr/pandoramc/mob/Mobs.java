@@ -294,7 +294,12 @@ public final class Mobs {
         return java.util.Arrays.stream(groupes).flatMap(List::stream).toList();
     }
 
-    public static final List<Def> DEFS = List.of(
+    @SafeVarargs
+    private static List<Def> defs(List<Def>... groupes) {
+        return java.util.Arrays.stream(groupes).flatMap(List::stream).toList();
+    }
+
+    public static final List<Def> DEFS = defs(List.of(
             new Def(Fossoyeur.ID, "Fossoyeur", "Bête mutante, rapide et hostile", 0x9A3F3B, FOSSOYEUR,
                     List.of(new Variant("Standard", 0x8A4A47), new Variant("Muté", 0x9C8A45),
                             new Variant("Cendré", 0xC4BCBD)),
@@ -451,7 +456,8 @@ public final class Mobs {
                             new Stat("course", "Vitesse de course", "blocs/s", 5, 120, 56, 10),
                             new Stat("morsure", "Dégâts de morsure", "PV", 0, 200, 5, 1)),
                             Adoption.reglages(ChatMutant.ESPECE, 60, 45, 3, 75, 120), Apparitions.reglages(0, 40)),
-                    Comportement.settings(Comportement.AGRESSIF, 16, 18, 5, 8, 12, 32)));
+                    Comportement.settings(Comportement.AGRESSIF, 16, 18, 5, 8, 12, 32))),
+            Gibier.defs());
 
     /** Réglages actuels (serveur : la sauvegarde ; client : la copie envoyée par le serveur). */
     private static volatile Map<String, Map<String, Integer>> values = Map.of();
@@ -492,6 +498,7 @@ public final class Mobs {
         event.put(MULOT.get(), Mulot.createAttributes().build());
         event.put(RATON_LAVEUR.get(), RatonLaveur.createAttributes().build());
         event.put(CHENILLE.get(), Chenille.createAttributes().build());
+        Gibier.attributs(event);
         event.put(VEILLEUR.get(), Veilleur.createAttributes().build());
         event.put(BANDIT.get(), Bandit.createAttributes().build());
         event.put(CHIEN.get(), Chien.createAttributes().build());
@@ -508,6 +515,7 @@ public final class Mobs {
             event.accept(MULOT_EGG.get());
             event.accept(RATON_LAVEUR_EGG.get());
             event.accept(CHENILLE_EGG.get());
+            Gibier.oeufs(event::accept);
             event.accept(VEILLEUR_EGG.get());
             event.accept(BANDIT_EGG.get());
             event.accept(CHIEN_EGG.get());
