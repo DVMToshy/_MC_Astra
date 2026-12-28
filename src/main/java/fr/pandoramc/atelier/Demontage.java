@@ -42,8 +42,21 @@ public final class Demontage {
     public record Butin(String item, int nombre, int chance) {
     }
 
-    /** {@code reussite} : chances en % d'ouvrir l'objet sans le casser ; {@code temps} : secondes de travail au moins. */
-    public record Fiche(String item, int reussite, int temps, List<Butin> butins) {
+    /** Un geste du mini-jeu ({@link #GESTES}) et combien de fois le réussir. */
+    public record Geste(String etape, int fois) {
+    }
+
+    /** Les gestes possibles pour ouvrir un objet, dans l'ordre où ils se jouent ; les pièces se récupèrent toujours ensuite. */
+    public static final List<String> GESTES = List.of("devisser", "decoudre", "casser", "forcer");
+    public static final int MAX_FOIS = 4;
+
+    /** {@code gestes} : le mini-jeu choisi par un admin ; vide = d'après les pièces. {@code reussite} : chances en % d'ouvrir l'objet sans le casser ; {@code temps} : secondes de travail au moins. */
+    public record Fiche(String item, int reussite, int temps, List<Butin> butins, List<Geste> gestes) {
+        /** Les gestes à jouer, choisis ou déduits des pièces. */
+        List<Geste> aJouer() {
+            return gestes.isEmpty() ? Etapes.gestes(butins) : gestes;
+        }
+
         Recette recette() {
             return new Recette(item, 1, temps, List.of(new Ingredient(item, 1)));
         }
@@ -118,7 +131,7 @@ public final class Demontage {
             String[] n = String.valueOf(butins[i + 1]).split("/");
             l.add(new Butin("pandoramc:" + butins[i], Integer.parseInt(n[0]), n.length > 1 ? Integer.parseInt(n[1]) : 100));
         }
-        return new Fiche("pandoramc:" + item, reussite, temps, List.copyOf(l));
+        return new Fiche("pandoramc:" + item, reussite, temps, List.copyOf(l), List.of());
     }
 
     /** Les objets « à démonter » du mod, et ce qui traîne de cassé ou d'usé. */
@@ -199,6 +212,9 @@ public final class Demontage {
                 l.add(bt);
             }
             t.put("Butins", l);
+            CompoundTag g = new CompoundTag();
+            f.gestes().forEach(e -> g.putInt(e.etape(), e.fois()));
+            if (!g.isEmpty()) t.put("Gestes", g);
             out.add(t);
         }
         tag.put("Fiches", out);
@@ -225,7 +241,9 @@ public final class Demontage {
                 if (l.size() >= MAX_BUTINS || !valide(id) || !dedans.add(id)) continue;
                 l.add(new Butin(id, Math.clamp(b.getInt("Nombre"), 1, Composants.MAX_NOMBRE), Math.clamp(b.getInt("Chance"), 1, 100)));
             }
-            out.add(new Fiche(item, Math.clamp(t.getInt("Reussite"), 1, 100), Math.clamp(t.getInt("Temps"), Composants.MIN_TEMPS, Composants.MAX_TEMPS), List.copyOf(l)));
+            CompoundTag g = t.getCompound("Gestes");
+            List<Geste> gestes = GESTES.stream().filter(n -> g.getInt(n) > 0).map(n -> new Geste(n, Math.min(g.getInt(n), MAX_FOIS))).toList();
+            out.add(new Fiche(item, Math.clamp(t.getInt("Reussite"), 1, 100), Math.clamp(t.getInt("Temps"), Composants.MIN_TEMPS, Composants.MAX_TEMPS), List.copyOf(l), gestes));
         }
         return List.copyOf(out);
     }

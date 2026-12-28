@@ -507,7 +507,13 @@ public class AtelierScreen extends Screen {
         Lighting.setupFor3DItems();
         RenderSystem.enableDepthTest();
         var items = minecraft.getItemRenderer();
-        if (alpha < 1) {
+        if (alpha < 1 && items.getModel(stack, minecraft.level, null, 0).isCustomRenderer()) {
+            // un vêtement ne sait pas être transparent : il reste dans l'ombre
+            RenderSystem.setShaderColor(0.4F, 0.42F, 0.46F, 1);
+            items.renderStatic(stack, ItemDisplayContext.FIXED, 0xF000F0, OverlayTexture.NO_OVERLAY, ps, g.bufferSource(), minecraft.level, 0);
+            g.flush();
+            RenderSystem.setShaderColor(1, 1, 1, 1);
+        } else if (alpha < 1) {
             // d'abord la profondeur seule : sinon les faces cachées se voient à travers
             RenderSystem.colorMask(false, false, false, false);
             items.renderStatic(stack, ItemDisplayContext.FIXED, 0xF000F0, OverlayTexture.NO_OVERLAY, ps, g.bufferSource(), minecraft.level, 0);

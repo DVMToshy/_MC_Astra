@@ -274,23 +274,23 @@ public final class Etapes {
 
     private static final Set<Matiere> MECANIQUES = EnumSet.of(Matiere.VIS, Matiere.CABLE, Matiere.CIRCUIT, Matiere.PILE, Matiere.LUMIERE, Matiere.ROUAGE);
 
-    /** Une étoffe se découd, un appareil se dévisse, une vitre ou un bouchon se force, le reste se casse ; puis on sort les pièces une à une. */
-    private static List<Etape> demontage(Recette r) {
-        Demontage.Fiche f = Demontage.fiche(r.item());
-        List<Demontage.Butin> butins = f == null ? List.of() : f.butins();
+    /** Une étoffe se découd, un appareil se dévisse, une vitre ou un bouchon se force, le reste se casse. */
+    public static List<Demontage.Geste> gestes(List<Demontage.Butin> butins) {
         List<Matiere> l = butins.stream().map(b -> Matiere.de(b.item())).toList();
         int total = butins.stream().mapToInt(Demontage.Butin::nombre).sum(), souple = butins.stream().filter(b -> Matiere.souple(b.item())).mapToInt(Demontage.Butin::nombre).sum();
+        boolean mecanique = l.stream().anyMatch(MECANIQUES::contains);
+        if (!mecanique && (l.contains(Matiere.VERRE) || l.contains(Matiere.LIQUIDE))) return List.of(new Demontage.Geste("forcer", 3));
+        boolean etoffe = !mecanique && souple * 2 > total;
+        Demontage.Geste premier = new Demontage.Geste(mecanique ? "devisser" : etoffe ? "decoudre" : "casser", 3), forcer = new Demontage.Geste("forcer", 2);
+        // une boucle, une plaque ou une coque tient encore au tissu
+        return mecanique || (etoffe ? souple < total : l.size() > 1) ? List.of(premier, forcer) : List.of(premier);
+    }
+
+    /** L'objet s'ouvre avec les gestes de sa fiche ; puis on sort les pièces une à une. */
+    private static List<Etape> demontage(Recette r) {
+        Demontage.Fiche f = Demontage.fiche(r.item());
         Suite s = new Suite();
-        if (l.stream().anyMatch(MECANIQUES::contains)) s.plus("devisser").plus("forcer");
-        else if (l.contains(Matiere.VERRE) || l.contains(Matiere.LIQUIDE)) s.plus("forcer", 3, "");
-        else if (souple * 2 > total) {
-            s.plus("decoudre");
-            // une boucle, une plaque ou une coque tient encore au tissu
-            if (souple < total) s.plus("forcer");
-        } else {
-            s.plus("casser");
-            if (l.size() > 1) s.plus("forcer");
-        }
+        for (Demontage.Geste g : f == null ? gestes(List.of()) : f.aJouer()) s.plus(g.etape(), g.fois(), "");
         return s.plus("extraire", f == null ? 1 : Math.clamp(f.visibles().size(), 1, 3), "").limiter(MAX);
     }
 

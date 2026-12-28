@@ -1,11 +1,14 @@
 package fr.pandoramc.station.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import fr.pandoramc.armes.Composants;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Demontage;
+import fr.pandoramc.atelier.Etapes;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -24,6 +27,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
     private static Fiche fiche(Demontage.Fiche d) {
         Fiche q = new Fiche(new Composants.Recette(d.item(), 1, d.temps(), List.of()));
         q.reussite = d.reussite();
+        d.gestes().forEach(e -> q.gestes.put(e.etape(), e.fois()));
         for (Demontage.Butin b : d.butins()) {
             Ing i = new Ing(b.item(), b.nombre());
             i.chance = b.chance();
@@ -33,8 +37,49 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
     }
 
     private static Demontage.Fiche ecrire(Fiche q) {
-        return new Demontage.Fiche(q.item, q.reussite, q.temps, q.ingredients.stream().map(i -> new Demontage.Butin(i.item, i.nombre, i.chance)).toList());
+        return new Demontage.Fiche(q.item, q.reussite, q.temps, q.ingredients.stream().map(i -> new Demontage.Butin(i.item, i.nombre, i.chance)).toList(), gestes(q));
     }
+
+    /** Le mini-jeu choisi, dans l'ordre où il se joue ; vide = automatique. */
+    private static List<Demontage.Geste> gestes(Fiche q) {
+        return Demontage.GESTES.stream().filter(e -> q.gestes.getOrDefault(e, 0) > 0).map(e -> new Demontage.Geste(e, q.gestes.get(e))).toList();
+    }
+
+    /** Le mini-jeu : combien de fois chaque geste. Tant qu'on n'y touche pas, il suit les pièces récupérées. */
+    private int miniJeu(GuiGraphics g, Fiche q, int x, int y, int w, int mx, int my) {
+        boolean auto = q.gestes.isEmpty();
+        g.drawString(font, Ui.modernBig("Mini-jeu"), x, y, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, auto ? "automatique, d'après les pièces" : "choisi pour cet objet", w - 70)), x + 62, y + 1, 0xFF8A8E95, false);
+        y += 15;
+        Map<String, Integer> joues = new HashMap<>(q.gestes);
+        if (auto) Etapes.gestes(ecrire(q).butins()).forEach(e -> joues.put(e.etape(), e.fois()));
+        int half = (w - 8) / 2;
+        for (int i = 0; i < Demontage.GESTES.size(); i++) {
+            String e = Demontage.GESTES.get(i);
+            int n = joues.getOrDefault(e, 0), cx = x + i % 2 * (half + 8), cy = y + i / 2 * 23;
+            Ui.smoothRound(g, cx, cy, half, 20, 6, n > 0 ? 0x1CFFFFFF : 0x0AFFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, NOMS.get(i), half - 72)), cx + 7, ty(cy, 20), n > 0 ? Ui.TEXT : 0xFF7E8289, false);
+            compteur(g, n == 0 ? "non" : n + " ×", cx + half - 64, cy + 2, 62, mx, my, d -> {
+                int v = Math.clamp(n + Integer.signum(d), 0, Demontage.MAX_FOIS);
+                if (v == 0 && joues.values().stream().mapToInt(k -> k).sum() == n) {
+                    toast("Garde au moins un geste");
+                    return;
+                }
+                joues.put(e, v);
+                q.gestes.clear();
+                q.gestes.putAll(joues);
+            });
+        }
+        y += 46;
+        if (!auto) {
+            bouton(g, "Remettre en automatique", Ui.TEXT, x, y, mx, my, () -> change(q.gestes::clear));
+            y += 22;
+        }
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Puis le joueur récupère les pièces une à une.", w)), x, y, 0xFF8A8E95, false);
+        return y + 17;
+    }
+
+    private static final List<String> NOMS = List.of("Dévisser", "Découdre", "Casser", "Forcer");
 
     @Override
     List<Runnable> listeners() {
@@ -114,6 +159,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
             });
             y += 22;
         }
+        y = miniJeu(g, q, x, y + 4, w, mx, my);
         int bx = x;
         Demontage.Fiche base = Demontage.defauts().stream().filter(d -> d.item().equals(q.item)).findFirst().orElse(null);
         if (base != null) bx += bouton(g, "Réglage de base", Ui.TEXT, bx, y, mx, my, () -> change(() -> {

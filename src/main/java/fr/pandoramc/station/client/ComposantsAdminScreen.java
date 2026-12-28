@@ -1,7 +1,9 @@
 package fr.pandoramc.station.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.IntConsumer;
@@ -51,6 +53,8 @@ public class ComposantsAdminScreen extends Screen {
         int nombre, temps;
         /** Au désassemblage : les chances de réussite, en %. */
         int reussite = 80;
+        /** Au désassemblage : les gestes du mini-jeu et leur nombre ; vide = automatique. */
+        final Map<String, Integer> gestes = new HashMap<>();
         final List<Ing> ingredients = new ArrayList<>();
         /** Pour un craft de forge : les seules forges qui le font ; vide = toutes. */
         final Set<String> forges = new TreeSet<>();
