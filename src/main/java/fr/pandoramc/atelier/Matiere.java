@@ -24,20 +24,20 @@ enum Matiere {
     CIRCUIT("circuit*", "fusible", "interrupteur", "antenne", "ecran", "camera", "telecommande", "parleur", "aimant", "redstone", "repeater", "comparator"),
     PILE("pile", "batterie", "battery"),
     LUMIERE("ampoule", "lampe", "phare", "neon", "glowstone", "lantern"),
-    ROUAGE("engrenage", "roulement", "ressort", "courroie", "poulie", "moteur", "ventilateur", "piston", "pompe", "gear*", "spring"),
-    CAOUTCHOUC("caoutchouc", "pneu", "rubber"),
+    ROUAGE("engrenage", "roulement", "ressort", "courroie", "poulie", "mecanisme", "moteur", "ventilateur", "piston", "pompe", "gear*", "spring"),
+    CAOUTCHOUC("caoutchouc", "pneu", "semelle*", "rubber"),
     TUYAU("tuyau*", "tube*", "pipe*", "canon"),
     LAME("lame", "couteau*", "croc*", "griffe*", "corne*", "incisives", "epines", "silex", "flint", "scalpel"),
-    VERRE("verre", "vitre", "glass*", "bocal", "fiole"),
-    CORDE("bobine&fer", "corde", "ficelle", "lacet*", "liane", "tendons", "rope*", "lead"),
+    VERRE("verre", "vitre", "plexiglas", "glass*", "bocal", "fiole"),
+    CORDE("bobine&fer", "corde", "ficelle", "lacet*", "liane", "tendons", "sangle*", "elastique*", "rope*", "lead"),
     FIL("bobine", "fil", "soie", "string", "thread*"),
     FERRAILLE("ferraille", "rouille*", "conserve", "canette*", "scrap*"),
-    TOLE("tole", "plaque", "acier", "fer", "cuivre", "metal", "lingot*", "iron", "copper", "steel", "ingot"),
+    TOLE("tole", "plaque", "acier", "fer", "cuivre", "metal", "or", "lingot*", "iron", "copper", "steel", "ingot"),
     BRANCHE("buche*", "branche*", "baton*", "manche*", "tige", "stick", "log", "logs"),
     BOIS("planche*", "bois", "palette*", "contreplaque", "plank*", "wood*", "ecorce"),
-    CUIR("cuir*", "peau*", "leather", "hide"),
-    TISSU("tissu*", "bache*", "toile*", "drap*", "laine", "coton", "vetement*", "bandage*", "compresse*", "wool", "carpet", "cloth"),
-    LIQUIDE("eau", "burette", "graisse", "desinfectant", "alcool", "bourbon", "biere", "serum", "vaccin", "morphine", "huile", "miel", "bouteille*", "sang", "lait", "water", "potion", "goutte"),
+    CUIR("cuir*", "peau*", "fourrure*", "leather", "hide"),
+    TISSU("tissu*", "bache*", "toile*", "drap*", "laine", "coton", "fibre", "vetement*", "bandage*", "compresse*", "wool", "carpet", "cloth"),
+    LIQUIDE("eau", "teinture*", "encre", "javel", "burette", "graisse", "desinfectant", "alcool", "bourbon", "biere", "serum", "vaccin", "morphine", "huile", "miel", "bouteille*", "sang", "lait", "water", "potion", "goutte"),
     PLANTE("feuille", "fleur", "petale", "racine*", "brins", "champignon*", "chapeau", "marguerite", "trefle", "fougere", "mousse", "bulbe", "clochette", "spores", "mures", "morille",
             "cepe*", "coulemelle*", "girolle*", "pleurote*", "shiitake*", "polypore", "quenouille", "graines", "mycelium", "flower", "leaves", "seeds"),
     SEC("poudre*", "sel", "sucre", "cendre*", "charbon", "engrais", "platre", "ciment", "doliprane", "antibiotiques", "vitamines", "medicaments", "pastille*", "farine", "coal", "sugar", "dust"),
@@ -58,6 +58,8 @@ enum Matiere {
     static Matiere de(String id) {
         return MEMOIRE.computeIfAbsent(id, i -> {
             List<String> l = mots(i);
+            // une plaque de mousse n'est ni du métal, ni une plante
+            if (l.contains("plaque") && l.contains("mousse")) return TISSU;
             for (Matiere m : values()) for (String[] tous : m.mots) if (Arrays.stream(tous).allMatch(mot -> l.stream().anyMatch(x -> reconnait(mot, x)))) return m;
             return PIECE;
         });
