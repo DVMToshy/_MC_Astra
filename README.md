@@ -77,6 +77,14 @@ Il faut Java installé sur l'ordinateur pour ouvrir l'installeur (n'importe quel
 
 Tu peux aussi prendre juste `pandoramc-X.Y.Z.jar` dans la Release et le glisser dans le dossier `mods` d'une installation NeoForge 1.21.1 existante.
 
+## La carte du comté de Harlan
+
+Créer un monde en survie donne la carte (12 000 × 12 000 blocs) au lieu d'un monde au hasard. Pour un monde habituel : onglet **Monde**, bouton **Type de monde**.
+
+La carte (415 Mo) n'est pas dans le `.jar` : elle est dans la branche `carte-harlan-1` (à ne pas supprimer), et le jeu la télécharge une seule fois, au premier monde créé, dans `cartes/` à côté du dossier `saves`.
+
+La carte est construite pour un pack de textures (`resourcepacks/harlan`). Il change les blocs de Minecraft : le mod le met donc tout seul sur les mondes de Harlan, en solo comme sur un serveur, et l'enlève sur les autres.
+
 ## Publier une nouvelle version
 
 Change `mod_version` dans `gradle.properties` puis fusionne sur `main` : GitHub compile tout et crée automatiquement une Release avec le mod et l'installeur. Chaque build est aussi téléchargeable dans l'onglet **Actions** (section *Artifacts*).
@@ -120,3 +128,4 @@ Le plus confortable est **IntelliJ IDEA Community** : *File > Open*, choisis le 
 - Sons du Fossoyeur : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
 - Sons du Veilleur (le Sombre) : effets sonores créés avec [elevenlabs.io](https://elevenlabs.io) (offre gratuite, usage non commercial).
 - Symboles des blasons de faction : icônes de [game-icons.net](https://game-icons.net) (Lorc, Delapouite et contributeurs), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), converties en images 64 x 64.
+- Textures de la carte de Harlan : « The Last Of Us - Apocalyptic Resourcepack » d'Emiel97 ([planetminecraft.com](https://www.planetminecraft.com/texture-pack/the-last-of-us---apocalyptic-resourcepack-18/)), avec son accord, adaptées à la 1.21.1. Ses tableaux et ses sons ne sont pas repris.
