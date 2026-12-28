@@ -25,6 +25,9 @@ public class RatModel extends EntityModel<Rat> {
     private final int head;
     /** Os de la tête et de la queue : les seuls à bouger pour un geste fait assis ou couché. */
     private final boolean[] extremities;
+    /** Os du collier, dessiné seulement sur un animal apprivoisé ; -1 si le modèle n'en a pas. */
+    private final int collar;
+    private boolean collarShown = false;
     /** Grossissement de la tête (petits). */
     private float headScale = 1F;
     private final Quaternionf rotation = new Quaternionf();
@@ -41,6 +44,7 @@ public class RatModel extends EntityModel<Rat> {
         pose = new float[geo.bones() * 7];
         other = new float[geo.bones() * 7];
         head = geo.bone("tete");
+        collar = geo.bone("collier");
         extremities = new boolean[geo.bones()];
         for (int i = 0; i < extremities.length; i++) {
             String name = geo.names[i];
@@ -56,6 +60,7 @@ public class RatModel extends EntityModel<Rat> {
     @Override
     public void setupAnim(Rat entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
         plain = false;
+        collarShown = entity.collier();
         headScale = 1F + 0.35F * entity.enfance();
         if (geo.bones() == 0) return;
         MobGeo.Anim idle = geo.anim("idle");
@@ -108,8 +113,8 @@ public class RatModel extends EntityModel<Rat> {
             float w = Math.min(1F, Math.min(sniffFrame / 3F, (sniff.frames() - 1 - sniffFrame) / 3F)) ;
             // En boule, même poussé par le coup, il le reste.
             boolean ball = entity.gesteAnim.equals("boule");
-            // Une morsure se voit aussi en pleine course ; les autres gestes se font à l'arrêt.
-            boolean bite = entity.gesteAnim.equals("morsure");
+            // Une attaque se voit aussi en pleine course ; les autres gestes se font à l'arrêt.
+            boolean bite = entity.gesteAnim.equals("morsure") || entity.gesteAnim.equals("griffe");
             if (!ball && !bite) w *= 1F - moving;
             geo.sample(sniff, sniffFrame, false, other);
             geo.blend(pose, other, w, held > 0.5F || bite && moving > 0.5F ? extremities : null);
@@ -176,6 +181,7 @@ public class RatModel extends EntityModel<Rat> {
     }
 
     private void draw(int bone, float[][] faces, PoseStack poseStack, VertexConsumer buffer, int light, int overlay, int color) {
+        if (bone == collar && !collarShown) return;
         int o = bone * 7;
         poseStack.pushPose();
         poseStack.translate(pose[o], pose[o + 1], pose[o + 2]);

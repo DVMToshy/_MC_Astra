@@ -276,7 +276,7 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
         level().broadcastEntityEvent(this, (byte) (EVENT_GESTE + geste));
     }
 
-    /** Le geste joué quand il attaque (numéro dans {@link #gestes()}), ou -1. */
+    /** Le geste joué quand il attaque (numéro dans {@link #gestes()}), ou -1 ; les animations « morsure » et « griffe » se voient aussi en courant. */
     protected int gesteAttaque() {
         return -1;
     }
@@ -292,6 +292,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     /** Animation en boucle qui remplace le repos (assis, couché…), ou null. Lue côté client : elle doit venir de données synchronisées. */
     public @Nullable String poseTenue() {
         return null;
+    }
+
+    /** Son collier se voit (os « collier » du modèle). */
+    public boolean collier() {
+        return false;
     }
 
     /** 1 = nouveau-né, 0 = adulte : le modèle lui fait une plus grosse tête. */

@@ -420,6 +420,11 @@ public abstract class Adoptable extends Rat implements OwnableEntity {
     }
 
     @Override
+    public boolean collier() {
+        return estApprivoise();
+    }
+
+    @Override
     public @Nullable String poseTenue() {
         if (etat(DORT)) return "dort";
         return etat(COUVE) || estApprivoise() && ordre() == Ordre.ASSIS ? "assis" : null;
