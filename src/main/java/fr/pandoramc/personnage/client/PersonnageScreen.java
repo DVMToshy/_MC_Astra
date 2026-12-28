@@ -269,6 +269,7 @@ public class PersonnageScreen extends Screen {
                 if (questions == null) questions = new QuestionsEtape(this, tirage, wide, slimModel);
                 if (step == 2) questions.entrer(look, femme, prenom());
             }
+            if (step == DEPART) entrerDepart();
         }
     }
 
@@ -364,6 +365,15 @@ public class PersonnageScreen extends Screen {
         });
     }
 
+    private void entrerDepart() {
+        depart.entrer(look, questions != null ? questions.voie() : null);
+    }
+
+    /** Le modèle à la carrure du personnage. */
+    PlayerModel<LivingEntity> modele() {
+        return look.slim ? slimModel : wide;
+    }
+
     private void go(int target) {
         if (target > 0 && (prenom().isEmpty() || nom().isEmpty())) {
             step = 0;
@@ -371,6 +381,7 @@ public class PersonnageScreen extends Screen {
             focus = prenom().isEmpty() ? 1 : 2;
         } else {
             if (target == 2 && step != 2) questions.entrer(look, femme, prenom());
+            if (target == DEPART && step != DEPART) entrerDepart();
             step = target;
             error = "";
             focus = 0;
@@ -637,7 +648,7 @@ public class PersonnageScreen extends Screen {
     }
 
     private void renderModel(GuiGraphics g, float cx, float feetY, float s) {
-        PlayerModel<LivingEntity> model = look.slim ? slimModel : wide;
+        PlayerModel<LivingEntity> model = modele();
         model.young = false;
         model.crouching = false;
         model.riding = false;
@@ -1457,6 +1468,7 @@ public class PersonnageScreen extends Screen {
             minecraft.getTextureManager().release(tattooSheet);
             texture = null;
             if (questions != null) questions.fermer();
+            if (depart != null) depart.fermer();
         }
         super.removed();
     }

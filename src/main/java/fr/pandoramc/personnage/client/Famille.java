@@ -114,7 +114,7 @@ final class Famille {
         }
     }
 
-    private static int couleur(String hex) {
+    static int couleur(String hex) {
         return Integer.parseInt(hex.substring(1), 16);
     }
 
@@ -189,7 +189,7 @@ final class Famille {
     // --- Habits ---------------------------------------------------------------------------------
 
     /** Peint un haut, un pantalon et des chaussures sur un skin. Coordonnées en pixels d'un skin 64 × 64. */
-    private static int[] habiller(int[] peau, boolean slim, int haut, int bas, boolean manchesCourtes, boolean tablier) {
+    static int[] habiller(int[] peau, boolean slim, int haut, int bas, boolean manchesCourtes, boolean tablier) {
         int[] px = peau.clone();
         // rien par-dessus les habits
         for (int[] r : new int[][] {{16, 32, 24, 16}, {40, 32, 16, 16}, {48, 48, 16, 16}, {0, 32, 16, 16}, {0, 48, 16, 16}}) {
