@@ -1,7 +1,11 @@
 package fr.pandoramc.generateur;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import com.mojang.brigadier.context.CommandContext;
 
+import fr.pandoramc.content.GiantPartBlock;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -10,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -25,10 +30,19 @@ import net.neoforged.neoforge.event.level.ExplosionEvent;
 public final class Protection {
     private Protection() {}
 
+    /** Le générateur qui occupe cette case (la sienne ou un de ses morceaux), ou null. */
+    private static BlockPos generateur(ServerLevel level, BlockPos p) {
+        BlockState s = level.getBlockState(p);
+        if (s.getBlock() instanceof GiantPartBlock) s = level.getBlockState(p = GiantPartBlock.main(s, p));
+        return s.getBlock() instanceof GeneratorBlock ? p.immutable() : null;
+    }
+
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getState().getBlock() instanceof GeneratorBlock)) return;
-        String key = Bases.key(level, event.getPos());
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        BlockPos gen = generateur(level, event.getPos());
+        if (gen == null) return;
+        String key = Bases.key(level, gen);
         if (!Bases.protege(level.getServer(), key)) return;
         event.setCanceled(true);
         if (event.getPlayer() instanceof ServerPlayer sp) {
@@ -41,8 +55,15 @@ public final class Protection {
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
-        event.getAffectedBlocks().removeIf(p -> level.getBlockState(p).getBlock() instanceof GeneratorBlock
-                && (Piece.CHASSIS.dans(level.getBlockState(p).getValue(GeneratorBlock.PIECES)) || Bases.protege(level.getServer(), Bases.key(level, p))));
+        // Les gros générateurs occupent plusieurs cases : elles résistent ou sautent toutes ensemble.
+        Set<BlockPos> touches = new LinkedHashSet<>();
+        event.getAffectedBlocks().removeIf(p -> {
+            BlockPos gen = generateur(level, p);
+            if (gen == null) return false;
+            if (!Piece.CHASSIS.dans(level.getBlockState(gen).getValue(GeneratorBlock.PIECES)) && !Bases.protege(level.getServer(), Bases.key(level, gen))) touches.add(gen);
+            return true;
+        });
+        event.getAffectedBlocks().addAll(touches);
     }
 
     @SubscribeEvent
@@ -65,7 +86,7 @@ public final class Protection {
         BlockPos gen = at;
         if (gen == null && src.getEntity() instanceof ServerPlayer p) {
             HitResult hit = p.pick(8.0, 0f, false);
-            if (hit instanceof BlockHitResult bh && level.getBlockState(bh.getBlockPos()).getBlock() instanceof GeneratorBlock) gen = bh.getBlockPos();
+            if (hit instanceof BlockHitResult bh) gen = generateur(level, bh.getBlockPos());
         }
         if (gen == null) gen = Bases.nearest(level, BlockPos.containing(src.getPosition()));
         if (gen == null || !(level.getBlockState(gen).getBlock() instanceof GeneratorBlock)) {

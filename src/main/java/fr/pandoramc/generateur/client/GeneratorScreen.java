@@ -190,7 +190,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             Ui.smoothRound(g, x0 + r[0], y0 + r[1], 4, 4, 2, 0xFF8C6810);
         }
         g.drawString(font, Ui.modernBold("KORVAN"), x0 + 14, y0 + 8, INK, false);
-        g.drawString(font, Ui.modern("40 kVA"), x0 + 16 + font.width(Ui.modernBold("KORVAN")), y0 + 8, 0xFF5A4410, false);
+        g.drawString(font, Ui.modern(menu.modele().puissance), x0 + 16 + font.width(Ui.modernBold("KORVAN")), y0 + 8, 0xFF5A4410, false);
         String name = title.getString();
         Component n = Ui.modern(font.plainSubstrByWidth(name, 100));
         g.drawString(font, n, x0 + w - 14 - font.width(n), y0 + 8, 0xFF5A4410, false);

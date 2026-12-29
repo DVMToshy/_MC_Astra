@@ -412,7 +412,7 @@ public class TuyauBlock extends ContentBlock implements SimpleWaterloggedBlock, 
     /** Les cases d'une machine : son bloc, et le morceau du dessus si elle est haute ; toutes ses cases pour une machine à eau. */
     public static List<BlockPos> cases(BlockGetter level, BlockPos p) {
         BlockState s = level.getBlockState(p);
-        if (s.getBlock() instanceof EauBlock || s.getBlock() instanceof FuelSourceBlock) return ((ContentBlock) s.getBlock()).cases(s, p);
+        if (s.getBlock() instanceof EauBlock || s.getBlock() instanceof FuelSourceBlock || s.getBlock() instanceof GeneratorBlock) return ((ContentBlock) s.getBlock()).cases(s, p);
         BlockState h = level.getBlockState(p.above());
         return h.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(h, p.above()).equals(p) ? List.of(p, p.above()) : List.of(p);
     }
