@@ -79,9 +79,9 @@ Tu peux aussi prendre juste `pandoramc-X.Y.Z.jar` dans la Release et le glisser 
 
 ## La carte du comté de Harlan
 
-Créer un monde en survie donne la carte (12 000 × 12 000 blocs) au lieu d'un monde au hasard. Pour un monde habituel : onglet **Monde**, bouton **Type de monde**.
+Créer un monde en survie donne la carte (12 000 × 12 000 blocs, entourée de forêts et de montagnes) au lieu d'un monde au hasard. Pour un monde habituel : onglet **Monde**, bouton **Type de monde**.
 
-La carte (415 Mo) n'est pas dans le `.jar` : elle est dans la branche `carte-harlan-1` (à ne pas supprimer), et le jeu la télécharge une seule fois, au premier monde créé, dans `cartes/` à côté du dossier `saves`.
+La carte (765 Mo) n'est pas dans le `.jar` : elle est dans la branche `carte-harlan-2` (à ne pas supprimer, tout comme `carte-harlan-1`, l’ancienne), et le jeu la télécharge une seule fois, au premier monde créé, dans `cartes/` à côté du dossier `saves`.
 
 La carte est construite pour un pack de textures (`resourcepacks/harlan`). Il change les blocs de Minecraft : le mod le met donc tout seul sur les mondes de Harlan, en solo comme sur un serveur, et l'enlève sur les autres.
 
