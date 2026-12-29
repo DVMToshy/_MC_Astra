@@ -42,9 +42,10 @@ public class AgricultureScreen extends Screen {
     private long toastAt = -TOAST_MS;
     private String toast = "";
 
-    /** L'agriculture, sans la page de l'eau qui a sa propre tuile. */
+    /** L'agriculture, sans les pages de l'eau et des armes qui ont leur propre tuile. */
     public AgricultureScreen(Screen parent) {
-        this(parent, "Agriculture", AgriReglages.PAGES.stream().filter(p -> !p.id().equals(fr.pandoramc.eau.Machine.PAGE)).toList());
+        this(parent, "Agriculture", AgriReglages.PAGES.stream()
+                .filter(p -> !p.id().equals(fr.pandoramc.eau.Machine.PAGE) && !p.id().equals(fr.pandoramc.armes.Impacts.PAGE)).toList());
     }
 
     /** Une seule page, sous son propre titre. */

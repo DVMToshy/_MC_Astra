@@ -162,6 +162,9 @@ public class PandoraMC {
         fr.pandoramc.agriculture.Agriculture.register(modEventBus);
         // Eau : récupérateurs, traitements, bouteilles (F6 › Systèmes › Eau).
         fr.pandoramc.eau.Eau.register(modEventBus);
+        // Impacts de balles qui restent (F6 › Systèmes › Armes).
+        fr.pandoramc.armes.Impacts.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Impacts.class);
         // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.
         fr.pandoramc.labo.Labo.register(modEventBus);
         // Livres tutoriels (guide_<nom>).

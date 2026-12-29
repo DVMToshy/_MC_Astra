@@ -12,7 +12,8 @@
     "InventoryMenuMixin",
     "InventoryMixin",
     "LivingEntityMixin",
-    "SlotMixin"
+    "SlotMixin",
+    "TaczBalleMixin"
   ],
   "client": [
     "client.AbstractClientPlayerMixin",
@@ -30,6 +31,7 @@
     "client.ModelPartMixin",
     "client.PlayerInfoMixin",
     "client.PlayerRendererMixin",
+    "client.TaczImpactMixin",
     "client.TaczPortMixin"
   ],
   "injectors": {
