@@ -5,8 +5,10 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -22,6 +24,7 @@ import com.mojang.serialization.Codec;
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.content.ContentBlock;
 import fr.pandoramc.content.GiantPartBlock;
+import fr.pandoramc.epave.EpaveBlock;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -222,7 +225,7 @@ public final class Siphon {
         }
         BlockState autre = t == null || t.level != level ? null : level.getBlockState(t.pos);
         boolean paire = autre != null && (bidon ? reservoir(autre) != null : autre.getBlock() instanceof BidonBlock);
-        level.playSound(null, pos, bidon ? SoundEvents.COPPER_PLACE : SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.7F, 1.4F);
+        level.playSound(null, pos, SoundEvents.COPPER_PLACE, SoundSource.BLOCKS, 0.7F, 1.4F);
         if (!paire) {
             TENUS.put(p.getUUID(), new Tenu(level, pos));
             dire(p, bidon ? "Branche maintenant l’autre bout sur l’épave" : "Branche maintenant l’autre bout sur un jerrican vide posé à côté");
@@ -278,6 +281,7 @@ public final class Siphon {
         if (server.getTickCount() % CADENCE != 0) return;
         Donnees d = Donnees.get(server);
         for (ServerLevel level : server.getAllLevels()) {
+            trappes(level);
             List<Lien> liens = d.liens(level);
             boolean change = false;
             for (int i = liens.size() - 1; i >= 0; i--) {
@@ -309,12 +313,34 @@ public final class Siphon {
         }
     }
 
+    /** La trappe à essence d'une épave est ouverte tant qu'un siphon y est accroché, puis se referme. */
+    private static void trappes(ServerLevel level) {
+        Donnees d = Donnees.get(level.getServer());
+        Set<BlockPos> voulues = new HashSet<>(), ouvertes = d.trappes(level);
+        for (Lien l : d.liens(level)) voulues.add(l.epave);
+        for (Tenu t : TENUS.values()) if (t.level == level && level.isLoaded(t.pos) && reservoir(level.getBlockState(t.pos)) != null) voulues.add(t.pos);
+        for (BlockPos p : voulues) {
+            if (ouvertes.contains(p) || !level.isLoaded(p)) continue;
+            EpaveBlock.ouvrir(level, p, "trappe", true);
+            ouvertes.add(p);
+            d.setDirty();
+        }
+        // Une épave pas chargée sera refermée quand quelqu'un reviendra.
+        if (ouvertes.removeIf(p -> {
+            if (voulues.contains(p) || !level.isLoaded(p)) return false;
+            EpaveBlock.ouvrir(level, p, "trappe", false);
+            return true;
+        })) d.setDirty();
+    }
+
     // ---- ce qu'on garde ----
 
     static final class Donnees extends SavedData {
         /** Litres restants des épaves déjà siphonnées : monde|position. */
         private final Map<String, Integer> restes = new HashMap<>();
         private final Map<String, List<Lien>> liens = new HashMap<>();
+        /** Trappes ouvertes par un siphon, à refermer ensuite. */
+        private final Map<String, Set<BlockPos>> trappes = new HashMap<>();
 
         static Donnees get(MinecraftServer server) {
             return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(Donnees::new, Donnees::lire, null), "pandoramc_siphons");
@@ -322,6 +348,10 @@ public final class Siphon {
 
         List<Lien> liens(ServerLevel level) {
             return liens.computeIfAbsent(level.dimension().location().toString(), k -> new ArrayList<>());
+        }
+
+        Set<BlockPos> trappes(ServerLevel level) {
+            return trappes.computeIfAbsent(level.dimension().location().toString(), k -> new HashSet<>());
         }
 
         private static String cle(ServerLevel level, BlockPos pos) {
@@ -343,7 +373,12 @@ public final class Siphon {
 
         private static Donnees lire(CompoundTag tag, HolderLookup.Provider registries) {
             Donnees d = new Donnees();
-            CompoundTag r = tag.getCompound("restes"), l = tag.getCompound("liens");
+            CompoundTag r = tag.getCompound("restes"), l = tag.getCompound("liens"), o = tag.getCompound("trappes");
+            for (String k : o.getAllKeys()) {
+                Set<BlockPos> x = new HashSet<>();
+                for (long p : o.getLongArray(k)) x.add(BlockPos.of(p));
+                d.trappes.put(k, x);
+            }
             for (String k : r.getAllKeys()) d.restes.put(k, r.getInt(k));
             for (String k : l.getAllKeys()) {
                 List<Lien> x = new ArrayList<>();
@@ -358,7 +393,10 @@ public final class Siphon {
 
         @Override
         public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-            CompoundTag r = new CompoundTag(), l = new CompoundTag();
+            CompoundTag r = new CompoundTag(), l = new CompoundTag(), o = new CompoundTag();
+            trappes.forEach((k, v) -> {
+                if (!v.isEmpty()) o.putLongArray(k, v.stream().mapToLong(BlockPos::asLong).toArray());
+            });
             restes.forEach(r::putInt);
             liens.forEach((k, v) -> {
                 ListTag x = new ListTag();
@@ -373,6 +411,7 @@ public final class Siphon {
             });
             tag.put("restes", r);
             tag.put("liens", l);
+            tag.put("trappes", o);
             return tag;
         }
     }
@@ -396,6 +435,7 @@ public final class Siphon {
     }
 
     private static void envoyer(ServerLevel level) {
+        trappes(level);
         PacketDistributor.sendToPlayersInDimension(level, etat(level));
     }
 
