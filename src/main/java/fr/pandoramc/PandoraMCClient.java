@@ -59,6 +59,8 @@ public class PandoraMCClient {
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.epave.client.EpaveModel::registerModels);
+        // Générateurs : pièces montées ajoutées au modèle, avant l'agrandissement des plus gros.
+        modEventBus.addListener(fr.pandoramc.generateur.client.GeneratorModel::wrap);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
         modEventBus.addListener(fr.pandoramc.content.client.GiantModel::wrap);
         modEventBus.addListener(fr.pandoramc.flore.client.PousseModel::wrap);
@@ -67,7 +69,6 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::registerModels);
         modEventBus.addListener(fr.pandoramc.agriculture.client.BacModel::wrap);
         modEventBus.addListener(fr.pandoramc.agriculture.client.TuyauModel::wrap);
-        modEventBus.addListener(fr.pandoramc.generateur.client.GeneratorModel::wrap);
         modEventBus.addListener(fr.pandoramc.agriculture.client.RampeModel::wrap);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::registerModels);
         modEventBus.addListener(fr.pandoramc.cadre.client.CadreModel::wrap);
@@ -145,6 +146,8 @@ public class PandoraMCClient {
         fr.pandoramc.ecriture.Ecriture.open = fr.pandoramc.ecriture.client.FeuilleScreen::open;
         // Réparation du groupe électrogène (tournevis).
         fr.pandoramc.generateur.Reparation.opener = fr.pandoramc.generateur.client.ReparationScreen::open;
+        fr.pandoramc.carburant.client.SiphonClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.carburant.client.SiphonClient.class);
         fr.pandoramc.carburant.Pompage.opener = fr.pandoramc.carburant.client.PompageScreen::open;
         fr.pandoramc.generateur.Carburant.opener = fr.pandoramc.generateur.client.MaintenanceScreen::open;
         // Carnet de recettes : écran (clic droit sur le carnet) et petites notifications.

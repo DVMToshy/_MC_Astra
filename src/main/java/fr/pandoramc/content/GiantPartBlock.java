@@ -137,6 +137,14 @@ public class GiantPartBlock extends Block {
         super.entityInside(state, level, pos, entity);
     }
 
+    /** Générateur : aussi long à casser par un morceau que par son bloc (châssis renforcé). */
+    @Override
+    protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+        BlockPos m = main(state, pos);
+        BlockState main = level.getBlockState(m);
+        return main.getBlock() instanceof fr.pandoramc.generateur.GeneratorBlock ? main.getDestroyProgress(player, level, m) : super.getDestroyProgress(state, player, level, pos);
+    }
+
     /** Casser un morceau casse le bloc posé (qui enlève ensuite tous ses morceaux). */
     @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {

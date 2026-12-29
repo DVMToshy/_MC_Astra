@@ -28,8 +28,8 @@ import net.minecraft.world.level.saveddata.SavedData;
  * grades et des comptes (voir Comptes) : on se connecte aux terminaux avec un compte, ses droits règlent ce qu'il voit.
  */
 public final class Bases {
-    /** Portée de la liaison terminal → générateur (blocs, à l'horizontale ; 16 en hauteur). */
-    public static final int RANGE = 32, RANGE_Y = 16, MIN_RANGE = 8, MAX_RANGE = 64, DEFAULT_COLOR = 0xE8A33D;
+    /** Portée de la liaison terminal → générateur (blocs, à l'horizontale ; 16 en hauteur, plus pour les gros : voir Modele). */
+    public static final int RANGE = 32, RANGE_Y = 16, MIN_RANGE = 8, MAX_RANGE = 128, DEFAULT_COLOR = 0xE8A33D;
 
     private Bases() {}
 
@@ -59,6 +59,8 @@ public final class Bases {
     static final class State {
         Set<String> generators = new LinkedHashSet<>();
         Map<String, Base> bases = new LinkedHashMap<>();
+        /** Taille du générateur posé, quand ce n'est pas le petit (voir Modele). */
+        Map<String, Modele> modeles = new LinkedHashMap<>();
     }
 
     private static final Gson GSON = new Gson();
@@ -80,6 +82,7 @@ public final class Bases {
                 if (s != null) {
                     if (s.generators == null) s.generators = new LinkedHashSet<>();
                     if (s.bases == null) s.bases = new LinkedHashMap<>();
+                    if (s.modeles == null) s.modeles = new LinkedHashMap<>();
                     d.state = s;
                 }
             } catch (Exception e) {
@@ -126,12 +129,37 @@ public final class Bases {
 
     static void placed(ServerLevel level, BlockPos pos) {
         Data d = Data.get(level.getServer());
-        if (d.state.generators.add(key(level, pos))) d.setDirty();
+        String key = key(level, pos);
+        if (d.state.generators.add(key)) d.setDirty();
+        Modele m = Modele.en(level, pos);
+        if (m == modele(level.getServer(), key)) return;
+        // Une autre taille qu'avant à cet endroit : ses réglages de départ remplacent ceux de l'ancienne.
+        if (m == Modele.PETIT) d.state.modeles.remove(key);
+        else d.state.modeles.put(key, m);
+        Base b = d.state.bases.get(key);
+        if (b != null) regler(b, m);
+        d.setDirty();
+    }
+
+    /** Taille du générateur de cette clé (connue même si l'endroit n'est pas chargé). */
+    static Modele modele(MinecraftServer server, String key) {
+        Modele m = Data.get(server).state.modeles.get(key);
+        return m == null ? Modele.PETIT : m;
+    }
+
+    private static Base regler(Base b, Modele m) {
+        b.range = m.portee;
+        b.reservoir = m.reservoir;
+        b.conso = m.conso;
+        return b;
     }
 
     static void removed(ServerLevel level, BlockPos pos) {
         Data d = Data.get(level.getServer());
-        if (d.state.generators.remove(key(level, pos))) d.setDirty();
+        String key = key(level, pos);
+        if (d.state.generators.remove(key)) d.setDirty();
+        // Une faction restée sans générateur garde ses réglages : on garde aussi leur taille.
+        if (!d.state.bases.containsKey(key) && d.state.modeles.remove(key) != null) d.setDirty();
     }
 
     /** Le générateur le plus proche de ce point (même dimension, à portée), ou null. */
@@ -145,8 +173,9 @@ public final class Bases {
             if (!k.startsWith(dim)) continue;
             BlockPos p = pos(k);
             Base b = d.state.bases.get(k);
-            int r = b == null ? RANGE : b.range;
-            if (Math.abs(p.getX() - at.getX()) > r || Math.abs(p.getZ() - at.getZ()) > r || Math.abs(p.getY() - at.getY()) > RANGE_Y) continue;
+            Modele m = d.state.modeles.getOrDefault(k, Modele.PETIT);
+            int r = b == null ? m.portee : b.range;
+            if (Math.abs(p.getX() - at.getX()) > r || Math.abs(p.getZ() - at.getZ()) > r || Math.abs(p.getY() - at.getY()) > RANGE_Y * (m.ordinal() + 1)) continue;
             if (level.isLoaded(p) && !(level.getBlockState(p).getBlock() instanceof GeneratorBlock)) {
                 gone.add(k);
                 continue;
@@ -214,7 +243,7 @@ public final class Bases {
 
     private static Base base(MinecraftServer server, String key) {
         Data d = Data.get(server);
-        Base b = d.state.bases.computeIfAbsent(key, k -> new Base());
+        Base b = d.state.bases.computeIfAbsent(key, k -> regler(new Base(), modele(server, k)));
         return b;
     }
 
@@ -367,6 +396,7 @@ public final class Bases {
         String nom = name(server, key);
         d.state.bases.remove(key);
         d.state.generators.remove(key);
+        d.state.modeles.remove(key);
         d.setDirty();
         ServerLevel level = level(server, key);
         BlockPos p = pos(key);

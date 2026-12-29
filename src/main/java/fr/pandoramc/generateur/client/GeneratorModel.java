@@ -24,7 +24,7 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 
-/** Générateur : son modèle, plus les pièces d'amélioration montées dessus (content/cultures/generateur_plus_*). */
+/** Générateur : son modèle, plus les pièces d'amélioration montées dessus (content/cultures/&lt;générateur&gt;_plus_*). À placer avant GiantModel, qui agrandit le tout. */
 public final class GeneratorModel extends BakedModelWrapper<BakedModel> {
     private GeneratorModel(BakedModel base) {
         super(base);
@@ -46,9 +46,10 @@ public final class GeneratorModel extends BakedModelWrapper<BakedModel> {
         List<BakedQuad> base = super.getQuads(state, side, rand, data, type);
         if (state == null || side != null) return base;
         List<BakedQuad> out = new ArrayList<>(base);
+        String id = state.getBlock() instanceof GeneratorBlock g ? g.modele().id : "generateur";
         for (Piece p : Piece.values()) {
             if (!p.dans(state.getValue(GeneratorBlock.PIECES))) continue;
-            out.addAll(TuyauModel.tourne("generateur_plus_" + p.name().toLowerCase(Locale.ROOT), state.getValue(GeneratorBlock.FACING), rand, type));
+            out.addAll(TuyauModel.tourne(id + "_plus_" + p.name().toLowerCase(Locale.ROOT), state.getValue(GeneratorBlock.FACING), rand, type));
         }
         return out;
     }

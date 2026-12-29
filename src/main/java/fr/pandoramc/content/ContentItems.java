@@ -352,6 +352,7 @@ public final class ContentItems {
         if (id.equals("photo_polaroid")) return new fr.pandoramc.polaroid.PhotoItem(props.stacksTo(1));
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         if (id.equals(fr.pandoramc.agriculture.Lance.ID)) return new fr.pandoramc.agriculture.Lance(props.stacksTo(1));
+        if (fr.pandoramc.carburant.JerricanItem.POSES.containsKey(id)) return new fr.pandoramc.carburant.JerricanItem(props.stacksTo(json.get("stack").getAsInt()));
         if (id.equals("arrosoir")) return new fr.pandoramc.agriculture.ArrosoirItem(props.stacksTo(1));
         // Feuille sur laquelle on écrit / dessine, crayon et stylo (voir fr.pandoramc.ecriture).
         if (id.equals("feuille")) return new fr.pandoramc.ecriture.FeuilleItem(props.stacksTo(json.get("stack").getAsInt()));
