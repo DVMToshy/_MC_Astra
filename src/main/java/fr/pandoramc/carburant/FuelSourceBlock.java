@@ -61,6 +61,7 @@ public class FuelSourceBlock extends ContentBlock {
         ResourceLocation ferme = c.has("ferme") ? rl(c.get("ferme").getAsString()) : null;
         ResourceLocation ouvert = c.has("ouvert") ? rl(c.get("ouvert").getAsString()) : null;
         boolean open = ouvert != null && ouvert.getPath().equals(id);
+        if (c.has("ramasser") && fr.pandoramc.generateur.Carburant.CANS.containsValue(c.get("ramasser").getAsString())) return new BidonBlock(properties, boxes, rl(c.get("ramasser").getAsString()));
         return new FuelSourceBlock(properties, boxes, ferme, ouvert, open,
                 c.has("outil") ? rl(c.get("outil").getAsString()) : null,
                 c.has("ramasser") ? rl(c.get("ramasser").getAsString()) : null,
@@ -68,8 +69,9 @@ public class FuelSourceBlock extends ContentBlock {
                 c.has("recharge") ? c.get("recharge").getAsDouble() : 10);
     }
 
-    /** Seul le bloc fermé est rangé dans l'inventaire créatif. */
+    /** Seul le bloc fermé est rangé dans l'inventaire créatif. Un jerrican vide se pose avec son objet. */
     public static boolean shownInTab(String id, JsonObject c) {
+        if (c.has("ramasser") && fr.pandoramc.generateur.Carburant.CANS.containsValue(c.get("ramasser").getAsString())) return false;
         return !c.has("ouvert") || !c.get("ouvert").getAsString().equals(id);
     }
 
