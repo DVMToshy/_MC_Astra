@@ -1,5 +1,8 @@
 package fr.pandoramc.generateur;
 
+import java.util.List;
+
+import fr.pandoramc.armes.Composants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 
@@ -16,11 +19,23 @@ public enum Modele {
     GROS("generateur_gros", "600 kVA", 96, 500, 30, 2, 4,
             new double[][] {{35, 53.6, 4.6}, {35, 53.6, 11.4}}, new double[] {25, 34, .2}, new double[] {44, 14.8, -2.2}, 31.74, 24, 1.4);
 
+    /** Ce qu'il faut pour passer au générateur moyen, puis au gros (voir {@link Amelioration}). */
+    private static final Composants.Recette VERS_MOYEN = cout("generateur_moyen", "tole_d_acier", 8, "tuyau_en_metal", 4, "engrenage", 4,
+            "roulement_a_billes", 4, "courroie", 2, "circuit_electrique", 2);
+    private static final Composants.Recette VERS_GROS = cout("generateur_gros", "tole_d_acier", 20, "tuyau_en_metal", 8, "engrenage", 8,
+            "roulement_a_billes", 8, "courroie", 4, "circuit_avance", 2);
+
+    private static Composants.Recette cout(String id, Object... ing) {
+        List<Composants.Ingredient> l = new java.util.ArrayList<>();
+        for (int i = 0; i < ing.length; i += 2) l.add(new Composants.Ingredient("pandoramc:" + ing[i], (Integer) ing[i + 1]));
+        return new Composants.Recette("pandoramc:" + id, 1, 1, List.copyOf(l));
+    }
+
     /** Identifiant du bloc éteint ; ses pièces d'amélioration s'appellent {@code <id>_plus_<pièce>}. */
     public final String id, puissance;
     final int portee, reservoir, conso;
     /** Combien de fois il s'use moins vite que le petit. */
-    final double endurance;
+    public final double endurance;
     /** Hauteur en blocs, pour poser un joueur dessus. */
     final int haut;
     final double[][] fumees;
@@ -43,6 +58,35 @@ public enum Modele {
         this.pupitreX = pupitreX;
         this.pupitreY = pupitreY;
         this.pupitreTaille = pupitreTaille;
+    }
+
+    /** La taille au-dessus, ou null pour le plus gros. */
+    public Modele suivant() {
+        return this == GROS ? null : values()[ordinal() + 1];
+    }
+
+    /** Les pièces à donner pour arriver à cette taille depuis celle d'en dessous. */
+    public Composants.Recette cout() {
+        return this == GROS ? VERS_GROS : VERS_MOYEN;
+    }
+
+    /** Longueur en blocs. */
+    public int longueur() {
+        return this == PETIT ? 2 : this == MOYEN ? 3 : 5;
+    }
+
+    // Réglages d'un générateur amélioré : ceux de sa nouvelle taille, sans perdre ce que l'admin avait changé.
+
+    public int porteeApres(int avant) {
+        return Math.max(avant, portee);
+    }
+
+    public int reservoirApres(int avant) {
+        return Math.max(avant, reservoir);
+    }
+
+    public int consoApres(Modele de, int avant) {
+        return Math.clamp(Math.round(avant * conso / (float) de.conso), Carburant.MIN_CONSO, Carburant.MAX_CONSO);
     }
 
     static Modele parId(String eteint) {

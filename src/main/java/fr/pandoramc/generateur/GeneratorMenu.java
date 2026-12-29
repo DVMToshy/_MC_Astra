@@ -19,7 +19,11 @@ import net.minecraft.world.phys.Vec3;
  * (carburant, réservoir, conso, usure, état) arrivent par {@link ContainerData}. Places décidées par l'écran.
  */
 public class GeneratorMenu extends AbstractContainerMenu {
-    public static final int FUEL = 0, CAP = 1, CONSO = 2, USURE = 3, ETAT = 4, CUVES = 5, CUVE = 6, CUVE_MAX = 7, VERROU = 8, MODELE = 9, DATA = 10;
+    public static final int FUEL = 0, CAP = 1, CONSO = 2, USURE = 3, ETAT = 4, CUVES = 5, CUVE = 6, CUVE_MAX = 7, VERROU = 8, MODELE = 9, DATA = 13;
+    /** Pour l'amélioration : cases qui gênent le générateur plus grand, portée, consommation du moteur seul. */
+    public static final int GENE = 10, PORTEE = 11, MOTEUR = 12;
+    /** Boutons de l'amélioration : voir la place, puis {@code AMELIORER} + numéro de la taille voulue. */
+    public static final int PLACE = 2, AMELIORER = 10;
     public static final int SIZE = 1 + Piece.values().length;
     private final Container box;
     private final ContainerData data;

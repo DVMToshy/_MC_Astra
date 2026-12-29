@@ -167,6 +167,11 @@ public class GeneratorBlock extends ContentBlock {
         level.setBlock(pos, target.defaultBlockState().setValue(FACING, state.getValue(FACING)).setValue(PIECES, state.getValue(PIECES)), Block.UPDATE_ALL);
     }
 
+    /** Le même, éteint, dans une autre taille : même sens, mêmes pièces montées. */
+    BlockState en(Modele m, BlockState state) {
+        return BuiltInRegistries.BLOCK.get(rl(m.id)).defaultBlockState().setValue(FACING, state.getValue(FACING)).setValue(PIECES, state.getValue(PIECES));
+    }
+
     private static boolean repairs(ItemStack stack) {
         return rl("tournevis").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }

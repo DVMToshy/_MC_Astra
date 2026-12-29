@@ -154,6 +154,24 @@ public final class Bases {
         return b;
     }
 
+    /** Il va devenir plus gros sur place : sa faction reste, et les réglages de l'admin aussi (voir Amelioration). */
+    static void agrandir(MinecraftServer server, String key, Modele de, Modele vers) {
+        Data d = Data.get(server);
+        d.state.modeles.put(key, vers);
+        Base b = d.state.bases.get(key);
+        if (b != null) {
+            b.range = vers.porteeApres(b.range);
+            b.reservoir = vers.reservoirApres(b.reservoir);
+            b.conso = vers.consoApres(de, b.conso);
+        }
+        d.setDirty();
+    }
+
+    static int portee(MinecraftServer server, String key) {
+        Base b = get(server, key);
+        return b == null ? modele(server, key).portee : b.range;
+    }
+
     static void removed(ServerLevel level, BlockPos pos) {
         Data d = Data.get(level.getServer());
         String key = key(level, pos);
