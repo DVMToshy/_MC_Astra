@@ -2,6 +2,7 @@ package fr.pandoramc.carte.client;
 
 import org.lwjgl.glfw.GLFW;
 
+import fr.pandoramc.carte.Carte;
 import fr.pandoramc.carte.Teleportation;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -41,7 +42,7 @@ public final class CarteTouche {
             if (mc.screen != null) continue;
             if (!permise) mc.player.displayClientMessage(Component.translatable("pandoramc.carte_monde.creatif"), true);
             else if (mc.level.dimensionType().hasCeiling()) mc.player.displayClientMessage(Component.translatable("pandoramc.carte_monde.dimension"), true);
-            else mc.setScreen(harlan(mc.level) ? new MondeScreen(new FondHarlan(), true) : new MondeScreen(explore(mc), false));
+            else mc.setScreen(harlan(mc.level) ? new MondeScreen(new FondHarlan(Carte.estAncienne(mc.level))) : new MondeScreen(explore(mc)));
         }
     }
 

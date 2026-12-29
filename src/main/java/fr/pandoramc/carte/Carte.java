@@ -46,20 +46,22 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 /**
- * La carte du comté de Harlan (12 000 × 12 000 blocs), proposée comme type de monde. Elle est trop lourde pour le .jar du
+ * La carte du comté de Harlan (12 000 × 12 000 blocs, puis une ceinture de forêt et de montagnes), proposée comme type de monde. Elle est trop lourde pour le .jar du
  * mod, qui est retéléchargé à chaque version : elle est dans une branche à part du dépôt, et chaque joueur ne la télécharge
  * qu'une fois. Pour en publier une nouvelle : pousser la branche, puis changer NOM, TAILLE et SHA256.
  */
 public final class Carte {
-    private static final String NOM = "harlan-1";
+    private static final String NOM = "harlan-2";
     private static final String ADRESSE = "https://raw.githubusercontent.com/DVMToshy/_MC_Astra/carte-" + NOM + "/" + NOM + ".carte.";
     /** GitHub refuse les fichiers de plus de 100 Mo : la carte y est coupée en morceaux de cette taille, numérotés à partir de 0. */
     private static final long MORCEAU = 90_000_000L;
-    private static final long TAILLE = 415157500L;
-    private static final String SHA256 = "14ef4f3faa638b09bdecf316ee4b0ccfe155f8ea39cfe638a79d5ef55f77d5b9";
+    private static final long TAILLE = 764547696L;
+    private static final String SHA256 = "cd1e159df127ff22de8583fa816c86a85fb1e8aee58c285269f20c3ca1d59154";
     /** Place prise par un monde une fois la carte installée. */
-    private static final long TAILLE_MONDE = 2_500_000_000L;
-    private static final double BORDURE = 12_000;
+    private static final long TAILLE_MONDE = 3_700_000_000L;
+    /** La carte s'arrête à 7 168 blocs du centre : la bordure est assez loin du bord pour qu'on ne le voie pas. */
+    private static final double BORDURE = 13_000;
+    private static final double BORDURE_ANCIENNE = 12_000;
     private static final BlockPos DEPART = new BlockPos(0, 70, 0);
 
     /** Le type de monde (data/pandoramc/worldgen/world_preset/harlan.json). */
@@ -108,6 +110,11 @@ public final class Carte {
             if (!couches.get(i).getBlockState().is(blocs[i]) || couches.get(i).getHeight() != hauteurs[i]) return false;
         }
         return true;
+    }
+
+    /** Vrai pour un monde de Harlan créé avec la première carte (harlan-1) : seule sa bordure les distingue. */
+    public static boolean estAncienne(Level monde) {
+        return monde.getWorldBorder().getSize() == BORDURE_ANCIENNE;
     }
 
     /** Télécharge la carte si besoin, puis l'installe dans le dossier d'un nouveau monde. À appeler hors du fil du jeu. */

@@ -51,12 +51,13 @@ final class MondeScreen extends Screen {
     private record Lieu(String nom, Genre genre, int x, int z) {}
 
     /** Du plus important au moins important. */
-    private static List<Lieu> lieux;
+    private final List<Lieu> lieux;
     /** Dernier zoom choisi, en pixels d'écran par bloc. */
     private static double dernierZoom = 0.5;
 
     private final Fond fond;
-    private final boolean harlan;
+    /** Le fond quand on est à Harlan, sinon null. */
+    private final FondHarlan harlan;
     private final JoueursCarte joueurs = new JoueursCarte();
     private double cx, cz;
     /** Zoom affiché et zoom voulu, en pixels d'écran par bloc. */
@@ -67,21 +68,21 @@ final class MondeScreen extends Screen {
     /** La touche se répète tant qu'on la tient : la carte se ferme quand on la relâche, après un nouvel appui. */
     private boolean relachee, fermeture;
 
-    MondeScreen(Fond fond, boolean harlan) {
-        super(Component.translatable(harlan ? "pandoramc.carte.titre" : "pandoramc.carte_monde.titre"));
+    MondeScreen(Fond fond) {
+        super(Component.translatable(fond instanceof FondHarlan ? "pandoramc.carte.titre" : "pandoramc.carte_monde.titre"));
         this.fond = fond;
-        this.harlan = harlan;
+        harlan = fond instanceof FondHarlan h ? h : null;
         LocalPlayer joueur = Minecraft.getInstance().player;
         cx = joueur.getX();
         cz = joueur.getZ();
         zoom = zoomVoulu = dernierZoom;
         InputConstants.Key touche = CarteTouche.CARTE.getKey();
         relachee = touche.getType() != InputConstants.Type.KEYSYM || !InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), touche.getValue());
-        if (harlan && lieux == null) lieux = lireLieux();
+        lieux = harlan == null ? List.of() : lireLieux(harlan.dossier);
     }
 
-    private static List<Lieu> lireLieux() {
-        try (var in = Minecraft.getInstance().getResourceManager().openAsReader(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "carte/harlan/lieux.json"))) {
+    private static List<Lieu> lireLieux(String dossier) {
+        try (var in = Minecraft.getInstance().getResourceManager().openAsReader(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, dossier + "lieux.json"))) {
             return List.of(new Gson().fromJson(in, Lieu[].class));
         } catch (IOException | RuntimeException e) {
             LogUtils.getLogger().warn("Noms de lieux illisibles", e);
@@ -100,7 +101,7 @@ final class MondeScreen extends Screen {
 
     private double borner(double z) {
         double pixels = Math.min(width, height) * minecraft.getWindow().getGuiScale();
-        return Mth.clamp(z, harlan ? pixels / FondHarlan.COTE : 0.15, harlan ? 5 : 12);
+        return Mth.clamp(z, harlan != null ? pixels / harlan.cote : 0.15, harlan != null ? 5 : 12);
     }
 
     private void limiter() {
@@ -111,7 +112,7 @@ final class MondeScreen extends Screen {
 
     /** Pas de vide au-delà du bord de Harlan ; si toute la carte tient à l'écran, elle reste au milieu. */
     private double limiter(double centre, double demi) {
-        double libre = harlan ? Math.max(0, FondHarlan.BORD - demi) : 30_000_000;
+        double libre = harlan != null ? Math.max(0, harlan.bord - demi) : 30_000_000;
         return Mth.clamp(centre, -libre, libre);
     }
 
@@ -149,7 +150,7 @@ final class MondeScreen extends Screen {
         g.flush();
         RenderSystem.disableBlend();
         fond.dessiner(g, vue, zoom);
-        if (harlan) dessinerLieux(g, vue, mouseX, mouseY);
+        if (harlan != null) dessinerLieux(g, vue, mouseX, mouseY);
         dessinerJoueurs(g, vue, partialTick);
 
         g.pose().pushPose();
@@ -370,7 +371,7 @@ final class MondeScreen extends Screen {
     @Override
     public void tick() {
         // plus en créatif, ou passé dans une autre dimension
-        if (!Teleportation.permise(minecraft.player) || !harlan && !CarteTouche.estActuel(fond)) onClose();
+        if (!Teleportation.permise(minecraft.player) || harlan == null && !CarteTouche.estActuel(fond)) onClose();
         else joueurs.tick();
     }
 
