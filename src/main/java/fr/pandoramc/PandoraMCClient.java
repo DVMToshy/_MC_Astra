@@ -115,6 +115,8 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.TaczNotice.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.ArmurerieClient.class);
         fr.pandoramc.armes.client.ArmurerieClient.init();
+        fr.pandoramc.armes.client.ImpactsClient.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.ImpactsClient.class);
         // Montage d'une arme : arme posée sur l'établi et gestes du joueur, vus par tous.
         fr.pandoramc.armes.client.MontageClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.client.MontageClient.class);
