@@ -246,6 +246,10 @@ abstract class GenerateContentTask extends DefaultTask {
                 return
             }
 
+            if (model.libre && !block.echelle) {
+                errors << "content/blocks/${id}.bbmodel : \"rotations_libres\" demande \"echelle\" dans le .json."
+                return
+            }
             writeTextures(model, out, modId, 'block', id)
             if (opening) {
                 // La porte est dessinée à part (elle pivote) : le modèle du bloc n'a que le reste, l'item garde tout.

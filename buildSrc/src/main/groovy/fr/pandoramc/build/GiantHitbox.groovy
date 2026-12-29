@@ -57,7 +57,17 @@ class GiantHitbox {
         for (int c = 0; c < 8; c++) {
             corners[c][0] = (c & 1) ? t[0] : f[0]; corners[c][1] = (c & 2) ? t[1] : f[1]; corners[c][2] = (c & 4) ? t[2] : f[2]
         }
-        if (rot) {
+        double[] m = null   // rotation libre (BbModel.libre) : matrice 3 x 3
+        if (rot && rot.get('m')) {
+            m = new double[9]
+            List lm = (List) rot.get('m'), o = (List) rot.get('origin')
+            for (int i = 0; i < 9; i++) m[i] = d(lm[i])
+            for (int i = 0; i < 3; i++) org[i] = d(o[i])
+            for (double[] p : corners) {
+                double a = p[0] - org[0], b = p[1] - org[1], c = p[2] - org[2]
+                for (int i = 0; i < 3; i++) p[i] = org[i] + m[3 * i] * a + m[3 * i + 1] * b + m[3 * i + 2] * c
+            }
+        } else if (rot) {
             ax = ['x', 'y', 'z'].indexOf(rot.get('axis'))
             double a = Math.toRadians(d(rot.get('angle')))
             ca = Math.cos(a); sa = Math.sin(a)
@@ -110,6 +120,10 @@ class GiantHitbox {
                     double du = p[bu] - piv[bu], dv = p[bv] - piv[bv]
                     p[bu] = piv[bu] + du * cb + dv * sb
                     p[bv] = piv[bv] - du * sb + dv * cb
+                }
+                if (m != null) {
+                    double a = p[0] - org[0], b = p[1] - org[1], c = p[2] - org[2]
+                    for (int k = 0; k < 3; k++) p[k] = org[k] + m[k] * a + m[3 + k] * b + m[6 + k] * c
                 }
                 if (ax >= 0) {   // rotation inverse autour de l'origine du cube
                     double du = p[u] - org[u], dv = p[v] - org[v]

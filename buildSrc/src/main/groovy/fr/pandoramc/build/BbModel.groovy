@@ -6,7 +6,8 @@ package fr.pandoramc.build
  * Minecraft impose des règles que Blockbench n'impose pas toujours :
  *  - les cubes doivent rester entre -16 et 32 (3 blocs) : sinon on recentre et on réduit le modèle,
  *    puis on agrandit l'affichage d'autant ;
- *  - une rotation par cube, sur un seul axe, de -45, -22.5, 0, 22.5 ou 45 degrés : on arrondit à la plus proche ;
+ *  - une rotation par cube, sur un seul axe, de -45, -22.5, 0, 22.5 ou 45 degrés : on arrondit à la plus proche
+ *    (sauf avec "rotations_libres": true dans le .bbmodel, voir {@link #libre}) ;
  *  - pas de "mesh" (formes libres) : ils sont ignorés.
  * Les textures, enregistrées dans le .bbmodel, sont extraites en PNG.
  */
@@ -27,6 +28,8 @@ class BbModel {
     /** Boîte englobante après conversion, en pixels de bloc (0..16 = un bloc). */
     double[] min = new double[3], max = new double[3]
     Map display
+    /** « rotations_libres » dans le .bbmodel : les cubes tournent dans tous les sens (statues). Seulement pour un bloc agrandi. */
+    boolean libre
     /** Remarques (cubes ignorés, rotations arrondies...) à afficher dans le build. */
     List<String> notes = []
     /**
@@ -173,6 +176,7 @@ class BbModel {
     static BbModel read(Map data, boolean block, boolean keepDisplay, boolean allowTall) {
         BbModel m = new BbModel()
         m.tall = allowTall
+        m.libre = data.rotations_libres == true
         m.convert(data, block, keepDisplay)
         return m
     }
@@ -298,7 +302,10 @@ class BbModel {
             List rot = el.rotation instanceof List ? el.rotation as List : [0, 0, 0]
             int axis = (0..2).max { Math.abs(num(rot[it], 0)) }
             double angle = num(rot[axis], 0)
-            if (Math.abs(angle) > 1e-6) {
+            if (libre && el.rotation instanceof List && (0..2).any { Math.abs(num(rot[it], 0)) > 1e-6 }) {
+                List origin = el.origin instanceof List ? el.origin as List : [8, 8, 8]
+                out.rotation = [origin: (0..2).collect { place(it, origin[it]) }, m: matrice(rot)]
+            } else if (Math.abs(angle) > 1e-6) {
                 double snapped = ANGLES.min { Math.abs(it - angle) }
                 if (Math.abs(snapped - angle) > 0.01 || (0..2).count { it != axis && Math.abs(num(rot[it], 0)) > 1e-6 } > 0) {
                     notes << "rotation de « ${el.name} » arrondie à ${fmt(snapped)}°"
@@ -479,7 +486,60 @@ class BbModel {
         return modelOf(door, texturePrefix, null, false)
     }
 
+    /** Rotation Blockbench (x, puis y, puis z, en degrés) : matrice 3 x 3, ligne par ligne. */
+    private static List<Double> matrice(List rot) {
+        double a = Math.toRadians(num(rot[0], 0)), b = Math.toRadians(num(rot[1], 0)), c = Math.toRadians(num(rot[2], 0))
+        double ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c)
+        return [cc * cb, cc * sb * sa - sc * ca, cc * sb * ca + sc * sa,
+                sc * cb, sc * sb * sa + cc * ca, sc * sb * ca - cc * sa,
+                -sb, cb * sa, cb * ca]
+    }
+
+    /**
+     * Rotations libres : Minecraft n'accepte qu'un axe et des pas de 22,5° par cube. On range donc les cubes par rotation,
+     * chaque paquet devient un morceau (neoforge:composite) droit, que NeoForge tourne en entier.
+     */
+    private Map modelLibre(List<Map> els, String texturePrefix, String parent, boolean withDisplay) {
+        Map m = modelOf(els.findAll { !(it.rotation as Map)?.m }, texturePrefix, parent, withDisplay)
+        Map fixe = [textures: m.textures, render_type: m.render_type, ambientocclusion: false, elements: m.remove('elements')]
+        Map enfants = fixe.elements ? [fixe: fixe] : [:]
+        els.findAll { (it.rotation as Map)?.m }.groupBy { Map e -> ((e.rotation as Map).m as List).collect { r(it as double) } }.values().eachWithIndex { List<Map> paquet, int n ->
+            List<Double> q = (paquet[0].rotation as Map).m as List<Double>
+            // Centre du paquet : le morceau est dessiné autour de (8, 8, 8), puis tourné et remis à sa place.
+            List<Double> centre = (0..2).collect { int i -> (paquet.sum { ((it.rotation as Map).origin as List)[i] as double } as double) / paquet.size() }
+            List<Map> cubes = paquet.collect { Map e ->
+                List o = (e.rotation as Map).origin as List
+                List<Double> w = (0..2).collect { (o[it] as double) - centre[it] }
+                List<Double> d = (0..2).collect { int i -> 8 - (o[i] as double) + (0..2).sum { int k -> q[3 * k + i] * w[k] } as double }
+                Map c = new LinkedHashMap(e)
+                c.remove('rotation')
+                c.from = (0..2).collect { r((e.from[it] as double) + d[it]) }
+                c.to = (0..2).collect { r((e.to[it] as double) + d[it]) }
+                return c
+            }
+            List<Double> pos = (0..2).collect { int i -> r((centre[i] - (0..2).sum { int k -> q[3 * i + k] * 8 }) / 16 as double) }
+            enfants["m${n}".toString()] = [textures: m.textures, render_type: m.render_type, ambientocclusion: false, elements: cubes,
+                                           transform: [origin: 'corner', translation: pos, rotation: quaternion(q)]]
+        }
+        m.loader = 'neoforge:composite'
+        m.ambientocclusion = false
+        m.children = enfants
+        return m
+    }
+
+    private static List<Double> quaternion(List<Double> m) {
+        double[] v = [1 + m[0] - m[4] - m[8], 1 - m[0] + m[4] - m[8], 1 - m[0] - m[4] + m[8], 1 + m[0] + m[4] + m[8]] as double[]
+        int k = (0..3).max { v[it] }
+        List<Double> q = k == 3 ? [m[7] - m[5], m[2] - m[6], m[3] - m[1], v[3]]
+                : k == 0 ? [v[0], m[1] + m[3], m[2] + m[6], m[7] - m[5]]
+                : k == 1 ? [m[1] + m[3], v[1], m[5] + m[7], m[2] - m[6]]
+                : [m[2] + m[6], m[5] + m[7], v[2], m[3] - m[1]]
+        double n = Math.sqrt(q.sum { it * it } as double)
+        return q.collect { Math.round(it / n * 1000000d) / 1000000d }
+    }
+
     private Map modelOf(List<Map> els, String texturePrefix, String parent, boolean withDisplay) {
+        if (els.any { (it.rotation as Map)?.m }) return modelLibre(els, texturePrefix, parent, withDisplay)
         Map tex = [particle: "${texturePrefix}_0".toString()]
         textures.eachWithIndex { byte[] b, int i -> tex["${i}".toString()] = "${texturePrefix}_${i}".toString() }
         Map m = [:]
