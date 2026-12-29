@@ -78,7 +78,7 @@ public final class GiantBlocks {
         }
 
         /** Décalage (dx, dz) du modèle tourné vers le nord → dans le monde, pour la direction index (nord, est, sud, ouest). */
-        static int[] turn(int index, int x, int z) {
+        public static int[] turn(int index, int x, int z) {
             return switch (index) {
                 case 1 -> new int[] {-z, x};
                 case 2 -> new int[] {-x, -z};
@@ -88,7 +88,7 @@ public final class GiantBlocks {
         }
 
         /** Les cases occupées dans le monde (décalages depuis le bloc posé) pour la direction index. */
-        List<BlockPos> cells(int index) {
+        public List<BlockPos> cells(int index) {
             List<BlockPos> out = new ArrayList<>();
             for (int[] d : offsets) {
                 int[] t = turn(index, d[0], d[2]);

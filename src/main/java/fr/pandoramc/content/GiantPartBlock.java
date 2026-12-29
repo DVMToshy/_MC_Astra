@@ -53,7 +53,7 @@ public class GiantPartBlock extends Block {
     }
 
     /** L'état d'un morceau au décalage monde (dx, dy, dz) depuis le bloc posé. */
-    static BlockState at(int dx, int dy, int dz) {
+    public static BlockState at(int dx, int dy, int dz) {
         return GiantBlocks.PART.get().defaultBlockState().setValue(DX, dx + R).setValue(DY, dy).setValue(DZ, dz + R);
     }
 
@@ -74,7 +74,7 @@ public class GiantPartBlock extends Block {
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         BlockState main = level.getBlockState(main(state, pos));
         if (main.getBlock() instanceof ContentBlock block && block.parts() != null) {
-            return block.parts().shape(ContentBlock.shapeIndex(main), dx(state), state.getValue(DY), dz(state));
+            return block.partShape(level, main(state, pos), main, dx(state), state.getValue(DY), dz(state), false);
         }
         // Morceau orphelin (bloc posé disparu) : un cube, pour pouvoir le casser.
         return Shapes.block();
@@ -87,7 +87,10 @@ public class GiantPartBlock extends Block {
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return orphan(state, level, pos) ? Shapes.empty() : super.getCollisionShape(state, level, pos, context);
+        BlockPos m = main(state, pos);
+        BlockState main = level.getBlockState(m);
+        if (!(main.getBlock() instanceof ContentBlock block) || block.parts() == null) return Shapes.empty();
+        return block.partShape(level, m, main, dx(state), state.getValue(DY), dz(state), true);
     }
 
     @Override

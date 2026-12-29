@@ -1,8 +1,46 @@
 {
   "name": "Populaire ancienne (épave abîmée)",
-  "description": "Épave à poser en décor.",
+  "description": "Épave à poser. Clic droit sur une portière, le coffre ou le capot pour ouvrir ou fermer.",
   "tab": "epaves",
   "sound": "metal",
   "hardness": 4,
-  "echelle": 2.5
+  "echelle": 2.5,
+  "ouvrants": {
+    "capot": {
+      "axe": "z",
+      "angle": -56,
+      "son": "capot"
+    },
+    "coffre": {
+      "axe": "z",
+      "angle": 74,
+      "son": "capot"
+    },
+    "porte0_n": {
+      "axe": "y",
+      "angle": 62,
+      "son": "porte"
+    },
+    "porte1_n": {
+      "axe": "y",
+      "angle": 62,
+      "son": "porte"
+    },
+    "porte0_s": {
+      "axe": "y",
+      "angle": -62,
+      "son": "porte"
+    },
+    "porte1_s": {
+      "axe": "y",
+      "angle": -62,
+      "son": "porte"
+    },
+    "trappe": {
+      "axe": "y",
+      "angle": 110,
+      "son": "porte",
+      "main": false
+    }
+  }
 }

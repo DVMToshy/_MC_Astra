@@ -1,8 +1,26 @@
 {
   "name": "Transport de troupes chenillé (épave abîmée)",
-  "description": "Épave à poser en décor.",
+  "description": "Épave à poser. Clic droit sur une portière, le coffre ou le capot pour ouvrir ou fermer.",
   "tab": "epaves_armee",
   "sound": "metal",
   "hardness": 4,
-  "echelle": 2.5
+  "echelle": 2.5,
+  "ouvrants": {
+    "ecoutille_p": {
+      "axe": "z",
+      "angle": -100,
+      "son": "capot"
+    },
+    "rampe": {
+      "axe": "z",
+      "angle": -112,
+      "son": "capot"
+    },
+    "trappe": {
+      "axe": "y",
+      "angle": 110,
+      "son": "porte",
+      "main": false
+    }
+  }
 }
