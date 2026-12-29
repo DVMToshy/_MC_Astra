@@ -278,6 +278,7 @@ public final class Carburant {
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (server.getTickCount() % 20 != 0) return;
+        Amelioration.tick(server);
         Data d = Data.get(server);
         for (String key : Bases.generators(server).toArray(String[]::new)) {
             ServerLevel level = Bases.level(server, key);
@@ -344,6 +345,19 @@ public final class Carburant {
         MinecraftServer server = level.getServer();
         Tank t = tank(server, key);
         ContainerData data = new ContainerData() {
+            private int gene;
+            private long vu = Long.MIN_VALUE;
+
+            /** Compté une fois par seconde. */
+            private int gene() {
+                long h = level.getGameTime();
+                if (vu == Long.MIN_VALUE || h - vu >= 20) {
+                    vu = h;
+                    gene = Amelioration.gene(level, pos).size();
+                }
+                return gene;
+            }
+
             @Override
             public int get(int i) {
                 return switch (i) {
@@ -360,6 +374,9 @@ public final class Carburant {
                     case GeneratorMenu.CUVE_MAX -> Math.min(Short.MAX_VALUE, capacite(level, t.cuves(level, pos)));
                     case GeneratorMenu.MODELE -> Bases.modele(server, key).ordinal();
                     case GeneratorMenu.VERROU -> Bases.locked(level, pos, player) ? 1 : 0;
+                    case GeneratorMenu.GENE -> gene();
+                    case GeneratorMenu.PORTEE -> Bases.portee(server, key);
+                    case GeneratorMenu.MOTEUR -> conso(server, key);
                     default -> 0;
                 };
             }
@@ -377,7 +394,7 @@ public final class Carburant {
         player.openMenu(new SimpleMenuProvider((id, inv, p) -> new GeneratorMenu(id, inv, t, data, level, pos), title));
     }
 
-    /** Boutons de l'interface (côté serveur) : 0 = démarrer / arrêter, 1 = maintenance. */
+    /** Boutons de l'interface (côté serveur) : 0 = démarrer / arrêter, 1 = maintenance, puis l'amélioration (voir GeneratorMenu). */
     static void button(ServerPlayer player, ServerLevel level, BlockPos pos, int id) {
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof GeneratorBlock gen)) return;
@@ -412,6 +429,10 @@ public final class Carburant {
                 return;
             }
             startMaintenance(player, pos);
+        } else if (id == GeneratorMenu.PLACE) {
+            Amelioration.montrer(player, level, pos);
+        } else if (id >= GeneratorMenu.AMELIORER) {
+            Amelioration.ameliorer(player, level, pos, id - GeneratorMenu.AMELIORER);
         }
     }
 
