@@ -156,7 +156,7 @@ public final class BaseAdmin {
                     ServerLevel level = level(server, key);
                     if (level == null) break;
                     BlockPos p = Bases.pos(key);
-                    player.teleportTo(level, p.getX() + 0.5, p.getY() + 1.2, p.getZ() + 0.5, player.getYRot(), player.getXRot());
+                    player.teleportTo(level, p.getX() + 0.5, p.getY() + Bases.modele(server, key).haut - 0.8, p.getZ() + 0.5, player.getYRot(), player.getXRot());
                     msg = "Téléporté au générateur.";
                 }
                 default -> {

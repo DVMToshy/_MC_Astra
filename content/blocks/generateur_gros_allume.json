@@ -1,0 +1,14 @@
+{
+  "name": "Gros groupe électrogène (600 kVA) (allumé)",
+  "description": "Courant sur 96 blocs, réservoir de 500 L, 30 L/h.\nClic droit : interface (carburant, démarrer / arrêter, maintenance, améliorations). En panne : clic droit avec un tournevis.",
+  "tab": "blocs",
+  "sound": "metal",
+  "hardness": 5,
+  "light": 5,
+  "echelle": 1.7,
+  "generateur": {
+    "eteint": "generateur_gros",
+    "allume": "generateur_gros_allume",
+    "panne": "generateur_gros_panne"
+  }
+}

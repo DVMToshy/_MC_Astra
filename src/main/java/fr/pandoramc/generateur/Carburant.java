@@ -53,6 +53,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * Carburant et usure des générateurs.
  * - Réservoir (60 L par défaut, réglable par l'admin) rempli avec des jerricans (20 L chacun) posés dans l'interface.
  *   Allumé, le moteur consomme (6 L/h par défaut, réglable) ; réservoir vide = panne sèche, il s'éteint.
+ * - Ces valeurs sont celles du petit générateur ; les deux plus gros ont les leurs (voir {@link Modele}).
  * - Usure : elle monte quand il tourne (100 % en 2 h avec des pannes « normales », 4 h « rares », 1 h « fréquentes »,
  *   jamais si les pannes sont coupées). Au-delà de 75 % il peut tomber en panne, à 100 % il casse à coup sûr.
  *   La maintenance (mini-jeu, avec le tournevis) la remet à zéro ; possible dès 25 %, conseillée à 50 %.
@@ -62,7 +63,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  */
 public final class Carburant {
     public static final int JERRICAN = 20, RESERVOIR = 60, CONSO = 6;
-    public static final int MIN_RESERVOIR = 20, MAX_RESERVOIR = 200, MIN_CONSO = 1, MAX_CONSO = 30;
+    public static final int MIN_RESERVOIR = 20, MAX_RESERVOIR = 1000, MIN_CONSO = 1, MAX_CONSO = 60;
     /** Seuils d'usure (%) : maintenance possible, conseillée, urgente (risque de panne). */
     public static final int MAINT_MIN = 25, MAINT_CONSEIL = 50, MAINT_URGENT = 75;
 
@@ -205,12 +206,12 @@ public final class Carburant {
 
     static int reservoir(MinecraftServer server, String key) {
         Bases.Base b = Bases.get(server, key);
-        return b == null ? RESERVOIR : b.reservoir;
+        return b == null ? Bases.modele(server, key).reservoir : b.reservoir;
     }
 
     static int conso(MinecraftServer server, String key) {
         Bases.Base b = Bases.get(server, key);
-        return b == null ? CONSO : b.conso;
+        return b == null ? Bases.modele(server, key).conso : b.conso;
     }
 
     /** Consommation réelle (L/h) : celle du moteur + les frigos et congélateurs qu'il fait marcher. */
@@ -235,7 +236,8 @@ public final class Carburant {
         o.addProperty("consoTotale", Math.round(totalConso(server, key) * 10) / 10.0);
         o.addProperty("usure", (int) Math.floor(t.usure));
         int pieces = t.pieces();
-        o.addProperty("usureH", usureHours(pannes(server, key)) * Piece.endurance(pieces));
+        o.addProperty("usureH", usureHours(pannes(server, key)) * Bases.modele(server, key).endurance * Piece.endurance(pieces));
+        o.addProperty("puissance", Bases.modele(server, key).puissance);
         o.addProperty("urgent", Piece.urgent(pieces));
         o.addProperty("pieces", Integer.bitCount(pieces));
         ServerLevel level = Bases.level(server, key);
@@ -309,7 +311,7 @@ public final class Carburant {
             }
             if (gen.etat() != GeneratorBlock.Etat.ALLUME) continue;
             t.fuel = Math.max(0, t.fuel - totalConso(server, key) / 3600.0);
-            double hours = usureHours(pannes(server, key)) * Piece.endurance(pieces);
+            double hours = usureHours(pannes(server, key)) * gen.modele().endurance * Piece.endurance(pieces);
             if (hours > 0) t.usure = Math.min(100, t.usure + 100 / (hours * 3600));
             d.setDirty();
             if (t.fuel <= 0) {
@@ -356,6 +358,7 @@ public final class Carburant {
                     case GeneratorMenu.CUVES -> t.cuves(level, pos).size();
                     case GeneratorMenu.CUVE -> (int) Math.min(Short.MAX_VALUE, contenu(level, t.cuves(level, pos)));
                     case GeneratorMenu.CUVE_MAX -> Math.min(Short.MAX_VALUE, capacite(level, t.cuves(level, pos)));
+                    case GeneratorMenu.MODELE -> Bases.modele(server, key).ordinal();
                     case GeneratorMenu.VERROU -> Bases.locked(level, pos, player) ? 1 : 0;
                     default -> 0;
                 };

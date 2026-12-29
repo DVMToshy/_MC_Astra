@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
  * (carburant, réservoir, conso, usure, état) arrivent par {@link ContainerData}. Places décidées par l'écran.
  */
 public class GeneratorMenu extends AbstractContainerMenu {
-    public static final int FUEL = 0, CAP = 1, CONSO = 2, USURE = 3, ETAT = 4, CUVES = 5, CUVE = 6, CUVE_MAX = 7, VERROU = 8, DATA = 9;
+    public static final int FUEL = 0, CAP = 1, CONSO = 2, USURE = 3, ETAT = 4, CUVES = 5, CUVE = 6, CUVE_MAX = 7, VERROU = 8, MODELE = 9, DATA = 10;
     public static final int SIZE = 1 + Piece.values().length;
     private final Container box;
     private final ContainerData data;
@@ -77,6 +77,10 @@ public class GeneratorMenu extends AbstractContainerMenu {
         int bits = 0;
         for (Piece p : Piece.values()) if (slots.get(p.slot()).hasItem()) bits |= 1 << p.ordinal();
         return bits;
+    }
+
+    public Modele modele() {
+        return Modele.values()[Math.clamp(data.get(MODELE), 0, Modele.values().length - 1)];
     }
 
     public double fuel() {
