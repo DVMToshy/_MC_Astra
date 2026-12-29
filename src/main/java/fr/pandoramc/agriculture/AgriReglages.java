@@ -199,6 +199,7 @@ public final class AgriReglages {
         l.add(new Page("ogm", "OGM", "table_de_greffe", List.copyOf(ogm)));
         l.add(Chenilles.page());
         l.add(fr.pandoramc.eau.Machine.page());
+        l.add(fr.pandoramc.armes.Impacts.page());
         return List.copyOf(l);
     }
 
@@ -302,7 +303,7 @@ public final class AgriReglages {
                 return;
             }
             if (!ItemEditsNetwork.canEdit(player)) {
-                player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent modifier l'agriculture."), true);
+                player.displayClientMessage(Component.literal("Seuls les administrateurs peuvent modifier ces réglages."), true);
                 return;
             }
             current = fromJson(p.json());
