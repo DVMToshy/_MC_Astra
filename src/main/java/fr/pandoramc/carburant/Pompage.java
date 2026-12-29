@@ -112,7 +112,7 @@ public final class Pompage {
     }
 
     /** Le jerrican plein qui correspond à ce jerrican vide. */
-    private static ItemStack filled(ItemStack empty) {
+    static ItemStack filled(ItemStack empty) {
         String path = BuiltInRegistries.ITEM.getKey(empty.getItem()).getPath();
         for (Map.Entry<String, String> e : fr.pandoramc.generateur.Carburant.CANS.entrySet())
             if (e.getValue().equals(path)) return new ItemStack(item(e.getKey()));
@@ -385,10 +385,12 @@ public final class Pompage {
         if (l < JERRICAN || slot < 0) return;
         ItemStack can = player.getInventory().getItem(slot);
         ItemStack full = filled(can);
+        // Déjà entamé avec un siphon : il ne prend que ce qui lui manque.
+        double reste = l - (JERRICAN - JerricanItem.litres(can));
         can.shrink(1);
         if (!player.getInventory().add(full)) player.drop(full, false);
-        set(level, pos, l - JERRICAN);
+        set(level, pos, reste);
         level.playSound(null, pos, SoundEvents.BUCKET_FILL, SoundSource.BLOCKS, 0.8F, 0.7F);
-        player.displayClientMessage(Component.literal("Jerrican plein · reste " + (int) Math.floor(l - JERRICAN) + " L"), true);
+        player.displayClientMessage(Component.literal("Jerrican plein · reste " + (int) Math.floor(reste) + " L"), true);
     }
 }

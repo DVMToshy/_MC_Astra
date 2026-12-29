@@ -64,6 +64,9 @@ public final class Mobs {
     public static final DeferredHolder<SoundEvent, SoundEvent> VEILLEUR_PAS = sound("mob.veilleur.pas");
 
     /** Choc du défibrillateur, créé avec ElevenLabs. */
+    public static final DeferredHolder<SoundEvent, SoundEvent> SIPHON_COULE = sound("siphon.coule");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SIPHON_VIDE = sound("siphon.vide");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SIPHON_PLEIN = sound("siphon.plein");
     public static final DeferredHolder<SoundEvent, SoundEvent> DEFIBRILLATEUR_DECHARGE = sound("defibrillateur.decharge");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
