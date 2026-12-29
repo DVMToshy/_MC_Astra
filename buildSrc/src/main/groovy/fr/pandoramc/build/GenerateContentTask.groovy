@@ -284,6 +284,18 @@ abstract class GenerateContentTask extends DefaultTask {
                     if (pieces[nom]) (pieces[nom] as Map).pivot = model.mobiles[nom].pivot
                 }
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+            } else if (block.ouvrants) {
+                // Épave : chaque pièce qui s'ouvre (groupe « mobile_<pièce> ») est un modèle à part, l'item garde tout.
+                Map pieces = block.ouvrants as Map
+                Set<String> groupes = model.mobiles.keySet()
+                if (!block.echelle) errors << "content/blocks/${id}.json : \"ouvrants\" demande aussi \"echelle\"."
+                if (pieces.keySet() != groupes) errors << "content/blocks/${id}.json : \"ouvrants\" (${pieces.keySet().join(', ')}) ne correspond pas aux groupes « mobile_... » du modèle (${groupes.join(', ')})."
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.modelWithoutMobiles(groupes, "${modId}:block/${id}", 'minecraft:block/block'))
+                groupes.each { String nom ->
+                    write(new File(out, "assets/${modId}/models/block/mobile/${id}_${nom}.json"), model.mobileModel(nom, "${modId}:block/${id}"))
+                    if (pieces[nom]) (pieces[nom] as Map).pivot = model.mobiles[nom].pivot
+                }
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
             } else if (model.tall) {
                 // Le bloc du haut dessine tout le modèle ; le bloc du bas n'affiche rien. L'item garde le modèle recentré.
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
@@ -373,6 +385,16 @@ abstract class GenerateContentTask extends DefaultTask {
                 GiantHitbox giant = new GiantHitbox(model.solidElements())
                 block.boxes = giant.main ?: [[0d, 0d, 0d, 16d, 2d, 16d]]
                 block.parties = giant.parties
+                if (block.ouvrants) {
+                    // Hitbox à part pour la caisse et pour chaque pièce, fermée et ouverte (pivot en pixels du modèle, pas agrandi).
+                    block.caisse = GiantHitbox.cases(model.solidElements(null), null)
+                    (block.ouvrants as Map).each { String nom, Map o ->
+                        if (!model.mobiles[nom]) return
+                        List<Map> cubes = model.solidElements(nom)
+                        o.ferme = GiantHitbox.cases(cubes, null)
+                        o.ouvert = GiantHitbox.cases(cubes, [axis: o.axe, angle: o.angle, origin: (0..2).collect { sx(it, o.pivot[it]) }])
+                    }
+                }
             }
             if (model.tall) {
                 // boxes = bloc du bas, boxesHaut = bloc du haut (le modèle est posé de -16 à 32 dans le bloc du haut).
@@ -1000,6 +1022,18 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.echelle != null) {
             double e = number(data.echelle, 1, 1, 4, false, "${where} : \"echelle\" (1 = taille du modèle, 2 = deux fois plus grand)")
             if (e > 1.001) block.echelle = e
+        }
+        // Épave : pièces qui s'ouvrent au clic droit (capot, coffre, portières), groupes « mobile_<pièce> » du modèle.
+        if (data.ouvrants instanceof Map) {
+            block.ouvrants = (data.ouvrants as Map).collectEntries { def nom, def v ->
+                Map o = v instanceof Map ? v as Map : [:]
+                String ou = "${where} : \"ouvrants.${nom}"
+                if (!(nom ==~ /[a-z0-9_]+/)) errors << "${ou}\" : nom en minuscules, chiffres et _ seulement.".toString()
+                if (!(o.axe in ['x', 'y', 'z'])) errors << "${ou}.axe\" doit être x, y ou z.".toString()
+                if (!(o.son in ['capot', 'porte'])) errors << "${ou}.son\" doit être capot ou porte.".toString()
+                [nom.toString(), [axe: o.axe, angle: number(o.angle, 60, -170, 170, false, "${ou}.angle\""), son: o.son, main: o.main != false]]
+            }
+            if ((block.ouvrants as Map).size() > 24) errors << "${where} : \"ouvrants\" : 24 pièces au plus.".toString()
         }
         // Points et zones ci-dessous : en pixels du modèle dans le JSON, agrandis comme lui ("echelle") pour le jeu.
         double ech = (block.echelle ?: 1) as double

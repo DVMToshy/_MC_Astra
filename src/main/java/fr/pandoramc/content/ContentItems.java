@@ -116,6 +116,7 @@ public final class ContentItems {
             }
             // Bloc agrandi au-delà de la taille max d'un modèle (draisine, cuve...) : le client agrandit son modèle.
             if (json.has("echelle") && json.get("echelle").getAsDouble() > 1.001) GiantBlocks.add(block, json.get("echelle").getAsFloat());
+            if (json.has("ouvrants")) fr.pandoramc.epave.Epaves.add(block);
             if (json.has("labo")) fr.pandoramc.labo.Labo.addMachine(block);
             if (json.has("ambiance")) fr.pandoramc.ambiance.Ambiance.add(block);
             if (json.has("bac")) fr.pandoramc.agriculture.Agriculture.addBac(block);
@@ -229,6 +230,7 @@ public final class ContentItems {
             box[b] = new double[shape.size()];
             for (int i = 0; i < box[b].length; i++) box[b][i] = shape.get(i).getAsDouble();
         }
+        if (json.has("ouvrants")) return fr.pandoramc.epave.EpaveBlock.fromJson(props, box, json);
         if (json.has("surfaces")) return fr.pandoramc.flore.FloreBlock.fromJson(props, box, json);
         if (json.has("generateur")) {
             return fr.pandoramc.generateur.GeneratorBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("generateur"));

@@ -120,8 +120,18 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         return l;
     }
 
-    GiantBlocks.Parts parts() {
+    protected GiantBlocks.Parts parts() {
         return parts;
+    }
+
+    /** Forme du morceau au décalage monde (dx, dy, dz) ; collision : là où on se cogne (sinon le contour, où on clique). */
+    protected VoxelShape partShape(BlockGetter level, BlockPos pos, BlockState state, int dx, int dy, int dz, boolean collision) {
+        return parts.shape(shapeIndex(state), dx, dy, dz);
+    }
+
+    /** Cases (décalages monde) où il peut avoir posé un morceau : vidées quand on l'enlève. */
+    protected java.util.List<BlockPos> partCells(BlockState state) {
+        return parts.cells(shapeIndex(state));
     }
 
     public void setSwaps(java.util.List<Swap> put, java.util.List<Swap> take) {
@@ -212,7 +222,7 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moving) {
         if (parts != null && !level.isClientSide && !(now.getBlock() instanceof ContentBlock other && other.parts != null)) {
-            for (BlockPos d : parts.cells(shapeIndex(state))) {
+            for (BlockPos d : partCells(state)) {
                 BlockPos p = pos.offset(d);
                 BlockState s = level.getBlockState(p);
                 if (s.getBlock() instanceof GiantPartBlock && GiantPartBlock.main(s, p).equals(pos)) {

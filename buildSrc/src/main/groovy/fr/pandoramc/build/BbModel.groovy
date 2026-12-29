@@ -63,6 +63,12 @@ class BbModel {
         return solid ?: elements
     }
 
+    /** Les cubes solides d'une pièce mobile, ou de tout le reste (nom = null). */
+    List<Map> solidElements(String nom) {
+        Set<Integer> choix = (nom ? mobiles[nom].indices : mobiles.values().collectMany { it.indices as List }) as Set
+        return (0..<elements.size()).findAll { (it in choix) == (nom != null) && !names[it].startsWith('souple_') }.collect { elements[it] }
+    }
+
     List<List<Double>> hitboxes(double dy) { hitboxes(dy, 16) }
 
     /**

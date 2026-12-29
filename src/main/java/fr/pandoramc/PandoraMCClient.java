@@ -58,6 +58,7 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.tente.client.TenteClient.class);
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
+        modEventBus.addListener(fr.pandoramc.epave.client.EpaveModel::registerModels);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
         modEventBus.addListener(fr.pandoramc.content.client.GiantModel::wrap);
         modEventBus.addListener(fr.pandoramc.flore.client.PousseModel::wrap);
@@ -276,6 +277,7 @@ public class PandoraMCClient {
                     new fr.pandoramc.mob.client.RatRenderer(context, e.id, fr.pandoramc.mob.Gibier.couleurs(e), e.ombre()));
         }
         event.registerBlockEntityRenderer(ContentDoors.DOOR.get(), DoorRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.epave.Epaves.TYPE.get(), fr.pandoramc.epave.client.EpaveRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.labo.Labo.MACHINE.get(), fr.pandoramc.labo.client.LaboRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.ambiance.Ambiance.TYPE.get(), fr.pandoramc.ambiance.client.AmbianceRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.agriculture.Agriculture.FUITE.get(), fr.pandoramc.agriculture.client.FlaqueRenderer::new);

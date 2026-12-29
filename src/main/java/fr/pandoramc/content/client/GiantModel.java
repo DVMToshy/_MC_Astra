@@ -33,7 +33,7 @@ import net.neoforged.neoforge.common.util.TriState;
  * les faces déjà calculées, elles, peuvent. Aucune face n'est cachée par les blocs voisins (elles dépassent du bloc).
  */
 public class GiantModel extends BakedModelWrapper<BakedModel> {
-    private static final Direction[] SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
+    protected static final Direction[] SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
     private final IQuadTransformer transformer;
     private final Map<BlockState, List<BakedQuad>> cache = new ConcurrentHashMap<>();
 
@@ -51,7 +51,8 @@ public class GiantModel extends BakedModelWrapper<BakedModel> {
             for (BlockState state : block.getStateDefinition().getPossibleStates()) {
                 ModelResourceLocation key = BlockModelShaper.stateToModelLocation(state);
                 BakedModel model = models.get(key);
-                if (model != null && !(model instanceof GiantModel)) models.put(key, new GiantModel(model, scale));
+                if (model != null && !(model instanceof GiantModel)) models.put(key,
+                        block instanceof fr.pandoramc.epave.EpaveBlock epave ? new fr.pandoramc.epave.client.EpaveModel(model, scale, epave, models) : new GiantModel(model, scale));
             }
         });
     }

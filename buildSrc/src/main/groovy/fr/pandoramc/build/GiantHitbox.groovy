@@ -19,17 +19,29 @@ class GiantHitbox {
     static double d(Object o) { ((Number) o).doubleValue() }
 
     GiantHitbox(List<Map> elements) {
-        boolean[][][] full = new boolean[N][NY][N]
-        List<Map> solid = elements.findAll { Map it -> it.get('shade') != false }
-        for (Map el : (solid ?: elements)) fill(full, el)
-        for (int cy = 0; cy <= H; cy++) for (int cx = -R; cx <= R; cx++) for (int cz = -R; cz <= R; cz++) {
-            List<List<Double>> boxes = merge(full, (cx + R) * 16, cy * 16, (cz + R) * 16)
-            if (cx == 0 && cy == 0 && cz == 0) main = boxes
-            else if (boxes) parties << ([o: [cx, cy, cz], boxes: boxes] as Map)
+        for (Map c : cases(elements, null)) {
+            if (c.get('o') == [0, 0, 0]) main = (List<List<Double>>) c.get('boxes')
+            else parties << c
         }
     }
 
-    private static void fill(boolean[][][] full, Map el) {
+    /**
+     * Toutes les cases touchées par ces cubes : [[o: [cx, cy, cz], boxes: [...]]...].
+     * ouvert : null, ou la rotation de la pièce entière une fois ouverte [axis, angle, origin], ajoutée à celle de chaque cube.
+     */
+    static List<Map> cases(List<Map> elements, Map ouvert) {
+        boolean[][][] full = new boolean[N][NY][N]
+        List<Map> solid = elements.findAll { Map it -> it.get('shade') != false }
+        for (Map el : (solid ?: elements)) fill(full, el, ouvert)
+        List<Map> out = []
+        for (int cy = 0; cy <= H; cy++) for (int cx = -R; cx <= R; cx++) for (int cz = -R; cz <= R; cz++) {
+            List<List<Double>> boxes = merge(full, (cx + R) * 16, cy * 16, (cz + R) * 16)
+            if (boxes) out << ([o: [cx, cy, cz], boxes: boxes] as Map)
+        }
+        return out
+    }
+
+    private static void fill(boolean[][][] full, Map el, Map ouvert) {
         List from = (List) el.get('from'), to = (List) el.get('to')
         double[] f = new double[3], t = new double[3]
         for (int i = 0; i < 3; i++) {
@@ -58,6 +70,23 @@ class GiantHitbox {
                 p[v] = org[v] + du * sa + dv * ca
             }
         }
+        // Pièce ouverte : seconde rotation, autour de la charnière.
+        int bx = -1
+        double cb = 1, sb = 0
+        double[] piv = new double[3]
+        if (ouvert) {
+            bx = ['x', 'y', 'z'].indexOf(ouvert.get('axis'))
+            double b = Math.toRadians(d(ouvert.get('angle')))
+            cb = Math.cos(b); sb = Math.sin(b)
+            List o = (List) ouvert.get('origin')
+            for (int i = 0; i < 3; i++) piv[i] = d(o[i])
+            int u = (bx + 1) % 3, v = (bx + 2) % 3
+            for (double[] p : corners) {
+                double du = p[u] - piv[u], dv = p[v] - piv[v]
+                p[u] = piv[u] + du * cb - dv * sb
+                p[v] = piv[v] + du * sb + dv * cb
+            }
+        }
         int[] lo = new int[3], hi = new int[3]
         int[] off = [O, 0, O] as int[], size = [N, NY, N] as int[]
         for (int i = 0; i < 3; i++) {
@@ -71,12 +100,17 @@ class GiantHitbox {
         }
         double[] S = [1 / 6d, 0.5d, 5 / 6d] as double[]
         double[] p = new double[3]
-        int u = (ax + 1) % 3, v = (ax + 2) % 3
+        int u = (ax + 1) % 3, v = (ax + 2) % 3, bu = (bx + 1) % 3, bv = (bx + 2) % 3
         for (int x = lo[0]; x <= hi[0]; x++) for (int y = lo[1]; y <= hi[1]; y++) for (int z = lo[2]; z <= hi[2]; z++) {
             if (full[x][y][z]) continue
             boolean hit = false
             for (int i = 0; i < 27 && !hit; i++) {
                 p[0] = x - O + S[i % 3]; p[1] = y + S[i.intdiv(3) % 3]; p[2] = z - O + S[i.intdiv(9)]
+                if (bx >= 0) {   // charnière d'abord
+                    double du = p[bu] - piv[bu], dv = p[bv] - piv[bv]
+                    p[bu] = piv[bu] + du * cb + dv * sb
+                    p[bv] = piv[bv] - du * sb + dv * cb
+                }
                 if (ax >= 0) {   // rotation inverse autour de l'origine du cube
                     double du = p[u] - org[u], dv = p[v] - org[v]
                     p[u] = org[u] + du * ca + dv * sa
