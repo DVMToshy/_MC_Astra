@@ -246,7 +246,7 @@ public final class Siphon {
         TENUS.remove(p.getUUID());
         d.liens(level).add(new Lien(b, e, true));
         d.setDirty();
-        dire(p, "L’essence coule… écoute : le bruit change quand c’est fini");
+        dire(p, "");
         envoyer(level);
     }
 
