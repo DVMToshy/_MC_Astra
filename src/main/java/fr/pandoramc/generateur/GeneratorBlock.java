@@ -44,12 +44,14 @@ public class GeneratorBlock extends ContentBlock {
 
 
     private final Etat etat;
+    private final Modele modele;
     private final ResourceLocation eteint, allume, panne;
     private final MapCodec<GeneratorBlock> codec;
 
     public GeneratorBlock(Properties properties, double[][] boxes, Etat etat, ResourceLocation eteint, ResourceLocation allume, ResourceLocation panne) {
         super(properties, boxes);
         this.etat = etat;
+        this.modele = Modele.parId(eteint.getPath());
         this.eteint = eteint;
         this.allume = allume;
         this.panne = panne;
@@ -105,6 +107,15 @@ public class GeneratorBlock extends ContentBlock {
         return etat;
     }
 
+    public Modele modele() {
+        return modele;
+    }
+
+    /** Le bloc du même modèle en panne, ou réparé (allumé) : pour le mini-jeu de réparation. */
+    public BlockState vue(boolean repare) {
+        return BuiltInRegistries.BLOCK.get(repare ? allume : panne).defaultBlockState();
+    }
+
     /** Les terminaux trouvent leur générateur dans la liste des générateurs posés (voir Bases). */
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
@@ -143,8 +154,10 @@ public class GeneratorBlock extends ContentBlock {
         if (etat != Etat.ALLUME) return;
         become(level, pos, state, panne);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.4F, 1.8F);
-        Vec3 p = at(state, pos, 6.8, 31, 12);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 12, 0.15, 0.2, 0.15, 0.03);
+        for (double[] f : modele.fumees) {
+            Vec3 p = at(state, pos, f);
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 12, 0.15, 0.2, 0.15, 0.03);
+        }
     }
 
     /** Passe à un autre état en gardant l'orientation. */
@@ -241,7 +254,8 @@ public class GeneratorBlock extends ContentBlock {
     }
 
     /** Point du modèle (pixels, tourné vers le nord) dans le monde, selon l'orientation du bloc. */
-    private static Vec3 at(BlockState state, BlockPos pos, double x, double y, double z) {
+    private static Vec3 at(BlockState state, BlockPos pos, double[] p) {
+        double x = p[0], y = p[1], z = p[2];
         double wx, wz;
         switch (state.getValue(FACING)) {
             case EAST -> { wx = 16 - z; wz = x; }
@@ -255,28 +269,34 @@ public class GeneratorBlock extends ContentBlock {
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         if (etat == Etat.ETEINT) return;
-        Vec3 pot = at(state, pos, 6.8, 30.8, 12);
+        double large = 0.08 * (1 + modele.ordinal() * 0.5);
         if (etat == Etat.ALLUME) {
-            // Bouffées de fumée grise par la cheminée et ronronnement du moteur.
-            for (int i = 0; i < 5; i++) {
-                level.addParticle(i % 2 == 0 ? ParticleTypes.SMOKE : ParticleTypes.WHITE_SMOKE,
-                        pot.x + (random.nextDouble() - 0.5) * 0.08, pot.y + i * 0.08, pot.z + (random.nextDouble() - 0.5) * 0.08,
-                        (random.nextDouble() - 0.5) * 0.01, 0.05 + random.nextDouble() * 0.03, (random.nextDouble() - 0.5) * 0.01);
+            // Bouffées de fumée grise par les cheminées et ronronnement du moteur.
+            for (double[] f : modele.fumees) {
+                Vec3 pot = at(state, pos, f);
+                for (int i = 0; i < 5 + modele.ordinal() * 2; i++) {
+                    level.addParticle(i % 2 == 0 ? ParticleTypes.SMOKE : ParticleTypes.WHITE_SMOKE,
+                            pot.x + (random.nextDouble() - 0.5) * large, pot.y + i * 0.08, pot.z + (random.nextDouble() - 0.5) * large,
+                            (random.nextDouble() - 0.5) * 0.01, 0.05 + random.nextDouble() * 0.03, (random.nextDouble() - 0.5) * 0.01);
+                }
             }
             if (random.nextInt(2) == 0) {
                 level.playLocalSound(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, SoundEvents.BEACON_AMBIENT, SoundSource.BLOCKS,
-                        0.6F, 0.5F + random.nextFloat() * 0.1F, false);
+                        0.6F + modele.ordinal() * 0.35F, 0.5F + random.nextFloat() * 0.1F, false);
             }
             return;
         }
-        // En panne : fumée noire (cheminée + boîte à bornes), étincelles sur la batterie et les bornes, grésillements.
-        for (int i = 0; i < 4; i++) {
-            level.addParticle(ParticleTypes.LARGE_SMOKE, pot.x + (random.nextDouble() - 0.5) * 0.1, pot.y + i * 0.1,
-                    pot.z + (random.nextDouble() - 0.5) * 0.1, 0, 0.04 + random.nextDouble() * 0.03, 0);
+        // En panne : fumée noire (cheminées + bornes), étincelles sur la batterie et les bornes, grésillements.
+        for (double[] f : modele.fumees) {
+            Vec3 pot = at(state, pos, f);
+            for (int i = 0; i < 4; i++) {
+                level.addParticle(ParticleTypes.LARGE_SMOKE, pot.x + (random.nextDouble() - 0.5) * large, pot.y + i * 0.1,
+                        pot.z + (random.nextDouble() - 0.5) * large, 0, 0.04 + random.nextDouble() * 0.03, 0);
+            }
         }
-        Vec3 bornes = at(state, pos, 16.7, 16.2, 6.5);
-        level.addParticle(ParticleTypes.SMOKE, bornes.x, bornes.y, bornes.z, 0, 0.03, 0);
-        for (Vec3 s : new Vec3[]{at(state, pos, 20.55, 9.3, 10), at(state, pos, 16.7, 15.3, 4.4)}) {
+        Vec3 bornes = at(state, pos, modele.bornes);
+        level.addParticle(ParticleTypes.SMOKE, bornes.x, bornes.y + 0.05, bornes.z, 0, 0.03, 0);
+        for (Vec3 s : new Vec3[]{at(state, pos, modele.batterie), bornes}) {
             if (random.nextInt(2) == 0) continue;
             for (int i = 0; i < 3; i++) {
                 level.addParticle(ParticleTypes.ELECTRIC_SPARK, s.x, s.y, s.z,

@@ -11,6 +11,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.generateur.GeneratorBlock;
+import fr.pandoramc.generateur.Modele;
 import fr.pandoramc.generateur.Reparation;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.client.Minecraft;
@@ -27,7 +29,6 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -42,8 +43,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * 3 erreurs (mauvais fil, moteur qui cale, court-circuit raté) ou 85 s écoulées = raté. Échap = abandon.
  */
 public class ReparationScreen extends Screen {
-    private static final ResourceLocation PANNE = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "generateur_panne");
-    private static final ResourceLocation ALLUME = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "generateur_allume");
     private static final ResourceLocation TOURNEVIS = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "tournevis");
     /** Pupitre (pixels du modèle) : x 12.8..22.6, y 16..25, face avant en z = 3. */
     private static final float X0 = 12.8f, X1 = 22.6f, Y0 = 16f, Y1 = 25f;
@@ -60,6 +59,7 @@ public class ReparationScreen extends Screen {
     private final BlockPos pos;
     private final Random random = new Random();
     private final ItemStack tool;
+    private final GeneratorBlock bloc;
     private BlockState view = Blocks.AIR.defaultBlockState();
 
     private long last = System.nanoTime();
@@ -111,8 +111,9 @@ public class ReparationScreen extends Screen {
     private ReparationScreen(BlockPos pos) {
         super(Component.literal("Réparer le générateur"));
         this.pos = pos;
-        Block b = BuiltInRegistries.BLOCK.get(PANNE);
-        if (b != Blocks.AIR) view = b.defaultBlockState();
+        var level = Minecraft.getInstance().level;
+        bloc = level != null && level.getBlockState(pos).getBlock() instanceof GeneratorBlock g ? g : null;
+        if (bloc != null) view = bloc.vue(false);
         tool = new ItemStack(BuiltInRegistries.ITEM.get(TOURNEVIS));
         Collections.shuffle(terminals, random);
     }
@@ -553,8 +554,7 @@ public class ReparationScreen extends Screen {
             flash(0x7BD389);
             if (cranks >= ZONE_W.length) {
                 say("Le moteur repart !", 0xFF7BD389);
-                Block b = BuiltInRegistries.BLOCK.get(ALLUME);
-                if (b != Blocks.AIR) view = b.defaultBlockState();
+                if (bloc != null) view = bloc.vue(true);
                 end(true);
             } else {
                 say(cranks == 1 ? "Il tousse... Encore ! (" + cranks + "/3)" : "Presque ! Une dernière fois. (" + cranks + "/3)", 0xFF7BD389);
@@ -627,7 +627,11 @@ public class ReparationScreen extends Screen {
         ps.translate(cx + wobble, cy, 200);
         ps.scale(scale, -scale, scale);
         ps.mulPose(Axis.YP.rotationDegrees(180));
-        ps.translate(-(X0 + X1) / 32f, -(Y0 + Y1) / 32f, -3f / 16f);
+        // Même pupitre sur les trois tailles, posé ailleurs et parfois agrandi.
+        Modele m = bloc.modele();
+        float k = (float) m.pupitreTaille;
+        ps.scale(1 / k, 1 / k, 1 / k);
+        ps.translate(-(m.pupitreX + k * (X1 - X0) / 2) / 16, -(m.pupitreY + k * (Y1 - Y0) / 2) / 16, -3f / 16f);
         mc.getBlockRenderer().renderSingleBlock(view, ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         g.flush();
         ps.popPose();

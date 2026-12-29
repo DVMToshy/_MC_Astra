@@ -1,0 +1,13 @@
+{
+  "name": "Groupe électrogène moyen (150 kVA) (en panne)",
+  "description": "Courant sur 64 blocs, réservoir de 200 L, 14 L/h.\nClic droit : interface (carburant, démarrer / arrêter, maintenance, améliorations). En panne : clic droit avec un tournevis.",
+  "tab": "blocs",
+  "sound": "metal",
+  "hardness": 4,
+  "echelle": 1.2,
+  "generateur": {
+    "eteint": "generateur_moyen",
+    "allume": "generateur_moyen_allume",
+    "panne": "generateur_moyen_panne"
+  }
+}
