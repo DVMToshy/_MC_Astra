@@ -372,6 +372,8 @@ abstract class GenerateContentTask extends DefaultTask {
                 // invisibles (GiantPartBlock, 3 blocs de chaque côté, 3 au-dessus au plus).
                 GiantHitbox giant = new GiantHitbox(model.solidElements())
                 block.boxes = giant.main ?: [[0d, 0d, 0d, 16d, 2d, 16d]]
+                // Case entièrement pleine : Minecraft éclairerait tout le modèle avec les blocs voisins (dessous des formes tout noir).
+                if (giant.main == [[0d, 0d, 0d, 16d, 16d, 16d]]) block.boxes = [[0d, 0d, 0d, 16d, 15.9d, 16d]]
                 block.parties = giant.parties
             }
             if (model.tall) {
