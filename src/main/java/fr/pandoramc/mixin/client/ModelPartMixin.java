@@ -25,6 +25,7 @@ public abstract class ModelPartMixin implements Genou.Articule {
     @Shadow public boolean visible;
     @Shadow public boolean skipDraw;
     @Unique private float pandoramc$genou;
+    @Unique private float pandoramc$haut = Genou.HAUT;
 
     @Shadow
     public abstract void translateAndRotate(PoseStack stack);
@@ -39,9 +40,20 @@ public abstract class ModelPartMixin implements Genou.Articule {
         pandoramc$genou = angle;
     }
 
+    @Override
+    public float pandoramc$haut() {
+        return pandoramc$haut;
+    }
+
+    @Override
+    public void pandoramc$haut(float haut) {
+        pandoramc$haut = haut;
+    }
+
     @Inject(method = "copyFrom", at = @At("TAIL"))
     private void pandoramc$copier(ModelPart autre, CallbackInfo ci) {
         pandoramc$genou = Genou.angle(autre);
+        pandoramc$haut = Genou.haut(autre);
     }
 
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"), cancellable = true)
@@ -51,7 +63,7 @@ public abstract class ModelPartMixin implements Genou.Articule {
         stack.pushPose();
         translateAndRotate(stack);
         if (!skipDraw) {
-            Genou.Plieur p = new Genou.Plieur(stack.last(), vc, pandoramc$genou);
+            Genou.Plieur p = new Genou.Plieur(stack.last(), vc, pandoramc$haut, pandoramc$genou);
             PoseStack.Pose neutre = new PoseStack().last();
             for (ModelPart.Cube c : cubes) c.compile(neutre, p, lumiere, overlay, couleur);
         }

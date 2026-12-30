@@ -11,25 +11,45 @@ import net.minecraft.util.Mth;
 /**
  * Un genou au milieu des jambes, que Minecraft dessine d'un seul bloc. Chaque face est coupée au genou, et le tibia
  * tourne : la peau, l'armure et les vêtements suivent. {@link #plier} se règle à chaque image, dans la pose du modèle.
+ * Le coude des bras marche pareil, un peu plus près de l'épaule ({@link #coude}).
  */
 public final class Genou {
     /** Hauteur du genou sous la hanche, et zone qui se déforme autour, en pixels. */
     public static final float HAUT = 6;
+    /** Hauteur du coude sous l'épaule. */
+    public static final float COUDE = 4;
     private static final float PLI = 2;
-    private static final float[] COUPES = {-1000, HAUT - PLI, HAUT, HAUT + PLI, 1000};
 
     /** Posé sur toutes les parties de modèle par un mixin. */
     public interface Articule {
         float pandoramc$genou();
 
         void pandoramc$genou(float angle);
+
+        float pandoramc$haut();
+
+        void pandoramc$haut(float haut);
     }
 
     private Genou() {}
 
     /** Plie le genou de cette jambe, le tibia vers l'arrière ; 0 le remet droit. */
     public static void plier(ModelPart jambe, float angle) {
-        ((Articule) (Object) jambe).pandoramc$genou(angle);
+        Articule a = (Articule) (Object) jambe;
+        a.pandoramc$genou(angle);
+        a.pandoramc$haut(HAUT);
+    }
+
+    /** Plie le coude de ce bras, l'avant-bras vers l'avant ; 0 le remet droit. */
+    public static void coude(ModelPart bras, float angle) {
+        Articule a = (Articule) (Object) bras;
+        a.pandoramc$genou(-angle);
+        a.pandoramc$haut(COUDE);
+    }
+
+    /** Hauteur de l'articulation de cette partie. */
+    public static float haut(ModelPart partie) {
+        return ((Articule) (Object) partie).pandoramc$haut();
     }
 
     public static float angle(ModelPart partie) {
@@ -37,10 +57,10 @@ public final class Genou {
     }
 
     /** Un point de la jambe droite, en pixels sous la hanche, une fois le genou plié. */
-    private static Vector3f point(float x, float y, float z, float angle, float biais, boolean tibia) {
-        if (!tibia) return new Vector3f(x, y - Mth.clamp((y - HAUT + PLI) / PLI, 0, 1) * z * biais, z);
-        float d = y - HAUT + Mth.clamp((HAUT + PLI - y) / PLI, 0, 1) * z * biais, c = Mth.cos(angle), s = Mth.sin(angle);
-        return new Vector3f(x, HAUT + d * c - z * s, d * s + z * c);
+    private static Vector3f point(float x, float y, float z, float haut, float angle, float biais, boolean tibia) {
+        if (!tibia) return new Vector3f(x, y - Mth.clamp((y - haut + PLI) / PLI, 0, 1) * z * biais, z);
+        float d = y - haut + Mth.clamp((haut + PLI - y) / PLI, 0, 1) * z * biais, c = Mth.cos(angle), s = Mth.sin(angle);
+        return new Vector3f(x, haut + d * c - z * s, d * s + z * c);
     }
 
     /**
@@ -48,19 +68,20 @@ public final class Genou {
      * @param f     4 sommets à la suite : x, y, z en pixels, puis u, v
      * @param pixel taille d'un pixel dans cette pose
      */
-    public static void face(PoseStack.Pose pose, VertexConsumer vc, float[] f, float nx, float ny, float nz, float angle, float pixel, int couleur, int lumiere, int overlay) {
+    public static void face(PoseStack.Pose pose, VertexConsumer vc, float[] f, float nx, float ny, float nz, float haut, float angle, float pixel, int couleur, int lumiere, int overlay) {
         float biais = (float) Math.tan(angle / 2), c = Mth.cos(angle), s = Mth.sin(angle);
+        float[] coupes = {-1000, haut - PLI, haut, haut + PLI, 1000};
         for (int k = 0; k < 4; k++) {
             boolean tibia = k >= 2;
             float[] a = new float[40], b = new float[40];
-            int n = couper(f, 4, a, COUPES[k], 1);
-            n = couper(a, n, b, COUPES[k + 1], -1);
+            int n = couper(f, 4, a, coupes[k], 1);
+            n = couper(a, n, b, coupes[k + 1], -1);
             if (n < 3) continue;
             float my = tibia ? ny * c - nz * s : ny, mz = tibia ? ny * s + nz * c : nz;
             for (int i = 1; i + 1 < n; i += 2) {
                 for (int j : new int[] {0, i, i + 1, Math.min(i + 2, n - 1)}) {
                     int o = j * 5;
-                    Vector3f p = point(b[o], b[o + 1], b[o + 2], angle, biais, tibia).mul(pixel);
+                    Vector3f p = point(b[o], b[o + 1], b[o + 2], haut, angle, biais, tibia).mul(pixel);
                     vc.addVertex(pose, p.x, p.y, p.z).setColor(couleur).setUv(b[o + 3], b[o + 4]).setOverlay(overlay).setLight(lumiere).setNormal(pose, nx, my, mz);
                 }
             }
@@ -93,13 +114,14 @@ public final class Genou {
     public static final class Plieur implements VertexConsumer {
         private final PoseStack.Pose pose;
         private final VertexConsumer vc;
-        private final float angle;
+        private final float haut, angle;
         private final float[] f = new float[20];
         private int i;
 
-        public Plieur(PoseStack.Pose pose, VertexConsumer vc, float angle) {
+        public Plieur(PoseStack.Pose pose, VertexConsumer vc, float haut, float angle) {
             this.pose = pose;
             this.vc = vc;
+            this.haut = haut;
             this.angle = angle;
         }
 
@@ -112,7 +134,7 @@ public final class Genou {
             f[i++] = v;
             if (i < 20) return;
             i = 0;
-            face(pose, vc, f, nx, ny, nz, angle, 1 / 16F, couleur, lumiere, overlay);
+            face(pose, vc, f, nx, ny, nz, haut, angle, 1 / 16F, couleur, lumiere, overlay);
         }
 
         @Override

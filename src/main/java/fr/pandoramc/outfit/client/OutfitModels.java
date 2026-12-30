@@ -147,7 +147,7 @@ public final class OutfitModels implements ResourceManagerReloadListener {
                 slimArm(pose, entry.getKey(), slim);
                 float genou = Genou.angle(part);
                 if (genou == 0) emit(entry.getValue(), pose, consumer, light, overlay);
-                else plier(entry.getValue(), genou, pose, consumer, light, overlay);
+                else plier(entry.getValue(), Genou.haut(part), genou, pose, consumer, light, overlay);
                 pose.popPose();
             }
         }
@@ -222,12 +222,12 @@ public final class OutfitModels implements ResourceManagerReloadListener {
         pose.translate(-inner, 0, 0);
     }
 
-    /** La même chose sur une jambe au genou plié. */
-    private static void plier(float[] d, float genou, PoseStack pose, VertexConsumer consumer, int light, int overlay) {
+    /** La même chose sur une jambe au genou plié, ou un bras au coude plié. */
+    private static void plier(float[] d, float haut, float genou, PoseStack pose, VertexConsumer consumer, int light, int overlay) {
         float[] f = new float[20];
         for (int i = 0; i + FACE <= d.length; i += FACE) {
             System.arraycopy(d, i, f, 0, 20);
-            Genou.face(pose.last(), consumer, f, d[i + 20], d[i + 21], d[i + 22], genou, 1, -1, light, overlay);
+            Genou.face(pose.last(), consumer, f, d[i + 20], d[i + 21], d[i + 22], haut, genou, 1, -1, light, overlay);
         }
     }
 
