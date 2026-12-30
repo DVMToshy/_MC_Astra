@@ -20,15 +20,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
 /**
- * Liste de tous les coffres-forts à code posés sur le serveur (enregistrée avec le monde),
+ * Liste de tous les coffres-forts à code et digicodes posés sur le serveur (enregistrée avec le monde),
  * pour le menu staff F6. Le code lui-même reste dans le bloc : ici, seulement « défini ou non ».
  * Un coffre posé avant cette liste y entre dès que sa zone est chargée.
  */
 public class Safes extends SavedData {
     private static final String NAME = "pandoramc_coffres";
 
-    /** Propriétaire (null : personne) et code défini ou non. */
-    record Safe(@Nullable UUID owner, boolean code) {}
+    /** Propriétaire (null : personne), code défini ou non, digicode ou coffre. */
+    record Safe(@Nullable UUID owner, boolean code, boolean digicode) {}
 
     private final Map<GlobalPos, Safe> safes = new LinkedHashMap<>();
 
@@ -37,10 +37,10 @@ public class Safes extends SavedData {
                 new SavedData.Factory<>(Safes::new, Safes::load, null), NAME);
     }
 
-    static void update(ServerLevel level, BlockPos pos, @Nullable UUID owner, boolean code) {
+    static void update(ServerLevel level, BlockPos pos, @Nullable UUID owner, boolean code, boolean digicode) {
         Safes data = get(level.getServer());
         GlobalPos key = GlobalPos.of(level.dimension(), pos.immutable());
-        Safe safe = new Safe(owner, code);
+        Safe safe = new Safe(owner, code, digicode);
         if (!safe.equals(data.safes.get(key))) {
             data.safes.put(key, safe);
             data.setDirty();
@@ -64,7 +64,7 @@ public class Safes extends SavedData {
             ResourceLocation dimension = ResourceLocation.tryParse(t.getString("Dimension"));
             if (dimension == null) continue;
             GlobalPos key = GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dimension), BlockPos.of(t.getLong("Pos")));
-            data.safes.put(key, new Safe(t.hasUUID("Proprietaire") ? t.getUUID("Proprietaire") : null, t.getBoolean("Code")));
+            data.safes.put(key, new Safe(t.hasUUID("Proprietaire") ? t.getUUID("Proprietaire") : null, t.getBoolean("Code"), t.getBoolean("Digicode")));
         }
         return data;
     }
@@ -78,6 +78,7 @@ public class Safes extends SavedData {
             t.putLong("Pos", key.pos().asLong());
             if (safe.owner() != null) t.putUUID("Proprietaire", safe.owner());
             t.putBoolean("Code", safe.code());
+            if (safe.digicode()) t.putBoolean("Digicode", true);
             list.add(t);
         });
         tag.put("Coffres", list);
