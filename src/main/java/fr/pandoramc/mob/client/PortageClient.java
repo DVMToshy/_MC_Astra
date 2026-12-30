@@ -7,6 +7,7 @@ import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -54,8 +55,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class PortageClient {
     /** Il se penche sous la charge. */
     private static final float PENCHE = 0.3F;
-    /** La pente du dos, et celle des pattes devant. */
-    private static final float DOS = 0.55F, DEVANT = 1.3F;
+    /** La pente du dos. */
+    private static final float DOS = 0.55F;
     /** À la 1re personne, la main droite : sur les pattes, ou au bout du bras qui tient une petite bête. */
     private static final Vector3f MAIN = new Vector3f(0.31F, -0.42F, -0.88F), MAIN_PENDU = new Vector3f(0.36F, -0.1F, -0.95F);
     /** De l'épaule du porteur à sa main. */
@@ -66,14 +67,17 @@ public final class PortageClient {
         final ClientLevel level;
         final CompoundTag corps;
         /** Le corps plié, dans le repère du buste (x à gauche, y vers le bas, z vers l'arrière), en blocs. Null tant qu'il n'est pas prêt. */
-        @Nullable List<Souple> forme;
+        @Nullable Ensemble forme;
         /** À la 1re personne : seulement les pattes, devant lui. */
-        List<Souple> bouts = List.of();
+        Ensemble bouts = new Ensemble();
         /** S'il le tient par les pattes : le corps entier sur ses bras, le temps de le soulever, et sa taille. */
-        List<Souple> souleve = List.of();
+        Ensemble souleve = new Ensemble();
         float tailleSouleve = 1;
-        /** Le milieu du corps couché, à partir de l'endroit où il se tenait. */
+        /** Le milieu du corps couché, à partir de l'endroit où il se tenait, et sa demi-largeur, tourné vers le sud. */
         final Vector3f milieu = new Vector3f();
+        float large = 0.4F;
+        /** Sa tête est du côté gauche du porteur : du même côté qu'au sol quand il l'a pris. */
+        boolean gauche;
         /** Le geste en cours ({@link Portage#LEVE}, {@link Portage#POSE}), depuis quand, et où est le corps au sol. */
         int geste = Portage.RIEN;
         long debut;
@@ -90,9 +94,6 @@ public final class PortageClient {
         float taille = 1;
         /** À la 1re personne, il la porte couchée sur ses deux bras. */
         boolean bras;
-        /** De combien le corps s'enroule autour du cou, la hauteur de son milieu, celle de ses pattes de dessous et de
-         *  dessus, et de combien on étire des pattes trop courtes. */
-        float tour = 1, entre = 0, dessous = 0, dessus = 0, etire = 1;
         /** Ce qui ballotte : de haut en bas, vers l'arrière, sur le côté et en tournant ; maintenant, au tick d'avant, et la vitesse. */
         final float[] mou = new float[4], mouAvant = new float[4], vite = new float[4];
         final double[] allure = new double[3];
@@ -126,6 +127,8 @@ public final class PortageClient {
         }
         if (c == null) return;
         c.geste = v.geste();
+        if (c.forme != null) c.forme.roule = Float.NaN;
+        c.bouts.roule = c.souleve.roule = Float.NaN;
         c.debut = Util.getMillis();
         c.lieu = v.lieu();
         c.porteur = v.joueur();
@@ -187,22 +190,12 @@ public final class PortageClient {
     /** Le milieu du corps au sol : en tombant, il s'écarte de l'endroit où il se tenait. */
     private static Vec3 milieu(Charge c) {
         Vector3f o = new Vector3f(c.milieu).rotateY(-c.cap0 * Mth.DEG_TO_RAD);
-        return ici(c).add(o.x, 0, o.z);
-    }
-
-    /** L'endroit où il est au sol : une fois à genoux, il le tire à lui avant de le soulever (ou le repousse après l'avoir posé). */
-    private static Vec3 ici(Charge c) {
-        var porteur = c.level.getEntity(c.porteur);
-        if (porteur == null) return c.lieu;
-        Vector3f o = new Vector3f(c.milieu).rotateY(-c.cap0 * Mth.DEG_TO_RAD);
-        Vec3 d = porteur.position().subtract(c.lieu).subtract(o.x, 0, o.z).multiply(1, 0, 1);
-        double loin = d.length();
-        return loin < 1.1 ? c.lieu : c.lieu.add(d.scale((loin - 1.1) / loin * doux((temps(c) - 0.12F) / 0.24F)));
+        return c.lieu.add(o.x, 0, o.z);
     }
 
     /** Du repère du corps couché au sol, tourné vers le sud, à celui de {@code ps}. */
     private static Matrix4f sol(Charge c, PoseStack ps) {
-        Vec3 o = ici(c).subtract(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+        Vec3 o = c.lieu.subtract(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
         return new Matrix4f(ps.last().pose()).invert().translate((float) o.x, (float) o.y, (float) o.z).rotateY(-c.cap0 * Mth.DEG_TO_RAD);
     }
 
@@ -212,100 +205,239 @@ public final class PortageClient {
 
     // ---- la forme ----
 
-    private static @Nullable List<Souple> forme(Charge charge, Player porteur) {
-        if (charge.forme != null || charge.essais > 3) return charge.forme;
-        charge.essais++;
-        if (!(EntityType.create(charge.corps, charge.level).orElse(null) instanceof LivingEntity corps)) return null;
+    /** Un corps rien qu'à nous, tourné vers le sud, d'après ce qu'on en a gardé. */
+    static @Nullable LivingEntity copie(CompoundTag tag, net.minecraft.world.level.Level level, int id, Vec3 place) {
+        if (!(EntityType.create(tag, level).orElse(null) instanceof LivingEntity corps)) return null;
         // Un numéro à part, pour ne pas le confondre avec un vrai corps.
-        corps.setId(-1000 - porteur.getId());
-        corps.setPos(porteur.position());
+        corps.setId(id);
+        corps.setPos(place);
         corps.setYRot(0);
         corps.setYBodyRot(0);
         corps.setYHeadRot(0);
         corps.setXRot(0);
         corps.yBodyRotO = corps.yHeadRotO = corps.yRotO = corps.xRotO = 0;
+        // Le client ne les relit pas tout seul, et sa taille en fait partie.
+        if (tag.contains("attributes", 9)) corps.getAttributes().load(tag.getList("attributes", 10));
         corps.setHealth(corps.getMaxHealth());
-        float[] v = debout(corps);
-        PeauClient.Charge p;
-        try {
-            if (v != null) Silhouette.flanc = v[2];
-            p = PeauClient.charge(corps, Corps.etat(corps));
-        } finally {
-            Silhouette.flanc = Float.NaN;
-        }
+        return corps;
+    }
+
+    private static @Nullable Ensemble forme(Charge charge, Player porteur) {
+        if (charge.forme != null || charge.essais > 3) return charge.forme;
+        charge.essais++;
+        LivingEntity corps = copie(charge.corps, charge.level, -1000 - porteur.getId(), porteur.position());
+        PeauClient.Porte p = corps == null ? null : PeauClient.porte(corps, Corps.etat(corps));
         if (p == null) return null;
-        PeauClient.Tronc t = p.tronc();
-        // Debout ou à deux pattes : tel qu'il est tombé, les jambes d'un côté et la tête de l'autre.
-        if (v == null) v = new float[]{t.v0(), t.v1()};
-        float milieu = (t.u0() + t.u1()) / 2, travers = (v[1] - v[0]) / 2, vc = (v[0] + v[1]) / 2;
-        List<CarcasseClient.Morceau> forme = new ArrayList<>();
-        List<Souple> bouts = new ArrayList<>();
-        for (CarcasseClient.Morceau m : p.faces()) {
-            float[] f = m.f().clone();
-            for (int i = 0; i < f.length; i += 8) {
-                float x = f[i], z = f[i + 2], nx = f[i + 3], nz = f[i + 5];
-                f[i + 3] = t.u(nx, nz);
-                f[i + 5] = -t.v(nx, nz);
-                f[i] = t.u(x, z) - milieu;
-                f[i + 2] = vc - t.v(x, z) - travers;
+        Cubes cubes = new Cubes(p);
+        PeauClient.Tronc t = p.modele().tronc();
+        float[] v = p.modele().v();
+        etendue(charge, p.tombe());
+        float milieu = (t.u0() + t.u1()) / 2;
+        Forme sens;
+        if (v != null) sens = (x, y, z) -> new Vector3f(t.u(x, z), y, -t.v(x, z));
+        // À deux pattes : allongé bien droit sur le ventre, la tête du même côté que les autres.
+        else sens = (x, y, z) -> new Vector3f(-x, -z, y);
+        Vector3f decale = new Vector3f(-milieu, 0, v == null ? 0 : v[0]);
+        float centre = 0;
+        if (v == null) {
+            Vector3f bas = new Vector3f(99), haut = new Vector3f(-99);
+            for (int i = 0; i < t.n(); i += 3) {
+                Vector3f q = sens.place(t.faces()[i], t.faces()[i + 1], t.faces()[i + 2]);
+                bas.min(q);
+                haut.max(q);
             }
-            forme.add(new CarcasseClient.Morceau(m.type(), f, m.i()));
+            decale.set(-(bas.x + haut.x) / 2, -bas.y, -haut.z);
+            centre = -(bas.z + haut.z) / 2;
         }
-        // Là où il est vraiment tombé : il ne saute pas quand on le prend ou qu'on le lâche.
-        PeauClient.Charge tombe = PeauClient.charge(corps, Corps.etat(corps));
-        SOLS.clear();
-        charge.milieu.set(couche(forme, tombe));
-        float grand = t.u1() - t.u0();
-        charge.tour = Mth.clamp(1.25F - (grand - 0.9F) * 0.6F, 0.75F, 1.25F);
-        charge.pendu = grand < 0.75F && v[1] - v[0] < 0.4F;
-        List<Souple> plies = new ArrayList<>();
+        Pose forme = cubes.pose(sens, decale);
+        float grand = v != null ? t.u1() - t.u0() : 0;
+        if (v == null) {
+            float s0 = 99, s1 = -99;
+            for (int i = 0; i < forme.tout.length; i += 3) {
+                s0 = Math.min(s0, forme.tout[i]);
+                s1 = Math.max(s1, forme.tout[i]);
+            }
+            grand = s1 - s0;
+        }
+        charge.gauche = teteAGauche(charge, porteur, forme, p.tombe());
+        charge.pendu = grand < 0.75F && (v == null || v[1] - v[0] < 0.4F);
         if (charge.pendu) {
+            Ensemble plies = new Ensemble();
             pend(charge, forme, plies);
             float bas = 0.1F;
-            for (Souple d : plies) for (int i = 1; i < d.m().f().length; i += 8) bas = Math.max(bas, d.m().f()[i]);
+            for (Souple d : plies.l) for (int i = 1; i < d.m().f().length; i += 8) bas = Math.max(bas, d.m().f()[i]);
             charge.taille = Math.min(1, 0.46F / bas);
             charge.bouts = plies;
             return charge.forme = plies;
         }
         float bout = grand / 2 + 0.05F;
-        charge.entre = v.length > 2 ? v[2] : 100;
-        // Les pattes : jusqu'où elles vont, et à quelle hauteur sont celles de dessous et de dessus.
-        float loin = Math.min(loin(forme, 1, bout), loin(forme, -1, bout));
-        if (v.length > 2 && loin > 0.12F) {
-            charge.dessous = moyenne(forme, 1, loin * 0.6F, h -> h < charge.entre) - 0.07F;
-            charge.dessus = moyenne(forme, 1, loin * 0.6F, h -> h >= charge.entre) - 0.07F;
-            charge.etire = Mth.clamp(0.62F / loin, 1, 1.7F);
+        Ensemble plies = new Ensemble();
+        boolean humain = v == null && Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps) instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?> l && l.getModel() instanceof HumanoidModel<?>;
+        List<Bloc> blocs = blocs(forme);
+        Epaules e = v == null ? null : Epaules.de(blocs, p.modele().region().u0() - milieu, p.modele().region().u1() - milieu, v[2], Math.min(loin(forme, 1, bout), loin(forme, -1, bout)), v[1] - v[0]);
+        // Un cou dressé se couche dans l'axe du corps, puis retombe.
+        Forme cou = v == null ? null : cou(blocs, e, v[1] - v[0], 0, 1.7F);
+        for (Bloc b : blocs) plies.ajoute(plie(b, null, cote(charge, b.pose, v == null ? allonge(b, grand / 2, humain) : e.baisse(e.tete(b) ? apres(cou, penche(e.s1, 0.5F)) : e.place(b, charge.gauche))), poids(b).mul(1, 1, charge.gauche ? -1 : 1)));
+        // Où chaque main attrape les pattes, ou le corps s'il n'en a pas d'assez longues.
+        for (int c = 0; c < 2; c++) {
+            charge.mains[c].set(c == 0 ? -0.6F : 0.6F, -0.08F, 0.28F);
+            if (v != null && e.loin > 0.3F) attrape(charge, e, c);
         }
-        for (CarcasseClient.Morceau m : forme) plies.add(plie(m, (s, h, w) -> true, (s, h, w) -> place(charge, s, h, w, DEVANT), PortageClient::poids, false));
-        // Où chaque main attrape les pattes.
-        for (int c = 0; c < 2 && v.length > 2; c++) {
-            float cote = c == 0 ? 1 : -1, l = loin(forme, cote, bout);
-            if (l >= 0.12F) attrape(charge, cote * 0.3F, l, c);
+        if (charge.gauche) {
+            Vector3f m = new Vector3f(charge.mains[0]);
+            charge.mains[0].set(charge.mains[1]).mul(-1, 1, 1);
+            charge.mains[1].set(m).mul(-1, 1, 1);
         }
-        charge.bouts = new ArrayList<>();
-        if (v.length > 2) devant(charge, forme, bout);
+        if (v != null) profil(charge, blocs, e, v[1] - v[0]);
         else {
-            // Droit comme un i, puis allongé : ses deux jambes se tiennent bien, comment qu'il soit tombé.
-            float pieds = -milieu;
-            int cote = (Math.abs(pieds) > grand * 0.17F ? pieds > 0 : epais(forme, 1, grand) <= epais(forme, -1, grand)) ? 1 : -1;
-            List<CarcasseClient.Morceau> droit = allonge(corps, cote);
-            float haut = 0;
-            if (droit != null) for (CarcasseClient.Morceau m : droit) for (int i = 0; i < m.f().length; i += 8) haut = Math.max(haut, Math.abs(m.f()[i]));
-            if (droit != null) couche(droit, tombe);
-            if (droit != null) {
-                boolean immense = haut > 1.05F;
-                if (!immense) jambes(charge, droit, cote);
-                // Sur ses bras, il est couché sur le dos.
-                for (CarcasseClient.Morceau m : droit) for (int i = 0; i < m.f().length; i += 8) for (int a : new int[]{1, 2, 4, 5}) m.f()[i + a] *= -1;
-                if (immense) surLesBras(charge, blocs(droit));
-                else souleve(charge, blocs(droit));
-            }
+            boolean immense = grand > 2.1F;
+            if (!immense) jambes(charge, cubes.pose(sens, new Vector3f(decale.x, decale.y, centre)), -1);
+            // Sur ses bras, il est couché sur le dos.
+            Pose dos = cubes.pose((x, y, z) -> sens.place(x, y, z).mul(1, -1, -1), new Vector3f(decale.x, 0, 0));
+            if (immense) surLesBras(charge, blocs(dos));
+            else souleve(charge, blocs(dos));
         }
         return charge.forme = plies;
     }
 
-    /** Un morceau qui ne se déforme pas : un cube du corps, ou une face isolée. */
-    private record Bloc(CarcasseClient.Morceau m, float s0, float s1, float h0, float h1, float w0, float w1) {
+    /** Au sol, sa tête est-elle à gauche de celui qui le prend ? */
+    private static boolean teteAGauche(Charge charge, Player porteur, Pose forme, PeauClient.Tronc tombe) {
+        if (charge.geste != Portage.LEVE) return false;
+        double n = 0, s = 0, x = 0, z = 0, sx = 0, sz = 0;
+        for (int i = 0; i < forme.tout.length; i += 3) {
+            float a = forme.tout[i], b = tombe.faces()[i], c = tombe.faces()[i + 2];
+            n++;
+            s += a;
+            x += b;
+            z += c;
+            sx += a * b;
+            sz += a * c;
+        }
+        Vector3f tete = new Vector3f((float) (sx - s * x / n), 0, (float) (sz - s * z / n)).rotateY(-charge.cap0 * Mth.DEG_TO_RAD);
+        Vec3 droite = Vec3.directionFromRotation(0, porteur.getYRot() + 90);
+        return tete.x * droite.x + tete.z * droite.z < 0;
+    }
+
+    /** La tête à gauche : le corps est couché sur l'autre flanc, tourné d'un demi-tour. */
+    private static Forme cote(Charge charge, Pose pose, Forme f) {
+        if (!charge.gauche) return f;
+        float bas = 99, haut = -99;
+        for (int i = 1; i < pose.tout.length; i += 3) {
+            bas = Math.min(bas, pose.tout[i]);
+            haut = Math.max(haut, pose.tout[i]);
+        }
+        float h2 = bas + haut;
+        return (s, h, w) -> f.place(s, h2 - h, w).mul(-1, 1, 1);
+    }
+
+    /** Où est le corps au sol, et de quelle largeur. */
+    private static void etendue(Charge charge, PeauClient.Tronc tombe) {
+        Vector3f bas = new Vector3f(99), haut = new Vector3f(-99), q = new Vector3f();
+        for (int i = 0; i < tombe.n(); i += 3) {
+            q.set(tombe.faces()[i], tombe.faces()[i + 1], tombe.faces()[i + 2]);
+            bas.min(q);
+            haut.max(q);
+        }
+        charge.milieu.set((bas.x + haut.x) / 2, 0, (bas.z + haut.z) / 2);
+        charge.large = (haut.x - bas.x) / 2;
+    }
+
+    /** Les cubes d'un corps : les faces qui se touchent par un coin vont ensemble, et rien d'autre ne les déforme jamais. */
+    private static final class Cubes {
+        final PeauClient.Porte p;
+        /** Le cube de chaque face, ses points, et le plus gros : lui porte la viande et les os. */
+        final int[] cube;
+        final Map<Integer, int[]> points = new HashMap<>();
+        int tronc;
+
+        Cubes(PeauClient.Porte p) {
+            this.p = p;
+            float[] f = p.modele().tronc().faces();
+            int n = p.modele().tronc().n() / 12;
+            cube = new int[n];
+            // Un cube : des faces dessinées à la suite, qui partagent les mêmes 8 coins.
+            java.util.Set<org.joml.Vector3i> coins = new java.util.HashSet<>();
+            for (int q = 0, debut = 0; q < n; q++) {
+                List<org.joml.Vector3i> face = new ArrayList<>();
+                for (int i = q * 12; i < q * 12 + 12; i += 3) face.add(new org.joml.Vector3i(Math.round(f[i] * 2000), Math.round(f[i + 1] * 2000), Math.round(f[i + 2] * 2000)));
+                long communs = face.stream().filter(coins::contains).count(), neufs = face.stream().filter(x -> !coins.contains(x)).distinct().count();
+                if (q - debut >= 6 || communs < 2 && q > debut && !(q - debut == 1 && neufs == 4 && parallele(f, q - 1, q)) || coins.size() + neufs > 8) {
+                    debut = q;
+                    coins.clear();
+                }
+                coins.addAll(face);
+                cube[q] = debut;
+            }
+            Map<Integer, List<Integer>> l = new HashMap<>();
+            for (int q = 0; q < n; q++) for (int k = 0; k < 4; k++) l.computeIfAbsent(cube[q], x -> new ArrayList<>()).add(q * 4 + k);
+            float gros = -1;
+            for (var e : l.entrySet()) {
+                points.put(e.getKey(), e.getValue().stream().mapToInt(x -> x).toArray());
+                // Son vrai volume : un cou penché tient dans une grande boîte sans être gros.
+                int o = e.getKey() * 12;
+                Vector3f a = new Vector3f(f[o + 3] - f[o], f[o + 4] - f[o + 1], f[o + 5] - f[o + 2]), b = new Vector3f(f[o + 9] - f[o], f[o + 10] - f[o + 1], f[o + 11] - f[o + 2]);
+                float volume = 0;
+                a.cross(b);
+                for (int k : e.getValue()) volume = Math.max(volume, Math.abs(b.set(f[k * 3] - f[o], f[k * 3 + 1] - f[o + 1], f[k * 3 + 2] - f[o + 2]).dot(a)));
+                if (volume <= gros) continue;
+                gros = volume;
+                tronc = e.getKey();
+            }
+        }
+
+        /** Deux faces opposées d'un même cube, dessinées à la suite. */
+        private static boolean parallele(float[] f, int a, int b) {
+            Vector3f[] n = new Vector3f[2];
+            Vector3f[] c = {new Vector3f(), new Vector3f()};
+            float grand = 0;
+            for (int k = 0; k < 2; k++) {
+                int i = (k == 0 ? a : b) * 12;
+                Vector3f o = new Vector3f(f[i], f[i + 1], f[i + 2]), x = new Vector3f(f[i + 3], f[i + 4], f[i + 5]).sub(o), y = new Vector3f(f[i + 9], f[i + 10], f[i + 11]).sub(o);
+                grand = x.lengthSquared() + y.lengthSquared();
+                n[k] = x.cross(y);
+                if (n[k].lengthSquared() < 1.0E-12F) return false;
+                n[k].normalize();
+                c[k].set(o).add(f[i + 6], f[i + 7], f[i + 8]).div(2);
+            }
+            Vector3f d = c[1].sub(c[0]);
+            float l = d.length();
+            return Math.abs(n[0].dot(n[1])) > 0.999F && l > 1.0E-4F && Math.abs(d.dot(n[0])) > 0.999F * l && l * l < 100 * grand;
+        }
+
+        /** Le corps debout, retourné par {@code sens} et décalé. */
+        Pose pose(Forme sens, Vector3f decale) {
+            float[] f = p.modele().tronc().faces(), tout = new float[p.modele().tronc().n()];
+            for (int i = 0; i < tout.length; i += 3) pose(sens.place(f[i], f[i + 1], f[i + 2]).add(decale), tout, i);
+            Rigide viande = Rigide.entre(p.tombe().faces(), 3, f, 3, points.get(tronc));
+            List<CarcasseClient.Double> l = new ArrayList<>();
+            for (CarcasseClient.Double d : p.faces()) {
+                float[] g = d.debout().clone();
+                for (int i = 0; i < g.length; i += 8) {
+                    Vector3f a = new Vector3f(g[i], g[i + 1], g[i + 2]), n = new Vector3f(g[i + 3], g[i + 4], g[i + 5]);
+                    if (d.face()[i / 32] < 0 && viande != null) {
+                        viande.place(a);
+                        viande.tour().transform(n);
+                    }
+                    pose(sens.place(a.x, a.y, a.z).add(decale), g, i);
+                    pose(sens.place(n.x, n.y, n.z), g, i + 3);
+                }
+                l.add(new CarcasseClient.Double(new CarcasseClient.Morceau(d.m().type(), g, d.m().i()), g, d.face()));
+            }
+            return new Pose(this, l, tout);
+        }
+
+        private static void pose(Vector3f v, float[] f, int i) {
+            f[i] = v.x;
+            f[i + 1] = v.y;
+            f[i + 2] = v.z;
+        }
+    }
+
+    /** Le corps en long, en épaisseur et du ventre vers les pattes ; et tous les points de ses cubes entiers, même entamés. */
+    private record Pose(Cubes cubes, List<CarcasseClient.Double> l, float[] tout) {}
+
+    /** Un cube du corps, ou ce qu'on en voit ; ses limites sont celles du cube entier. */
+    private record Bloc(Pose pose, int cube, CarcasseClient.Morceau m, float s0, float s1, float h0, float h1, float w0, float w1) {
         float s() {
             return (s0 + s1) / 2;
         }
@@ -319,47 +451,110 @@ public final class PortageClient {
         }
     }
 
-    /** Les cubes du corps : les faces qui se touchent par un coin vont ensemble. */
-    private static List<Bloc> blocs(List<CarcasseClient.Morceau> forme) {
+    private static List<Bloc> blocs(Pose pose) {
         List<Bloc> out = new ArrayList<>();
-        for (CarcasseClient.Morceau m : forme) {
-            float[] f = m.f();
-            int n = f.length / 32;
-            int[] chef = new int[n];
-            Map<Vector3f, Integer> coins = new HashMap<>();
-            for (int q = 0; q < n; q++) {
-                chef[q] = q;
-                for (int k = 0; k < 4; k++) {
-                    int i = q * 32 + k * 8;
-                    Integer autre = coins.putIfAbsent(new Vector3f(Math.round(f[i] * 2000), Math.round(f[i + 1] * 2000), Math.round(f[i + 2] * 2000)), q);
-                    if (autre != null) chef[chef(chef, q)] = chef(chef, autre);
-                }
-            }
+        for (CarcasseClient.Double d : pose.l) {
             Map<Integer, List<Integer>> groupes = new java.util.LinkedHashMap<>();
-            for (int q = 0; q < n; q++) groupes.computeIfAbsent(chef(chef, q), x -> new ArrayList<>()).add(q);
-            for (List<Integer> g : groupes.values()) {
-                float[] ici = SOLS.get(f), sol = ici == null ? null : new float[g.size() * 32];
+            for (int q = 0; q < d.face().length; q++) groupes.computeIfAbsent(d.face()[q] < 0 ? pose.cubes.tronc : pose.cubes.cube[d.face()[q]], x -> new ArrayList<>()).add(q);
+            groupes.forEach((cube, g) -> {
                 float[] r = new float[g.size() * 32], b = {99, -99, 99, -99, 99, -99};
                 int[] t = new int[g.size() * 12];
                 for (int k = 0; k < g.size(); k++) {
-                    System.arraycopy(f, g.get(k) * 32, r, k * 32, 32);
-                    if (sol != null) System.arraycopy(ici, g.get(k) * 32, sol, k * 32, 32);
-                    System.arraycopy(m.i(), g.get(k) * 12, t, k * 12, 12);
+                    System.arraycopy(d.m().f(), g.get(k) * 32, r, k * 32, 32);
+                    System.arraycopy(d.m().i(), g.get(k) * 12, t, k * 12, 12);
                 }
-                for (int i = 0; i < r.length; i += 8) for (int a = 0; a < 3; a++) {
-                    b[a * 2] = Math.min(b[a * 2], r[i + a]);
-                    b[a * 2 + 1] = Math.max(b[a * 2 + 1], r[i + a]);
+                for (int k : pose.cubes.points.get(cube)) for (int a = 0; a < 3; a++) {
+                    b[a * 2] = Math.min(b[a * 2], pose.tout[k * 3 + a]);
+                    b[a * 2 + 1] = Math.max(b[a * 2 + 1], pose.tout[k * 3 + a]);
                 }
-                if (sol != null) SOLS.put(r, sol);
-                out.add(new Bloc(new CarcasseClient.Morceau(m.type(), r, t), b[0], b[1], b[2], b[3], b[4], b[5]));
-            }
+                out.add(new Bloc(pose, cube, new CarcasseClient.Morceau(d.m().type(), r, t), b[0], b[1], b[2], b[3], b[4], b[5]));
+            });
         }
         return out;
     }
 
-    private static int chef(int[] chef, int q) {
-        while (chef[q] != q) q = chef[q] = chef[chef[q]];
-        return q;
+    /** Quelqu'un à deux jambes : le tronc en travers des épaules, la tête et les jambes pendent de chaque côté, sans se plier ailleurs. */
+    private static Forme allonge(Bloc b, float demi, boolean humain) {
+        float cote = Math.signum(b.s()), pli = demi * (cote > 0 ? 0.45F : 0.25F);
+        return humain && Math.abs(b.s()) > pli ? penche(cote * pli, cote * 0.5F) : PortageClient::droit;
+    }
+
+    private static Forme apres(Forme a, Forme b) {
+        return (s, h, w) -> {
+            Vector3f p = a.place(s, h, w);
+            return b.place(p.x, p.y, p.z);
+        };
+    }
+
+    /** Tout droit en travers des épaules, le dos posé sur celui du porteur. */
+    private static Vector3f droit(float s, float h, float w) {
+        return new Vector3f(-s, h * -Mth.cos(DOS) - w * Mth.sin(DOS) + 0.01F, 0.24F - w * Mth.cos(DOS) + h * Mth.sin(DOS));
+    }
+
+    /** Ce qui dépasse à partir de là retombe de cet angle. */
+    private static Forme penche(float pli, float a) {
+        Vector3f axe = droit(pli, 0.12F, 0);
+        return (s, h, w) -> {
+            Vector3f p = droit(s, h, w).sub(axe);
+            return new Vector3f(p.x * Mth.cos(a) + p.y * Mth.sin(a), p.y * Mth.cos(a) - p.x * Mth.sin(a), p.z).add(axe);
+        };
+    }
+
+    /**
+     * Une bête à quatre pattes sur les épaules : le tronc droit derrière la nuque (de {@code s0} à {@code s1}), la tête et la queue qui
+     * retombent, et chaque patte d'un bloc par-dessus l'épaule, pliée au genou, vers les mains. {@code entre} : entre les pattes de
+     * dessous et de dessus ; {@code loin} : leur longueur.
+     */
+    private record Epaules(float s0, float s1, float entre, float loin, float arriere, float avant, float bas) {
+        private static final float GENOU = 0.36F;
+
+        static Epaules de(List<Bloc> blocs, float s0, float s1, float entre, float loin, float dos) {
+            // Un gros corps s'appuie plus bas dans le dos.
+            Epaules e = new Epaules(s0, s1, entre, loin, s0, s1, Mth.clamp((dos - 0.35F) * 0.45F, 0, 0.26F));
+            float[] s = new float[2], n = new float[2];
+            for (Bloc b : blocs) if (e.estPatte(b)) {
+                int k = b.s() > (s0 + s1) / 2 ? 1 : 0;
+                s[k] += b.s() * (b.w1 - b.w0);
+                n[k] += b.w1 - b.w0;
+            }
+            return new Epaules(s0, s1, entre, loin, n[0] > 0 ? s[0] / n[0] : s0, n[1] > 0 ? s[1] / n[1] : s1, e.bas);
+        }
+
+        boolean estPatte(Bloc b) {
+            return b.w() > 0.02F && b.s() > s0 - 0.2F && b.s() < s1 + 0.2F && b.w1 > loin * 0.2F && b.h1 - b.h0 < entre * 1.2F;
+        }
+
+        Forme baisse(Forme f) {
+            return (s, h, w) -> f.place(s, h, w).add(0, bas, 0);
+        }
+
+        boolean tete(Bloc b) {
+            return b.s() > s1 && !estPatte(b);
+        }
+
+        Forme place(Bloc b, boolean retourne) {
+            if (estPatte(b)) return patte(b.s() > (s0 + s1) / 2 ? 1 : -1, b.h() > entre != retourne ? entre * 1.5F : entre * 0.5F, b.w() > GENOU);
+            return b.s() < s0 ? penche(s0, -0.5F) : PortageClient::droit;
+        }
+
+        Forme patte(int cote, float hm, boolean pied) {
+            float hanche = cote > 0 ? avant : arriere, x = Math.abs(hanche), serre = Mth.clamp((x - 0.36F) / Math.max(0.3F, loin), -0.4F, 0.6F) * cote;
+            Vector3f o = droit(hanche, hm, 0);
+            return (s, h, w) -> {
+                float y = h - hm, a = 0.12F, devant, haut;
+                if (pied) {
+                    // Sous le genou, elle retombe devant lui.
+                    float b = 1.05F, l = w - GENOU;
+                    devant = GENOU * Mth.cos(a) + l * Mth.cos(b) + y * Mth.sin(b);
+                    haut = -GENOU * Mth.sin(a) - l * Mth.sin(b) + y * Mth.cos(b);
+                } else {
+                    devant = w * Mth.cos(a) + y * Mth.sin(a);
+                    haut = -w * Mth.sin(a) + y * Mth.cos(a);
+                }
+                float d = hanche - s;
+                return new Vector3f(d * Mth.cos(serre) + devant * Mth.sin(serre), -haut, d * Mth.sin(serre) - devant * Mth.cos(serre)).add(o);
+            };
+        }
     }
 
     /** Le creux de cette main, dans le repère du corps : un peu en deçà du bout du poing. */
@@ -367,146 +562,62 @@ public final class PortageClient {
         return new Vector3f(MAIN.x * cote, -MAIN.y - 0.02F, MAIN.z + 0.03F).div(ECHELLE * charge.taille);
     }
 
-    private static final Forme RAIDE = (s, h, w) -> new Vector3f(0.1F, 0.12F, 0);
+    private static final Vector3f RAIDE = new Vector3f(0.1F, 0.12F, 0);
 
-    private static void ajoute(List<Souple> out, Souple d) {
-        if (d.m().f().length > 0) out.add(d);
+    /** À la 1re personne, une bête à quatre pattes : entière, de profil, le ventre posé sur ses deux mains et les pattes qui pendent. */
+    private static void profil(Charge charge, List<Bloc> blocs, Epaules e, float dos) {
+        charge.bras = true;
+        float s0 = 99, s1 = -99, h0 = 99, h1 = -99;
+        for (Bloc b : blocs) {
+            s0 = Math.min(s0, b.s0);
+            s1 = Math.max(s1, b.s1);
+            h0 = Math.min(h0, b.h0);
+            h1 = Math.max(h1, b.h1);
+        }
+        float k = Math.min(1, Math.min(1.5F / (s1 - s0), 0.46F / dos)), sm = (s0 + s1) / 2, hm = (h0 + h1) / 2;
+        // Le dos un peu plus loin que le ventre : il repose contre ses avant-bras.
+        Matrix4f tourne = new Matrix4f().rotateX(0.35F);
+        Vector3f main = new Vector3f(0, -MAIN.y + 0.03F, MAIN.z - 0.1F).div(ECHELLE * k);
+        Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(sm - s, w, hm - h)).add(main);
+        // La tête, sans vie, retombe devant lui.
+        Forme tete = apres(cou(blocs, e, dos, 0.4F, 1.1F), f);
+        for (Bloc b : blocs) charge.bouts.ajoute(plie(b, null, cote(charge, b.pose, e.tete(b) ? tete : f), RAIDE));
+        charge.taille = k;
     }
 
-    /**
-     * À la 1re personne, une bête à quatre pattes : son vrai corps, sans rien étirer. Il n'est plié qu'au milieu, derrière la nuque ;
-     * chaque moitié vient d'un côté, et ses deux pattes, serrées l'une contre l'autre, passent dans la main.
-     */
-    private static void devant(Charge charge, List<CarcasseClient.Morceau> forme, float bout) {
-        List<Bloc> blocs = blocs(forme);
-        float pattes = Math.min(loin(forme, 1, bout), loin(forme, -1, bout));
-        if (pattes < 0.65F) {
-            surLesBras(charge, blocs);
-            return;
+    /** La tête et le cou, tournés d'un bloc à leur base pour pencher de cet angle sous la ligne du dos. */
+    private static Forme cou(List<Bloc> blocs, Epaules e, float dos, float angle, float max) {
+        float ps = e.s1 - 0.04F, pw = -dos * 0.6F, vs = 0, vw = 0;
+        for (Bloc b : blocs) if (e.tete(b)) {
+            float gros = (b.s1 - b.s0) * (b.w1 - b.w0) * (b.h1 - b.h0);
+            vs += gros * (b.s() - ps);
+            vw += gros * (b.w() - pw);
         }
-        souleve(charge, blocs);
-        // Les très gros, un peu plus petits : ils ne doivent pas lui boucher la vue.
-        charge.taille = Math.min(1, 0.6F / pattes);
-        for (int c = -1; c <= 1; c += 2) {
-            final int cote = c;
-            // Il les serre assez près du corps : le reste dépasse de ses mains.
-            float l = Math.max(0.06F, loin(forme, cote, bout)), prise = l * 0.68F;
-            // Le bout de ses deux pattes, celle de dessous et celle de dessus.
-            float[] s0 = new float[2], h0 = new float[2];
-            int[] n = new int[2];
-            for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) {
-                if (m.f()[i] * cote <= 0 || Math.abs(m.f()[i]) > bout || m.f()[i + 2] < l * 0.6F) continue;
-                int k = m.f()[i + 1] > charge.entre ? 1 : 0;
-                s0[k] += m.f()[i];
-                h0[k] += m.f()[i + 1];
-                n[k]++;
-            }
-            for (int k = 0; k < 2; k++) {
-                s0[k] = n[k] == 0 ? cote * 0.3F : s0[k] / n[k];
-                h0[k] = n[k] == 0 ? charge.entre : h0[k] / n[k];
-            }
-            float hm = (h0[0] + h0[1]) / 2, sm = (s0[0] + s0[1]) / 2;
-            Matrix4f tourne = new Matrix4f().rotateY(-cote * 0.95F).rotateX(0.4F);
-            Vector3f main = tenu(charge, -cote), ancre = tourne.transformPosition(new Vector3f(-sm, -hm, -prise));
-            Forme corps = (s, h, w) -> tourne.transformPosition(new Vector3f(-s, -h, -w)).sub(ancre).add(main);
-            for (Bloc b : blocs) {
-                boolean patte = b.w() > 0.02F && Math.abs(b.s()) < bout && b.w1 > l * 0.2F && b.h1 - b.h0 < charge.entre;
-                if (patte && b.s() * cote <= 0) continue;
-                Forme f = corps;
-                if (patte) {
-                    // Elle tourne à la hanche, d'un bloc, pour rejoindre l'autre dans la main.
-                    int k = b.h() > charge.entre ? 1 : 0;
-                    float a = (float) Math.atan2(h0[k] - hm - (k == 1 ? 0.035F : -0.035F), prise), hanche = h0[k];
-                    f = (s, h, w) -> corps.place(s, hanche + (h - hanche) * Mth.cos(a) - w * Mth.sin(a), w * Mth.cos(a) + (h - hanche) * Mth.sin(a));
-                }
-                Forme g = f;
-                // Le milieu du corps est derrière sa tête : on ne le voit pas.
-                Garde vu = (s, h, w) -> patte || Math.abs(g.place(s, h, w).x) > 0.34F || g.place(s, h, w).z < -0.62F;
-                Garde moitie = (s, h, w) -> patte || s * cote > 0;
-                ajoute(charge.bouts, plie(b.m, (s, h, w) -> moitie.garde(s, h, w) && vu.garde(s, h, w), g, RAIDE, false));
-            }
-        }
+        float a = Mth.clamp(angle - (float) Mth.atan2(vw, vs), 0, max), cos = Mth.cos(a), sin = Mth.sin(a);
+        return (s, h, w) -> new Vector3f(ps + (s - ps) * cos - (w - pw) * sin, h, pw + (s - ps) * sin + (w - pw) * cos);
     }
 
-    /** Pour chaque morceau en cours de découpe : les mêmes points, sur le corps couché au sol. */
-    private static final Map<float[], float[]> SOLS = new java.util.IdentityHashMap<>();
-
-    /** Retient où sont au sol les points de cette forme, dessinés dans le même ordre ; rend le milieu du corps. */
-    private static Vector3f couche(List<CarcasseClient.Morceau> forme, @Nullable PeauClient.Charge tombe) {
-        Vector3f bas = new Vector3f(99), haut = new Vector3f(-99);
-        if (tombe == null || tombe.faces().size() != forme.size()) return new Vector3f();
-        for (int m = 0; m < forme.size(); m++) {
-            float[] g = tombe.faces().get(m).f();
-            if (g.length != forme.get(m).f().length) return new Vector3f();
-            SOLS.put(forme.get(m).f(), g);
-            for (int i = 0; i < g.length; i += 8) {
-                Vector3f p = new Vector3f(g[i], g[i + 1], g[i + 2]);
-                bas.min(p);
-                haut.max(p);
-            }
-        }
-        return bas.add(haut).div(2).mul(1, 0, 1);
-    }
-
-    /** L'épaisseur de ce bout du corps. */
-    private static float epais(List<CarcasseClient.Morceau> forme, int cote, float grand) {
-        float h = 0;
-        for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) if (m.f()[i] * cote > grand * 0.37F) h = Math.max(h, m.f()[i + 1]);
-        return h;
-    }
-
-    /** Quelqu'un à deux jambes, allongé bien droit sur le ventre, les pieds de ce côté. */
-    @Nullable
-    private static List<CarcasseClient.Morceau> allonge(LivingEntity corps, int cote) {
-        PeauClient.Charge p;
-        try {
-            Silhouette.flanc = 0.5F;
-            p = PeauClient.charge(corps, Corps.etat(corps));
-        } finally {
-            Silhouette.flanc = Float.NaN;
-        }
-        if (p == null) return null;
-        float tete = 0;
-        for (CarcasseClient.Morceau m : p.faces()) for (int i = 0; i < m.f().length; i += 8) tete = Math.min(tete, m.f()[i]);
-        List<CarcasseClient.Morceau> out = new ArrayList<>();
-        for (CarcasseClient.Morceau m : p.faces()) {
-            float[] f = m.f().clone();
-            for (int i = 0; i < f.length; i += 8) {
-                float x = f[i], y = f[i + 1] - 0.5F, z = f[i + 2], nx = f[i + 3], ny = f[i + 4], nz = f[i + 5];
-                f[i] = cote * (x - tete / 2);
-                f[i + 1] = 0.2F - z;
-                f[i + 2] = -cote * y;
-                f[i + 3] = cote * nx;
-                f[i + 4] = -nz;
-                f[i + 5] = -cote * ny;
-            }
-            out.add(new CarcasseClient.Morceau(m.type(), f, m.i()));
-        }
-        return out;
-    }
-
-    /** À la 1re personne, une bête aux pattes trop courtes pour être bien tenues : entière, couchée en travers sur ses deux mains. */
+    /** À la 1re personne, un géant : couché en travers sur ses deux mains. */
     private static void surLesBras(Charge charge, List<Bloc> blocs) {
         charge.bras = true;
-        charge.taille = travers(charge.bouts, blocs);
+        charge.taille = travers(charge, charge.bouts, blocs);
     }
 
     private static void souleve(Charge charge, List<Bloc> blocs) {
-        charge.tailleSouleve = travers(charge.souleve = new ArrayList<>(), blocs);
+        charge.tailleSouleve = travers(charge, charge.souleve, blocs);
     }
 
     /** Rend sa taille. */
-    private static float travers(List<Souple> out, List<Bloc> blocs) {
+    private static float travers(Charge charge, Ensemble out, List<Bloc> blocs) {
         // Le flanc qui est en haut au sol reste en haut dans ses bras : il ne se retourne pas en montant.
+        Pose pose = blocs.getFirst().pose;
+        float[] tombe = pose.cubes.p.tombe().faces();
         double n = 0, haut = 0, y = 0, hy = 0;
-        for (Bloc b : blocs) {
-            float[] f = b.m.f(), g = SOLS.get(f);
-            for (int i = 0; g != null && i < f.length; i += 8) {
-                n++;
-                haut += f[i + 1];
-                y += g[i + 1];
-                hy += f[i + 1] * g[i + 1];
-            }
+        for (int i = 0; i < tombe.length && i < pose.tout.length; i += 3) {
+            n++;
+            haut += pose.tout[i + 1];
+            y += tombe[i + 1];
+            hy += pose.tout[i + 1] * tombe[i + 1];
         }
         final int sens = hy * n < haut * y ? -1 : 1;
         float s0 = 99, s1 = -99, h0 = 99, h1 = -99, w0 = 99;
@@ -521,23 +632,23 @@ public final class PortageClient {
         Matrix4f tourne = new Matrix4f().rotateX(0.25F);
         Vector3f main = new Vector3f(0, -MAIN.y + 0.06F, MAIN.z + 0.24F).div(ECHELLE * k);
         Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(sm - s, bas - h * sens, dos - w * sens)).add(main);
-        for (Bloc b : blocs) ajoute(out, plie(b.m, (s, h, w) -> true, f, RAIDE, false));
+        for (Bloc b : blocs) out.ajoute(plie(b, null, cote(charge, b.pose, f), RAIDE));
         return k;
     }
 
     /** À la 1re personne, quelqu'un à deux jambes : elles passent par-dessus les épaules, une dans chaque main ; le reste est dans le dos. */
-    private static void jambes(Charge charge, List<CarcasseClient.Morceau> forme, int cote) {
+    private static void jambes(Charge charge, Pose forme, int cote) {
         float fin = 0;
-        for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) fin = Math.max(fin, m.f()[i] * cote);
+        for (CarcasseClient.Double m : forme.l) for (int i = 0; i < m.debout().length; i += 8) fin = Math.max(fin, m.debout()[i] * cote);
         final float demi = fin, prise = fin - 0.22F, wm = 0;
         charge.taille = Math.min(1, 1F / fin);
         for (int c = -1; c <= 1; c += 2) {
             final int g = c;
             float h0 = 0, w0 = 0;
             int n = 0;
-            for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) if (m.f()[i] * cote > fin * 0.6F && (m.f()[i + 2] - wm) * g > 0) {
-                h0 += m.f()[i + 1];
-                w0 += m.f()[i + 2];
+            for (CarcasseClient.Double m : forme.l) for (int i = 0; i < m.debout().length; i += 8) if (m.debout()[i] * cote > fin * 0.6F && (m.debout()[i + 2] - wm) * g > 0) {
+                h0 += m.debout()[i + 1];
+                w0 += m.debout()[i + 2];
                 n++;
             }
             if (n == 0) continue;
@@ -551,7 +662,7 @@ public final class PortageClient {
             for (Bloc b : blocs(forme)) {
                 Garde ici = (s, h, w) -> (b.w1 - b.w0 > 0.3F ? w - wm : b.w() - wm) * g > 0 && Math.abs(b.h() - pied) < 0.25F;
                 Garde vu = (s, h, w) -> s * cote > demi * 0.22F;
-                ajoute(charge.bouts, plie(b.m, (s, h, w) -> ici.garde(s, h, w) && vu.garde(s, h, w), f, RAIDE, false));
+                charge.bouts.ajoute(plie(b, (s, h, w) -> ici.garde(s, h, w) && vu.garde(s, h, w), f, RAIDE));
             }
         }
     }
@@ -561,25 +672,25 @@ public final class PortageClient {
     }
 
     /** Jusqu'où vont les pattes de ce côté du corps. */
-    private static float loin(List<CarcasseClient.Morceau> forme, float cote, float bout) {
+    private static float loin(Pose forme, float cote, float bout) {
         float loin = 0;
-        for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) if (m.f()[i] * cote > 0 && Math.abs(m.f()[i]) < bout) loin = Math.max(loin, m.f()[i + 2]);
+        for (CarcasseClient.Double m : forme.l) for (int i = 0; i < m.debout().length; i += 8) if (m.debout()[i] * cote > 0 && Math.abs(m.debout()[i]) < bout) loin = Math.max(loin, m.debout()[i + 2]);
         return loin;
     }
 
     /** La moyenne, plus loin que {@code depuis} vers le bout des pattes : en long (axe 0) ou en hauteur (axe 1). */
-    private static float moyenne(List<CarcasseClient.Morceau> forme, int axe, float depuis, Hauteur garde) {
+    private static float moyenne(Pose forme, int axe, float depuis, Hauteur garde) {
         float s = 0;
         int n = 0;
-        for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) if (m.f()[i + 2] > depuis && garde.garde(m.f()[i + axe])) {
-            s += m.f()[i + axe];
+        for (CarcasseClient.Double m : forme.l) for (int i = 0; i < m.debout().length; i += 8) if (m.debout()[i + 2] > depuis && garde.garde(m.debout()[i + axe])) {
+            s += m.debout()[i + axe];
             n++;
         }
         return n == 0 ? 0 : s / n;
     }
 
     /** Tenue par les pattes de derrière (ou la queue si elle dépasse), les pattes couchées le long du corps, la tête en bas. Rien ne s'étire. */
-    private static void pend(Charge charge, List<CarcasseClient.Morceau> forme, List<Souple> out) {
+    private static void pend(Charge charge, Pose forme, Ensemble out) {
         float loin = Math.max(0.02F, Math.max(loin(forme, 1, 100), loin(forme, -1, 100)));
         float avant = moyenne(forme, 0, loin * 0.5F, s -> s > 0), arriere = moyenne(forme, 0, loin * 0.5F, s -> s <= 0);
         List<Bloc> blocs = blocs(forme);
@@ -594,8 +705,8 @@ public final class PortageClient {
                 f = (s, h, w) -> new Vector3f(pied + (s - pied) * cos + cote * w * sin, h, w * cos - cote * (s - pied) * sin);
             }
             formes.add(f);
-            for (int i = 0; i < b.m.f().length; i += 8) {
-                Vector3f p = f.place(b.m.f()[i], b.m.f()[i + 1], b.m.f()[i + 2]);
+            for (int k : b.pose.cubes.points.get(b.cube)) {
+                Vector3f p = f.place(b.pose.tout[k * 3], b.pose.tout[k * 3 + 1], b.pose.tout[k * 3 + 2]);
                 haut = Math.min(haut, p.x);
                 points.add(p);
             }
@@ -611,10 +722,10 @@ public final class PortageClient {
         charge.mains[0].set(-0.42F, 0.62F, -0.24F);
         for (int i = 0; i < blocs.size(); i++) {
             Forme f = formes.get(i);
-            ajoute(out, plie(blocs.get(i).m, (s, h, w) -> true, (s, h, w) -> {
+            out.ajoute(plie(blocs.get(i), null, (s, h, w) -> {
                 Vector3f p = f.place(s, h, w);
                 return new Vector3f(p.z - w0, p.x - s0, h0 - p.y);
-            }, (s, h, w) -> new Vector3f(), false));
+            }, new Vector3f()));
         }
     }
 
@@ -627,7 +738,7 @@ public final class PortageClient {
     }
 
     /** Pour une bête à quatre pattes : la hauteur de son ventre, celle de son dos, et sa demi-largeur. Null pour les autres. */
-    private static float @Nullable [] debout(LivingEntity corps) {
+    static float @Nullable [] debout(LivingEntity corps) {
         Silhouette.Faces f;
         int mort = corps.deathTime;
         corps.deathTime = 0;
@@ -675,85 +786,62 @@ public final class PortageClient {
         return max * (z1 - z0) / nz < dos - ventre ? null : new float[]{ventre, dos, large};
     }
 
-    /** La main de ce côté : au bout des pattes, sans dépasser la longueur du bras. */
-    private static void attrape(Charge charge, float s, float loin, int c) {
+    /** La main de ce côté : sur les pattes, sans dépasser la longueur du bras. */
+    private static void attrape(Charge charge, Epaules e, int c) {
         Vector3f epaule = new Vector3f(c == 0 ? -0.3125F : 0.3125F, 0.125F, 0), mieux = null;
-        for (float w = loin - 0.06F; w > 0.05F; w -= 0.03F) {
-            Vector3f q = place(charge, s, charge.dessous + 0.07F, w, DEVANT);
-            if (mieux == null || Math.abs(q.distance(epaule) - PRISE) < Math.abs(mieux.distance(epaule) - PRISE)) mieux = q;
+        int cote = c == 0 ? 1 : -1;
+        for (float w = 0.1F; w < e.loin - 0.04F; w += 0.03F) {
+            Vector3f q = e.patte(cote, e.entre * 0.5F, w > Epaules.GENOU).place(cote > 0 ? e.avant : e.arriere, e.entre * 0.5F, w).add(0, e.bas, 0);
+            if (q.distance(epaule) < PRISE + 0.1F) mieux = q;
         }
-        if (mieux != null && mieux.distance(epaule) > 0.25F && mieux.y > 0.1F) charge.mains[c] = mieux;
+        if (mieux != null && mieux.distance(epaule) > 0.25F) charge.mains[c].set(mieux);
     }
 
-    /** Les faces recoupées en petits carreaux, pour bien suivre les épaules ; seulement ce que {@code garde} accepte, et si {@code devant}
-     *  ce que l'œil du porteur voit du dehors. */
-    private static Souple plie(CarcasseClient.Morceau m, Garde garde, Forme forme, Forme poids, boolean devant) {
-        float[] f = m.f(), couche = SOLS.getOrDefault(f, f);
+    /** Un cube mis à sa place, d'un bloc ; seulement ce que {@code garde} accepte (null : tout), par petits carreaux. */
+    private static @Nullable Souple plie(Bloc bloc, @Nullable Garde garde, Forme forme, Vector3f poids) {
+        float[] f = bloc.m.f();
         List<float[]> out = new ArrayList<>();
         List<int[]> teintes = new ArrayList<>();
-        List<float[]> molles = new ArrayList<>(), sols = new ArrayList<>();
         for (int q = 0; q + 32 <= f.length; q += 32) {
-            int a = Mth.clamp(Mth.ceil(Math.max(cote(f, q, 0, 1), cote(f, q, 3, 2)) / CARREAU), 1, 12), b = Mth.clamp(Mth.ceil(Math.max(cote(f, q, 0, 3), cote(f, q, 1, 2)) / CARREAU), 1, 12);
-            float[][][] g = new float[a + 1][b + 1][];
-            Vector3f[][] pl = new Vector3f[a + 1][b + 1], mous = new Vector3f[a + 1][b + 1];
-            for (int i = 0; i <= a; i++) for (int j = 0; j <= b; j++) {
-                float[] v = g[i][j] = new float[8];
-                float x = i / (float) a, y = j / (float) b;
-                for (int k = 0; k < 8; k++) v[k] = Mth.lerp(y, Mth.lerp(x, f[q + k], f[q + 8 + k]), Mth.lerp(x, f[q + 24 + k], f[q + 16 + k]));
-                pl[i][j] = forme.place(v[0], v[1], v[2]);
-                mous[i][j] = poids.place(v[0], v[1], v[2]);
-            }
+            int a = garde == null ? 1 : Mth.clamp(Mth.ceil(Math.max(cote(f, q, 0, 1), cote(f, q, 3, 2)) / CARREAU), 1, 12), b = garde == null ? 1 : Mth.clamp(Mth.ceil(Math.max(cote(f, q, 0, 3), cote(f, q, 1, 2)) / CARREAU), 1, 12);
             for (int i = 0; i < a; i++) for (int j = 0; j < b; j++) {
-                float[] v0 = g[i][j], v1 = g[i + 1][j + 1];
-                if (!garde.garde((v0[0] + v1[0]) / 2, (v0[1] + v1[1]) / 2, (v0[2] + v1[2]) / 2)) continue;
-                Vector3f[] c = {pl[i][j], pl[i + 1][j], pl[i + 1][j + 1], pl[i][j + 1]};
-                float[][] v = {g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]};
-                Vector3f n = new Vector3f(c[2]).sub(c[0]).cross(new Vector3f(c[3]).sub(c[1]));
-                if (n.lengthSquared() < 1.0E-12F) n.set(0, -1, 0);
-                n.normalize();
-                // Vers le dehors du corps, même une fois plié.
-                Vector3f ici = forme.place(v0[0], v0[1], v0[2]);
-                if (forme.place(v0[0] + v0[3] * 0.01F, v0[1] + v0[4] * 0.01F, v0[2] + v0[5] * 0.01F).sub(ici).dot(n) < 0) n.negate();
-                if (devant && n.dot(ici) > 0) continue;
-                Vector3f[] w = {mous[i][j], mous[i + 1][j], mous[i + 1][j + 1], mous[i][j + 1]};
-                float[] r = new float[32], p = new float[12];
+                float[][] v = new float[4][8];
+                for (int k = 0; k < 4; k++) {
+                    float x = (i + (k == 1 || k == 2 ? 1 : 0)) / (float) a, y = (j + (k > 1 ? 1 : 0)) / (float) b;
+                    for (int l = 0; l < 8; l++) v[k][l] = Mth.lerp(y, Mth.lerp(x, f[q + l], f[q + 8 + l]), Mth.lerp(x, f[q + 24 + l], f[q + 16 + l]));
+                }
+                if (garde != null && !garde.garde((v[0][0] + v[2][0]) / 2, (v[0][1] + v[2][1]) / 2, (v[0][2] + v[2][2]) / 2)) continue;
+                float[] r = new float[32];
                 int[] t = new int[12];
                 for (int k = 0; k < 4; k++) {
-                    r[k * 8] = c[k].x / ECHELLE;
-                    r[k * 8 + 1] = c[k].y / ECHELLE;
-                    r[k * 8 + 2] = c[k].z / ECHELLE;
-                    r[k * 8 + 3] = n.x;
-                    r[k * 8 + 4] = n.y;
-                    r[k * 8 + 5] = n.z;
-                    r[k * 8 + 6] = v[k][6];
-                    r[k * 8 + 7] = v[k][7];
-                    p[k * 3] = w[k].x;
-                    p[k * 3 + 1] = w[k].y;
-                    p[k * 3 + 2] = w[k].z;
-                    System.arraycopy(m.i(), q / 8 * 3, t, k * 3, 3);
+                    Vector3f p = forme.place(v[k][0], v[k][1], v[k][2]), n = forme.place(v[k][0] + v[k][3], v[k][1] + v[k][4], v[k][2] + v[k][5]).sub(p);
+                    if (n.lengthSquared() < 1.0E-6F) n.set(0, -1, 0);
+                    n.normalize();
+                    float[] w = {p.x / ECHELLE, p.y / ECHELLE, p.z / ECHELLE, n.x, n.y, n.z, v[k][6], v[k][7]};
+                    System.arraycopy(w, 0, r, k * 8, 8);
+                    System.arraycopy(bloc.m.i(), q / 8 * 3, t, k * 3, 3);
                 }
                 out.add(r);
                 teintes.add(t);
-                molles.add(p);
-                float[] sol = new float[28];
-                for (int k = 0; k < 4; k++) {
-                    float x = (i + (k == 1 || k == 2 ? 1 : 0)) / (float) a, y = (j + (k > 1 ? 1 : 0)) / (float) b;
-                    for (int l = 0; l < 6; l++) sol[k * 7 + l] = Mth.lerp(y, Mth.lerp(x, couche[q + l], couche[q + 8 + l]), Mth.lerp(x, couche[q + 24 + l], couche[q + 16 + l]));
-                    sol[k * 7 + 6] = Math.abs(v[k][0]);
-                }
-                sols.add(sol);
             }
         }
-        float[] r = new float[out.size() * 32], p = new float[out.size() * 12];
-        float[] sol = new float[out.size() * 28];
+        if (out.isEmpty()) return null;
+        float[] r = new float[out.size() * 32];
         int[] t = new int[out.size() * 12];
         for (int k = 0; k < out.size(); k++) {
-            System.arraycopy(sols.get(k), 0, sol, k * 28, 28);
             System.arraycopy(out.get(k), 0, r, k * 32, 32);
             System.arraycopy(teintes.get(k), 0, t, k * 12, 12);
-            System.arraycopy(molles.get(k), 0, p, k * 12, 12);
         }
-        return new Souple(new CarcasseClient.Morceau(m.type(), r, t), p, sol);
+        // Où est ce cube au sol.
+        int[] points = bloc.pose.cubes.points.get(bloc.cube);
+        float[] ici = new float[bloc.pose.tout.length];
+        for (int k : points) {
+            Vector3f p = forme.place(bloc.pose.tout[k * 3], bloc.pose.tout[k * 3 + 1], bloc.pose.tout[k * 3 + 2]).div(ECHELLE);
+            ici[k * 3] = p.x;
+            ici[k * 3 + 1] = p.y;
+            ici[k * 3 + 2] = p.z;
+        }
+        return new Souple(new CarcasseClient.Morceau(bloc.m.type(), r, t), poids, Rigide.entre(ici, 3, bloc.pose.cubes.p.tombe().faces(), 3, points), bloc.cube == bloc.pose.cubes.tronc, forme.place(1, 0, 0).sub(forme.place(0, 0, 0)).normalize());
     }
 
     private static float cote(float[] f, int q, int a, int b) {
@@ -761,92 +849,95 @@ public final class PortageClient {
         return Mth.sqrt(x * x + y * y + z * z);
     }
 
-    /**
-     * Un point du corps couché, une fois sur la nuque : {@code s} en long, {@code h} en épaisseur, {@code w} vers l'avant depuis le
-     * ventre. Le dos repose en haut du dos du porteur, le corps s'enroule autour de son cou, et les pattes passent par-dessus ses
-     * épaules puis descendent sur sa poitrine. Dans le repère du buste : x à gauche, y vers le bas, z vers l'arrière.
-     */
-    private static Vector3f place(Charge charge, float s, float h, float w, float devant) {
-        // En long : droit derrière la nuque, puis les deux côtés tournent vers l'avant.
-        float loin = Math.max(0, Math.abs(s) - 0.04F), courbe = Math.min(loin, 0.45F), tour = courbe * charge.tour / 0.45F, rayon = 0.45F / charge.tour;
-        float x = Math.min(Math.abs(s), 0.04F) + rayon * Mth.sin(tour) + (loin - courbe) * Mth.cos(tour);
-        float avant = rayon * (1 - Mth.cos(tour)) + (loin - courbe) * Mth.sin(tour);
-        float bas = Math.max(0, loin - 0.3F);
-        bas = bas * bas * 0.9F / (1 + bas);
-        // Vers l'avant : le long du dos, par-dessus l'épaule, puis vers le bas.
-        float epaule = Math.max(0.06F, 0.4F - avant), f, haut, pente, dessus = 0;
-        if (w > 0) {
-            // Les pattes de dessus rejoignent celles de dessous, posées sur l'épaule.
-            float k = Math.min(1, w / 0.2F);
-            dessus = k * (h > charge.entre ? 1 : -1);
-            h -= k * (h > charge.entre ? charge.dessus : charge.dessous);
-            w *= charge.etire;
+    /** Un cube du corps ; combien il ballotte de haut en bas, d'avant en arrière et de côté, et en tournant ; et où il est au sol (null : une simple ligne). */
+    private record Souple(CarcasseClient.Morceau m, Vector3f poids, @Nullable Rigide sol, boolean tronc, Vector3f axe) {}
+
+    /** Tous les cubes d'un corps, et le plus gros : au sol, les autres sont placés par rapport à lui. */
+    private static final class Ensemble {
+        final List<Souple> l = new ArrayList<>();
+        @Nullable Rigide tronc;
+        /** Sa longueur, une fois porté. */
+        Vector3f axe = new Vector3f(1, 0, 0);
+        /** De combien il pivotait et roulait à l'image d'avant : il ne change pas de sens en route. */
+        float lacet = Float.NaN, roule = Float.NaN;
+
+        void ajoute(@Nullable Souple d) {
+            if (d == null) return;
+            l.add(d);
+            if (d.sol != null && (d.tronc || tronc == null)) {
+                tronc = d.sol;
+                axe = d.axe;
+            }
         }
-        if (w <= 0) {
-            pente = -DOS;
-            f = w * Mth.cos(DOS);
-            haut = w * Mth.sin(DOS);
-        } else if (w <= epaule) {
-            pente = -DOS * (1 - Math.min(1, w / 0.06F));
-            f = w;
-            haut = 0;
-        } else {
-            float d = w - epaule, arc = Math.min(d, 0.16F), r = 0.16F / devant;
-            pente = arc / r;
-            f = epaule + r * Mth.sin(pente) + (d - arc) * Mth.cos(devant);
-            haut = -r * (1 - Mth.cos(pente)) - (d - arc) * Mth.sin(devant);
-        }
-        f += h * Mth.sin(pente);
-        haut += h * Mth.cos(pente);
-        float droit = w > 0 ? Math.min(1, w / 0.2F) : 0;
-        x -= f * Mth.sin(tour) * (1 - droit);
-        avant += f * Mth.lerp(droit, Mth.cos(tour), 1);
-        // Les pattes passent à côté de la tête, puis se rejoignent dans les mains.
-        if (w > 0) {
-            float patte = Math.min(1, w / 0.12F), serre = Mth.clamp((w - epaule) / 0.4F, 0, 1);
-            x = Mth.lerp(patte * Math.min(1, Math.abs(s) / 0.08F), x, Math.max(x, Mth.lerp(serre, 0.33F, 0.22F)) - dessus * 0.05F);
-        }
-        return new Vector3f(-Math.signum(s) * x, bas - haut + 0.01F, 0.24F - avant);
     }
 
-    /** Une partie du corps, et par point : combien il ballotte de haut en bas, d'avant en arrière et de côté, et en tournant ; et sa place et sa normale sur le corps au sol, et sa distance au milieu. */
-    private record Souple(CarcasseClient.Morceau m, float[] p, float[] sol) {}
-
     /** Sur les épaules : les deux bouts battent, les pattes se balancent, le milieu tient presque en place. */
-    private static Vector3f poids(float s, float h, float w) {
-        float bout = Math.max(0, Math.abs(s) - 0.22F), patte = Math.max(0, w - 0.2F);
+    private static Vector3f poids(Bloc b) {
+        float s = b.s(), bout = Math.max(0, Math.abs(s) - 0.22F), patte = Math.max(0, b.w() - 0.2F);
         bout = bout * bout * 2.2F / (1 + bout);
         return new Vector3f(0.12F + bout, 0.05F + 0.25F * bout + 0.35F * patte, -Math.signum(s) * bout);
     }
 
+    /** Le même angle, au plus près de celui d'avant. */
+    private static float suite(float avant, float angle) {
+        float d = Mth.wrapDegrees((Float.isNaN(avant) ? angle : angle - avant) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
+        return Float.isNaN(avant) ? d : avant + d;
+    }
+
     /** {@code arc} : de combien il passe au-dessus de l'épaule quand on le charge. */
-    private static void dessine(PoseStack ps, MultiBufferSource buffers, Charge c, List<Souple> forme, float partiel, float pas, float arc, float monte, int lum) {
+    private static void dessine(PoseStack ps, MultiBufferSource buffers, Charge c, Ensemble forme, float partiel, float pas, float arc, float monte, int lum) {
         float haut = Mth.lerp(partiel, c.mouAvant[0], c.mou[0]) + pas * 0.12F, long1 = Mth.lerp(partiel, c.mouAvant[1], c.mou[1]);
         float cote = Mth.lerp(partiel, c.mouAvant[2], c.mou[2]), tour = Mth.lerp(partiel, c.mouAvant[3], c.mou[3]);
-        Matrix4f sol = monte < 1 ? sol(c, ps) : null;
-        Vector3f o = new Vector3f(), n = new Vector3f();
-        List<CarcasseClient.Morceau> out = new ArrayList<>(forme.size());
-        for (Souple d : forme) {
+        Rigide tronc = monte < 1 ? forme.tronc : null;
+        float q = tronc == null ? 1 : doux(monte), taille = 1;
+        Quaternionf tourne = new Quaternionf(), retour = new Quaternionf();
+        Vector3f la = new Vector3f();
+        if (tronc != null) {
+            // Tout le corps tourne et monte d'un bloc, puis chaque cube prend sa place par rapport au tronc.
+            Matrix4f sol = sol(c, ps);
+            Quaternionf entier = sol.getNormalizedRotation(new Quaternionf()).mul(tronc.tour());
+            // Il pivote à plat pour s'orienter comme le porteur, en roulant sur lui-même : il reste couché en montant.
+            Vector3f ciel = sol.transformDirection(new Vector3f(0, 1, 0)).normalize(), but = entier.transform(new Vector3f(forme.axe));
+            float lacet = suite(forme.lacet, (float) Math.atan2(new Vector3f(forme.axe).cross(but).dot(ciel), forme.axe.dot(but) - forme.axe.dot(ciel) * but.dot(ciel)));
+            Quaternionf plat = new Quaternionf().rotationAxis(lacet, ciel), penche = new Quaternionf().rotationTo(plat.transform(new Vector3f(forme.axe)), but);
+            Quaternionf reste = new Quaternionf(penche).mul(plat).conjugate().mul(entier);
+            float roule = suite(forme.roule, 2 * (float) Math.atan2(reste.x * forme.axe.x + reste.y * forme.axe.y + reste.z * forme.axe.z, reste.w));
+            forme.lacet = lacet;
+            forme.roule = roule;
+            tourne = Rigide.part(penche, 1 - q).rotateAxis(lacet * (1 - q), ciel).rotateAxis(roule * (1 - q), forme.axe);
+            retour = new Quaternionf(tronc.tour()).conjugate();
+            taille = Mth.lerp(q, ECHELLE * sol.getScale(new Vector3f()).x, 1);
+            sol.transformPosition(la.set(tronc.vers())).lerp(tronc.de(), q).sub(0, arc * Mth.sin(q * Mth.PI), 0);
+        }
+        List<CarcasseClient.Morceau> out = new ArrayList<>(forme.l.size());
+        Vector3f p = new Vector3f(), n = new Vector3f();
+        for (Souple d : forme.l) {
             float[] f = d.m.f().clone();
-            for (int i = 0, k = 0; i < f.length; i += 8, k += 3) {
-                int j = k / 3 * 7;
-                f[i] += cote * d.p[k + 1];
-                f[i + 1] += haut * d.p[k];
-                f[i + 2] += long1 * d.p[k + 1] + tour * d.p[k + 2];
-                if (sol == null) continue;
-                // Le milieu monte d'abord, les bouts suivent : un corps mou.
-                float q = doux(monte * 1.35F - 0.35F * Math.min(1, d.sol[j + 6] / 0.8F));
-                sol.transformPosition(o.set(d.sol[j], d.sol[j + 1], d.sol[j + 2]));
-                sol.transformDirection(n.set(d.sol[j + 3], d.sol[j + 4], d.sol[j + 5])).normalize();
-                f[i] = Mth.lerp(q, o.x, f[i]);
-                f[i + 1] = Mth.lerp(q, o.y, f[i + 1]) - arc * Mth.sin(q * Mth.PI);
-                f[i + 2] = Mth.lerp(q, o.z, f[i + 2]);
-                n.lerp(new Vector3f(f[i + 3], f[i + 4], f[i + 5]), q);
-                if (n.lengthSquared() < 1.0E-4F) n.set(0, -1, 0);
-                n.normalize();
-                f[i + 3] = n.x;
-                f[i + 4] = n.y;
-                f[i + 5] = n.z;
+            Quaternionf ici = null;
+            Vector3f ecart = null;
+            if (tronc != null && d.sol != null) {
+                ici = new Quaternionf(retour).mul(d.sol.tour());
+                if (ici.w < 0) ici.mul(-1);
+                ici = Rigide.part(ici, 1 - q);
+                ecart = retour.transform(new Vector3f(d.sol.vers()).sub(tronc.vers())).div(ECHELLE).add(tronc.de()).lerp(d.sol.de(), q);
+            }
+            float dx = cote * d.poids.y * q, dy = haut * d.poids.x * q, dz = (long1 * d.poids.y + tour * d.poids.z) * q;
+            for (int i = 0; i < f.length; i += 8) {
+                p.set(f[i], f[i + 1], f[i + 2]);
+                if (ici != null) ici.transform(p.sub(d.sol.de())).add(ecart);
+                p.add(dx, dy, dz);
+                if (tronc != null) {
+                    tourne.transform(p.sub(tronc.de())).mul(taille).add(la);
+                    n.set(f[i + 3], f[i + 4], f[i + 5]);
+                    if (ici != null) ici.transform(n);
+                    tourne.transform(n);
+                    f[i + 3] = n.x;
+                    f[i + 4] = n.y;
+                    f[i + 5] = n.z;
+                }
+                f[i] = p.x;
+                f[i + 1] = p.y;
+                f[i + 2] = p.z;
             }
             out.add(new CarcasseClient.Morceau(d.m.type(), f, d.m.i()));
         }
@@ -983,7 +1074,7 @@ public final class PortageClient {
         public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, float limbSwing,
                            float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
             Charge c = CHARGES.get(player.getId());
-            List<Souple> forme = c == null || player.isInvisible() ? null : forme(c, player);
+            Ensemble forme = c == null || player.isInvisible() ? null : forme(c, player);
             if (forme == null) return;
             pose.pushPose();
             if (c.pendu) {
@@ -1020,7 +1111,7 @@ public final class PortageClient {
         // La marche balance un peu la charge.
         float pas = Mth.lerp(partiel, p.walkDistO, p.walkDist), balance = Mth.sin(pas * Mth.PI) * Mth.lerp(partiel, p.oBob, p.bob);
         Charge charge = CHARGES.get(p.getId());
-        List<Souple> forme = forme(charge, p);
+        Ensemble forme = forme(charge, p);
         Vector3f main = new Vector3f(charge.pendu ? MAIN_PENDU : MAIN);
         float saute = Mth.lerp(partiel, charge.mouAvant[0], charge.mou[0]) * 0.08F + Math.abs(balance) * 0.1F, monte = charge.geste == Portage.RIEN ? 1 : monte(temps(charge));
         // Les bras suivent presque le regard : en baissant les yeux, on voit un peu mieux ce qu'on porte.
@@ -1038,7 +1129,7 @@ public final class PortageClient {
                 ps.mulPose(com.mojang.math.Axis.XP.rotationDegrees(bas * 0.5F));
                 ps.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-35));
             }
-            boolean pattes = !charge.souleve.isEmpty();
+            boolean pattes = !charge.souleve.l.isEmpty();
             if (pattes && monte < 0.8F) {
                 // Il le soulève entier dans ses bras, puis le passe par-dessus sa tête.
                 ps.pushPose();
@@ -1065,7 +1156,7 @@ public final class PortageClient {
             // Du sol à leur place, avec le corps.
             Vector3f sol = new Matrix4f(vue).invert().transformPosition(milieu(charge).subtract(event.getCamera().getPosition()).toVector3f().add(0, 0.2F, 0));
             float q = doux(monte);
-            if (!charge.souleve.isEmpty()) {
+            if (!charge.souleve.l.isEmpty()) {
                 // Les mains montent avec lui au-dessus de la tête, puis redescendent.
                 q = doux(monte / 0.55F);
                 main.y += 0.45F * Mth.sin(Mth.PI * Mth.clamp((monte - 0.45F) / 0.5F, 0, 1));
@@ -1101,12 +1192,36 @@ public final class PortageClient {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onClic(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
-        if (!porte(mc.player)) return;
+        if (!porte(mc.player)) {
+            tropLoin(mc, event);
+            return;
+        }
         boolean baisse = mc.player.isShiftKeyDown();
         if (!baisse && event.isUseItem() && mc.hitResult instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && Portage.passage(mc.level.getBlockState(b.getBlockPos()))) return;
         event.setCanceled(true);
         event.setSwingHand(false);
-        if ((event.isUseItem() || baisse && event.isAttack()) && CHARGES.get(mc.player.getId()).geste == Portage.RIEN) PacketDistributor.sendToServer(new Portage.Poser());
+        if ((event.isUseItem() || baisse && event.isAttack()) && CHARGES.get(mc.player.getId()).geste == Portage.RIEN) demande(CHARGES.get(mc.player.getId()));
+    }
+
+    /** Il demande à le poser : assez près pour que ses mains l'accompagnent jusqu'au sol. */
+    private static void demande(Charge c) {
+        PacketDistributor.sendToServer(new Portage.Poser(c.milieu.x, c.milieu.z, c.large + 0.5F, c.gauche));
+    }
+
+    /** Le vide entre lui et le corps qu'il va porter : il se penche et avance d'un pas, le corps ne glisse pas. */
+    private static double reste;
+
+    /** Pour le prendre, il faut être à 1 bloc de sa vraie peau. */
+    private static void tropLoin(Minecraft mc, InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isUseItem() || mc.player == null || !mc.player.getMainHandItem().isEmpty() || !(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult h)
+                || !(h.getEntity() instanceof LivingEntity corps) || corps.deathTime <= 0) return;
+        Silhouette.Place place = Silhouette.place(corps, mc.player);
+        double ecart = place == null ? Corps.ecart(mc.player, corps) : place.ecart();
+        reste = ecart - 0.25;
+        if (ecart <= Corps.PORTEE) return;
+        event.setCanceled(true);
+        event.setSwingHand(false);
+        mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(Corps.TROP_LOIN), true);
     }
 
     @SubscribeEvent
@@ -1123,6 +1238,11 @@ public final class PortageClient {
         // Prendre un objet, c'est poser le corps : l'objet arrive en main une fois le corps au sol.
         Charge c = CHARGES.get(mc.player.getId());
         var sac = mc.player.getInventory();
+        if (c.geste == Portage.LEVE && reste > 0 && temps(c) < 0.35F) {
+            double pas = Math.min(0.1, reste);
+            reste -= pas;
+            mc.player.move(net.minecraft.world.entity.MoverType.SELF, milieu(c).subtract(mc.player.position()).multiply(1, 0, 1).normalize().scale(pas));
+        }
         if (c.geste == Portage.POSE) {
             if (sac.selected != c.main) c.voulu = sac.selected;
         } else if (sac.selected != c.main) {
@@ -1132,7 +1252,7 @@ public final class PortageClient {
             }
             if (c.geste == Portage.RIEN) {
                 c.voulu = sac.selected;
-                PacketDistributor.sendToServer(new Portage.Poser());
+                demande(c);
             }
         }
         sac.selected = c.main;

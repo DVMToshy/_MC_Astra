@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Intersectionf;
 import org.joml.Vector3f;
 
@@ -35,9 +36,17 @@ public final class CarcasseClient {
     /** Des faces d'un même rendu : 8 nombres par point (place, normale, texture), et 3 entiers (couleur, voile, lumière). */
     record Morceau(RenderType type, float[] f, int[] i) {}
 
+    /** Des faces du corps tombé, les mêmes sur le corps debout, et pour chacune son numéro dans l'ordre du dessin (-1 : la viande, les os). */
+    record Double(Morceau m, float[] debout, int[] face) {}
+
     /** Ce qu'il reste d'un corps, pour un nombre de tranches donné. */
     static final class Reste {
         private List<Morceau> entier;
+        /** Pour chaque liste, le numéro de ses faces dans l'ordre du dessin. */
+        private final List<int[]> numeros = new ArrayList<>(), numerosGarde = new ArrayList<>();
+        /** Pour un corps porté : le même, debout ; et les mêmes faces gardées, debout. */
+        @Nullable Silhouette.Faces debout;
+        private final List<float[]> gardeDebout = new ArrayList<>();
         private final List<Morceau> garde = new ArrayList<>();
         private float[] tranche = new float[0], os = new float[0];
         private int pour = 0;
@@ -61,25 +70,52 @@ public final class CarcasseClient {
     }
 
     private static void prepare(LivingEntity corps, Reste r, PeauClient.Tronc t, float depart, float limite, int tranches) {
-        if (r.entier == null) r.entier = releve(corps);
+        if (r.entier == null) r.entier = releve(corps, r.numeros);
         if (r.pour == tranches) return;
         r.pour = tranches;
         r.chute = 0;
         coupe(r, t, Math.min(depart, limite), Math.max(depart, limite));
     }
 
-    /** Tout ce qu'on voit de ce corps, en une seule liste, que l'appelant peut déformer. */
-    static List<Morceau> faces(LivingEntity corps, Reste r, PeauClient.Tronc t, float depart, float limite, int tranches) {
+    /** Le corps avant qu'on l'entame. */
+    static List<Morceau> entier(LivingEntity corps, Reste r) {
+        if (r.entier == null) r.entier = releve(corps, r.numeros);
+        return r.entier;
+    }
+
+    /** Tout ce qu'on voit de ce corps, tombé et debout. */
+    static List<Double> faces(LivingEntity corps, Reste r, PeauClient.Tronc t, Silhouette.Faces debout, float depart, float limite, int tranches) {
+        r.debout = debout;
         prepare(corps, r, t, depart, limite, tranches);
-        List<Morceau> out = new ArrayList<>(tranches > 0 ? r.garde : r.entier);
-        if (r.os.length > 0) out.add(simple(OS, r.os));
-        if (r.tranche.length > 0) out.add(simple(TRANCHE, r.tranche));
+        List<Double> out = new ArrayList<>();
+        if (tranches > 0) for (int k = 0; k < r.garde.size(); k++) out.add(new Double(r.garde.get(k), r.gardeDebout.get(k), r.numerosGarde.get(k)));
+        else for (int k = 0; k < r.entier.size(); k++) {
+            float[] f = r.entier.get(k).f.clone();
+            int[] face = r.numeros.get(k);
+            for (int i = 0; i < f.length / 8; i++) debout(f, i * 8, debout, face[i / 4] * 4 + i % 4);
+            out.add(new Double(r.entier.get(k), f, face));
+        }
+        for (int k = 0; k < 2; k++) {
+            float[] f = k == 0 ? r.os : r.tranche;
+            if (f.length == 0) continue;
+            int[] face = new int[f.length / 32];
+            Arrays.fill(face, -1);
+            out.add(new Double(simple(k == 0 ? OS : TRANCHE, f), f, face));
+        }
         return out;
+    }
+
+    /** Remplace la place et la normale de ce point par celles du corps debout. */
+    private static void debout(float[] f, int i, Silhouette.Faces debout, int point) {
+        for (int a = 0; a < 3; a++) {
+            f[i + a] = debout.points[point * 3 + a];
+            f[i + 3 + a] = debout.normales[point * 3 + a];
+        }
     }
 
     /** Le morceau de corps entre {@code a} et {@code b}, avec ses deux faces de viande : la tranche qui se détache. */
     static List<Morceau> morceau(LivingEntity corps, Reste r, PeauClient.Tronc t, float a, float b) {
-        if (r.entier == null) r.entier = releve(corps);
+        if (r.entier == null) r.entier = releve(corps, r.numeros);
         List<Morceau> out = new ArrayList<>();
         for (Morceau m : r.entier) {
             Trace p = new Trace();
@@ -141,13 +177,14 @@ public final class CarcasseClient {
     }
 
     /** Le corps couché, face par face, avec ses textures. */
-    private static List<Morceau> releve(LivingEntity corps) {
+    private static List<Morceau> releve(LivingEntity corps, List<int[]> numeros) {
+        int[] compte = {0};
         Map<RenderType, Plume> plumes = new LinkedHashMap<>();
         int depuis = corps.deathTime, choc = corps.hurtTime;
         corps.deathTime = Math.max(depuis, 100);
         corps.hurtTime = 0;
         try {
-            Silhouette.redessine(corps, Vec3.ZERO, 1F, type -> plumes.computeIfAbsent(type, k -> new Plume()), 0);
+            Silhouette.redessine(corps, Vec3.ZERO, 1F, type -> plumes.computeIfAbsent(type, k -> new Plume(compte)), 0);
         } catch (RuntimeException e) {
             // Rendu particulier : on ne garde que ce qu'on a.
         } finally {
@@ -156,7 +193,10 @@ public final class CarcasseClient {
         }
         List<Morceau> out = new ArrayList<>();
         plumes.forEach((type, p) -> {
-            if (type.mode() == VertexFormat.Mode.QUADS && p.n >= 4) out.add(new Morceau(type, Arrays.copyOf(p.f, p.n * 8), Arrays.copyOf(p.i, p.n * 3)));
+            if (type.mode() == VertexFormat.Mode.QUADS && p.n >= 4) {
+                out.add(new Morceau(type, Arrays.copyOf(p.f, p.n / 4 * 32), Arrays.copyOf(p.i, p.n / 4 * 12)));
+                numeros.add(Arrays.copyOf(p.face, p.n / 4));
+            }
         });
         return out;
     }
@@ -164,6 +204,8 @@ public final class CarcasseClient {
     /** Enlève ce qui est entre {@code a} et {@code b} le long du corps. */
     private static void coupe(Reste r, PeauClient.Tronc t, float a, float b) {
         r.garde.clear();
+        r.gardeDebout.clear();
+        r.numerosGarde.clear();
         // Un bout de croupe trop court part avec la première tranche ; la tête, elle, reste.
         float bout0 = Float.MAX_VALUE, bout1 = -Float.MAX_VALUE, court = (t.u1() - t.u0()) * 0.25F;
         for (int i = 0; i < t.n(); i += 3) {
@@ -173,8 +215,10 @@ public final class CarcasseClient {
         }
         boolean sans0 = r.sans0 = a <= t.u0() + 1.0E-3F && a - bout0 < court, sans1 = r.sans1 = b >= t.u1() - 1.0E-3F && bout1 - b < court;
         float va = sans0 ? bout0 - 1 : a, vb = sans1 ? bout1 + 1 : b;
-        for (Morceau m : r.entier) {
-            float[] f = new float[m.f.length + 64];
+        for (int im = 0; im < r.entier.size(); im++) {
+            Morceau m = r.entier.get(im);
+            int[] num = r.numeros.get(im), face = new int[m.f.length / 32 + 8];
+            float[] f = new float[m.f.length + 64], d = new float[r.debout == null ? 0 : f.length];
             int[] e = new int[m.i.length + 24];
             int n = 0;
             for (int q = 0; q + 4 <= m.f.length / 8; q += 4) {
@@ -185,23 +229,38 @@ public final class CarcasseClient {
                     haut = Math.max(haut, u);
                 }
                 if (bas >= va && haut <= vb) continue;
-                List<float[]> face = new ArrayList<>();
-                for (int k = q; k < q + 4; k++) face.add(Arrays.copyOfRange(m.f, k * 8, k * 8 + 8));
+                List<float[]> coins = new ArrayList<>();
+                for (int k = q; k < q + 4; k++) {
+                    float[] v = Arrays.copyOf(Arrays.copyOfRange(m.f, k * 8, k * 8 + 8), r.debout == null ? 8 : 16);
+                    if (r.debout != null) {
+                        System.arraycopy(v, 0, v, 8, 8);
+                        debout(v, 8, r.debout, num[q / 4] * 4 + k - q);
+                    }
+                    coins.add(v);
+                }
                 boolean entiere = haut <= va || bas >= vb;
                 for (int cote = 0; cote < (entiere ? 1 : 2); cote++) {
-                    List<float[]> poly = entiere ? face : cote == 0 ? garde(face, t, va, -1) : garde(face, t, vb, 1);
+                    List<float[]> poly = entiere ? coins : cote == 0 ? garde(coins, t, va, -1) : garde(coins, t, vb, 1);
                     for (int k = 1; k + 1 < poly.size(); k += 2) for (int c = 0; c < 4; c++) {
                         if (n * 8 + 8 > f.length) {
                             f = Arrays.copyOf(f, f.length * 2);
                             e = Arrays.copyOf(e, f.length / 8 * 3);
+                            face = Arrays.copyOf(face, f.length / 32 + 1);
+                            if (r.debout != null) d = Arrays.copyOf(d, f.length);
                         }
-                        System.arraycopy(poly.get(c == 0 ? 0 : Math.min(k + c - 1, poly.size() - 1)), 0, f, n * 8, 8);
+                        float[] v = poly.get(c == 0 ? 0 : Math.min(k + c - 1, poly.size() - 1));
+                        System.arraycopy(v, 0, f, n * 8, 8);
+                        if (r.debout != null) System.arraycopy(v, 8, d, n * 8, 8);
+                        face[n / 4] = num[q / 4];
                         System.arraycopy(m.i, q * 3, e, n * 3, 3);
                         n++;
                     }
                 }
             }
-            if (n > 0) r.garde.add(new Morceau(m.type, Arrays.copyOf(f, n * 8), Arrays.copyOf(e, n * 3)));
+            if (n == 0) continue;
+            r.garde.add(new Morceau(m.type, Arrays.copyOf(f, n * 8), Arrays.copyOf(e, n * 3)));
+            r.numerosGarde.add(Arrays.copyOf(face, n / 4));
+            if (r.debout != null) r.gardeDebout.add(Arrays.copyOf(d, n * 8));
         }
         Trace viande = new Trace(), os = new Trace();
         if (!sans0) tranche(viande, t, a, 1);
@@ -218,8 +277,8 @@ public final class CarcasseClient {
             float a = (t.u(p[0], p[2]) - limite) * signe, b = (t.u(q[0], q[2]) - limite) * signe;
             if (a >= 0) out.add(p);
             if (a >= 0 != b >= 0) {
-                float[] m = new float[8];
-                for (int k = 0; k < 8; k++) m[k] = Mth.lerp(a / (a - b), p[k], q[k]);
+                float[] m = new float[p.length];
+                for (int k = 0; k < m.length; k++) m[k] = Mth.lerp(a / (a - b), p[k], q[k]);
                 out.add(m);
             }
         }
@@ -347,10 +406,18 @@ public final class CarcasseClient {
     private static final class Plume implements VertexConsumer {
         float[] f = new float[4096];
         int[] i = new int[1536];
+        int[] face = new int[128];
         int n = 0;
+        final int[] compte;
+
+        Plume(int[] compte) {
+            this.compte = compte;
+        }
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
+            if (n / 4 >= face.length) face = Arrays.copyOf(face, face.length * 2);
+            face[n / 4] = compte[0]++ / 4;
             if (n * 8 + 8 > f.length) {
                 f = Arrays.copyOf(f, f.length * 2);
                 i = Arrays.copyOf(i, f.length / 8 * 3);
