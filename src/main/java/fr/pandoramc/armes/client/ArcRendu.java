@@ -112,8 +112,8 @@ public final class ArcRendu {
                 v.d = v.dO = 0;
             }
         };
-        bus.addListener((ModelEvent.ModifyBakingResult e) -> e.getModels().computeIfPresent(
-                ModelResourceLocation.inventory(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, Arc.ID)), (k, m) -> new Modele(m)));
+        bus.addListener((ModelEvent.ModifyBakingResult e) -> BuiltInRegistries.ITEM.stream().filter(i -> i instanceof ArcItem).forEach(i ->
+                e.getModels().computeIfPresent(ModelResourceLocation.inventory(BuiltInRegistries.ITEM.getKey(i)), (k, m) -> new Modele(m))));
         bus.addListener((RegisterClientExtensionsEvent e) -> {
             Item[] arcs = BuiltInRegistries.ITEM.stream().filter(i -> i instanceof ArcItem).toArray(Item[]::new);
             if (arcs.length > 0) e.registerItem(new IClientItemExtensions() {
@@ -224,7 +224,8 @@ public final class ArcRendu {
      */
     private static void dessiner(ItemStack arc, float d, float cote, @Nullable String fleche, float arrivee, float vibre, Vector3f @Nullable [] points,
                                  PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        piece("arc_poignee", new Matrix4f(), pose, buffers, light, overlay);
+        String style = arc.getItem() instanceof ArcItem a ? a.pieces : "arc_";
+        piece(style + "poignee", new Matrix4f(), pose, buffers, light, overlay);
         boolean corde = !Arc.cordeCassee(arc);
         Vector3f n = encoche(d, cote);
         n.x += vibre;
@@ -238,13 +239,13 @@ public final class ArcRendu {
                 Vector3f q = new Vector3f(p0).mul(u * u).add(new Vector3f(p1).mul(2 * u * t)).add(new Vector3f(p2).mul(t * t));
                 Vector3f dir = new Vector3f(p1).sub(p0).mul(u).add(new Vector3f(p2).sub(p1).mul(t)).normalize();
                 Vector3f haut = new Vector3f(0, s * dir.z, -s * dir.y), droite = new Vector3f(haut).cross(dir);
-                piece("arc_branche_" + i, new Matrix4f(droite.x, droite.y, droite.z, 0, haut.x, haut.y, haut.z, 0, dir.x, dir.y, dir.z, 0, q.x, q.y, q.z, 1),
+                piece(style + "branche_" + i, new Matrix4f(droite.x, droite.y, droite.z, 0, haut.x, haut.y, haut.z, 0, dir.x, dir.y, dir.z, 0, q.x, q.y, q.z, 1),
                         pose, buffers, light, overlay);
             }
             // La poulie tourne de la longueur de corde qu'elle a déroulée.
             float bras = (float) Math.sqrt(Math.max(1, new Vector3f(axes[k]).sub(0, n.y, n.z).lengthSquared() - RAYON * RAYON)), repos = 14.8F - s * YA;
             float angle = s * Math.max(-0.2F, (bras - repos) / RAYON);
-            piece("arc_came", new Matrix4f().translation(axes[k]).rotateX(angle), pose, buffers, light, overlay);
+            piece(style + "came", new Matrix4f().translation(axes[k]).rotateX(angle), pose, buffers, light, overlay);
             centres[k] = new Vector3f(0, axes[k].y + EXCENTRE * Mth.sin(angle), axes[k].z - EXCENTRE * Mth.cos(angle));
             if (corde) {
                 // La corde touche le disque du côté de l'archer.
@@ -254,7 +255,7 @@ public final class ArcRendu {
                 Vector3f touche = new Vector3f(0, centres[k].y + RAYON * Mth.cos(choix), centres[k].z + RAYON * Mth.sin(choix));
                 fil("arc_corde", n, touche, cote == 0 ? 0.2F : 0.2F - 0.09F * Math.max(0, d), pose, buffers, light, overlay);
                 Vector3f sens = new Vector3f(touche).sub(n).normalize();
-                fil("arc_tranche", n, new Vector3f(n).add(new Vector3f(sens).mul(1.7F)), 0.27F, pose, buffers, light, overlay);
+                fil(style + "tranche", n, new Vector3f(n).add(new Vector3f(sens).mul(1.7F)), 0.27F, pose, buffers, light, overlay);
                 if (s > 0 && cote == 0) {
                     Vector3f o = new Vector3f(n).add(new Vector3f(sens).mul(3.9F));
                     fil("arc_corde", o, new Vector3f(o).add(sens.mul(0.5F)), 0.5F, pose, buffers, light, overlay);

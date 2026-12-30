@@ -35,8 +35,13 @@ public final class ArcItem extends Item {
     /** Tirs avant que la corde casse. */
     private static final int CORDE = 400;
 
-    public ArcItem(Properties props) {
+    /** Début du nom des pièces peintes dans le style de cet arc : « arc_ », « arc_foret_ »… */
+    public final String pieces;
+
+    /** @param style « _foret », « _neige »…, ou vide pour l'arc d'origine */
+    public ArcItem(Properties props, String style) {
         super(props.durability(CORDE));
+        pieces = "arc" + style + "_";
     }
 
     /** La flèche qui partira : la première trouvée dans l'inventaire. */
