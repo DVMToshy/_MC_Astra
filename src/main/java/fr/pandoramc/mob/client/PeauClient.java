@@ -53,7 +53,10 @@ public final class PeauClient {
         /** Faces de chair : 8 nombres par point (place, normale, texture), et pour quelle part elles ont été faites. */
         float[] chair = new float[0];
         float chairPour = -1;
-        int sangPour = -1;
+        int sangPour = -1, chairTranches = 0;
+        /** Tranches de viande enlevées, sur combien. */
+        int tranches = 0, parts = 0;
+        final CarcasseClient.Reste reste = new CarcasseClient.Reste();
         float[] sang = new float[0];
 
         Mort(ClientLevel level) {
@@ -65,13 +68,19 @@ public final class PeauClient {
             return sens > 0 ? Mth.lerp(peau, tronc.u0, tronc.u1) : Mth.lerp(peau, tronc.u1, tronc.u0);
         }
 
+        /** Jusqu'où la viande est partie après {@code k} tranches. */
+        float limite(int k) {
+            float f = parts <= 0 ? 0 : Math.min(1, k / (float) parts);
+            return sens > 0 ? Mth.lerp(f, tronc.u0, tronc.u1) : Mth.lerp(f, tronc.u1, tronc.u0);
+        }
+
         float tension() {
             return Mth.clamp(1 - (Util.getMillis() - tireA) / 350F, 0, 1);
         }
     }
 
     /** La partie du corps qu'on dépèce : sans la tête, la queue ni le bout des pattes. */
-    private record Tronc(float ax, float az, float u0, float u1, float v0, float v1, float haut, float[] faces, float[] normales, int n) {
+    record Tronc(float ax, float az, float u0, float u1, float v0, float v1, float haut, float[] faces, float[] normales, int n) {
         float u(float x, float z) {
             return x * ax + z * az;
         }
@@ -139,6 +148,53 @@ public final class PeauClient {
         m.but = Math.max(m.but, e.peau());
         if (nouveau) m.peau = m.but;
         m.bilan = e.bilan();
+        m.parts = e.parts();
+        m.tranches = Math.max(m.tranches, e.tranches());
+    }
+
+    // ---- pour la découpe à la hache ----
+
+    /** Il manque déjà un morceau à ce corps. */
+    static boolean entame(int corps) {
+        Mort m = MORTS.get(corps);
+        return m != null && m.tranches > 0 && m.parts > 0 && m.tronc != null;
+    }
+
+    static void tranche(int corps, int faites) {
+        Mort m = MORTS.get(corps);
+        if (m != null) m.tranches = Math.max(m.tranches, faites);
+    }
+
+    /** La prochaine coupe : où la hache touche, vers où pointe sa lame, la ligne sur la viande, et où l'autre main s'appuie. */
+    record Trait(Vector3f point, Vector3f dir, List<Vector3f> ligne, @Nullable Vector3f appui) {}
+
+    /** {@code vers} : le joueur, par rapport au corps ; {@code cote} : 1 si son autre main est la gauche, -1 si c'est la droite. */
+    static @Nullable Trait trait(int corps, Vector3f vers, float cote) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null || m.parts <= 0) return null;
+        Tronc t = m.tronc;
+        float sens = m.sens > 0 ? 1 : -1, marge = (t.u1 - t.u0) * 0.02F;
+        float u = Mth.clamp(m.limite(Math.min(m.tranches + 1, m.parts)), t.u0 + marge, t.u1 - marge);
+        List<Vector3f> ligne = new ArrayList<>();
+        Vector3f haut = null;
+        for (int i = 0; i <= 20; i++) {
+            Vector3f p = t.peau(u, 0.04F + 0.92F * i / 20, 0.02F);
+            if (p == null) continue;
+            ligne.add(p);
+            if (haut == null || p.y > haut.y + 0.01F) haut = p;
+        }
+        if (haut == null) return null;
+        boolean ici = t.v(vers.x, vers.z) < (t.v0 + t.v1) / 2;
+        // L'autre main se tient loin de la lame, de son côté : sur la viande, sur l'échine si elle est partie, ou à côté du corps.
+        float la = u + 0.36F * (t.u(-vers.z, vers.x) > 0 ? cote : -cote), reste = (la - m.limite(m.tranches)) * sens;
+        Vector3f appui = la > t.u0 && la < t.u1 && reste > 0 ? t.peau(la, ici ? 0.34F : 0.66F, 0.02F) : null;
+        if (appui == null) appui = t.place(la, t.haut * 0.5F + 0.02F, (t.v0 + t.v1) / 2 + (ici ? -0.1F : 0.1F));
+        return new Trait(haut, t.place(0, 0, ici ? 1 : -1), ligne, appui);
+    }
+
+    static List<Vector3f> ligne(int corps) {
+        Trait t = trait(corps, new Vector3f(), 1);
+        return t == null ? List.of() : t.ligne();
     }
 
     // ---- pour le mini-jeu ----
@@ -307,10 +363,11 @@ public final class PeauClient {
 
     /** Les faces du corps, coupées au bord et un peu gonflées. */
     private static void chair(Mort m) {
-        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F) return;
+        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F && m.chairTranches == m.tranches) return;
         m.chairPour = m.peau;
+        m.chairTranches = m.tranches;
         Tronc t = m.tronc;
-        float bord = m.bord(), a = m.sens > 0 ? t.u0 : bord, b = m.sens > 0 ? bord : t.u1;
+        float bord = m.bord(), limite = m.limite(m.tranches), a = m.sens > 0 ? limite : bord, b = m.sens > 0 ? bord : limite;
         float[] out = new float[4096];
         int n = 0;
         for (int q = 0; q + 12 <= t.n; q += 12) {
@@ -397,12 +454,13 @@ public final class PeauClient {
             Vector3f o = lieu.subtract(camera).toVector3f();
             int lum = LevelRenderer.getLightColor(m.level, BlockPos.containing(corps.getX(), corps.getY() + 0.5, corps.getZ()));
             sang(ps, buffers.getBuffer(SANG), m, corps, o, lum);
+            if (m.tranches > 0 && m.parts > 0) CarcasseClient.dessine(ps, buffers, corps, m.reste, m.tronc, m.limite(0), m.limite(m.tranches), m.tranches, o, lum);
             if (m.peau <= 0) continue;
             chair(m);
             VertexConsumer vc = buffers.getBuffer(CHAIR);
             float[] c = m.chair;
             for (int i = 0; i + 8 <= c.length; i += 8) point(ps, vc, o.x + c[i], o.y + c[i + 1], o.z + c[i + 2], c[i + 6], c[i + 7], c[i + 3], c[i + 4], c[i + 5], lum, 0xFFFFFFFF);
-            if (m.peau < 1) rabat(ps, buffers.getBuffer(DESSOUS), m, o, lum);
+            if (m.peau < 1 && (m.bord() - m.limite(m.tranches)) * (m.sens > 0 ? 1 : -1) > 0) rabat(ps, buffers.getBuffer(DESSOUS), m, o, lum);
         }
     }
 

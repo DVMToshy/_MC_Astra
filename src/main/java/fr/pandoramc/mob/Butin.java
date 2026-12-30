@@ -51,9 +51,29 @@ public final class Butin {
     public static final int CORPS_DEF = 30, CORPS_MAX = 600, COUPES_DEF = 4, COUPES_MIN = 1, COUPES_MAX = 10;
     public static final int MAX_DROPS = 16, COUNT_MAX = 64;
 
-    /** Un item du butin : {@code skin} = obtenu en dépeçant (sinon lâché à la mort). */
-    public record Drop(String item, int min, int max, int chance, boolean skin) {
+    /** Quand on a l'item : lâché à la mort, au dépeçage (couteau), ou à la découpe de la carcasse (hache de boucher). */
+    public static final int MORT = 0, DEPECAGE = 1, DECOUPE = 2;
+    /** Ce qu'on enlève au couteau ; le reste (viande, os, tendons…) se découpe à la hache. */
+    private static final String[] PEAUX = {"peau", "cuir", "leather", "laine", "wool", "feather", "plume", "poils"};
+
+    private static boolean peau(String item) {
+        for (String p : PEAUX) if (item.contains(p)) return true;
+        return false;
+    }
+
+    /** Un item du butin ; {@code quand} : {@link #MORT}, {@link #DEPECAGE} ou {@link #DECOUPE}. */
+    public record Drop(String item, int min, int max, int chance, int quand) {
+        public Drop(String item, int min, int max, int chance, boolean skin) {
+            this(item, min, max, chance, !skin ? MORT : peau(item) ? DEPECAGE : DECOUPE);
+        }
+
+        /** Pris sur le corps, au couteau ou à la hache (sinon lâché à la mort). */
+        public boolean skin() {
+            return quand != MORT;
+        }
+
         public Drop {
+            quand = Math.clamp(quand, MORT, DECOUPE);
             min = Math.max(1, Math.min(COUNT_MAX, min));
             max = Math.max(min, Math.min(COUNT_MAX, max));
             chance = Math.max(1, Math.min(100, chance));
@@ -224,8 +244,10 @@ public final class Butin {
                 JsonObject d = el.getAsJsonObject();
                 String item = str(d, "item");
                 if (item.isEmpty()) continue;
-                drops.add(new Drop(item, num(d, "min", 1), num(d, "max", 1), num(d, "chance", 100),
-                        d.has("depecage") && d.get("depecage").getAsBoolean()));
+                Drop drop = new Drop(item, num(d, "min", 1), num(d, "max", 1), num(d, "chance", 100),
+                        d.has("depecage") && d.get("depecage").getAsBoolean());
+                // Réglages enregistrés avant la hache de boucher : la viande passe à la découpe.
+                drops.add(d.has("quand") ? new Drop(item, drop.min(), drop.max(), drop.chance(), num(d, "quand", drop.quand())) : drop);
             }
         }
         return new Entry(num(o, "corps", CORPS_DEF), num(o, "coupes", COUPES_DEF), drops);
@@ -297,6 +319,7 @@ public final class Butin {
             j.addProperty("max", d.max());
             j.addProperty("chance", d.chance());
             j.addProperty("depecage", d.skin());
+            j.addProperty("quand", d.quand());
             drops.add(j);
         }
         o.add("drops", drops);

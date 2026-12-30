@@ -113,6 +113,10 @@ public final class DepecageClient {
 
     public static void open(Corps.Open open) {
         if (game != null && game.result < 0) send(game, Corps.ABANDON);
+        if (open.hunting() == 2) {
+            BoucherClient.open(open);
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || !(mc.level.getEntity(open.entity()) instanceof LivingEntity body)) return;
         Silhouette.Place place = Silhouette.place(body, mc.player);
@@ -267,19 +271,25 @@ public final class DepecageClient {
         }
         // Il s'agenouille devant le corps, pas dedans, et son regard va dessus.
         Silhouette.Place place = now - g.startAt < 700 ? Silhouette.place(body, player) : null;
-        if (place != null) {
-            Vec3 loin = player.position().subtract(place.milieu()).multiply(1, 0, 1);
-            if (place.ecart() < RECUL && loin.lengthSqr() > 1.0E-4) player.move(MoverType.SELF, loin.normalize().scale(0.14));
-            Vec3 d = place.milieu().subtract(player.position().add(0, DepeceurClient.OEIL, 0));
-            float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F, pitch = (float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG);
-            player.setYRot(player.getYRot() + Mth.wrapDegrees(yaw - player.getYRot()) * 0.3F);
-            player.setXRot(Mth.lerp(0.3F, player.getXRot(), pitch));
-        }
+        approche(player, place, place == null ? null : place.milieu(), 0.3F);
         if (g.tire && g.avance > 0 && mc.options.keyAttack.isDown()) {
             if (player.tickCount % 2 == 0) raconte(g);
             if (player.tickCount % 8 == 0) play(SoundEvents.HONEY_BLOCK_SLIDE, 0.8F);
         }
         if (player.tickCount % 4 == 0) hud();
+    }
+
+    /** Il recule s'il est trop près du corps, et tourne son regard vers {@code cible}. */
+    static void approche(LocalPlayer player, Silhouette.@Nullable Place place, @Nullable Vec3 cible, float vite) {
+        if (place != null) {
+            Vec3 loin = player.position().subtract(place.milieu()).multiply(1, 0, 1);
+            if (place.ecart() < RECUL && loin.lengthSqr() > 1.0E-4) player.move(MoverType.SELF, loin.normalize().scale(0.14));
+        }
+        if (cible == null) return;
+        Vec3 d = cible.subtract(player.position().add(0, DepeceurClient.OEIL, 0));
+        float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F, pitch = (float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG);
+        player.setYRot(player.getYRot() + Mth.wrapDegrees(yaw - player.getYRot()) * vite);
+        player.setXRot(Mth.lerp(vite, player.getXRot(), pitch));
     }
 
     /** À genoux, on ne marche pas : appuyer de nouveau sur une touche de déplacement arrête le dépeçage. */
