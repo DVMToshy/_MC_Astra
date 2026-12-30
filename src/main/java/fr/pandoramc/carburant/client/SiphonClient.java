@@ -1,7 +1,10 @@
 package fr.pandoramc.carburant.client;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -30,14 +33,15 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -46,26 +50,19 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 /** Le siphon branché, vu et entendu par tous : la canne dans le réservoir, le robinet sur le jerrican, le tuyau entre les deux et l'essence qui coule. */
 public final class SiphonClient {
     private static final ResourceLocation BLANC = ResourceLocation.fromNamespaceAndPath("neoforge", "white");
-    private static final int NOEUDS = 36, PANS = 6;
-    private static final double RAYON = 0.03, VUE = 64;
+    /** Pans du tuyau, et anneaux dessinés entre deux points de la corde. */
+    private static final int PANS = 8, FIN = 3;
+    private static final double RAYON = 0.031, VUE = 64;
+    /** Vitesse de l'essence, en blocs par tick. */
+    private static final double VITESSE = 0.085;
     /** Taille du siphon dans le monde, comme en main. */
     private static final float TAILLE = 0.62F;
-    private static final int CLAIR = 0xFFCDBB86, REFLET = 0xFFE8DDB6, ESSENCE = 0xFFA85C18, ESSENCE_REFLET = 0xFFCB8233, BULLE = 0xFFEBCB8C;
+    /** Le plastique jauni (à moitié transparent), l'intérieur vide, l'essence et ses bulles. */
+    private static final int PLASTIQUE = 0xE6D9A6, CREUX = 0x7A6A42, ESSENCE = 0x8A420C, DESSUS = 0xB0621A, BULLE = 0xDDB26C;
     /** Agrandissement des épaves (content/blocks, « echelle »). */
     private static final double EPAVE = 2.5;
     /** Dans le modèle siphon_tete, en pixels : le bas de la poire, et le point de la canne au ras de la goulotte. */
     private static final Vec3 BAS = new Vec3(8, -1, 8), RAS = new Vec3(8 - 3.4 * Math.sqrt(0.5), 8.6 + 3.4 * Math.sqrt(0.5), 8);
-
-    /** Un tuyau qui pend. */
-    private static final class Corde {
-        final Vec3[] p = new Vec3[NOEUDS], avant = new Vec3[NOEUDS];
-        long heure;
-
-        Corde(Vec3 a, Vec3 b, long heure) {
-            this.heure = heure;
-            for (int i = 0; i < NOEUDS; i++) p[i] = avant[i] = a.lerp(b, i / (NOEUDS - 1.0));
-        }
-    }
 
     /** Un bout de tuyau : où il arrive, et vers où il sort. */
     private record Bout(Vec3 p, Vec3 sens) {}
@@ -150,19 +147,20 @@ public final class SiphonClient {
             Bout a = accroche(ps, buffers, mc.level, l.bidon()), b = accroche(ps, buffers, mc.level, l.epave());
             if (a == null || b == null) continue;
             vus.add(l.bidon());
-            tuyau(ps, buffers, mc.level, l.bidon(), a, b, partiel, l.actif());
+            tuyau(ps, buffers, mc.level, l.bidon(), l.bidon(), l.epave(), a, b, partiel, l);
         }
         for (Siphon.Prise p : etat.prises()) {
             if (camera.distanceToSqr(Vec3.atCenterOf(p.pos())) > VUE * VUE || !(mc.level.getEntity(p.joueur()) instanceof Player j)) continue;
             Bout a = accroche(ps, buffers, mc.level, p.pos());
             if (a == null) continue;
             vus.add(p.joueur());
-            tuyau(ps, buffers, mc.level, p.joueur(), a, new Bout(main(j, partiel), premiere(j) ? j.getViewVector(partiel) : new Vec3(0, -1, 0)), partiel, false);
+            tuyau(ps, buffers, mc.level, p.joueur(), p.pos(), p.joueur(), a, new Bout(main(j, partiel), premiere(j) ? j.getViewVector(partiel) : new Vec3(0, -1, 0)), partiel, null);
         }
         CORDES.keySet().retainAll(vus);
         ps.popPose();
         buffers.endBatch(Sheets.solidBlockSheet());
         buffers.endBatch(Sheets.cutoutBlockSheet());
+        buffers.endBatch(Sheets.translucentCullBlockSheet());
     }
 
     /** Dessine le robinet sur un jerrican ou la canne dans un réservoir, et rend le point où le tuyau s'y attache. */
@@ -225,91 +223,227 @@ public final class SiphonClient {
         return j.getEyePosition(partiel).add(d.scale(droite)).add((moi ? d.cross(f) : new Vec3(0, 1, 0)).scale(haut)).add(f.scale(avant));
     }
 
-    private static void tuyau(PoseStack ps, MultiBufferSource buffers, Level level, Object cle, Bout a, Bout b, float partiel, boolean coule) {
+    // ---- le tuyau ----
+
+    private static double[] t(Vec3 v) {
+        return new double[] {v.x, v.y, v.z};
+    }
+
+    /** a : le bout accroché en premier (« debut »), b : l'autre. lien = null si b est dans une main. */
+    private static void tuyau(PoseStack ps, MultiBufferSource buffers, Level level, Object cle, Object debut, Object fin, Bout a, Bout b, float partiel, Siphon.Lien lien) {
         Corde c = CORDES.get(cle);
         long h = level.getGameTime();
+        double d = a.p.distanceTo(b.p), voulue = lien == null ? d * 1.12 + 0.25 : d * 1.22 + 0.7;
+        // À la sortie du robinet, le tuyau penche déjà vers l'autre bout.
+        Bout x = penche(a, b), y = penche(b, a);
+        if (c == null && lien != null) c = reprendre(debut, fin);
         if (c == null || h - c.heure > 40 || h < c.heure) {
-            CORDES.put(cle, c = new Corde(a.p, b.p, h));
-            // Il apparaît déjà posé.
-            for (int i = 0; i < 40; i++) avancer(c, level, a, b);
+            c = new Corde(t(a.p), t(b.p), Math.max(d * 1.05, voulue - 0.5), RAYON);
+            c.debut = debut;
+            c.fin = fin;
+            c.heure = h;
+            // Un siphon déjà branché quand on arrive est déjà posé, et déjà plein.
+            if (lien != null) for (int i = 0; i < 60; i++) c.avancer(t(x.p), t(x.sens), t(y.p), t(y.sens), voulue, decor(level, c));
+            if (lien != null && lien.actif()) c.front = 0;
         }
-        for (; c.heure < h; c.heure++) avancer(c, level, a, b);
-        Vec3[] v = new Vec3[NOEUDS];
-        for (int i = 0; i < NOEUDS; i++) v[i] = c.avant[i].lerp(c.p[i], partiel);
-        v[0] = a.p;
-        v[NOEUDS - 1] = b.p;
-        dessiner(ps, buffers.getBuffer(Sheets.solidBlockSheet()), Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(BLANC), level, v, coule, h % 24000 + partiel);
+        CORDES.put(cle, c);
+        for (; c.heure < h; c.heure++) {
+            Corde.Decor decor = decor(level, c);
+            c.avancer(t(x.p), t(x.sens), t(y.p), t(y.sens), voulue, decor);
+            c.couleAvant = c.coule;
+            if (lien == null) continue;
+            double pas = VITESSE / c.longueur;
+            if (lien.actif()) {
+                c.queue = 1;
+                c.front = Math.max(0, c.front - pas);
+                c.coule += VITESSE;
+            } else if (!plein(level, lien.bidon())) {
+                // Réservoir vide : l'air suit la dernière goutte.
+                c.queue = Math.max(0, c.queue - pas);
+                if (c.queue > c.front) c.coule += VITESSE;
+            }
+        }
+        dessiner(ps, buffers, level, c, a.p, b.p, partiel);
     }
 
-    private static void avancer(Corde c, Level level, Bout a, Bout b) {
-        double pas = (a.p.distanceTo(b.p) * 1.1 + 0.45) / (NOEUDS - 1);
-        Vec3[] n = new Vec3[NOEUDS];
-        for (int i = 0; i < NOEUDS; i++) {
-            Vec3 v = c.p[i].subtract(c.avant[i]).scale(0.7);
-            n[i] = c.p[i].add(v.lengthSqr() > 1 ? v.normalize() : v).add(0, -0.04, 0);
+    private static boolean plein(Level level, BlockPos bidon) {
+        BlockState s = level.getBlockState(bidon);
+        return s.getBlock() instanceof BidonBlock && s.getValue(BidonBlock.LITRES) >= fr.pandoramc.carburant.Pompage.JERRICAN;
+    }
+
+    private static Bout penche(Bout a, Bout b) {
+        if (a.sens.y < 0.5) return a;
+        Vec3 v = new Vec3(b.p.x - a.p.x, 0, b.p.z - a.p.z);
+        return v.lengthSqr() < 1.0E-4 ? a : new Bout(a.p, a.sens.add(v.normalize().scale(0.6)).normalize());
+    }
+
+    /** On vient de brancher le deuxième bout : le tuyau que le joueur tenait reste où il est, au lieu d'en faire apparaître un autre. */
+    @Nullable
+    private static Corde reprendre(Object debut, Object fin) {
+        for (Map.Entry<Object, Corde> e : CORDES.entrySet()) {
+            Corde c = e.getValue();
+            if (!(e.getKey() instanceof Integer) || !c.debut.equals(debut) && !c.debut.equals(fin)) continue;
+            if (c.debut.equals(fin)) c.retourner();
+            CORDES.remove(e.getKey());
+            c.debut = debut;
+            c.fin = fin;
+            c.calme = 0;
+            return c;
         }
-        for (int k = 0; k < 14; k++) {
-            // Les deux premiers points suivent l'embout : le tuyau n'y fait pas de pli.
+        return null;
+    }
+
+    /** Les blocs et les joueurs autour de la corde, relus à chaque tick. */
+    private static Corde.Decor decor(Level level, Corde c) {
+        Map<BlockPos, List<AABB>> blocs = new HashMap<>();
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        AABB tour = new AABB(c.p[0][0], c.p[0][1], c.p[0][2], c.p[Corde.N - 1][0], c.p[Corde.N - 1][1], c.p[Corde.N - 1][2]).inflate(2);
+        List<AABB> pieds = new ArrayList<>();
+        for (Player j : level.players()) {
+            if (j.isSpectator() || !j.getBoundingBox().intersects(tour)) continue;
+            AABB b = j.getBoundingBox();
+            pieds.add(new AABB(b.minX + 0.1, b.minY, b.minZ + 0.1, b.maxX - 0.1, b.minY + 0.35, b.maxZ - 0.1));
+            // On marche dedans : il se remet à bouger.
+            if (j.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4 || j.xo != j.getX() || j.zo != j.getZ()) c.calme = 0;
+        }
+        return (p, r) -> {
+            boolean touche = false;
+            for (AABB b : pieds) pousser(p, r, b);
+            // Le bloc où il est, et celui juste dessous.
             for (int i = 0; i < 2; i++) {
-                n[i] = a.p.add(a.sens.scale(pas * i));
-                n[NOEUDS - 1 - i] = b.p.add(b.sens.scale(pas * i));
+                m.set(p[0], p[1] - i * r * 1.5, p[2]);
+                List<AABB> l = blocs.get(m);
+                if (l == null) {
+                    BlockPos q = m.immutable();
+                    l = level.getBlockState(q).getCollisionShape(level, q).toAabbs().stream().map(b -> b.move(q)).toList();
+                    blocs.put(q, l);
+                }
+                for (AABB b : l) touche |= sortir(p, r, b, l);
             }
-            for (int i = 1; i < NOEUDS; i++) {
-                Vec3 d = n[i].subtract(n[i - 1]);
-                double l = d.length();
-                if (l < 1.0E-5) continue;
-                Vec3 e = d.scale((l - pas) / l * 0.5);
-                n[i - 1] = n[i - 1].add(e);
-                n[i] = n[i].subtract(e);
-            }
-            // Un tuyau est raide : il fait des courbes, pas des angles.
-            for (int i = 2; i < NOEUDS - 2; i++) n[i] = n[i].lerp(n[i - 1].add(n[i + 1]).scale(0.5), 0.25);
-            if (k % 5 == 3) for (int i = 4; i < NOEUDS - 4; i++) n[i] = sol(level, n[i]);
-        }
-        for (int i = 4; i < NOEUDS - 4; i++) n[i] = sol(level, n[i]);
-        for (int i = 0; i < NOEUDS; i++) {
-            c.avant[i] = c.p[i];
-            c.p[i] = n[i];
-        }
+            return touche;
+        };
     }
 
-    /** Un point dans un bloc plein remonte dessus. */
-    private static Vec3 sol(Level level, Vec3 v) {
-        BlockPos p = BlockPos.containing(v.x, v.y - RAYON, v.z);
-        VoxelShape f = level.getBlockState(p).getCollisionShape(level, p);
-        if (f.isEmpty()) return v;
-        double x = v.x - p.getX(), z = v.z - p.getZ(), haut = -1;
-        for (var b : f.toAabbs()) if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && v.y - RAYON - p.getY() >= b.minY) haut = Math.max(haut, b.maxY);
-        return haut < 0 || p.getY() + haut + RAYON <= v.y ? v : new Vec3(v.x, p.getY() + haut + RAYON, v.z);
+    /** Un pied bouscule le tuyau de côté, sans le tendre : trop tendu, il passe dessous. */
+    private static void pousser(double[] p, double r, AABB b) {
+        double x = p[0] - (b.minX + b.maxX) / 2, z = p[2] - (b.minZ + b.maxZ) / 2, l = Math.sqrt(x * x + z * z), trop = b.getXsize() / 2 + r - l;
+        if (trop <= 0 || l < 1.0E-4 || p[1] > b.maxY || p[1] < b.minY - 0.1) return;
+        p[0] += x / l * trop * 0.2;
+        p[2] += z / l * trop * 0.2;
     }
 
-    private static void dessiner(PoseStack ps, VertexConsumer vc, TextureAtlasSprite s, Level level, Vec3[] v, boolean coule, float temps) {
-        Vec3[][] rond = new Vec3[NOEUDS][PANS];
-        int[] lum = new int[NOEUDS];
-        Vec3 u = new Vec3(0, 1, 0);
-        for (int i = 0; i < NOEUDS; i++) {
-            Vec3 d = v[Math.min(NOEUDS - 1, i + 1)].subtract(v[Math.max(0, i - 1)]).normalize();
-            u = u.subtract(d.scale(u.dot(d)));
-            u = u.lengthSqr() < 1.0E-4 ? d.cross(new Vec3(1, 0, 0.3)).normalize() : u.normalize();
-            Vec3 w = d.cross(u);
-            for (int k = 0; k < PANS; k++) rond[i][k] = u.scale(Mth.cos(k * Mth.TWO_PI / PANS)).add(w.scale(Mth.sin(k * Mth.TWO_PI / PANS)));
-            lum[i] = LevelRenderer.getLightColor(level, BlockPos.containing(v[i].x, v[i].y + 0.1, v[i].z));
+    /** Sort p de la boîte b (grossie de r) par la face la plus proche qui ne donne pas dans une autre boîte. */
+    private static boolean sortir(double[] p, double r, AABB b, List<AABB> autres) {
+        double[] e = {p[0] - b.minX + r, b.maxX + r - p[0], p[1] - b.minY + r, b.maxY + r - p[1], p[2] - b.minZ + r, b.maxZ + r - p[2]};
+        for (double v : e) if (v <= 0) return false;
+        int mieux = -1;
+        for (int i = 0; i < 6; i++) {
+            if (mieux >= 0 && e[i] >= e[mieux]) continue;
+            double x = p[0], y = p[1], z = p[2], v = i % 2 == 0 ? -e[i] : e[i];
+            if (i < 2) x += v;
+            else if (i < 4) y += v;
+            else z += v;
+            boolean libre = true;
+            for (AABB o : autres) if (o != b && o.contains(x, y, z)) {
+                libre = false;
+                break;
+            }
+            if (libre) mieux = i;
         }
-        for (int i = 1; i < NOEUDS; i++) {
-            // Les bulles descendent de l'épave (dernier point) vers le jerrican (premier point).
-            int bulle = Mth.murmurHash3Mixer((i + (int) (temps * 0.7F)) * 7919) & 7;
+        if (mieux < 0) mieux = 3;
+        p[mieux / 2] += mieux % 2 == 0 ? -e[mieux] : e[mieux];
+        return true;
+    }
+
+    /** Un nombre au hasard, toujours le même pour ce n, de 0 à 1. */
+    private static float hasard(int n) {
+        return (Mth.murmurHash3Mixer(n * 7919 + 17) & 1023) / 1023F;
+    }
+
+    /** Bulle à cette distance du jerrican : 0 = aucune, 1 = le milieu d'une grosse bulle. */
+    private static float bulle(double s, double coule) {
+        double v = (s + coule) / 0.26;
+        int n = Mth.floor(v);
+        float taille = 0.08F + 0.2F * hasard(n + 5000), milieu = 0.28F + 0.44F * hasard(n + 9000);
+        return hasard(n) < 0.45F ? 0 : (float) Math.max(0, 1 - Math.abs(v - n - milieu) / taille);
+    }
+
+    private static int teinte(int c, float k) {
+        return FastColor.ARGB32.color(255, Math.min(255, (int) ((c >> 16 & 255) * k)), Math.min(255, (int) ((c >> 8 & 255) * k)), Math.min(255, (int) ((c & 255) * k)));
+    }
+
+    private static void dessiner(PoseStack ps, MultiBufferSource buffers, Level level, Corde c, Vec3 a, Vec3 b, float partiel) {
+        int nb = (Corde.N - 1) * FIN + 1;
+        Vec3[] v = new Vec3[Corde.N], q = new Vec3[nb];
+        for (int i = 0; i < Corde.N; i++) v[i] = new Vec3(Mth.lerp(partiel, c.avant[i][0], c.p[i][0]), Mth.lerp(partiel, c.avant[i][1], c.p[i][1]), Mth.lerp(partiel, c.avant[i][2], c.p[i][2]));
+        // Les bouts suivent exactement la main et les embouts, sans saut.
+        Vec3 da = a.subtract(v[0]), db = b.subtract(v[Corde.N - 1]);
+        for (int i = 0; i < 6; i++) {
+            double k = 1 - i / 6.0;
+            v[i] = v[i].add(da.scale(k * k));
+            v[Corde.N - 1 - i] = v[Corde.N - 1 - i].add(db.scale(k * k));
+        }
+        for (int i = 0; i < nb; i++) {
+            int n = Math.min(i / FIN, Corde.N - 2);
+            float u = (i - n * FIN) / (float) FIN;
+            Vec3 o = v[Math.max(0, n - 1)], e = v[n], f = v[n + 1], g = v[Math.min(Corde.N - 1, n + 2)];
+            q[i] = new Vec3(Mth.catmullrom(u, (float) (o.x - e.x), 0, (float) (f.x - e.x), (float) (g.x - e.x)) + e.x,
+                    Mth.catmullrom(u, (float) (o.y - e.y), 0, (float) (f.y - e.y), (float) (g.y - e.y)) + e.y,
+                    Mth.catmullrom(u, (float) (o.z - e.z), 0, (float) (f.z - e.z), (float) (g.z - e.z)) + e.z);
+        }
+        Vec3[][] rond = new Vec3[nb][PANS];
+        int[] lum = new int[nb];
+        Vec3 h = new Vec3(0, 1, 0);
+        for (int i = 0; i < nb; i++) {
+            Vec3 s = q[Math.min(nb - 1, i + 1)].subtract(q[Math.max(0, i - 1)]).normalize();
+            h = h.subtract(s.scale(h.dot(s)));
+            h = h.lengthSqr() < 1.0E-4 ? s.cross(new Vec3(1, 0, 0.3)).normalize() : h.normalize();
+            Vec3 w = s.cross(h);
+            for (int k = 0; k < PANS; k++) rond[i][k] = h.scale(Mth.cos(k * Mth.TWO_PI / PANS)).add(w.scale(Mth.sin(k * Mth.TWO_PI / PANS)));
+            lum[i] = i % FIN == 0 || i == 0 ? LevelRenderer.getLightColor(level, BlockPos.containing(q[i].x, q[i].y + 0.1, q[i].z)) : lum[i - 1];
+        }
+        TextureAtlasSprite blanc = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(BLANC);
+        double coule = Mth.lerp(partiel, c.couleAvant, c.coule), anneau = c.longueur / (nb - 1);
+        VertexConsumer vc = buffers.getBuffer(Sheets.solidBlockSheet());
+        // L'intérieur : l'essence et ses bulles d'air, ou le creux du tuyau.
+        double[] rayon = new double[nb];
+        float[] air = new float[nb];
+        boolean[] plein = new boolean[nb];
+        for (int i = 0; i < nb; i++) {
+            double s = i / (nb - 1.0);
+            plein[i] = s >= c.front && s <= c.queue && c.front < c.queue;
+            air[i] = plein[i] ? bulle(i * anneau, coule) : 0;
+            rayon[i] = RAYON * (plein[i] ? 0.8 - 0.16 * air[i] : 0.6);
+        }
+        for (int i = 1; i < nb; i++) for (int k = 0; k < PANS; k++) {
+            int m = (k + 1) % PANS;
+            float haut = (float) (rond[i][k].y + rond[i][m].y) / 2, g = 0.93F + 0.14F * hasard(i * PANS + k);
+            int couleur = !plein[i] ? teinte(CREUX, g) : air[i] > 0.35F && haut > -0.2F ? teinte(BULLE, g) : teinte(haut > 0.55F ? DESSUS : ESSENCE, g);
+            face(ps, vc, blanc, q, rond, rayon, lum, i, k, m, couleur);
+        }
+        // Le plastique, à moitié transparent : plus clair dessus, avec un peu de grain et de crasse.
+        vc = buffers.getBuffer(Sheets.translucentCullBlockSheet());
+        Arrays.fill(rayon, RAYON);
+        for (int i = 1; i < nb; i++) {
+            float crasse = 0.86F + 0.14F * hasard(i / 4 + 900);
             for (int k = 0; k < PANS; k++) {
-                int m = (k + 1) % PANS, couleur = !coule ? (k == 0 ? REFLET : CLAIR) : bulle == k ? BULLE : k == 0 ? ESSENCE_REFLET : ESSENCE;
-                point(ps, vc, s, v[i - 1], rond[i - 1][k], couleur, lum[i - 1]);
-                point(ps, vc, s, v[i - 1], rond[i - 1][m], couleur, lum[i - 1]);
-                point(ps, vc, s, v[i], rond[i][m], couleur, lum[i]);
-                point(ps, vc, s, v[i], rond[i][k], couleur, lum[i]);
+                int m = (k + 1) % PANS;
+                float haut = (float) (rond[i][k].y + rond[i][m].y) / 2;
+                int alpha = haut > 0.8F ? 96 : 44;
+                face(ps, vc, blanc, q, rond, rayon, lum, i, k, m, teinte(PLASTIQUE, crasse * (0.94F + 0.1F * hasard(i * PANS + k + 77))) & 0xFFFFFF | alpha << 24);
             }
         }
     }
 
-    private static void point(PoseStack ps, VertexConsumer vc, TextureAtlasSprite s, Vec3 c, Vec3 n, int couleur, int lumiere) {
-        vc.addVertex(ps.last(), (float) (c.x + n.x * RAYON), (float) (c.y + n.y * RAYON), (float) (c.z + n.z * RAYON)).setColor(couleur).setUv(s.getU(0.5F), s.getV(0.5F))
+    private static void face(PoseStack ps, VertexConsumer vc, TextureAtlasSprite s, Vec3[] q, Vec3[][] rond, double[] rayon, int[] lum, int i, int k, int m, int couleur) {
+        point(ps, vc, s, q[i - 1], rond[i - 1][k], rayon[i - 1], couleur, lum[i - 1]);
+        point(ps, vc, s, q[i - 1], rond[i - 1][m], rayon[i - 1], couleur, lum[i - 1]);
+        point(ps, vc, s, q[i], rond[i][m], rayon[i], couleur, lum[i]);
+        point(ps, vc, s, q[i], rond[i][k], rayon[i], couleur, lum[i]);
+    }
+
+    private static void point(PoseStack ps, VertexConsumer vc, TextureAtlasSprite s, Vec3 c, Vec3 n, double r, int couleur, int lumiere) {
+        vc.addVertex(ps.last(), (float) (c.x + n.x * r), (float) (c.y + n.y * r), (float) (c.z + n.z * r)).setColor(couleur).setUv(s.getU(0.5F), s.getV(0.5F))
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(lumiere).setNormal(ps.last(), (float) n.x, (float) n.y, (float) n.z);
     }
 }
