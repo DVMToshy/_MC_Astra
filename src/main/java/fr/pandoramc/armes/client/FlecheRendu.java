@@ -1,0 +1,59 @@
+package fr.pandoramc.armes.client;
+
+import org.joml.Matrix4f;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+
+import fr.pandoramc.armes.Fleche;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+
+/** Flèche de l'arc à poulies, en vol, plantée dans un bloc (elle vibre) ou dans un corps qu'elle suit. */
+public final class FlecheRendu extends EntityRenderer<Fleche> {
+    private static final float ECHELLE = 0.034F;
+
+    public FlecheRendu(EntityRendererProvider.Context context) {
+        super(context);
+    }
+
+    @Override
+    public void render(Fleche f, float lacet, float partiel, PoseStack pose, MultiBufferSource buffers, int light) {
+        Entity corps = f.dansUnCorps() ? f.corps() : null;
+        Minecraft mc = Minecraft.getInstance();
+        if (f.tickCount < 1 && !f.auSol() && corps == null) return;   // encore dans la tête du tireur
+        if (corps != null && corps == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson()) return;
+        float y = Mth.rotLerp(partiel, f.yRotO, f.getYRot()), x = Mth.lerp(partiel, f.xRotO, f.getXRot()), enfonce = 3;
+        pose.pushPose();
+        if (corps != null) {   // collée au corps à cette image précise, sans le retard d'un tick
+            Vec3 d = f.lieu(corps, partiel).subtract(f.getPosition(partiel));
+            pose.translate(d.x, d.y, d.z);
+            y = f.lacet(corps, partiel);
+            x = f.getXRot();
+            enfonce = 0;
+        }
+        pose.translate(0, corps != null ? 0 : 0.06, 0);
+        pose.mulPose(Axis.YP.rotationDegrees(y - 90));
+        pose.mulPose(Axis.ZP.rotationDegrees(x));
+        float vibre = f.shakeTime - partiel;
+        if (vibre > 0) pose.mulPose(Axis.ZP.rotationDegrees(-Mth.sin(vibre * 4.5F) * vibre * 0.7F));
+        pose.scale(ECHELLE, ECHELLE, ECHELLE);
+        // Le modèle pointe vers le haut, son milieu au centre : la pointe vient en (0, 0, 0), un peu enfoncée.
+        ArcRendu.piece("arc_" + f.type().id, new Matrix4f().rotateZ(-Mth.HALF_PI).translate(0, -ArcRendu.FLECHE / 2 + enfonce, 0), pose, buffers, light, OverlayTexture.NO_OVERLAY);
+        pose.popPose();
+        super.render(f, lacet, partiel, pose, buffers, light);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(Fleche f) {
+        return TextureAtlas.LOCATION_BLOCKS;
+    }
+}

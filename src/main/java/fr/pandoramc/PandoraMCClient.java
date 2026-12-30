@@ -53,6 +53,7 @@ public class PandoraMCClient {
         fr.pandoramc.outfit.client.OutfitClient.register(modEventBus);
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);
         fr.pandoramc.armes.client.PortClient.register(modEventBus);
+        fr.pandoramc.armes.client.ArcRendu.register(modEventBus);
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.tente.client.TenteClient.class);
@@ -215,6 +216,7 @@ public class PandoraMCClient {
             for (net.minecraft.client.resources.PlayerSkin.Model skin : event.getSkins()) {
                 if (event.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer player) {
                     player.addLayer(new fr.pandoramc.loot.client.SearchAnimations.HeldLayer(player));
+                    player.addLayer(new fr.pandoramc.armes.client.ArcRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));
@@ -251,6 +253,7 @@ public class PandoraMCClient {
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
+        event.registerEntityRenderer(fr.pandoramc.armes.Arc.FLECHE.get(), fr.pandoramc.armes.client.FlecheRendu::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.FOSSOYEUR.get(), fr.pandoramc.mob.client.FossoyeurRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.VEILLEUR.get(), fr.pandoramc.mob.client.VeilleurRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.BANDIT.get(), fr.pandoramc.mob.client.BanditRenderer::new);
