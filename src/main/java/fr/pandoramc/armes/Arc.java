@@ -59,9 +59,10 @@ public final class Arc {
     /** Distances des trois points du viseur, en blocs. */
     public static final int[] POINTS = {20, 40, 60};
 
-    /** Les deux flèches : masse en kg, frein de l'air par bloc, dégâts par rapport au réglage. */
+    /** Les deux flèches et le carreau de l'arbalète ({@link Arbalete}) : masse en kg, frein de l'air par bloc, dégâts par rapport au réglage. */
     public enum Type {
-        CARBONE("fleche_carbone", 0.0259, 0.0021, 1F, false), CHASSE("fleche_de_chasse", 0.0302, 0.0027, 1.35F, true);
+        CARBONE("fleche_carbone", 0.0259, 0.0021, 1F, false), CHASSE("fleche_de_chasse", 0.0302, 0.0027, 1.35F, true),
+        CARREAU("carreau", 0.0272, 0.0024, 1F, false);
 
         public final String id;
         public final double masse, frein;
@@ -80,8 +81,9 @@ public final class Arc {
             return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, id));
         }
 
+        /** La flèche d'arc que c'est, ou null. */
         public static Type de(ItemStack stack) {
-            if (!stack.isEmpty()) for (Type t : values()) if (stack.is(t.item())) return t;
+            if (!stack.isEmpty()) for (Type t : values()) if (t != CARREAU && stack.is(t.item())) return t;
             return null;
         }
 
@@ -166,6 +168,7 @@ public final class Arc {
 
     /** Vitesse au départ, en blocs par tick. */
     public static double vitesse(Type type, float allonge) {
+        if (type == Type.CARREAU) return Arbalete.v("vitesse") / 20.0;
         double surface = 0;
         for (int i = 0; i < 64; i++) surface += force((i + 0.5F) / 64 * allonge) * allonge / 64;
         double energie = v("puissance") * 4.448 * COURSE * surface * RENDEMENT;
@@ -174,6 +177,7 @@ public final class Arc {
 
     /** Dégâts au corps à cette vitesse : ils suivent l'élan de la flèche. */
     public static float degats(Type type, double vitesse) {
+        if (type == Type.CARREAU) return (float) (Arbalete.v("degats") * Math.min(1.2, vitesse / vitesse(type, 1)));
         return (float) (v("degats") * type.degats * Math.min(1.2, vitesse * type.masse / (vitesse(Type.CARBONE, 1) * Type.CARBONE.masse)));
     }
 

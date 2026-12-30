@@ -87,7 +87,7 @@ public final class ArmesPortees {
         if (stack.isEmpty()) return false;
         Item item = stack.getItem();
         return item instanceof SwordItem || item instanceof AxeItem || item instanceof TridentItem || item instanceof MaceItem
-                || item instanceof BowItem || item instanceof ArcItem || item instanceof CrossbowItem || estFeu(stack);
+                || item instanceof BowItem || item instanceof ArcItem || item instanceof ArbaleteItem || item instanceof CrossbowItem || estFeu(stack);
     }
 
     public static Portees lire(Player player) {

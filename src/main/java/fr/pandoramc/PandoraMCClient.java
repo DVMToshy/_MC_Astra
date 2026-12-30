@@ -54,6 +54,7 @@ public class PandoraMCClient {
         fr.pandoramc.armes.client.DeuxMainsClient.register(modEventBus);
         fr.pandoramc.armes.client.PortClient.register(modEventBus);
         fr.pandoramc.armes.client.ArcRendu.register(modEventBus);
+        fr.pandoramc.armes.client.ArbaleteRendu.register(modEventBus);
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.tente.client.TenteClient.class);
@@ -217,6 +218,7 @@ public class PandoraMCClient {
                 if (event.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer player) {
                     player.addLayer(new fr.pandoramc.loot.client.SearchAnimations.HeldLayer(player));
                     player.addLayer(new fr.pandoramc.armes.client.ArcRendu.Couche(player));
+                    player.addLayer(new fr.pandoramc.armes.client.ArbaleteRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));
