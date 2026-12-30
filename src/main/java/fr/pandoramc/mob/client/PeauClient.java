@@ -39,7 +39,7 @@ public final class PeauClient {
     private static final RenderType CHAIR = rendu("chair"), DESSOUS = rendu("dessous"), SANG = rendu("sang");
     /** Texture répétée tous les tant de blocs. */
     private static final float MOTIF = 1.4F;
-    private static final int TOUR = 17, LONG = 8, COUPES = 40;
+    private static final int TOUR = 17, FIN = 33, LONG = 8, COUPES = 40, POILS = 32;
     /** Un carré de sang au sol, en blocs. */
     private static final float GOUTTE = 1 / 16F;
 
@@ -59,6 +59,15 @@ public final class PeauClient {
         final CarcasseClient.Reste reste = new CarcasseClient.Reste();
         float[] sang = new float[0];
         @Nullable float[][] profil;
+        /** De 0 à 1, sans à-coups : on tire. Et de quel côté du corps (-1 ou 1). */
+        float tire = 0;
+        int cote = 0;
+        /** La main qu'on voit tenir la peau, dans le repère du corps, et quand on l'a vue. */
+        @Nullable Vector3f main;
+        long mainA = -10_000;
+        /** Le pelage au dos de la peau : sa texture, et le point de celle-ci pour chaque carré du corps. */
+        @Nullable RenderType poil;
+        float[] @Nullable [][] poils;
         /** Les tranches déjà vues tomber (-1 : on vient d'arriver), celles qui tombent, et depuis quand il ne reste que les os. */
         int vues = -1;
         final List<Chute> chutes = new ArrayList<>();
@@ -81,7 +90,17 @@ public final class PeauClient {
         }
 
         float tension() {
-            return Mth.clamp(1 - (Util.getMillis() - tireA) / 350F, 0, 1);
+            return tire;
+        }
+
+        /** Les autres joueurs n'ont de nouvelles que toutes les 2 ou 3 images du serveur : la peau ne doit pas trembler entre deux. */
+        void avance(long now) {
+            float dt = now - image;
+            image = now;
+            peau += (but - peau) * (1 - (float) Math.exp(-dt / 130F));
+            if (but - peau < 5.0E-4F) peau = but;
+            tire += ((now - tireA < 350 ? 1 : 0) - tire) * (1 - (float) Math.exp(-dt / 130F));
+            if (tire < 0.004F) tire = 0;
         }
     }
 
@@ -307,8 +326,18 @@ public final class PeauClient {
     /** Où la main tient la peau décollée ; null si on ne tire pas. */
     static @Nullable Vector3f main(int corps, Vector3f vers) {
         Mort m = MORTS.get(corps);
-        if (m == null || m.tronc == null || m.tension() <= 0 || m.peau <= 0 || m.peau >= 1) return null;
-        return rabat(m, 1, m.tronc.v(vers.x, vers.z) < 0 ? 0.4F : 0.6F);
+        if (m == null || m.tronc == null) return null;
+        m.cote = m.tronc.v(vers.x, vers.z) < 0 ? -1 : 1;
+        if (m.tension() <= 0 || m.peau <= 0 || m.peau >= 1) return null;
+        return rabat(m, 1, prise(m), null);
+    }
+
+    /** Vu de l'extérieur : la main est vraiment là, la peau va jusqu'à elle. */
+    static void tenue(int corps, Vector3f main) {
+        Mort m = MORTS.get(corps);
+        if (m == null) return;
+        m.main = main;
+        m.mainA = Util.getMillis();
     }
 
     // ---- la forme ----
@@ -505,7 +534,7 @@ public final class PeauClient {
         return m.profil = p;
     }
 
-    private static float tour(int j) {
+    private static float tour(float j) {
         return 0.06F + 0.88F * j / (TOUR - 1F);
     }
 
@@ -515,20 +544,81 @@ public final class PeauClient {
         return Math.min(m.peau * corps * 0.8F, Math.min(0.2F * corps, 0.4F));
     }
 
-    /** La peau décollée, repliée de l'autre côté du bord : {@code s} de 0 (au bord) à 1 (sa fin), soulevée quand on tire. */
-    private static Vector3f rabat(Mort m, float s, float tour) {
+    /** Où la main tient la peau, sur le tour du corps : du côté de celui qui tire. */
+    private static float prise(Mort m) {
+        return m.cote > 0 ? 0.62F : 0.38F;
+    }
+
+    /**
+     * La peau décollée, repliée de l'autre côté du bord : {@code s} de 0 (au bord) à 1 (sa fin). Quand on tire, elle se tend vers la
+     * main comme un drap pris par un coin : le reste ne se soulève qu'un peu, et l'autre côté du corps ne bouge pas.
+     */
+    private static Vector3f rabat(Mort m, float s, float tour, @Nullable Vector3f main) {
+        Vector3f p = pose(m, s, tour);
+        float ecart = (tour - prise(m)) / 0.17F, k = m.tension() * (float) Math.exp(-ecart * ecart);
+        if (k < 0.01F) return p;
+        Tronc t = m.tronc;
+        // De son propre bord, tout droit vers la main, un peu resserrée.
+        Vector3f bord = pose(m, 0, tour), milieu = pose(m, 0, prise(m)), dir = t.vers(prise(m)).mul(0.85F).add(t.place(m.sens * 0.4F, 0, m.cote * 0.5F)).normalize().mul(pan(m) * 1.05F);
+        if (main != null) {
+            // Elle s'étire un peu, pas plus.
+            dir.set(main).sub(milieu);
+            float loin = dir.length(), max = Math.max(pan(m) * 1.9F, Math.min(0.25F, m.peau));
+            if (loin > max) dir.mul(max / loin);
+        }
+        Vector3f tendue = new Vector3f(milieu).sub(bord).mul(0.45F * s * s).add(bord).add(dir.mul(s));
+        return p.lerp(tendue, k);
+    }
+
+    /** La peau décollée quand personne ne tire : couchée sur le corps. */
+    private static Vector3f pose(Mort m, float s, float tour) {
         Tronc t = m.tronc;
         float grand = pan(m);
         // Son bord libre n'est pas droit.
-        float l = grand * s * (0.9F + 0.1F * Mth.sin(tour * 17 + 1)), tire = m.tension() * s * s;
-        float u = m.bord() + m.sens * l * (1 - 0.35F * tire);
+        float l = grand * s * (0.9F + 0.1F * Mth.sin(tour * 17 + 1)), u = m.bord() + m.sens * l;
         float ourlet = Math.min(0.05F, grand * 0.3F);
-        float dehors = 0.018F + 0.02F * t.haut + ourlet * Mth.sin(Math.min(1, s * 3) * Mth.HALF_PI) * (1 - 0.6F * s) + tire * Math.min(0.28F, grand * 0.8F);
+        float dehors = 0.018F + 0.02F * t.haut + ourlet * Mth.sin(Math.min(1, s * 3) * Mth.HALF_PI) * (1 - 0.6F * s);
         float[][] p = profil(m);
         float i = Mth.clamp((u - t.u0) / (t.u1 - t.u0), 0, 1) * (COUPES - 1.001F), j = Mth.clamp((tour - 0.06F) / 0.88F, 0, 1) * (TOUR - 1.001F);
         int i0 = (int) i, j0 = (int) j;
         float loin = Mth.lerp(i - i0, Mth.lerp(j - j0, p[i0][j0], p[i0][j0 + 1]), Mth.lerp(j - j0, p[i0 + 1][j0], p[i0 + 1][j0 + 1]));
+        if (s < 0.14F) {
+            // Elle part du corps lui-même, sinon on verrait du poil entre la chair et elle.
+            float vrai = t.loin(m.bord(), tour);
+            if (vrai > 0) return t.a(u, tour, Mth.lerp(s / 0.14F, Math.min(vrai, loin) + 0.016F, loin + dehors));
+        }
         return t.a(u, tour, loin + dehors);
+    }
+
+    /** Le poil du corps, carré par carré : un seul point de sa texture chacun, comme un pixel. */
+    private static void poils(Mort m, LivingEntity corps) {
+        if (m.poils != null) return;
+        Tronc t = m.tronc;
+        m.poils = new float[POILS][FIN - 1][];
+        // Le rendu qui couvre le plus de faces : le corps, pas les yeux ni les bois.
+        List<CarcasseClient.Morceau> tout = CarcasseClient.faces(corps, m.reste, t, m.limite(0), m.limite(m.tranches), 0);
+        CarcasseClient.Morceau peau = null;
+        for (CarcasseClient.Morceau k : tout) if (peau == null || k.f().length > peau.f().length) peau = k;
+        if (peau == null) return;
+        m.poil = peau.type();
+        float[] f = peau.f(), moyen = null;
+        for (int i = 0; i < POILS; i++) for (int j = 0; j < FIN - 1; j++) {
+            float tour = tour((j + 0.5F) * (TOUR - 1) / (FIN - 1));
+            Vector3f o = t.place(Mth.lerp((i + 0.5F) / POILS, t.u0, t.u1), t.haut * 0.3F, (t.v0 + t.v1) / 2), d = t.vers(tour);
+            float loin = -1;
+            for (int q = 0; q + 32 <= f.length; q += 32) for (int k = 1; k < 3; k++) {
+                int b = q + k * 8, c = b + 8;
+                float r = Intersectionf.intersectRayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, f[q], f[q + 1], f[q + 2], f[b], f[b + 1], f[b + 2], f[c], f[c + 1], f[c + 2], 1.0E-7F);
+                if (r <= loin) continue;
+                loin = r;
+                Vector3f x = new Vector3f(d).mul(r).add(o), a = new Vector3f(f[q], f[q + 1], f[q + 2]), ab = new Vector3f(f[b], f[b + 1], f[b + 2]).sub(a), ac = new Vector3f(f[c], f[c + 1], f[c + 2]).sub(a), ax = x.sub(a);
+                float bb = ab.dot(ab), bc = ab.dot(ac), cc = ac.dot(ac), xb = ax.dot(ab), xc = ax.dot(ac), det = bb * cc - bc * bc;
+                float v = (cc * xb - bc * xc) / det, w = (bb * xc - bc * xb) / det;
+                m.poils[i][j] = new float[]{f[q + 6] + (f[b + 6] - f[q + 6]) * v + (f[c + 6] - f[q + 6]) * w, f[q + 7] + (f[b + 7] - f[q + 7]) * v + (f[c + 7] - f[q + 7]) * w};
+            }
+            if (m.poils[i][j] == null) m.poils[i][j] = moyen;
+            else moyen = m.poils[i][j];
+        }
     }
 
     // ---- la tranche qui tombe ----
@@ -610,9 +700,7 @@ public final class PeauClient {
         for (var e : MORTS.entrySet()) {
             Mort m = e.getValue();
             if (m.level != mc.level || !(m.level.getEntity(e.getKey()) instanceof LivingEntity corps) || corps.isInvisible()) continue;
-            m.peau += (m.but - m.peau) * (1 - (float) Math.exp(-(now - m.image) / 90F));
-            if (m.but - m.peau < 5.0E-4F) m.peau = m.but;
-            m.image = now;
+            m.avance(now);
             Vec3 lieu = corps.getPosition(partiel);
             if (m.peau <= 0 && m.bilan == 0 || lieu.distanceToSqr(camera) > 64 * 64 || tronc(m, corps) == null) continue;
             Vector3f o = lieu.subtract(camera).toVector3f();
@@ -635,32 +723,50 @@ public final class PeauClient {
             VertexConsumer vc = buffers.getBuffer(CHAIR);
             float[] c = m.chair;
             for (int i = 0; i + 8 <= c.length; i += 8) point(ps, vc, o.x + c[i], o.y + c[i + 1], o.z + c[i + 2], c[i + 6], c[i + 7], c[i + 3], c[i + 4], c[i + 5], lum, 0xFFFFFFFF);
-            if (m.peau < 1 && (m.bord() - m.limite(m.tranches)) * (m.sens > 0 ? 1 : -1) > 0) rabat(ps, buffers.getBuffer(DESSOUS), m, o, lum);
+            if (m.peau < 1 && (m.bord() - m.limite(m.tranches)) * (m.sens > 0 ? 1 : -1) > 0) {
+                poils(m, corps);
+                rabat(ps, buffers, m, o, lum);
+            }
         }
     }
 
-    private static void rabat(PoseStack ps, VertexConsumer vc, Mort m, Vector3f o, int lum) {
-        Vector3f[][] g = new Vector3f[LONG][TOUR];
-        for (int i = 0; i < LONG; i++) for (int j = 0; j < TOUR; j++) g[i][j] = rabat(m, i / (LONG - 1F), tour(j));
+    private static void rabat(PoseStack ps, MultiBufferSource buffers, Mort m, Vector3f o, int lum) {
+        Vector3f main = Util.getMillis() - m.mainA < 100 ? m.main : null;
+        Vector3f[][] g = new Vector3f[LONG][FIN], normales = new Vector3f[LONG][FIN];
+        for (int i = 0; i < LONG; i++) for (int j = 0; j < FIN; j++) g[i][j] = rabat(m, i / (LONG - 1F), tour(j * (TOUR - 1F) / (FIN - 1)), main);
         // La texture suit la vraie longueur de peau, depuis son bord libre : elle ne s'étire pas et ne glisse pas quand on tire.
         float l = pan(m) / (LONG - 1) / MOTIF, fait = 0;
-        float[] w = new float[TOUR];
-        for (int j = 1; j < TOUR; j++) {
-            for (Vector3f[] rang : g) fait += rang[j].distance(rang[j - 1]) / LONG / MOTIF;
+        float[] w = new float[FIN];
+        for (int j = 1; j < FIN; j++) {
+            fait += pose(m, 0.5F, tour(j * (TOUR - 1F) / (FIN - 1))).distance(pose(m, 0.5F, tour((j - 1) * (TOUR - 1F) / (FIN - 1)))) / MOTIF;
             w[j] = fait;
         }
-        for (int i = 0; i + 1 < LONG; i++) for (int j = 0; j + 1 < TOUR; j++) {
-            Vector3f a = g[i][j], b = g[i][j + 1], c = g[i + 1][j + 1], d = g[i + 1][j];
-            Vector3f n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
-            if (n.lengthSquared() < 1.0E-10F) continue;
-            n.normalize();
-            if (n.y < 0) n.negate();
+        // Vers le dehors quand elle est couchée : de ce côté on voit le dessous de la peau, de l'autre le poil.
+        for (int i = 0; i < LONG; i++) for (int j = 0; j < FIN; j++) {
+            Vector3f n = new Vector3f(g[Math.min(i + 1, LONG - 1)][j]).sub(g[Math.max(i - 1, 0)][j]).cross(new Vector3f(g[i][Math.min(j + 1, FIN - 1)]).sub(g[i][Math.max(j - 1, 0)])).mul(-m.sens);
+            normales[i][j] = n.lengthSquared() < 1.0E-12F ? new Vector3f(0, 1, 0) : n.normalize();
+        }
+        VertexConsumer vc = buffers.getBuffer(DESSOUS);
+        for (int i = 0; i + 1 < LONG; i++) for (int j = 0; j + 1 < FIN; j++) for (int c = 0; c < 4; c++) {
+            int a = i + (c >> 1), b = j + (c == 1 || c == 2 ? 1 : 0);
+            Vector3f p = g[a][b], n = normales[a][b];
             // Plus sombre et humide près du bord.
-            int ca = i == 0 ? 0xFFC98F8A : 0xFFFFFFFF, cb = 0xFFFFFFFF;
-            point(ps, vc, o.x + a.x, o.y + a.y, o.z + a.z, (LONG - 1 - i) * l, w[j], n.x, n.y, n.z, lum, ca);
-            point(ps, vc, o.x + b.x, o.y + b.y, o.z + b.z, (LONG - 1 - i) * l, w[j + 1], n.x, n.y, n.z, lum, ca);
-            point(ps, vc, o.x + c.x, o.y + c.y, o.z + c.z, (LONG - 2 - i) * l, w[j + 1], n.x, n.y, n.z, lum, cb);
-            point(ps, vc, o.x + d.x, o.y + d.y, o.z + d.z, (LONG - 2 - i) * l, w[j], n.x, n.y, n.z, lum, cb);
+            point(ps, vc, o.x + p.x, o.y + p.y, o.z + p.z, (LONG - 1 - a) * l, w[b], n.x, n.y, n.z, lum, a == 0 ? 0xFFC98F8A : 0xFFFFFFFF);
+        }
+        if (m.poil == null) return;
+        vc = buffers.getBuffer(m.poil);
+        Tronc t = m.tronc;
+        for (int i = 0; i + 1 < LONG; i++) for (int j = 0; j + 1 < FIN; j++) {
+            // Ce morceau de peau était de l'autre côté du bord, à la même distance.
+            float u = m.bord() - m.sens * pan(m) * (i + 0.5F) / (LONG - 1);
+            float[] poil = m.poils[Mth.clamp((int) ((u - t.u0) / (t.u1 - t.u0) * POILS), 0, POILS - 1)][j];
+            if (poil == null) continue;
+            for (int c = 0; c < 4; c++) {
+                int a = i + (c >> 1), b = j + (c == 1 || c == 2 ? 1 : 0);
+                Vector3f p = g[a][b], n = normales[a][b];
+                float e = 0.012F;
+                point(ps, vc, o.x + p.x - n.x * e, o.y + p.y - n.y * e, o.z + p.z - n.z * e, poil[0], poil[1], -n.x, -n.y, -n.z, lum, 0xFFFFFFFF);
+            }
         }
     }
 
