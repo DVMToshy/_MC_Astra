@@ -106,9 +106,9 @@ public final class ArbaleteItem extends Item {
         Fleche f = new Fleche(level, player, new ItemStack(Type.CARREAU.item()), Type.CARREAU);
         double ecart = (vise ? 0.0005 : 0.03 * Arbalete.v("hanche") / 100) + Math.min(0.02, player.getKnownMovement().horizontalDistance() * 0.05);
         // Le carreau touche là où on regarde à 20 m : l'arme pointe un peu plus haut que le regard.
-        float haut = (float) Math.toDegrees(Arc.chute(Type.CARREAU, Arc.POINTS[0]));
+        float haut = (float) Math.toDegrees(Arc.chute(Arc.Genre.POULIES, Type.CARREAU, Arc.POINTS[0]));
         Vec3 dir = Vec3.directionFromRotation(player.getXRot() - haut, player.getYRot()).add(level.random.triangle(0, ecart), level.random.triangle(0, ecart), level.random.triangle(0, ecart)).normalize();
-        f.lancer(dir.scale(Arc.vitesse(Type.CARREAU, 1)));
+        f.lancer(dir.scale(Arc.vitesse(Arc.Genre.POULIES, Type.CARREAU, 1)));
         f.pickup = player.hasInfiniteMaterials() ? AbstractArrow.Pickup.CREATIVE_ONLY : AbstractArrow.Pickup.ALLOWED;
         level.addFreshEntity(f);
         ArcItem.son(player, Arbalete.SON_TIR.get(), 1, 0.96F + level.random.nextFloat() * 0.08F);
