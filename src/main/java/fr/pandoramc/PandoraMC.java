@@ -168,6 +168,9 @@ public class PandoraMC {
         // Impacts de balles qui restent (F6 › Systèmes › Armes).
         fr.pandoramc.armes.Impacts.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Impacts.class);
+        // Arc à poulies et ses flèches.
+        fr.pandoramc.armes.Arc.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Arc.class);
         // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.
         fr.pandoramc.labo.Labo.register(modEventBus);
         // Livres tutoriels (guide_<nom>).
