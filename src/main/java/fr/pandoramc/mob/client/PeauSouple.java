@@ -1,8 +1,13 @@
 package fr.pandoramc.mob.client;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntPredicate;
 
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -92,6 +97,89 @@ final class PeauSouple {
                 passe[w + l + 3] = t - c0 * geo.rest[r] - c1 * geo.rest[r + 1] - c2 * geo.rest[r + 2];
             }
         }
+    }
+
+    // ---- mort : il s'affaisse ----
+
+    /** Pattes (hanche, bout), et de combien le corps mort flotte au-dessus du sol. */
+    private int[][] pattes;
+    private float flotte, epais;
+    /** Hauteur du sol dans ce repère (y vers le bas). */
+    private static final float SOL = 1.5F;
+
+    /**
+     * Les animations de mort laissent les pattes raides, à l'horizontale, et le tronc un peu en l'air. Ici le poids agit : le corps
+     * se pose par terre et chaque patte retombe jusqu'au sol, ou sur celle du dessous. {@code k} de 0 à 1.
+     */
+    void affaisse(float[] pose, float[] morte, float k) {
+        if (bassin < 0) return;
+        if (pattes == null) prepare(morte);
+        int racine = bassin;
+        while (geo.parent[racine] >= 0) racine = geo.parent[racine];
+        pose[racine * 7 + 1] += flotte * k;
+        PoseStack.Pose debout = new PoseStack().last();
+        for (int[] p : pattes) {
+            os(pose, -1, 1F, debout);
+            int h = p[0] * 12, b = p[1] * 12;
+            float hx = monde[h + 3], hy = monde[h + 7], hz = monde[h + 11], dx = monde[b + 3] - hx, dy = monde[b + 7] - hy, dz = monde[b + 11] - hz;
+            float plat = Mth.sqrt(dx * dx + dz * dz), l = Mth.sqrt(plat * plat + dy * dy);
+            if (l < 0.02F || plat < l * 0.4F) continue;
+            // Le bout de la patte arrive au sol (y vers le bas), celle du dessus un peu plus haut.
+            float vise = SOL - (hy < SOL - epais * 0.5F ? 0.13F : 0.04F) * Math.min(1F, l * 2F);
+            float a = (float) Math.asin(Mth.clamp(dy / l, -1F, 1F)), c = (float) Math.asin(Mth.clamp((vise - hy) / l, -0.3F, 0.8F));
+            float tourne = (c - a) * k;
+            // Autour de l'horizontale en travers de la patte, ramené dans le repère du parent.
+            Vector3f axe = new Vector3f(-dz / plat, 0, dx / plat).negate();
+            int pa = geo.parent[p[0]] * 12;
+            Matrix3f parent = new Matrix3f(monde[pa], monde[pa + 4], monde[pa + 8], monde[pa + 1], monde[pa + 5], monde[pa + 9], monde[pa + 2], monde[pa + 6], monde[pa + 10]);
+            parent.transpose().transform(axe).normalize();
+            tourne(pose, p[0], axe, -tourne);
+            // Les articulations se relâchent, chacune un peu différemment.
+            int milieu = geo.parent[p[1]];
+            if (milieu != p[0] && milieu >= 0) tourne(pose, milieu, new Vector3f(1, 0, 0), k * (p[2] % 2 == 0 ? 0.3F : 0.12F) * (p[3] == 0 ? 1 : -1));
+        }
+    }
+
+    private static void tourne(float[] pose, int os, Vector3f axe, float angle) {
+        int o = os * 7 + 3;
+        Quaternionf q = new Quaternionf().rotationAxis(angle, axe).mul(new Quaternionf(pose[o], pose[o + 1], pose[o + 2], pose[o + 3]));
+        pose[o] = q.x;
+        pose[o + 1] = q.y;
+        pose[o + 2] = q.z;
+        pose[o + 3] = q.w;
+    }
+
+    private void prepare(float[] morte) {
+        os(morte, -1, 1F, new PoseStack().last());
+        List<int[]> l = new ArrayList<>();
+        for (int i = 0; i < geo.bones(); i++) {
+            String n = geo.names[i];
+            if (geo.parent[i] < 0 || !n.matches("(av|ar|patte_av|patte_ar)\\.[GD]")) continue;
+            int bout = i;
+            while (true) {
+                int suite = -1;
+                for (int c : geo.children[bout]) if (!geo.names[c].endsWith("_l") && !geo.names[c].endsWith("_m") && !geo.names[c].endsWith("_f")) suite = c;
+                if (suite < 0) break;
+                bout = suite;
+            }
+            if (bout != i) l.add(new int[]{i, bout, l.size(), n.contains("av") ? 0 : 1});
+        }
+        pattes = l.toArray(new int[0][]);
+        // Le point le plus bas du tronc.
+        float bas = -9, haut = 9;
+        int poitrine = geo.bone("poitrine");
+        for (MobGeo.Peau p : geo.peau[0]) {
+            if (p.points() == 0 || p.os() >= 0) continue;
+            plie(p);
+            for (int i = 0; i < p.points(); i++) {
+                int b = p.bones()[i * 4];
+                if (b != bassin && b != poitrine) continue;
+                bas = Math.max(bas, places[i * 3 + 1]);
+                haut = Math.min(haut, places[i * 3 + 1]);
+            }
+        }
+        flotte = bas > -9 ? Mth.clamp(SOL - bas, -0.1F, 0.2F) : 0;
+        epais = Math.max(0.05F, bas - haut);
     }
 
     private void plie(MobGeo.Peau p) {

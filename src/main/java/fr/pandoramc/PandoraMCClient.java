@@ -136,9 +136,12 @@ public class PandoraMCClient {
         fr.pandoramc.flore.client.CueilletteClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.client.CueilletteClient.class);
         fr.pandoramc.mob.Corps.opener = fr.pandoramc.mob.client.DepecageClient::open;
+        fr.pandoramc.mob.Corps.peau = fr.pandoramc.mob.client.PeauClient::recevoir;
         fr.pandoramc.mob.Corps.spectateur = fr.pandoramc.mob.client.DepeceurClient::recevoir;
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepeceurClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepecageClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.BoucherClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.CarcasseClient.class);
         fr.pandoramc.tableau.Tableaux.opener = fr.pandoramc.tableau.client.FeuilleTableauScreen::open;
         // Livre de comptes lu en grand (clic droit).
         fr.pandoramc.comptes.Ledgers.opener = fr.pandoramc.comptes.client.LedgerScreen::open;

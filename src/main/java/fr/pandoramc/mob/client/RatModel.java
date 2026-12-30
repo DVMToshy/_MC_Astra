@@ -147,6 +147,12 @@ public class RatModel extends EntityModel<Rat> {
                 dead = Math.min(1F, frame / 3F);
                 geo.sample(death, frame, false, other);
                 geo.blend(pose, other, dead);
+                // Une fois à terre, le corps se relâche.
+                float mou = smooth((frame / Math.max(1, death.frames() - 1) - 0.55F) / 0.45F);
+                if (souple != null && mou > 0F) {
+                    geo.sample(death, death.frames() - 1, false, other);
+                    souple.affaisse(pose, other, mou);
+                }
             }
             plain = entity.deathTime > 12;
         }

@@ -12,6 +12,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -68,13 +69,24 @@ final class Silhouette {
         return s;
     }
 
-    private static Faces faces(LivingEntity corps, Vec3 place, float partial) {
+    static Faces faces(LivingEntity corps, Vec3 place, float partial) {
         Faces faces = new Faces();
+        redessine(corps, place, partial, type -> faces, LightTexture.FULL_BRIGHT);
+        return faces;
+    }
+
+    /** Vrai pendant qu'on redessine un corps sans l'afficher. */
+    static boolean enCours = false;
+
+    static void redessine(LivingEntity corps, Vec3 place, float partial, MultiBufferSource buffers, int lum) {
         PoseStack stack = new PoseStack();
         stack.translate(place.x, place.y, place.z);
-        Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps)
-                .render(corps, corps.getViewYRot(partial), partial, stack, type -> faces, LightTexture.FULL_BRIGHT);
-        return faces;
+        enCours = true;
+        try {
+            Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps).render(corps, corps.getViewYRot(partial), partial, stack, buffers, lum);
+        } finally {
+            enCours = false;
+        }
     }
 
     /** Le milieu du corps couché, et le vide au sol entre sa peau et le joueur, en blocs (0 = il est dessus). */
@@ -245,13 +257,16 @@ final class Silhouette {
     }
 
     /** Garde la place des points et oublie le reste. */
-    private static final class Faces implements VertexConsumer {
-        float[] points = new float[12_000];
+    static final class Faces implements VertexConsumer {
+        float[] points = new float[12_000], normales = new float[12_000];
         int n = 0;
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
-            if (n + 3 > points.length) points = Arrays.copyOf(points, points.length * 2);
+            if (n + 3 > points.length) {
+                points = Arrays.copyOf(points, points.length * 2);
+                normales = Arrays.copyOf(normales, points.length);
+            }
             points[n++] = x;
             points[n++] = y;
             points[n++] = z;
@@ -280,6 +295,9 @@ final class Silhouette {
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
+            normales[n - 3] = x;
+            normales[n - 2] = y;
+            normales[n - 1] = z;
             return this;
         }
     }
