@@ -53,7 +53,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * Porter un mob mort dans les bras, avec ou sans sa peau : clic droit à main nue sur le corps pour le charger ; clic droit,
+ * Porter un mob mort sur les épaules, avec ou sans sa peau : clic droit à main nue sur le corps pour le charger ; clic droit,
  * Maj + clic ou un objet pris en main pour le poser devant soi. Les deux gestes durent un instant, sans bouger, et tout le monde les voit. Le corps entier est gardé sur le joueur (même s'il se déconnecte) et repart tel quel : ce qui était
  * dépecé ou découpé le reste. Plus il est gros, plus on marche lentement ; on ne court pas, on ne frappe pas, mais on ouvre les portes.
  */
@@ -96,7 +96,7 @@ public final class Portage {
         return player.hasData(PORTE) && !player.getData(PORTE).isEmpty();
     }
 
-    /** Ce qu'on peut encore ouvrir ou pousser, les bras chargés. */
+    /** Ce qu'on peut encore ouvrir ou pousser, les épaules chargées. */
     public static boolean passage(BlockState s) {
         return s.getBlock() instanceof DoorBlock || s.getBlock() instanceof FenceGateBlock || s.getBlock() instanceof TrapDoorBlock
                 || s.getBlock() instanceof ButtonBlock || s.getBlock() instanceof LeverBlock || s.getBlock() instanceof fr.pandoramc.content.DigicodeBlock;
