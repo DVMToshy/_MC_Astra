@@ -85,7 +85,7 @@ public final class Portage {
     /** Ce qu'on peut encore ouvrir ou pousser, les épaules chargées. */
     public static boolean passage(BlockState s) {
         return s.getBlock() instanceof DoorBlock || s.getBlock() instanceof FenceGateBlock || s.getBlock() instanceof TrapDoorBlock
-                || s.getBlock() instanceof ButtonBlock || s.getBlock() instanceof LeverBlock;
+                || s.getBlock() instanceof ButtonBlock || s.getBlock() instanceof LeverBlock || s.getBlock() instanceof fr.pandoramc.content.DigicodeBlock;
     }
 
     /** Clic droit à main nue sur un corps couché (voir {@link Corps#onInteract}). */
