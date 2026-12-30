@@ -54,11 +54,11 @@ public final class ArcItem extends Item {
         return ItemStack.EMPTY;
     }
 
-    private static void dire(Player player, String texte) {
+    static void dire(Player player, String texte) {
         if (player.level().isClientSide) player.displayClientMessage(Component.literal(texte), true);
     }
 
-    private static void son(LivingEntity e, SoundEvent son, float volume, float ton) {
+    static void son(LivingEntity e, SoundEvent son, float volume, float ton) {
         if (!e.level().isClientSide) e.level().playSound(null, e.getX(), e.getEyeY(), e.getZ(), son, SoundSource.PLAYERS, volume, ton);
     }
 
@@ -89,7 +89,7 @@ public final class ArcItem extends Item {
     }
 
     /** Corde cassée : une corde de l'inventaire la remplace. */
-    private static void reparer(Level level, Player player, ItemStack arc) {
+    static void reparer(Level level, Player player, ItemStack arc) {
         Item corde = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "corde"));
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack s = player.getInventory().getItem(i);
@@ -102,7 +102,7 @@ public final class ArcItem extends Item {
             dire(player, "Corde remplacée.");
             return;
         }
-        dire(player, "La corde de l’arc est cassée : il faut une corde pour la remplacer.");
+        dire(player, "La corde est cassée : il faut une corde pour la remplacer.");
     }
 
     @Override
@@ -178,12 +178,12 @@ public final class ArcItem extends Item {
         player.awardStat(Stats.ITEM_USED.get(this));
     }
 
-    private static void user(Player player, ItemStack arc, int de) {
+    static void user(Player player, ItemStack arc, int de) {
         if (player.hasInfiniteMaterials() || de <= 0) return;
         arc.setDamageValue(Math.min(arc.getMaxDamage() - 1, arc.getDamageValue() + de));
         if (Arc.cordeCassee(arc)) {
             son(player, Arc.SON_CASSE.get(), 1, 1);
-            if (player instanceof ServerPlayer p) p.displayClientMessage(Component.literal("La corde de l’arc a cassé."), true);
+            if (player instanceof ServerPlayer p) p.displayClientMessage(Component.literal("La corde a cassé."), true);
         }
     }
 

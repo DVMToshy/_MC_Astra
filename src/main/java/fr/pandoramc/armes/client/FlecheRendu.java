@@ -5,6 +5,7 @@ import org.joml.Matrix4f;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
+import fr.pandoramc.armes.Arc;
 import fr.pandoramc.armes.Fleche;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -47,7 +48,8 @@ public final class FlecheRendu extends EntityRenderer<Fleche> {
         if (vibre > 0) pose.mulPose(Axis.ZP.rotationDegrees(-Mth.sin(vibre * 4.5F) * vibre * 0.7F));
         pose.scale(ECHELLE, ECHELLE, ECHELLE);
         // Le modèle pointe vers le haut, son milieu au centre : la pointe vient en (0, 0, 0), un peu enfoncée.
-        ArcRendu.piece("arc_" + f.type().id, new Matrix4f().rotateZ(-Mth.HALF_PI).translate(0, -ArcRendu.FLECHE / 2 + enfonce, 0), pose, buffers, light, OverlayTexture.NO_OVERLAY);
+        boolean carreau = f.type() == Arc.Type.CARREAU;
+        ArcRendu.piece(carreau ? "arbalete_carreau" : "arc_" + f.type().id, new Matrix4f().rotateZ(-Mth.HALF_PI).translate(0, -(carreau ? ArbaleteRendu.CARREAU : ArcRendu.FLECHE) / 2 + enfonce, 0), pose, buffers, light, OverlayTexture.NO_OVERLAY);
         pose.popPose();
         super.render(f, lacet, partiel, pose, buffers, light);
     }

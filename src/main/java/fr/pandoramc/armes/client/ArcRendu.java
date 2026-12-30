@@ -92,8 +92,8 @@ public final class ArcRendu {
 
     private static final Map<LivingEntity, Vue> VUES = new WeakHashMap<>();
     /** Champ de vision du monde (celui des mains ne bouge pas). */
-    private static double champ = 70;
-    private static float grosseur = 1;
+    static double champ = 70;
+    static float grosseur = 1;
     /** Chemin de la corde et longueur de la flèche pour l'arc qu'on dessine. */
     private static float course = COURSE, fleche = FLECHE1;
     /** On a détendu au clic gauche : il faut relâcher les boutons avant de recommencer. */
@@ -129,7 +129,7 @@ public final class ArcRendu {
         NeoForge.EVENT_BUS.register(ArcRendu.class);
     }
 
-    private static final class Modele extends BakedModelWrapper<BakedModel> {
+    static final class Modele extends BakedModelWrapper<BakedModel> {
         Modele(BakedModel m) {
             super(m);
         }
@@ -180,7 +180,7 @@ public final class ArcRendu {
     }
 
     /** Un fil tendu entre deux points. */
-    private static void fil(String nom, Vector3f a, Vector3f b, float epais, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    static void fil(String nom, Vector3f a, Vector3f b, float epais, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         Vector3f d = new Vector3f(b).sub(a);
         float l = d.length();
         if (l < 0.01F) return;
@@ -199,7 +199,7 @@ public final class ArcRendu {
         }
     }
 
-    private static float doux(float t) {
+    static float doux(float t) {
         t = Mth.clamp(t, 0, 1);
         return t * t * (3 - 2 * t);
     }
@@ -211,6 +211,58 @@ public final class ArcRendu {
     /** Milieu de la corde, là où s'encoche la flèche. */
     private static Vector3f encoche(float d, float cote) {
         return new Vector3f(cote * d, YA, Z0 + course * d);
+    }
+
+    /**
+     * Branches, poulies, corde et câbles, dans le plan x = 0 : pour l'arc, et couchés pour l'arbalète.
+     *
+     * @param y0, z0  logement de la branche du haut
+     * @param axes    axes des deux poulies
+     * @param repos   longueur de corde entre l'encoche et chaque poulie quand la corde est au repos
+     * @param ecarte  guide des câbles
+     */
+    static void mecanisme(String style, boolean corde, Vector3f n, float y0, float z0, Vector3f[] axes, float[] repos, Vector3f ecarte, float epais,
+                          boolean oeilleton, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        Vector3f[] centres = new Vector3f[2];
+        for (int k = 0; k < 2; k++) {
+            int s = k == 0 ? 1 : -1;
+            // La branche : une courbe de son logement à l'axe de la poulie, coupée en six morceaux.
+            Vector3f p0 = new Vector3f(0, s * y0, z0), p1 = new Vector3f(p0).add(0, s * 0.74F * 4.1F, 0.67F * 4.1F), p2 = axes[k];
+            for (int i = 0; i < 6; i++) {
+                float t = (i + 0.5F) / 6, u = 1 - t;
+                Vector3f q = new Vector3f(p0).mul(u * u).add(new Vector3f(p1).mul(2 * u * t)).add(new Vector3f(p2).mul(t * t));
+                Vector3f dir = new Vector3f(p1).sub(p0).mul(u).add(new Vector3f(p2).sub(p1).mul(t)).normalize();
+                Vector3f haut = new Vector3f(0, s * dir.z, -s * dir.y), droite = new Vector3f(haut).cross(dir);
+                piece(style + "branche_" + i, new Matrix4f(droite.x, droite.y, droite.z, 0, haut.x, haut.y, haut.z, 0, dir.x, dir.y, dir.z, 0, q.x, q.y, q.z, 1),
+                        pose, buffers, light, overlay);
+            }
+            // La poulie tourne de la longueur de corde qu'elle a déroulée.
+            float bras = (float) Math.sqrt(Math.max(1, new Vector3f(axes[k]).sub(0, n.y, n.z).lengthSquared() - RAYON * RAYON));
+            float angle = s * Math.max(-0.2F, (bras - repos[k]) / RAYON);
+            piece(style + "came", new Matrix4f().translation(axes[k]).rotateX(angle), pose, buffers, light, overlay);
+            centres[k] = new Vector3f(0, axes[k].y + EXCENTRE * Mth.sin(angle), axes[k].z - EXCENTRE * Mth.cos(angle));
+            if (corde) {
+                // La corde touche le disque du côté de l'archer.
+                Vector3f v = new Vector3f(0, n.y, n.z).sub(centres[k]);
+                float l = v.length(), a = (float) Math.acos(Mth.clamp(RAYON / l, 0, 1)), base = (float) Mth.atan2(v.z, v.y);
+                float a1 = base + a, a2 = base - a, choix = Mth.sin(a1) > Mth.sin(a2) ? a1 : a2;
+                Vector3f touche = new Vector3f(0, centres[k].y + RAYON * Mth.cos(choix), centres[k].z + RAYON * Mth.sin(choix));
+                fil("arc_corde", n, touche, epais, pose, buffers, light, overlay);
+                Vector3f sens = new Vector3f(touche).sub(n).normalize();
+                fil(style + "tranche", n, new Vector3f(n).add(new Vector3f(sens).mul(1.7F)), 0.27F, pose, buffers, light, overlay);
+                if (s > 0 && oeilleton) {
+                    Vector3f o = new Vector3f(n).add(new Vector3f(sens).mul(3.9F));
+                    fil("arc_corde", o, new Vector3f(o).add(sens.mul(0.5F)), 0.5F, pose, buffers, light, overlay);
+                }
+            }
+        }
+        if (corde) for (int k = 0; k < 2; k++) {
+            // Chaque câble va d'une poulie à l'axe de l'autre ; le guide les écarte du passage de la flèche.
+            float x = k == 0 ? 0.8F : 1.1F;
+            Vector3f guide = new Vector3f(x + ecarte.x, ecarte.y, ecarte.z);
+            fil("arc_corde", new Vector3f(x, centres[k].y, centres[k].z + 0.7F), guide, 0.15F, pose, buffers, light, overlay);
+            fil("arc_corde", guide, new Vector3f(x, axes[1 - k].y, axes[1 - k].z), 0.15F, pose, buffers, light, overlay);
+        }
     }
 
     /**
@@ -229,46 +281,8 @@ public final class ArcRendu {
         boolean corde = !Arc.cordeCassee(arc);
         Vector3f n = encoche(d, cote);
         n.x += vibre;
-        Vector3f[] axes = {axe(1, d), axe(-1, d)}, centres = new Vector3f[2];
-        for (int k = 0; k < 2; k++) {
-            int s = k == 0 ? 1 : -1;
-            // La branche : une courbe de son logement à l'axe de la poulie, coupée en six morceaux.
-            Vector3f p0 = new Vector3f(0, s * 9.6F, -1.6F), p1 = new Vector3f(p0).add(0, s * 0.74F * 4.1F, 0.67F * 4.1F), p2 = axes[k];
-            for (int i = 0; i < 6; i++) {
-                float t = (i + 0.5F) / 6, u = 1 - t;
-                Vector3f q = new Vector3f(p0).mul(u * u).add(new Vector3f(p1).mul(2 * u * t)).add(new Vector3f(p2).mul(t * t));
-                Vector3f dir = new Vector3f(p1).sub(p0).mul(u).add(new Vector3f(p2).sub(p1).mul(t)).normalize();
-                Vector3f haut = new Vector3f(0, s * dir.z, -s * dir.y), droite = new Vector3f(haut).cross(dir);
-                piece(style + "branche_" + i, new Matrix4f(droite.x, droite.y, droite.z, 0, haut.x, haut.y, haut.z, 0, dir.x, dir.y, dir.z, 0, q.x, q.y, q.z, 1),
-                        pose, buffers, light, overlay);
-            }
-            // La poulie tourne de la longueur de corde qu'elle a déroulée.
-            float bras = (float) Math.sqrt(Math.max(1, new Vector3f(axes[k]).sub(0, n.y, n.z).lengthSquared() - RAYON * RAYON)), repos = 14.8F - s * YA;
-            float angle = s * Math.max(-0.2F, (bras - repos) / RAYON);
-            piece(style + "came", new Matrix4f().translation(axes[k]).rotateX(angle), pose, buffers, light, overlay);
-            centres[k] = new Vector3f(0, axes[k].y + EXCENTRE * Mth.sin(angle), axes[k].z - EXCENTRE * Mth.cos(angle));
-            if (corde) {
-                // La corde touche le disque du côté de l'archer.
-                Vector3f v = new Vector3f(0, n.y, n.z).sub(centres[k]);
-                float l = v.length(), a = (float) Math.acos(Mth.clamp(RAYON / l, 0, 1)), base = (float) Mth.atan2(v.z, v.y);
-                float a1 = base + a, a2 = base - a, choix = Mth.sin(a1) > Mth.sin(a2) ? a1 : a2;
-                Vector3f touche = new Vector3f(0, centres[k].y + RAYON * Mth.cos(choix), centres[k].z + RAYON * Mth.sin(choix));
-                fil("arc_corde", n, touche, cote == 0 ? 0.2F : 0.2F - 0.09F * Math.max(0, d), pose, buffers, light, overlay);
-                Vector3f sens = new Vector3f(touche).sub(n).normalize();
-                fil(style + "tranche", n, new Vector3f(n).add(new Vector3f(sens).mul(1.7F)), 0.27F, pose, buffers, light, overlay);
-                if (s > 0 && cote == 0) {
-                    Vector3f o = new Vector3f(n).add(new Vector3f(sens).mul(3.9F));
-                    fil("arc_corde", o, new Vector3f(o).add(sens.mul(0.5F)), 0.5F, pose, buffers, light, overlay);
-                }
-            }
-        }
-        if (corde) for (int k = 0; k < 2; k++) {
-            // Chaque câble va d'une poulie à l'axe de l'autre ; le guide les écarte du passage de la flèche.
-            float x = k == 0 ? 0.8F : 1.1F;
-            Vector3f guide = new Vector3f(x + 0.9F, 3.8F, 5.2F);
-            fil("arc_corde", new Vector3f(x, centres[k].y, centres[k].z + 0.7F), guide, 0.15F, pose, buffers, light, overlay);
-            fil("arc_corde", guide, new Vector3f(x, axes[1 - k].y, axes[1 - k].z), 0.15F, pose, buffers, light, overlay);
-        }
+        mecanisme(style, corde, n, 9.6F, -1.6F, new Vector3f[] {axe(1, d), axe(-1, d)}, new float[] {14.8F - YA, 14.8F + YA}, new Vector3f(0.9F, 3.8F, 5.2F),
+                cote == 0 ? 0.2F : 0.2F - 0.09F * Math.max(0, d), cote == 0, pose, buffers, light, overlay);
         for (int i = 0; i < 3; i++) {
             Vector3f p = points != null ? points[i] : new Vector3f(0, YV + 0.55F - 0.55F * i, ZV);
             float ecart = (float) Math.hypot(p.x, p.y - YV);
@@ -295,7 +309,7 @@ public final class ArcRendu {
         return VUES.computeIfAbsent(e, k -> new Vue());
     }
 
-    private static float partiel() {
+    static float partiel() {
         return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
     }
 
@@ -350,7 +364,7 @@ public final class ArcRendu {
     }
 
     /** Tourne une partie du corps vers cette rotation, k de 0 (rien) à 1. */
-    private static void tourner(ModelPart p, Quaternionf vers, float k) {
+    static void tourner(ModelPart p, Quaternionf vers, float k) {
         // Par une matrice : la version directe de JOML 1.10.5 se trompe sur l'angle x.
         Vector3f a = new Matrix3f().rotation(rotation(p).slerp(vers, k)).getEulerAnglesZYX(new Vector3f());
         p.setRotation(a.x, a.y, a.z);
@@ -362,7 +376,7 @@ public final class ArcRendu {
      * @param epaule place de l'épaule ; elle ne bouge que si la main est hors de portée
      * @param coude  direction vers laquelle part le coude
      */
-    private static void bras(ModelPart bras, boolean gauche, Vector3f epaule, Vector3f cible, Vector3f coude, float paume, float k) {
+    static void bras(ModelPart bras, boolean gauche, Vector3f epaule, Vector3f cible, Vector3f coude, float paume, float k) {
         float c = gauche ? paume : -paume, haut = Genou.COUDE, bas = AVANT_BRAS;
         // Le bras ne se tend pas tout à fait, et ne se replie pas sur lui-même.
         float max = (haut + bas) * 0.99F, min = (float) Math.sqrt(haut * haut + bas * bas - 2 * haut * bas * Mth.cos(70 * DEG));
