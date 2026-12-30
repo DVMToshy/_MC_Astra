@@ -444,7 +444,8 @@ public final class DepecageClient {
             gr.fill(lx - 7, ky, lx + 8, ky + 1, 0xFFFFFFFF);
         }
         long since = now - g.flashAt;
-        if (since < 250) {
+        // Une coupe réussie se voit déjà sur la peau : pas de voile sur l'image.
+        if (since < 250 && !(g.flashOk && g.peau)) {
             int a = (int) (0x50 * (1F - since / 250F));
             int color = (a << 24) | (g.flashOk ? 0x30A55E : 0xD0464B);
             if (forme != null) forme.bandes((x0, y0, x1, y1) -> gr.fill(x0, y0, x1, y1, color));

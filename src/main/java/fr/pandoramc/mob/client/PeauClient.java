@@ -109,7 +109,7 @@ public final class PeauClient {
 
     private PeauClient() {}
 
-    private static RenderType rendu(String nom) {
+    static RenderType rendu(String nom) {
         return RenderType.entityCutoutNoCull(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/entity/depecage/" + nom + ".png"));
     }
 
@@ -148,6 +148,12 @@ public final class PeauClient {
         if (!Corps.ecorchable(corps)) return false;
         Mort m = mort(corps.getId());
         return m != null && tronc(m, corps) != null;
+    }
+
+    /** Avec quelle force on tire, de 0 à 1. */
+    static float tension(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null ? 0 : m.tension();
     }
 
     static float part(int corps) {
