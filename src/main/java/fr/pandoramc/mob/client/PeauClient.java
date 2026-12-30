@@ -59,6 +59,11 @@ public final class PeauClient {
         final CarcasseClient.Reste reste = new CarcasseClient.Reste();
         float[] sang = new float[0];
         @Nullable float[][] profil;
+        /** Les tranches déjà vues tomber (-1 : on vient d'arriver), celles qui tombent, et depuis quand il ne reste que les os. */
+        int vues = -1;
+        final List<Chute> chutes = new ArrayList<>();
+        long vide = -1;
+        boolean craque = false;
 
         Mort(ClientLevel level) {
             this.level = level;
@@ -407,8 +412,11 @@ public final class PeauClient {
         if (Math.abs(m.chairPour - m.peau) < 1.0E-4F && m.chairTranches == m.tranches) return;
         m.chairPour = m.peau;
         m.chairTranches = m.tranches;
-        Tronc t = m.tronc;
-        float bord = m.bord(), limite = m.limite(m.tranches), a = m.sens > 0 ? limite : bord, b = m.sens > 0 ? bord : limite;
+        float bord = m.bord(), limite = m.limite(m.tranches);
+        m.chair = chair(m.tronc, m.sens > 0 ? limite : bord, m.sens > 0 ? bord : limite);
+    }
+
+    private static float[] chair(Tronc t, float a, float b) {
         float[] out = new float[4096];
         int n = 0;
         for (int q = 0; q + 12 <= t.n; q += 12) {
@@ -444,7 +452,7 @@ public final class PeauClient {
                 }
             }
         }
-        m.chair = Arrays.copyOf(out, n);
+        return Arrays.copyOf(out, n);
     }
 
     /** Garde la partie d'une face où {@code signe} × (coordonnée − limite) est positif. */
@@ -523,6 +531,77 @@ public final class PeauClient {
         return t.a(u, tour, loin + dehors);
     }
 
+    // ---- la tranche qui tombe ----
+
+    /** Une tranche détachée : ses faces autour de son milieu, son épaisseur, et de quel côté du corps elle tombe. */
+    private record Chute(List<CarcasseClient.Morceau> faces, Vector3f milieu, float epais, float cote, long debut) {}
+
+    private static final long TOMBE = 420, RAMASSE = 1000, PARTIE = 1300, AFFAISSE = 600;
+
+    /** Les nouvelles tranches coupées se détachent, du côté du joueur le plus proche. */
+    private static void detache(Mort m, LivingEntity corps, long now) {
+        if (m.vues < 0) {
+            m.vues = m.tranches;
+            m.vide = m.parts > 0 && m.tranches >= m.parts ? 0 : -1;
+            m.craque = m.vide == 0;
+        }
+        while (m.vues < m.tranches && m.parts > 0) {
+            Tronc t = m.tronc;
+            float x = m.limite(m.vues), y = m.limite(++m.vues), a = Math.min(x, y), b = Math.max(x, y), vm = (t.v0 + t.v1) / 2;
+            Vector3f c = t.place((a + b) / 2, t.haut / 2, vm);
+            List<CarcasseClient.Morceau> faces = CarcasseClient.morceau(corps, m.reste, t, a, b);
+            if (m.peau > 0) faces.add(CarcasseClient.simple(CHAIR, chair(t, a, b)));
+            for (CarcasseClient.Morceau f : faces) for (int i = 0; i < f.f().length; i += 8) {
+                f.f()[i] -= c.x;
+                f.f()[i + 1] -= c.y;
+                f.f()[i + 2] -= c.z;
+            }
+            var p = m.level.getNearestPlayer(corps, 8);
+            float cote = p == null || t.v((float) (p.getX() - corps.getX()), (float) (p.getZ() - corps.getZ())) >= vm ? 1 : -1;
+            m.chutes.add(new Chute(faces, c, b - a, cote, now));
+            if (m.vues >= m.parts) m.vide = now;
+        }
+        m.chutes.removeIf(c -> now - c.debut > PARTIE);
+    }
+
+    /** Où est le milieu d'une tranche qui tombe : elle bascule à plat, à côté du corps. */
+    private static Vector3f chute(Mort m, Chute c, long now) {
+        float k = Mth.clamp((now - c.debut) / (float) TOMBE, 0, 1);
+        float loin = (m.tronc.v1 - m.tronc.v0) / 2 + 0.16F, bas = c.epais / 2 + 0.02F;
+        return new Vector3f(c.milieu).add(m.tronc.place(0, 0, c.cote * loin * k)).setComponent(1, Mth.lerp(k * k, c.milieu.y, bas) + 0.12F * Mth.sin(k * Mth.PI));
+    }
+
+    private static void chutes(PoseStack ps, MultiBufferSource buffers, Mort m, Vector3f o, long now, int lum) {
+        for (Chute c : m.chutes) {
+            long age = now - c.debut;
+            float k = Mth.clamp(age / (float) TOMBE, 0, 1), reste = 1 - Mth.clamp((age - RAMASSE) / (float) (PARTIE - RAMASSE), 0, 1);
+            Vector3f p = chute(m, c, now), axe = m.tronc.place(0, 0, 1);
+            ps.pushPose();
+            ps.translate(o.x + p.x, o.y + p.y + (1 - reste) * 0.35F, o.z + p.z);
+            ps.mulPose(new org.joml.Quaternionf().rotateAxis(k * Mth.HALF_PI * (m.sens > 0 ? 1 : -1), axe.x, axe.y, axe.z));
+            ps.scale(reste, reste, reste);
+            CarcasseClient.dessine(ps, buffers, c.faces, new Vector3f(), lum);
+            ps.popPose();
+        }
+    }
+
+    /** La tranche à ramasser, pour l'autre main du boucher ; null s'il n'y en a pas au sol. */
+    static @Nullable Vector3f aRamasser(int corps) {
+        Mort m = MORTS.get(corps);
+        long now = Util.getMillis();
+        if (m == null || m.tronc == null) return null;
+        for (Chute c : m.chutes) if (now - c.debut > TOMBE * 0.7F) return chute(m, c, now).add(0, c.epais / 2 + Math.max(0, now - c.debut - RAMASSE) * 0.001F, 0);
+        return null;
+    }
+
+    /** De 0 (la carcasse tient) à 1 (elle est à plat), avec un petit rebond. */
+    private static float affaisse(Mort m, long now) {
+        if (m.vide < 0) return 0;
+        if (m.vide == 0) return 1;
+        float t = (now - m.vide - AFFAISSE) / 330F;
+        return t <= 0 ? 0 : t < 1 ? t * t : t < 1.6F ? 1 - 0.14F * Mth.sin((t - 1) / 0.6F * Mth.PI) : 1;
+    }
+
     // ---- le dessin ----
 
     static void dessine(PoseStack ps, MultiBufferSource buffers, Vec3 camera, float partiel) {
@@ -539,6 +618,17 @@ public final class PeauClient {
             Vector3f o = lieu.subtract(camera).toVector3f();
             int lum = LevelRenderer.getLightColor(m.level, BlockPos.containing(corps.getX(), corps.getY() + 0.5, corps.getZ()));
             sang(ps, buffers.getBuffer(SANG), m, corps, o, lum);
+            detache(m, corps, now);
+            if (m.vide >= 0) {
+                float chute = affaisse(m, now);
+                CarcasseClient.affaisse(m.reste, m.tronc, m.limite(0), m.limite(m.tranches), chute);
+                if (chute >= 0.95F && !m.craque) {
+                    m.craque = true;
+                    m.level.playLocalSound(corps.getX(), corps.getY(), corps.getZ(), net.minecraft.sounds.SoundEvents.SKELETON_HURT, net.minecraft.sounds.SoundSource.PLAYERS, 0.6F, 0.6F, false);
+                    m.level.playLocalSound(corps.getX(), corps.getY(), corps.getZ(), net.minecraft.sounds.SoundEvents.BONE_BLOCK_FALL, net.minecraft.sounds.SoundSource.PLAYERS, 1F, 0.8F, false);
+                }
+            }
+            chutes(ps, buffers, m, o, now, lum);
             if (m.tranches > 0 && m.parts > 0) CarcasseClient.dessine(ps, buffers, corps, m.reste, m.tronc, m.limite(0), m.limite(m.tranches), m.tranches, o, lum);
             if (m.peau <= 0) continue;
             chair(m);

@@ -41,6 +41,8 @@ public final class CarcasseClient {
         private final List<Morceau> garde = new ArrayList<>();
         private float[] tranche = new float[0], os = new float[0];
         private int pour = 0;
+        private float chute = 0;
+        private boolean sans0, sans1;
     }
 
     private CarcasseClient() {}
@@ -62,6 +64,7 @@ public final class CarcasseClient {
         if (r.entier == null) r.entier = releve(corps);
         if (r.pour == tranches) return;
         r.pour = tranches;
+        r.chute = 0;
         coupe(r, t, Math.min(depart, limite), Math.max(depart, limite));
     }
 
@@ -72,6 +75,44 @@ public final class CarcasseClient {
         if (r.os.length > 0) out.add(simple(OS, r.os));
         if (r.tranche.length > 0) out.add(simple(TRANCHE, r.tranche));
         return out;
+    }
+
+    /** Le morceau de corps entre {@code a} et {@code b}, avec ses deux faces de viande : la tranche qui se détache. */
+    static List<Morceau> morceau(LivingEntity corps, Reste r, PeauClient.Tronc t, float a, float b) {
+        if (r.entier == null) r.entier = releve(corps);
+        List<Morceau> out = new ArrayList<>();
+        for (Morceau m : r.entier) {
+            Trace p = new Trace();
+            List<int[]> teintes = new ArrayList<>();
+            for (int q = 0; q + 4 <= m.f.length / 8; q += 4) {
+                List<float[]> poly = new ArrayList<>();
+                for (int k = q; k < q + 4; k++) poly.add(Arrays.copyOfRange(m.f, k * 8, k * 8 + 8));
+                poly = garde(garde(poly, t, a, 1), t, b, -1);
+                for (int k = 1; k + 1 < poly.size(); k += 2) for (int c = 0; c < 4; c++) {
+                    float[] v = poly.get(c == 0 ? 0 : Math.min(k + c - 1, poly.size() - 1));
+                    p.point(new Vector3f(v[0], v[1], v[2]), new Vector3f(v[3], v[4], v[5]), v[6], v[7]);
+                    teintes.add(Arrays.copyOfRange(m.i, q * 3, q * 3 + 3));
+                }
+            }
+            if (teintes.isEmpty()) continue;
+            int[] i = new int[teintes.size() * 3];
+            for (int k = 0; k < teintes.size(); k++) System.arraycopy(teintes.get(k), 0, i, k * 3, 3);
+            out.add(new Morceau(m.type, p.fini(), i));
+        }
+        Trace viande = new Trace();
+        tranche(viande, t, a, -1);
+        tranche(viande, t, b, 1);
+        out.add(simple(TRANCHE, viande.fini()));
+        return out;
+    }
+
+    /** Il ne reste plus de viande : l'échine s'affaisse et les côtes s'étalent au sol ; {@code chute} de 0 à 1. */
+    static void affaisse(Reste r, PeauClient.Tronc t, float a, float b, float chute) {
+        if (r.chute == chute) return;
+        r.chute = chute;
+        Trace os = new Trace();
+        squelette(os, t, Math.min(a, b), Math.max(a, b), chute, !r.sans0, !r.sans1);
+        r.os = os.fini();
     }
 
     static Morceau simple(RenderType type, float[] f) {
@@ -130,7 +171,7 @@ public final class CarcasseClient {
             bout0 = Math.min(bout0, u);
             bout1 = Math.max(bout1, u);
         }
-        boolean sans0 = a <= t.u0() + 1.0E-3F && a - bout0 < court, sans1 = b >= t.u1() - 1.0E-3F && bout1 - b < court;
+        boolean sans0 = r.sans0 = a <= t.u0() + 1.0E-3F && a - bout0 < court, sans1 = r.sans1 = b >= t.u1() - 1.0E-3F && bout1 - b < court;
         float va = sans0 ? bout0 - 1 : a, vb = sans1 ? bout1 + 1 : b;
         for (Morceau m : r.entier) {
             float[] f = new float[m.f.length + 64];
@@ -165,7 +206,7 @@ public final class CarcasseClient {
         Trace viande = new Trace(), os = new Trace();
         if (!sans0) tranche(viande, t, a, 1);
         if (!sans1) tranche(viande, t, b, -1);
-        squelette(os, t, a, b);
+        squelette(os, t, a, b, 0, true, true);
         r.tranche = viande.fini();
         r.os = os.fini();
     }
@@ -228,14 +269,20 @@ public final class CarcasseClient {
     }
 
     /** L'échine entre les deux bouts, et les côtes qui descendent jusqu'au sol. */
-    private static void squelette(Trace out, PeauClient.Tronc t, float a, float b) {
-        float vm = milieu(t), y = echine(t), h = t.haut(), large = (t.v1() - t.v0()) / 2 * 0.72F, os = Math.max(0.012F, h * 0.045F);
-        out.barre(t.place(a - 0.02F, y, vm), t.place(b + 0.02F, y, vm), os);
+    private static void squelette(Trace out, PeauClient.Tronc t, float a, float b, float chute, boolean tient0, boolean tient1) {
+        float vm = milieu(t), h = t.haut(), large = (t.v1() - t.v0()) / 2 * (0.72F + 0.2F * chute), os = Math.max(0.012F, h * 0.045F);
+        // Elle reste accrochée à la tête ou à la croupe si elles sont encore là.
+        int bouts = chute > 0 ? 8 : 1;
+        for (int k = 0; k < bouts; k++) {
+            float u0 = Mth.lerp(k / (float) bouts, a - 0.02F, b + 0.02F), u1 = Mth.lerp((k + 1F) / bouts, a - 0.02F, b + 0.02F);
+            out.barre(t.place(u0, hauteur(t, u0, a, b, chute, tient0, tient1, os), vm), t.place(u1, hauteur(t, u1, a, b, chute, tient0, tient1, os), vm), os);
+        }
         float pas = Math.max(0.06F, h * 0.2F);
         // Posées à des places fixes : elles apparaissent une par une, sans bouger.
         for (int k = 0; t.u0() + (k + 0.5F) * pas < t.u1(); k++) {
             float u = t.u0() + (k + 0.5F) * pas;
             if (u < a + os || u > b - os) continue;
+            float y = hauteur(t, u, a, b, chute, tient0, tient1, os);
             // Une vertèbre, avec son épine.
             out.barre(t.place(u, y - os * 1.5F, vm), t.place(u, y + os * 2.8F, vm), os * 0.75F);
             float f = (u - t.u0()) / (t.u1() - t.u0());
@@ -250,6 +297,14 @@ public final class CarcasseClient {
                 }
             }
         }
+    }
+
+    private static float hauteur(PeauClient.Tronc t, float u, float a, float b, float chute, boolean tient0, boolean tient1, float os) {
+        float bord = (b - a) * 0.3F, k = 1;
+        if (tient0) k = Math.min(k, (u - a) / bord);
+        if (tient1) k = Math.min(k, (b - u) / bord);
+        k = Mth.clamp(k, 0, 1);
+        return Mth.lerp(chute * k * k * (3 - 2 * k), echine(t), os * 1.6F);
     }
 
     /** Des faces qu'on accumule. */

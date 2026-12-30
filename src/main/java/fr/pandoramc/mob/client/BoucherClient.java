@@ -110,7 +110,7 @@ public final class BoucherClient {
         long now = Util.getMillis();
         if (!(mc.level.getEntity(j.corps) instanceof LivingEntity corps) || !p.isAlive()
                 || Corps.ecart(p, corps) > Corps.PORTEE + Corps.DEPASSE + Corps.MARGE || !Corps.isCleaver(p.getMainHandItem()) && !Corps.isCleaver(p.getOffhandItem())
-                || j.bouge >= 5 || now - j.debut > LIMITE_MS || j.finA >= 0 && now - j.finA > 700) {
+                || j.bouge >= 5 || now - j.debut > LIMITE_MS || j.finA >= 0 && now - j.finA > 1700) {
             quitte(j);
             return;
         }
@@ -188,7 +188,9 @@ public final class BoucherClient {
         }
         PeauClient.Trait t = PeauClient.trait(j.corps, mc.player.position().subtract(corps.position()).toVector3f(), DepeceurClient.droitier(mc.player) ? 1 : -1);
         if (t == null) return;
-        DepeceurClient.viseHache(t.point(), t.dir(), j.leveA < 0 ? REPOS : REPOS + (1 - REPOS) * j.jauge(now), t.appui());
+        // L'autre main ramasse la tranche qui vient de tomber.
+        Vector3f prise = j.leveA < 0 && j.lacheA < 0 ? PeauClient.aRamasser(j.corps) : null;
+        DepeceurClient.viseHache(t.point(), t.dir(), j.leveA < 0 ? REPOS : REPOS + (1 - REPOS) * j.jauge(now), prise != null ? prise : t.appui());
         if (j.finA >= 0) return;
         Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
         Vector3f o = corps.getPosition(event.getPartialTick().getGameTimeDeltaPartialTick(false)).subtract(event.getCamera().getPosition()).toVector3f();
