@@ -386,8 +386,11 @@ public final class DepeceurClient {
     /** Un point du corps, dans le modèle du joueur, en pixels. */
     private static Vector3f modele(Player p, Entity corps, Vector3f point, float partiel) {
         Vec3 d = corps.getPosition(partiel).subtract(p.getPosition(partiel));
-        return new Matrix4f().rotateY((180 - Mth.rotLerp(partiel, p.yBodyRotO, p.yBodyRot)) * Mth.DEG_TO_RAD).mul(MODELE).invert()
-                .transformPosition(new Vector3f(point).add(d.toVector3f()));
+        return repere(p, partiel).invert().transformPosition(new Vector3f(point).add(d.toVector3f()));
+    }
+
+    private static Matrix4f repere(Player p, float partiel) {
+        return new Matrix4f().rotateY((180 - Mth.rotLerp(partiel, p.yBodyRotO, p.yBodyRot)) * Mth.DEG_TO_RAD).mul(MODELE);
     }
 
     /** La main qui tient le couteau : au bout du bras et au bout de la lame à la fois, plutôt haute et du côté de l'épaule. */
@@ -427,6 +430,19 @@ public final class DepeceurClient {
         }
         // Il se penche juste assez pour que la lame touche la peau.
         while (manche == null && penche < 1.15F && DefibrillateurClient.epaule(tient, penche, 0).distance(pointe) > BRAS + LAME - 2.5F) penche += 0.03F;
+        // Et assez pour attraper la peau qu'il décolle.
+        Vector3f peau = corps == null ? null : PeauClient.main(g.corps, player.position().subtract(corps.position()).toVector3f());
+        float tire = Math.min(1, PeauClient.tension(g.corps) * 1.3F), avance = 0;
+        if (peau != null) {
+            peau = modele(player, corps, peau, partiel);
+            float bas = penche;
+            while (bas < 1.15F && DefibrillateurClient.epaule(1 - tient, bas, 0).distance(peau) > BRAS + 1.5F) bas += 0.03F;
+            penche = Mth.lerp(tire, penche, bas);
+            // Encore trop loin, à cause des pattes : il s'avance sur les genoux.
+            avance = tire * Mth.clamp(DefibrillateurClient.epaule(1 - tient, bas, 0).distance(peau) - BRAS - 1.5F, 0, 7);
+            peau.z += avance;
+            pointe.z += avance;
+        }
         float cuisse = -DefibrillateurClient.cuisse(penche), dos = DefibrillateurClient.DOS;
         Vector3f bassin = DefibrillateurClient.bassin(penche);
         float haut = bassin.y - dos * Mth.cos(penche), avant = bassin.z - dos * Mth.sin(penche);
@@ -436,12 +452,11 @@ public final class DepeceurClient {
         model.head.y = Mth.lerp(k, model.head.y, haut);
         model.head.z = Mth.lerp(k, model.head.z, avant);
         // Il regarde sa lame.
-        float bas = (float) Mth.atan2(pointe.y - haut + 4, Math.max(2, avant - pointe.z)), tourne = (float) Mth.atan2(-pointe.x, Math.max(4, avant - pointe.z));
-        model.head.setRotation(Mth.lerp(k, model.head.xRot, Mth.clamp(bas, 0, 1.1F)), Mth.lerp(k, model.head.yRot, Mth.clamp(tourne, -0.7F, 0.7F)), 0);
+        float baisse = (float) Mth.atan2(pointe.y - haut + 4, Math.max(2, avant - pointe.z)), tourne = (float) Mth.atan2(-pointe.x, Math.max(4, avant - pointe.z));
+        model.head.setRotation(Mth.lerp(k, model.head.xRot, Mth.clamp(baisse, 0, 1.1F)), Mth.lerp(k, model.head.yRot, Mth.clamp(tourne, -0.7F, 0.7F)), 0);
         Vector3f appui = new Vector3f(pointe).add(-6.5F * cote, -0.5F, 0.5F);
         // Il tient la peau qu'il décolle.
-        Vector3f peau = corps == null ? null : PeauClient.main(g.corps, player.position().subtract(corps.position()).toVector3f());
-        if (peau != null) appui = modele(player, corps, peau, partiel);
+        if (peau != null) appui.lerp(peau, tire);
         for (int i = 0; i < 2; i++) {
             ModelPart jambe = i == 0 ? model.rightLeg : model.leftLeg, bras = i == 0 ? model.rightArm : model.leftArm;
             jambe.y = Mth.lerp(k, jambe.y, bassin.y);
@@ -449,12 +464,21 @@ public final class DepeceurClient {
             jambe.setRotation(Mth.lerp(k, jambe.xRot, cuisse), Mth.lerp(k, jambe.yRot, i == 0 ? 0.12F : -0.12F), Mth.lerp(k, jambe.zRot, i == 0 ? 0.04F : -0.04F));
             Genou.plier(jambe, k * (Mth.HALF_PI - cuisse));
             Vector3f epaule = DefibrillateurClient.epaule(i, penche, 0);
+            if (i != tient && peau != null) {
+                // Il tend le bras jusqu'à la peau, et la peau va jusqu'à sa main.
+                Vector3f vers = new Vector3f(appui).sub(epaule);
+                float loin = vers.length();
+                vers.normalize();
+                epaule.add(new Vector3f(vers).mul(Mth.clamp(loin - BRAS, 0, 2.5F)));
+                PeauClient.tenue(g.corps, repere(player, partiel).transformPosition(new Vector3f(vers).mul(BRAS - 0.5F).add(epaule).sub(0, 0, avance)).add(player.getPosition(partiel).subtract(corps.getPosition(partiel)).toVector3f()));
+            }
             float[] a = DefibrillateurClient.angles((i == tient ? manche != null ? new Vector3f(manche) : prise(epaule, pointe, cote) : new Vector3f(appui)).sub(epaule).normalize());
             bras.x = Mth.lerp(k, bras.x, epaule.x);
             bras.y = Mth.lerp(k, bras.y, epaule.y);
             bras.z = Mth.lerp(k, bras.z, epaule.z);
             bras.setRotation(Mth.lerp(k, bras.xRot, a[0]), bras.yRot * (1 - k), Mth.lerp(k, bras.zRot, a[1]));
         }
+        for (ModelPart m : List.of(model.body, model.head, model.rightArm, model.leftArm, model.rightLeg, model.leftLeg)) m.z -= avance * k;
         model.hat.copyFrom(model.head);
         if (model instanceof PlayerModel<?> pm) {
             pm.jacket.copyFrom(model.body);
