@@ -84,7 +84,7 @@ public final class DefibrillateurClient {
     /** À genoux : place des genoux au sol, en pixels du modèle, puis angles de la tête et du buste au repos. */
     private static final float GENOU_Y = 22, GENOU_Z = 0.2F, TETE = 0.3F, REPOS = 0.32F;
     /** Longueurs, en pixels (le bas du buste recouvre un peu le haut des jambes) : du bassin au cou, du bassin aux épaules, et de l'épaule au bout de la main. */
-    private static final float DOS = 10.7F, EPAULE = 8.7F, BRAS = 10;
+    public static final float DOS = 10.7F, EPAULE = 8.7F, BRAS = 10;
     /** À la 1re personne, taille de nos bras, un peu réduite pour voir la poitrine. */
     private static final float FIN = 0.68F, PIXEL = 0.9375F / 16;
     /** Du modèle d'un joueur, en pixels, à son corps couché. */
@@ -436,17 +436,17 @@ public final class DefibrillateurClient {
     }
 
     /** Plus il se penche en avant, plus ses cuisses partent en arrière, pour garder l'équilibre. */
-    private static float cuisse(float penche) {
+    public static float cuisse(float penche) {
         return 0.05F + 0.13F * penche;
     }
 
-    private static Vector3f bassin(float penche) {
+    public static Vector3f bassin(float penche) {
         float a = cuisse(penche);
         return new Vector3f(0, GENOU_Y - Genou.HAUT * Mth.cos(a), GENOU_Z + Genou.HAUT * Mth.sin(a));
     }
 
     /** Épaule droite (0) ou gauche (1), quand le buste est penché puis tourné de ces angles. */
-    private static Vector3f epaule(int i, float penche, float tourne) {
+    public static Vector3f epaule(int i, float penche, float tourne) {
         return bassin(penche).add(new Vector3f(i == 0 ? -5 : 5, -EPAULE, 0).rotateY(tourne).rotateX(penche));
     }
 
@@ -487,7 +487,7 @@ public final class DefibrillateurClient {
     }
 
     /** Angles x et z d'un bras qui pointe dans cette direction. */
-    private static float[] angles(Vector3f d) {
+    public static float[] angles(Vector3f d) {
         return new float[] {(float) Math.asin(Mth.clamp(d.z, -1, 1)), (float) Mth.atan2(-d.x, d.y)};
     }
 
