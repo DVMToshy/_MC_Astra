@@ -47,20 +47,15 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Le corps porté sur les épaules ({@link Portage}), vu par tous : en travers derrière la nuque, les pattes par-dessus
- * les épaules, qui descendent sur la poitrine ; le porteur se penche et les tient à deux mains. Une petite
- * bête pend au bout d'une main, la tête en bas. Tout ballotte avec ses mouvements. Le corps est dessiné tel qu'il était au sol,
- * dépecé ou entamé, et plié sur les épaules point par point : cela marche pour n'importe quel mob.
+ * Le corps porté dans les bras ({@link Portage}), pareil pour le porteur et pour les autres : en travers devant lui, sur
+ * ses deux mains, la tête et les pattes qui retombent. Une petite bête pend au bout d'une main. Il est dessiné d'après
+ * son vrai modèle, même dépecé ou entamé, un cube après l'autre sans rien étirer : cela marche pour n'importe quel mob.
  */
 public final class PortageClient {
-    /** Il se penche sous la charge. */
-    private static final float PENCHE = 0.3F;
-    /** La pente du dos. */
-    private static final float DOS = 0.55F;
+    /** Il se cambre un peu sous la charge. */
+    private static final float PENCHE = -0.06F;
     /** À la 1re personne, la main droite : sur les pattes, ou au bout du bras qui tient une petite bête. */
     private static final Vector3f MAIN = new Vector3f(0.31F, -0.42F, -0.88F), MAIN_PENDU = new Vector3f(0.36F, -0.1F, -0.95F);
-    /** De l'épaule du porteur à sa main. */
-    private static final float PRISE = 0.52F, CARREAU = 0.11F;
     private static final float ECHELLE = 0.9375F;
 
     private static final class Charge {
@@ -68,16 +63,17 @@ public final class PortageClient {
         final CompoundTag corps;
         /** Le corps plié, dans le repère du buste (x à gauche, y vers le bas, z vers l'arrière), en blocs. Null tant qu'il n'est pas prêt. */
         @Nullable Ensemble forme;
-        /** À la 1re personne : seulement les pattes, devant lui. */
+        /** À la 1re personne, sur ses deux bras. */
         Ensemble bouts = new Ensemble();
-        /** S'il le tient par les pattes : le corps entier sur ses bras, le temps de le soulever, et sa taille. */
-        Ensemble souleve = new Ensemble();
-        float tailleSouleve = 1;
+        /** Le même, vu par les autres : à sa vraie taille, sur ses deux bras. */
+        Ensemble devant = new Ensemble();
         /** Le milieu du corps couché, à partir de l'endroit où il se tenait, et sa demi-largeur, tourné vers le sud. */
         final Vector3f milieu = new Vector3f();
         float large = 0.4F;
         /** Sa tête est du côté gauche du porteur : du même côté qu'au sol quand il l'a pris. */
         boolean gauche;
+        /** De combien le corps est tourné par rapport au porteur quand il le repose. */
+        float tourne = 90;
         /** Le geste en cours ({@link Portage#LEVE}, {@link Portage#POSE}), depuis quand, et où est le corps au sol. */
         int geste = Portage.RIEN;
         long debut;
@@ -86,7 +82,7 @@ public final class PortageClient {
         float cap0;
         /** La case choisie pendant qu'il a les mains prises ; -1 : aucune. */
         int voulu = -1;
-        /** Ce que tiennent la main droite et la gauche, dans le même repère. */
+        /** Où sont sa main droite et sa main gauche, dans le même repère. */
         final Vector3f[] mains = {new Vector3f(-0.22F, 0.42F, -0.42F), new Vector3f(0.22F, 0.42F, -0.42F)};
         /** Une petite bête pend au bout d'une main, la tête en bas. */
         boolean pendu = false;
@@ -128,7 +124,7 @@ public final class PortageClient {
         if (c == null) return;
         c.geste = v.geste();
         if (c.forme != null) c.forme.roule = Float.NaN;
-        c.bouts.roule = c.souleve.roule = Float.NaN;
+        c.bouts.roule = Float.NaN;
         c.debut = Util.getMillis();
         c.lieu = v.lieu();
         c.porteur = v.joueur();
@@ -137,7 +133,7 @@ public final class PortageClient {
 
     // ---- charger et poser ----
 
-    /** Où en est le geste, dans le sens où il charge le corps : 0 au sol, 1 sur les épaules. */
+    /** Où en est le geste, dans le sens où il charge le corps : 0 au sol, 1 dans ses bras. */
     private static float temps(Charge c) {
         if (c.geste == Portage.RIEN) return 1;
         float t = Mth.clamp((Util.getMillis() - c.debut) / (Portage.DUREE * 50F), 0, 1);
@@ -156,7 +152,7 @@ public final class PortageClient {
         return t < 0.45F ? doux(t / 0.22F) : 1 - doux((t - 0.45F) / 0.5F);
     }
 
-    /** De combien le corps est monté sur ses épaules. */
+    /** De combien le corps est monté dans ses bras. */
     private static float monte(float t) {
         return Mth.clamp((t - 0.3F) / 0.62F, 0, 1);
     }
@@ -219,6 +215,7 @@ public final class PortageClient {
         // Le client ne les relit pas tout seul, et sa taille en fait partie.
         if (tag.contains("attributes", 9)) corps.getAttributes().load(tag.getList("attributes", 10));
         corps.setHealth(corps.getMaxHealth());
+        Portage.poseMort(corps, tag, 0);
         return corps;
     }
 
@@ -238,7 +235,6 @@ public final class PortageClient {
         // À deux pattes : allongé bien droit sur le ventre, la tête du même côté que les autres.
         else sens = (x, y, z) -> new Vector3f(-x, -z, y);
         Vector3f decale = new Vector3f(-milieu, 0, v == null ? 0 : v[0]);
-        float centre = 0;
         if (v == null) {
             Vector3f bas = new Vector3f(99), haut = new Vector3f(-99);
             for (int i = 0; i < t.n(); i += 3) {
@@ -247,7 +243,6 @@ public final class PortageClient {
                 haut.max(q);
             }
             decale.set(-(bas.x + haut.x) / 2, -bas.y, -haut.z);
-            centre = -(bas.z + haut.z) / 2;
         }
         Pose forme = cubes.pose(sens, decale);
         float grand = v != null ? t.u1() - t.u0() : 0;
@@ -259,7 +254,7 @@ public final class PortageClient {
             }
             grand = s1 - s0;
         }
-        charge.gauche = teteAGauche(charge, porteur, forme, p.tombe());
+        oriente(charge, porteur, forme, p.tombe());
         charge.pendu = grand < 0.75F && (v == null || v[1] - v[0] < 0.4F);
         if (charge.pendu) {
             Ensemble plies = new Ensemble();
@@ -270,39 +265,16 @@ public final class PortageClient {
             charge.bouts = plies;
             return charge.forme = plies;
         }
-        float bout = grand / 2 + 0.05F;
-        Ensemble plies = new Ensemble();
-        boolean humain = v == null && Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps) instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?> l && l.getModel() instanceof HumanoidModel<?>;
-        List<Bloc> blocs = blocs(forme);
-        Epaules e = v == null ? null : Epaules.de(blocs, p.modele().region().u0() - milieu, p.modele().region().u1() - milieu, v[2], Math.min(loin(forme, 1, bout), loin(forme, -1, bout)), v[1] - v[0]);
-        // Un cou dressé se couche dans l'axe du corps, puis retombe.
-        Forme cou = v == null ? null : cou(blocs, e, v[1] - v[0], 0, 1.7F);
-        for (Bloc b : blocs) plies.ajoute(plie(b, null, cote(charge, b.pose, v == null ? allonge(b, grand / 2, humain) : e.baisse(e.tete(b) ? apres(cou, penche(e.s1, 0.5F)) : e.place(b, charge.gauche))), poids(b).mul(1, 1, charge.gauche ? -1 : 1)));
-        // Où chaque main attrape les pattes, ou le corps s'il n'en a pas d'assez longues.
-        for (int c = 0; c < 2; c++) {
-            charge.mains[c].set(c == 0 ? -0.6F : 0.6F, -0.08F, 0.28F);
-            if (v != null && e.loin > 0.3F) attrape(charge, e, c);
-        }
-        if (charge.gauche) {
-            Vector3f m = new Vector3f(charge.mains[0]);
-            charge.mains[0].set(charge.mains[1]).mul(-1, 1, 1);
-            charge.mains[1].set(m).mul(-1, 1, 1);
-        }
-        if (v != null) profil(charge, blocs, e, v[1] - v[0]);
-        else {
-            boolean immense = grand > 2.1F;
-            if (!immense) jambes(charge, cubes.pose(sens, new Vector3f(decale.x, decale.y, centre)), -1);
-            // Sur ses bras, il est couché sur le dos.
-            Pose dos = cubes.pose((x, y, z) -> sens.place(x, y, z).mul(1, -1, -1), new Vector3f(decale.x, 0, 0));
-            if (immense) surLesBras(charge, blocs(dos));
-            else souleve(charge, blocs(dos));
-        }
-        return charge.forme = plies;
+        if (v != null) {
+            float bout = grand / 2 + 0.05F;
+            List<Bloc> blocs = blocs(forme);
+            profil(charge, blocs, Pattes.de(blocs, p.modele().region().u0() - milieu, p.modele().region().u1() - milieu, v[2], Math.min(loin(forme, 1, bout), loin(forme, -1, bout))), v[1] - v[0]);
+        } else travers(charge, blocs(cubes.pose((x, y, z) -> sens.place(x, y, z).mul(1, -1, -1), new Vector3f(decale.x, 0, 0))));
+        return charge.forme = charge.devant;
     }
 
-    /** Au sol, sa tête est-elle à gauche de celui qui le prend ? */
-    private static boolean teteAGauche(Charge charge, Player porteur, Pose forme, PeauClient.Tronc tombe) {
-        if (charge.geste != Portage.LEVE) return false;
+    /** Au sol, sa tête est-elle à gauche de celui qui le prend ? Et comment le tourner pour le reposer en travers, la tête du même côté. */
+    private static void oriente(Charge charge, Player porteur, Pose forme, PeauClient.Tronc tombe) {
         double n = 0, s = 0, x = 0, z = 0, sx = 0, sz = 0;
         for (int i = 0; i < forme.tout.length; i += 3) {
             float a = forme.tout[i], b = tombe.faces()[i], c = tombe.faces()[i + 2];
@@ -313,9 +285,23 @@ public final class PortageClient {
             sx += a * b;
             sz += a * c;
         }
-        Vector3f tete = new Vector3f((float) (sx - s * x / n), 0, (float) (sz - s * z / n)).rotateY(-charge.cap0 * Mth.DEG_TO_RAD);
-        Vec3 droite = Vec3.directionFromRotation(0, porteur.getYRot() + 90);
-        return tete.x * droite.x + tete.z * droite.z < 0;
+        Vector3f tete = new Vector3f((float) (sx - s * x / n), 0, (float) (sz - s * z / n));
+        // Une bête est couchée la tête devant elle, quelqu'un la tête sur le côté.
+        float cap = (float) Mth.atan2(-tete.x, tete.z) * Mth.RAD_TO_DEG, droit = Math.round(cap / 90) * 90;
+        if (Math.abs(cap - droit) < 30) cap = droit;
+        if (charge.geste == Portage.LEVE) {
+            tete.rotateY(-charge.cap0 * Mth.DEG_TO_RAD);
+            Vec3 droite = Vec3.directionFromRotation(0, porteur.getYRot() + 90);
+            charge.gauche = tete.x * droite.x + tete.z * droite.z < 0;
+        }
+        charge.tourne = Mth.wrapDegrees((charge.gauche ? -90 : 90) - cap);
+        float z0 = 99, z1 = -99;
+        for (int i = 0; i < tombe.n(); i += 3) {
+            float a = new Vector3f(tombe.faces()[i], 0, tombe.faces()[i + 2]).rotateY(-charge.tourne * Mth.DEG_TO_RAD).z;
+            z0 = Math.min(z0, a);
+            z1 = Math.max(z1, a);
+        }
+        charge.large = (z1 - z0) / 2;
     }
 
     /** La tête à gauche : le corps est couché sur l'autre flanc, tourné d'un demi-tour. */
@@ -330,7 +316,7 @@ public final class PortageClient {
         return (s, h, w) -> f.place(s, h2 - h, w).mul(-1, 1, 1);
     }
 
-    /** Où est le corps au sol, et de quelle largeur. */
+    /** Où est le corps au sol. */
     private static void etendue(Charge charge, PeauClient.Tronc tombe) {
         Vector3f bas = new Vector3f(99), haut = new Vector3f(-99), q = new Vector3f();
         for (int i = 0; i < tombe.n(); i += 3) {
@@ -339,7 +325,6 @@ public final class PortageClient {
             haut.max(q);
         }
         charge.milieu.set((bas.x + haut.x) / 2, 0, (bas.z + haut.z) / 2);
-        charge.large = (haut.x - bas.x) / 2;
     }
 
     /** Les cubes d'un corps : les faces qui se touchent par un coin vont ensemble, et rien d'autre ne les déforme jamais. */
@@ -473,12 +458,6 @@ public final class PortageClient {
         return out;
     }
 
-    /** Quelqu'un à deux jambes : le tronc en travers des épaules, la tête et les jambes pendent de chaque côté, sans se plier ailleurs. */
-    private static Forme allonge(Bloc b, float demi, boolean humain) {
-        float cote = Math.signum(b.s()), pli = demi * (cote > 0 ? 0.45F : 0.25F);
-        return humain && Math.abs(b.s()) > pli ? penche(cote * pli, cote * 0.5F) : PortageClient::droit;
-    }
-
     private static Forme apres(Forme a, Forme b) {
         return (s, h, w) -> {
             Vector3f p = a.place(s, h, w);
@@ -486,86 +465,38 @@ public final class PortageClient {
         };
     }
 
-    /** Tout droit en travers des épaules, le dos posé sur celui du porteur. */
-    private static Vector3f droit(float s, float h, float w) {
-        return new Vector3f(-s, h * -Mth.cos(DOS) - w * Mth.sin(DOS) + 0.01F, 0.24F - w * Mth.cos(DOS) + h * Mth.sin(DOS));
-    }
-
-    /** Ce qui dépasse à partir de là retombe de cet angle. */
-    private static Forme penche(float pli, float a) {
-        Vector3f axe = droit(pli, 0.12F, 0);
-        return (s, h, w) -> {
-            Vector3f p = droit(s, h, w).sub(axe);
-            return new Vector3f(p.x * Mth.cos(a) + p.y * Mth.sin(a), p.y * Mth.cos(a) - p.x * Mth.sin(a), p.z).add(axe);
-        };
-    }
-
-    /**
-     * Une bête à quatre pattes sur les épaules : le tronc droit derrière la nuque (de {@code s0} à {@code s1}), la tête et la queue qui
-     * retombent, et chaque patte d'un bloc par-dessus l'épaule, pliée au genou, vers les mains. {@code entre} : entre les pattes de
-     * dessous et de dessus ; {@code loin} : leur longueur.
-     */
-    private record Epaules(float s0, float s1, float entre, float loin, float arriere, float avant, float bas) {
-        private static final float GENOU = 0.36F;
-
-        static Epaules de(List<Bloc> blocs, float s0, float s1, float entre, float loin, float dos) {
-            // Un gros corps s'appuie plus bas dans le dos.
-            Epaules e = new Epaules(s0, s1, entre, loin, s0, s1, Mth.clamp((dos - 0.35F) * 0.45F, 0, 0.26F));
+    /** Les pattes d'une bête : elles partent du tronc, qui va de {@code s0} à {@code s1}. {@code entre} : entre celles des deux côtés ; {@code loin} : leur longueur. */
+    private record Pattes(float s0, float s1, float entre, float loin, float arriere, float avant) {
+        static Pattes de(List<Bloc> blocs, float s0, float s1, float entre, float loin) {
+            Pattes e = new Pattes(s0, s1, entre, loin, s0, s1);
             float[] s = new float[2], n = new float[2];
             for (Bloc b : blocs) if (e.estPatte(b)) {
                 int k = b.s() > (s0 + s1) / 2 ? 1 : 0;
                 s[k] += b.s() * (b.w1 - b.w0);
                 n[k] += b.w1 - b.w0;
             }
-            return new Epaules(s0, s1, entre, loin, n[0] > 0 ? s[0] / n[0] : s0, n[1] > 0 ? s[1] / n[1] : s1, e.bas);
+            return new Pattes(s0, s1, entre, loin, n[0] > 0 ? s[0] / n[0] : s0, n[1] > 0 ? s[1] / n[1] : s1);
         }
 
         boolean estPatte(Bloc b) {
             return b.w() > 0.02F && b.s() > s0 - 0.2F && b.s() < s1 + 0.2F && b.w1 > loin * 0.2F && b.h1 - b.h0 < entre * 1.2F;
         }
 
-        Forme baisse(Forme f) {
-            return (s, h, w) -> f.place(s, h, w).add(0, bas, 0);
-        }
-
         boolean tete(Bloc b) {
             return b.s() > s1 && !estPatte(b);
         }
 
-        Forme place(Bloc b, boolean retourne) {
-            if (estPatte(b)) return patte(b.s() > (s0 + s1) / 2 ? 1 : -1, b.h() > entre != retourne ? entre * 1.5F : entre * 0.5F, b.w() > GENOU);
-            return b.s() < s0 ? penche(s0, -0.5F) : PortageClient::droit;
+        /** Cette patte, tournée d'un bloc à la hanche vers le milieu du corps. */
+        Forme replie(Bloc b, float angle) {
+            float cote = b.s() > (s0 + s1) / 2 ? 1 : -1, hanche = cote > 0 ? avant : arriere, cos = Mth.cos(angle), sin = Mth.sin(angle) * cote;
+            return (s, h, w) -> new Vector3f(hanche + (s - hanche) * cos - w * sin, h, w * cos + (s - hanche) * sin);
         }
-
-        Forme patte(int cote, float hm, boolean pied) {
-            float hanche = cote > 0 ? avant : arriere, x = Math.abs(hanche), serre = Mth.clamp((x - 0.36F) / Math.max(0.3F, loin), -0.4F, 0.6F) * cote;
-            Vector3f o = droit(hanche, hm, 0);
-            return (s, h, w) -> {
-                float y = h - hm, a = 0.12F, devant, haut;
-                if (pied) {
-                    // Sous le genou, elle retombe devant lui.
-                    float b = 1.05F, l = w - GENOU;
-                    devant = GENOU * Mth.cos(a) + l * Mth.cos(b) + y * Mth.sin(b);
-                    haut = -GENOU * Mth.sin(a) - l * Mth.sin(b) + y * Mth.cos(b);
-                } else {
-                    devant = w * Mth.cos(a) + y * Mth.sin(a);
-                    haut = -w * Mth.sin(a) + y * Mth.cos(a);
-                }
-                float d = hanche - s;
-                return new Vector3f(d * Mth.cos(serre) + devant * Mth.sin(serre), -haut, d * Mth.sin(serre) - devant * Mth.cos(serre)).add(o);
-            };
-        }
-    }
-
-    /** Le creux de cette main, dans le repère du corps : un peu en deçà du bout du poing. */
-    private static Vector3f tenu(Charge charge, float cote) {
-        return new Vector3f(MAIN.x * cote, -MAIN.y - 0.02F, MAIN.z + 0.03F).div(ECHELLE * charge.taille);
     }
 
     private static final Vector3f RAIDE = new Vector3f(0.1F, 0.12F, 0);
 
     /** À la 1re personne, une bête à quatre pattes : entière, de profil, le ventre posé sur ses deux mains et les pattes qui pendent. */
-    private static void profil(Charge charge, List<Bloc> blocs, Epaules e, float dos) {
+    private static void profil(Charge charge, List<Bloc> blocs, Pattes e, float dos) {
         charge.bras = true;
         float s0 = 99, s1 = -99, h0 = 99, h1 = -99;
         for (Bloc b : blocs) {
@@ -578,15 +509,32 @@ public final class PortageClient {
         // Le dos un peu plus loin que le ventre : il repose contre ses avant-bras.
         Matrix4f tourne = new Matrix4f().rotateX(0.35F);
         Vector3f main = new Vector3f(0, -MAIN.y + 0.03F, MAIN.z - 0.1F).div(ECHELLE * k);
-        Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(sm - s, w, hm - h)).add(main);
-        // La tête, sans vie, retombe devant lui.
-        Forme tete = apres(cou(blocs, e, dos, 0.4F, 1.1F), f);
-        for (Bloc b : blocs) charge.bouts.ajoute(plie(b, null, cote(charge, b.pose, e.tete(b) ? tete : f), RAIDE));
+        float t0 = 99, t1 = -99;
+        for (Bloc b : blocs) if (!e.tete(b) && b.s() > e.s0) {
+            t0 = Math.min(t0, b.h0);
+            t1 = Math.max(t1, b.h1);
+        }
+        Vector3f buste = new Vector3f(0, Mth.clamp(dos * 0.9F, 0.45F, 0.72F), -0.2F - (t1 - t0) / 2);
+        tient(charge, buste.y);
+        // Les pattes, sans vie, se replient sous le ventre, assez pour ne jamais toucher le sol.
+        float replie = Mth.clamp((float) Math.acos(Mth.clamp((1.3F - buste.y) / Math.max(0.1F, e.loin), 0, 1)), 0.3F, 1.15F);
+        for (int i = 0; i < 2; i++) {
+            Vector3f ou = i == 0 ? main : buste;
+            Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(sm - s, w, hm - h)).add(ou);
+            // La tête, sans vie, retombe devant lui.
+            Forme tete = apres(cou(blocs, e, dos, 0.4F, 1.1F), f);
+            for (Bloc b : blocs) (i == 0 ? charge.bouts : charge.devant).ajoute(plie(b, cote(charge, b.pose, e.tete(b) ? tete : e.estPatte(b) && Math.abs(b.h() - e.entre) > e.entre * 0.2F ? apres(e.replie(b, replie), f) : f), RAIDE));
+        }
         charge.taille = k;
     }
 
+    /** Vu par les autres : ses deux mains, sous le corps. */
+    private static void tient(Charge charge, float bas) {
+        for (int c = 0; c < 2; c++) charge.mains[c].set(c == 0 ? -0.2F : 0.2F, bas, -0.45F);
+    }
+
     /** La tête et le cou, tournés d'un bloc à leur base pour pencher de cet angle sous la ligne du dos. */
-    private static Forme cou(List<Bloc> blocs, Epaules e, float dos, float angle, float max) {
+    private static Forme cou(List<Bloc> blocs, Pattes e, float dos, float angle, float max) {
         float ps = e.s1 - 0.04F, pw = -dos * 0.6F, vs = 0, vw = 0;
         for (Bloc b : blocs) if (e.tete(b)) {
             float gros = (b.s1 - b.s0) * (b.w1 - b.w0) * (b.h1 - b.h0);
@@ -597,18 +545,9 @@ public final class PortageClient {
         return (s, h, w) -> new Vector3f(ps + (s - ps) * cos - (w - pw) * sin, h, pw + (s - ps) * sin + (w - pw) * cos);
     }
 
-    /** À la 1re personne, un géant : couché en travers sur ses deux mains. */
-    private static void surLesBras(Charge charge, List<Bloc> blocs) {
+    /** Quelqu'un à deux jambes : couché en travers sur ses deux bras. */
+    private static void travers(Charge charge, List<Bloc> blocs) {
         charge.bras = true;
-        charge.taille = travers(charge, charge.bouts, blocs);
-    }
-
-    private static void souleve(Charge charge, List<Bloc> blocs) {
-        charge.tailleSouleve = travers(charge, charge.souleve, blocs);
-    }
-
-    /** Rend sa taille. */
-    private static float travers(Charge charge, Ensemble out, List<Bloc> blocs) {
         // Le flanc qui est en haut au sol reste en haut dans ses bras : il ne se retourne pas en montant.
         Pose pose = blocs.getFirst().pose;
         float[] tombe = pose.cubes.p.tombe().faces();
@@ -631,40 +570,14 @@ public final class PortageClient {
         float k = Math.min(1, Math.min(1.5F / (s1 - s0), 0.6F / (h1 - h0))), sm = (s0 + s1) / 2, bas = h0, dos = w0;
         Matrix4f tourne = new Matrix4f().rotateX(0.25F);
         Vector3f main = new Vector3f(0, -MAIN.y + 0.06F, MAIN.z + 0.24F).div(ECHELLE * k);
-        Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(sm - s, bas - h * sens, dos - w * sens)).add(main);
-        for (Bloc b : blocs) out.ajoute(plie(b, null, cote(charge, b.pose, f), RAIDE));
-        return k;
-    }
-
-    /** À la 1re personne, quelqu'un à deux jambes : elles passent par-dessus les épaules, une dans chaque main ; le reste est dans le dos. */
-    private static void jambes(Charge charge, Pose forme, int cote) {
-        float fin = 0;
-        for (CarcasseClient.Double m : forme.l) for (int i = 0; i < m.debout().length; i += 8) fin = Math.max(fin, m.debout()[i] * cote);
-        final float demi = fin, prise = fin - 0.22F, wm = 0;
-        charge.taille = Math.min(1, 1F / fin);
-        for (int c = -1; c <= 1; c += 2) {
-            final int g = c;
-            float h0 = 0, w0 = 0;
-            int n = 0;
-            for (CarcasseClient.Double m : forme.l) for (int i = 0; i < m.debout().length; i += 8) if (m.debout()[i] * cote > fin * 0.6F && (m.debout()[i + 2] - wm) * g > 0) {
-                h0 += m.debout()[i + 1];
-                w0 += m.debout()[i + 2];
-                n++;
-            }
-            if (n == 0) continue;
-            // Les bras qui pendent ne sont pas des jambes.
-            final float pied = h0 / n;
-            // De quel côté de l'écran arrive cette jambe.
-            float x = cote * g;
-            Matrix4f tourne = new Matrix4f().rotateY(x * 0.25F).rotateX(0.5F).rotateY(-cote * Mth.HALF_PI);
-            Vector3f main = tenu(charge, x), ancre = tourne.transformPosition(new Vector3f(-prise * cote, -h0 / n, -w0 / n));
-            Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(-s, -h, -w)).sub(ancre).add(main);
-            for (Bloc b : blocs(forme)) {
-                Garde ici = (s, h, w) -> (b.w1 - b.w0 > 0.3F ? w - wm : b.w() - wm) * g > 0 && Math.abs(b.h() - pied) < 0.25F;
-                Garde vu = (s, h, w) -> s * cote > demi * 0.22F;
-                charge.bouts.ajoute(plie(b, (s, h, w) -> ici.garde(s, h, w) && vu.garde(s, h, w), f, RAIDE));
-            }
+        Vector3f buste = new Vector3f(0, 0.5F, -0.2F);
+        tient(charge, buste.y);
+        for (int i = 0; i < 2; i++) {
+            Vector3f ou = i == 0 ? main : buste;
+            Forme f = (s, h, w) -> tourne.transformPosition(new Vector3f(sm - s, bas - h * sens, dos - w * sens)).add(ou);
+            for (Bloc b : blocs) (i == 0 ? charge.bouts : charge.devant).ajoute(plie(b, cote(charge, b.pose, f), RAIDE));
         }
+        charge.taille = k;
     }
 
     private interface Hauteur {
@@ -722,7 +635,7 @@ public final class PortageClient {
         charge.mains[0].set(-0.42F, 0.62F, -0.24F);
         for (int i = 0; i < blocs.size(); i++) {
             Forme f = formes.get(i);
-            out.ajoute(plie(blocs.get(i), null, (s, h, w) -> {
+            out.ajoute(plie(blocs.get(i), (s, h, w) -> {
                 Vector3f p = f.place(s, h, w);
                 return new Vector3f(p.z - w0, p.x - s0, h0 - p.y);
             }, new Vector3f()));
@@ -731,10 +644,6 @@ public final class PortageClient {
 
     private interface Forme {
         Vector3f place(float s, float h, float w);
-    }
-
-    private interface Garde {
-        boolean garde(float s, float h, float w);
     }
 
     /** Pour une bête à quatre pattes : la hauteur de son ventre, celle de son dos, et sa demi-largeur. Null pour les autres. */
@@ -786,51 +695,15 @@ public final class PortageClient {
         return max * (z1 - z0) / nz < dos - ventre ? null : new float[]{ventre, dos, large};
     }
 
-    /** La main de ce côté : sur les pattes, sans dépasser la longueur du bras. */
-    private static void attrape(Charge charge, Epaules e, int c) {
-        Vector3f epaule = new Vector3f(c == 0 ? -0.3125F : 0.3125F, 0.125F, 0), mieux = null;
-        int cote = c == 0 ? 1 : -1;
-        for (float w = 0.1F; w < e.loin - 0.04F; w += 0.03F) {
-            Vector3f q = e.patte(cote, e.entre * 0.5F, w > Epaules.GENOU).place(cote > 0 ? e.avant : e.arriere, e.entre * 0.5F, w).add(0, e.bas, 0);
-            if (q.distance(epaule) < PRISE + 0.1F) mieux = q;
-        }
-        if (mieux != null && mieux.distance(epaule) > 0.25F) charge.mains[c].set(mieux);
-    }
-
-    /** Un cube mis à sa place, d'un bloc ; seulement ce que {@code garde} accepte (null : tout), par petits carreaux. */
-    private static @Nullable Souple plie(Bloc bloc, @Nullable Garde garde, Forme forme, Vector3f poids) {
-        float[] f = bloc.m.f();
-        List<float[]> out = new ArrayList<>();
-        List<int[]> teintes = new ArrayList<>();
-        for (int q = 0; q + 32 <= f.length; q += 32) {
-            int a = garde == null ? 1 : Mth.clamp(Mth.ceil(Math.max(cote(f, q, 0, 1), cote(f, q, 3, 2)) / CARREAU), 1, 12), b = garde == null ? 1 : Mth.clamp(Mth.ceil(Math.max(cote(f, q, 0, 3), cote(f, q, 1, 2)) / CARREAU), 1, 12);
-            for (int i = 0; i < a; i++) for (int j = 0; j < b; j++) {
-                float[][] v = new float[4][8];
-                for (int k = 0; k < 4; k++) {
-                    float x = (i + (k == 1 || k == 2 ? 1 : 0)) / (float) a, y = (j + (k > 1 ? 1 : 0)) / (float) b;
-                    for (int l = 0; l < 8; l++) v[k][l] = Mth.lerp(y, Mth.lerp(x, f[q + l], f[q + 8 + l]), Mth.lerp(x, f[q + 24 + l], f[q + 16 + l]));
-                }
-                if (garde != null && !garde.garde((v[0][0] + v[2][0]) / 2, (v[0][1] + v[2][1]) / 2, (v[0][2] + v[2][2]) / 2)) continue;
-                float[] r = new float[32];
-                int[] t = new int[12];
-                for (int k = 0; k < 4; k++) {
-                    Vector3f p = forme.place(v[k][0], v[k][1], v[k][2]), n = forme.place(v[k][0] + v[k][3], v[k][1] + v[k][4], v[k][2] + v[k][5]).sub(p);
-                    if (n.lengthSquared() < 1.0E-6F) n.set(0, -1, 0);
-                    n.normalize();
-                    float[] w = {p.x / ECHELLE, p.y / ECHELLE, p.z / ECHELLE, n.x, n.y, n.z, v[k][6], v[k][7]};
-                    System.arraycopy(w, 0, r, k * 8, 8);
-                    System.arraycopy(bloc.m.i(), q / 8 * 3, t, k * 3, 3);
-                }
-                out.add(r);
-                teintes.add(t);
-            }
-        }
-        if (out.isEmpty()) return null;
-        float[] r = new float[out.size() * 32];
-        int[] t = new int[out.size() * 12];
-        for (int k = 0; k < out.size(); k++) {
-            System.arraycopy(out.get(k), 0, r, k * 32, 32);
-            System.arraycopy(teintes.get(k), 0, t, k * 12, 12);
+    /** Un cube mis à sa place, d'un bloc. */
+    private static Souple plie(Bloc bloc, Forme forme, Vector3f poids) {
+        float[] f = bloc.m.f().clone();
+        for (int i = 0; i < f.length; i += 8) {
+            Vector3f p = forme.place(f[i], f[i + 1], f[i + 2]), n = forme.place(f[i] + f[i + 3], f[i + 1] + f[i + 4], f[i + 2] + f[i + 5]).sub(p);
+            if (n.lengthSquared() < 1.0E-6F) n.set(0, -1, 0);
+            n.normalize();
+            float[] w = {p.x / ECHELLE, p.y / ECHELLE, p.z / ECHELLE, n.x, n.y, n.z};
+            System.arraycopy(w, 0, f, i, 6);
         }
         // Où est ce cube au sol.
         int[] points = bloc.pose.cubes.points.get(bloc.cube);
@@ -841,12 +714,7 @@ public final class PortageClient {
             ici[k * 3 + 1] = p.y;
             ici[k * 3 + 2] = p.z;
         }
-        return new Souple(new CarcasseClient.Morceau(bloc.m.type(), r, t), poids, Rigide.entre(ici, 3, bloc.pose.cubes.p.tombe().faces(), 3, points), bloc.cube == bloc.pose.cubes.tronc, forme.place(1, 0, 0).sub(forme.place(0, 0, 0)).normalize());
-    }
-
-    private static float cote(float[] f, int q, int a, int b) {
-        float x = f[q + a * 8] - f[q + b * 8], y = f[q + a * 8 + 1] - f[q + b * 8 + 1], z = f[q + a * 8 + 2] - f[q + b * 8 + 2];
-        return Mth.sqrt(x * x + y * y + z * z);
+        return new Souple(new CarcasseClient.Morceau(bloc.m.type(), f, bloc.m.i()), poids, Rigide.entre(ici, 3, bloc.pose.cubes.p.tombe().faces(), 3, points), bloc.cube == bloc.pose.cubes.tronc, forme.place(1, 0, 0).sub(forme.place(0, 0, 0)).normalize());
     }
 
     /** Un cube du corps ; combien il ballotte de haut en bas, d'avant en arrière et de côté, et en tournant ; et où il est au sol (null : une simple ligne). */
@@ -861,8 +729,7 @@ public final class PortageClient {
         /** De combien il pivotait et roulait à l'image d'avant : il ne change pas de sens en route. */
         float lacet = Float.NaN, roule = Float.NaN;
 
-        void ajoute(@Nullable Souple d) {
-            if (d == null) return;
+        void ajoute(Souple d) {
             l.add(d);
             if (d.sol != null && (d.tronc || tronc == null)) {
                 tronc = d.sol;
@@ -871,20 +738,13 @@ public final class PortageClient {
         }
     }
 
-    /** Sur les épaules : les deux bouts battent, les pattes se balancent, le milieu tient presque en place. */
-    private static Vector3f poids(Bloc b) {
-        float s = b.s(), bout = Math.max(0, Math.abs(s) - 0.22F), patte = Math.max(0, b.w() - 0.2F);
-        bout = bout * bout * 2.2F / (1 + bout);
-        return new Vector3f(0.12F + bout, 0.05F + 0.25F * bout + 0.35F * patte, -Math.signum(s) * bout);
-    }
-
     /** Le même angle, au plus près de celui d'avant. */
     private static float suite(float avant, float angle) {
         float d = Mth.wrapDegrees((Float.isNaN(avant) ? angle : angle - avant) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
         return Float.isNaN(avant) ? d : avant + d;
     }
 
-    /** {@code arc} : de combien il passe au-dessus de l'épaule quand on le charge. */
+    /** {@code arc} : de combien il monte au-dessus du chemin le plus court. */
     private static void dessine(PoseStack ps, MultiBufferSource buffers, Charge c, Ensemble forme, float partiel, float pas, float arc, float monte, int lum) {
         float haut = Mth.lerp(partiel, c.mouAvant[0], c.mou[0]) + pas * 0.12F, long1 = Mth.lerp(partiel, c.mouAvant[1], c.mou[1]);
         float cote = Mth.lerp(partiel, c.mouAvant[2], c.mou[2]), tour = Mth.lerp(partiel, c.mouAvant[3], c.mou[3]);
@@ -1002,7 +862,7 @@ public final class PortageClient {
             model.body.z = avant;
             model.head.y = haut + bas;
             model.head.z = avant;
-            // Chaque main tient les pattes qui passent de son côté.
+            // Ses deux mains sont sous le corps.
             for (int i = 0; i < 2; i++) {
                 var bras = i == 0 ? model.rightArm : model.leftArm;
                 float cote = i == 0 ? -1 : 1;
@@ -1048,7 +908,7 @@ public final class PortageClient {
             bras.x = Mth.lerp(g, bras.x, epaule.x);
             bras.y = Mth.lerp(g, bras.y, epaule.y);
             bras.z = Mth.lerp(g, bras.z, epaule.z);
-            // La main suit le corps, du sol jusqu'à l'épaule.
+            // La main suit le corps, du sol jusqu'à sa place.
             Vec3 d = milieu(c).subtract(p.getPosition(partiel));
             Vector3f sol = DepeceurClient.repere(p, partiel).invert().transformPosition(d.toVector3f().add(0, 0.12F, 0)).add(i == 0 ? -4 : 4, 0, 0);
             if (vise[i] == null) {
@@ -1086,7 +946,7 @@ public final class PortageClient {
                 pose.mulPose(com.mojang.math.Axis.XP.rotation(Mth.sin(limbSwing * 0.6662F - 0.6F) * 0.3F * Math.min(1, limbSwingAmount)));
                 balance(pose, c, partialTick);
             } else getParentModel().body.translateAndRotate(pose);
-            dessine(pose, buffers, c, forme, partialTick, Mth.cos(limbSwing * 1.3324F) * Math.min(1, limbSwingAmount), c.pendu ? 0 : 0.7F, c.geste == Portage.RIEN ? 1 : monte(temps(c)), light);
+            dessine(pose, buffers, c, forme, partialTick, Mth.cos(limbSwing * 1.3324F) * Math.min(1, limbSwingAmount), c.pendu ? 0 : 0.1F, c.geste == Portage.RIEN ? 1 : monte(temps(c)), light);
             pose.popPose();
         }
     }
@@ -1129,24 +989,9 @@ public final class PortageClient {
                 ps.mulPose(com.mojang.math.Axis.XP.rotationDegrees(bas * 0.5F));
                 ps.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-35));
             }
-            boolean pattes = !charge.souleve.l.isEmpty();
-            if (pattes && monte < 0.8F) {
-                // Il le soulève entier dans ses bras, puis le passe par-dessus sa tête.
-                ps.pushPose();
-                float passe = doux((monte - 0.45F) / 0.35F);
-                ps.translate(0, passe * 1.3F, passe * 0.5F);
-                ps.scale(-ECHELLE * charge.tailleSouleve, -ECHELLE * charge.tailleSouleve, ECHELLE * charge.tailleSouleve);
-                dessine(ps, buffers, charge, charge.souleve, partiel, 0, 0.1F, Math.min(1, monte / 0.55F), lum);
-                ps.popPose();
-            }
-            if (!pattes || monte > 0.65F) {
-                // Ses pattes retombent de chaque côté de sa tête, dans ses mains.
-                if (pattes) ps.translate(0, 0.9F * (1 - doux((monte - 0.65F) / 0.3F)), 0);
-                ps.scale(charge.taille, charge.taille, charge.taille);
-                ps.scale(-ECHELLE, -ECHELLE, ECHELLE);
-                if (charge.pendu) balance(ps, charge, partiel);
-                dessine(ps, buffers, charge, charge.bouts, partiel, 0, charge.pendu ? 0 : 0.1F, pattes ? 1 : monte, lum);
-            }
+            ps.scale(-ECHELLE * charge.taille, -ECHELLE * charge.taille, ECHELLE * charge.taille);
+            if (charge.pendu) balance(ps, charge, partiel);
+            dessine(ps, buffers, charge, charge.bouts, partiel, 0, charge.pendu ? 0 : 0.1F, monte, lum);
             ps.popPose();
         }
         if (charge.bras) main.add(-0.04F, -0.1F, -0.02F);
@@ -1156,12 +1001,6 @@ public final class PortageClient {
             // Du sol à leur place, avec le corps.
             Vector3f sol = new Matrix4f(vue).invert().transformPosition(milieu(charge).subtract(event.getCamera().getPosition()).toVector3f().add(0, 0.2F, 0));
             float q = doux(monte);
-            if (!charge.souleve.l.isEmpty()) {
-                // Les mains montent avec lui au-dessus de la tête, puis redescendent.
-                q = doux(monte / 0.55F);
-                main.y += 0.45F * Mth.sin(Mth.PI * Mth.clamp((monte - 0.45F) / 0.5F, 0, 1));
-                gauche.y = main.y;
-            }
             main = atteint(sol, 1).lerp(main, q);
             if (gauche != null) gauche = atteint(sol, -1).lerp(gauche, q);
         }
@@ -1205,7 +1044,7 @@ public final class PortageClient {
 
     /** Il demande à le poser : assez près pour que ses mains l'accompagnent jusqu'au sol. */
     private static void demande(Charge c) {
-        PacketDistributor.sendToServer(new Portage.Poser(c.milieu.x, c.milieu.z, c.large + 0.5F, c.gauche));
+        PacketDistributor.sendToServer(new Portage.Poser(c.milieu.x, c.milieu.z, c.large + 0.5F, c.tourne));
     }
 
     /** Le vide entre lui et le corps qu'il va porter : il se penche et avance d'un pas, le corps ne glisse pas. */
