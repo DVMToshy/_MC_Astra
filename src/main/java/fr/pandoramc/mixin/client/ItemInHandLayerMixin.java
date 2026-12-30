@@ -37,6 +37,6 @@ public abstract class ItemInHandLayerMixin {
     @ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getMainHandItem()Lnet/minecraft/world/item/ItemStack;"))
     private ItemStack pandoramc$geste(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity) {
-        return PortClient.mainOccupee(entity) ? ItemStack.EMPTY : stack;
+        return PortClient.mainOccupee(entity) || fr.pandoramc.armes.Arc.deuxMains(entity) ? ItemStack.EMPTY : stack;
     }
 }

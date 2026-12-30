@@ -587,6 +587,7 @@ public final class PortClient {
 
         /** Là où le jeu dessinerait l'arme dans la main (voir ItemInHandLayer). */
         private static Matrix4f enMain(Player player, PlayerModel<?> model, ItemStack stack) {
+            if (fr.pandoramc.armes.Arc.est(stack) && player.getOffhandItem().isEmpty()) return ArcRendu.enMain(player, model);
             boolean gauche = player.getMainArm() == HumanoidArm.LEFT;
             PoseStack p = new PoseStack();
             model.translateToHand(player.getMainArm(), p);
@@ -605,7 +606,7 @@ public final class PortClient {
 
         private static Matrix4f melange(Matrix4f a, Matrix4f b, float k) {
             Vector3f ta = a.getTranslation(new Vector3f()), tb = b.getTranslation(new Vector3f());
-            Quaternionf qa = a.getNormalizedRotation(new Quaternionf()), qb = b.getNormalizedRotation(new Quaternionf());
+            Quaternionf qa = a.getUnnormalizedRotation(new Quaternionf()), qb = b.getUnnormalizedRotation(new Quaternionf());
             float ea = a.getScale(new Vector3f()).y, eb = b.getScale(new Vector3f()).y;
             return new Matrix4f().translation(ta.lerp(tb, k)).rotate(qa.slerp(qb, k)).scale(Mth.lerp(k, ea, eb));
         }

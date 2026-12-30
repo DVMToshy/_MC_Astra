@@ -271,6 +271,21 @@ public final class DeuxMainsClient {
         }
     }
 
+    /** Vrai pendant qu'on dessine nos bras de 1re personne. */
+    static boolean dessineBras() {
+        return drawingArms;
+    }
+
+    /** Un bras de 1re personne pour une autre arme (arc à poulies). */
+    static void bras(RenderHandEvent event, AbstractClientPlayer player, boolean droit, Vector3f main, Vector3f epaule) {
+        drawingArms = true;
+        try {
+            arm(event, player, droit, main, epaule);
+        } finally {
+            drawingArms = false;
+        }
+    }
+
     /** Un bras du joueur, la paume sur {@code hand}, qui vient de {@code shoulder} (un peu allongé pour sortir de l'écran). */
     private static void arm(RenderHandEvent event, AbstractClientPlayer player, boolean right, Vector3f hand, Vector3f shoulder) {
         PoseStack pose = event.getPoseStack();
