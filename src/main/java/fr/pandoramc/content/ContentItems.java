@@ -379,6 +379,7 @@ public final class ContentItems {
         if (id.equals("polaroid")) return new fr.pandoramc.polaroid.PolaroidItem(props.stacksTo(1));
         if (id.equals("photo_polaroid")) return new fr.pandoramc.polaroid.PhotoItem(props.stacksTo(1));
         if (id.startsWith(fr.pandoramc.armes.Arc.ID)) return new fr.pandoramc.armes.ArcItem(props, id.substring(fr.pandoramc.armes.Arc.ID.length()));
+        if (id.equals(fr.pandoramc.armes.Arc.ID_BOIS)) return new fr.pandoramc.armes.ArcItem(props, fr.pandoramc.armes.Arc.Genre.BOIS);
         if (id.equals(fr.pandoramc.armes.Arbalete.ID)) return new fr.pandoramc.armes.ArbaleteItem(props);
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         if (id.equals(fr.pandoramc.agriculture.Lance.ID)) return new fr.pandoramc.agriculture.Lance(props.stacksTo(1));

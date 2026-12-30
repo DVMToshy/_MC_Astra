@@ -232,7 +232,7 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
         SoundType s = level.getBlockState(hit.getBlockPos()).getSoundType(level, hit.getBlockPos(), this);
         boolean dur = s == SoundType.STONE || s == SoundType.METAL || s == SoundType.DEEPSLATE || s == SoundType.NETHER_BRICKS || s == SoundType.ANVIL
                 || s == SoundType.NETHERITE_BLOCK || s == SoundType.COPPER || s == SoundType.GLASS || s == SoundType.BASALT || s == SoundType.DEEPSLATE_BRICKS;
-        double chance = Arc.v("casse") / 100.0 * (dur ? 1 : 0.12) * Math.min(1, vitesse / 3);
+        double chance = Arc.v("casse") / 100.0 * (type() == Type.ARTISANALE ? 1.8 : 1) * (dur ? 1 : 0.12) * Math.min(1, vitesse / 3);
         if (random.nextDouble() >= chance) return;
         level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, getPickupItemStackOrigin()), getX(), getY(), getZ(), 8, 0.05, 0.05, 0.05, 0.08);
         level.playSound(null, getX(), getY(), getZ(), SoundEvents.SHIELD_BREAK, getSoundSource(), 0.5F, 1.7F);

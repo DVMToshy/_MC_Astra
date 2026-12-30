@@ -45,24 +45,49 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * Arc à poulies. La force à fournir monte vite, reste au maximum, puis les poulies basculent et on ne tient plus qu'une petite
  * partie du poids : on peut viser longtemps. L'énergie emmagasinée est la surface sous cette courbe, la vitesse de la flèche en
  * découle (masse, frottement de l'air, chute), et les points du viseur sont calculés avec le même vol.
- * Réglages : F6 › Systèmes › Armes › Arc à poulies.
+ * L'arc de survivant, en bois, n'a rien de tout cela : la force monte jusqu'à la joue, il tire moins fort et les bras fatiguent vite.
+ * Réglages : F6 › Systèmes › Armes › Arc à poulies et Arc de survivant.
  */
 public final class Arc {
-    public static final String ID = "arc_a_poulies", FICHE = "arc";
-    /** Allonge parcourue par la corde, en mètres ; part de l'énergie qui passe dans la flèche ; pesanteur, en blocs par tick². */
-    private static final double COURSE = 0.51, RENDEMENT = 0.8;
+    public static final String ID = "arc_a_poulies", ID_BOIS = "arc_de_survivant", FICHE = "arc";
+    /** Pesanteur, en blocs par tick². */
     public static final double PESANTEUR = 9.81 / 400;
-    /** Ticks pour sortir une flèche du carquois et l'encocher. */
-    public static final int ENCOCHER = 14;
     /** En dessous de cette allonge, relâcher ne tire pas : on détend. */
     public static final float MINI = 0.35F;
     /** Distances des trois points du viseur, en blocs. */
     public static final int[] POINTS = {20, 40, 60};
 
-    /** Les deux flèches et le carreau de l'arbalète ({@link Arbalete}) : masse en kg, frein de l'air par bloc, dégâts par rapport au réglage. */
+    /** Les deux sortes d'arc. */
+    public enum Genre {
+        POULIES(FICHE, 0.51, 0.8, 14), BOIS("arc_bois", 0.48, 0.68, 10);
+
+        final String fiche;
+        final double course, rendement;
+        /** Ticks pour sortir une flèche et l'encocher. */
+        public final int encocher;
+
+        Genre(String fiche, double course, double rendement, int encocher) {
+            this.fiche = fiche;
+            this.course = course;
+            this.rendement = rendement;
+            this.encocher = encocher;
+        }
+
+        /** Réglage propre à cet arc. */
+        public int v(String param) {
+            return AgriReglages.v(Impacts.PAGE, fiche, param);
+        }
+
+        public static Genre de(ItemStack stack) {
+            return stack.getItem() instanceof ArcItem a ? a.genre : POULIES;
+        }
+    }
+
+    /** Les flèches et le carreau de l'arbalète ({@link Arbalete}) : masse en kg, frein de l'air par bloc, dégâts par rapport au réglage. */
     public enum Type {
         CARBONE("fleche_carbone", 0.0259, 0.0021, 1F, false), CHASSE("fleche_de_chasse", 0.0302, 0.0027, 1.35F, true),
-        CARREAU("carreau", 0.0272, 0.0024, 1F, false);
+        CARREAU("carreau", 0.0272, 0.0024, 1F, false),
+        ARTISANALE("fleche_artisanale", 0.0330, 0.0034, 1.1F, false);
 
         public final String id;
         public final double masse, frein;
@@ -148,6 +173,15 @@ public final class Arc {
                 new Param("reste", "Une flèche perdue reste", 10, 1, 60, 1, " min")));
     }
 
+    static Fiche ficheBois() {
+        return new Fiche(Genre.BOIS.fiche, "Arc de survivant", ID_BOIS, java.util.List.of(
+                new Param("puissance", "Puissance", 45, 20, 80, 5, " livres"),
+                new Param("armer", "Temps pour tendre", 16, 6, 60, 2, " ticks"),
+                new Param("tenue", "Bras stables pendant", 2, 1, 30, 1, " s"),
+                new Param("tremble", "Tremblement", 100, 0, 300, 10, " %"),
+                new Param("vide", "Usure d’un tir à vide", 60, 0, 400, 10, " tirs")));
+    }
+
     public static int v(String param) {
         return AgriReglages.v(Impacts.PAGE, FICHE, param);
     }
@@ -160,37 +194,38 @@ public final class Arc {
     }
 
     /** Force à fournir à cette allonge (0 : corde au repos, 1 : à la joue), 1 = le plus dur. */
-    public static float force(float d) {
+    public static float force(Genre g, float d) {
+        if (g == Genre.BOIS) return (float) Math.pow(Mth.clamp(d, 0, 1), 0.85);
         float tenu = 1 - v("relache") / 100F;
         if (d < 0.22F) return doux(d / 0.22F);
         return d < 0.7F ? 1 : Mth.lerp(doux((d - 0.7F) / 0.3F), 1, tenu);
     }
 
     /** Vitesse au départ, en blocs par tick. */
-    public static double vitesse(Type type, float allonge) {
+    public static double vitesse(Genre g, Type type, float allonge) {
         if (type == Type.CARREAU) return Arbalete.v("vitesse") / 20.0;
         double surface = 0;
-        for (int i = 0; i < 64; i++) surface += force((i + 0.5F) / 64 * allonge) * allonge / 64;
-        double energie = v("puissance") * 4.448 * COURSE * surface * RENDEMENT;
+        for (int i = 0; i < 64; i++) surface += force(g, (i + 0.5F) / 64 * allonge) * allonge / 64;
+        double energie = g.v("puissance") * 4.448 * g.course * surface * g.rendement;
         return Math.sqrt(2 * energie / type.masse) / 20;
     }
 
     /** Dégâts au corps à cette vitesse : ils suivent l'élan de la flèche. */
     public static float degats(Type type, double vitesse) {
-        if (type == Type.CARREAU) return (float) (Arbalete.v("degats") * Math.min(1.2, vitesse / vitesse(type, 1)));
-        return (float) (v("degats") * type.degats * Math.min(1.2, vitesse * type.masse / (vitesse(Type.CARBONE, 1) * Type.CARBONE.masse)));
+        if (type == Type.CARREAU) return (float) (Arbalete.v("degats") * Math.min(1.2, vitesse / vitesse(Genre.POULIES, type, 1)));
+        return (float) (v("degats") * type.degats * Math.min(1.2, vitesse * type.masse / (vitesse(Genre.POULIES, Type.CARBONE, 1) * Type.CARBONE.masse)));
     }
 
     /** Allonge après ce temps passé à tirer la corde : plus lente là où c'est le plus dur. */
-    public static float allonge(float ticks) {
-        float t = ticks / Math.max(1, v("armer"));
+    public static float allonge(Genre g, float ticks) {
+        float t = ticks / Math.max(1, g.v("armer"));
         if (t <= 0) return 0;
         if (t >= 1) return 1;
         float total = 0;
-        for (int i = 0; i < 32; i++) total += 0.55F + force((i + 0.5F) / 32);
+        for (int i = 0; i < 32; i++) total += 0.55F + force(g, (i + 0.5F) / 32);
         float cumul = 0;
         for (int i = 0; i < 32; i++) {
-            float pas = (0.55F + force((i + 0.5F) / 32)) / total;
+            float pas = (0.55F + force(g, (i + 0.5F) / 32)) / total;
             if (cumul + pas >= t) return (i + (t - cumul) / pas) / 32;
             cumul += pas;
         }
@@ -198,8 +233,8 @@ public final class Arc {
     }
 
     /** Angle, en radians, entre le regard et l'endroit que touche la flèche à cette distance (vers le bas). */
-    public static double chute(Type type, double distance) {
-        double x = 0, y = -0.1, vx = vitesse(type, 1), vy = 0;
+    public static double chute(Genre g, Type type, double distance) {
+        double x = 0, y = -0.1, vx = vitesse(g, type, 1), vy = 0;
         for (int i = 0; i < 400; i++) {
             if (x + vx >= distance) {
                 double k = (distance - x) / vx;
