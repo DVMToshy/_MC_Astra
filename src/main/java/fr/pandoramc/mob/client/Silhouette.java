@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -42,11 +43,7 @@ final class Silhouette {
 
     /** {@code projection} : du repère de la caméra à l'écran. Null si on ne voit pas le corps. De tout près, on ne garde que ce qui est à l'écran. */
     static Silhouette de(LivingEntity corps, Vec3 place, Matrix4f projection, float partial, float ecranL, float ecranH) {
-        Faces faces = new Faces();
-        PoseStack stack = new PoseStack();
-        stack.translate(place.x, place.y, place.z);
-        Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps)
-                .render(corps, corps.getViewYRot(partial), partial, stack, type -> faces, LightTexture.FULL_BRIGHT);
+        Faces faces = faces(corps, place, partial);
         int n = faces.n / 12 * 4;
         if (n == 0) return null;
         float[] x = new float[n], y = new float[n];
@@ -69,6 +66,53 @@ final class Silhouette {
         Silhouette s = new Silhouette(min, max - min, faces, projection, ecranL, ecranH);
         s.remplit(x, y);
         return s;
+    }
+
+    private static Faces faces(LivingEntity corps, Vec3 place, float partial) {
+        Faces faces = new Faces();
+        PoseStack stack = new PoseStack();
+        stack.translate(place.x, place.y, place.z);
+        Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps)
+                .render(corps, corps.getViewYRot(partial), partial, stack, type -> faces, LightTexture.FULL_BRIGHT);
+        return faces;
+    }
+
+    /** Le milieu du corps couché, et le vide au sol entre sa peau et le joueur, en blocs (0 = il est dessus). */
+    record Place(Vec3 milieu, double ecart) {}
+
+    /** Mesuré sur la vraie peau : un corps couché sur le flanc dépasse beaucoup de sa boîte. Null si on ne sait pas. */
+    static Place place(LivingEntity corps, Player joueur) {
+        Faces faces;
+        try {
+            faces = faces(corps, corps.position().subtract(joueur.position()), 1F);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        float[] p = faces.points;
+        if (faces.n < 12) return null;
+        float x0 = Float.MAX_VALUE, y0 = x0, z0 = x0, x1 = -x0, y1 = -x0, z1 = -x0;
+        double pres = Double.MAX_VALUE;
+        for (int q = 0; q + 12 <= faces.n; q += 12) {
+            boolean gauche = false, droite = false;
+            for (int i = 0; i < 4; i++) {
+                int a = q + i * 3, b = q + (i + 1) % 4 * 3;
+                x0 = Math.min(x0, p[a]);
+                x1 = Math.max(x1, p[a]);
+                y0 = Math.min(y0, p[a + 1]);
+                y1 = Math.max(y1, p[a + 1]);
+                z0 = Math.min(z0, p[a + 2]);
+                z1 = Math.max(z1, p[a + 2]);
+                double dx = p[b] - p[a], dz = p[b + 2] - p[a + 2], l = dx * dx + dz * dz;
+                double t = l < 1.0E-9 ? 0 : Math.clamp(-(p[a] * dx + p[a + 2] * dz) / l, 0, 1);
+                pres = Math.min(pres, Math.hypot(p[a] + dx * t, p[a + 2] + dz * t));
+                double cote = p[a] * dz - p[a + 2] * dx;
+                gauche |= cote > 1.0E-6;
+                droite |= cote < -1.0E-6;
+            }
+            // Il a les pieds sous cette face.
+            if (gauche != droite) pres = 0;
+        }
+        return new Place(joueur.position().add((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.max(0, pres - joueur.getBbWidth() / 2));
     }
 
     private void remplit(float[] x, float[] y) {
@@ -107,7 +151,7 @@ final class Silhouette {
             epaisseurs[c] = bas[c] - haut[c];
         }
         // De tout près, la ligne de coupe doit rester à l'écran, au-dessus de la barre d'action.
-        float marge = ecranL * 0.14F, plafond = ecranH * 0.08F, plancher = ecranH * 0.76F;
+        float marge = ecranL * 0.14F, plafond = ecranH * 0.08F, plancher = ecranH * 0.68F;
         // La médiane plutôt que le maximum : une patte allongée ne doit pas compter pour l'épaisseur du corps.
         Arrays.sort(epaisseurs);
         float epais = Math.max(0.01F, epaisseurs[COLONNES / 2]);

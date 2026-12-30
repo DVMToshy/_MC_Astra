@@ -23,6 +23,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -48,6 +49,9 @@ public final class DepecageClient {
     private static final float ZONE_HALF = 0.13F;
     /** Les premiers instants, on ignore les clics (celui qui a lancé le mini-jeu). */
     private static final long GRACE_MS = 300;
+
+    /** Le vide qu'il laisse devant ses genoux. */
+    private static final double RECUL = 0.3;
 
     private static Game game = null;
 
@@ -95,6 +99,15 @@ public final class DepecageClient {
 
     public static void open(Corps.Open open) {
         if (game != null && game.result < 0) send(game, Corps.ABANDON);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || !(mc.level.getEntity(open.entity()) instanceof LivingEntity body)) return;
+        Silhouette.Place place = Silhouette.place(body, mc.player);
+        if ((place == null ? Corps.ecart(mc.player, body) : place.ecart()) > Corps.PORTEE) {
+            PacketDistributor.sendToServer(new Corps.Done(open.entity(), Corps.ABANDON));
+            mc.player.displayClientMessage(Component.literal(Corps.TROP_LOIN), true);
+            game = null;
+            return;
+        }
         game = new Game(open.entity(), open.cuts(), open.hunting() != 0);
         DepeceurClient.commence(open.entity());
         hud();
@@ -190,7 +203,7 @@ public final class DepecageClient {
             game = null;
             return;
         }
-        if (Corps.ecart(player, body) > Corps.PORTEE + Corps.MARGE || !holdsKnife(player) || g.bouge >= 5) {
+        if (Corps.ecart(player, body) > Corps.PORTEE + Corps.DEPASSE + Corps.MARGE || !holdsKnife(player) || g.bouge >= 5) {
             send(g, Corps.ABANDON);
             player.displayClientMessage(Component.literal("Dépeçage abandonné"), true);
             DepeceurClient.finit();
@@ -201,10 +214,12 @@ public final class DepecageClient {
             end(g, false);
             return;
         }
-        // Il s'agenouille : son regard va sur le corps.
-        if (now - g.startAt < 450) {
-            Vec3 d = body.position().add(body instanceof Morts.Cadavre ? MortsClient.centre(body) : Vec3.ZERO)
-                    .add(0, Math.min(body.getBbHeight(), body.getBbWidth()) * 0.4, 0).subtract(player.position().add(0, DepeceurClient.OEIL, 0));
+        // Il s'agenouille devant le corps, pas dedans, et son regard va dessus.
+        Silhouette.Place place = now - g.startAt < 700 ? Silhouette.place(body, player) : null;
+        if (place != null) {
+            Vec3 loin = player.position().subtract(place.milieu()).multiply(1, 0, 1);
+            if (place.ecart() < RECUL && loin.lengthSqr() > 1.0E-4) player.move(MoverType.SELF, loin.normalize().scale(0.14));
+            Vec3 d = place.milieu().subtract(player.position().add(0, DepeceurClient.OEIL, 0));
             float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F, pitch = (float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG);
             player.setYRot(player.getYRot() + Mth.wrapDegrees(yaw - player.getYRot()) * 0.3F);
             player.setXRot(Mth.lerp(0.3F, player.getXRot(), pitch));
@@ -249,7 +264,9 @@ public final class DepecageClient {
         if (forme == null || g.result >= 0) return;
         int x = lineX(g.lineX[g.done]);
         Vector3f p = forme.touche(x + 0.5F, top(x) + g.blade(Util.getMillis()) * height(x));
-        Vector3f appui = forme.touche(x - forme.largeur() * 0.24F, top(x) + 0.4F * height(x));
+        // Assez loin de la lame pour ne pas cacher la ligne, même sur un petit animal.
+        float gauche = Minecraft.getInstance().getWindow().getGuiScaledWidth() * 0.09F;
+        Vector3f appui = forme.touche(x - Math.max(forme.largeur() * 0.24F, gauche), top(x) + 0.4F * height(x));
         if (p != null) DepeceurClient.vise(p, appui);
     }
 

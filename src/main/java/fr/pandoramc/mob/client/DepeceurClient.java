@@ -162,7 +162,9 @@ public final class DepeceurClient {
         Geste g = mien();
         if (g == null) return;
         g.but = corps(pointe);
-        if (appui != null) g.appui = corps(appui);
+        // À côté du corps s'il est trop petit pour y poser la main.
+        if (appui == null) appui = new Vector3f(Minecraft.getInstance().gameRenderer.getMainCamera().getLeftVector()).mul(0.24F).add(pointe);
+        g.appui = corps(appui);
     }
 
     static void coupe(List<Vector3f> points) {

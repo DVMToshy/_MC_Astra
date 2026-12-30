@@ -54,6 +54,9 @@ public final class Corps {
 
     /** Il faut être tout près : un bloc entre le joueur et le corps. */
     public static final double PORTEE = 1.0;
+    /** Couché, un gros animal dépasse de sa boîte : le client mesure la distance à sa vraie peau, le serveur s'arrête à cette limite. */
+    public static final double DEPASSE = 0.8;
+    public static final String TROP_LOIN = "Approche-toi : il faut être à 1 bloc du corps.";
     /** Un peu de marge une fois commencé : le corps ou le joueur peut être poussé. */
     public static final double MARGE = 0.5;
 
@@ -154,8 +157,8 @@ public final class Corps {
             player.displayClientMessage(Component.literal("Rien à récupérer sur ce corps."), true);
             return;
         }
-        if (ecart(player, body) > PORTEE) {
-            player.displayClientMessage(Component.literal("Approche-toi : il faut être à 1 bloc du corps."), true);
+        if (ecart(player, body) > PORTEE + DEPASSE) {
+            player.displayClientMessage(Component.literal(TROP_LOIN), true);
             return;
         }
         Lock l = LOCKS.get(body.getUUID());
@@ -255,7 +258,7 @@ public final class Corps {
             PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), payload.entity(), FIN, List.of()));
             String id = id(body);
             if (id == null || !body.isDeadOrDying() || body.isRemoved() || payload.result() == ABANDON) return;
-            if (ecart(player, body) > PORTEE + 2 * MARGE) return;
+            if (ecart(player, body) > PORTEE + DEPASSE + 2 * MARGE) return;
             Butin.Entry entry = Butin.of(body, id);
             boolean ok = payload.result() == OK
                     && level.getGameTime() - l.since() >= (long) entry.coupes() * MIN_TICKS_PER_CUT;
