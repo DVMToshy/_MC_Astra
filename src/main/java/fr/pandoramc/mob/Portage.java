@@ -51,8 +51,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * Porter un mob mort sur les épaules, avec ou sans sa peau : clic droit à main nue sur le corps pour le charger, clic droit
- * pour le poser devant soi. Le corps entier est gardé sur le joueur (même s'il se déconnecte) et repart tel quel : ce qui était
+ * Porter un mob mort sur les épaules, avec ou sans sa peau : clic droit à main nue sur le corps pour le charger ; clic droit,
+ * Maj + clic ou un objet pris en main pour le poser devant soi. Les deux gestes durent un instant, sans bouger, et tout le monde les voit. Le corps entier est gardé sur le joueur (même s'il se déconnecte) et repart tel quel : ce qui était
  * dépecé ou découpé le reste. Plus il est gros, plus on marche lentement ; on ne court pas, on ne frappe pas, mais on ouvre les portes.
  */
 public final class Portage {
@@ -62,6 +62,16 @@ public final class Portage {
             () -> AttachmentType.builder(() -> new CompoundTag()).serialize(CompoundTag.CODEC, t -> !t.isEmpty()).build());
     private static final ResourceLocation POIDS = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "portage");
     private static final String LOURD = "pandoramc_lourd";
+
+    /** Ce que fait le porteur : rien de spécial, il charge le corps, il le pose. */
+    public static final int RIEN = 0, LEVE = 1, POSE = 2;
+    /** Durée de ces gestes, en ticks. */
+    public static final int DUREE = 26;
+
+    /** Un geste en cours : jusqu'à quand, et où est (ou sera) le corps au sol. */
+    private record Action(int geste, long fin, Vec3 lieu, float cap) {}
+
+    private static final java.util.Map<java.util.UUID, Action> ACTIONS = new java.util.HashMap<>();
 
     /** Côté client : ce que porte un joueur (branché par le client). */
     public static Consumer<Vue> vue = v -> {};
@@ -96,29 +106,45 @@ public final class Portage {
         // Un lièvre ne pèse rien, une vache est au plus lourd.
         double gros = body.getBbWidth() * body.getBbWidth() * body.getBbHeight();
         tag.putFloat(LOURD, (float) Math.clamp(0.08 + 0.3 * Math.sqrt(gros), 0.1, 0.6));
+        Action a = new Action(LEVE, player.level().getGameTime() + DUREE, body.position(), body.yBodyRot);
         body.discard();
         player.setData(PORTE, tag);
+        ACTIONS.put(player.getUUID(), a);
         player.setSprinting(false);
         peser(player);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1F, 0.7F);
-        player.displayClientMessage(Component.literal("Clic droit pour poser le corps."), true);
-        envoie(player);
+        player.displayClientMessage(Component.literal("Clic droit, Maj + clic ou un objet en main : poser le corps."), true);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), tag, LEVE, a.lieu, a.cap));
     }
 
     private static void peser(ServerPlayer player) {
         AttributeInstance vitesse = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (vitesse == null) return;
-        if (porte(player)) vitesse.addOrUpdateTransientModifier(new AttributeModifier(POIDS, -player.getData(PORTE).getFloat(LOURD), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        // Pendant qu'il le charge ou le pose, il ne bouge pas.
+        if (porte(player)) vitesse.addOrUpdateTransientModifier(new AttributeModifier(POIDS, ACTIONS.containsKey(player.getUUID()) ? -1 : -player.getData(PORTE).getFloat(LOURD), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         else vitesse.removeModifier(POIDS);
     }
 
-    /** Pose le corps devant lui ; à ses pieds s'il n'y a pas la place. */
+    /** Il se met à genoux pour le poser ; le corps n'est au sol qu'à la fin du geste. */
+    private static void commencePose(ServerPlayer player) {
+        if (!porte(player) || ACTIONS.containsKey(player.getUUID())) return;
+        Action a = new Action(POSE, player.level().getGameTime() + DUREE, place(player, player.serverLevel()), player.getYRot() + 90);
+        ACTIONS.put(player.getUUID(), a);
+        peser(player);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 0.6F);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), new CompoundTag(), POSE, a.lieu, a.cap));
+    }
+
+    /** Pose le corps devant lui, tout de suite ; à ses pieds s'il n'y a pas la place. */
     private static void poser(ServerPlayer player) {
+        poser(player, place(player, player.serverLevel()), player.getYRot() + 90);
+    }
+
+    private static void poser(ServerPlayer player, Vec3 lieu, float sens) {
+        ACTIONS.remove(player.getUUID());
         if (!porte(player)) return;
         CompoundTag tag = player.getData(PORTE).copy();
         ServerLevel level = player.serverLevel();
-        Vec3 lieu = place(player, level);
-        float sens = player.getYRot() + 90;
         Entity e = EntityType.loadEntityRecursive(tag, level, x -> {
             x.moveTo(lieu.x, lieu.y, lieu.z, sens, 0);
             x.setDeltaMovement(Vec3.ZERO);
@@ -155,7 +181,7 @@ public final class Portage {
 
     private static void handlePoser(Poser p, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player) poser(player);
+            if (context.player() instanceof ServerPlayer player) commencePose(player);
         });
     }
 
@@ -166,7 +192,32 @@ public final class Portage {
         if (!(event.getEntity() instanceof ServerPlayer player) || !porte(player)) return;
         if (player.isSprinting()) player.setSprinting(false);
         // Il s'écroule, monte dans un véhicule… : le corps tombe.
-        if (Coma.actif(player) || player.isPassenger() || player.isSpectator() || player.isSleeping()) poser(player);
+        if (Coma.actif(player) || player.isPassenger() || player.isSpectator() || player.isSleeping()) {
+            poser(player);
+            return;
+        }
+        Action a = ACTIONS.get(player.getUUID());
+        if (a == null) {
+            // Un objet en main : il lui faut ses deux mains, il pose le corps.
+            if (!player.getMainHandItem().isEmpty()) commencePose(player);
+        } else if (player.level().getGameTime() >= a.fin || a.lieu.distanceToSqr(player.position()) > 36) {
+            ACTIONS.remove(player.getUUID());
+            if (a.geste == POSE && a.lieu.distanceToSqr(player.position()) <= 36) poser(player, a.lieu, a.cap);
+            else peser(player);
+        }
+    }
+
+    /** Les mains prises, ce qu'il ramasse va dans son sac, pas dans sa main. */
+    @SubscribeEvent
+    public static void onRamasse(net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre event) {
+        var sac = event.getPlayer().getInventory();
+        if (!event.getPlayer().level().isClientSide && porte(event.getPlayer()) && sac.getFreeSlot() == sac.selected && sac.getSlotWithRemainingSpace(event.getItemEntity().getItem()) == -1)
+            event.setCanPickup(net.neoforged.neoforge.common.util.TriState.FALSE);
+    }
+
+    @SubscribeEvent
+    public static void onPart(PlayerEvent.PlayerLoggedOutEvent event) {
+        ACTIONS.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -234,10 +285,19 @@ public final class Portage {
         PacketDistributor.sendToPlayer(p, vue(p));
     }
 
-    /** Serveur → joueurs autour : le corps que porte ce joueur (vide : plus rien). */
-    public record Vue(int joueur, CompoundTag corps) implements CustomPacketPayload {
+    /** Serveur → joueurs autour : le corps que porte ce joueur (vide : plus rien, sauf s'il est en train de le poser), son geste, et où est le corps au sol. */
+    public record Vue(int joueur, CompoundTag corps, int geste, Vec3 lieu, float cap) implements CustomPacketPayload {
         public static final Type<Vue> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "portage_vue"));
-        public static final StreamCodec<ByteBuf, Vue> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Vue::joueur, ByteBufCodecs.COMPOUND_TAG, Vue::corps, Vue::new);
+        public static final StreamCodec<ByteBuf, Vue> STREAM_CODEC = StreamCodec.of((b, v) -> {
+            ByteBufCodecs.VAR_INT.encode(b, v.joueur);
+            ByteBufCodecs.COMPOUND_TAG.encode(b, v.corps);
+            b.writeByte(v.geste);
+            b.writeDouble(v.lieu.x).writeDouble(v.lieu.y).writeDouble(v.lieu.z).writeFloat(v.cap);
+        }, b -> new Vue(ByteBufCodecs.VAR_INT.decode(b), ByteBufCodecs.COMPOUND_TAG.decode(b), b.readByte(), new Vec3(b.readDouble(), b.readDouble(), b.readDouble()), b.readFloat()));
+
+        public Vue(int joueur, CompoundTag corps) {
+            this(joueur, corps, RIEN, Vec3.ZERO, 0);
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

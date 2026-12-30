@@ -53,6 +53,11 @@ public abstract class CameraMixin {
             setPosition(depece);
             return;
         }
+        Vec3 porte = fr.pandoramc.mob.client.PortageClient.oeil(entity, detached, position, partial);
+        if (porte != null) {
+            setPosition(porte);
+            return;
+        }
         SerrageClient.Vue v = SerrageClient.camera(position, yRot, xRot);
         if (v != null) {
             setPosition(v.oeil());
