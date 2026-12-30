@@ -68,6 +68,9 @@ public final class Mobs {
     public static final DeferredHolder<SoundEvent, SoundEvent> SIPHON_VIDE = sound("siphon.vide");
     public static final DeferredHolder<SoundEvent, SoundEvent> SIPHON_PLEIN = sound("siphon.plein");
     public static final DeferredHolder<SoundEvent, SoundEvent> DEFIBRILLATEUR_DECHARGE = sound("defibrillateur.decharge");
+    /** Bon et mauvais code tapés sur un digicode. */
+    public static final DeferredHolder<SoundEvent, SoundEvent> DIGICODE_REUSSITE = sound("digicode.reussite");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DIGICODE_ECHEC = sound("digicode.echec");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(

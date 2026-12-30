@@ -3,8 +3,10 @@ package fr.pandoramc.content.client;
 import org.lwjgl.glfw.GLFW;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.content.DigicodeBlockEntity;
 import fr.pandoramc.content.Keypad;
 import fr.pandoramc.content.SafeAdmin;
+import fr.pandoramc.mob.Mobs;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -159,7 +161,11 @@ public class KeypadScreen extends Screen {
         result = ok;
         status = text;
         resultAt = Util.getMillis();
-        if (minecraft != null) {
+        if (minecraft == null) return;
+        if (minecraft.level != null && minecraft.level.getBlockEntity(pos) instanceof DigicodeBlockEntity) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                    ok ? Mobs.DIGICODE_REUSSITE.get() : Mobs.DIGICODE_ECHEC.get(), 1F, 0.7F));
+        } else {
             minecraft.getSoundManager().play(ok ? SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, 1.6F)
                     : SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS, 0.7F));
         }

@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 
 import fr.pandoramc.PandoraMC;
 import fr.pandoramc.immobilier.Logement;
+import fr.pandoramc.mob.Mobs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -304,11 +305,12 @@ public final class Digicodes {
                     be.setEtat(level, DigicodeBlock.REFUS);
                     level.scheduleTick(be.getBlockPos(), be.getBlockState().getBlock(), ROUGE);
                 }
-                level.playSound(null, be.getBlockPos(), SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.BLOCKS, 0.8F, 0.6F);
+                // Celui qui tape l'entend déjà par son écran (KeypadScreen) : ici, c'est pour les autres.
+                level.playSound(player, be.getBlockPos(), Mobs.DIGICODE_ECHEC.get(), SoundSource.BLOCKS, 0.8F, 1F);
                 return false;
             }
         }
-        level.playSound(null, be.getBlockPos(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.BLOCKS, 0.7F, 1.8F);
+        level.playSound(player, be.getBlockPos(), Mobs.DIGICODE_REUSSITE.get(), SoundSource.BLOCKS, 0.8F, 1F);
         ouvrir(player, level, be);
         return true;
     }
