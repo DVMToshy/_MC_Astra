@@ -65,10 +65,12 @@ public final class DepeceurClient {
     /** Dans le modèle des couteaux : hauteur de la prise et de la pointe. */
     private static final float PRISE = 3, POINTE = 25;
     /** À la 1re personne : longueur du couteau, et taille des bras. */
-    private static final float LAME_VUE = 0.44F, FIN = 0.58F, PIXEL = 0.9375F / 16;
+    private static final float LAME_VUE = 0.5F, FIN = 0.7F, PIXEL = 0.9375F / 16;
     private static final Matrix4f MODELE = new Matrix4f().scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
     private static final ResourceLocation BLANC = ResourceLocation.withDefaultNamespace("block/white_concrete");
     private static final DustParticleOptions SANG = new DustParticleOptions(new Vector3f(0.45F, 0.03F, 0.03F), 0.6F);
+
+    private static final RenderType TACHES = PeauClient.rendu("taches");
 
     private static final class Geste {
         final ClientLevel level;
@@ -79,6 +81,9 @@ public final class DepeceurClient {
         /** Pointe du couteau et main posée, par rapport au corps : où elles vont, et où elles sont. */
         @Nullable Vector3f but, pointe, appui, main;
         List<Vector3f> trace = List.of();
+        int coupes = 0;
+        /** De 0 à 1 : il tire sur la peau. */
+        float effort = 0;
 
         Geste(ClientLevel level, int corps, boolean moi) {
             this.level = level;
@@ -97,6 +102,7 @@ public final class DepeceurClient {
             long now = Util.getMillis();
             float dt = now - image;
             image = now;
+            effort += (PeauClient.tension(corps) - effort) * (1 - (float) Math.exp(-dt / 140));
             Vector3f vers = but;
             float c = (now - coupeA) / COUPE_MS;
             // Une coupe : la lame descend d'un trait le long de l'entaille.
@@ -239,6 +245,7 @@ public final class DepeceurClient {
     private static void coupe(Geste g, List<Vector3f> points) {
         g.coupeA = Util.getMillis();
         g.trace = points;
+        g.coupes++;
         if (points.size() < 2) return;
         Entity corps = g.level.getEntity(g.corps);
         if (corps == null) return;
@@ -381,7 +388,7 @@ public final class DepeceurClient {
     }
 
     /** Le couteau, de la main à la pointe ; {@code taille} : ce que vaut un bloc du modèle de l'objet. */
-    private static void couteau(PoseStack ps, MultiBufferSource buffers, int lum, Player p, Vector3f prise, Vector3f pointe, Vector3f fil, float taille) {
+    private static void couteau(PoseStack ps, MultiBufferSource buffers, int lum, Player p, Vector3f prise, Vector3f pointe, Vector3f fil, float taille, float sang) {
         ItemStack stack = couteau(p);
         if (stack.isEmpty()) return;
         Vector3f y = new Vector3f(pointe).sub(prise).normalize();
@@ -395,6 +402,12 @@ public final class DepeceurClient {
         ps.mulPose(new Matrix4f(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, prise.x, prise.y, prise.z, 1)
                 .scale(taille).translate(0, (8 - PRISE) / 16, 0.5F / 16));
         Minecraft.getInstance().getItemRenderer().renderStatic(p, stack, ItemDisplayContext.NONE, false, ps, buffers, p.level(), lum, OverlayTexture.NO_OVERLAY, 0);
+        if (sang > 0.02F) {
+            // Du sang des deux côtés de la lame, de plus en plus haut.
+            VertexConsumer vc = buffers.getBuffer(TACHES);
+            float bas = 13.5F - 11 * sang;
+            for (int i = -1; i <= 1; i += 2) face(ps, vc, 0.3F * i, bas, -1.9F, 0.3F * i, bas, 0.7F, 0.3F * i, 14.3F, 0.4F, 0.3F * i, 14.3F, -1.3F, 0.4F + 0.2F * i, lum);
+        }
         ps.popPose();
     }
 
@@ -419,7 +432,7 @@ public final class DepeceurClient {
             if (g.pointe != null && corps != null) pointe.lerp(modele(player, corps, g.pointe, partialTick), g.force());
             pose.pushPose();
             pose.scale(1 / 16F, 1 / 16F, 1 / 16F);
-            couteau(pose, buffers, light, player, prise, pointe, new Vector3f(0, 1, -0.2F), LAME * 16 / (POINTE - PRISE));
+            couteau(pose, buffers, light, player, prise, pointe, new Vector3f(0, 1, -0.2F), LAME * 16 / (POINTE - PRISE), sang(g));
             pose.popPose();
         }
     }
@@ -431,7 +444,9 @@ public final class DepeceurClient {
     public static Vec3 oeil(Entity entity, boolean dehors, Vec3 position, float partiel) {
         Geste g = dehors || GESTES.isEmpty() ? null : GESTES.get(entity.getId());
         if (g == null || entity != Minecraft.getInstance().player || entity.isPassenger()) return null;
-        return position.lerp(entity.getPosition(partiel).add(0, OEIL, 0), g.force());
+        // Il se penche sur le corps, et part un peu en arrière quand il tire la peau.
+        Vec3 devant = Vec3.directionFromRotation(0, entity.getViewYRot(partiel)).scale(0.2 - 0.1 * g.effort);
+        return position.lerp(entity.getPosition(partiel).add(devant).add(0, OEIL, 0), g.force());
     }
 
     @SubscribeEvent
@@ -497,44 +512,89 @@ public final class DepeceurClient {
                 .setColor(couleur).setUv(s.getU(0.5F), s.getV(0.5F)).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lum).setNormal(ps.last(), 0, 1, 0);
     }
 
-    /** Nos deux bras viennent du bas de l'écran : l'un tient le couteau, l'autre tend la peau. */
+    /** Nos deux bras montent du bas de l'écran, coudes pliés : l'un tient le couteau, l'autre tend la peau. */
     private static void mesBras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, Geste g, Vec3 camera, float partiel) {
         Entity corps = g.level.getEntity(g.corps);
         g.avance();
         float k = g.force(), bas = 0.6F * (1 - k);
         int lum = LevelRenderer.getLightColor(p.level(), BlockPos.containing(p.getX(), p.getY() + 0.8, p.getZ()));
-        Matrix4f vue = new Matrix4f().rotation(Minecraft.getInstance().gameRenderer.getMainCamera().rotation());
-        float cote = droitier(p) ? 1 : -1;
+        Matrix4f vue = new Matrix4f().rotation(Minecraft.getInstance().gameRenderer.getMainCamera().rotation()), retour = new Matrix4f(vue).invert();
+        float cote = droitier(p) ? 1 : -1, sang = sang(g);
+        // Tout est posé dans le repère de la vue : x à droite, y en haut, z vers nous.
         Vector3f o = corps == null ? null : corps.getPosition(partiel).subtract(camera).toVector3f();
-        Vector3f pointe = vue.transformPosition(new Vector3f(0.1F * cote, -0.25F, -0.8F));
-        if (g.pointe != null && o != null) pointe.lerp(new Vector3f(g.pointe).add(o), k);
-        pointe.add(vue.transformDirection(new Vector3f(g.secousse() * 0.05F, 0, 0)));
-        Vector3f epaule = vue.transformPosition(new Vector3f(0.45F * cote, -0.42F - bas, -0.12F));
-        // Le manche revient vers nous, un peu en haut et de côté, pour laisser voir la ligne de coupe.
-        Vector3f manche = new Vector3f(epaule).sub(pointe).normalize().mul(0.55F).add(vue.transformDirection(new Vector3f(0.75F * cote, 0.42F, 0))).normalize();
+        Vector3f pointe = new Vector3f(0.1F * cote, -0.25F, -0.8F);
+        if (g.pointe != null && o != null) pointe.lerp(retour.transformPosition(new Vector3f(g.pointe).add(o)), k);
+        pointe.x += g.secousse() * 0.05F;
+        // Le manche part de côté et vers nous : la main reste à droite de la ligne de coupe, sous le regard.
+        Vector3f manche = new Vector3f(0.82F * cote, -0.12F - 0.35F * pointe.y, 0.5F).normalize();
         Vector3f prise = new Vector3f(manche).mul(LAME_VUE).add(pointe);
         PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
-        bras(ps, buffers, p, rendu, vue, epaule, prise, cote, lum);
-        couteau(ps, buffers, lum, p, prise, pointe, new Vector3f(0, -1, 0), LAME_VUE * 16 / (POINTE - PRISE));
-        Vector3f main = vue.transformPosition(new Vector3f(-0.3F * cote, -0.35F - bas, -0.7F));
-        if (g.main != null && o != null) main.lerp(new Vector3f(g.main).add(o), k);
-        bras(ps, buffers, p, rendu, vue, vue.transformPosition(new Vector3f(-0.45F * cote, -0.42F - bas, -0.12F)), main, -cote, lum);
+        bras(ps, buffers, p, rendu, vue, new Vector3f(prise), cote, bas, lum, sang);
+        couteau(ps, buffers, lum, p, vue.transformPosition(new Vector3f(prise)), vue.transformPosition(new Vector3f(pointe)), vue.transformDirection(new Vector3f(0, -1, 0)), LAME_VUE * 16 / (POINTE - PRISE), sang);
+        Vector3f main = new Vector3f(-0.3F * cote, -0.35F - bas, -0.7F);
+        if (g.main != null && o != null) main.lerp(retour.transformPosition(new Vector3f(g.main).add(o)), k);
+        // Quand la peau résiste, le bras tremble un peu.
+        main.y += g.effort * 0.006F * Mth.sin(Util.getMillis() / 23F);
+        bras(ps, buffers, p, rendu, vue, main, -cote, bas, lum, sang);
     }
 
-    /** Un bras, de l'épaule hors de l'écran à la main ; il s'allonge un peu s'il le faut. */
-    private static void bras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, PlayerRenderer rendu, Matrix4f vue, Vector3f epaule, Vector3f main, float cote, int lum) {
-        Vector3f y = new Vector3f(main).sub(epaule);
-        float taille = PIXEL * FIN, longueur = Math.max(1, y.length() / (12 * taille));
+    /** Un bras, de l'épaule sous l'écran au coude, puis à la main. */
+    private static void bras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, PlayerRenderer rendu, Matrix4f vue, Vector3f main, float cote, float bas, int lum, float sang) {
+        Vector3f epaule = new Vector3f(0.4F * cote, -0.62F - bas, 0.1F), u = new Vector3f(main).sub(epaule);
+        float d = u.length(), l = Math.max(12 * PIXEL * FIN, d * 0.54F);
+        u.normalize();
+        // Le coude sort vers le bas et le dehors.
+        Vector3f coude = new Vector3f(0.55F * cote, -1, 0);
+        coude.sub(new Vector3f(u).mul(coude.dot(u))).normalize().mul(Mth.sqrt(Math.max(0, l * l - d * d / 4)));
+        coude.add(new Vector3f(u).mul(d / 2)).add(epaule);
+        vue.transformPosition(coude);
+        vue.transformPosition(epaule);
+        Vector3f bout = vue.transformPosition(new Vector3f(main));
+        // Le haut du bras est retourné : au coude, c'est la manche qu'on voit.
+        os(ps, buffers, p, rendu, vue, coude, epaule, cote, lum, 0);
+        os(ps, buffers, p, rendu, vue, coude, bout, cote, lum, sang);
+    }
+
+    /** Un bras de Minecraft posé d'un point à un autre, la main au bout. */
+    private static void os(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, PlayerRenderer rendu, Matrix4f vue, Vector3f de, Vector3f vers, float cote, int lum, float sang) {
+        Vector3f y = new Vector3f(vers).sub(de);
+        float taille = PIXEL * FIN, longueur = Math.max(1, y.length() / (11 * taille));
         y.normalize();
         Vector3f z = vue.transformDirection(new Vector3f(0, -1, -1));
         z.sub(new Vector3f(y).mul(z.dot(y))).normalize();
-        Vector3f x = new Vector3f(y).cross(z), o = new Vector3f(main).sub(new Vector3f(y).mul(BRAS * taille * longueur));
+        Vector3f x = new Vector3f(y).cross(z), o = new Vector3f(vers).sub(new Vector3f(y).mul(BRAS * taille * longueur));
         ps.pushPose();
         // Le jeu dessine le bras autour de sa propre épaule.
         ps.mulPose(new Matrix4f(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, o.x, o.y, o.z, 1)
-                .scale(16 * taille, 16 * taille * longueur, 16 * taille).translate(0.3125F * cote, -0.125F, 0));
+                .scale(16 * taille, 16 * taille * longueur, 16 * taille));
+        ps.pushPose();
+        ps.translate(0.3125F * cote, -0.125F, 0);
         if (cote > 0) rendu.renderRightHand(ps, buffers, lum, p);
         else rendu.renderLeftHand(ps, buffers, lum, p);
         ps.popPose();
+        if (sang > 0.02F) {
+            // Le sang monte des doigts vers le poignet.
+            boolean fin = p.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+            float a = (cote > 0 ? fin ? -2 : -3 : -1) - 0.32F, b = (cote > 0 ? 1 : fin ? 2 : 3) + 0.32F, c = 2.32F, h = 10.32F, w = h - 1.5F - 5.5F * sang;
+            VertexConsumer vc = buffers.getBuffer(TACHES);
+            face(ps, vc, a, w, -c, b, w, -c, b, h, -c, a, h, -c, 0, lum);
+            face(ps, vc, a, w, c, b, w, c, b, h, c, a, h, c, 0.3F, lum);
+            face(ps, vc, a, w, -c, a, w, c, a, h, c, a, h, -c, 0.6F, lum);
+            face(ps, vc, b, w, -c, b, w, c, b, h, c, b, h, -c, 0.15F, lum);
+            face(ps, vc, a, h, -c, b, h, -c, b, h, c, a, h, c, 0.45F, lum);
+        }
+        ps.popPose();
+    }
+
+    /** Une face tachée de sang, en pixels de modèle ; les deux derniers points sont du côté le plus taché. */
+    private static void face(PoseStack ps, VertexConsumer vc, float x0, float y0, float z0, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float u, int lum) {
+        Vector3f n = new Vector3f(x1 - x0, y1 - y0, z1 - z0).cross(x3 - x0, y3 - y0, z3 - z0).normalize();
+        float[][] p = {{x0, y0, z0, 0, 0}, {x1, y1, z1, 0.25F, 0}, {x2, y2, z2, 0.25F, 1}, {x3, y3, z3, 0, 1}};
+        for (float[] q : p) vc.addVertex(ps.last(), q[0] / 16, q[1] / 16, q[2] / 16).setColor(0xFFFFFFFF).setUv(u + q[3], q[4]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lum).setNormal(ps.last(), n.x, n.y, n.z);
+    }
+
+    /** Combien de sang il a sur les mains et la lame, de 0 à 1. */
+    private static float sang(Geste g) {
+        return Math.max(PeauClient.part(g.corps), Math.min(1, 0.25F * g.coupes));
     }
 }
