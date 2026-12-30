@@ -114,6 +114,11 @@ public final class Logement {
         return ((b.tous | (i == null ? 0 : i.droits())) & droit) == droit || p instanceof ServerPlayer sp && ItemEditsNetwork.canEdit(sp);
     }
 
+    /** Ce joueur peut-il construire (et brancher un digicode) à cet endroit ? */
+    public static boolean peutConstruire(Player p, BlockPos pos) {
+        return peut(p, chez(p.level(), pos), CONSTRUIRE);
+    }
+
     /** Vrai (et on le lui dit) si ce joueur n'a pas ce droit ici. */
     private static boolean interdit(Player p, BlockPos pos, int droit) {
         Bien b = chez(p.level(), pos);
@@ -163,6 +168,7 @@ public final class Logement {
     /** Le droit qu'il faut pour cliquer sur ce bloc, 0 s'il ne fait rien. */
     private static int besoin(Level level, BlockPos pos, BlockState state) {
         Block b = state.getBlock();
+        if (b instanceof fr.pandoramc.content.DigicodeBlock || b instanceof fr.pandoramc.content.PorteBlindee) return 0;   // connaître le code suffit
         if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock || b instanceof ButtonBlock || b instanceof LeverBlock) return PORTES;
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof Container || be instanceof DoorBlockEntity || Fridges.estFroid(level, pos) || fr.pandoramc.loot.Loot.forBlock(b) != null

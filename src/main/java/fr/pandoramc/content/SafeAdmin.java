@@ -41,13 +41,14 @@ public final class SafeAdmin {
 
     private SafeAdmin() {}
 
-    /** Un coffre dans la liste : position, nom du propriétaire, a-t-il un propriétaire, a-t-il un code. */
-    public record Entry(GlobalPos pos, String owner, boolean hasOwner, boolean code) {
+    /** Un coffre dans la liste : position, nom du propriétaire, a-t-il un propriétaire, a-t-il un code, est-ce un digicode. */
+    public record Entry(GlobalPos pos, String owner, boolean hasOwner, boolean code, boolean digicode) {
         public static final StreamCodec<ByteBuf, Entry> STREAM_CODEC = StreamCodec.composite(
                 GlobalPos.STREAM_CODEC, Entry::pos,
                 ByteBufCodecs.stringUtf8(64), Entry::owner,
                 ByteBufCodecs.BOOL, Entry::hasOwner,
                 ByteBufCodecs.BOOL, Entry::code,
+                ByteBufCodecs.BOOL, Entry::digicode,
                 Entry::new);
     }
 
@@ -114,7 +115,7 @@ public final class SafeAdmin {
         MinecraftServer server = player.server;
         List<Entry> list = new ArrayList<>();
         Safes.get(server).all().forEach((pos, safe) ->
-                list.add(new Entry(pos, ownerName(server, safe.owner()), safe.owner() != null, safe.code())));
+                list.add(new Entry(pos, ownerName(server, safe.owner()), safe.owner() != null, safe.code(), safe.digicode())));
         list.sort(Comparator.comparing((Entry e) -> e.owner().toLowerCase(Locale.ROOT)).thenComparing(e -> e.pos().pos()));
         PacketDistributor.sendToPlayer(player, new ListPayload(list));
     }
@@ -144,13 +145,13 @@ public final class SafeAdmin {
     private static boolean act(ServerPlayer player, ServerLevel level, BlockPos pos, int action, String code) {
         level.getChunk(pos);   // charge la zone du coffre si personne n'y est
         BlockState state = level.getBlockState(pos);
-        if (!(state.getBlock() instanceof ContentDoorBlock) || !(level.getBlockEntity(pos) instanceof DoorBlockEntity entity)) {
+        if (!(level.getBlockEntity(pos) instanceof ACode entity)) {
             Safes.remove(level, pos);
-            player.displayClientMessage(Component.literal("Ce coffre-fort n'existe plus."), true);
+            player.displayClientMessage(Component.literal("Ce coffre-fort ou digicode n'existe plus."), true);
             return false;
         }
         String owner = ownerName(level.getServer(), entity.owner());
-        String of = entity.owner() == null ? "coffre sans propriétaire" : "coffre de " + owner;
+        String of = (entity instanceof DigicodeBlockEntity ? "digicode" : "coffre") + (entity.owner() == null ? " sans propriétaire" : " de " + owner);
         switch (action) {
             case SET_CODE -> {
                 if (!code.matches("[0-9]{4}")) return false;
@@ -166,6 +167,7 @@ public final class SafeAdmin {
             case TELEPORT -> {
                 // Devant la porte, tourné vers le coffre.
                 Direction front = state.getValue(ContentDoorBlock.FACING);
+                if (state.getBlock() instanceof PorteBlindee) front = front.getOpposite();   // dehors, côté digicode
                 BlockPos to = pos.relative(front);
                 player.teleportTo(level, to.getX() + 0.5, to.getY(), to.getZ() + 0.5, front.getOpposite().toYRot(), 10F);
                 player.displayClientMessage(Component.literal("Téléporté au " + of), true);

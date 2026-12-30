@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * Bloc-entité des blocs qui s'ouvrent : garde l'animation de la porte côté client,
  * et côté serveur empêche de recliquer pendant qu'elle bouge.
  */
-public class DoorBlockEntity extends BlockEntity {
+public class DoorBlockEntity extends BlockEntity implements ACode {
     /** Serveur : pas de nouveau clic avant ce moment (temps du monde). */
     long busyUntil;
     /** Serveur : après un mauvais code, pas de nouvel essai avant ce moment (contre les essais en rafale). */
@@ -89,7 +89,8 @@ public class DoorBlockEntity extends BlockEntity {
         return items;
     }
 
-    UUID owner() {
+    @Override
+    public UUID owner() {
         return owner;
     }
 
@@ -107,14 +108,16 @@ public class DoorBlockEntity extends BlockEntity {
     }
 
     /** Menu staff : nouveau code (le propriétaire ne change pas). */
-    void setCodeByStaff(String code) {
+    @Override
+    public void setCodeByStaff(String code) {
         this.code = code;
         setChanged();
         track();
     }
 
     /** Menu staff : plus de code, le propriétaire en choisira un nouveau à son prochain clic. */
-    void clearCode() {
+    @Override
+    public void clearCode() {
         code = "";
         setChanged();
         track();
@@ -135,7 +138,7 @@ public class DoorBlockEntity extends BlockEntity {
     /** Tient à jour la liste des coffres-forts du menu staff. */
     private void track() {
         if (level instanceof ServerLevel server && getBlockState().getBlock() instanceof ContentDoorBlock block && block.door().code() && !block.door().enigme()) {
-            Safes.update(server, worldPosition, owner, hasCode());
+            Safes.update(server, worldPosition, owner, hasCode(), false);
         }
     }
 

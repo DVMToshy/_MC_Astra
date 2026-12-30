@@ -16,7 +16,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /**
- * Pavé numérique des blocs à code (coffre-fort) : le serveur ouvre l'écran, le joueur envoie le code tapé,
+ * Pavé numérique des blocs à code (coffre-fort, digicode) : le serveur ouvre l'écran, le joueur envoie le code tapé,
  * le serveur répond (bon ou mauvais) et ouvre la porte. Le code reste sur le serveur.
  */
 public final class Keypad {
@@ -97,6 +97,7 @@ public final class Keypad {
     /** Vérifie (ou enregistre) le code et ouvre la porte s'il est bon. */
     private static boolean check(ServerPlayer player, Level level, BlockPos pos, boolean set, String code) {
         if (!level.isLoaded(pos) || player.distanceToSqr(Vec3.atCenterOf(pos)) > 8 * 8) return false;
+        if (level.getBlockEntity(pos) instanceof DigicodeBlockEntity digicode) return Digicodes.saisie(player, player.serverLevel(), digicode, set, code);
         if (!(level.getBlockState(pos).getBlock() instanceof ContentDoorBlock block) || !block.door().code()) return false;
         if (!(level.getBlockEntity(pos) instanceof DoorBlockEntity entity) || !code.matches("[0-9]{4}")) return false;
         if (set) {

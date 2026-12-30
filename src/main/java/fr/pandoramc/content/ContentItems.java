@@ -103,6 +103,15 @@ public final class ContentItems {
         for (JsonElement element : readIndex("blocks.json")) {
             JsonObject json = element.getAsJsonObject();
             String id = json.get("id").getAsString();
+            if (json.has("porte")) {
+                // Porte blindée : une vraie porte de deux blocs, ouverte par un digicode.
+                var porte = Digicodes.porte(id, json);
+                ItemEdits.remember(json, "block");
+                ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>())
+                        .add(PandoraMC.ITEMS.register(id, () -> new net.minecraft.world.item.DoubleHighBlockItem(porte.get(), itemProperties(json))));
+                blocks++;
+                continue;
+            }
             DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> {
                 ContentBlock b = createBlock(json);
                 b.setSwaps(swap(json, "poser"), swap(json, "retirer"));
@@ -134,6 +143,7 @@ public final class ContentItems {
             if (json.has("cadre")) fr.pandoramc.cadre.Cadres.add(block);
             if (json.has("drapeau")) fr.pandoramc.blason.Drapeaux.add(block);
             if (json.has("amenager")) fr.pandoramc.tente.Tentes.add(block);
+            if (json.has("digicode")) Digicodes.add(block);
             boolean catalogue = json.has("catalogue") && json.get("catalogue").getAsBoolean();
             if (catalogue) fr.pandoramc.catalogue.Catalogues.add(block);
             boolean immobilier = json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean();
@@ -274,6 +284,7 @@ public final class ContentItems {
         if (json.has("amenager")) return fr.pandoramc.tente.TenteBlock.fromJson(props, box, json.getAsJsonArray("amenager"));
         if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
         if (json.has("sonnette") && json.get("sonnette").getAsBoolean()) return new fr.pandoramc.immobilier.SonnetteBlock(props, box);
+        if (json.has("digicode")) return new DigicodeBlock(props, box);
         if (json.has("cadre")) return new fr.pandoramc.cadre.CadreBlock(props, box, json.has("cadre_vide") ? json.get("cadre_vide").getAsString() : null,
                 json.has("indice") ? json.get("indice").getAsString() : null);
         if (json.has("drapeau")) return new fr.pandoramc.blason.DrapeauBlock(props, box);
