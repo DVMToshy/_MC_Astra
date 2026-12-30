@@ -59,7 +59,6 @@ public class PandoraMCClient {
         // Porte des blocs qui s'ouvrent (coffre-fort) : modèle à part, dessiné tourné autour de sa charnière.
         modEventBus.addListener(DoorRenderer::registerModels);
         modEventBus.addListener(fr.pandoramc.content.client.PorteBlindeeRenderer::registerModels);
-        modEventBus.addListener(fr.pandoramc.content.client.PorteBlindeeRenderer::couleurs);
         modEventBus.addListener(fr.pandoramc.epave.client.EpaveModel::registerModels);
         // Générateurs : pièces montées ajoutées au modèle, avant l'agrandissement des plus gros.
         modEventBus.addListener(fr.pandoramc.generateur.client.GeneratorModel::wrap);

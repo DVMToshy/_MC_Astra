@@ -46,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Digicodes et portes à code. Un digicode ouvre la porte à laquelle il est relié : une porte en fer, ou la porte blindée
- * ({@link PorteBlindee}). Une porte double s'ouvre en entier. Plusieurs digicodes du même joueur peuvent commander la même porte
+ * ({@link PorteBlindee}), qui a aussi son propre digicode intégré. Une porte double s'ouvre en entier. Plusieurs digicodes du même joueur peuvent commander la même porte
  * (un dehors, un dedans) : ils ont alors le même code. Le code se choisit une fois, ensuite seul le staff le change (menu F6).
  */
 public final class Digicodes {
@@ -107,7 +107,12 @@ public final class Digicodes {
         BlockPos q = porte.relative(gauche ? f.getClockWise() : f.getCounterClockWise());
         BlockState t = level.getBlockState(q);
         return t.is(s.getBlock()) && t.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER && t.getValue(DoorBlock.FACING) == f
-                && t.getValue(DoorBlock.HINGE) != s.getValue(DoorBlock.HINGE) ? q : null;
+                && t.getValue(DoorBlock.HINGE) != s.getValue(DoorBlock.HINGE) && memeProprietaire(level, porte, q) ? q : null;
+    }
+
+    /** Deux portes blindées de joueurs différents, côte à côte, ne forment pas une porte double : chacun la sienne. */
+    private static boolean memeProprietaire(Level level, BlockPos a, BlockPos b) {
+        return !(level.getBlockEntity(a) instanceof PorteBlindeeEntity x) || !(level.getBlockEntity(b) instanceof PorteBlindeeEntity y) || java.util.Objects.equals(x.owner(), y.owner());
     }
 
     /** Tous les battants de la porte (1 ou 2), vide si elle n'est plus là. */
@@ -159,7 +164,7 @@ public final class Digicodes {
 
     private static void relier(ServerPlayer player, ServerLevel level, DigicodeBlockEntity be, BlockPos porte) {
         // La porte d'avant ne reste pas ouverte.
-        if (be.getBlockState().getValue(DigicodeBlock.ETAT) == DigicodeBlock.OUVERT) fermer(level, be);
+        if (be.etat() == DigicodeBlock.OUVERT) fermer(level, be);
         String code = "";
         for (DigicodeBlockEntity d : digicodes(level, battants(level, porte))) if (d != be && d.hasCode()) code = d.code();
         be.setPorte(porte);
@@ -189,6 +194,26 @@ public final class Digicodes {
         }
         if (choisie != null) relier(player, level, be, choisie);
         else dire(player, "Pas de porte en fer ou blindée à côté : Maj + clic droit sur le digicode, puis clic droit sur la porte.");
+    }
+
+    /** Une porte blindée vient d'être posée, avec son digicode : même code que son autre battant ou que ses digicodes au mur. */
+    static void porte(ServerPlayer player, ServerLevel level, PorteBlindeeEntity be) {
+        be.setOwner(player.getUUID());
+        for (DigicodeBlockEntity d : groupe(level, be)) {
+            if (d == be || !d.hasCode() || !d.canManage(player)) continue;
+            be.setCode(d.code());
+            dire(player, "Porte double : même code que l'autre battant.");
+            return;
+        }
+        dire(player, "Clic droit sur la porte pour choisir son code.");
+    }
+
+    /** Clic sur la porte blindée : le digicode dehors, le volant dedans (il ouvre sans code). */
+    static void clicPorte(ServerPlayer player, ServerLevel level, PorteBlindeeEntity be, boolean dedans) {
+        if (dedans && be.etat() != DigicodeBlock.OUVERT) {
+            level.playSound(null, be.getBlockPos(), SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.7F, 0.6F);
+            ouvrir(player, level, be);
+        } else clic(player, level, be);
     }
 
     /** Un bloc à poser en main (sauf un digicode ou une porte, qu'on tient souvent encore après les avoir posés). */
@@ -250,7 +275,7 @@ public final class Digicodes {
         } else if (!be.hasCode()) {
             if (be.canManage(player)) Keypad.open(player, be.getBlockPos(), true);
             else dire(player, "Ce digicode n'a pas encore de code.");
-        } else if (be.getBlockState().getValue(DigicodeBlock.ETAT) == DigicodeBlock.OUVERT) {
+        } else if (be.etat() == DigicodeBlock.OUVERT) {
             fermer(level, be);   // déjà ouverte : un clic la referme tout de suite
         } else Keypad.open(player, be.getBlockPos(), false);
     }
@@ -266,8 +291,8 @@ public final class Digicodes {
             if (!be.code().equals(code)) {
                 // Tous les digicodes de la porte attendent, sinon on essaierait deux fois plus vite.
                 for (DigicodeBlockEntity d : groupe(level, be)) d.lockedUntil = level.getGameTime() + 20;
-                if (be.getBlockState().getValue(DigicodeBlock.ETAT) != DigicodeBlock.OUVERT) {
-                    etat(level, be, DigicodeBlock.REFUS);
+                if (be.etat() != DigicodeBlock.OUVERT) {
+                    be.setEtat(level, DigicodeBlock.REFUS);
                     level.scheduleTick(be.getBlockPos(), be.getBlockState().getBlock(), ROUGE);
                 }
                 level.playSound(null, be.getBlockPos(), SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.BLOCKS, 0.8F, 0.6F);
@@ -275,19 +300,19 @@ public final class Digicodes {
             }
         }
         level.playSound(null, be.getBlockPos(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.BLOCKS, 0.7F, 1.8F);
+        ouvrir(player, level, be);
+        return true;
+    }
+
+    /** Ouvre la porte pour quelques secondes. */
+    private static void ouvrir(ServerPlayer player, ServerLevel level, DigicodeBlockEntity be) {
         bouger(level, be, player, true);
         for (DigicodeBlockEntity d : groupe(level, be)) {
-            etat(level, d, DigicodeBlock.OUVERT);
+            d.setEtat(level, DigicodeBlock.OUVERT);
             d.fermeture = level.getGameTime() + OUVERTURE;
             d.setChanged();
             level.scheduleTick(d.getBlockPos(), d.getBlockState().getBlock(), OUVERTURE);
         }
-        return true;
-    }
-
-    private static void etat(ServerLevel level, DigicodeBlockEntity be, int etat) {
-        BlockState s = level.getBlockState(be.getBlockPos());
-        if (s.getBlock() instanceof DigicodeBlock && s.getValue(DigicodeBlock.ETAT) != etat) level.setBlock(be.getBlockPos(), s.setValue(DigicodeBlock.ETAT, etat), Block.UPDATE_ALL);
     }
 
     private static void bouger(ServerLevel level, DigicodeBlockEntity be, @Nullable Player player, boolean ouvrir) {
@@ -302,13 +327,13 @@ public final class Digicodes {
         for (DigicodeBlockEntity d : groupe(level, be)) {
             d.fermeture = 0;
             d.setChanged();
-            etat(level, d, DigicodeBlock.ATTENTE);
+            d.setEtat(level, DigicodeBlock.ATTENTE);
         }
     }
 
     static void tick(ServerLevel level, DigicodeBlockEntity be) {
-        int etat = be.getBlockState().getValue(DigicodeBlock.ETAT);
-        if (etat == DigicodeBlock.REFUS) etat(level, be, DigicodeBlock.ATTENTE);
+        int etat = be.etat();
+        if (etat == DigicodeBlock.REFUS) be.setEtat(level, DigicodeBlock.ATTENTE);
         if (etat != DigicodeBlock.OUVERT) return;
         long reste = be.fermeture - level.getGameTime();
         // Rouverte entre-temps, zone de la porte pas chargée, ou quelqu'un dans le passage : on attend encore.
@@ -333,7 +358,7 @@ public final class Digicodes {
         }
         if (!refus) return;
         event.setCanceled(true);
-        dire(player, state.getBlock() instanceof DigicodeBlock ? "Ce digicode n'est pas à toi." : "Cette porte est gardée par un digicode.");
+        dire(player, state.getBlock() instanceof DigicodeBlock ? "Ce digicode n'est pas à toi." : "Cette porte n'est pas à toi.");
     }
 
     @SubscribeEvent

@@ -7,11 +7,13 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/** Propriétaire, code et porte d'un digicode. Tout reste sur le serveur : rien n'est envoyé aux joueurs. */
+/** Propriétaire, code et porte d'un digicode (au mur, ou intégré à une porte blindée : {@link PorteBlindeeEntity}). Tout reste sur le serveur : rien n'est envoyé aux joueurs. */
 public class DigicodeBlockEntity extends BlockEntity implements ACode {
     private UUID owner;
     private String code = "";
@@ -24,7 +26,22 @@ public class DigicodeBlockEntity extends BlockEntity implements ACode {
     long lockedUntil;
 
     public DigicodeBlockEntity(BlockPos pos, BlockState state) {
-        super(Digicodes.DIGICODE.get(), pos, state);
+        this(Digicodes.DIGICODE.get(), pos, state);
+    }
+
+    protected DigicodeBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
+    }
+
+    /** {@link DigicodeBlock#ATTENTE}, OUVERT ou REFUS. */
+    int etat() {
+        return getBlockState().getValue(DigicodeBlock.ETAT);
+    }
+
+    /** Change l'écran et les voyants, visibles par tous. */
+    void setEtat(ServerLevel level, int etat) {
+        BlockState s = level.getBlockState(worldPosition);
+        if (s.getBlock() instanceof DigicodeBlock && s.getValue(DigicodeBlock.ETAT) != etat) level.setBlock(worldPosition, s.setValue(DigicodeBlock.ETAT, etat), Block.UPDATE_ALL);
     }
 
     @Override

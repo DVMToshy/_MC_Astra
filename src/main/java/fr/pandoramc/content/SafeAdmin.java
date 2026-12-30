@@ -167,6 +167,7 @@ public final class SafeAdmin {
             case TELEPORT -> {
                 // Devant la porte, tourné vers le coffre.
                 Direction front = state.getValue(ContentDoorBlock.FACING);
+                if (state.getBlock() instanceof PorteBlindee) front = front.getOpposite();   // dehors, côté digicode
                 BlockPos to = pos.relative(front);
                 player.teleportTo(level, to.getX() + 0.5, to.getY(), to.getZ() + 0.5, front.getOpposite().toYRot(), 10F);
                 player.displayClientMessage(Component.literal("Téléporté au " + of), true);
