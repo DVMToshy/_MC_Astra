@@ -48,6 +48,11 @@ public abstract class CameraMixin {
             setPosition(d.oeil());
             return;
         }
+        Vec3 depece = fr.pandoramc.mob.client.DepeceurClient.oeil(entity, detached, position, partial);
+        if (depece != null) {
+            setPosition(depece);
+            return;
+        }
         SerrageClient.Vue v = SerrageClient.camera(position, yRot, xRot);
         if (v != null) {
             setPosition(v.oeil());

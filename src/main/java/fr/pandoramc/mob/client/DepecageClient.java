@@ -7,35 +7,27 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 
-import fr.pandoramc.carnet.Recipes;
 import fr.pandoramc.mob.Corps;
 import fr.pandoramc.mob.Morts;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -43,8 +35,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * Mini-jeu de dépeçage joué directement sur le cadavre, sans écran (Ethan) : une ligne de coupe en
  * pointillés est dessinée sur le corps, face au joueur, avec sa zone verte ; le couteau monte et descend
- * le long de la ligne. Clic gauche quand il passe dans le vert = une entaille. 3 ratés ou le temps écoulé :
- * le corps est abîmé. S'éloigner ou lâcher le couteau = abandon (on peut recommencer).
+ * le long de la ligne, tenu par le joueur à genoux ({@link DepeceurClient}). Clic gauche quand il passe dans le vert = une entaille. 3 ratés ou le temps écoulé :
+ * le corps est abîmé. Bouger ou lâcher le couteau = abandon (on peut recommencer).
  * Les coupes, ratés et le temps s'affichent dans la barre d'action.
  */
 public final class DepecageClient {
@@ -65,16 +57,17 @@ public final class DepecageClient {
         final int entity, cuts, maxMisses;
         final boolean hunting;
         final float zoneHalf;
-        final ItemStack knife;
         final long startAt = Util.getMillis();
         final float[] lineX, zone;
-        final List<float[]> gashes = new ArrayList<>();
         int done = 0, misses = 0;
         long cutAt = startAt;
         /** -1 en cours, 1 réussi, 0 raté ; affiché un instant avant de disparaître. */
         int result = -1;
         long endAt = 0, flashAt = -10_000;
         boolean flashOk = false, sent = false;
+        /** Les touches de déplacement ont été relâchées depuis le début, et depuis combien de ticks on appuie de nouveau. */
+        boolean relache = false;
+        int bouge = 0;
 
         Game(int entity, int cuts, boolean hunting) {
             this.entity = entity;
@@ -82,8 +75,6 @@ public final class DepecageClient {
             this.hunting = hunting;
             this.maxMisses = MAX_MISSES + (hunting ? 1 : 0);
             this.zoneHalf = ZONE_HALF * (hunting ? HUNT_ZONE : 1F);
-            ResourceLocation rl = ResourceLocation.tryParse(hunting ? Corps.HUNTING_KNIFE : Recipes.KNIFE);
-            this.knife = rl == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(rl));
             lineX = new float[this.cuts];
             zone = new float[this.cuts];
             var random = new java.util.Random(entity * 31L + startAt);
@@ -105,6 +96,7 @@ public final class DepecageClient {
     public static void open(Corps.Open open) {
         if (game != null && game.result < 0) send(game, Corps.ABANDON);
         game = new Game(open.entity(), open.cuts(), open.hunting() != 0);
+        DepeceurClient.commence(open.entity());
         hud();
     }
 
@@ -124,6 +116,7 @@ public final class DepecageClient {
     private static void end(Game g, boolean ok) {
         g.result = ok ? 1 : 0;
         g.endAt = Util.getMillis();
+        DepeceurClient.finit();
         send(g, ok ? Corps.OK : Corps.FAIL);
         hud();
     }
@@ -135,13 +128,14 @@ public final class DepecageClient {
         g.flashAt = now;
         g.flashOk = ok;
         if (ok) {
-            g.gashes.add(new float[]{g.lineX[g.done], g.zone[g.done]});
+            entaille(g);
             g.done++;
             g.cutAt = now;
             play(SoundEvents.SHEEP_SHEAR, 1.2F);
             if (g.done >= g.cuts) end(g, true);
         } else {
             g.misses++;
+            DepeceurClient.derape();
             play(SoundEvents.SLIME_SQUISH_SMALL, 0.7F);
             if (g.misses >= g.maxMisses) end(g, false);
         }
@@ -192,12 +186,14 @@ public final class DepecageClient {
         if (body == null) {
             // Le corps a disparu (temps écoulé, quelqu'un d'autre…) : rien à envoyer.
             g.sent = true;
+            DepeceurClient.finit();
             game = null;
             return;
         }
-        if (player.distanceToSqr(body) > 5 * 5 || !holdsKnife(player)) {
+        if (Corps.ecart(player, body) > Corps.PORTEE + Corps.MARGE || !holdsKnife(player) || g.bouge >= 5) {
             send(g, Corps.ABANDON);
             player.displayClientMessage(Component.literal("Dépeçage abandonné"), true);
+            DepeceurClient.finit();
             game = null;
             return;
         }
@@ -205,7 +201,56 @@ public final class DepecageClient {
             end(g, false);
             return;
         }
+        // Il s'agenouille : son regard va sur le corps.
+        if (now - g.startAt < 450) {
+            Vec3 d = body.position().add(body instanceof Morts.Cadavre ? MortsClient.centre(body) : Vec3.ZERO)
+                    .add(0, Math.min(body.getBbHeight(), body.getBbWidth()) * 0.4, 0).subtract(player.position().add(0, DepeceurClient.OEIL, 0));
+            float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F, pitch = (float) (-Mth.atan2(d.y, d.horizontalDistance()) * Mth.RAD_TO_DEG);
+            player.setYRot(player.getYRot() + Mth.wrapDegrees(yaw - player.getYRot()) * 0.3F);
+            player.setXRot(Mth.lerp(0.3F, player.getXRot(), pitch));
+        }
         if (player.tickCount % 4 == 0) hud();
+    }
+
+    /** À genoux, on ne marche pas : appuyer de nouveau sur une touche de déplacement arrête le dépeçage. */
+    @SubscribeEvent
+    public static void onMarche(MovementInputUpdateEvent event) {
+        Game g = game;
+        if (g == null || g.result >= 0) return;
+        Input i = event.getInput();
+        boolean marche = i.up || i.down || i.left || i.right;
+        g.relache |= !marche;
+        g.bouge = marche && g.relache ? g.bouge + 1 : 0;
+        i.forwardImpulse = i.leftImpulse = 0;
+        i.up = i.down = i.left = i.right = i.jumping = i.shiftKeyDown = false;
+    }
+
+    /** L'entaille reste sur la peau, là où le couteau est passé. */
+    private static void entaille(Game g) {
+        List<Vector3f> points = new ArrayList<>();
+        if (forme != null) {
+            int x = lineX(g.lineX[g.done]), h = height(x);
+            for (int k = -2; k <= 2; k++) {
+                Vector3f p = forme.touche(x + 0.5F, top(x) + (g.zone[g.done] + k * 0.08F) * h);
+                if (p != null) points.add(p);
+            }
+            // Pas de pont dans le vide entre une patte et le ventre : on garde le côté du milieu.
+            for (int k = points.size() / 2 + 1; k < points.size(); k++) if (Math.abs(points.get(k).length() - points.get(k - 1).length()) > 0.1F) points.subList(k, points.size()).clear();
+            for (int k = Math.min(points.size() - 1, 2); k > 0; k--) if (Math.abs(points.get(k).length() - points.get(k - 1).length()) > 0.1F) {
+                points.subList(0, k).clear();
+                break;
+            }
+        }
+        DepeceurClient.coupe(points);
+    }
+
+    /** La pointe du couteau est sur la peau, à la hauteur de la barre blanche. */
+    private static void pointe(Game g, LivingEntity body) {
+        if (forme == null || g.result >= 0) return;
+        int x = lineX(g.lineX[g.done]);
+        Vector3f p = forme.touche(x + 0.5F, top(x) + g.blade(Util.getMillis()) * height(x));
+        Vector3f appui = forme.touche(x - forme.largeur() * 0.24F, top(x) + 0.4F * height(x));
+        if (p != null) DepeceurClient.vise(p, appui);
     }
 
     /** Pendant le mini-jeu, le clic gauche coupe (au lieu de frapper) et le clic droit ne fait rien. */
@@ -276,6 +321,8 @@ public final class DepecageClient {
             // Un rendu particulier (autre mod) : le rectangle suffit.
             forme = null;
         }
+        DepeceurClient.repere(cam, body, partial);
+        pointe(g, body);
     }
 
     private static int lineX(float f) {
@@ -306,12 +353,6 @@ public final class DepecageClient {
         GuiGraphics gr = event.getGuiGraphics();
         long now = Util.getMillis();
         gr.pose().pushPose();
-        // Entailles déjà faites.
-        for (float[] gash : g.gashes) {
-            int gx = lineX(gash[0]), h = height(gx), gy = top(gx) + Math.round(gash[1] * h), half = Math.max(2, Math.round(h * 0.16F));
-            gr.fill(gx - 2, gy - half, gx + 2, gy + half, 0xE07A1010);
-            gr.fill(gx - 1, gy - half + 1, gx + 1, gy + half - 1, 0xFFC03030);
-        }
         if (g.result < 0 && g.done < g.cuts) {
             int lx = lineX(g.lineX[g.done]), y0 = top(lx), h = height(lx);
             for (int y = y0; y < y0 + h; y += 6) gr.fill(lx, y, lx + 1, Math.min(y + 3, y0 + h), 0xD0FFFFFF);
@@ -321,7 +362,6 @@ public final class DepecageClient {
             gr.fill(lx - 4, z1 - 1, lx + 5, z1, 0xFF3DBA6F);
             int ky = y0 + Math.round(g.blade(now) * h);
             gr.fill(lx - 7, ky, lx + 8, ky + 1, 0xFFFFFFFF);
-            if (!g.knife.isEmpty()) gr.renderItem(g.knife, lx + 6, ky - 14);
         }
         long since = now - g.flashAt;
         if (since < 250) {

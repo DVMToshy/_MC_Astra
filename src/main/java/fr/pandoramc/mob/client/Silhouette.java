@@ -2,7 +2,9 @@ package fr.pandoramc.mob.client;
 
 import java.util.Arrays;
 
+import org.joml.Intersectionf;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -25,13 +27,20 @@ final class Silhouette {
     private final float gauche, pas;
     private final float[] haut = new float[COLONNES], bas = new float[COLONNES];
     private int tronc0, tronc1;
+    private final Faces faces;
+    private final Matrix4f retour;
+    private final float ecranL, ecranH;
 
-    private Silhouette(float gauche, float largeur) {
+    private Silhouette(float gauche, float largeur, Faces faces, Matrix4f projection, float ecranL, float ecranH) {
+        this.faces = faces;
+        this.retour = new Matrix4f(projection).invert();
+        this.ecranL = ecranL;
+        this.ecranH = ecranH;
         this.gauche = gauche;
         this.pas = largeur / COLONNES;
     }
 
-    /** {@code projection} : du repère de la caméra à l'écran. Null si le corps n'est pas (entièrement) devant la caméra. */
+    /** {@code projection} : du repère de la caméra à l'écran. Null si on ne voit pas le corps. De tout près, on ne garde que ce qui est à l'écran. */
     static Silhouette de(LivingEntity corps, Vec3 place, Matrix4f projection, float partial, float ecranL, float ecranH) {
         Faces faces = new Faces();
         PoseStack stack = new PoseStack();
@@ -45,14 +54,19 @@ final class Silhouette {
         Vector4f v = new Vector4f();
         for (int i = 0; i < n; i++) {
             projection.transform(v.set(faces.points[i * 3], faces.points[i * 3 + 1], faces.points[i * 3 + 2], 1F));
-            if (v.w <= 0.05F) return null;
+            if (v.w <= 0.05F) {
+                x[i] = Float.NaN;
+                continue;
+            }
             x[i] = (v.x / v.w + 1) / 2 * ecranL;
             y[i] = (1 - v.y / v.w) / 2 * ecranH;
             min = Math.min(min, x[i]);
             max = Math.max(max, x[i]);
         }
+        min = Math.max(min, 0);
+        max = Math.min(max, ecranL);
         if (max - min < 1F) return null;
-        Silhouette s = new Silhouette(min, max - min);
+        Silhouette s = new Silhouette(min, max - min, faces, projection, ecranL, ecranH);
         s.remplit(x, y);
         return s;
     }
@@ -63,10 +77,13 @@ final class Silhouette {
         int[] nb = new int[COLONNES];
         for (int f = 0; f < faces; f++) {
             float a = Float.MAX_VALUE, b = -Float.MAX_VALUE;
+            boolean derriere = false;
             for (int i = f * 4; i < f * 4 + 4; i++) {
+                derriere |= Float.isNaN(x[i]);
                 a = Math.min(a, x[i]);
                 b = Math.max(b, x[i]);
             }
+            if (derriere || b < gauche) continue;
             int c1 = Math.min(COLONNES - 1, (int) ((b - gauche) / pas));
             for (int c = Math.max(0, (int) ((a - gauche) / pas)); c <= c1; c++) {
                 float cx = gauche + (c + 0.5F) * pas, h = Float.MAX_VALUE, l = -Float.MAX_VALUE;
@@ -89,12 +106,15 @@ final class Silhouette {
             if (nb[c] > 0) plusLong(c, traits[c], nb[c]);
             epaisseurs[c] = bas[c] - haut[c];
         }
+        // De tout près, la ligne de coupe doit rester à l'écran, au-dessus de la barre d'action.
+        float marge = ecranL * 0.14F, plafond = ecranH * 0.08F, plancher = ecranH * 0.76F;
         // La médiane plutôt que le maximum : une patte allongée ne doit pas compter pour l'épaisseur du corps.
         Arrays.sort(epaisseurs);
         float epais = Math.max(0.01F, epaisseurs[COLONNES / 2]);
         // Le tronc : la plus longue suite de colonnes épaisses.
         for (int c = 0, debut = -1; c <= COLONNES; c++) {
-            boolean dedans = c < COLONNES && bas[c] - haut[c] >= epais * TRONC;
+            boolean dedans = c < COLONNES && bas[c] - haut[c] >= epais * TRONC
+                    && gauche + c * pas >= marge && gauche + (c + 1) * pas <= ecranL - marge;
             if (dedans && debut < 0) debut = c;
             if (!dedans && debut >= 0) {
                 if (c - 1 - debut >= tronc1 - tronc0) {
@@ -103,6 +123,12 @@ final class Silhouette {
                 }
                 debut = -1;
             }
+        }
+        for (int c = 0; c < COLONNES; c++) {
+            float h = Math.max(haut[c], plafond), b = Math.min(bas[c], plancher);
+            if (b - h < 8) continue;
+            haut[c] = h;
+            bas[c] = b;
         }
     }
 
@@ -125,6 +151,11 @@ final class Silhouette {
         }
     }
 
+    /** Largeur du tronc à l'écran. */
+    float largeur() {
+        return (tronc1 - tronc0 + 1) * pas;
+    }
+
     /** Un point du tronc : {@code f} de 0 (à gauche) à 1 (à droite). */
     float x(float f) {
         return gauche + (tronc0 + f * (tronc1 - tronc0 + 1)) * pas;
@@ -140,6 +171,22 @@ final class Silhouette {
 
     private int colonne(float x) {
         return Math.clamp((int) ((x - gauche) / pas), tronc0, tronc1);
+    }
+
+    /** Le point de la peau sous ce point de l'écran, par rapport à la caméra ; null s'il n'y a rien. */
+    Vector3f touche(float sx, float sy) {
+        float nx = sx / ecranL * 2 - 1, ny = 1 - sy / ecranH * 2;
+        Vector3f o = retour.transformProject(new Vector3f(nx, ny, -1)), d = retour.transformProject(new Vector3f(nx, ny, 0.9F)).sub(o).normalize();
+        float pres = Float.MAX_VALUE;
+        float[] p = faces.points;
+        for (int q = 0; q + 12 <= faces.n; q += 12) {
+            for (int t = 0; t < 2; t++) {
+                int b = q + (t + 1) * 3, c = q + (t + 2) * 3;
+                float r = Intersectionf.intersectRayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, p[q], p[q + 1], p[q + 2], p[b], p[b + 1], p[b + 2], p[c], p[c + 1], p[c + 2], 1.0E-7F);
+                if (r >= 0 && r < pres) pres = r;
+            }
+        }
+        return pres == Float.MAX_VALUE ? null : d.mul(pres).add(o);
     }
 
     interface Bande {

@@ -23,7 +23,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -46,6 +48,14 @@ public final class Corps {
 
     /** Côté client : ouvre le mini-jeu (branché par le client). */
     public static Consumer<Open> opener = p -> {};
+
+    /** Côté client : le geste de quelqu'un qui dépèce (branché par le client). */
+    public static Consumer<Vue> spectateur = v -> {};
+
+    /** Il faut être tout près : un bloc entre le joueur et le corps. */
+    public static final double PORTEE = 1.0;
+    /** Un peu de marge une fois commencé : le corps ou le joueur peut être poussé. */
+    public static final double MARGE = 0.5;
 
     private record Lock(UUID player, long since) {}
 
@@ -110,6 +120,16 @@ public final class Corps {
         return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(HUNTING_KNIFE);
     }
 
+    /** Le vide entre le joueur et le corps, en blocs (0 = il le touche). */
+    public static double ecart(Player player, LivingEntity body) {
+        AABB a = player.getBoundingBox(), b = body.getBoundingBox();
+        // Un humain mort est couché, plus long que sa boîte.
+        if (body instanceof Morts.Cadavre) b = b.inflate(0.5, 0, 0.5);
+        double x = Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX)), y = Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY)),
+                z = Math.max(0, Math.max(a.minZ - b.maxZ, b.minZ - a.maxZ));
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
     // ---- clic droit sur le cadavre ----
 
     @SubscribeEvent
@@ -132,6 +152,10 @@ public final class Corps {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (!entry.hasSkin()) {
             player.displayClientMessage(Component.literal("Rien à récupérer sur ce corps."), true);
+            return;
+        }
+        if (ecart(player, body) > PORTEE) {
+            player.displayClientMessage(Component.literal("Approche-toi : il faut être à 1 bloc du corps."), true);
             return;
         }
         Lock l = LOCKS.get(body.getUUID());
@@ -171,7 +195,51 @@ public final class Corps {
         }
     }
 
+    /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va. */
+    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4;
+    private static final StreamCodec<ByteBuf, List<Float>> POINTS = ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(18));
+
+    /** Client → serveur : où est la pointe du couteau, par rapport au corps ; puis, pour une coupe, les points de l'entaille. */
+    public record Geste(int entity, int etat, List<Float> points) implements CustomPacketPayload {
+        public static final Type<Geste> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage_geste"));
+        public static final StreamCodec<ByteBuf, Geste> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Geste::entity,
+                ByteBufCodecs.VAR_INT, Geste::etat, POINTS, Geste::points, Geste::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Serveur → joueurs autour : le geste de celui qui dépèce. */
+    public record Vue(int joueur, int entity, int etat, List<Float> points) implements CustomPacketPayload {
+        public static final Type<Vue> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage_vue"));
+        public static final StreamCodec<ByteBuf, Vue> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Vue::joueur, ByteBufCodecs.VAR_INT, Vue::entity,
+                ByteBufCodecs.VAR_INT, Vue::etat, POINTS, Vue::points, Vue::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    private static void handleGeste(Geste g, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player) || g.etat() < BOUGE || g.etat() > DEBUT) return;
+            if (g.points().isEmpty() || g.points().size() % 3 != 0) return;
+            for (float f : g.points()) if (!(Math.abs(f) <= 6)) return;
+            if (!(player.serverLevel().getEntity(g.entity()) instanceof LivingEntity body)) return;
+            Lock l = LOCKS.get(body.getUUID());
+            if (l == null || !l.player().equals(player.getUUID())) return;
+            if (g.etat() == COUPE) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.8F, 1.1F);
+            if (g.etat() == DERAPE) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.7F, 0.7F);
+            PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), g.entity(), g.etat(), g.points()));
+        });
+    }
+
     static void register(PayloadRegistrar registrar) {
+        registrar.playToServer(Geste.TYPE, Geste.STREAM_CODEC, Corps::handleGeste);
+        registrar.playToClient(Vue.TYPE, Vue.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> spectateur.accept(p)));
         registrar.playToClient(Open.TYPE, Open.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> opener.accept(p)));
         registrar.playToServer(Done.TYPE, Done.STREAM_CODEC, Corps::handleDone);
     }
@@ -184,9 +252,10 @@ public final class Corps {
             Lock l = LOCKS.get(body.getUUID());
             if (l == null || !l.player().equals(player.getUUID())) return;
             LOCKS.remove(body.getUUID());
+            PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), payload.entity(), FIN, List.of()));
             String id = id(body);
             if (id == null || !body.isDeadOrDying() || body.isRemoved() || payload.result() == ABANDON) return;
-            if (player.distanceToSqr(body) > 8 * 8) return;
+            if (ecart(player, body) > PORTEE + 2 * MARGE) return;
             Butin.Entry entry = Butin.of(body, id);
             boolean ok = payload.result() == OK
                     && level.getGameTime() - l.since() >= (long) entry.coupes() * MIN_TICKS_PER_CUT;
