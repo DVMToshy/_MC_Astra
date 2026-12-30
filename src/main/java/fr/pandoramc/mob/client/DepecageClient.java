@@ -227,6 +227,8 @@ public final class DepecageClient {
     /** Où le corps est à l'écran (centre et demi-tailles en pixels d'interface), calculé à chaque image. */
     private static boolean onScreen = false;
     private static float scrX, scrY, scrHalfW, scrHalfH;
+    /** La vraie forme du corps à l'écran ; null si on n'a pas pu la calculer (on garde alors le rectangle ci-dessus). */
+    private static Silhouette forme = null;
 
     /**
      * Pendant le rendu du monde : on projette le corps à l'écran (centre + largeur + hauteur, face à la caméra).
@@ -236,6 +238,7 @@ public final class DepecageClient {
     public static void onRender(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         onScreen = false;
+        forme = null;
         Game g = game;
         if (g == null) return;
         Minecraft mc = Minecraft.getInstance();
@@ -244,7 +247,7 @@ public final class DepecageClient {
         float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
-        Vec3 pos = body.getPosition(partial);
+        Vec3 pos = body.getPosition(partial), place = pos.subtract(cam);
         float bw = body.getBbWidth(), bh = body.getBbHeight();
         float lying = Math.min(bw, bh);
         if (body instanceof Morts.Cadavre) {
@@ -267,6 +270,25 @@ public final class DepecageClient {
         scrHalfW = Math.max(12, Math.abs(pr[0] - p0[0]) / 2 * gw);
         scrHalfH = Math.max(10, Math.abs(pu[1] - p0[1]) / 2 * gh);
         onScreen = true;
+        try {
+            forme = Silhouette.de(body, place, m, partial, gw, gh);
+        } catch (RuntimeException e) {
+            // Un rendu particulier (autre mod) : le rectangle suffit.
+            forme = null;
+        }
+    }
+
+    private static int lineX(float f) {
+        return Math.round(forme != null ? forme.x(f) : scrX - scrHalfW + f * scrHalfW * 2);
+    }
+
+    /** Haut du corps sur cette ligne de coupe. */
+    private static int top(int x) {
+        return Math.round(forme != null ? forme.haut(x) : scrY - scrHalfH);
+    }
+
+    private static int height(int x) {
+        return Math.max(4, Math.round(forme != null ? forme.bas(x) - forme.haut(x) : scrHalfH * 2));
     }
 
     /** Coordonnées écran normalisées (-1..1) d'un point relatif à la caméra, ou null s'il est derrière. */
@@ -282,18 +304,16 @@ public final class DepecageClient {
         Game g = game;
         if (g == null || !onScreen) return;
         GuiGraphics gr = event.getGuiGraphics();
-        float hw = scrHalfW, hh = scrHalfH;
-        int x0 = Math.round(scrX - hw), y0 = Math.round(scrY - hh), w = Math.round(hw * 2), h = Math.round(hh * 2);
         long now = Util.getMillis();
         gr.pose().pushPose();
         // Entailles déjà faites.
         for (float[] gash : g.gashes) {
-            int gx = x0 + Math.round(gash[0] * w), gy = y0 + Math.round(gash[1] * h), half = Math.max(6, Math.round(h * 0.16F));
+            int gx = lineX(gash[0]), h = height(gx), gy = top(gx) + Math.round(gash[1] * h), half = Math.max(2, Math.round(h * 0.16F));
             gr.fill(gx - 2, gy - half, gx + 2, gy + half, 0xE07A1010);
-            gr.fill(gx - 1, gy - half + 2, gx + 1, gy + half - 2, 0xFFC03030);
+            gr.fill(gx - 1, gy - half + 1, gx + 1, gy + half - 1, 0xFFC03030);
         }
         if (g.result < 0 && g.done < g.cuts) {
-            int lx = x0 + Math.round(g.lineX[g.done] * w);
+            int lx = lineX(g.lineX[g.done]), y0 = top(lx), h = height(lx);
             for (int y = y0; y < y0 + h; y += 6) gr.fill(lx, y, lx + 1, Math.min(y + 3, y0 + h), 0xD0FFFFFF);
             int z0 = y0 + Math.round((g.zone[g.done] - g.zoneHalf) * h), z1 = y0 + Math.round((g.zone[g.done] + g.zoneHalf) * h);
             gr.fill(lx - 4, z0, lx + 5, z1, 0x6030A55E);
@@ -306,7 +326,9 @@ public final class DepecageClient {
         long since = now - g.flashAt;
         if (since < 250) {
             int a = (int) (0x50 * (1F - since / 250F));
-            gr.fill(x0, y0, x0 + w, y0 + h, (a << 24) | (g.flashOk ? 0x30A55E : 0xD0464B));
+            int color = (a << 24) | (g.flashOk ? 0x30A55E : 0xD0464B);
+            if (forme != null) forme.bandes((x0, y0, x1, y1) -> gr.fill(x0, y0, x1, y1, color));
+            else gr.fill(Math.round(scrX - scrHalfW), Math.round(scrY - scrHalfH), Math.round(scrX + scrHalfW), Math.round(scrY + scrHalfH), color);
         }
         gr.pose().popPose();
     }
