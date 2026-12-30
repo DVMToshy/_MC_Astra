@@ -587,8 +587,7 @@ public final class PortClient {
 
         /** Là où le jeu dessinerait l'arme dans la main (voir ItemInHandLayer). */
         private static Matrix4f enMain(Player player, PlayerModel<?> model, ItemStack stack) {
-            Matrix4f arc = ArcRendu.enMain(player);
-            if (arc != null) return arc;
+            if (fr.pandoramc.armes.Arc.est(stack) && player.getOffhandItem().isEmpty()) return ArcRendu.enMain(player, model);
             boolean gauche = player.getMainArm() == HumanoidArm.LEFT;
             PoseStack p = new PoseStack();
             model.translateToHand(player.getMainArm(), p);

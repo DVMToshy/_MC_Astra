@@ -363,12 +363,11 @@ public final class ArcRendu {
         float paume = slim ? 0.5F : 1;
         boolean gene = model.swimAmount > 0 || e.isFallFlying() || e.isSleeping() || ComaClient.couche(e);
         float k = gene ? 0 : doux(Mth.lerp(part, v.leveO, v.leve)), d = Mth.lerp(part, v.dO, v.d);
-        // Au repos : bras le long du corps, l'arc à l'horizontale, la corde vers l'extérieur.
+        // Au repos : bras le long du corps.
         if (!gene) {
             arc.xRot *= 0.45F;
             arc.zRot = s * -(0.13F);
         }
-        Quaternionf repos = new Quaternionf().setFromNormalized(new Matrix4f(-1, 0, 0, 0, 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1)).rotateY(s * -0.95F);
         Quaternionf leve = new Quaternionf();
         if (k > 0) {
             Quaternionf tete = new Quaternionf().rotationZYX(0, model.head.yRot, model.head.xRot);
@@ -391,20 +390,25 @@ public final class ArcRendu {
         }
         PoseStack ps = new PoseStack();
         arc.translateAndRotate(ps);
-        Vector3f main = ps.last().pose().transformPosition(new Vector3f(s * paume * PX, 8.5F * PX, 0));
-        v.place = new Matrix4f().translation(main).rotate(arcRepos(ps, repos).slerp(leve, k)).scale(ECH3 * PX).translate(0, PAUME < 0 ? -PAUME : 0, 0);
+        v.place = place(ps, s, paume, k > 0 ? leve : null, k);
     }
 
-    /** L'arc au repos est fixé à la main : il suit le bras. */
-    private static Quaternionf arcRepos(PoseStack bras, Quaternionf repos) {
-        return bras.last().pose().getUnnormalizedRotation(new Quaternionf()).mul(repos);
+    /** Place de l'arc baissé, dans la main qui le tient, pour PortClient (modèle brut, milieu en 0), même s'il n'est déjà plus l'objet tenu. */
+    static Matrix4f enMain(Player p, PlayerModel<?> model) {
+        boolean droitier = p.getMainArm() == HumanoidArm.RIGHT;
+        boolean slim = p instanceof AbstractClientPlayer a && a.getSkin().model() == PlayerSkin.Model.SLIM;
+        PoseStack ps = new PoseStack();
+        (droitier ? model.leftArm : model.rightArm).translateAndRotate(ps);
+        return new Matrix4f(place(ps, droitier ? 1 : -1, slim ? 0.5F : 1, null, 0)).scale(16);
     }
 
-    /** Place de l'arc dans la main pour PortClient (modèle brut, milieu en 0), ou null si ce n'est pas un arc tenu à deux mains. */
-    @Nullable
-    static Matrix4f enMain(Player p) {
-        Vue v = Arc.deuxMains(p) ? VUES.get(p) : null;
-        return v == null || v.place == null ? null : new Matrix4f(v.place).scale(16);
+    /** L'arc dans la main de ce bras : au repos il est fixé à la main, levé il prend la direction du tir. */
+    private static Matrix4f place(PoseStack bras, float s, float paume, @Nullable Quaternionf leve, float k) {
+        // Au repos : à l'horizontale, la corde vers l'extérieur.
+        Quaternionf q = bras.last().pose().getUnnormalizedRotation(new Quaternionf())
+                .mul(new Quaternionf().setFromNormalized(new Matrix4f(-1, 0, 0, 0, 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1)).rotateY(s * -0.95F));
+        if (leve != null) q.slerp(leve, k);
+        return new Matrix4f().translation(bras.last().pose().transformPosition(new Vector3f(s * paume * PX, 8.5F * PX, 0))).rotate(q).scale(ECH3 * PX).translate(0, -PAUME, 0);
     }
 
     public static final class Couche extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
