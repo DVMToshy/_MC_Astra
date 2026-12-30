@@ -33,7 +33,7 @@ public final class CarcasseClient {
     private static final int RAYONS = 28;
 
     /** Des faces d'un même rendu : 8 nombres par point (place, normale, texture), et 3 entiers (couleur, voile, lumière). */
-    private record Morceau(RenderType type, float[] f, int[] i) {}
+    record Morceau(RenderType type, float[] f, int[] i) {}
 
     /** Ce qu'il reste d'un corps, pour un nombre de tranches donné. */
     static final class Reste {
@@ -52,12 +52,39 @@ public final class CarcasseClient {
     }
 
     static void dessine(PoseStack ps, MultiBufferSource buffers, LivingEntity corps, Reste r, PeauClient.Tronc t, float depart, float limite, int tranches, Vector3f o, int lum) {
+        prepare(corps, r, t, depart, limite, tranches);
+        dessine(ps, buffers, r.garde, o, lum);
+        points(ps, buffers.getBuffer(OS), r.os, o, lum);
+        points(ps, buffers.getBuffer(TRANCHE), r.tranche, o, lum);
+    }
+
+    private static void prepare(LivingEntity corps, Reste r, PeauClient.Tronc t, float depart, float limite, int tranches) {
         if (r.entier == null) r.entier = releve(corps);
-        if (r.pour != tranches) {
-            r.pour = tranches;
-            coupe(r, t, Math.min(depart, limite), Math.max(depart, limite));
+        if (r.pour == tranches) return;
+        r.pour = tranches;
+        coupe(r, t, Math.min(depart, limite), Math.max(depart, limite));
+    }
+
+    /** Tout ce qu'on voit de ce corps, en une seule liste, que l'appelant peut déformer. */
+    static List<Morceau> faces(LivingEntity corps, Reste r, PeauClient.Tronc t, float depart, float limite, int tranches) {
+        prepare(corps, r, t, depart, limite, tranches);
+        List<Morceau> out = new ArrayList<>(tranches > 0 ? r.garde : r.entier);
+        if (r.os.length > 0) out.add(simple(OS, r.os));
+        if (r.tranche.length > 0) out.add(simple(TRANCHE, r.tranche));
+        return out;
+    }
+
+    static Morceau simple(RenderType type, float[] f) {
+        int[] i = new int[f.length / 8 * 3];
+        for (int k = 0; k < i.length; k += 3) {
+            i[k] = 0xFFFFFFFF;
+            i[k + 1] = OverlayTexture.NO_OVERLAY;
         }
-        for (Morceau m : r.garde) {
+        return new Morceau(type, f.clone(), i);
+    }
+
+    static void dessine(PoseStack ps, MultiBufferSource buffers, List<Morceau> morceaux, Vector3f o, int lum) {
+        for (Morceau m : morceaux) {
             VertexConsumer vc = buffers.getBuffer(m.type);
             for (int k = 0, n = m.f.length / 8; k < n; k++) {
                 int a = k * 8, b = k * 3;
@@ -65,8 +92,6 @@ public final class CarcasseClient {
                         .setLight(m.i[b + 2] == 0 ? lum : m.i[b + 2]).setNormal(ps.last(), m.f[a + 3], m.f[a + 4], m.f[a + 5]);
             }
         }
-        points(ps, buffers.getBuffer(OS), r.os, o, lum);
-        points(ps, buffers.getBuffer(TRANCHE), r.tranche, o, lum);
     }
 
     private static void points(PoseStack ps, VertexConsumer vc, float[] p, Vector3f o, int lum) {
