@@ -105,7 +105,7 @@ public final class ArbaleteItem extends Item {
         ServerLevel level = (ServerLevel) player.level();
         Fleche f = new Fleche(level, player, new ItemStack(Type.CARREAU.item()), Type.CARREAU);
         double ecart = (vise ? 0.0005 : 0.03 * Arbalete.v("hanche") / 100) + Math.min(0.02, player.getKnownMovement().horizontalDistance() * 0.05);
-        // La lunette est réglée à 20 m : l'arme pointe un peu plus haut que le regard.
+        // Le carreau touche là où on regarde à 20 m : l'arme pointe un peu plus haut que le regard.
         float haut = (float) Math.toDegrees(Arc.chute(Type.CARREAU, Arc.POINTS[0]));
         Vec3 dir = Vec3.directionFromRotation(player.getXRot() - haut, player.getYRot()).add(level.random.triangle(0, ecart), level.random.triangle(0, ecart), level.random.triangle(0, ecart)).normalize();
         f.lancer(dir.scale(Arc.vitesse(Type.CARREAU, 1)));
@@ -157,7 +157,7 @@ public final class ArbaleteItem extends Item {
         int phase = Arbalete.etat(arme).phase();
         lignes.add(Component.literal(phase == Arbalete.CHARGEE ? "Armée, carreau posé" : phase == Arbalete.ARMEE ? "Armée, sans carreau" : "Détendue")
                 .withStyle(phase == Arbalete.CHARGEE ? ChatFormatting.GREEN : ChatFormatting.YELLOW));
-        for (String s : new String[]{"Clic droit maintenu : armer, poser un carreau, viser", "Clic gauche : tirer", "Lunette : croix à 20 m, traits à 40 et 60 m"})
+        for (String s : new String[]{"Clic droit maintenu : armer, poser un carreau, viser", "Clic gauche : tirer", "Vise avec la pointe du carreau, un peu plus haut après 20 m"})
             lignes.add(Component.literal(s).withStyle(ChatFormatting.GRAY));
         if (Arc.cordeCassee(arme)) lignes.add(Component.literal("Corde cassée : clic droit avec une corde sur toi").withStyle(ChatFormatting.RED));
     }

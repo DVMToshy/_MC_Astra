@@ -92,7 +92,7 @@ public final class ArcRendu {
 
     private static final Map<LivingEntity, Vue> VUES = new WeakHashMap<>();
     /** Champ de vision du monde (celui des mains ne bouge pas). */
-    static double champ = 70;
+    private static double champ = 70;
     static float grosseur = 1;
     /** Chemin de la corde et longueur de la flèche pour l'arc qu'on dessine. */
     private static float course = COURSE, fleche = FLECHE1;

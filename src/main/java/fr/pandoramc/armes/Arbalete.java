@@ -29,7 +29,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
  * Arbalète à poulies : longue à armer (un pied dans l'étrier, les deux mains sur la corde), puis elle reste armée sans effort.
- * On pose un carreau, on vise à la lunette et on tire au clic gauche. Le carreau vole comme les flèches de l'arc ({@link Fleche}).
+ * On pose un carreau, on vise avec sa pointe et on tire au clic gauche. Le carreau vole comme les flèches de l'arc ({@link Fleche}).
  * Réglages : F6 › Systèmes › Armes › Arbalète.
  */
 public final class Arbalete {
@@ -74,9 +74,8 @@ public final class Arbalete {
                 new Param("degats", "Dégâts", 18, 2, 80, 1, ""),
                 new Param("armer", "Temps pour armer", 50, 10, 160, 5, " ticks"),
                 new Param("charger", "Temps pour poser un carreau", 24, 6, 80, 2, " ticks"),
-                new Param("zoom", "Grossissement de la lunette", 35, 10, 60, 5, " / 10"),
                 new Param("hanche", "Imprécision sans viser", 100, 0, 300, 10, " %"),
-                new Param("tremble", "Tremblement à la lunette", 100, 0, 300, 10, " %"),
+                new Param("tremble", "Tremblement en visant", 100, 0, 300, 10, " %"),
                 new Param("vide", "Usure d’un tir à vide", 50, 0, 400, 10, " tirs")));
     }
 
@@ -101,7 +100,7 @@ public final class Arbalete {
         return stack.getOrDefault(ETAT.get(), Etat.REPOS);
     }
 
-    /** On a l'œil à la lunette : clic droit maintenu, carreau posé. */
+    /** On est en joue : clic droit maintenu, carreau posé. */
     public static boolean vise(LivingEntity e) {
         return utilise(e) && etat(e.getUseItem()).phase() == CHARGEE;
     }

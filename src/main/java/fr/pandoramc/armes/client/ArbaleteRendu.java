@@ -17,7 +17,6 @@ import fr.pandoramc.armes.Arc;
 import fr.pandoramc.articulation.client.Genou;
 import fr.pandoramc.coma.client.ComaClient;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -39,18 +38,15 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -73,7 +69,7 @@ public final class ArbaleteRendu {
 
     /** Ce qu'on voit d'un joueur, suivi à chaque tick. Les valeurs avec un O sont celles du tick d'avant. */
     private static final class Vue {
-        /** Corde tirée ; penché pour armer ; carreau en route ; main occupée par le carreau ; à la lunette ; arme bien en main. */
+        /** Corde tirée ; penché pour armer ; carreau en route ; main occupée par le carreau ; en joue ; arme bien en main. */
         float d, dO, pied, piedO, q, qO, main, mainO, vise, viseO, prise = 1, priseO = 1;
         int phase, lache = -1000;
         @Nullable Matrix4f place;
@@ -282,7 +278,7 @@ public final class ArbaleteRendu {
         Quaternionf tete = new Quaternionf().rotationZYX(0, model.head.yRot, model.head.xRot), epaule = new Quaternionf(tete).rotateZ(Mth.PI).rotateX(0.10F * c);
         Vector3f oeil = tete.transform(new Vector3f(-2.3F * s, -3.7F, -4.7F + 1.2F * c)).add(0, model.head.y, model.head.z);
         ou.slerp(epaule, vise);
-        pos.lerp(oeil.sub(epaule.transform(new Vector3f(0, 5, 6)).mul(ECH3)), vise);
+        pos.lerp(oeil.sub(epaule.transform(new Vector3f(0, 4.5F, 6.5F)).mul(ECH3)), vise);
         Quaternionf debout = vers(new Vector3f(0, 1, 0), new Vector3f(0, -0.12F, -1));
         ou.slerp(debout, pied);
         pos.lerp(new Vector3f(-1.9F * s, 24 - 20.6F * ECH3, -7.6F), pied);
@@ -356,16 +352,6 @@ public final class ArbaleteRendu {
                 .rotate(a.getUnnormalizedRotation(new Quaternionf()).slerp(b.getUnnormalizedRotation(new Quaternionf()), k)).scale(ECH1);
     }
 
-    /** L'œil est contre la lunette : on ne voit plus que son image. */
-    private static float lunette(Player p) {
-        Vue v = VUES.get(p);
-        return v == null ? 0 : Mth.clamp((Mth.lerp(ArcRendu.partiel(), v.viseO, v.vise) - 0.75F) * 4, 0, 1);
-    }
-
-    private static boolean dansLaLunette(@Nullable LocalPlayer p) {
-        return p != null && Arbalete.deuxMains(p) && Minecraft.getInstance().getCameraEntity() == p && Minecraft.getInstance().options.getCameraType().isFirstPerson() && lunette(p) > 0;
-    }
-
     @SubscribeEvent
     public static void onMain(RenderHandEvent event) {
         LocalPlayer p = Minecraft.getInstance().player;
@@ -373,14 +359,15 @@ public final class ArbaleteRendu {
         ItemStack arme = event.getItemStack();
         if (event.getHand() != InteractionHand.MAIN_HAND || !Arbalete.est(arme)) return;
         event.setCanceled(true);
-        if (p.isInvisible() || dansLaLunette(p)) return;
+        if (p.isInvisible()) return;
         Vue v = vue(p);
         float part = event.getPartialTick(), equip = event.getEquipProgress(), c = claque(p, v), s = p.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
         float pied = ArcRendu.doux(Mth.lerp(part, v.piedO, v.pied)), vise = ArcRendu.doux(Mth.lerp(part, v.viseO, v.vise)),
                 occupe = ArcRendu.doux(Mth.lerp(part, v.mainO, v.main)), d = Mth.lerp(part, v.dO, v.d), q = Mth.lerp(part, v.qO, v.q);
         Matrix4f m = place(0.24F * s, -0.29F, -0.62F, 2, 7 * s, -4 * s);
         m = entre(m, place(0.10F * s, -0.38F, -0.64F, 22, 10 * s, -6 * s), occupe);
-        m = entre(m, place(0, -5 * ECH1, -0.52F, 0, 0, 0), vise);
+        // La pointe du carreau est juste sous le milieu de l'écran, là où il tombera à 20 m.
+        m = entre(m, place(0, -0.150F, -0.50F, 4, 0, 0), vise);
         // On la regarde d'au-dessus pendant qu'on tire la corde vers soi.
         m = entre(m, place(0, -0.46F + 0.03F * d, -0.62F, 38, 0, 0), pied);
         if (c != 0) m = new Matrix4f().translation(0, 0.01F * c, 0.09F * c).rotateX(0.07F * c).mul(m);
@@ -399,68 +386,19 @@ public final class ArbaleteRendu {
         }
     }
 
-    // ---------------------------------------------------------------- lunette
-
-    private static float zoom() {
-        return Math.max(1, Arbalete.v("zoom") / 10F);
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onChamp(ViewportEvent.ComputeFov event) {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (!event.usedConfiguredFov() || !dansLaLunette(p)) return;
-        double plein = 2 * Math.atan(Math.tan(event.getFOV() * 0.5 * DEG) / zoom()) / DEG;
-        event.setFOV(Mth.lerp(lunette(p), event.getFOV(), plein));
-    }
-
-    /** L'image est grossie : la souris va moins vite d'autant. */
+    /** On se concentre sur la cible : léger rapprochement. */
     @SubscribeEvent
-    public static void onSouris(CalculatePlayerTurnEvent event) {
-        if (!dansLaLunette(Minecraft.getInstance().player)) return;
-        event.setMouseSensitivity(((event.getMouseSensitivity() * 0.6 + 0.2) / Math.cbrt(zoom()) - 0.2) / 0.6);
+    public static void onZoom(ComputeFovModifierEvent event) {
+        Vue v = Arbalete.vise(event.getPlayer()) ? VUES.get(event.getPlayer()) : null;
+        if (v != null) event.setNewFovModifier(event.getNewFovModifier() * (1 - 0.2F * ArcRendu.doux(v.vise)));
     }
 
+    /** Pas de croix au milieu de l'écran : on vise avec la pointe du carreau. */
     @SubscribeEvent
     public static void onCroix(RenderGuiLayerEvent.Pre event) {
-        if (event.getName().equals(VanillaGuiLayers.CROSSHAIR) && dansLaLunette(Minecraft.getInstance().player)) event.setCanceled(true);
-    }
-
-    /** Le tour noir de la lunette et son réticule : la croix pour 20 m, puis un trait par distance, là où tombe le carreau. */
-    @SubscribeEvent
-    public static void onLunette(RenderGuiEvent.Pre event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!dansLaLunette(mc.player)) return;
-        GuiGraphics g = event.getGuiGraphics();
-        // En vrais pixels de l'écran, pour un rond bien net.
-        float ech = (float) mc.getWindow().getGuiScale();
-        int w = mc.getWindow().getWidth(), h = mc.getWindow().getHeight(), cx = w / 2, cy = h / 2, r = (int) (h * 0.44F), noir = 0xFF050607;
-        g.pose().pushPose();
-        g.pose().scale(1 / ech, 1 / ech, 1);
-        g.fill(0, 0, w, cy - r, noir);
-        g.fill(0, cy + r, w, h, noir);
-        for (int y = -r; y < r; y += 2) {
-            int x = (int) Math.sqrt(r * r - (y + 1) * (y + 1));
-            g.fill(0, cy + y, cx - x, cy + y + 2, noir);
-            g.fill(cx + x, cy + y, w, cy + y + 2, noir);
-            for (int i = 0; i < 4; i++) {   // bord flou
-                int e = r / 40 + 1, voile = 0xA0 - i * 0x28 << 24;
-                g.fill(cx - x + i * e, cy + y, cx - x + (i + 1) * e, cy + y + 2, voile);
-                g.fill(cx + x - (i + 1) * e, cy + y, cx + x - i * e, cy + y + 2, voile);
-            }
-        }
-        int t = Math.max(1, h / 540), gros = 3 * t, encre = 0xE0101010;
-        g.fill(cx - r, cy - gros / 2, cx - r / 2, cy - gros / 2 + gros, encre);
-        g.fill(cx + r / 2, cy - gros / 2, cx + r, cy - gros / 2 + gros, encre);
-        g.fill(cx - gros / 2, cy + r * 3 / 5, cx - gros / 2 + gros, cy + r, encre);
-        g.fill(cx - r / 2, cy, cx + r / 2, cy + t, encre);
-        g.fill(cx, cy - r / 2, cx + t, cy + r * 3 / 5, encre);
-        double base = Arc.chute(Arc.Type.CARREAU, Arc.POINTS[0]), unite = h * 0.5 / Math.tan(ArcRendu.champ * 0.5 * DEG);
-        for (int i = 0; i < Arc.POINTS.length; i++) {
-            int y = cy + (int) Math.round(Math.tan(Arc.chute(Arc.Type.CARREAU, Arc.POINTS[i]) - base) * unite), l = r / (8 + 3 * i);
-            if (i > 0) g.fill(cx - l, y, cx + l, y + t, encre);
-            g.fill(cx - t, y - t, cx + 2 * t, y + 2 * t, 0xFFE02A20);
-        }
-        g.pose().popPose();
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (event.getName().equals(VanillaGuiLayers.CROSSHAIR) && p != null && Arbalete.deuxMains(p) && Arbalete.vise(p)
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson()) event.setCanceled(true);
     }
 
     // ---------------------------------------------------------------- tirer
