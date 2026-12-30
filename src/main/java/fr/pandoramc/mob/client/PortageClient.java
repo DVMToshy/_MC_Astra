@@ -276,10 +276,17 @@ public final class PortageClient {
     /** Au sol, sa tête est-elle à gauche de celui qui le prend ? Et comment le tourner pour le reposer en travers, la tête du même côté. */
     private static void oriente(Charge charge, Player porteur, Pose forme, PeauClient.Tronc tombe) {
         // Le tronc donne le sens du corps : le cou et les bois peuvent partir de travers.
-        Rigide tronc = Rigide.entre(forme.tout, 3, tombe.faces(), 3, forme.cubes.points.get(forme.cubes.tronc));
-        if (tronc == null) return;
-        Vector3f tete = tronc.tour().transform(new Vector3f(1, 0, 0));
-        tete.y = 0;
+        int[] tronc = forme.cubes.points.get(forme.cubes.tronc);
+        double s = 0, x = 0, z = 0, sx = 0, sz = 0;
+        for (int k : tronc) {
+            float a = forme.tout[k * 3], b = tombe.faces()[k * 3], c = tombe.faces()[k * 3 + 2];
+            s += a;
+            x += b;
+            z += c;
+            sx += a * b;
+            sz += a * c;
+        }
+        Vector3f tete = new Vector3f((float) (sx - s * x / tronc.length), 0, (float) (sz - s * z / tronc.length));
         // Une bête est couchée la tête devant elle, quelqu'un la tête sur le côté.
         float cap = (float) Mth.atan2(-tete.x, tete.z) * Mth.RAD_TO_DEG, droit = Math.round(cap / 90) * 90;
         if (Math.abs(cap - droit) < 15) cap = droit;
