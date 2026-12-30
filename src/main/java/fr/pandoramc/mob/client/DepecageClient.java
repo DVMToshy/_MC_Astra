@@ -3,6 +3,7 @@ package fr.pandoramc.mob.client;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -37,18 +38,21 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Mini-jeu de dépeçage joué directement sur le cadavre, sans écran (Ethan) : une ligne de coupe en
  * pointillés est dessinée sur le corps, face au joueur, avec sa zone verte ; le couteau monte et descend
  * le long de la ligne, tenu par le joueur à genoux ({@link DepeceurClient}). Clic gauche quand il passe dans le vert = une entaille. 3 ratés ou le temps écoulé :
- * le corps est abîmé. Bouger ou lâcher le couteau = abandon (on peut recommencer).
+ * le corps est abîmé. Après chaque coupe, il faut maintenir le clic : la peau se décolle jusqu'à l'entaille ({@link PeauClient}). Bouger ou lâcher le couteau = abandon (on peut recommencer).
  * Les coupes, ratés et le temps s'affichent dans la barre d'action.
  */
 public final class DepecageClient {
     private static final int MAX_MISSES = 3;
     /** Couteau de chasse : zone verte ×1,5, lame 30 % plus lente, un raté de plus. */
     private static final float HUNT_ZONE = 1.5F, HUNT_SLOW = 1.3F;
-    private static final long LIMIT_MS = 40_000;
+    private static final long LIMIT_MS = 60_000;
     private static final float BASE_PERIOD = 1.5F;
     private static final float ZONE_HALF = 0.13F;
     /** Les premiers instants, on ignore les clics (celui qui a lancé le mini-jeu). */
     private static final long GRACE_MS = 300;
+
+    /** Temps pour décoller la peau d'une coupe à la suivante. */
+    private static final float TIRE_MS = 1100;
 
     /** Le vide qu'il laisse devant ses genoux. */
     private static final double RECUL = 0.3;
@@ -72,18 +76,28 @@ public final class DepecageClient {
         /** Les touches de déplacement ont été relâchées depuis le début, et depuis combien de ticks on appuie de nouveau. */
         boolean relache = false;
         int bouge = 0;
+        /** La peau se dépèce ; {@code tire} : on est en train de la décoller, de {@code peau0} à {@code peau1}. */
+        final boolean peau;
+        boolean tire = false;
+        /** Le clic qui tirait la peau n'est pas encore relâché : il ne coupe pas. */
+        boolean garde = false;
+        float peau0, peau1, avance;
+        long image;
 
-        Game(int entity, int cuts, boolean hunting) {
+        Game(int entity, int cuts, boolean hunting, int faits, boolean peau, boolean versGauche) {
             this.entity = entity;
             this.cuts = Math.max(1, cuts);
             this.hunting = hunting;
             this.maxMisses = MAX_MISSES + (hunting ? 1 : 0);
             this.zoneHalf = ZONE_HALF * (hunting ? HUNT_ZONE : 1F);
+            this.peau = peau;
+            this.done = Math.min(faits, this.cuts - 1);
             lineX = new float[this.cuts];
             zone = new float[this.cuts];
             var random = new java.util.Random(entity * 31L + startAt);
             for (int i = 0; i < this.cuts; i++) {
-                lineX[i] = (i + 1) / (float) (this.cuts + 1);
+                lineX[i] = (i + 1) / (this.cuts + (peau ? 0.4F : 1F));
+                if (peau && versGauche) lineX[i] = 1 - lineX[i];
                 zone[i] = 0.25F + random.nextFloat() * 0.5F;
             }
         }
@@ -108,7 +122,12 @@ public final class DepecageClient {
             game = null;
             return;
         }
-        game = new Game(open.entity(), open.cuts(), open.hunting() != 0);
+        boolean peau = PeauClient.prepare(body);
+        Vec3 vers = body.position().subtract(mc.player.position());
+        Vector3f gauche = new Vector3f((float) vers.z, 0, (float) -vers.x);
+        if (peau) PeauClient.sens(open.entity(), gauche);
+        game = new Game(open.entity(), open.cuts(), open.hunting() != 0, open.faits(), peau, peau && PeauClient.versGauche(open.entity(), gauche));
+        game.misses = Math.clamp(open.rates(), 0, game.maxMisses - 1);
         DepeceurClient.commence(open.entity());
         hud();
     }
@@ -136,16 +155,24 @@ public final class DepecageClient {
 
     private static void cut(Game g) {
         long now = Util.getMillis();
-        if (g.result >= 0 || now - g.startAt < GRACE_MS) return;
+        if (g.result >= 0 || g.tire || g.garde || now - g.startAt < GRACE_MS) return;
         boolean ok = Math.abs(g.blade(now) - g.zone[g.done]) <= g.zoneHalf;
         g.flashAt = now;
         g.flashOk = ok;
         if (ok) {
-            entaille(g);
-            g.done++;
+            Vector3f milieu = entaille(g);
             g.cutAt = now;
+            if (g.peau) {
+                // La peau viendra jusqu'à l'entaille, et jusqu'au bout pour la dernière.
+                g.tire = true;
+                g.image = now;
+                g.avance = 0;
+                g.peau0 = PeauClient.part(g.entity);
+                float reste = (1 - g.peau0) / (g.cuts - g.done);
+                g.peau1 = g.done + 1 >= g.cuts ? 1 : Math.clamp(milieu == null ? 0 : PeauClient.part(g.entity, milieu), g.peau0 + reste * 0.6F, g.peau0 + reste * 1.4F);
+            } else g.done++;
             play(SoundEvents.SHEEP_SHEAR, 1.2F);
-            if (g.done >= g.cuts) end(g, true);
+            if (!g.peau && g.done >= g.cuts) end(g, true);
         } else {
             g.misses++;
             DepeceurClient.derape();
@@ -153,6 +180,29 @@ public final class DepecageClient {
             if (g.misses >= g.maxMisses) end(g, false);
         }
         hud();
+    }
+
+    /** Tant qu'on maintient le clic, la peau se décolle. */
+    private static void tire(Game g) {
+        long now = Util.getMillis();
+        float dt = Math.min(100, now - g.image);
+        g.image = now;
+        if (now - g.cutAt < 300 || !Minecraft.getInstance().options.keyAttack.isDown()) return;
+        g.avance = Math.min(1, g.avance + dt / TIRE_MS);
+        PeauClient.tire(g.entity, Mth.lerp(g.avance, g.peau0, g.peau1));
+        if (g.avance < 1) return;
+        g.tire = false;
+        g.garde = true;
+        g.done++;
+        g.cutAt = now;
+        play(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.8F);
+        raconte(g);
+        if (g.done >= g.cuts) end(g, true);
+        hud();
+    }
+
+    private static void raconte(Game g) {
+        DepeceurClient.tire(g.entity, PeauClient.part(g.entity), PeauClient.sens(g.entity, new Vector3f(1, 0, 0)), g.done);
     }
 
     private static void play(SoundEvent sound, float pitch) {
@@ -171,7 +221,7 @@ public final class DepecageClient {
             StringBuilder dots = new StringBuilder();
             for (int i = 0; i < g.maxMisses; i++) dots.append(i < g.misses ? "●" : "○");
             long left = Math.max(0, (LIMIT_MS - (Util.getMillis() - g.startAt) + 999) / 1000);
-            text = "Coupes " + g.done + "/" + g.cuts + "   Ratés " + dots + "   " + left + " s   ·   clic gauche dans le vert";
+            text = "Coupes " + g.done + "/" + g.cuts + "   Ratés " + dots + "   " + left + " s   ·   " + (g.tire ? "maintiens le clic : tire la peau" : "clic gauche dans le vert");
         }
         player.displayClientMessage(Component.literal(text).withColor(g.result == 0 ? 0xF0A0A4 : g.result == 1 ? 0x9FE3BF : 0xEDEDED), true);
     }
@@ -190,6 +240,7 @@ public final class DepecageClient {
             game = null;
             return;
         }
+        g.garde &= mc.options.keyAttack.isDown();
         long now = Util.getMillis();
         if (g.result >= 0) {
             if (now - g.endAt > 1200) game = null;
@@ -224,6 +275,10 @@ public final class DepecageClient {
             player.setYRot(player.getYRot() + Mth.wrapDegrees(yaw - player.getYRot()) * 0.3F);
             player.setXRot(Mth.lerp(0.3F, player.getXRot(), pitch));
         }
+        if (g.tire && g.avance > 0 && mc.options.keyAttack.isDown()) {
+            if (player.tickCount % 2 == 0) raconte(g);
+            if (player.tickCount % 8 == 0) play(SoundEvents.HONEY_BLOCK_SLIDE, 0.8F);
+        }
         if (player.tickCount % 4 == 0) hud();
     }
 
@@ -241,7 +296,7 @@ public final class DepecageClient {
     }
 
     /** L'entaille reste sur la peau, là où le couteau est passé. */
-    private static void entaille(Game g) {
+    private static @Nullable Vector3f entaille(Game g) {
         List<Vector3f> points = new ArrayList<>();
         if (forme != null) {
             int x = lineX(g.lineX[g.done]), h = height(x);
@@ -257,11 +312,18 @@ public final class DepecageClient {
             }
         }
         DepeceurClient.coupe(points);
+        return points.isEmpty() ? null : DepeceurClient.versCorps(points.get(points.size() / 2));
     }
 
     /** La pointe du couteau est sur la peau, à la hauteur de la barre blanche. */
     private static void pointe(Game g, LivingEntity body) {
-        if (forme == null || g.result >= 0) return;
+        if (g.result >= 0) return;
+        if (g.tire) {
+            Vector3f vers = Minecraft.getInstance().player.position().subtract(body.position()).toVector3f(), lame = PeauClient.lame(g.entity, vers);
+            if (lame != null && Util.getMillis() - g.cutAt > 300) DepeceurClient.visePeau(lame, PeauClient.main(g.entity, vers));
+            return;
+        }
+        if (forme == null) return;
         int x = lineX(g.lineX[g.done]);
         Vector3f p = forme.touche(x + 0.5F, top(x) + g.blade(Util.getMillis()) * height(x));
         // Assez loin de la lame pour ne pas cacher la ligne, même sur un petit animal.
@@ -277,7 +339,7 @@ public final class DepecageClient {
         if (g == null || g.result >= 0) return;
         event.setCanceled(true);
         if (event.isAttack()) {
-            event.setSwingHand(true);
+            event.setSwingHand(!g.tire && !g.garde);
             cut(g);
         } else {
             event.setSwingHand(false);
@@ -303,6 +365,7 @@ public final class DepecageClient {
         forme = null;
         Game g = game;
         if (g == null) return;
+        if (g.tire && g.result < 0) tire(g);
         Minecraft mc = Minecraft.getInstance();
         LivingEntity body = body(g);
         if (body == null || mc.level == null) return;
@@ -370,7 +433,7 @@ public final class DepecageClient {
         GuiGraphics gr = event.getGuiGraphics();
         long now = Util.getMillis();
         gr.pose().pushPose();
-        if (g.result < 0 && g.done < g.cuts) {
+        if (g.result < 0 && !g.tire && g.done < g.cuts) {
             int lx = lineX(g.lineX[g.done]), y0 = top(lx), h = height(lx);
             for (int y = y0; y < y0 + h; y += 6) gr.fill(lx, y, lx + 1, Math.min(y + 3, y0 + h), 0xD0FFFFFF);
             int z0 = y0 + Math.round((g.zone[g.done] - g.zoneHalf) * h), z1 = y0 + Math.round((g.zone[g.done] + g.zoneHalf) * h);

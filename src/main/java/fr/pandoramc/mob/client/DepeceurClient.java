@@ -145,7 +145,6 @@ public final class DepeceurClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
         GESTES.put(mc.player.getId(), new Geste(mc.level, corps, true));
-        ENTAILLES.remove(corps);
         envoie(corps, Corps.DEBUT, List.of(new Vector3f(0, 0.4F, 0)));
     }
 
@@ -165,6 +164,23 @@ public final class DepeceurClient {
         // À côté du corps s'il est trop petit pour y poser la main.
         if (appui == null) appui = new Vector3f(Minecraft.getInstance().gameRenderer.getMainCamera().getLeftVector()).mul(0.24F).add(pointe);
         g.appui = corps(appui);
+    }
+
+    /** Il détache la peau : la lame et la main sont au bord, déjà dans le repère du corps. */
+    static void visePeau(Vector3f pointe, @Nullable Vector3f main) {
+        Geste g = mien();
+        if (g == null) return;
+        g.but = pointe;
+        if (main != null) g.appui = main;
+    }
+
+    static void tire(int corps, float part, int sens, int faits) {
+        PacketDistributor.sendToServer(new Corps.Geste(corps, Corps.TIRE, List.of(part, (float) sens, (float) faits)));
+    }
+
+    /** Un point de l'écran, dans le repère du corps. */
+    static Vector3f versCorps(Vector3f p) {
+        return corps(p);
     }
 
     static void coupe(List<Vector3f> points) {
@@ -213,7 +229,6 @@ public final class DepeceurClient {
         if (points.isEmpty()) return;
         if (g == null || g.corps != v.entity() || g.fin != Long.MAX_VALUE || v.etat() == Corps.DEBUT) {
             GESTES.put(v.joueur(), g = new Geste(mc.level, v.entity(), false));
-            if (v.etat() == Corps.DEBUT) ENTAILLES.remove(v.entity());
         }
         g.nouvelles = Util.getMillis();
         if (v.etat() == Corps.COUPE) coupe(g, points);
@@ -250,6 +265,7 @@ public final class DepeceurClient {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         GESTES.clear();
         ENTAILLES.clear();
+        PeauClient.clear();
     }
 
     @SubscribeEvent
@@ -257,6 +273,7 @@ public final class DepeceurClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         if (!ENTAILLES.isEmpty() && mc.level.getGameTime() % 20 == 0) ENTAILLES.keySet().removeIf(id -> mc.level.getEntity(id) == null);
+        if (mc.level.getGameTime() % 20 == 0) PeauClient.menage(mc.level);
         if (GESTES.isEmpty()) return;
         long now = Util.getMillis();
         GESTES.entrySet().removeIf(e -> {
@@ -328,6 +345,9 @@ public final class DepeceurClient {
         float bas = (float) Mth.atan2(pointe.y - haut + 4, Math.max(2, avant - pointe.z)), tourne = (float) Mth.atan2(-pointe.x, Math.max(4, avant - pointe.z));
         model.head.setRotation(Mth.lerp(k, model.head.xRot, Mth.clamp(bas, 0, 1.1F)), Mth.lerp(k, model.head.yRot, Mth.clamp(tourne, -0.7F, 0.7F)), 0);
         Vector3f appui = new Vector3f(pointe).add(-6.5F * cote, -0.5F, 0.5F);
+        // Il tient la peau qu'il décolle.
+        Vector3f peau = corps == null ? null : PeauClient.main(g.corps, player.position().subtract(corps.position()).toVector3f());
+        if (peau != null) appui = modele(player, corps, peau, partiel);
         for (int i = 0; i < 2; i++) {
             ModelPart jambe = i == 0 ? model.rightLeg : model.leftLeg, bras = i == 0 ? model.rightArm : model.leftArm;
             jambe.y = Mth.lerp(k, jambe.y, bassin.y);
@@ -422,9 +442,12 @@ public final class DepeceurClient {
 
     @SubscribeEvent
     public static void onMonde(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || GESTES.isEmpty() && ENTAILLES.isEmpty()) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
+        PeauClient.dessine(event.getPoseStack(), mc.renderBuffers().bufferSource(), event.getCamera().getPosition(), event.getPartialTick().getGameTimeDeltaPartialTick(true));
+        mc.renderBuffers().bufferSource().endBatch();
+        if (GESTES.isEmpty() && ENTAILLES.isEmpty()) return;
         float partiel = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         Vec3 camera = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -440,6 +463,7 @@ public final class DepeceurClient {
             for (Geste g : GESTES.values()) if (g.corps == e.getKey()) fait = g;
             List<Entaille> liste = e.getValue();
             for (int i = 0; i < liste.size(); i++) {
+                if (PeauClient.partie(e.getKey(), liste.get(i).points().get(liste.get(i).points().size() / 2))) continue;
                 // La dernière s'ouvre derrière la lame.
                 float ouvert = fait != null && i == liste.size() - 1 ? Mth.clamp((Util.getMillis() - fait.coupeA) / COUPE_MS, 0, 1) : 1;
                 ruban(ps, vc, s, o, liste.get(i), 0.03F, 0, 0xFF4A0A0C, lum, ouvert);

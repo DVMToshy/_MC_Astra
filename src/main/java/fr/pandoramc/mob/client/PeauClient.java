@@ -1,0 +1,463 @@
+package fr.pandoramc.mob.client;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+import org.joml.Intersectionf;
+import org.joml.Vector3f;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+
+import fr.pandoramc.PandoraMC;
+import fr.pandoramc.mob.Corps;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * La peau qui part : sur le tronc du mort, du côté déjà dépecé on voit la chair, et la peau décollée est repliée par-dessus le bord.
+ * Tout est tiré des vraies faces du corps ({@link Silhouette.Faces}), donc marche pour n'importe quel mob sans réglage.
+ * Repère du tronc : u le long du corps, y en hauteur, v en travers.
+ */
+public final class PeauClient {
+    private static final RenderType CHAIR = rendu("chair"), DESSOUS = rendu("dessous"), SANG = rendu("sang");
+    /** Texture répétée tous les tant de blocs. */
+    private static final float MOTIF = 1.4F;
+    private static final int TOUR = 17, LONG = 8;
+    /** Un carré de sang au sol, en blocs. */
+    private static final float GOUTTE = 1 / 16F;
+
+    private static final class Mort {
+        final ClientLevel level;
+        /** Part enlevée : celle qu'on montre, et celle vers où elle va. */
+        float peau, but;
+        int sens, bilan;
+        long image = Util.getMillis(), tireA = -10_000;
+        @Nullable Tronc tronc;
+        /** Faces de chair : 8 nombres par point (place, normale, texture), et pour quelle part elles ont été faites. */
+        float[] chair = new float[0];
+        float chairPour = -1;
+        int sangPour = -1;
+        float[] sang = new float[0];
+
+        Mort(ClientLevel level) {
+            this.level = level;
+        }
+
+        /** Le bord entre la chair et la peau, dans le repère du tronc. */
+        float bord() {
+            return sens > 0 ? Mth.lerp(peau, tronc.u0, tronc.u1) : Mth.lerp(peau, tronc.u1, tronc.u0);
+        }
+
+        float tension() {
+            return Mth.clamp(1 - (Util.getMillis() - tireA) / 350F, 0, 1);
+        }
+    }
+
+    /** La partie du corps qu'on dépèce : sans la tête, la queue ni le bout des pattes. */
+    private record Tronc(float ax, float az, float u0, float u1, float v0, float v1, float haut, float[] faces, float[] normales, int n) {
+        float u(float x, float z) {
+            return x * ax + z * az;
+        }
+
+        float v(float x, float z) {
+            return z * ax - x * az;
+        }
+
+        Vector3f place(float u, float y, float v) {
+            return new Vector3f(u * ax - v * az, y, u * az + v * ax);
+        }
+
+        /** La peau à cet endroit : {@code tour} de 0 (au ras du sol, d'un côté) à 1 (de l'autre), en passant par le dessus. Null si rien. */
+        @Nullable Vector3f peau(float u, float tour, float dehors) {
+            float a = Mth.PI * tour, y0 = haut * 0.3F;
+            Vector3f o = place(u, y0, (v0 + v1) / 2), d = place(0, Mth.sin(a) * haut, -Mth.cos(a) * (v1 - v0) / 2 * 1.2F).normalize();
+            float loin = -1, large = (v1 - v0) / 2;
+            for (int q = 0; q + 12 <= n; q += 12) for (int t = 1; t < 3; t++) {
+                int b = q + t * 3, c = b + 3;
+                float r = Intersectionf.intersectRayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, faces[q], faces[q + 1], faces[q + 2],
+                        faces[b], faces[b + 1], faces[b + 2], faces[c], faces[c + 1], faces[c + 2], 1.0E-7F);
+                loin = Math.max(loin, r);
+            }
+            if (loin < 0) return null;
+            // Pas le long d'une patte.
+            float travers = Math.abs(v(d.x, d.z));
+            if (travers * loin > large) loin = large / travers;
+            Vector3f p = d.mul(loin + dehors).add(o);
+            p.y = Math.max(p.y, 0.015F);
+            return p;
+        }
+    }
+
+    private static final Map<Integer, Mort> MORTS = new HashMap<>();
+
+    private PeauClient() {}
+
+    private static RenderType rendu(String nom) {
+        return RenderType.entityCutoutNoCull(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "textures/entity/depecage/" + nom + ".png"));
+    }
+
+    static void clear() {
+        MORTS.clear();
+    }
+
+    static void menage(ClientLevel level) {
+        MORTS.entrySet().removeIf(e -> e.getValue().level != level || level.getEntity(e.getKey()) == null);
+    }
+
+    private static @Nullable Mort mort(int corps) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return null;
+        Mort m = MORTS.get(corps);
+        if (m == null || m.level != level) MORTS.put(corps, m = new Mort(level));
+        return m;
+    }
+
+    /** Du serveur : où en est ce corps. */
+    public static void recevoir(Corps.Etat e) {
+        boolean nouveau = !MORTS.containsKey(e.entity());
+        Mort m = mort(e.entity());
+        if (m == null) return;
+        if (e.sens() != 0) m.sens = e.sens();
+        if (e.peau() > m.but + 1.0E-4F && !nouveau) m.tireA = Util.getMillis();
+        m.but = Math.max(m.but, e.peau());
+        if (nouveau) m.peau = m.but;
+        m.bilan = e.bilan();
+    }
+
+    // ---- pour le mini-jeu ----
+
+    /** Prépare le tronc ; faux si ce corps ne se dépèce pas (humain, ou forme inconnue). */
+    static boolean prepare(LivingEntity corps) {
+        if (!Corps.ecorchable(corps)) return false;
+        Mort m = mort(corps.getId());
+        return m != null && tronc(m, corps) != null;
+    }
+
+    static float part(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null ? 0 : m.but;
+    }
+
+    /** +1 ou -1 : de quel bout on part ; {@code gauche} = la gauche de l'écran, vers où avancent les coupes. */
+    static int sens(int corps, Vector3f gauche) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null) return 1;
+        if (m.sens == 0) m.sens = m.tronc.u(gauche.x, gauche.z) >= 0 ? 1 : -1;
+        return m.sens;
+    }
+
+    /** Les coupes avancent-elles vers la gauche de l'écran ? */
+    static boolean versGauche(int corps, Vector3f gauche) {
+        Mort m = MORTS.get(corps);
+        return m == null || m.tronc == null || m.tronc.u(gauche.x, gauche.z) * sens(corps, gauche) >= 0;
+    }
+
+    /** La part qui serait enlevée si on dépeçait jusqu'à ce point du corps. */
+    static float part(int corps, Vector3f point) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null) return 0;
+        float f = (m.tronc.u(point.x, point.z) - m.tronc.u0) / (m.tronc.u1 - m.tronc.u0);
+        return Mth.clamp(m.sens >= 0 ? f : 1 - f, 0, 1);
+    }
+
+    static void tire(int corps, float part) {
+        Mort m = MORTS.get(corps);
+        if (m == null) return;
+        m.but = Math.max(m.but, part);
+        m.tireA = Util.getMillis();
+    }
+
+    /** La peau est déjà partie à cet endroit (l'entaille avec). */
+    static boolean partie(int corps, Vector3f point) {
+        Mort m = MORTS.get(corps);
+        return m != null && m.tronc != null && m.peau > 0 && part(corps, point) <= m.peau;
+    }
+
+    /** Un point du bord où la lame détache la peau ; {@code vers} : le joueur, par rapport au corps. */
+    static @Nullable Vector3f lame(int corps, Vector3f vers) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null) return null;
+        float t = 0.32F + 0.14F * Mth.sin(Util.getMillis() / 110F);
+        return m.tronc.peau(m.bord(), m.tronc.v(vers.x, vers.z) < 0 ? t : 1 - t, 0.02F);
+    }
+
+    /** Où la main tient la peau décollée ; null si on ne tire pas. */
+    static @Nullable Vector3f main(int corps, Vector3f vers) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null || m.tension() <= 0 || m.peau <= 0 || m.peau >= 1) return null;
+        return rabat(m, 1, m.tronc.v(vers.x, vers.z) < 0 ? 0.4F : 0.6F);
+    }
+
+    // ---- la forme ----
+
+    /** Les faces du corps, une fois couché, et les limites de son tronc. */
+    private static @Nullable Tronc tronc(Mort m, LivingEntity corps) {
+        if (m.tronc != null) return m.tronc;
+        Silhouette.Faces f;
+        // S'il tombe encore, on le prend déjà couché.
+        int depuis = corps.deathTime;
+        corps.deathTime = Math.max(depuis, 100);
+        try {
+            f = Silhouette.faces(corps, Vec3.ZERO, 1F);
+        } catch (RuntimeException e) {
+            return null;
+        } finally {
+            corps.deathTime = depuis;
+        }
+        if (f.n < 48) return null;
+        float[] p = f.points;
+        // Sa longueur : là où il s'étale le plus au sol.
+        double sx = 0, sz = 0, xx = 0, xz = 0, zz = 0, total = 0;
+        for (int q = 0; q + 12 <= f.n; q += 12) {
+            double x = (p[q] + p[q + 3] + p[q + 6] + p[q + 9]) / 4, z = (p[q + 2] + p[q + 5] + p[q + 8] + p[q + 11]) / 4;
+            Vector3f a = new Vector3f(p[q + 6] - p[q], p[q + 7] - p[q + 1], p[q + 8] - p[q + 2]), b = new Vector3f(p[q + 9] - p[q + 3], p[q + 10] - p[q + 4], p[q + 11] - p[q + 5]);
+            double s = a.cross(b).length() / 2;
+            total += s;
+            sx += s * x;
+            sz += s * z;
+            xx += s * x * x;
+            xz += s * x * z;
+            zz += s * z * z;
+        }
+        if (total < 1.0E-5) return null;
+        sx /= total;
+        sz /= total;
+        double angle = Math.atan2(2 * (xz / total - sx * sz), xx / total - sx * sx - zz / total + sz * sz) / 2;
+        float ax = (float) Math.cos(angle), az = (float) Math.sin(angle), r = corps.yBodyRot * Mth.DEG_TO_RAD;
+        // Toujours la tête du même côté, pour que tout le monde voie pareil.
+        if (ax * -Mth.sin(r) + az * Mth.cos(r) < 0) {
+            ax = -ax;
+            az = -az;
+        }
+        Tronc t = new Tronc(ax, az, 0, 0, 0, 0, 0, p, f.normales, f.n);
+        float[] u = etendue(t, true, -100, 100, 0.72F);
+        float[] v = etendue(t, false, u[0], u[1], 0.6F);
+        float haut = 0;
+        for (int i = 0; i < f.n; i += 3) if (t.u(p[i], p[i + 2]) > u[0] && t.u(p[i], p[i + 2]) < u[1]) haut = Math.max(haut, p[i + 1]);
+        return m.tronc = new Tronc(ax, az, u[0], u[1], v[0], v[1], haut, p, f.normales, f.n);
+    }
+
+    /** Le plus long morceau épais du corps, en long ou en travers. */
+    private static float[] etendue(Tronc t, boolean enLong, float u0, float u1, float seuil) {
+        float a = Float.MAX_VALUE, b = -a;
+        for (int i = 0; i < t.n; i += 3) {
+            float k = enLong ? t.u(t.faces[i], t.faces[i + 2]) : t.v(t.faces[i], t.faces[i + 2]);
+            a = Math.min(a, k);
+            b = Math.max(b, k);
+        }
+        int n = 40;
+        float pas = (b - a) / n;
+        float[] h = new float[n];
+        for (int q = 0; q + 12 <= t.n; q += 12) {
+            float k0 = Float.MAX_VALUE, k1 = -k0, l0 = k0, l1 = -k0, y = 0;
+            for (int i = q; i < q + 12; i += 3) {
+                float u = t.u(t.faces[i], t.faces[i + 2]), v = t.v(t.faces[i], t.faces[i + 2]);
+                k0 = Math.min(k0, enLong ? u : v);
+                k1 = Math.max(k1, enLong ? u : v);
+                l0 = Math.min(l0, u);
+                l1 = Math.max(l1, u);
+                y += t.faces[i + 1] / 4;
+            }
+            if (l1 < u0 || l0 > u1) continue;
+            for (int c = Math.max(0, (int) ((k0 - a) / pas)); c <= Math.min(n - 1, (int) ((k1 - a) / pas)); c++) h[c] = Math.max(h[c], y);
+        }
+        float[] range = h.clone();
+        Arrays.sort(range);
+        // Les bois ou une oreille dressée ne comptent pas.
+        float mini = range[n * 4 / 5] * seuil;
+        int d = 0, f = n - 1, long1 = 0;
+        for (int c = 0, debut = -1; c <= n; c++) {
+            boolean dedans = c < n && h[c] >= mini;
+            if (dedans && debut < 0) debut = c;
+            if (!dedans && debut >= 0) {
+                if (c - debut > long1) {
+                    long1 = c - debut;
+                    d = debut;
+                    f = c - 1;
+                }
+                debut = -1;
+            }
+        }
+        float marge = enLong ? 0.05F * (f - d + 1) : 0;
+        return new float[]{a + (d + marge) * pas, a + (f + 1 - marge) * pas};
+    }
+
+    /** Les faces du corps, coupées au bord et un peu gonflées. */
+    private static void chair(Mort m) {
+        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F) return;
+        m.chairPour = m.peau;
+        Tronc t = m.tronc;
+        float bord = m.bord(), a = m.sens > 0 ? t.u0 : bord, b = m.sens > 0 ? bord : t.u1;
+        float[] out = new float[4096];
+        int n = 0;
+        for (int q = 0; q + 12 <= t.n; q += 12) {
+            Vector3f nor = new Vector3f(t.normales[q], t.normales[q + 1], t.normales[q + 2]);
+            if (nor.lengthSquared() < 0.01F) continue;
+            nor.normalize();
+            List<float[]> poly = new ArrayList<>();
+            for (int i = q; i < q + 12; i += 3) poly.add(new float[]{t.u(t.faces[i], t.faces[i + 2]), t.faces[i + 1], t.v(t.faces[i], t.faces[i + 2])});
+            poly = coupe(poly, 0, a, 1);
+            poly = coupe(poly, 0, b, -1);
+            poly = coupe(poly, 2, t.v0, 1);
+            poly = coupe(poly, 2, t.v1, -1);
+            if (poly.size() < 3) continue;
+            float[] c0 = new float[3];
+            for (float[] p : poly) for (int k = 0; k < 3; k++) c0[k] += p[k] / poly.size();
+            float nv = Math.abs(t.v(nor.x, nor.z)), nu = Math.abs(t.u(nor.x, nor.z)), ny = Math.abs(nor.y);
+            for (int k = 1; k + 1 < poly.size(); k += 2) {
+                for (int c = 0; c < 4; c++) {
+                    float[] p = poly.get(c == 0 ? 0 : Math.min(k + c - 1, poly.size() - 1));
+                    float s = nu > nv && nu > ny ? p[2] : p[0], w = ny >= nv && ny >= nu ? p[2] : p[1];
+                    // Un peu plus grande aussi, pour rejoindre ses voisines aux arêtes.
+                    float d = 0.014F / Math.max(0.02F, (float) Math.sqrt((p[0] - c0[0]) * (p[0] - c0[0]) + (p[1] - c0[1]) * (p[1] - c0[1]) + (p[2] - c0[2]) * (p[2] - c0[2])));
+                    Vector3f x = t.place(p[0] + (p[0] - c0[0]) * d, p[1] + (p[1] - c0[1]) * d, p[2] + (p[2] - c0[2]) * d).add(nor.x * 0.008F, nor.y * 0.008F, nor.z * 0.008F);
+                    if (n + 8 > out.length) out = Arrays.copyOf(out, out.length * 2);
+                    out[n++] = x.x;
+                    out[n++] = x.y;
+                    out[n++] = x.z;
+                    out[n++] = nor.x;
+                    out[n++] = nor.y;
+                    out[n++] = nor.z;
+                    out[n++] = s / MOTIF;
+                    out[n++] = w / MOTIF;
+                }
+            }
+        }
+        m.chair = Arrays.copyOf(out, n);
+    }
+
+    /** Garde la partie d'une face où {@code signe} × (coordonnée − limite) est positif. */
+    private static List<float[]> coupe(List<float[]> poly, int axe, float limite, int signe) {
+        List<float[]> out = new ArrayList<>();
+        for (int i = 0; i < poly.size(); i++) {
+            float[] p = poly.get(i), q = poly.get((i + 1) % poly.size());
+            float a = (p[axe] - limite) * signe, b = (q[axe] - limite) * signe;
+            if (a >= 0) out.add(p);
+            if (a >= 0 != b >= 0) {
+                float k = a / (a - b);
+                out.add(new float[]{Mth.lerp(k, p[0], q[0]), Mth.lerp(k, p[1], q[1]), Mth.lerp(k, p[2], q[2])});
+            }
+        }
+        return out;
+    }
+
+    /** La peau décollée, repliée de l'autre côté du bord : {@code s} de 0 (au bord) à 1 (sa fin), soulevée quand on tire. */
+    private static @Nullable Vector3f rabat(Mort m, float s, float tour) {
+        Tronc t = m.tronc;
+        float corps = t.u1 - t.u0, grand = Math.min(m.peau * corps * 0.8F, Math.min(0.2F * corps, 0.4F));
+        // Son bord libre n'est pas droit.
+        float l = grand * s * (0.88F + 0.12F * Mth.sin(tour * 17 + 1)), tire = m.tension() * s * s;
+        float u = m.bord() + m.sens * l * (1 - 0.35F * tire);
+        float ourlet = Math.min(0.05F, grand * 0.3F);
+        float dehors = 0.018F + 0.02F * t.haut + ourlet * Mth.sin(Math.min(1, s * 3) * Mth.HALF_PI) * (1 - 0.6F * s) + tire * Math.min(0.28F, grand * 0.8F);
+        Vector3f p = t.peau(Mth.clamp(u, t.u0, t.u1), tour, dehors);
+        if (p != null && (u < t.u0 || u > t.u1)) {
+            float reste = u - Mth.clamp(u, t.u0, t.u1);
+            p.add(reste * t.ax, 0, reste * t.az);
+        }
+        return p;
+    }
+
+    // ---- le dessin ----
+
+    static void dessine(PoseStack ps, MultiBufferSource buffers, Vec3 camera, float partiel) {
+        Minecraft mc = Minecraft.getInstance();
+        long now = Util.getMillis();
+        for (var e : MORTS.entrySet()) {
+            Mort m = e.getValue();
+            if (m.level != mc.level || !(m.level.getEntity(e.getKey()) instanceof LivingEntity corps) || corps.isInvisible()) continue;
+            m.peau += (m.but - m.peau) * (1 - (float) Math.exp(-(now - m.image) / 90F));
+            if (m.but - m.peau < 5.0E-4F) m.peau = m.but;
+            m.image = now;
+            Vec3 lieu = corps.getPosition(partiel);
+            if (m.peau <= 0 && m.bilan == 0 || lieu.distanceToSqr(camera) > 64 * 64 || tronc(m, corps) == null) continue;
+            Vector3f o = lieu.subtract(camera).toVector3f();
+            int lum = LevelRenderer.getLightColor(m.level, BlockPos.containing(corps.getX(), corps.getY() + 0.5, corps.getZ()));
+            sang(ps, buffers.getBuffer(SANG), m, corps, o, lum);
+            if (m.peau <= 0) continue;
+            chair(m);
+            VertexConsumer vc = buffers.getBuffer(CHAIR);
+            float[] c = m.chair;
+            for (int i = 0; i + 8 <= c.length; i += 8) point(ps, vc, o.x + c[i], o.y + c[i + 1], o.z + c[i + 2], c[i + 6], c[i + 7], c[i + 3], c[i + 4], c[i + 5], lum, 0xFFFFFFFF);
+            if (m.peau < 1) rabat(ps, buffers.getBuffer(DESSOUS), m, o, lum);
+        }
+    }
+
+    private static void rabat(PoseStack ps, VertexConsumer vc, Mort m, Vector3f o, int lum) {
+        Vector3f[][] g = new Vector3f[LONG][TOUR];
+        for (int i = 0; i < LONG; i++) for (int j = 0; j < TOUR; j++) g[i][j] = rabat(m, i / (LONG - 1F), 0.06F + 0.88F * j / (TOUR - 1F));
+        float l = (m.tronc.u1 - m.tronc.u0) * 0.4F / LONG / MOTIF, w = (m.tronc.v1 - m.tronc.v0) * 1.6F / TOUR / MOTIF;
+        for (int i = 0; i + 1 < LONG; i++) for (int j = 0; j + 1 < TOUR; j++) {
+            Vector3f a = g[i][j], b = g[i][j + 1], c = g[i + 1][j + 1], d = g[i + 1][j];
+            if (a == null || b == null || c == null || d == null) continue;
+            Vector3f n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
+            if (n.lengthSquared() < 1.0E-10F) continue;
+            n.normalize();
+            if (n.y < 0) n.negate();
+            // Plus sombre et humide près du bord.
+            int ca = i == 0 ? 0xFFC98F8A : 0xFFFFFFFF, cb = 0xFFFFFFFF;
+            point(ps, vc, o.x + a.x, o.y + a.y, o.z + a.z, i * l, j * w, n.x, n.y, n.z, lum, ca);
+            point(ps, vc, o.x + b.x, o.y + b.y, o.z + b.z, i * l, (j + 1) * w, n.x, n.y, n.z, lum, ca);
+            point(ps, vc, o.x + c.x, o.y + c.y, o.z + c.z, (i + 1) * l, (j + 1) * w, n.x, n.y, n.z, lum, cb);
+            point(ps, vc, o.x + d.x, o.y + d.y, o.z + d.z, (i + 1) * l, j * w, n.x, n.y, n.z, lum, cb);
+        }
+    }
+
+    /** Le sang coule sous le corps, en petits carrés, et seulement là où il y a un sol. */
+    private static void sang(PoseStack ps, VertexConsumer vc, Mort m, LivingEntity corps, Vector3f o, int lum) {
+        int pour = (int) (Math.max(m.peau, m.bilan == 1 ? 0.6F : 0) * 24);
+        Tronc t = m.tronc;
+        if (pour != m.sangPour) {
+            m.sangPour = pour;
+            float f = Mth.sqrt(pour / 24F), uc = (t.u0 + t.u1) / 2, vc0 = (t.v0 + t.v1) / 2;
+            float ru = (t.u1 - t.u0) / 2 * f * 1.15F, rv = ((t.v1 - t.v0) / 2 + Math.min(0.45F, t.haut * 0.8F)) * f;
+            float r = Math.max(ru, rv) * 1.3F, y = (float) corps.getY();
+            Vector3f c = t.place(uc, 0, vc0);
+            float[] out = new float[1024];
+            int n = 0, graine = corps.getId() * 31;
+            int x0 = Mth.floor((corps.getX() + c.x - r) / GOUTTE), x1 = Mth.ceil((corps.getX() + c.x + r) / GOUTTE);
+            int z0 = Mth.floor((corps.getZ() + c.z - r) / GOUTTE), z1 = Mth.ceil((corps.getZ() + c.z + r) / GOUTTE);
+            for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
+                float px = (float) ((x + 0.5) * GOUTTE - corps.getX()), pz = (float) ((z + 0.5) * GOUTTE - corps.getZ());
+                float du = (t.u(px, pz) - uc) / ru, dv = (t.v(px, pz) - vc0) / rv, angle = (float) Mth.atan2(dv, du);
+                float bosse = 1 + 0.13F * Mth.sin(angle * 3 + graine) + 0.1F * Mth.sin(angle * 7 + graine * 2) + 0.05F * Mth.sin(angle * 13);
+                if (du * du + dv * dv > bosse * bosse) continue;
+                BlockPos sol = BlockPos.containing((x + 0.5) * GOUTTE, y - 0.01, (z + 0.5) * GOUTTE);
+                if (!m.level.getBlockState(sol).isFaceSturdy(m.level, sol, Direction.UP)) continue;
+                if (n + 2 > out.length) out = Arrays.copyOf(out, out.length * 2);
+                out[n++] = (float) (x * GOUTTE - corps.getX());
+                out[n++] = (float) (z * GOUTTE - corps.getZ());
+            }
+            m.sang = Arrays.copyOf(out, n);
+        }
+        float y = o.y + 0.006F, g = GOUTTE;
+        for (int i = 0; i + 2 <= m.sang.length; i += 2) {
+            float x = o.x + m.sang[i], z = o.z + m.sang[i + 1], a = (m.sang[i] + 8) / 2, b = (m.sang[i + 1] + 8) / 2, k = g / 2;
+            point(ps, vc, x, y, z, a, b, 0, 1, 0, lum, 0xFFFFFFFF);
+            point(ps, vc, x, y, z + g, a, b + k, 0, 1, 0, lum, 0xFFFFFFFF);
+            point(ps, vc, x + g, y, z + g, a + k, b + k, 0, 1, 0, lum, 0xFFFFFFFF);
+            point(ps, vc, x + g, y, z, a + k, b, 0, 1, 0, lum, 0xFFFFFFFF);
+        }
+    }
+
+    private static void point(PoseStack ps, VertexConsumer vc, float x, float y, float z, float u, float v, float nx, float ny, float nz, int lum, int couleur) {
+        vc.addVertex(ps.last(), x, y, z).setColor(couleur).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lum).setNormal(ps.last(), nx, ny, nz);
+    }
+}

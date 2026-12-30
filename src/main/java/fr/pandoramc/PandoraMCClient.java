@@ -135,6 +135,7 @@ public class PandoraMCClient {
         fr.pandoramc.flore.client.CueilletteClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.client.CueilletteClient.class);
         fr.pandoramc.mob.Corps.opener = fr.pandoramc.mob.client.DepecageClient::open;
+        fr.pandoramc.mob.Corps.peau = fr.pandoramc.mob.client.PeauClient::recevoir;
         fr.pandoramc.mob.Corps.spectateur = fr.pandoramc.mob.client.DepeceurClient::recevoir;
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepeceurClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepecageClient.class);

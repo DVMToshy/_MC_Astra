@@ -68,7 +68,7 @@ final class Silhouette {
         return s;
     }
 
-    private static Faces faces(LivingEntity corps, Vec3 place, float partial) {
+    static Faces faces(LivingEntity corps, Vec3 place, float partial) {
         Faces faces = new Faces();
         PoseStack stack = new PoseStack();
         stack.translate(place.x, place.y, place.z);
@@ -245,13 +245,16 @@ final class Silhouette {
     }
 
     /** Garde la place des points et oublie le reste. */
-    private static final class Faces implements VertexConsumer {
-        float[] points = new float[12_000];
+    static final class Faces implements VertexConsumer {
+        float[] points = new float[12_000], normales = new float[12_000];
         int n = 0;
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
-            if (n + 3 > points.length) points = Arrays.copyOf(points, points.length * 2);
+            if (n + 3 > points.length) {
+                points = Arrays.copyOf(points, points.length * 2);
+                normales = Arrays.copyOf(normales, points.length);
+            }
             points[n++] = x;
             points[n++] = y;
             points[n++] = z;
@@ -280,6 +283,9 @@ final class Silhouette {
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
+            normales[n - 3] = x;
+            normales[n - 2] = y;
+            normales[n - 1] = z;
             return this;
         }
     }
