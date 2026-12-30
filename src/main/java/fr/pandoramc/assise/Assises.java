@@ -40,8 +40,7 @@ public final class Assises {
      */
     public static void installer(Level level, BlockPos pos, Player player, Vec3 at, float yaw, boolean allonge) {
         if (player.isPassenger() || player.isSpectator()) return;
-        boolean pris = !level.getEntitiesOfClass(Assise.class, AABB.ofSize(at, 1.2, 1.2, 1.2), Assise::isVehicle).isEmpty();
-        if (pris) {
+        if (!libre(level, at)) {
             player.displayClientMessage(Component.literal("Déjà occupé"), true);
             return;
         }
@@ -53,6 +52,11 @@ public final class Assises {
             return;
         }
         player.displayClientMessage(Component.literal(allonge ? "Accroupis-toi pour te relever" : "Accroupis-toi pour te lever"), true);
+    }
+
+    /** Personne à cette place (les places d'un même meuble sont à au moins 0,65 bloc l'une de l'autre). */
+    public static boolean libre(Level level, Vec3 at) {
+        return level.getEntitiesOfClass(Assise.class, AABB.ofSize(at, 1.2, 1.2, 1.2), Assise::isVehicle).isEmpty();
     }
 
     /** Le meuble à cet endroit est repris : celui qui est dessus se lève. */

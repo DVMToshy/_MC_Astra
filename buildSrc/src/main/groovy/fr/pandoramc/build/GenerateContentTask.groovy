@@ -357,7 +357,7 @@ abstract class GenerateContentTask extends DefaultTask {
                     pools : [[rolls     : 1,
                               // Un bloc ouvert redonne le bloc fermé quand on le casse.
                               // Générateur allumé / en panne : redonne le générateur éteint.
-                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.generateur ? block.generateur.eteint : block.composants ? block.composants.arret : (block.imprimante ? block.imprimante.vide : (block.carburant?.ferme ?: id)))}".toString()]],
+                              entries   : [[type: 'minecraft:item', name: "${modId}:${closedOf[id] ?: (block.allume ? block.bascule : block.generateur ? block.generateur.eteint : block.composants ? block.composants.arret : (block.imprimante ? block.imprimante.vide : (block.carburant?.ferme ?: id)))}".toString()]],
                               // Bloc haut : seul le bloc du bas redonne l'item.
                               conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
                                       condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
@@ -481,6 +481,7 @@ abstract class GenerateContentTask extends DefaultTask {
             (b.imprimante as Map)?.each { k, String target ->
                 if (!blocks.any { it.id == target }) errors << "content/blocks/${b.id}.json : \"imprimante.${k}\" : le bloc « ${target} » n'existe pas."
             }
+            if (b.bascule && !blocks.any { it.id == b.bascule }) errors << "content/blocks/${b.id}.json : \"bascule\" : le bloc « ${b.bascule} » n'existe pas."
             ['poser', 'retirer'].each { String k ->
                 (b[k] as List)?.each { Map m ->
                     String target = m.bloc
@@ -1110,7 +1111,11 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.siege != null) {
             Map q = data.siege instanceof Map ? data.siege as Map : [:]
             List p = points([[q.x, q.y, q.z]], 3, 'siege')
-            if (p) block.siege = [x: p[0][0], y: p[0][1], z: p[0][2], allonge: q.allonge == true]
+            if (p) block.siege = [x: p[0][0], y: p[0][1], z: p[0][2], allonge: q.allonge == true] + (q.tete == 'arriere' ? [arriere: true] : [:])
+            // Plusieurs places (canapé, banc, lit double) : les autres places, un joueur par place.
+            if (q.places != null && p) {
+                (block.siege as Map).places = points(q.places, 3, 'siege.places').collect { List a -> [x: a[0], y: a[1], z: a[2]] }
+            }
         }
         // Tente : emplacements où le joueur installe ses meubles (pixels de la tente déjà agrandie, tournée vers le nord).
         // poses = place exacte par meuble [x, z, tour], calculée par camp/places.py.
@@ -1122,6 +1127,15 @@ abstract class GenerateContentTask extends DefaultTask {
                 [nom: q.nom, type: q.type, x: q.x ?: 0, y: q.y ?: 0, z: q.z ?: 0, tour: q.tour ?: 0, boite: q.boite, accepte: q.accepte] + (q.poses ? [poses: q.poses] : [:])
             }
             if (!block.amenager) errors << "${where} : \"amenager\" doit être une liste d'emplacements."
+        }
+        // Petit objet (lampe de chevet, globe...) : posé sur un meuble plus bas qu'un bloc, il descend jusqu'à son plateau.
+        if (data.pose == true) block.pose = true
+        // Lampe, poêle : clic droit = allumé / éteint. "bascule" = l'autre bloc ; "allume": true sur le bloc allumé
+        // (pas dans le créatif, redonne le bloc éteint quand on le casse).
+        if (data.bascule != null) {
+            if (!(data.bascule ==~ /[a-z0-9_]+/)) errors << "${where} : \"bascule\" doit être l'identifiant d'un bloc."
+            block.bascule = data.bascule.toString()
+            if (data.allume == true) block.allume = true
         }
         // Échange : clic droit avec un item (marmite) = le bloc devient un autre bloc ("poser"),
         // clic droit main vide = on reprend l'item et le bloc redevient l'autre ("retirer").

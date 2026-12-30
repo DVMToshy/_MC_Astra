@@ -66,9 +66,15 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     private AABB[][] spikeZones;
     /** Chaise ou lit : clic droit = s'asseoir / s'allonger à ce point du modèle, ou null. */
     private Seat seat;
+    /** Toutes les places (canapé, banc, lit double) : un joueur par place. */
+    private java.util.List<Seat> seats = java.util.List.of();
+    /** Petit objet posé sur les meubles bas (voir {@link #lower}). */
+    private boolean small;
+    /** Lampe ou poêle : clic droit = devient ce bloc (allumé / éteint), ou null. */
+    private ResourceLocation toggle;
 
-    /** x, y, z en pixels du modèle : dessus de l'assise, ou haut de la tête sur le matelas (lying). */
-    public record Seat(double x, double y, double z, boolean lying) {}
+    /** x, y, z en pixels du modèle : dessus de l'assise, ou haut de la tête sur le matelas (lying) ; back = la tête du lit est à l'arrière, contre le mur. */
+    public record Seat(double x, double y, double z, boolean lying, boolean back) {}
 
     void setDrips(double[][] points) {
         this.drips = points;
@@ -79,8 +85,17 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         return seat;
     }
 
-    void setSeat(Seat seat) {
-        this.seat = seat;
+    void setSeats(java.util.List<Seat> seats) {
+        this.seats = java.util.List.copyOf(seats);
+        this.seat = this.seats.get(0);
+    }
+
+    void setSmall() {
+        this.small = true;
+    }
+
+    void setToggle(ResourceLocation toggle) {
+        this.toggle = toggle;
     }
 
     void setSpikes(float damage, double[][] zones) {
@@ -235,7 +250,20 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return shapes[shapeIndex(state)];
+        if (!small) return shapes[shapeIndex(state)];
+        Vec3 d = state.getOffset(level, pos);
+        return shapes[shapeIndex(state)].move(d.x, d.y, d.z);
+    }
+
+    /** Petit objet : il descend jusqu'au plateau du meuble de contenu posé juste dessous (jamais sur les autres blocs). */
+    static Vec3 lower(BlockState state, BlockGetter level, BlockPos pos) {
+        BlockPos below = pos.below();
+        BlockState s = level.getBlockState(below);
+        if (!(s.getBlock() instanceof GiantPartBlock) && !(s.getBlock() instanceof ContentBlock c && !c.small)) return Vec3.ZERO;
+        VoxelShape shape = s.getShape(level, below);
+        double top = shape.isEmpty() ? 1 : shape.max(Direction.Axis.Y, 0.5, 0.5);
+        if (!(top > 0.1)) top = shape.isEmpty() ? 1 : shape.max(Direction.Axis.Y);
+        return top > 0.1 && top < 1 ? new Vec3(0, top - 1, 0) : Vec3.ZERO;
     }
 
     /** Le bloc cible, tourné comme celui-ci. */
@@ -265,8 +293,22 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (seat != null && !player.isShiftKeyDown()) {
             if (!level.isClientSide) {
-                Vec3 at = turned(shapeIndex(state), seat.x(), seat.y(), seat.z()).add(Vec3.atLowerCornerOf(pos));
-                fr.pandoramc.assise.Assises.installer(level, pos, player, at, state.getValue(FACING).toYRot(), seat.lying());
+                // La place libre la plus proche de l'endroit visé ; toutes prises : « Déjà occupé ».
+                java.util.List<Vec3> places = seats.stream()
+                        .map(s -> turned(shapeIndex(state), s.x(), s.y(), s.z()).add(Vec3.atLowerCornerOf(pos)))
+                        .sorted(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(hit.getLocation()))).toList();
+                Vec3 at = places.stream().filter(p -> fr.pandoramc.assise.Assises.libre(level, p)).findFirst().orElse(places.get(0));
+                fr.pandoramc.assise.Assises.installer(level, pos, player, at, (seat.back() ? state.getValue(FACING).getOpposite() : state.getValue(FACING)).toYRot(), seat.lying());
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        BlockState other = toggle == null || player.isShiftKeyDown() ? null : swapped(state, toggle);
+        if (other != null) {
+            if (!level.isClientSide) {
+                level.setBlock(pos, other, Block.UPDATE_ALL);
+                boolean fire = flames || ((ContentBlock) other.getBlock()).flames;
+                level.playSound(null, pos, !fire ? SoundEvents.LEVER_CLICK : flames ? SoundEvents.FIRE_EXTINGUISH : SoundEvents.FLINTANDSTEEL_USE,
+                        SoundSource.BLOCKS, 0.5F, 1.2F);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
