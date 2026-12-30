@@ -326,6 +326,8 @@ public final class PeauClient {
         sx /= total;
         sz /= total;
         double angle = Math.atan2(2 * (xz / total - sx * sz), xx / total - sx * sx - zz / total + sz * sz) / 2;
+        // Debout puis basculé : bien dans l'axe, même avec le cou levé.
+        if (!Float.isNaN(Silhouette.flanc)) angle = Math.PI / 2;
         float ax = (float) Math.cos(angle), az = (float) Math.sin(angle), r = corps.yBodyRot * Mth.DEG_TO_RAD;
         // Toujours la tête du même côté, pour que tout le monde voie pareil.
         if (ax * -Mth.sin(r) + az * Mth.cos(r) < 0) {

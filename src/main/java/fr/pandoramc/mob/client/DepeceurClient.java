@@ -649,11 +649,11 @@ public final class DepeceurClient {
         bras(ps, buffers, p, rendu, vue, main, -cote, bas, lum);
     }
 
-    /** Les deux mains levées de chaque côté, qui tiennent ce qu'il porte sur les épaules. */
-    static void brasLeves(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, float balance, int lum) {
+    /** Les deux mains qui tiennent ce qu'il porte ; {@code main} : la droite, {@code seule} si l'autre est libre. */
+    static void brasLeves(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, float balance, Vector3f main, boolean seule, int lum) {
         Matrix4f vue = new Matrix4f().rotateY((180 - p.getViewYRot(1)) * Mth.DEG_TO_RAD);
         PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
-        for (int c = -1; c <= 1; c += 2) bras(ps, buffers, p, rendu, vue, new Vector3f(0.44F * c + balance * 0.1F, -0.27F - Math.abs(balance) * 0.1F, -0.72F), c, 0, lum);
+        for (int c = seule ? 1 : -1; c <= 1; c += 2) bras(ps, buffers, p, rendu, vue, new Vector3f(main.x * c + balance * 0.1F, main.y - Math.abs(balance) * 0.1F, main.z), c, 0, lum);
     }
 
     /** Un bras, de l'épaule sous l'écran au coude, puis à la main. */
