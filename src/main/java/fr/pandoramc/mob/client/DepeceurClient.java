@@ -63,9 +63,11 @@ public final class DepeceurClient {
     /** Longueur du bras, et de la prise à la pointe du couteau, en pixels du modèle. */
     private static final float BRAS = 10, LAME = 10.4F, REPOS = 0.3F;
     /** Longueur de la hache de boucher dans le monde, du poing au bout. */
-    private static final float HACHE = 0.6F;
+    private static final float HACHE = 0.88F;
     /** Dans le modèle des couteaux : hauteur de la prise et de la pointe. */
     private static final float PRISE = 3, POINTE = 25;
+    /** La hache se tient par le bas du manche : on le voit sortir du poing. */
+    private static final float MANCHE = 1.8F;
     /** À la 1re personne : longueur du couteau, et taille des bras. */
     private static final float LAME_VUE = 0.56F, FIN = 1.15F, PIXEL = 0.9375F / 16;
     private static final Matrix4f MODELE = new Matrix4f().scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
@@ -515,7 +517,7 @@ public final class DepeceurClient {
         Vector3f x = new Vector3f(y).cross(z);
         ps.pushPose();
         ps.mulPose(new Matrix4f(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, prise.x, prise.y, prise.z, 1)
-                .scale(taille).translate(0, (8 - PRISE) / 16, 0.5F / 16));
+                .scale(taille).translate(0, (8 - (Corps.isCleaver(stack) ? MANCHE : PRISE)) / 16, 0.5F / 16));
         Minecraft.getInstance().getItemRenderer().renderStatic(p, stack, ItemDisplayContext.NONE, false, ps, buffers, p.level(), lum, OverlayTexture.NO_OVERLAY, 0);
         if (sang > 0.02F) {
             // Du sang des deux côtés de la lame, de plus en plus haut.
@@ -556,7 +558,7 @@ public final class DepeceurClient {
             }
             pose.pushPose();
             pose.scale(1 / 16F, 1 / 16F, 1 / 16F);
-            couteau(pose, buffers, light, player, prise, pointe, fil, LAME * 16 / (POINTE - PRISE), sang(g));
+            couteau(pose, buffers, light, player, prise, pointe, fil, (g.dir == null ? LAME : HACHE / PIXEL) * 16 / (POINTE - PRISE), sang(g));
             pose.popPose();
         }
     }
