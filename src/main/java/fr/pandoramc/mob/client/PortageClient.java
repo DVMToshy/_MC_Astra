@@ -639,7 +639,7 @@ public final class PortageClient {
         }
         // Des pattes courtes s'arrêtent près de l'épaule : le bras se tend vers elles.
         Vector3f q = e.patte(cote, hm, e.loin > e.genou(cote > 0)).place(cote > 0 ? e.avant : e.arriere, hm, e.loin - 0.03F).add(0, e.bas, 0);
-        if (q.y > 0) charge.vues[c].set(q);
+        if (q.y > -0.25F) charge.vues[c].set(q);
     }
 
     /** Sur les épaules : les deux bouts battent, les pattes se balancent, le milieu tient presque en place. */
