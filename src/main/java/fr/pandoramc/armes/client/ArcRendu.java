@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -14,6 +15,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.agriculture.client.BacModel;
 import fr.pandoramc.armes.Arc;
 import fr.pandoramc.armes.ArcItem;
+import fr.pandoramc.articulation.client.Genou;
 import fr.pandoramc.coma.client.ComaClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -71,7 +73,7 @@ public final class ArcRendu {
     /** Corde au repos, chemin jusqu'à la joue, hauteur de la main sur la poignée. */
     private static final float Z0 = 6.1F, COURSE = 19, PAUME = -2.4F;
     /** Taille d'une unité : 1re personne en blocs, vue des autres en pixels du joueur. */
-    private static final float ECH1 = 0.0375F, ECH3 = 0.5F;
+    private static final float ECH1 = 0.0375F, ECH3 = 0.48F;
     private static final float DEG = Mth.DEG_TO_RAD, PX = 1 / 16F;
     private static final int[] COULEURS = {0xFF6CFF3A, 0xFFFFE03A, 0xFFFF3A2A};
 
@@ -335,24 +337,58 @@ public final class ArcRendu {
 
     // ---------------------------------------------------------------- vue des autres
 
-    /** Bras qui pose sa paume sur un point, en pixels du modèle ; l'épaule avance ou recule un peu s'il le faut. */
-    private static void bras(ModelPart bras, boolean gauche, float x, float y, float z, Vector3f cible, float paume, float k) {
-        float m = gauche ? 1 : -1, portee = (float) Math.sqrt(8.5F * 8.5F + paume * paume);
-        Vector3f w = new Vector3f(cible).sub(x, y, z);
-        float l = w.length(), manque = Mth.clamp(l - portee, -3, 4);
-        Vector3f dir = new Vector3f(w).normalize();
-        x += dir.x * manque;
-        y += dir.y * manque;
-        z += dir.z * manque;
-        Vector3f h = new Vector3f(cible).sub(x, y, z);
-        h.x *= m;
-        float rx = -(float) Math.acos(Mth.clamp(h.y / 8.5F, -1, 1));
-        float ry = (float) (Mth.atan2(h.x, h.z) - Mth.atan2(paume, 8.5F * Mth.sin(rx)));
-        bras.setPos(Mth.lerp(k, bras.x, x), Mth.lerp(k, bras.y, y), Mth.lerp(k, bras.z, z));
-        bras.setRotation(Mth.lerp(k, bras.xRot, rx), Mth.rotLerp(k, bras.yRot * Mth.RAD_TO_DEG, m * ry * Mth.RAD_TO_DEG) * DEG, Mth.lerp(k, bras.zRot, 0));
+    /** Du coude au milieu de la main fermée sur la poignée ou sur la corde, en pixels. */
+    private static final float AVANT_BRAS = 5.3F;
+
+    private static Quaternionf rotation(ModelPart p) {
+        return new Quaternionf().rotationZYX(p.zRot, p.yRot, p.xRot);
     }
 
-    /** Appelé à la fin de HumanoidModel.setupAnim. */
+    /** Tourne une partie du corps vers cette rotation, k de 0 (rien) à 1. */
+    private static void tourner(ModelPart p, Quaternionf vers, float k) {
+        // Par une matrice : la version directe de JOML 1.10.5 se trompe sur l'angle x.
+        Vector3f a = new Matrix3f().rotation(rotation(p).slerp(vers, k)).getEulerAnglesZYX(new Vector3f());
+        p.setRotation(a.x, a.y, a.z);
+    }
+
+    /**
+     * Bras au coude plié, la main sur un point, en pixels du modèle.
+     *
+     * @param epaule place de l'épaule ; elle ne bouge que si la main est hors de portée
+     * @param coude  direction vers laquelle part le coude
+     */
+    private static void bras(ModelPart bras, boolean gauche, Vector3f epaule, Vector3f cible, Vector3f coude, float paume, float k) {
+        float c = gauche ? paume : -paume, haut = Genou.COUDE, bas = AVANT_BRAS;
+        // Le bras ne se tend pas tout à fait, et ne se replie pas sur lui-même.
+        float max = (haut + bas) * 0.99F, min = (float) Math.sqrt(haut * haut + bas * bas - 2 * haut * bas * Mth.cos(70 * DEG));
+        Vector3f x = new Vector3f(), y = new Vector3f(), z = new Vector3f(), e = new Vector3f(epaule);
+        float angle = 0;
+        // Le bras est dessiné à côté de l'axe de l'épaule : on s'en approche en quelques tours.
+        for (int i = 0; i < 5; i++) {
+            Vector3f o = new Vector3f(e).add(new Vector3f(x).mul(c)), v = new Vector3f(cible).sub(o);
+            float l = v.length();
+            v.div(l);
+            float trop = l > max ? l - max : l < min ? l - min : 0;
+            if (trop != 0) {
+                e.add(new Vector3f(v).mul(trop));
+                o.add(new Vector3f(v).mul(trop));
+                l -= trop;
+            }
+            Vector3f p = new Vector3f(coude).sub(new Vector3f(v).mul(coude.dot(v))).normalize();
+            float cos = Mth.clamp((haut * haut + l * l - bas * bas) / (2 * haut * l), -1, 1);
+            y.set(v).mul(cos).add(p.mul(Mth.sqrt(1 - cos * cos)));
+            Vector3f f = new Vector3f(cible).sub(new Vector3f(y).mul(haut).add(o)).normalize();
+            float dans = Mth.clamp(f.dot(y), -1, 1);
+            angle = (float) Math.acos(dans);
+            z.set(y).mul(dans).sub(f).normalize();
+            x.set(y).cross(z);
+        }
+        bras.setPos(Mth.lerp(k, bras.x, e.x), Mth.lerp(k, bras.y, e.y), Mth.lerp(k, bras.z, e.z));
+        tourner(bras, new Quaternionf().setFromNormalized(new Matrix4f(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, 0, 0, 0, 1)), k);
+        Genou.coude(bras, angle * k);
+    }
+
+    /** Appelé à la fin de HumanoidModel.setupAnim : l'archer se met de profil, le bras de l'arc tendu, l'autre coude dans l'axe de la flèche. */
     public static void pose(HumanoidModel<?> model, LivingEntity e) {
         if (DeuxMainsClient.dessineBras() || !(e instanceof Player p) || !Arc.deuxMains(e)) return;
         Vue v = vue(e);
@@ -370,45 +406,72 @@ public final class ArcRendu {
         }
         Quaternionf leve = new Quaternionf();
         if (k > 0) {
+            // Épaules et hanches tournent ensemble quand on est arrêté ; en marchant, les jambes restent dans le sens de la marche.
+            float arrete = model.riding || model.crouching ? 0 : 1 - doux(e.walkAnimation.speed(part) * 2.5F);
+            float tour = (Mth.lerp(d, 66, 80) - 14 * (1 - arrete)) * DEG + s * model.head.yRot * 0.6F;
+            float cos = Mth.cos(tour), sin = Mth.sin(tour), avance = 1.4F;
+            Vector3f centre = new Vector3f(-0.9F * s, model.crouching ? 5.2F : 2, model.crouching ? -0.3F : -avance);
+            Quaternionf buste = new Quaternionf().rotationX(model.body.xRot).rotateY(s * tour);
+            tourner(model.body, buste, k);
+            model.body.x = centre.x * k;
+            model.body.z += centre.z * k;
+            float hanches = tour * 0.85F;
+            for (int i = -1; i <= 1; i += 2) {
+                ModelPart jambe = i < 0 ? model.rightLeg : model.leftLeg;
+                float q = k * arrete, pied = i * 1.9F;
+                jambe.x = Mth.lerp(q, jambe.x, centre.x + pied * Mth.cos(hanches));
+                jambe.z = Mth.lerp(q, jambe.z, centre.z - s * pied * Mth.sin(hanches));
+                tourner(jambe, new Quaternionf().rotationY(s * hanches).rotateZ(-i * 0.17F).rotateX(0), q);
+            }
+
             Quaternionf tete = new Quaternionf().rotationZYX(0, model.head.yRot, model.head.xRot);
-            Vector3f devant = tete.transform(new Vector3f(0, 0, -1)), haut = tete.transform(new Vector3f(0, -1, 0));
+            Vector3f devant = tete.transform(new Vector3f(0, 0, -1)), haut = tete.transform(new Vector3f(0, -1, 0)), cote = tete.transform(new Vector3f(-s, 0, 0));
             // La corde s'arrête contre la joue, du côté de la main qui tire.
-            Vector3f joue = tete.transform(new Vector3f(-4.7F * s, -1.3F, -1.2F)).add(0, model.head.y, 0);
-            Vector3f corde = new Vector3f(joue).add(new Vector3f(devant).mul((1 - d) * COURSE * ECH3 * 0.9F - claque(p, v) * 0.3F));
-            Vector3f poignee = new Vector3f(joue).add(new Vector3f(devant).mul((Z0 + COURSE) * ECH3)).add(new Vector3f(haut).mul((PAUME - YA) * ECH3));
-            float tour = Mth.lerp(d, 28, 72) * DEG + s * model.head.yRot * 0.6F;
-            float y = model.crouching ? 5.2F : 2, cos = Mth.cos(tour) * 5, sin = Mth.sin(tour) * 5;
-            model.body.yRot = Mth.lerp(k, model.body.yRot, s * tour);
-            bras(arc, droitier, s * cos, y, -sin, poignee, paume, k);
+            Vector3f joue = tete.transform(new Vector3f(-5.1F * s, -0.9F, -1.8F)).add(0, model.head.y, 0);
+            float depuis = p.tickCount + part - v.lache, recul = depuis >= 0 && depuis < 14 ? Mth.sin(Mth.PI * Mth.sqrt(depuis / 14)) * v.force : 0;
+            Vector3f corde = new Vector3f(joue).add(new Vector3f(devant).mul((1 - d) * COURSE * ECH3 - claque(p, v) * 0.3F));
+            Vector3f poignee = new Vector3f(joue).add(new Vector3f(devant).mul((Z0 + COURSE) * ECH3 - 0.5F * recul)).add(new Vector3f(haut).mul((PAUME - YA) * ECH3 - 0.8F * recul));
+            // Celui qui tient depuis trop longtemps tremble.
+            if (d > 0.9F && Arc.utilise(e)) {
+                float fatigue = Mth.clamp((Arc.tire(e) + part) / 20F - Arc.v("tenue") * 0.8F, 0, 4) * 0.07F * Arc.v("tremble") / 100F, t = e.tickCount + part;
+                poignee.add(fatigue * Mth.sin(t * 2.3F), fatigue * Mth.sin(t * 1.7F + 1), 0);
+            }
+            bras(arc, droitier, new Vector3f(s * 5 * cos, 0, -5 * sin).add(centre), poignee, new Vector3f(1.2F * s, 0.8F, 0.4F), paume, k);
             // Pendant qu'on prend la flèche, la main va au carquois, sur l'arc, puis à la corde.
             float n = 1 - doux(Mth.lerp(part, v.encocheO, v.encoche));
             Vector3f main = new Vector3f(corde).lerp(new Vector3f(poignee).add(-1.5F * s, 3, 2), n * 0.8F);
-            boolean suite = p.tickCount + part - v.lache < 14;   // après le tir, la main part en arrière
-            if (suite) main = new Vector3f(joue).sub(new Vector3f(devant).mul(2.5F)).add(-s, 0.5F, 0);
-            bras(tire, !droitier, -s * cos, y, sin, main, paume, k);
-            leve.rotationZYX(0, model.head.yRot, model.head.xRot).rotateZ(Mth.PI).rotateZ(-s * 0.05F);
+            // Le coude monte dans l'axe de la flèche à mesure qu'on tire.
+            Vector3f arriere = new Vector3f(cote).mul(1.1F - 0.5F * d).add(new Vector3f(haut).mul(-0.9F + 1.25F * d)).sub(new Vector3f(devant).mul(0.2F + 0.8F * d));
+            if (depuis >= 0 && depuis < 14) {   // après le tir, la main part en arrière
+                float loin = doux(depuis / 4) * v.force;
+                main = new Vector3f(joue).sub(new Vector3f(devant).mul(3.2F * loin)).add(new Vector3f(cote).mul(0.9F * loin)).add(0, 0.5F * loin, 0);
+                arriere = new Vector3f(cote).mul(0.6F).add(new Vector3f(haut).mul(0.3F)).sub(devant);
+            }
+            bras(tire, !droitier, new Vector3f(-s * 5 * cos, 0, 5 * sin).add(centre), main, arriere, paume, k);
+            // Après le tir, l'arc bascule vers l'avant.
+            leve.rotationZYX(0, model.head.yRot, model.head.xRot).rotateZ(Mth.PI).rotateZ(-s * 0.05F).rotateX(-0.3F * recul);
         }
-        PoseStack ps = new PoseStack();
-        arc.translateAndRotate(ps);
-        v.place = place(ps, s, paume, k > 0 ? leve : null, k);
+        v.place = place(arc, s, paume, k > 0 ? leve : null, k);
     }
 
     /** Place de l'arc baissé, dans la main qui le tient, pour PortClient (modèle brut, milieu en 0), même s'il n'est déjà plus l'objet tenu. */
     static Matrix4f enMain(Player p, PlayerModel<?> model) {
         boolean droitier = p.getMainArm() == HumanoidArm.RIGHT;
         boolean slim = p instanceof AbstractClientPlayer a && a.getSkin().model() == PlayerSkin.Model.SLIM;
-        PoseStack ps = new PoseStack();
-        (droitier ? model.leftArm : model.rightArm).translateAndRotate(ps);
-        return new Matrix4f(place(ps, droitier ? 1 : -1, slim ? 0.5F : 1, null, 0)).scale(16);
+        return new Matrix4f(place(droitier ? model.leftArm : model.rightArm, droitier ? 1 : -1, slim ? 0.5F : 1, null, 0)).scale(16);
     }
 
     /** L'arc dans la main de ce bras : au repos il est fixé à la main, levé il prend la direction du tir. */
-    private static Matrix4f place(PoseStack bras, float s, float paume, @Nullable Quaternionf leve, float k) {
+    private static Matrix4f place(ModelPart bras, float s, float paume, @Nullable Quaternionf leve, float k) {
+        PoseStack ps = new PoseStack();
+        bras.translateAndRotate(ps);
         // Au repos : à l'horizontale, la corde vers l'extérieur.
-        Quaternionf q = bras.last().pose().getUnnormalizedRotation(new Quaternionf())
+        Quaternionf q = ps.last().pose().getUnnormalizedRotation(new Quaternionf())
                 .mul(new Quaternionf().setFromNormalized(new Matrix4f(-1, 0, 0, 0, 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1)).rotateY(s * -0.95F));
         if (leve != null) q.slerp(leve, k);
-        return new Matrix4f().translation(bras.last().pose().transformPosition(new Vector3f(s * paume * PX, 8.5F * PX, 0))).rotate(q).scale(ECH3 * PX).translate(0, -PAUME, 0);
+        float a = Genou.angle(bras), l = Mth.lerp(k, 4.5F, AVANT_BRAS);
+        Vector3f main = new Vector3f(s * paume, Genou.COUDE + l * Mth.cos(a), l * Mth.sin(a)).mul(PX);
+        return new Matrix4f().translation(ps.last().pose().transformPosition(main)).rotate(q).scale(ECH3 * PX).translate(0, -PAUME, 0);
     }
 
     public static final class Couche extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {

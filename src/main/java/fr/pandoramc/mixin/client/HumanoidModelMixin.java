@@ -30,6 +30,12 @@ public abstract class HumanoidModelMixin {
         model.head.z = model.hat.z = model.body.z = 0;
         Genou.plier(model.rightLeg, 0);
         Genou.plier(model.leftLeg, 0);
+        // Ni les coudes pliés et la position de profil de l'archer.
+        Genou.coude(model.rightArm, 0);
+        Genou.coude(model.leftArm, 0);
+        model.body.x = model.body.zRot = 0;
+        model.rightLeg.x = model.rightLeg.getInitialPose().x;
+        model.leftLeg.x = model.leftLeg.getInitialPose().x;
     }
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
