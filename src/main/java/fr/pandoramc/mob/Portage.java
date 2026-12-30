@@ -126,18 +126,28 @@ public final class Portage {
     }
 
     /** Il se met à genoux pour le poser ; le corps n'est au sol qu'à la fin du geste. */
-    private static void commencePose(ServerPlayer player) {
+    private static void commencePose(ServerPlayer player, Poser p) {
         if (!porte(player) || ACTIONS.containsKey(player.getUUID())) return;
-        Action a = new Action(POSE, player.level().getGameTime() + DUREE, place(player, player.serverLevel()), player.getYRot() + 90);
+        float cap = player.getYRot() + (p.gauche ? -90 : 90);
+        Vec3 milieu = place(player, player.serverLevel(), fini(p.loin, 0.7F, 1.7F)), lieu = milieu;
+        // Couché, il n'est pas juste au-dessus de ses pieds : c'est son milieu qu'on pose là.
+        Vec3 pieds = milieu.subtract(new Vec3(fini(p.x, -1.5F, 1.5F), 0, fini(p.z, -1.5F, 1.5F)).yRot(-cap * ((float) Math.PI / 180)));
+        if (player.level().clip(new ClipContext(milieu.add(0, 0.3, 0), pieds.add(0, 0.3, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS
+                && player.level().clip(new ClipContext(pieds.add(0, 0.3, 0), pieds.add(0, -0.1, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) lieu = pieds;
+        Action a = new Action(POSE, player.level().getGameTime() + DUREE, lieu, cap);
         ACTIONS.put(player.getUUID(), a);
         peser(player);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 0.6F);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), new CompoundTag(), POSE, a.lieu, a.cap));
     }
 
+    private static float fini(float x, float min, float max) {
+        return Float.isFinite(x) ? Math.clamp(x, min, max) : min;
+    }
+
     /** Pose le corps devant lui, tout de suite ; à ses pieds s'il n'y a pas la place. */
     private static void poser(ServerPlayer player) {
-        poser(player, place(player, player.serverLevel()), player.getYRot() + 90);
+        poser(player, place(player, player.serverLevel(), 1), player.getYRot() + 90);
     }
 
     private static void poser(ServerPlayer player, Vec3 lieu, float sens) {
@@ -167,9 +177,9 @@ public final class Portage {
         envoie(player);
     }
 
-    private static Vec3 place(ServerPlayer player, ServerLevel level) {
+    private static Vec3 place(ServerPlayer player, ServerLevel level, double loin) {
         Vec3 pied = player.position(), devant = Vec3.directionFromRotation(0, player.getYRot());
-        for (double d : new double[]{1.3, 0.8}) {
+        for (double d : new double[]{loin, 0.8}) {
             Vec3 la = pied.add(devant.scale(d));
             // Rien entre lui et l'endroit, à hauteur de ceinture ; puis on descend jusqu'au sol.
             if (level.clip(new ClipContext(pied.add(0, 1.1, 0), la.add(0, 1.1, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
@@ -181,7 +191,7 @@ public final class Portage {
 
     private static void handlePoser(Poser p, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player) commencePose(player);
+            if (context.player() instanceof ServerPlayer player) commencePose(player, p);
         });
     }
 
@@ -199,7 +209,7 @@ public final class Portage {
         Action a = ACTIONS.get(player.getUUID());
         if (a == null) {
             // Un objet en main : il lui faut ses deux mains, il pose le corps.
-            if (!player.getMainHandItem().isEmpty()) commencePose(player);
+            if (!player.getMainHandItem().isEmpty()) commencePose(player, new Poser(0, 0, 1, false));
         } else if (player.level().getGameTime() >= a.fin || a.lieu.distanceToSqr(player.position()) > 36) {
             ACTIONS.remove(player.getUUID());
             if (a.geste == POSE && a.lieu.distanceToSqr(player.position()) <= 36) poser(player, a.lieu, a.cap);
@@ -305,10 +315,10 @@ public final class Portage {
         }
     }
 
-    /** Client → serveur : il pose ce qu'il porte. */
-    public record Poser() implements CustomPacketPayload {
+    /** Client → serveur : il pose ce qu'il porte ; où est le milieu du corps couché par rapport à ses pieds, à quelle distance le poser, et de quel côté est sa tête. */
+    public record Poser(float x, float z, float loin, boolean gauche) implements CustomPacketPayload {
         public static final Type<Poser> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "portage_poser"));
-        public static final StreamCodec<ByteBuf, Poser> STREAM_CODEC = StreamCodec.unit(new Poser());
+        public static final StreamCodec<ByteBuf, Poser> STREAM_CODEC = StreamCodec.of((b, p) -> b.writeFloat(p.x).writeFloat(p.z).writeFloat(p.loin).writeBoolean(p.gauche), b -> new Poser(b.readFloat(), b.readFloat(), b.readFloat(), b.readBoolean()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

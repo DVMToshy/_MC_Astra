@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -50,6 +51,8 @@ public final class PeauClient {
         int sens, bilan;
         long image = Util.getMillis(), tireA = -10_000;
         @Nullable Tronc tronc;
+        /** Le même corps debout : là, on sait bien ce qui est le tronc, comment qu'il soit tombé. */
+        @Nullable Modele modele;
         /** Faces de chair : 8 nombres par point (place, normale, texture), et pour quelle part elles ont été faites. */
         float[] chair = new float[0];
         float chairPour = -1;
@@ -208,10 +211,13 @@ public final class PeauClient {
         if (m != null) m.tranches = Math.max(m.tranches, faites);
     }
 
-    /** Un corps porté : ses faces, dépecé et entamé comme il était, et son tronc. */
-    record Charge(List<CarcasseClient.Morceau> faces, Tronc tronc) {}
+    /** Un corps debout, basculé sur le flanc, et la partie qu'on dépèce (null s'il n'a pas quatre pattes) ; {@code v} : voir {@link PortageClient#debout}. */
+    record Modele(Silhouette.Faces faces, Tronc tronc, @Nullable Tronc region, float @Nullable [] v) {}
 
-    static @Nullable Charge charge(LivingEntity corps, Corps.Etat e) {
+    /** Un corps porté : ses faces, dépecé et entamé comme il était, tombé et debout. */
+    record Porte(List<CarcasseClient.Double> faces, Tronc tombe, Modele modele) {}
+
+    static @Nullable Porte porte(LivingEntity corps, Corps.Etat e) {
         Mort m = new Mort(Minecraft.getInstance().level);
         m.peau = m.but = e.peau();
         m.sens = e.sens();
@@ -219,13 +225,72 @@ public final class PeauClient {
         m.tranches = e.tranches();
         m.parts = e.parts();
         Tronc t = tronc(m, corps);
-        if (t == null) return null;
-        List<CarcasseClient.Morceau> faces = CarcasseClient.faces(corps, m.reste, t, m.limite(0), m.limite(m.tranches), m.parts > 0 ? m.tranches : 0);
-        if (m.peau > 0) {
-            chair(m);
-            faces.add(CarcasseClient.simple(CHAIR, m.chair));
+        if (t == null || m.modele == null) return null;
+        List<CarcasseClient.Double> faces = CarcasseClient.faces(corps, m.reste, t, m.modele.faces, m.limite(0), m.limite(m.tranches), m.parts > 0 ? m.tranches : 0);
+        if (m.peau > 0) faces.add(chair(m));
+        return new Porte(faces, t, m.modele);
+    }
+
+    /** Les faces de {@code debout} qui existent aussi une fois tombé, dans le même ordre : mort, ses yeux ne brillent plus, par exemple. */
+    private static Silhouette.@Nullable Faces memes(Tronc debout, Tronc tombe) {
+        Silhouette.Faces f = new Silhouette.Faces();
+        f.n = tombe.n;
+        if (debout.n == tombe.n) {
+            f.points = debout.faces;
+            f.normales = debout.normales;
+            return f;
         }
-        return new Charge(faces, t);
+        f.points = new float[tombe.n];
+        f.normales = new float[tombe.n];
+        int d = 0;
+        for (int q = 0; q + 12 <= tombe.n; q += 12, d += 12) {
+            while (d + 12 <= debout.n && (Math.abs(bord(debout.faces, d, 3) - bord(tombe.faces, q, 3)) > 2.0E-3F || Math.abs(bord(debout.faces, d, 9) - bord(tombe.faces, q, 9)) > 2.0E-3F)) d += 12;
+            if (d + 12 > debout.n) return null;
+            System.arraycopy(debout.faces, d, f.points, q, 12);
+            System.arraycopy(debout.normales, d, f.normales, q, 12);
+        }
+        return f;
+    }
+
+    private static float bord(float[] f, int q, int k) {
+        return (float) Math.sqrt((f[q + k] - f[q]) * (f[q + k] - f[q]) + (f[q + k + 1] - f[q + 1]) * (f[q + k + 1] - f[q + 1]) + (f[q + k + 2] - f[q + 2]) * (f[q + k + 2] - f[q + 2]));
+    }
+
+    /** Le même corps, debout. Null si ses faces ne sont pas les mêmes une fois tombé. */
+    private static @Nullable Modele modele(LivingEntity corps, Tronc tombe) {
+        CompoundTag tag = new CompoundTag();
+        corps.saveWithoutId(tag);
+        tag.putString("id", net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(corps.getType()).toString());
+        LivingEntity c = PortageClient.copie(tag, corps.level(), -1_000_000 - corps.getId(), corps.position());
+        if (c == null) return null;
+        float[] v = PortageClient.debout(c);
+        Mort m = new Mort(Minecraft.getInstance().level);
+        Tronc t;
+        try {
+            Silhouette.flanc = v == null ? 0.5F : v[2];
+            t = tronc(m, c);
+        } finally {
+            Silhouette.flanc = Float.NaN;
+        }
+        if (t == null) return null;
+        Silhouette.Faces f = memes(t, tombe);
+        if (f == null) return null;
+        t = new Tronc(t.ax, t.az, t.u0, t.u1, t.v0, t.v1, t.haut, f.points, f.normales, f.n);
+        if (v == null) return new Modele(f, t, null, null);
+        // Des pattes de derrière aux pattes de devant : ni la tête, ni la queue.
+        float a = 99, b = -99;
+        for (int i = 0; i < t.n; i += 3) if (t.v(t.faces[i], t.faces[i + 2]) < v[0] * 0.5F) {
+            float u = t.u(t.faces[i], t.faces[i + 2]);
+            if (u < t.u0 - 0.2F * (t.u1 - t.u0) || u > t.u1) continue;
+            a = Math.min(a, u);
+            b = Math.max(b, u);
+        }
+        float long1 = t.u1 - t.u0, u0 = Math.max(t.u0, a - 0.06F * long1), u1 = Math.min(t.u1, b + 0.06F * long1);
+        if (u1 - u0 < long1 * 0.4F) {
+            u0 = t.u0;
+            u1 = t.u1;
+        }
+        return new Modele(f, t, new Tronc(t.ax, t.az, u0, u1, v[0] - 0.25F * (v[1] - v[0]), v[1] + 1, t.haut, t.faces, t.normales, t.n), v);
     }
 
     /** La prochaine coupe : où la hache touche, vers où pointe sa lame, la ligne sur la viande, et où l'autre main s'appuie. */
@@ -388,7 +453,9 @@ public final class PeauClient {
         float[] v = etendue(t, false, u[0], u[1], 0.6F);
         float haut = 0;
         for (int i = 0; i < f.n; i += 3) if (t.u(p[i], p[i + 2]) > u[0] && t.u(p[i], p[i + 2]) < u[1]) haut = Math.max(haut, p[i + 1]);
-        return m.tronc = new Tronc(ax, az, u[0], u[1], v[0], v[1], haut, p, f.normales, f.n);
+        m.tronc = new Tronc(ax, az, u[0], u[1], v[0], v[1], haut, p, f.normales, f.n);
+        if (Float.isNaN(Silhouette.flanc)) m.modele = modele(corps, m.tronc);
+        return m.tronc;
     }
 
     /** Le plus long morceau épais du corps, en long ou en travers. */
@@ -437,51 +504,75 @@ public final class PeauClient {
     }
 
     /** Les faces du corps, coupées au bord et un peu gonflées. */
-    private static void chair(Mort m) {
-        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F && m.chairTranches == m.tranches) return;
+    private static CarcasseClient.@Nullable Double chair(Mort m) {
+        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F && m.chairTranches == m.tranches) return null;
         m.chairPour = m.peau;
         m.chairTranches = m.tranches;
-        float bord = m.bord(), limite = m.limite(m.tranches);
-        m.chair = chair(m.tronc, m.sens > 0 ? limite : bord, m.sens > 0 ? bord : limite);
+        float debut = m.limite(m.tranches), bord = m.bord();
+        // Un corps mal tombé n'est pas bien droit : au départ et à la fin, on prend tout ce qui reste de son tronc.
+        if (m.modele != null && m.modele.region != null) {
+            if (m.tranches <= 0) debut = -99 * m.sens;
+            if (m.peau >= 1) bord = 99 * m.sens;
+        }
+        CarcasseClient.Double d = chair(m.tronc, m.modele, m.sens > 0 ? debut : bord, m.sens > 0 ? bord : debut);
+        m.chair = d.m().f();
+        return d;
     }
 
-    private static float[] chair(Tronc t, float a, float b) {
-        float[] out = new float[4096];
+    private static CarcasseClient.Double chair(Tronc t, @Nullable Modele modele, float a, float b) {
+        Tronc r = modele == null ? null : modele.region;
+        float[] autres = modele == null ? t.faces : modele.faces.points, normales = modele == null ? t.normales : modele.faces.normales;
+        float[] out = new float[4096], debout = new float[4096];
+        int[] face = new int[128];
         int n = 0;
         for (int q = 0; q + 12 <= t.n; q += 12) {
-            Vector3f nor = new Vector3f(t.normales[q], t.normales[q + 1], t.normales[q + 2]);
-            if (nor.lengthSquared() < 0.01F) continue;
+            Vector3f nor = new Vector3f(t.normales[q], t.normales[q + 1], t.normales[q + 2]), nor2 = new Vector3f(normales[q], normales[q + 1], normales[q + 2]);
+            if (nor.lengthSquared() < 0.01F || nor2.lengthSquared() < 0.01F) continue;
             nor.normalize();
+            nor2.normalize();
+            // Le point sur le corps tombé (en long, en haut, en travers), puis le même debout.
             List<float[]> poly = new ArrayList<>();
-            for (int i = q; i < q + 12; i += 3) poly.add(new float[]{t.u(t.faces[i], t.faces[i + 2]), t.faces[i + 1], t.v(t.faces[i], t.faces[i + 2])});
+            Tronc s2 = r == null ? t : r;
+            float[] base = r == null ? t.faces : r.faces;
+            for (int i = q; i < q + 12; i += 3) poly.add(new float[]{t.u(t.faces[i], t.faces[i + 2]), t.faces[i + 1], t.v(t.faces[i], t.faces[i + 2]),
+                    s2.u(base[i], base[i + 2]), base[i + 1], s2.v(base[i], base[i + 2]), autres[i], autres[i + 1], autres[i + 2]});
             poly = coupe(poly, 0, a, 1);
             poly = coupe(poly, 0, b, -1);
-            poly = coupe(poly, 2, t.v0, 1);
-            poly = coupe(poly, 2, t.v1, -1);
+            if (r != null) {
+                poly = coupe(poly, 3, r.u0, 1);
+                poly = coupe(poly, 3, r.u1, -1);
+            }
+            poly = coupe(poly, 5, s2.v0, 1);
+            poly = coupe(poly, 5, s2.v1, -1);
             if (poly.size() < 3) continue;
-            float[] c0 = new float[3];
-            for (float[] p : poly) for (int k = 0; k < 3; k++) c0[k] += p[k] / poly.size();
-            float nv = Math.abs(t.v(nor.x, nor.z)), nu = Math.abs(t.u(nor.x, nor.z)), ny = Math.abs(nor.y);
+            float[] c0 = new float[9];
+            for (float[] p : poly) for (int k = 0; k < 9; k++) c0[k] += p[k] / poly.size();
+            Vector3f nt = r == null ? nor : nor2;
+            float nv = Math.abs(s2.v(nt.x, nt.z)), nu = Math.abs(s2.u(nt.x, nt.z)), ny = Math.abs(nt.y);
             for (int k = 1; k + 1 < poly.size(); k += 2) {
+                if (n + 32 > out.length) {
+                    out = Arrays.copyOf(out, out.length * 2);
+                    debout = Arrays.copyOf(debout, out.length);
+                    face = Arrays.copyOf(face, out.length / 32);
+                }
+                face[n / 32] = q / 12;
                 for (int c = 0; c < 4; c++) {
                     float[] p = poly.get(c == 0 ? 0 : Math.min(k + c - 1, poly.size() - 1));
-                    float s = nu > nv && nu > ny ? p[2] : p[0], w = ny >= nv && ny >= nu ? p[2] : p[1];
+                    float s = nu > nv && nu > ny ? p[5] : p[3], w = ny >= nv && ny >= nu ? p[5] : p[4];
                     // Un peu plus grande aussi, pour rejoindre ses voisines aux arêtes.
                     float d = 0.014F / Math.max(0.02F, (float) Math.sqrt((p[0] - c0[0]) * (p[0] - c0[0]) + (p[1] - c0[1]) * (p[1] - c0[1]) + (p[2] - c0[2]) * (p[2] - c0[2])));
-                    Vector3f x = t.place(p[0] + (p[0] - c0[0]) * d, p[1] + (p[1] - c0[1]) * d, p[2] + (p[2] - c0[2]) * d).add(nor.x * 0.008F, nor.y * 0.008F, nor.z * 0.008F);
-                    if (n + 8 > out.length) out = Arrays.copyOf(out, out.length * 2);
-                    out[n++] = x.x;
-                    out[n++] = x.y;
-                    out[n++] = x.z;
-                    out[n++] = nor.x;
-                    out[n++] = nor.y;
-                    out[n++] = nor.z;
-                    out[n++] = s / MOTIF;
-                    out[n++] = w / MOTIF;
+                    float[] g = new float[9];
+                    for (int l = 0; l < 9; l++) g[l] = p[l] + (p[l] - c0[l]) * d;
+                    Vector3f x = t.place(g[0], g[1], g[2]).add(nor.x * 0.008F, nor.y * 0.008F, nor.z * 0.008F);
+                    float[] v = {x.x, x.y, x.z, nor.x, nor.y, nor.z, s / MOTIF, w / MOTIF};
+                    System.arraycopy(v, 0, out, n, 8);
+                    float[] v2 = {g[6] + nor2.x * 0.008F, g[7] + nor2.y * 0.008F, g[8] + nor2.z * 0.008F, nor2.x, nor2.y, nor2.z, v[6], v[7]};
+                    System.arraycopy(v2, 0, debout, n, 8);
+                    n += 8;
                 }
             }
         }
-        return Arrays.copyOf(out, n);
+        return new CarcasseClient.Double(CarcasseClient.simple(CHAIR, Arrays.copyOf(out, n)), Arrays.copyOf(debout, n), Arrays.copyOf(face, n / 32));
     }
 
     /** Garde la partie d'une face où {@code signe} × (coordonnée − limite) est positif. */
@@ -493,7 +584,9 @@ public final class PeauClient {
             if (a >= 0) out.add(p);
             if (a >= 0 != b >= 0) {
                 float k = a / (a - b);
-                out.add(new float[]{Mth.lerp(k, p[0], q[0]), Mth.lerp(k, p[1], q[1]), Mth.lerp(k, p[2], q[2])});
+                float[] m = new float[p.length];
+                for (int l = 0; l < m.length; l++) m[l] = Mth.lerp(k, p[l], q[l]);
+                out.add(m);
             }
         }
         return out;
@@ -596,7 +689,7 @@ public final class PeauClient {
         Tronc t = m.tronc;
         m.poils = new float[POILS][FIN - 1][];
         // Le rendu qui couvre le plus de faces : le corps, pas les yeux ni les bois.
-        List<CarcasseClient.Morceau> tout = CarcasseClient.faces(corps, m.reste, t, m.limite(0), m.limite(m.tranches), 0);
+        List<CarcasseClient.Morceau> tout = CarcasseClient.entier(corps, m.reste);
         CarcasseClient.Morceau peau = null;
         for (CarcasseClient.Morceau k : tout) if (peau == null || k.f().length > peau.f().length) peau = k;
         if (peau == null) return;
@@ -640,7 +733,7 @@ public final class PeauClient {
             float x = m.limite(m.vues), y = m.limite(++m.vues), a = Math.min(x, y), b = Math.max(x, y), vm = (t.v0 + t.v1) / 2;
             Vector3f c = t.place((a + b) / 2, t.haut / 2, vm);
             List<CarcasseClient.Morceau> faces = CarcasseClient.morceau(corps, m.reste, t, a, b);
-            if (m.peau > 0) faces.add(CarcasseClient.simple(CHAIR, chair(t, a, b)));
+            if (m.peau > 0) faces.add(chair(t, m.modele, a, b).m());
             for (CarcasseClient.Morceau f : faces) for (int i = 0; i < f.f().length; i += 8) {
                 f.f()[i] -= c.x;
                 f.f()[i + 1] -= c.y;
