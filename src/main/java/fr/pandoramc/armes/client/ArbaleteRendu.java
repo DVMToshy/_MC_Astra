@@ -367,7 +367,7 @@ public final class ArbaleteRendu {
         Matrix4f m = place(0.24F * s, -0.29F, -0.62F, 2, 7 * s, -4 * s);
         m = entre(m, place(0.10F * s, -0.38F, -0.64F, 22, 10 * s, -6 * s), occupe);
         // La pointe du carreau est juste sous le milieu de l'écran, là où il tombera à 20 m.
-        m = entre(m, place(0, -0.150F, -0.50F, 4, 0, 0), vise);
+        m = entre(m, place(0, -0.189F, -0.50F, 8, 0, 0), vise);
         // On la regarde d'au-dessus pendant qu'on tire la corde vers soi.
         m = entre(m, place(0, -0.46F + 0.03F * d, -0.62F, 38, 0, 0), pied);
         if (c != 0) m = new Matrix4f().translation(0, 0.01F * c, 0.09F * c).rotateX(0.07F * c).mul(m);
@@ -381,7 +381,9 @@ public final class ArbaleteRendu {
         pose.popPose();
         for (int i = 0; i < 2; i++) {
             float cote = i == 0 ? s : -s;
-            Vector3f main = m.transformPosition(main(i == 0, cote, d, pied, q, occupe));
+            // De si près, les mains sont grosses : elles tiennent l'arme par en dessous pour laisser voir le carreau.
+            float dessous = 4.2F * (1 - pied) * (i == 0 ? 1 : 1 - occupe);
+            Vector3f main = m.transformPosition(main(i == 0, cote, d, pied, q, occupe).sub(0, dessous, 0));
             DeuxMainsClient.bras(event, p, cote > 0, main, new Vector3f(cote * Mth.lerp(pied, 0.85F, 0.6F), -0.85F - 0.8F * equip, -0.15F));
         }
     }
