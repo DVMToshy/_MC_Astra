@@ -114,6 +114,11 @@ public final class Expiry {
         if (updatedCarried != carried) player.containerMenu.setCarried(updatedCarried);
     }
 
+    /** L'aliment daté comme s'il était neuf à ce moment-là : des morceaux pris au même endroit s'empilent. */
+    public static ItemStack neuf(ItemStack stack, long quand) {
+        return stack.has(EXPIRES_AT.get()) ? stack : update(stack, quand);
+    }
+
     /** Renvoie la pile à mettre à la place (la même si rien ne change). */
     private static ItemStack update(ItemStack stack, long now) {
         if (stack.isEmpty()) return stack;

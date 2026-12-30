@@ -57,11 +57,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class DepeceurClient {
     /** Hauteur des yeux à genoux. */
     public static final double OEIL = 1.1;
-    private static final float GENOUX_MS = 450, COUPE_MS = 280, DERAPE_MS = 350;
+    private static final float TOMBE_MS = 110, GENOUX_MS = 450, COUPE_MS = 280, DERAPE_MS = 350;
     /** Sans nouvelles de lui, il a fini. */
     private static final long SILENCE_MS = 2500;
     /** Longueur du bras, et de la prise à la pointe du couteau, en pixels du modèle. */
     private static final float BRAS = 10, LAME = 10.4F, REPOS = 0.3F;
+    /** Longueur de la hache de boucher dans le monde, du poing au bout. */
+    private static final float HACHE = 0.6F;
     /** Dans le modèle des couteaux : hauteur de la prise et de la pointe. */
     private static final float PRISE = 3, POINTE = 25;
     /** À la 1re personne : longueur du couteau, et taille des bras. */
@@ -69,6 +71,9 @@ public final class DepeceurClient {
     private static final Matrix4f MODELE = new Matrix4f().scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
     private static final ResourceLocation BLANC = ResourceLocation.withDefaultNamespace("block/white_concrete");
     private static final DustParticleOptions SANG = new DustParticleOptions(new Vector3f(0.45F, 0.03F, 0.03F), 0.6F);
+
+    private static final net.minecraft.core.particles.ParticleOptions BOUTS = new net.minecraft.core.particles.ItemParticleOption(
+            net.minecraft.core.particles.ParticleTypes.ITEM, new ItemStack(net.minecraft.world.item.Items.BEEF));
 
     private static final RenderType TACHES = PeauClient.rendu("taches");
 
@@ -82,6 +87,10 @@ public final class DepeceurClient {
         @Nullable Vector3f but, pointe, appui, main;
         List<Vector3f> trace = List.of();
         int coupes = 0;
+        /** À la hache : vers où pointe la lame (null : au couteau), et de combien elle est levée, de 0 à 1. */
+        @Nullable Vector3f dir;
+        float leve = 0.3F, leveBut = 0.3F, leveDe;
+        long frappeA = -10_000;
         /** De 0 à 1 : il tire sur la peau. */
         float effort = 0;
 
@@ -103,6 +112,10 @@ public final class DepeceurClient {
             float dt = now - image;
             image = now;
             effort += (PeauClient.tension(corps) - effort) * (1 - (float) Math.exp(-dt / 140));
+            float f = (now - frappeA) / TOMBE_MS;
+            if (f < 1) leve = leveDe * (1 - f * f);
+            else if (now - frappeA < TOMBE_MS + 200) leve = 0;
+            else leve += (leveBut - leve) * (1 - (float) Math.exp(-dt / (moi ? 60 : 90)));
             Vector3f vers = but;
             float c = (now - coupeA) / COUPE_MS;
             // Une coupe : la lame descend d'un trait le long de l'entaille.
@@ -117,6 +130,21 @@ public final class DepeceurClient {
 
         private static Vector3f glisse(@Nullable Vector3f de, Vector3f vers, float k) {
             return de == null ? new Vector3f(vers) : de.lerp(vers, 1 - (float) Math.exp(-k));
+        }
+
+        void frappe() {
+            frappeA = Util.getMillis();
+            leveDe = leve;
+            coupes++;
+        }
+
+        /** Le manche, le bout de la hache et le côté de son tranchant, par rapport au corps ; {@code taille} : longueur de la hache, {@code biais} : lame tournée de côté. */
+        Vector3f[] hache(float taille, float leve, float biais) {
+            float a = leve * 1.2F;
+            Vector3f dir = new Vector3f(this.dir).rotateY(biais);
+            Vector3f y = new Vector3f(dir).mul(Mth.cos(a)).add(0, Mth.sin(a), 0), fil = new Vector3f(dir).mul(Mth.sin(a)).add(0, -Mth.cos(a), 0);
+            Vector3f main = new Vector3f(dir).mul(-taille * 0.62F - 0.06F * leve).add(pointe == null ? but : pointe).add(0, taille * 0.25F + 0.3F * leve, 0);
+            return new Vector3f[]{main, new Vector3f(y).mul(taille).add(main), fil};
         }
 
         /** Le couteau a dérapé : il tremble un instant. */
@@ -180,6 +208,45 @@ public final class DepeceurClient {
         if (main != null) g.appui = main;
     }
 
+    /** À la hache : où elle va frapper, vers où pointe sa lame, de combien elle est levée, et où l'autre main s'appuie. */
+    static void viseHache(Vector3f point, Vector3f dir, float leve, @Nullable Vector3f appui) {
+        Geste g = mien();
+        if (g == null) return;
+        g.but = point;
+        g.dir = dir;
+        g.leveBut = leve;
+        if (appui != null) g.appui = appui;
+    }
+
+    static void frappe() {
+        Geste g = mien();
+        if (g == null || g.but == null || g.dir == null) return;
+        g.frappe();
+        envoie(g.corps, Corps.FRAPPE, List.of(g.but, new Vector3f(g.dir.x, g.leveBut, g.dir.z)));
+    }
+
+    static void tremble() {
+        Geste g = mien();
+        if (g != null) g.derapeA = Util.getMillis();
+    }
+
+    /** Sang et petits bouts de viande le long d'une ligne du corps. */
+    static void eclats(List<Vector3f> ligne, int nombre) {
+        Geste g = mien();
+        if (g != null) eclats(g, ligne, nombre);
+    }
+
+    private static void eclats(Geste g, List<Vector3f> ligne, int nombre) {
+        Entity corps = g.level.getEntity(g.corps);
+        if (corps == null || ligne.isEmpty()) return;
+        var r = g.level.random;
+        for (int i = 0; i < nombre; i++) {
+            Vector3f p = ligne.get(r.nextInt(ligne.size()));
+            g.level.addParticle(i % 3 == 0 ? BOUTS : SANG, corps.getX() + p.x, corps.getY() + p.y + 0.03, corps.getZ() + p.z,
+                    (r.nextFloat() - 0.5) * 0.12, 0.05 + r.nextFloat() * 0.08, (r.nextFloat() - 0.5) * 0.12);
+        }
+    }
+
     static void tire(int corps, float part, int sens, int faits) {
         PacketDistributor.sendToServer(new Corps.Geste(corps, Corps.TIRE, List.of(part, (float) sens, (float) faits)));
     }
@@ -239,6 +306,15 @@ public final class DepeceurClient {
         g.nouvelles = Util.getMillis();
         if (v.etat() == Corps.COUPE) coupe(g, points);
         else g.but = points.getFirst();
+        if ((v.etat() == Corps.LEVE || v.etat() == Corps.FRAPPE) && points.size() > 1) {
+            Vector3f d = points.get(1);
+            g.dir = new Vector3f(d.x, 0, d.z);
+            g.leveBut = Mth.clamp(d.y, 0, 1);
+            if (v.etat() == Corps.FRAPPE) {
+                g.frappe();
+                eclats(g, PeauClient.ligne(g.corps), 10);
+            }
+        }
         if (v.etat() == Corps.DERAPE) g.derapeA = Util.getMillis();
     }
 
@@ -294,7 +370,10 @@ public final class DepeceurClient {
             // Le corps du joueur reste tourné vers ce qu'il coupe.
             double dx = c.getX() + (g.but == null ? 0 : g.but.x) - p.getX(), dz = c.getZ() + (g.but == null ? 0 : g.but.z) - p.getZ();
             if (dx * dx + dz * dz > 0.01) p.yBodyRot = Mth.approachDegrees(p.yBodyRot, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F, 12F);
-            if (g.moi && g.but != null && mc.level.getGameTime() % 2 == 0) envoie(g.corps, Corps.BOUGE, List.of(g.but));
+            if (g.moi && g.but != null && mc.level.getGameTime() % 2 == 0) {
+                if (g.dir == null) envoie(g.corps, Corps.BOUGE, List.of(g.but));
+                else envoie(g.corps, Corps.LEVE, List.of(g.but, new Vector3f(g.dir.x, g.leveBut, g.dir.z)));
+            }
         }
     }
 
@@ -337,9 +416,17 @@ public final class DepeceurClient {
         float cote = droitier ? -1 : 1;
         Vector3f pointe = g.pointe != null && corps != null ? modele(player, corps, g.pointe, partiel) : new Vector3f(2 * cote, 19, -12);
         pointe.x += g.secousse() * 1.6F;
-        // Il se penche juste assez pour que la lame touche la peau.
+        // À la hache, c'est le manche qu'il va chercher.
+        Vector3f manche = null;
         float penche = REPOS;
-        while (penche < 1.15F && DefibrillateurClient.epaule(tient, penche, 0).distance(pointe) > BRAS + LAME - 2.5F) penche += 0.03F;
+        if (g.dir != null && g.but != null && corps != null) {
+            manche = modele(player, corps, g.hache(HACHE, g.leve, 0)[0], partiel);
+            manche.x += g.secousse() * 1.2F;
+            Vector3f posee = modele(player, corps, g.hache(HACHE, 0, 0)[0], partiel);
+            while (penche < 1.15F && DefibrillateurClient.epaule(tient, penche, 0).distance(posee) > BRAS + 1) penche += 0.03F;
+        }
+        // Il se penche juste assez pour que la lame touche la peau.
+        while (manche == null && penche < 1.15F && DefibrillateurClient.epaule(tient, penche, 0).distance(pointe) > BRAS + LAME - 2.5F) penche += 0.03F;
         float cuisse = -DefibrillateurClient.cuisse(penche), dos = DefibrillateurClient.DOS;
         Vector3f bassin = DefibrillateurClient.bassin(penche);
         float haut = bassin.y - dos * Mth.cos(penche), avant = bassin.z - dos * Mth.sin(penche);
@@ -362,7 +449,7 @@ public final class DepeceurClient {
             jambe.setRotation(Mth.lerp(k, jambe.xRot, cuisse), Mth.lerp(k, jambe.yRot, i == 0 ? 0.12F : -0.12F), Mth.lerp(k, jambe.zRot, i == 0 ? 0.04F : -0.04F));
             Genou.plier(jambe, k * (Mth.HALF_PI - cuisse));
             Vector3f epaule = DefibrillateurClient.epaule(i, penche, 0);
-            float[] a = DefibrillateurClient.angles((i == tient ? prise(epaule, pointe, cote) : new Vector3f(appui)).sub(epaule).normalize());
+            float[] a = DefibrillateurClient.angles((i == tient ? manche != null ? new Vector3f(manche) : prise(epaule, pointe, cote) : new Vector3f(appui)).sub(epaule).normalize());
             bras.x = Mth.lerp(k, bras.x, epaule.x);
             bras.y = Mth.lerp(k, bras.y, epaule.y);
             bras.z = Mth.lerp(k, bras.z, epaule.z);
@@ -379,12 +466,16 @@ public final class DepeceurClient {
     }
 
     /** Vrai si le couteau est dans sa main droite. */
-    private static boolean droitier(Player p) {
-        return Corps.isKnife(p.getMainHandItem()) == (p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
+    static boolean droitier(Player p) {
+        return outil(p.getMainHandItem()) == (p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
+    }
+
+    private static boolean outil(ItemStack s) {
+        return Corps.isKnife(s) || Corps.isCleaver(s);
     }
 
     private static ItemStack couteau(Player p) {
-        return Corps.isKnife(p.getMainHandItem()) ? p.getMainHandItem() : p.getOffhandItem();
+        return outil(p.getMainHandItem()) ? p.getMainHandItem() : p.getOffhandItem();
     }
 
     /** Le couteau, de la main à la pointe ; {@code taille} : ce que vaut un bloc du modèle de l'objet. */
@@ -406,7 +497,9 @@ public final class DepeceurClient {
             // Du sang des deux côtés de la lame, de plus en plus haut.
             VertexConsumer vc = buffers.getBuffer(TACHES);
             float bas = 13.5F - 11 * sang;
-            for (int i = -1; i <= 1; i += 2) face(ps, vc, 0.3F * i, bas, -1.9F, 0.3F * i, bas, 0.7F, 0.3F * i, 14.3F, 0.4F, 0.3F * i, 14.3F, -1.3F, 0.4F + 0.2F * i, lum);
+            if (Corps.isCleaver(stack)) for (int i = -1; i <= 1; i += 2)
+                face(ps, vc, 0.3F * i, 2.5F, -6.2F + 5.5F * sang, 0.3F * i, 16, -6.2F + 5.5F * sang, 0.3F * i, 16, -6, 0.3F * i, 2.5F, -6, 0.4F + 0.2F * i, lum);
+            else for (int i = -1; i <= 1; i += 2) face(ps, vc, 0.3F * i, bas, -1.9F, 0.3F * i, bas, 0.7F, 0.3F * i, 14.3F, 0.4F, 0.3F * i, 14.3F, -1.3F, 0.4F + 0.2F * i, lum);
         }
         ps.popPose();
     }
@@ -430,9 +523,16 @@ public final class DepeceurClient {
             // Debout, la lame prolonge la main vers l'avant ; à genoux, elle va à la peau.
             Vector3f pointe = m.transformPosition(new Vector3f(droitier ? -1 : 1, BRAS - 0.5F, -LAME));
             if (g.pointe != null && corps != null) pointe.lerp(modele(player, corps, g.pointe, partialTick), g.force());
+            Vector3f fil = new Vector3f(0, 1, -0.2F);
+            if (g.dir != null && g.but != null && corps != null) {
+                Vector3f[] h = g.hache(HACHE, g.leve, 0);
+                Vector3f a = modele(player, corps, h[0], partialTick);
+                fil = modele(player, corps, h[2].add(h[0]), partialTick).sub(a);
+                pointe = modele(player, corps, h[1], partialTick).sub(a).add(prise);
+            }
             pose.pushPose();
             pose.scale(1 / 16F, 1 / 16F, 1 / 16F);
-            couteau(pose, buffers, light, player, prise, pointe, new Vector3f(0, 1, -0.2F), LAME * 16 / (POINTE - PRISE), sang(g));
+            couteau(pose, buffers, light, player, prise, pointe, fil, LAME * 16 / (POINTE - PRISE), sang(g));
             pose.popPose();
         }
     }
@@ -528,9 +628,20 @@ public final class DepeceurClient {
         // Le manche part de côté et vers nous : la main reste à droite de la ligne de coupe, sous le regard.
         Vector3f manche = new Vector3f(0.82F * cote, -0.12F - 0.35F * pointe.y, 0.5F).normalize();
         Vector3f prise = new Vector3f(manche).mul(LAME_VUE).add(pointe);
+        Vector3f fil = vue.transformDirection(new Vector3f(0, -1, 0));
+        if (g.dir != null && g.but != null && o != null) {
+            // De biais, pour voir la lame derrière la main.
+            Vector3f[] h = g.hache(HACHE, g.leve, 0.75F * cote);
+            fil = h[2];
+            prise = retour.transformPosition(h[0].add(o));
+            prise.x += g.secousse() * 0.03F;
+            prise.y -= bas;
+            pointe = retour.transformPosition(h[1].add(o));
+            pointe.y -= bas;
+        }
         PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
         bras(ps, buffers, p, rendu, vue, new Vector3f(prise), cote, bas, lum);
-        couteau(ps, buffers, lum, p, vue.transformPosition(new Vector3f(prise)), vue.transformPosition(new Vector3f(pointe)), vue.transformDirection(new Vector3f(0, -1, 0)), LAME_VUE * 16 / (POINTE - PRISE), sang);
+        couteau(ps, buffers, lum, p, vue.transformPosition(new Vector3f(prise)), vue.transformPosition(new Vector3f(pointe)), fil, (g.dir == null ? LAME_VUE : HACHE) * 16 / (POINTE - PRISE), sang);
         Vector3f main = new Vector3f(-0.3F * cote, -0.35F - bas, -0.7F);
         if (g.main != null && o != null) main.lerp(retour.transformPosition(new Vector3f(g.main).add(o)), k);
         // Quand la peau résiste, le bras tremble un peu.
@@ -584,6 +695,7 @@ public final class DepeceurClient {
 
     /** Combien de sang il a sur la lame, de 0 à 1. */
     private static float sang(Geste g) {
+        if (g.dir != null) return Math.min(1, 0.3F * g.coupes);
         return Math.max(PeauClient.part(g.corps), Math.min(1, 0.25F * g.coupes));
     }
 }

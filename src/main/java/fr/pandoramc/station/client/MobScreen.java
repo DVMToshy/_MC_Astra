@@ -139,14 +139,14 @@ public class MobScreen extends Screen {
     private static final class DropEdit {
         String item;
         int min, max, chance;
-        boolean skin;
+        int quand;
 
         DropEdit(Butin.Drop d) {
             item = d.item();
             min = d.min();
             max = d.max();
             chance = d.chance();
-            skin = d.skin();
+            quand = d.quand();
         }
     }
 
@@ -162,7 +162,7 @@ public class MobScreen extends Screen {
 
         Butin.Entry freeze() {
             List<Butin.Drop> list = new ArrayList<>();
-            for (DropEdit d : drops) list.add(new Butin.Drop(d.item, d.min, d.max, d.chance, d.skin));
+            for (DropEdit d : drops) list.add(new Butin.Drop(d.item, d.min, d.max, d.chance, d.quand));
             return new Butin.Entry(corps, coupes, list);
         }
     }
@@ -1206,15 +1206,15 @@ public class MobScreen extends Screen {
             ItemStack stack = stackOf(e.item);
             g.renderItem(stack, ex + 4, y + 2);
             String name = stack.isEmpty() ? e.item + " (introuvable)" : stack.getHoverName().getString();
-            // Quand : à la mort ou au dépeçage (clic = bascule).
-            Component when = Ui.modernBold(e.skin ? "Au dépeçage" : "À la mort");
+            // Quand : à la mort, au dépeçage ou à la découpe (clic = suivant).
+            Component when = Ui.modernBold(e.quand == Butin.DECOUPE ? "À la découpe" : e.quand == Butin.DEPECAGE ? "Au dépeçage" : "À la mort");
             int ww = font.width(when) + 14, wx = ex + ew - 22 - ww;
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, name, wx - ex - 28)), ex + 24, ty(y + 2, 16), Ui.TEXT, false);
             boolean wh = SystemsScreen.in(hx, hy, wx, y + 3, ww, 14);
-            pill(g, when, wx, y + 3, ww, 14, e.skin ? (wh ? 0xFFE0956A : 0xFFD08A3A) : (wh ? 0x38FFFFFF : 0x24FFFFFF),
-                    e.skin ? 0xFF111111 : Ui.TEXT);
+            pill(g, when, wx, y + 3, ww, 14, e.quand == Butin.DECOUPE ? (wh ? 0xFFE07A74 : 0xFFC9605A) : e.quand == Butin.DEPECAGE ? (wh ? 0xFFE0956A : 0xFFD08A3A) : (wh ? 0x38FFFFFF : 0x24FFFFFF),
+                    e.quand != Butin.MORT ? 0xFF111111 : Ui.TEXT);
             hits.add(new Hit(wx, y + 3, ww, 14, () -> {
-                e.skin = !e.skin;
+                e.quand = (e.quand + 1) % 3;
                 dirty = true;
             }));
             int xb = ex + ew - 18;
@@ -1268,7 +1268,7 @@ public class MobScreen extends Screen {
         }
         y += 20;
         g.drawString(font, Ui.modern(SystemsScreen.fit(font,
-                "« À la mort » : tombe au sol quand il meurt. « Au dépeçage » : seulement si le mini-jeu est réussi.", ew)),
+                "« À la mort » : tombe au sol quand il meurt. « Au dépeçage » : au couteau. « À la découpe » : ensuite, à la hache de boucher.", ew)),
                 ex, y, 0xFF8A8E95, false);
         // Seules les zones cliquables visibles comptent (le reste est caché par le défilement).
         List<Hit> added = new ArrayList<>(hits.subList(before, hits.size()));
