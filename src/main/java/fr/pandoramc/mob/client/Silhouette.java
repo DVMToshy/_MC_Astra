@@ -78,14 +78,24 @@ final class Silhouette {
     /** Vrai pendant qu'on redessine un corps sans l'afficher. */
     static boolean enCours = false;
 
+    /** Redessine le corps debout, puis basculé sur le flanc à cette hauteur : ses pattes restent bien droites. NaN : tel qu'il est tombé. */
+    static float flanc = Float.NaN;
+
     static void redessine(LivingEntity corps, Vec3 place, float partial, MultiBufferSource buffers, int lum) {
         PoseStack stack = new PoseStack();
         stack.translate(place.x, place.y, place.z);
+        int mort = corps.deathTime;
+        if (!Float.isNaN(flanc)) {
+            stack.translate(0, flanc, 0);
+            stack.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(90));
+            corps.deathTime = 0;
+        }
         enCours = true;
         try {
             Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(corps).render(corps, corps.getViewYRot(partial), partial, stack, buffers, lum);
         } finally {
             enCours = false;
+            corps.deathTime = mort;
         }
     }
 
