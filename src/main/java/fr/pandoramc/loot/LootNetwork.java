@@ -59,7 +59,7 @@ public final class LootNetwork {
 
     private static final Map<String, Spot> SPOTS = new HashMap<>();
     /** Distance max (pieds du joueur → bas du bloc) pour fouiller, et pour garder le coffre ouvert. */
-    static final double REACH = 2.0, KEEP = 3.0;
+    static final double REACH = 2.0, KEEP = 4.5;
 
     private LootNetwork() {}
 
@@ -167,9 +167,13 @@ public final class LootNetwork {
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         Player player = event.getEntity();
-        Loot.Category category = Loot.forBlock(event.getLevel().getBlockState(event.getPos()).getBlock());
+        // Grand meuble : cliquer sur n'importe quel morceau fouille le meuble entier.
+        BlockPos clic = event.getPos().immutable();
+        net.minecraft.world.level.block.state.BlockState vise = event.getLevel().getBlockState(clic);
+        BlockPos pos = vise.getBlock() instanceof fr.pandoramc.content.GiantPartBlock ? fr.pandoramc.content.GiantPartBlock.main(vise, clic) : clic;
+        Loot.Category category = Loot.forBlock(event.getLevel().getBlockState(pos).getBlock());
         // Coffre énigme : il faut d'abord taper son code, il ouvre la fouille lui-même.
-        if (category == null || fr.pandoramc.content.Enigmes.est(event.getLevel().getBlockState(event.getPos()).getBlock())) return;
+        if (category == null || fr.pandoramc.content.Enigmes.est(event.getLevel().getBlockState(pos).getBlock())) return;
         // Outil à carburant en main sur un bloc à carburant (F6 › Loot › Carburant) : on remplit, on ne fouille pas.
         if (fr.pandoramc.carburant.Pompage.isFuelClick(player, event.getLevel(), event.getPos(), event.getItemStack())) return;
         // En créatif, accroupi : on peut toujours poser des blocs contre la caisse.
@@ -177,9 +181,8 @@ public final class LootNetwork {
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!(player instanceof ServerPlayer sp) || !(event.getLevel() instanceof ServerLevel level)) return;
-        BlockPos pos = event.getPos().immutable();
         // Il faut être tout contre le bloc (à un bloc au plus), pour que l'animation soit logique.
-        if (sp.position().distanceToSqr(Vec3.atBottomCenterOf(pos)) > REACH * REACH) {
+        if (sp.position().distanceToSqr(Vec3.atBottomCenterOf(clic.atY(pos.getY()))) > REACH * REACH) {
             sp.displayClientMessage(Component.literal("Approche-toi pour fouiller"), true);
             return;
         }

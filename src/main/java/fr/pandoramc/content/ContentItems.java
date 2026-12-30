@@ -155,8 +155,9 @@ public final class ContentItems {
                     ? new fr.pandoramc.immobilier.ImmobilierItem(block.get(), itemProperties(json)) : catalogue
                     ? new fr.pandoramc.catalogue.CatalogueItem(block.get(), itemProperties(json))
                     : new BlockItem(block.get(), itemProperties(json)));
+            // Lampe allumée : seul le bloc éteint est rangé dans l'inventaire créatif.
             // Générateur : seul le bloc éteint est rangé dans l'inventaire créatif (allumé / en panne = états).
-            if ((!json.has("generateur") || fr.pandoramc.generateur.GeneratorBlock.shownInTab(id, json.getAsJsonObject("generateur")))
+            if (!json.has("allume") && (!json.has("generateur") || fr.pandoramc.generateur.GeneratorBlock.shownInTab(id, json.getAsJsonObject("generateur")))
                     && (!json.has("imprimante") || fr.pandoramc.imprimante.PrinterBlock.shownInTab(id, json.getAsJsonObject("imprimante")))
                     && (!json.has("composants") || fr.pandoramc.armes.ComposantsBlock.shownInTab(id, json.getAsJsonObject("composants")))
                     && (!json.has("carburant") || fr.pandoramc.carburant.FuelSourceBlock.shownInTab(id, json.getAsJsonObject("carburant")))) {
@@ -228,6 +229,10 @@ public final class ContentItems {
                     default -> SoundType.WOOD;
                 })
                 .noOcclusion();
+        if (json.has("pose")) {
+            props.dynamicShape();
+            props.offsetFunction = ContentBlock::lower;
+        }
         int light = json.get("light").getAsInt();
         if (light > 0) props.lightLevel(state -> fr.pandoramc.flore.FloreBlock.light(state, light));
         if (!json.get("collision").getAsBoolean()) props.noCollission();
@@ -303,9 +308,19 @@ public final class ContentItems {
         }
         if (json.has("siege")) {
             JsonObject s = json.getAsJsonObject("siege");
-            block.setSeat(new ContentBlock.Seat(s.get("x").getAsDouble(), s.get("y").getAsDouble(), s.get("z").getAsDouble(), s.get("allonge").getAsBoolean()));
+            List<ContentBlock.Seat> places = new ArrayList<>();
+            boolean lying = s.get("allonge").getAsBoolean(), back = s.has("arriere");
+            places.add(seat(s, lying, back));
+            if (s.has("places")) s.getAsJsonArray("places").forEach(p -> places.add(seat(p.getAsJsonObject(), lying, back)));
+            block.setSeats(places);
         }
+        if (json.has("pose")) block.setSmall();
+        if (json.has("bascule")) block.setToggle(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, json.get("bascule").getAsString()));
         return block;
+    }
+
+    private static ContentBlock.Seat seat(JsonObject p, boolean lying, boolean back) {
+        return new ContentBlock.Seat(p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(), lying, back);
     }
 
     /** "poser" / "retirer" : liste de item + bloc (id de contenu). */

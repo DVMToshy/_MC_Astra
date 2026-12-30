@@ -73,6 +73,9 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `hardness` | Solidité, 0 à 50 (1,5 par défaut, comme la pierre) |
 | `sound` | `wood`, `stone`, `metal`, `wool`, `glass`, `grass` ou `fungus` |
 | `light` | Lumière émise, 0 à 15 |
+| `siege` | Meuble où on s'installe : `{ "x": 8, "y": 6.4, "z": 7 }` = dessus de l'assise, en pixels du modèle. `places` : autres places (`[[x, y, z], ...]`, un joueur par place). Lit : `"allonge": true` (point = haut de la tête) et `"tete": "arriere"` si la tête est contre le mur |
+| `bascule` | Lampe ou poêle : l'identifiant du bloc que le clic droit met à la place (allumé / éteint). Le bloc allumé a aussi `"allume": true` : il n'est pas dans le créatif et redonne le bloc éteint |
+| `pose` | `true` : petit objet qui descend jusqu'au plateau du meuble posé dessous (lampe sur une table de chevet) |
 | `collision` | `false` : on peut le traverser |
 | `surfaces` | Champignon ou plante posable au sol, au mur et au plafond : `sol` (le modèle pousse depuis le bas) ou `plafond` (il pend du haut ; au mur, le jeu prend `mon_bloc_mur.bbmodel` s'il existe). Se récupère au clic droit avec le mini-jeu de cueillette ; cassé à la main, il ne donne rien. Demande aussi `mon_bloc_racines.bbmodel` : ce qui reste dans le sol et d'où la plante repousse |
 | `toxique` | Avec `surfaces` : `true` = empoisonne les joueurs proches (rayon et force dans F6 › Systèmes › Flore, plante par plante) |
