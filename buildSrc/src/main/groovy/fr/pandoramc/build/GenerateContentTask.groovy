@@ -349,6 +349,8 @@ abstract class GenerateContentTask extends DefaultTask {
             }
             if (block.cadre) variants = cadreVariants(bbmodel, out, modId, id)
             if (block.drapeau) variants = drapeauVariants(bbmodel, out, modId, id)
+            if (block.digicode) variants = digicodeVariants(bbmodel, out, modId, id)
+            if (block.porte) variants = porteVariants(model, bbmodel, out, modId, id)
             write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
                     type  : 'minecraft:block',
@@ -359,7 +361,9 @@ abstract class GenerateContentTask extends DefaultTask {
                               // Bloc haut : seul le bloc du bas redonne l'item.
                               conditions: [[condition: 'minecraft:survives_explosion']] + (model.tall ? [[
                                       condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
-                                      properties: [haut: 'false']]] : [])]],
+                                      properties: [haut: 'false']]] : block.porte ? [[
+                                      condition: 'minecraft:block_state_property', block: "${modId}:${id}".toString(),
+                                      properties: [half: 'lower']]] : [])]],
                     random_sequence: "${modId}:blocks/${id}".toString()])
             // Forme pour les collisions et le contour de sélection : limitée à un bloc.
             block.shape = (0..2).collect { Math.max(0d, Math.min(16d, model.min[it])) } + (0..2).collect { Math.max(0d, Math.min(16d, model.max[it])) }
@@ -839,6 +843,51 @@ abstract class GenerateContentTask extends DefaultTask {
         return ['': [model: "${modId}:block/${id}".toString()]]
     }
 
+    /** Modèle voisin <id>_<suffixe>.bbmodel d'un bloc, avec ses textures, ou null (erreur notée). */
+    protected BbModel voisin(File bbmodel, File out, String modId, String id, String suffixe) {
+        File f = new File(bbmodel.parentFile, "${id}_${suffixe}.bbmodel")
+        BbModel m = f.isFile() ? readModel(f, "content/blocks/${f.name}", true, true, false) : null
+        if (m == null) errors << "content/blocks/${id}.json demande aussi ${id}_${suffixe}.bbmodel.".toString()
+        else writeTextures(m, out, modId, 'block', "${id}_${suffixe}")
+        return m
+    }
+
+    /** Digicode : un modèle par état (en attente, porte ouverte, code refusé), tourné selon le mur. */
+    protected Map digicodeVariants(File bbmodel, File out, String modId, String id) {
+        List noms = [id] + ['ouvert', 'refus'].collect { String s ->
+            BbModel m = voisin(bbmodel, out, modId, id, s)
+            if (m != null) write(new File(out, "assets/${modId}/models/block/${id}_${s}.json"), m.model("${modId}:block/${id}_${s}", 'minecraft:block/block'))
+            return "${id}_${s}".toString()
+        }
+        Map variants = [:]
+        ['north': 0, 'east': 90, 'south': 180, 'west': 270].each { facing, y ->
+            noms.eachWithIndex { nom, int etat ->
+                Map v = [model: "${modId}:block/${nom}".toString()]
+                if (y) v.y = y
+                variants["facing=${facing},etat=${etat}".toString()] = v
+            }
+        }
+        return variants
+    }
+
+    /** Porte blindée : le bloc n'affiche rien (seulement ses particules), le jeu dessine le battant qui pivote (PorteBlindeeRenderer). */
+    protected Map porteVariants(BbModel gauche, File bbmodel, File out, String modId, String id) {
+        BbModel droite = voisin(bbmodel, out, modId, id, 'droite')
+        write(new File(out, "assets/${modId}/models/block/porte/${id}.json"), gauche.model("${modId}:block/${id}", null))
+        if (droite != null) write(new File(out, "assets/${modId}/models/block/porte/${id}_droite.json"), droite.model("${modId}:block/${id}_droite", null))
+        write(new File(out, "assets/${modId}/models/block/${id}.json"), [textures: [particle: "${modId}:block/${id}_0".toString()]])
+        // Dans l'inventaire et en main : vue de dehors, réduite pour tenir dans une case.
+        Map item = gauche.model("${modId}:block/${id}", 'minecraft:block/block')
+        item.display = [gui                  : [rotation: [8, 28, 0], translation: [-1.5, -4, 0], scale: [0.48, 0.48, 0.48]],
+                        ground               : [rotation: [0, 0, 0], translation: [0, 1, 0], scale: [0.2, 0.2, 0.2]],
+                        fixed                : [rotation: [0, 180, 0], translation: [0, -4, 0], scale: [0.45, 0.45, 0.45]],
+                        thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 1, 0], scale: [0.25, 0.25, 0.25]],
+                        firstperson_righthand: [rotation: [0, 20, 0], translation: [1, -1, -4], scale: [0.22, 0.22, 0.22]],
+                        firstperson_lefthand : [rotation: [0, -20, 0], translation: [1, -1, -4], scale: [0.22, 0.22, 0.22]]]
+        write(new File(out, "assets/${modId}/models/item/${id}.json"), item)
+        return ['': [model: "${modId}:block/${id}".toString()]]
+    }
+
     /** Cubes d'un champignon ou d'une plante qui restent dans le sol quand on le cueille (nom Blockbench). */
     private static final java.util.regex.Pattern FLORE_BASE = ~/(terre|mousse|herbe|feuille_morte|racine|souche|eclat)/
 
@@ -1154,6 +1203,10 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.catalogue_immobilier == true) block.catalogue_immobilier = true
         // Sonnette de logement : posée sur un mur, elle porte le nom du bien du catalogue immobilier.
         if (data.sonnette == true) block.sonnette = true
+        // Digicode au mur : le code ouvre la porte reliée (porte en fer ou "porte"). Demande <id>_ouvert et <id>_refus.bbmodel.
+        if (data.digicode == true) block.digicode = true
+        // Porte blindée de deux blocs, ouverte par un digicode. <id>.bbmodel = charnière à gauche, <id>_droite.bbmodel = à droite.
+        if (data.porte == true) block.porte = true
         // Cadre photo : accroché au mur ou debout sur un bloc ; photo, cadre et taille tirés au hasard à la pose.
         if (data.cadre == true) block.cadre = true
         // Drapeau de faction : sur un mât ou contre un mur, au blason de la faction de celui qui le pose.

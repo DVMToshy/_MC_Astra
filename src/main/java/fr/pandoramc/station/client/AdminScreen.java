@@ -119,10 +119,11 @@ public class AdminScreen extends Screen {
             case ADMIN -> grade() == Grade.AUCUN ? "Menu staff" : "Menu " + grade().label.toLowerCase(java.util.Locale.ROOT);
             case PERSONAL -> "Actions personnelles";
             case SERVER -> "Gestion du serveur";
-            case SAFES -> "Coffres-forts";
+            case SAFES -> "Coffres et digicodes";
             case SAFE -> {
                 SafeAdmin.Entry entry = safeEntry();
-                yield entry == null || !entry.hasOwner() ? "Coffre sans propriétaire" : "Coffre de " + entry.owner();
+                String quoi = entry != null && entry.digicode() ? "Digicode" : "Coffre";
+                yield entry == null || !entry.hasOwner() ? quoi + " sans propriétaire" : quoi + " de " + entry.owner();
             }
         };
     }
@@ -155,20 +156,20 @@ public class AdminScreen extends Screen {
             case SERVER -> {
                 List<SafeAdmin.Entry> safes = ClientSafes.safes;
                 String sub = safes == null ? "Chargement…"
-                        : safes.size() + (safes.size() > 1 ? " coffres posés" : " coffre posé");
-                rows.add(new Row(ICON_SAFE, "Coffres-forts", sub, () -> open(Page.SAFES, 0)));
+                        : safes.size() + (safes.size() > 1 ? " posés" : " posé");
+                rows.add(new Row(ICON_SAFE, "Coffres et digicodes", sub, () -> open(Page.SAFES, 0)));
             }
             case SAFES -> {
                 List<SafeAdmin.Entry> safes = ClientSafes.safes;
                 if (safes == null) {
                     rows.add(new Row(ICON_SAFE, "Chargement…", null));
                 } else if (safes.isEmpty()) {
-                    rows.add(new Row(ICON_SAFE, "Aucun coffre-fort posé", null));
+                    rows.add(new Row(ICON_SAFE, "Aucun coffre ni digicode posé", null));
                 } else {
                     for (int i = 0; i < safes.size(); i++) {
                         SafeAdmin.Entry entry = safes.get(i);
                         int row = i;
-                        rows.add(new Row(ICON_SAFE, entry.owner(), where(entry.pos()), null, () -> openSafe(entry.pos(), row),
+                        rows.add(new Row(entry.digicode() ? ICON_KEY : ICON_SAFE, entry.owner(), where(entry.pos()), null, () -> openSafe(entry.pos(), row),
                                 entry.code() ? "Code défini" : "Sans code", entry.code() ? GREEN : GREY));
                     }
                 }
@@ -176,7 +177,7 @@ public class AdminScreen extends Screen {
             case SAFE -> {
                 SafeAdmin.Entry entry = safeEntry();
                 if (entry == null) {
-                    rows.add(new Row(ICON_SAFE, "Ce coffre-fort n'existe plus", null));
+                    rows.add(new Row(ICON_SAFE, "Il n'existe plus", null));
                 } else {
                     GlobalPos at = entry.pos();
                     rows.add(new Row(ICON_KEY, "Changer le code", entry.code() ? "Un code est défini" : "Aucun code",
