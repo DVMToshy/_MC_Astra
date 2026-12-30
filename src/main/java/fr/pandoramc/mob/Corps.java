@@ -11,6 +11,7 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.carnet.Recipes;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -27,6 +28,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -37,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
  * Cadavres des mobs du mod : après son animation de mort, le mob reste couché au sol le temps réglé
  * (Systèmes › Mob › Butin et cadavre). Clic droit dessus avec un couteau de cuisine : mini-jeu de
  * dépeçage ; réussi, on récupère les items « Dépeçage » de son butin ; raté, le corps est abîmé.
+ * La peau part morceau par morceau, et la carcasse reste au sol un moment ({@link Etat}).
  * Vaut pour toutes les entrées de {@link Mobs#DEFS} : un mob qui garde la mort de Minecraft passe par
  * le mixin de {@code LivingEntity.tickDeath}, un mob qui a sa propre animation appelle {@link #tickDeath}.
  */
@@ -60,7 +63,21 @@ public final class Corps {
     /** Un peu de marge une fois commencé : le corps ou le joueur peut être poussé. */
     public static final double MARGE = 0.5;
 
-    private record Lock(UUID player, long since) {}
+    /** {@code peau}, {@code faits} : ce qui était déjà fait quand il a commencé. */
+    private record Lock(UUID player, long since, float peau, int faits) {}
+
+    /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
+    private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini";
+    /** La carcasse, ou le corps abîmé, reste encore une minute. */
+    private static final long CARCASSE_TICKS = 60 * 20;
+
+    /** Côté client : où en est la peau d'un corps (branché par le client). */
+    public static Consumer<Etat> peau = e -> {};
+
+    /** Un humain n'est pas écorché : il garde ses entailles, c'est tout. */
+    public static boolean ecorchable(Entity e) {
+        return !(e instanceof Morts.Cadavre);
+    }
 
     /** Corps en train d'être dépecé : corps → joueur. */
     private static final Map<UUID, Lock> LOCKS = new ConcurrentHashMap<>();
@@ -85,6 +102,12 @@ public final class Corps {
     public static void tickDeath(LivingEntity e, int animTicks) {
         if (e.deathTime < 30_000) ++e.deathTime;
         if (e.level().isClientSide() || e.isRemoved()) return;
+        CompoundTag d = e.getPersistentData();
+        if (d.contains(BILAN)) {
+            // Une carcasse ne part pas en fumée.
+            if (Math.abs(e.level().getGameTime() - d.getLong(FINI)) > CARCASSE_TICKS) e.remove(Entity.RemovalReason.KILLED);
+            return;
+        }
         String id = id(e);
         int total = animTicks + (id == null ? 0 : Butin.of(e, id).corps() * 20);
         if (e.deathTime >= total && !locked(e)) vanish(e);
@@ -153,6 +176,11 @@ public final class Corps {
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        int bilan = body.getPersistentData().getInt(BILAN);
+        if (bilan != 0) {
+            player.displayClientMessage(Component.literal(bilan == OK + 1 ? "Il ne reste rien à prendre sur cette carcasse." : "Ce corps est trop abîmé."), true);
+            return;
+        }
         if (!entry.hasSkin()) {
             player.displayClientMessage(Component.literal("Rien à récupérer sur ce corps."), true);
             return;
@@ -166,17 +194,34 @@ public final class Corps {
             player.displayClientMessage(Component.literal("Quelqu'un dépèce déjà ce corps."), true);
             return;
         }
-        LOCKS.put(body.getUUID(), new Lock(player.getUUID(), player.level().getGameTime()));
-        PacketDistributor.sendToPlayer(player, new Open(body.getId(), entry.coupes(), isHuntingKnife(held) ? 1 : 0));
+        LOCKS.put(body.getUUID(), new Lock(player.getUUID(), player.level().getGameTime(), body.getPersistentData().getFloat(PEAU), faits(body, entry)));
+        PacketDistributor.sendToPlayer(player, new Open(body.getId(), entry.coupes(), isHuntingKnife(held) ? 1 : 0, faits(body, entry), body.getPersistentData().getInt(RATES)));
+    }
+
+    /** Les coupes déjà faites par celui qui s'est arrêté en route ; il en reste toujours une. */
+    private static int faits(LivingEntity body, Butin.Entry entry) {
+        return Math.clamp(body.getPersistentData().getInt(COUPES), 0, Math.max(0, entry.coupes() - 1));
+    }
+
+    private static Etat etat(LivingEntity body) {
+        CompoundTag d = body.getPersistentData();
+        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN));
+    }
+
+    /** Celui qui arrive après voit le corps comme les autres. */
+    @SubscribeEvent
+    public static void onVoit(PlayerEvent.StartTracking event) {
+        if (event.getTarget() instanceof LivingEntity body && event.getEntity() instanceof ServerPlayer p
+                && (body.getPersistentData().contains(PEAU) || body.getPersistentData().contains(BILAN))) PacketDistributor.sendToPlayer(p, etat(body));
     }
 
     // ---- réseau ----
 
     /** Serveur → client : ouvre le mini-jeu de dépeçage sur ce corps. */
-    public record Open(int entity, int cuts, int hunting) implements CustomPacketPayload {
+    public record Open(int entity, int cuts, int hunting, int faits, int rates) implements CustomPacketPayload {
         public static final Type<Open> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage"));
         public static final StreamCodec<ByteBuf, Open> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Open::entity, ByteBufCodecs.VAR_INT, Open::cuts, ByteBufCodecs.VAR_INT, Open::hunting, Open::new);
+                ByteBufCodecs.VAR_INT, Open::entity, ByteBufCodecs.VAR_INT, Open::cuts, ByteBufCodecs.VAR_INT, Open::hunting, ByteBufCodecs.VAR_INT, Open::faits, ByteBufCodecs.VAR_INT, Open::rates, Open::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -198,8 +243,20 @@ public final class Corps {
         }
     }
 
-    /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va. */
-    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4;
+    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé). */
+    public record Etat(int entity, float peau, int sens, int bilan) implements CustomPacketPayload {
+        public static final Type<Etat> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage_etat"));
+        public static final StreamCodec<ByteBuf, Etat> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Etat::entity,
+                ByteBufCodecs.FLOAT, Etat::peau, ByteBufCodecs.VAR_INT, Etat::sens, ByteBufCodecs.VAR_INT, Etat::bilan, Etat::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va ; TIRE : la peau vient (part enlevée, sens, coupes faites). */
+    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5;
     private static final StreamCodec<ByteBuf, List<Float>> POINTS = ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(18));
 
     /** Client → serveur : où est la pointe du couteau, par rapport au corps ; puis, pour une coupe, les points de l'entaille. */
@@ -228,19 +285,48 @@ public final class Corps {
 
     private static void handleGeste(Geste g, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player) || g.etat() < BOUGE || g.etat() > DEBUT) return;
+            if (!(context.player() instanceof ServerPlayer player) || g.etat() < BOUGE || g.etat() > TIRE || g.etat() == FIN) return;
             if (g.points().isEmpty() || g.points().size() % 3 != 0) return;
             for (float f : g.points()) if (!(Math.abs(f) <= 6)) return;
             if (!(player.serverLevel().getEntity(g.entity()) instanceof LivingEntity body)) return;
             Lock l = LOCKS.get(body.getUUID());
             if (l == null || !l.player().equals(player.getUUID())) return;
+            if (g.etat() == TIRE) {
+                tire(player, body, l, g.points().get(0), g.points().get(1) < 0 ? -1 : 1, Math.round(g.points().get(2)));
+                return;
+            }
             if (g.etat() == COUPE) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.8F, 1.1F);
+            // S'arrêter puis reprendre n'efface pas les ratés.
+            if (g.etat() == DERAPE) body.getPersistentData().putInt(RATES, body.getPersistentData().getInt(RATES) + 1);
             if (g.etat() == DERAPE) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.7F, 0.7F);
             PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), g.entity(), g.etat(), g.points()));
         });
     }
 
+    /** La peau ne revient pas en arrière, et ne vient pas plus vite que les coupes. */
+    private static void tire(ServerPlayer player, LivingEntity body, Lock l, float peau, int sens, int faits) {
+        String id = id(body);
+        if (id == null || !ecorchable(body) || body.getPersistentData().contains(BILAN)) return;
+        int coupes = Math.max(1, Butin.of(body, id).coupes()), possibles = l.faits() + (int) ((player.level().getGameTime() - l.since()) / MIN_TICKS_PER_CUT);
+        CompoundTag d = body.getPersistentData();
+        d.putFloat(PEAU, Math.clamp(peau, d.getFloat(PEAU), Math.max(d.getFloat(PEAU), Math.min(1F, l.peau() + possibles * 2F / coupes))));
+        d.putInt(COUPES, Math.clamp(faits, d.getInt(COUPES), Math.max(d.getInt(COUPES), Math.min(coupes, possibles))));
+        if (!d.contains(SENS)) d.putInt(SENS, sens);
+        if (player.tickCount % 10 < 2) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.HONEY_BLOCK_SLIDE, SoundSource.PLAYERS, 0.5F, 0.8F);
+        PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
+    }
+
+    /** C'est fini : la carcasse reste là, telle qu'elle est. */
+    private static void bilan(LivingEntity body, int resultat) {
+        CompoundTag d = body.getPersistentData();
+        d.putInt(BILAN, resultat + 1);
+        d.putLong(FINI, body.level().getGameTime());
+        if (resultat == OK && ecorchable(body)) d.putFloat(PEAU, 1F);
+        PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
+    }
+
     static void register(PayloadRegistrar registrar) {
+        registrar.playToClient(Etat.TYPE, Etat.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> peau.accept(p)));
         registrar.playToServer(Geste.TYPE, Geste.STREAM_CODEC, Corps::handleGeste);
         registrar.playToClient(Vue.TYPE, Vue.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> spectateur.accept(p)));
         registrar.playToClient(Open.TYPE, Open.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> opener.accept(p)));
@@ -261,11 +347,11 @@ public final class Corps {
             if (ecart(player, body) > PORTEE + DEPASSE + 2 * MARGE) return;
             Butin.Entry entry = Butin.of(body, id);
             boolean ok = payload.result() == OK
-                    && level.getGameTime() - l.since() >= (long) entry.coupes() * MIN_TICKS_PER_CUT;
+                    && level.getGameTime() - l.since() >= (long) (entry.coupes() - l.faits()) * MIN_TICKS_PER_CUT;
             if (!ok) {
                 player.displayClientMessage(Component.literal("Raté : le corps est abîmé, rien à récupérer."), true);
                 level.playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 0.8F, 0.7F);
-                vanish(body);
+                bilan(body, FAIL);
                 return;
             }
             List<String> got = new ArrayList<>();
@@ -279,7 +365,7 @@ public final class Corps {
             level.playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 1F, 0.8F);
             player.displayClientMessage(Component.literal(got.isEmpty() ? "Dépecé, mais rien de bon à garder."
                     : "Dépecé : " + String.join(", ", got)), true);
-            vanish(body);
+            bilan(body, OK);
         });
     }
 }
