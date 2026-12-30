@@ -39,7 +39,7 @@ public final class PeauClient {
     private static final RenderType CHAIR = rendu("chair"), DESSOUS = rendu("dessous"), SANG = rendu("sang");
     /** Texture répétée tous les tant de blocs. */
     private static final float MOTIF = 1.4F;
-    private static final int TOUR = 17, LONG = 8;
+    private static final int TOUR = 17, LONG = 8, COUPES = 40;
     /** Un carré de sang au sol, en blocs. */
     private static final float GOUTTE = 1 / 16F;
 
@@ -58,6 +58,7 @@ public final class PeauClient {
         int tranches = 0, parts = 0;
         final CarcasseClient.Reste reste = new CarcasseClient.Reste();
         float[] sang = new float[0];
+        @Nullable float[][] profil;
 
         Mort(ClientLevel level) {
             this.level = level;
@@ -95,8 +96,25 @@ public final class PeauClient {
 
         /** La peau à cet endroit : {@code tour} de 0 (au ras du sol, d'un côté) à 1 (de l'autre), en passant par le dessus. Null si rien. */
         @Nullable Vector3f peau(float u, float tour, float dehors) {
-            float a = Mth.PI * tour, y0 = haut * 0.3F;
-            Vector3f o = place(u, y0, (v0 + v1) / 2), d = place(0, Mth.sin(a) * haut, -Mth.cos(a) * (v1 - v0) / 2 * 1.2F).normalize();
+            float loin = loin(u, tour);
+            return loin < 0 ? null : a(u, tour, loin + dehors);
+        }
+
+        /** À cette distance du milieu du corps. */
+        Vector3f a(float u, float tour, float loin) {
+            Vector3f p = vers(tour).mul(loin).add(place(u, haut * 0.3F, (v0 + v1) / 2));
+            p.y = Math.max(p.y, 0.015F);
+            return p;
+        }
+
+        private Vector3f vers(float tour) {
+            float a = Mth.PI * tour;
+            return place(0, Mth.sin(a) * haut, -Mth.cos(a) * (v1 - v0) / 2 * 1.2F).normalize();
+        }
+
+        /** Du milieu du corps à sa peau ; -1 si rien. */
+        float loin(float u, float tour) {
+            Vector3f o = place(u, haut * 0.3F, (v0 + v1) / 2), d = vers(tour);
             float loin = -1, large = (v1 - v0) / 2;
             for (int q = 0; q + 12 <= n; q += 12) for (int t = 1; t < 3; t++) {
                 int b = q + t * 3, c = b + 3;
@@ -104,13 +122,10 @@ public final class PeauClient {
                         faces[b], faces[b + 1], faces[b + 2], faces[c], faces[c + 1], faces[c + 2], 1.0E-7F);
                 loin = Math.max(loin, r);
             }
-            if (loin < 0) return null;
+            if (loin < 0) return -1;
             // Pas le long d'une patte.
             float travers = Math.abs(v(d.x, d.z));
-            if (travers * loin > large) loin = large / travers;
-            Vector3f p = d.mul(loin + dehors).add(o);
-            p.y = Math.max(p.y, 0.015F);
-            return p;
+            return travers * loin > large ? large / travers : loin;
         }
     }
 
@@ -447,21 +462,65 @@ public final class PeauClient {
         return out;
     }
 
-    /** La peau décollée, repliée de l'autre côté du bord : {@code s} de 0 (au bord) à 1 (sa fin), soulevée quand on tire. */
-    private static @Nullable Vector3f rabat(Mort m, float s, float tour) {
+    /**
+     * Le tour du corps sur toute sa longueur, lissé : la peau décollée est souple, elle passe par-dessus les creux et les bosses
+     * (épaule, crinière, oreille) au lieu de les suivre d'un coup, ce qui déchirait sa texture.
+     */
+    private static float[][] profil(Mort m) {
+        if (m.profil != null) return m.profil;
         Tronc t = m.tronc;
-        float corps = t.u1 - t.u0, grand = Math.min(m.peau * corps * 0.8F, Math.min(0.2F * corps, 0.4F));
+        float[][] brut = new float[COUPES][TOUR];
+        for (int j = 0; j < TOUR; j++) {
+            float[] col = new float[COUPES];
+            int n = 0;
+            for (int i = 0; i < COUPES; i++) {
+                brut[i][j] = t.loin(Mth.lerp(i / (COUPES - 1F), t.u0 + 0.01F, t.u1 - 0.01F), tour(j));
+                if (brut[i][j] > 0) col[n++] = brut[i][j];
+            }
+            Arrays.sort(col, 0, n);
+            float milieu = n == 0 ? t.haut * 0.5F : col[n / 2];
+            for (int i = 0; i < COUPES; i++) brut[i][j] = brut[i][j] <= 0 ? milieu : Math.min(brut[i][j], milieu * 1.35F);
+        }
+        // D'abord le plus haut des voisins, pour rester au-dessus du corps, puis leur moyenne.
+        float[][] p = new float[COUPES][TOUR];
+        for (int i = 0; i < COUPES; i++) for (int j = 0; j < TOUR; j++)
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) p[i][j] = Math.max(p[i][j], brut[Mth.clamp(i + a, 0, COUPES - 1)][Mth.clamp(j + b, 0, TOUR - 1)]);
+        for (int passe = 0; passe < 3; passe++) {
+            float[][] q = new float[COUPES][TOUR];
+            for (int i = 0; i < COUPES; i++) for (int j = 0; j < TOUR; j++) {
+                float somme = 0;
+                for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) somme += p[Mth.clamp(i + a, 0, COUPES - 1)][Mth.clamp(j + b, 0, TOUR - 1)];
+                q[i][j] = somme / 9;
+            }
+            p = q;
+        }
+        return m.profil = p;
+    }
+
+    private static float tour(int j) {
+        return 0.06F + 0.88F * j / (TOUR - 1F);
+    }
+
+    /** La longueur de peau qui pend au bord. */
+    private static float pan(Mort m) {
+        float corps = m.tronc.u1 - m.tronc.u0;
+        return Math.min(m.peau * corps * 0.8F, Math.min(0.2F * corps, 0.4F));
+    }
+
+    /** La peau décollée, repliée de l'autre côté du bord : {@code s} de 0 (au bord) à 1 (sa fin), soulevée quand on tire. */
+    private static Vector3f rabat(Mort m, float s, float tour) {
+        Tronc t = m.tronc;
+        float grand = pan(m);
         // Son bord libre n'est pas droit.
-        float l = grand * s * (0.88F + 0.12F * Mth.sin(tour * 17 + 1)), tire = m.tension() * s * s;
+        float l = grand * s * (0.9F + 0.1F * Mth.sin(tour * 17 + 1)), tire = m.tension() * s * s;
         float u = m.bord() + m.sens * l * (1 - 0.35F * tire);
         float ourlet = Math.min(0.05F, grand * 0.3F);
         float dehors = 0.018F + 0.02F * t.haut + ourlet * Mth.sin(Math.min(1, s * 3) * Mth.HALF_PI) * (1 - 0.6F * s) + tire * Math.min(0.28F, grand * 0.8F);
-        Vector3f p = t.peau(Mth.clamp(u, t.u0, t.u1), tour, dehors);
-        if (p != null && (u < t.u0 || u > t.u1)) {
-            float reste = u - Mth.clamp(u, t.u0, t.u1);
-            p.add(reste * t.ax, 0, reste * t.az);
-        }
-        return p;
+        float[][] p = profil(m);
+        float i = Mth.clamp((u - t.u0) / (t.u1 - t.u0), 0, 1) * (COUPES - 1.001F), j = Mth.clamp((tour - 0.06F) / 0.88F, 0, 1) * (TOUR - 1.001F);
+        int i0 = (int) i, j0 = (int) j;
+        float loin = Mth.lerp(i - i0, Mth.lerp(j - j0, p[i0][j0], p[i0][j0 + 1]), Mth.lerp(j - j0, p[i0 + 1][j0], p[i0 + 1][j0 + 1]));
+        return t.a(u, tour, loin + dehors);
     }
 
     // ---- le dessin ----
@@ -492,21 +551,26 @@ public final class PeauClient {
 
     private static void rabat(PoseStack ps, VertexConsumer vc, Mort m, Vector3f o, int lum) {
         Vector3f[][] g = new Vector3f[LONG][TOUR];
-        for (int i = 0; i < LONG; i++) for (int j = 0; j < TOUR; j++) g[i][j] = rabat(m, i / (LONG - 1F), 0.06F + 0.88F * j / (TOUR - 1F));
-        float l = (m.tronc.u1 - m.tronc.u0) * 0.4F / LONG / MOTIF, w = (m.tronc.v1 - m.tronc.v0) * 1.6F / TOUR / MOTIF;
+        for (int i = 0; i < LONG; i++) for (int j = 0; j < TOUR; j++) g[i][j] = rabat(m, i / (LONG - 1F), tour(j));
+        // La texture suit la vraie longueur de peau, depuis son bord libre : elle ne s'étire pas et ne glisse pas quand on tire.
+        float l = pan(m) / (LONG - 1) / MOTIF, fait = 0;
+        float[] w = new float[TOUR];
+        for (int j = 1; j < TOUR; j++) {
+            for (Vector3f[] rang : g) fait += rang[j].distance(rang[j - 1]) / LONG / MOTIF;
+            w[j] = fait;
+        }
         for (int i = 0; i + 1 < LONG; i++) for (int j = 0; j + 1 < TOUR; j++) {
             Vector3f a = g[i][j], b = g[i][j + 1], c = g[i + 1][j + 1], d = g[i + 1][j];
-            if (a == null || b == null || c == null || d == null) continue;
             Vector3f n = new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b));
             if (n.lengthSquared() < 1.0E-10F) continue;
             n.normalize();
             if (n.y < 0) n.negate();
             // Plus sombre et humide près du bord.
             int ca = i == 0 ? 0xFFC98F8A : 0xFFFFFFFF, cb = 0xFFFFFFFF;
-            point(ps, vc, o.x + a.x, o.y + a.y, o.z + a.z, i * l, j * w, n.x, n.y, n.z, lum, ca);
-            point(ps, vc, o.x + b.x, o.y + b.y, o.z + b.z, i * l, (j + 1) * w, n.x, n.y, n.z, lum, ca);
-            point(ps, vc, o.x + c.x, o.y + c.y, o.z + c.z, (i + 1) * l, (j + 1) * w, n.x, n.y, n.z, lum, cb);
-            point(ps, vc, o.x + d.x, o.y + d.y, o.z + d.z, (i + 1) * l, j * w, n.x, n.y, n.z, lum, cb);
+            point(ps, vc, o.x + a.x, o.y + a.y, o.z + a.z, (LONG - 1 - i) * l, w[j], n.x, n.y, n.z, lum, ca);
+            point(ps, vc, o.x + b.x, o.y + b.y, o.z + b.z, (LONG - 1 - i) * l, w[j + 1], n.x, n.y, n.z, lum, ca);
+            point(ps, vc, o.x + c.x, o.y + c.y, o.z + c.z, (LONG - 2 - i) * l, w[j + 1], n.x, n.y, n.z, lum, cb);
+            point(ps, vc, o.x + d.x, o.y + d.y, o.z + d.z, (LONG - 2 - i) * l, w[j], n.x, n.y, n.z, lum, cb);
         }
     }
 
