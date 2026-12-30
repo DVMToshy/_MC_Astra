@@ -66,8 +66,10 @@ public final class DepeceurClient {
     private static final float HACHE = 0.88F;
     /** Dans le modèle des couteaux : hauteur de la prise et de la pointe. */
     private static final float PRISE = 3, POINTE = 25;
-    /** La hache se tient par le bas du manche : on le voit sortir du poing. */
-    private static final float MANCHE = 1.8F;
+    /** La hache se tient par le milieu du manche : il dépasse des deux côtés du poing. */
+    private static final float MANCHE = 3.4F;
+    /** Le manche traverse le poing, à cette distance du bout du bras, en pixels. */
+    private static final float POING = 2;
     /** À la 1re personne : longueur du couteau, et taille des bras. */
     private static final float LAME_VUE = 0.56F, FIN = 1.15F, PIXEL = 0.9375F / 16;
     private static final Matrix4f MODELE = new Matrix4f().scale(-0.9375F, -0.9375F, 0.9375F).translate(0, -1.501F, 0).scale(1 / 16F);
@@ -545,9 +547,9 @@ public final class DepeceurClient {
             boolean droitier = droitier(player);
             ModelPart bras = droitier ? getParentModel().rightArm : getParentModel().leftArm;
             Matrix4f m = new Matrix4f().translate(bras.x, bras.y, bras.z).rotateZYX(bras.zRot, bras.yRot, bras.xRot);
-            Vector3f prise = m.transformPosition(new Vector3f(droitier ? -1 : 1, BRAS - 0.5F, 0));
+            Vector3f prise = m.transformPosition(new Vector3f(droitier ? -1 : 1, BRAS - POING, 0));
             // Debout, la lame prolonge la main vers l'avant ; à genoux, elle va à la peau.
-            Vector3f pointe = m.transformPosition(new Vector3f(droitier ? -1 : 1, BRAS - 0.5F, -LAME));
+            Vector3f pointe = m.transformPosition(new Vector3f(droitier ? -1 : 1, BRAS - POING, -LAME));
             if (g.pointe != null && corps != null) pointe.lerp(modele(player, corps, g.pointe, partialTick), g.force());
             Vector3f fil = new Vector3f(0, 1, -0.2F);
             if (g.dir != null && g.but != null && corps != null) {
@@ -666,7 +668,10 @@ public final class DepeceurClient {
             pointe.y -= bas;
         }
         PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
-        bras(ps, buffers, p, rendu, vue, new Vector3f(prise), cote, bas, lum);
+        // Le poing se referme autour du manche : le bras va un peu plus loin que lui.
+        Vector3f poing = new Vector3f(prise), epaule = new Vector3f(0.46F * cote, -0.75F - bas, 0.08F);
+        for (int i = 0; i < 3; i++) poing = new Vector3f(poing).sub(coude(poing, epaule, cote)).normalize().mul(POING * PIXEL * FIN).add(prise);
+        bras(ps, buffers, p, rendu, vue, poing, cote, bas, lum);
         couteau(ps, buffers, lum, p, vue.transformPosition(new Vector3f(prise)), vue.transformPosition(new Vector3f(pointe)), fil, (g.dir == null ? LAME_VUE : HACHE) * 16 / (POINTE - PRISE), sang);
         Vector3f main = new Vector3f(-0.3F * cote, -0.35F - bas, -0.7F);
         if (g.main != null && o != null) main.lerp(retour.transformPosition(new Vector3f(g.main).add(o)), k);
@@ -688,6 +693,16 @@ public final class DepeceurClient {
     }
 
     private static void bras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, PlayerRenderer rendu, Matrix4f vue, Vector3f main, Vector3f epaule, float cote, int lum) {
+        Vector3f coude = coude(main, epaule, cote);
+        vue.transformPosition(coude);
+        vue.transformPosition(epaule);
+        Vector3f bout = vue.transformPosition(new Vector3f(main));
+        // Le haut du bras est retourné : au coude, c'est la manche qu'on voit.
+        os(ps, buffers, p, rendu, vue, coude, epaule, cote, lum);
+        os(ps, buffers, p, rendu, vue, coude, bout, cote, lum);
+    }
+
+    private static Vector3f coude(Vector3f main, Vector3f epaule, float cote) {
         Vector3f u = new Vector3f(main).sub(epaule);
         float d = u.length(), l = Math.max(12 * PIXEL * FIN, d * 0.54F);
         u.normalize();
@@ -695,12 +710,7 @@ public final class DepeceurClient {
         Vector3f coude = new Vector3f(0.55F * cote, -1, 0);
         coude.sub(new Vector3f(u).mul(coude.dot(u))).normalize().mul(Mth.sqrt(Math.max(0, l * l - d * d / 4)));
         coude.add(new Vector3f(u).mul(d / 2)).add(epaule);
-        vue.transformPosition(coude);
-        vue.transformPosition(epaule);
-        Vector3f bout = vue.transformPosition(new Vector3f(main));
-        // Le haut du bras est retourné : au coude, c'est la manche qu'on voit.
-        os(ps, buffers, p, rendu, vue, coude, epaule, cote, lum);
-        os(ps, buffers, p, rendu, vue, coude, bout, cote, lum);
+        return coude;
     }
 
     /** Un bras de Minecraft posé d'un point à un autre, la main au bout. */
@@ -716,7 +726,8 @@ public final class DepeceurClient {
         ps.mulPose(new Matrix4f(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, o.x, o.y, o.z, 1)
                 .scale(16 * taille, 16 * taille * longueur, 16 * taille));
         ps.pushPose();
-        ps.translate(0.3125F * cote, -0.125F, 0);
+        // Bien centré : le bras du modèle est décalé d'un pixel par rapport à son épaule.
+        ps.translate(0.375F * cote, -0.125F, 0);
         if (cote > 0) rendu.renderRightHand(ps, buffers, lum, p);
         else rendu.renderLeftHand(ps, buffers, lum, p);
         ps.popPose();
