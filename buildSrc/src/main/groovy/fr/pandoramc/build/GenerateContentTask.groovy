@@ -1111,10 +1111,13 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.siege != null) {
             Map q = data.siege instanceof Map ? data.siege as Map : [:]
             List p = points([[q.x, q.y, q.z]], 3, 'siege')
-            if (p) block.siege = [x: p[0][0], y: p[0][1], z: p[0][2], allonge: q.allonge == true] + (q.tete == 'arriere' ? [arriere: true] : [:])
+            if (p) block.siege = [x: p[0][0], y: p[0][1], z: p[0][2], allonge: q.allonge == true] + (q.tete ? [quarts: ['gauche', 'arriere', 'droite'].indexOf(q.tete) + 1] : [:])
             // Plusieurs places (canapé, banc, lit double) : les autres places, un joueur par place.
             if (q.places != null && p) {
-                (block.siege as Map).places = points(q.places, 3, 'siege.places').collect { List a -> [x: a[0], y: a[1], z: a[2]] }
+                (block.siege as Map).places = points((q.places as List).collect { def a -> a instanceof List && (a as List).size() == 4 ? (a as List)[0..2] : a }, 3, 'siege.places').withIndex().collect { List a, int i ->
+                    List o = (q.places as List)[i] as List
+                    [x: a[0], y: a[1], z: a[2]] + (o.size() == 4 ? [quarts: (o[3] as int) & 3] : [:])
+                }
             }
         }
         // Tente : emplacements où le joueur installe ses meubles (pixels de la tente déjà agrandie, tournée vers le nord).

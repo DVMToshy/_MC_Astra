@@ -73,8 +73,8 @@ public class ContentBlock extends HorizontalDirectionalBlock {
     /** Lampe ou poêle : clic droit = devient ce bloc (allumé / éteint), ou null. */
     private ResourceLocation toggle;
 
-    /** x, y, z en pixels du modèle : dessus de l'assise, ou haut de la tête sur le matelas (lying) ; back = la tête du lit est à l'arrière, contre le mur. */
-    public record Seat(double x, double y, double z, boolean lying, boolean back) {}
+    /** x, y, z en pixels du modèle : dessus de l'assise, ou haut de la tête sur le matelas (lying) ; turns = où regarde le joueur (ou la tête du lit), en quarts de tour depuis l'avant (2 = vers l'arrière). */
+    public record Seat(double x, double y, double z, boolean lying, int turns) {}
 
     void setDrips(double[][] points) {
         this.drips = points;
@@ -294,11 +294,11 @@ public class ContentBlock extends HorizontalDirectionalBlock {
         if (seat != null && !player.isShiftKeyDown()) {
             if (!level.isClientSide) {
                 // La place libre la plus proche de l'endroit visé ; toutes prises : « Déjà occupé ».
-                java.util.List<Vec3> places = seats.stream()
-                        .map(s -> turned(shapeIndex(state), s.x(), s.y(), s.z()).add(Vec3.atLowerCornerOf(pos)))
-                        .sorted(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(hit.getLocation()))).toList();
-                Vec3 at = places.stream().filter(p -> fr.pandoramc.assise.Assises.libre(level, p)).findFirst().orElse(places.get(0));
-                fr.pandoramc.assise.Assises.installer(level, pos, player, at, (seat.back() ? state.getValue(FACING).getOpposite() : state.getValue(FACING)).toYRot(), seat.lying());
+                java.util.function.Function<Seat, Vec3> place = q -> turned(shapeIndex(state), q.x(), q.y(), q.z()).add(Vec3.atLowerCornerOf(pos));
+                java.util.List<Seat> near = seats.stream()
+                        .sorted(java.util.Comparator.comparingDouble(q -> place.apply(q).distanceToSqr(hit.getLocation()))).toList();
+                Seat s = near.stream().filter(q -> fr.pandoramc.assise.Assises.libre(level, place.apply(q))).findFirst().orElse(near.get(0));
+                fr.pandoramc.assise.Assises.installer(level, pos, player, place.apply(s), state.getValue(FACING).toYRot() + 90 * s.turns(), s.lying());
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }

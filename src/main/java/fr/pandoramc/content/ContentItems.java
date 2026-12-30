@@ -309,9 +309,11 @@ public final class ContentItems {
         if (json.has("siege")) {
             JsonObject s = json.getAsJsonObject("siege");
             List<ContentBlock.Seat> places = new ArrayList<>();
-            boolean lying = s.get("allonge").getAsBoolean(), back = s.has("arriere");
-            places.add(seat(s, lying, back));
-            if (s.has("places")) s.getAsJsonArray("places").forEach(p -> places.add(seat(p.getAsJsonObject(), lying, back)));
+            boolean lying = s.get("allonge").getAsBoolean();
+            int turns = s.has("quarts") ? s.get("quarts").getAsInt() : 0;
+            places.add(seat(s, lying, turns));
+            if (s.has("places")) s.getAsJsonArray("places").forEach(p -> places.add(seat(p.getAsJsonObject(), lying,
+                    p.getAsJsonObject().has("quarts") ? p.getAsJsonObject().get("quarts").getAsInt() : turns)));
             block.setSeats(places);
         }
         if (json.has("pose")) block.setSmall();
@@ -319,8 +321,8 @@ public final class ContentItems {
         return block;
     }
 
-    private static ContentBlock.Seat seat(JsonObject p, boolean lying, boolean back) {
-        return new ContentBlock.Seat(p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(), lying, back);
+    private static ContentBlock.Seat seat(JsonObject p, boolean lying, int turns) {
+        return new ContentBlock.Seat(p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(), lying, turns);
     }
 
     /** "poser" / "retirer" : liste de item + bloc (id de contenu). */
