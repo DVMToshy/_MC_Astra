@@ -71,9 +71,11 @@ public final class ArcRendu {
     /** Hauteur de la flèche, avancée du repose-flèche, hauteur du viseur et son plan, rayon des poulies et décalage de leur axe. */
     private static final float YA = 2, ZR = -1.7F, YV = 5.6F, ZV = -6.35F, RAYON = 2.1F, EXCENTRE = 0.6F;
     /** Corde au repos, chemin jusqu'à la joue, hauteur de la main sur la poignée. */
-    private static final float Z0 = 6.1F, COURSE = 19, PAUME = -2.4F;
+    private static final float Z0 = 6.1F, COURSE = 15.8F, PAUME = -2.4F;
     /** Taille d'une unité : 1re personne en blocs, vue des autres en pixels du joueur. */
-    private static final float ECH1 = 0.0375F, ECH3 = 0.48F;
+    private static final float ECH1 = 0.043F, ECH3 = 0.64F;
+    /** Vue des autres : les bras du joueur sont courts, la corde va moins loin et la flèche est plus courte. */
+    private static final float COURSE3 = 13, FLECHE1 = 0.89F, FLECHE3 = 0.8F;
     private static final float DEG = Mth.DEG_TO_RAD, PX = 1 / 16F;
     private static final int[] COULEURS = {0xFF6CFF3A, 0xFFFFE03A, 0xFFFF3A2A};
 
@@ -92,6 +94,8 @@ public final class ArcRendu {
     /** Champ de vision du monde (celui des mains ne bouge pas). */
     private static double champ = 70;
     private static float grosseur = 1;
+    /** Chemin de la corde et longueur de la flèche pour l'arc qu'on dessine. */
+    private static float course = COURSE, fleche = FLECHE1;
     /** On a détendu au clic gauche : il faut relâcher les boutons avant de recommencer. */
     private static boolean bloque;
     private static float decalX, decalY;
@@ -206,7 +210,7 @@ public final class ArcRendu {
 
     /** Milieu de la corde, là où s'encoche la flèche. */
     private static Vector3f encoche(float d, float cote) {
-        return new Vector3f(cote * d, YA, Z0 + COURSE * d);
+        return new Vector3f(cote * d, YA, Z0 + course * d);
     }
 
     /**
@@ -274,13 +278,13 @@ public final class ArcRendu {
         int reste = arc.getOrDefault(Arc.CARQUOIS.get(), 0);
         String rangee = fleche != null ? fleche : "arc_" + Arc.Type.CARBONE.id;
         for (int i = 0; i < reste; i++) {
-            piece(rangee, new Matrix4f().translation(i % 2 == 0 ? 3.55F : 4.25F, 9.8F - FLECHE / 2, -3.2F + i * 0.72F).rotateY(i * 1.3F), pose, buffers, light, overlay);
+            piece(rangee, new Matrix4f().translation(i % 2 == 0 ? 3.55F : 4.25F, 9.8F - FLECHE / 2 * ArcRendu.fleche, -3.2F + i * 0.72F).rotateY(i * 1.3F).scale(1, ArcRendu.fleche, 1), pose, buffers, light, overlay);
         }
         if (fleche != null && arrivee > 0) {
             Vector3f vers = new Vector3f(0, YA - 0.1F, ZR).sub(n).normalize();
             float k = 1 - doux(arrivee);
             piece(fleche, new Matrix4f().translation(n).translate(5.5F * k, -7 * k, 9 * k).rotate(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), vers))
-                    .rotateX(-0.7F * k).rotateZ(-0.35F * k).translate(0, FLECHE / 2 - 0.2F, 0), pose, buffers, light, overlay);
+                    .rotateX(-0.7F * k).rotateZ(-0.35F * k).translate(0, (FLECHE / 2 - 0.2F) * ArcRendu.fleche, 0).scale(1, ArcRendu.fleche, 1), pose, buffers, light, overlay);
         }
     }
 
@@ -429,8 +433,8 @@ public final class ArcRendu {
             // La corde s'arrête contre la joue, du côté de la main qui tire.
             Vector3f joue = tete.transform(new Vector3f(-5.1F * s, -0.9F, -1.8F)).add(0, model.head.y, 0);
             float depuis = p.tickCount + part - v.lache, recul = depuis >= 0 && depuis < 14 ? Mth.sin(Mth.PI * Mth.sqrt(depuis / 14)) * v.force : 0;
-            Vector3f corde = new Vector3f(joue).add(new Vector3f(devant).mul((1 - d) * COURSE * ECH3 - claque(p, v) * 0.3F));
-            Vector3f poignee = new Vector3f(joue).add(new Vector3f(devant).mul((Z0 + COURSE) * ECH3 - 0.5F * recul)).add(new Vector3f(haut).mul((PAUME - YA) * ECH3 - 0.8F * recul));
+            Vector3f corde = new Vector3f(joue).add(new Vector3f(devant).mul((1 - d) * COURSE3 * ECH3 - claque(p, v) * 0.3F));
+            Vector3f poignee = new Vector3f(joue).add(new Vector3f(devant).mul((Z0 + COURSE3) * ECH3 - 0.5F * recul)).add(new Vector3f(haut).mul((PAUME - YA) * ECH3 - 0.8F * recul));
             // Celui qui tient depuis trop longtemps tremble.
             if (d > 0.9F && Arc.utilise(e)) {
                 float fatigue = Mth.clamp((Arc.tire(e) + part) / 20F - Arc.v("tenue") * 0.8F, 0, 4) * 0.07F * Arc.v("tremble") / 100F, t = e.tickCount + part;
@@ -488,8 +492,12 @@ public final class ArcRendu {
             float c = claque(p, v), d = Mth.lerp(partialTick, v.dO, v.d);
             pose.pushPose();
             pose.mulPose(v.place);
+            course = COURSE3;
+            fleche = FLECHE3;
             dessiner(p.getMainHandItem(), d - c * 0.05F, 0, p.tickCount - v.lache < 5 ? null : fleche(p.getMainHandItem()), Mth.lerp(partialTick, v.encocheO, v.encoche), c * 0.4F, null,
                     pose, buffers, light, OverlayTexture.NO_OVERLAY);
+            course = COURSE;
+            fleche = FLECHE1;
             pose.popPose();
         }
     }
