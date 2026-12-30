@@ -68,7 +68,7 @@ public final class Corps {
 
     /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
     private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini",
-            TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour";
+            TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose";
     /** Une carcasse vide reste encore une minute ; tant qu'il y a de la viande dessus, dix. */
     private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20;
     /** Le temps minimum d'une tranche. */
@@ -140,9 +140,24 @@ public final class Corps {
             if (Math.abs(e.level().getGameTime() - d.getLong(FINI)) > (aViande(e, Butin.of(e, id(e))) ? VIANDE_TICKS : CARCASSE_TICKS) && !locked(e)) e.remove(Entity.RemovalReason.KILLED);
             return;
         }
+        // Quelqu'un l'a porté jusqu'ici : il reste aussi longtemps qu'une carcasse.
+        if (d.contains(POSE)) {
+            if (Math.abs(e.level().getGameTime() - d.getLong(POSE)) > VIANDE_TICKS && !locked(e)) vanish(e);
+            return;
+        }
         String id = id(e);
         int total = animTicks + (id == null ? 0 : Butin.of(e, id).corps() * 20);
         if (e.deathTime >= total && !locked(e)) vanish(e);
+    }
+
+    /** On vient de le poser : son temps au sol repart de zéro. */
+    static void repose(LivingEntity e) {
+        CompoundTag d = e.getPersistentData();
+        long now = e.level().getGameTime();
+        d.putLong(POSE, now);
+        if (d.contains(BILAN)) d.putLong(FINI, now);
+        // Déjà couché, il ne retombe pas.
+        e.deathTime = Math.max(e.deathTime, 100);
     }
 
     private static void vanish(LivingEntity e) {
@@ -209,9 +224,18 @@ public final class Corps {
             if (event.getEntity() instanceof ServerPlayer player) decoupe(player, body, entry);
             return;
         }
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && held.isEmpty() && !isKnife(event.getEntity().getOffhandItem()) && !isCleaver(event.getEntity().getOffhandItem())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            if (!(event.getEntity() instanceof ServerPlayer player) || body.deathTime < 20) return;
+            String non = ecart(player, body) > PORTEE + DEPASSE ? TROP_LOIN : locked(body) ? "Quelqu'un s'occupe déjà de ce corps." : null;
+            if (non != null) player.displayClientMessage(Component.literal(non), true);
+            else Portage.prendre(player, body);
+            return;
+        }
         if (isCleaver(event.getEntity().getMainHandItem()) || isCleaver(event.getEntity().getOffhandItem())) return;
         if (!isKnife(held)) {
-            // Main vide ou autre chose : un petit rappel, une seule fois (main principale).
+            // Autre chose en main : un petit rappel, une seule fois (main principale).
             if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && entry.hasSkin()
                     && !isKnife(event.getEntity().getOffhandItem()) && event.getEntity() instanceof ServerPlayer p) {
                 boolean fini = body.getPersistentData().contains(BILAN);
@@ -315,16 +339,16 @@ public final class Corps {
         return Math.clamp(body.getPersistentData().getInt(COUPES), 0, Math.max(0, entry.coupes() - 1));
     }
 
-    private static Etat etat(LivingEntity body) {
+    public static Etat etat(LivingEntity body) {
         CompoundTag d = body.getPersistentData();
-        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN), d.getInt(TRANCHES), d.getInt(PARTS));
+        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN), d.getInt(TRANCHES), d.getInt(PARTS), body.deathTime);
     }
 
     /** Celui qui arrive après voit le corps comme les autres. */
     @SubscribeEvent
     public static void onVoit(PlayerEvent.StartTracking event) {
         if (event.getTarget() instanceof LivingEntity body && event.getEntity() instanceof ServerPlayer p
-                && (body.getPersistentData().contains(PEAU) || body.getPersistentData().contains(BILAN))) PacketDistributor.sendToPlayer(p, etat(body));
+                && (body.deathTime > 0 && handles(body) || body.getPersistentData().contains(PEAU) || body.getPersistentData().contains(BILAN))) PacketDistributor.sendToPlayer(p, etat(body));
     }
 
     // ---- réseau ----
@@ -355,11 +379,17 @@ public final class Corps {
         }
     }
 
-    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé), puis les tranches de viande enlevées, sur combien. */
-    public record Etat(int entity, float peau, int sens, int bilan, int tranches, int parts) implements CustomPacketPayload {
+    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé), puis les tranches de viande enlevées, sur combien, et depuis combien de ticks il est mort. */
+    public record Etat(int entity, float peau, int sens, int bilan, int tranches, int parts, int mort) implements CustomPacketPayload {
         public static final Type<Etat> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage_etat"));
-        public static final StreamCodec<ByteBuf, Etat> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Etat::entity,
-                ByteBufCodecs.FLOAT, Etat::peau, ByteBufCodecs.VAR_INT, Etat::sens, ByteBufCodecs.VAR_INT, Etat::bilan, ByteBufCodecs.VAR_INT, Etat::tranches, ByteBufCodecs.VAR_INT, Etat::parts, Etat::new);
+        public static final StreamCodec<ByteBuf, Etat> STREAM_CODEC = StreamCodec.of((b, e) -> {
+            for (int n : new int[]{e.entity, e.sens, e.bilan, e.tranches, e.parts, e.mort}) ByteBufCodecs.VAR_INT.encode(b, n);
+            b.writeFloat(e.peau);
+        }, b -> {
+            int[] n = new int[6];
+            for (int i = 0; i < 6; i++) n[i] = ByteBufCodecs.VAR_INT.decode(b);
+            return new Etat(n[0], b.readFloat(), n[1], n[2], n[3], n[4], n[5]);
+        });
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -443,6 +473,7 @@ public final class Corps {
     }
 
     static void register(PayloadRegistrar registrar) {
+        Portage.register(registrar);
         registrar.playToClient(Etat.TYPE, Etat.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> peau.accept(p)));
         registrar.playToServer(Tranche.TYPE, Tranche.STREAM_CODEC, Corps::handleTranche);
         registrar.playToServer(Geste.TYPE, Geste.STREAM_CODEC, Corps::handleGeste);

@@ -28,7 +28,7 @@ public abstract class ItemInHandLayerMixin {
     private void pandoramc$montage(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing,
                                    float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
         if (MontageClient.active(entity) || UsinageClient.active(entity) || AtelierClient.active(entity) || SoinsAnimations.changeMain(entity)
-                || fr.pandoramc.mob.client.DepeceurClient.active(entity)
+                || fr.pandoramc.mob.client.DepeceurClient.active(entity) || fr.pandoramc.mob.client.PortageClient.porte(entity)
                 || fr.pandoramc.polaroid.client.PolaroidRendu.vise(entity)
                 || entity instanceof Morts.Cadavre && entity.deathTime > 0 || ComaClient.couche(entity)) ci.cancel();
     }

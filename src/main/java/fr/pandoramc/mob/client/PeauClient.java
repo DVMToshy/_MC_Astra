@@ -140,6 +140,10 @@ public final class PeauClient {
 
     /** Du serveur : où en est ce corps. */
     public static void recevoir(Corps.Etat e) {
+        // Un corps qu'on n'a pas vu tomber est déjà couché.
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level != null && level.getEntity(e.entity()) instanceof LivingEntity corps && corps.deathTime + 5 < e.mort()) corps.deathTime = e.mort();
+        if (e.peau() <= 0 && e.bilan() == 0 && !MORTS.containsKey(e.entity())) return;
         boolean nouveau = !MORTS.containsKey(e.entity());
         Mort m = mort(e.entity());
         if (m == null) return;
@@ -163,6 +167,26 @@ public final class PeauClient {
     static void tranche(int corps, int faites) {
         Mort m = MORTS.get(corps);
         if (m != null) m.tranches = Math.max(m.tranches, faites);
+    }
+
+    /** Un corps porté : ses faces, dépecé et entamé comme il était, et son tronc. */
+    record Charge(List<CarcasseClient.Morceau> faces, Tronc tronc) {}
+
+    static @Nullable Charge charge(LivingEntity corps, Corps.Etat e) {
+        Mort m = new Mort(Minecraft.getInstance().level);
+        m.peau = m.but = e.peau();
+        m.sens = e.sens();
+        m.bilan = e.bilan();
+        m.tranches = e.tranches();
+        m.parts = e.parts();
+        Tronc t = tronc(m, corps);
+        if (t == null) return null;
+        List<CarcasseClient.Morceau> faces = CarcasseClient.faces(corps, m.reste, t, m.limite(0), m.limite(m.tranches), m.parts > 0 ? m.tranches : 0);
+        if (m.peau > 0) {
+            chair(m);
+            faces.add(CarcasseClient.simple(CHAIR, m.chair));
+        }
+        return new Charge(faces, t);
     }
 
     /** La prochaine coupe : où la hache touche, vers où pointe sa lame, la ligne sur la viande, et où l'autre main s'appuie. */
