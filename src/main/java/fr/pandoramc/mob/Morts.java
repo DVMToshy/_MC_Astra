@@ -93,6 +93,14 @@ public final class Morts {
         void poseMort(Quaternionf pose);
     }
 
+    /** La même pose pour un corps tourné de {@code tour} degrés de plus ; adossé à un mur ou au bord du vide, il se couche. */
+    public static Quaternionf tourne(Quaternionf pose, float tour) {
+        Lieu lieu = POSES[Mth.clamp((int) pose.x - 1, 0, POSES.length - 1)].lieu;
+        boolean couche = lieu == Lieu.LIBRE || lieu == Lieu.SERRE;
+        Vec3 d = couche ? new Vec3(pose.z, 0, pose.w).yRot(-tour * Mth.DEG_TO_RAD) : Vec3.ZERO;
+        return new Quaternionf(couche ? pose.x : 1, pose.y + tour, (float) d.x, (float) d.z);
+    }
+
     // ---- côté serveur : choix de la pose ----
 
     /** Suivi d'un PNJ mort sur le serveur : le sens du coup, et l'endroit où sa pose a été choisie. */
@@ -110,7 +118,11 @@ public final class Morts {
 
         /** À chaque tick de mort, serveur seulement : s'il est tombé plus loin, il prend la pose qui va à cet endroit. */
         public <T extends LivingEntity & Cadavre> void tick(T e) {
-            if (choisie == null) {
+            if (choisie == null && e.poseMort().x >= 1F) {
+                // Il a été porté puis reposé : il garde sa pose.
+                sens = e.poseMort().y;
+                choisie = e.position();
+            } else if (choisie == null) {
                 // Cadavre rechargé avec le monde.
                 sens = e.yBodyRot + 180F;
                 e.setPose(net.minecraft.world.entity.Pose.DYING);

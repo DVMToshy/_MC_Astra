@@ -7,6 +7,8 @@ import fr.pandoramc.PandoraMC;
 import fr.pandoramc.coma.Coma;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
+import org.joml.Quaternionf;
+
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -62,6 +64,8 @@ public final class Portage {
             () -> AttachmentType.builder(() -> new CompoundTag()).serialize(CompoundTag.CODEC, t -> !t.isEmpty()).build());
     private static final ResourceLocation POIDS = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "portage");
     private static final String LOURD = "pandoramc_lourd";
+    /** Sa pose de mort, comme s'il était tourné vers le sud. */
+    private static final String POSE_MORT = "pandoramc_pose_mort";
 
     /** Ce que fait le porteur : rien de spécial, il charge le corps, il le pose. */
     public static final int RIEN = 0, LEVE = 1, POSE = 2;
@@ -106,6 +110,10 @@ public final class Portage {
         // Un lièvre ne pèse rien, une vache est au plus lourd.
         double gros = body.getBbWidth() * body.getBbWidth() * body.getBbHeight();
         tag.putFloat(LOURD, (float) Math.clamp(0.08 + 0.3 * Math.sqrt(gros), 0.1, 0.6));
+        if (body instanceof Morts.Cadavre c && c.poseMort().x >= 1F) {
+            Quaternionf q = Morts.tourne(c.poseMort(), -body.yBodyRot);
+            tag.putIntArray(POSE_MORT, new int[]{(int) q.x, Math.round(q.y * 1000), Math.round(q.z * 1000), Math.round(q.w * 1000)});
+        }
         Action a = new Action(LEVE, player.level().getGameTime() + DUREE, body.position(), body.yBodyRot);
         body.discard();
         player.setData(PORTE, tag);
@@ -115,6 +123,12 @@ public final class Portage {
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1F, 0.7F);
         player.displayClientMessage(Component.literal("Clic droit, Maj + clic ou un objet en main : poser le corps."), true);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), tag, LEVE, a.lieu, a.cap));
+    }
+
+    /** Quelqu'un d'humain garde, dans les bras et une fois reposé, la pose qu'il avait au sol. */
+    public static void poseMort(LivingEntity corps, CompoundTag tag, float cap) {
+        int[] q = tag.getIntArray(POSE_MORT);
+        if (q.length == 4 && corps instanceof Morts.Cadavre c) c.poseMort(Morts.tourne(new Quaternionf(q[0], q[1] / 1000F, q[2] / 1000F, q[3] / 1000F), cap));
     }
 
     private static void peser(ServerPlayer player) {
@@ -128,7 +142,7 @@ public final class Portage {
     /** Il se met à genoux pour le poser ; le corps n'est au sol qu'à la fin du geste. */
     private static void commencePose(ServerPlayer player, Poser p) {
         if (!porte(player) || ACTIONS.containsKey(player.getUUID())) return;
-        float cap = player.getYRot() + (p.gauche ? -90 : 90);
+        float cap = player.getYRot() + fini(p.tourne, -180, 180);
         Vec3 milieu = place(player, player.serverLevel(), fini(p.loin, 0.7F, 1.7F)), lieu = milieu;
         // Couché, il n'est pas juste au-dessus de ses pieds : c'est son milieu qu'on pose là.
         Vec3 pieds = milieu.subtract(new Vec3(fini(p.x, -1.5F, 1.5F), 0, fini(p.z, -1.5F, 1.5F)).yRot(-cap * ((float) Math.PI / 180)));
@@ -164,6 +178,7 @@ public final class Portage {
             body.setYBodyRot(sens);
             body.setYHeadRot(sens);
             body.yBodyRotO = body.yHeadRotO = sens;
+            poseMort(body, tag, sens);
             Corps.repose(body);
             if (!level.addFreshEntity(body)) {
                 // Quelqu'un a déjà cet identifiant : il en reçoit un neuf.
@@ -209,7 +224,7 @@ public final class Portage {
         Action a = ACTIONS.get(player.getUUID());
         if (a == null) {
             // Un objet en main : il lui faut ses deux mains, il pose le corps.
-            if (!player.getMainHandItem().isEmpty()) commencePose(player, new Poser(0, 0, 1, false));
+            if (!player.getMainHandItem().isEmpty()) commencePose(player, new Poser(0, 0, 1, 90));
         } else if (player.level().getGameTime() >= a.fin || a.lieu.distanceToSqr(player.position()) > 36) {
             ACTIONS.remove(player.getUUID());
             if (a.geste == POSE && a.lieu.distanceToSqr(player.position()) <= 36) poser(player, a.lieu, a.cap);
@@ -316,9 +331,9 @@ public final class Portage {
     }
 
     /** Client → serveur : il pose ce qu'il porte ; où est le milieu du corps couché par rapport à ses pieds, à quelle distance le poser, et de quel côté est sa tête. */
-    public record Poser(float x, float z, float loin, boolean gauche) implements CustomPacketPayload {
+    public record Poser(float x, float z, float loin, float tourne) implements CustomPacketPayload {
         public static final Type<Poser> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "portage_poser"));
-        public static final StreamCodec<ByteBuf, Poser> STREAM_CODEC = StreamCodec.of((b, p) -> b.writeFloat(p.x).writeFloat(p.z).writeFloat(p.loin).writeBoolean(p.gauche), b -> new Poser(b.readFloat(), b.readFloat(), b.readFloat(), b.readBoolean()));
+        public static final StreamCodec<ByteBuf, Poser> STREAM_CODEC = StreamCodec.of((b, p) -> b.writeFloat(p.x).writeFloat(p.z).writeFloat(p.loin).writeFloat(p.tourne), b -> new Poser(b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
