@@ -18,6 +18,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 
 /** Le battant de la porte blindée, qui pivote autour de ses paumelles. */
 public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEntity> {
@@ -33,6 +35,8 @@ public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEnt
     private static final Direction[] FACES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
     /** Axe : au milieu de l'épaisseur (3 pixels), pour tomber juste sur la forme d'une porte ouverte de Minecraft. */
     private static final float AXE = 1.5F / 16;
+    /** Voyant : porte fermée, porte ouverte. */
+    private static final int ROUGE = 0xFF4A38, VERT = 0x4CF07C;
     private final RandomSource random = RandomSource.create();
 
     public PorteBlindeeRenderer(BlockEntityRendererProvider.Context context) {}
@@ -44,6 +48,11 @@ public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEnt
     public static void registerModels(ModelEvent.RegisterAdditional event) {
         event.register(GAUCHE);
         event.register(DROITE);
+    }
+
+    /** En main et dans l'inventaire : voyant rouge. */
+    public static void couleurs(RegisterColorHandlersEvent.Item event) {
+        event.register((stack, teinte) -> 0xFF000000 | ROUGE, BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "porte_blindee")));
     }
 
     @Override
@@ -73,6 +82,11 @@ public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEnt
         for (Direction face : FACES) {
             random.setSeed(42L);
             for (BakedQuad quad : model.getQuads(null, face, random)) {
+                if (quad.isTinted()) {   // voyant de la serrure : il brille, même dans le noir
+                    int c = state.getValue(DoorBlock.OPEN) ? VERT : ROUGE;
+                    consumer.putBulkData(pose.last(), quad, (c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F, 1F, LightTexture.FULL_BRIGHT, overlay);
+                    continue;
+                }
                 Direction d = quad.getDirection();
                 float ombre;
                 if (d.getAxis().isVertical() || !quad.isShade()) ombre = level.getShade(d, quad.isShade());
