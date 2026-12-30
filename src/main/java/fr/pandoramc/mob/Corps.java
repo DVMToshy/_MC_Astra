@@ -68,7 +68,8 @@ public final class Corps {
 
     /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
     private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini",
-            TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose";
+            TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose",
+            PRIS = "pandoramc_pris";
     /** Une carcasse vide reste encore une minute ; tant qu'il y a de la viande dessus, dix. */
     private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20;
     /** Le temps minimum d'une tranche. */
@@ -312,12 +313,21 @@ public final class Corps {
                 else deja.grow(1);
             }
             List<String> got = new ArrayList<>();
+            CompoundTag sac = d.getCompound(PRIS);
             for (ItemStack brut : pris) {
                 ItemStack s = fr.pandoramc.food.Expiry.neuf(brut, d.getLong(JOUR));
                 got.add(s.getCount() + " × " + s.getHoverName().getString());
+                String nom = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
+                if (t.bien()) sac.putInt(nom, sac.getInt(nom) + s.getCount());
                 if (t.bien() && !player.getInventory().add(s)) player.drop(s, false);
             }
-            player.displayClientMessage(Component.literal(!t.bien() ? "Tranche gâchée." : got.isEmpty() ? "Rien de bon dans cette tranche." : "Découpé : " + String.join(", ", got)), true);
+            d.put(PRIS, sac);
+            if (k + 1 >= parts) {
+                // C'était la dernière : le compte de tout ce que cette carcasse a donné.
+                List<String> bilan = new ArrayList<>();
+                for (String nom : sac.getAllKeys()) bilan.add(sac.getInt(nom) + " × " + new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(nom))).getHoverName().getString());
+                player.displayClientMessage(Component.literal("Découpe terminée : " + (bilan.isEmpty() ? "rien de bon à garder." : String.join(", ", bilan) + ".")), true);
+            } else player.displayClientMessage(Component.literal(!t.bien() ? "Tranche gâchée." : got.isEmpty() ? "Rien de bon dans cette tranche." : "Découpé : " + String.join(", ", got)), true);
             PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
         });
     }
