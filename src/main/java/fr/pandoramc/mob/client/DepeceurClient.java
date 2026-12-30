@@ -650,15 +650,19 @@ public final class DepeceurClient {
     }
 
     /** Les deux mains qui tiennent ce qu'il porte ; {@code main} : la droite, {@code seule} si l'autre est libre. */
-    static void brasLeves(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, float balance, Vector3f main, boolean seule, int lum) {
-        Matrix4f vue = new Matrix4f().rotateY((180 - p.getViewYRot(1)) * Mth.DEG_TO_RAD);
+    static void brasLeves(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, Matrix4f vue, Vector3f main, float cote, boolean seule, int lum) {
         PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
-        for (int c = seule ? 1 : -1; c <= 1; c += 2) bras(ps, buffers, p, rendu, vue, new Vector3f(main.x * c + balance * 0.1F, main.y - Math.abs(balance) * 0.1F, main.z), c, 0, lum);
+        for (int c = seule ? 1 : -1; c <= 1; c += 2)
+            bras(ps, buffers, p, rendu, vue, new Vector3f(main.x * c + cote, main.y, main.z), seule ? new Vector3f(1, -0.6F, -0.15F) : new Vector3f(0.5F * c, -0.8F, 0), c, lum);
     }
 
     /** Un bras, de l'épaule sous l'écran au coude, puis à la main. */
     private static void bras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, PlayerRenderer rendu, Matrix4f vue, Vector3f main, float cote, float bas, int lum) {
-        Vector3f epaule = new Vector3f(0.46F * cote, -0.75F - bas, 0.08F), u = new Vector3f(main).sub(epaule);
+        bras(ps, buffers, p, rendu, vue, main, new Vector3f(0.46F * cote, -0.75F - bas, 0.08F), cote, lum);
+    }
+
+    private static void bras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, PlayerRenderer rendu, Matrix4f vue, Vector3f main, Vector3f epaule, float cote, int lum) {
+        Vector3f u = new Vector3f(main).sub(epaule);
         float d = u.length(), l = Math.max(12 * PIXEL * FIN, d * 0.54F);
         u.normalize();
         // Le coude sort vers le bas et le dehors.

@@ -54,6 +54,8 @@ public final class PortageClient {
     /** La pente du dos, et celle des pattes devant. */
     private static final float DOS = 0.55F, DEVANT = 1.3F;
     /** De l'épaule du porteur à sa main. */
+    /** À la 1re personne, la main droite : sur les pattes, ou au bout du bras qui tient une petite bête. */
+    private static final Vector3f MAIN = new Vector3f(0.31F, -0.34F, -0.9F), MAIN_PENDU = new Vector3f(0.42F, -0.16F, -0.88F);
     private static final float PRISE = 0.52F, CARREAU = 0.11F;
     private static final float ECHELLE = 0.9375F;
 
@@ -68,6 +70,8 @@ public final class PortageClient {
         final Vector3f[] mains = {new Vector3f(-0.22F, 0.42F, -0.42F), new Vector3f(0.22F, 0.42F, -0.42F)};
         /** Une petite bête pend au bout d'une main, la tête en bas. */
         boolean pendu = false;
+        /** Sa taille à la 1re personne, pour la voir en entier. */
+        float taille = 1;
         /** De combien le corps s'enroule autour du cou, la hauteur de son milieu, celle de ses pattes de dessous et de
          *  dessus, et de combien on étire des pattes trop courtes. */
         float tour = 1, entre = 0, dessous = 0, dessus = 0, etire = 1;
@@ -134,7 +138,9 @@ public final class PortageClient {
         for (CarcasseClient.Morceau m : p.faces()) {
             float[] f = m.f().clone();
             for (int i = 0; i < f.length; i += 8) {
-                float x = f[i], z = f[i + 2];
+                float x = f[i], z = f[i + 2], nx = f[i + 3], nz = f[i + 5];
+                f[i + 3] = t.u(nx, nz);
+                f[i + 5] = -t.v(nx, nz);
                 f[i] = t.u(x, z) - milieu;
                 f[i + 2] = vc - t.v(x, z) - travers;
             }
@@ -149,7 +155,10 @@ public final class PortageClient {
             for (CarcasseClient.Morceau m : forme) plies.add(plie(m, (s, h, w) -> true, pend, (s, h, w) -> {
                 float d = Math.max(0, pend.place(s, h, w).y);
                 return new Vector3f(d * 0.3F, d + d * d, 0);
-            }));
+            }, false));
+            float bas = 0.1F;
+            for (Souple d : plies) for (int i = 1; i < d.m().f().length; i += 8) bas = Math.max(bas, d.m().f()[i]);
+            charge.taille = Math.min(1, 0.46F / bas);
             charge.bouts = plies;
             return charge.forme = plies;
         }
@@ -162,22 +171,62 @@ public final class PortageClient {
             charge.dessus = moyenne(forme, 1, loin * 0.6F, h -> h >= charge.entre) - 0.07F;
             charge.etire = Mth.clamp(0.62F / loin, 1, 1.7F);
         }
-        for (CarcasseClient.Morceau m : forme) plies.add(plie(m, (s, h, w) -> true, (s, h, w) -> place(charge, s, h, w, DEVANT), PortageClient::poids));
+        for (CarcasseClient.Morceau m : forme) plies.add(plie(m, (s, h, w) -> true, (s, h, w) -> place(charge, s, h, w, DEVANT), PortageClient::poids, false));
         // Où chaque main attrape les pattes ; à la 1re personne, elles sont tirées vers l'avant, jusque dans les mains.
         float fin = Mth.clamp(0.8F / grand, 0.5F, 1);
+        boolean pattes = false;
         for (int c = 0; c < 2 && v.length > 2; c++) {
             float cote = c == 0 ? 1 : -1, l = loin(forme, cote, bout);
             if (l < 0.12F) continue;
             attrape(charge, cote * 0.3F, l, c);
-            Vector3f main = place(charge, cote * 0.3F, charge.dessous + 0.07F, l, 0.12F);
+            Forme tenue = tenue(charge, forme, cote, l, bout, fin);
             for (CarcasseClient.Morceau m : forme) {
-                Souple d = plie(m, (s, h, w) -> s * cote > 0 && Math.abs(s) < bout && w > Math.max(0.06F, l * 0.45F),
-                        (s, h, w) -> place(charge, s, h, w, 0.12F).sub(main).mul(fin, fin, 1).add(-0.25F * cote, 0, -0.1F), (s, h, w) -> new Vector3f(0.1F, 0.12F, 0));
+                Souple d = plie(m, (s, h, w) -> s * cote > 0 && Math.abs(s) < bout && w > Math.max(0.04F, l * 0.16F), tenue, (s, h, w) -> new Vector3f(0.1F, 0.12F, 0), false);
                 if (d.m().f().length > 0) bouts.add(d);
             }
+            pattes = true;
+        }
+        // Et ses deux bouts, de chaque côté du regard : la tête d'un côté, la croupe de l'autre.
+        boolean tenu = pattes;
+        float ventre = v.length > 2 ? Math.max(0.12F, loin * 0.2F) : 100, ecarte = pattes ? 0.16F : 0.02F;
+        for (CarcasseClient.Morceau m : forme) {
+            Souple d = plie(m, (s, h, w) -> Math.abs(s) > 0.3F && (w < ventre || Math.abs(s) > bout), (s, h, w) -> {
+                Vector3f q = place(charge, s, h, w, DEVANT);
+                float x = Math.abs(q.x);
+                // Toujours derrière et à côté des poings, jamais dessus.
+                float z = q.z - 0.62F;
+                if (tenu && z < -0.6F) z = -0.6F + (z + 0.6F) * 0.25F;
+                return new Vector3f(Math.signum(q.x) * (ecarte + Math.min(x, 0.35F) + Math.max(0, x - 0.35F) * 0.6F), Math.max(0.12F, q.y * (q.y > 0 ? 0.35F : 0.6F) + 0.4F), z);
+            }, PortageClient::poids, true);
+            if (d.m().f().length > 0) bouts.add(d);
         }
         charge.bouts = bouts;
         return charge.forme = plies;
+    }
+
+    /** À la 1re personne : les pattes arrivent de derrière l'épaule, bien droites, passent dans la main et dépassent un peu. */
+    private static Forme tenue(Charge charge, List<CarcasseClient.Morceau> forme, float cote, float loin, float bout, float fin) {
+        float[] s0 = new float[2], h0 = {charge.dessous + 0.07F, charge.dessus + 0.07F};
+        int[] n = new int[2];
+        for (CarcasseClient.Morceau m : forme) for (int i = 0; i < m.f().length; i += 8) {
+            if (m.f()[i] * cote <= 0 || Math.abs(m.f()[i]) > bout || m.f()[i + 2] < loin * 0.6F) continue;
+            int c = m.f()[i + 1] > charge.entre ? 1 : 0;
+            s0[c] += m.f()[i];
+            n[c]++;
+        }
+        for (int c = 0; c < 2; c++) s0[c] /= Math.max(1, n[c]);
+        // Dans le repère du regard retourné : x à gauche, y vers le bas, z vers l'arrière.
+        Vector3f main = new Vector3f(-MAIN.x * cote, -MAIN.y, MAIN.z), epaule = new Vector3f(-0.66F * cote, 0.16F, -0.3F);
+        Vector3f d = new Vector3f(main).sub(epaule);
+        float l = d.length() + 0.13F;
+        d.normalize();
+        Vector3f x = new Vector3f(0, -1, 0).cross(d).normalize(), y = new Vector3f(d).cross(x);
+        return (s, h, w) -> {
+            int c = h > charge.entre ? 1 : 0;
+            float k = w / loin;
+            return new Vector3f(epaule).add(new Vector3f(d).mul(k * l)).add(new Vector3f(x).mul((s - s0[c]) * fin + (c == 0 ? -0.055F : 0.055F) * cote))
+                    .add(new Vector3f(y).mul((h - h0[c]) * fin)).add(0, 0.05F * Mth.sin(k * Mth.PI), 0);
+        };
     }
 
     private interface Hauteur {
@@ -207,9 +256,12 @@ public final class PortageClient {
         float loin = Math.max(0.02F, Math.max(loin(forme, 1, 100), loin(forme, -1, 100)));
         float avant = moyenne(forme, 0, loin * 0.5F, s -> s > 0), arriere = moyenne(forme, 0, loin * 0.5F, s -> s <= 0);
         Forme long1 = (s, h, w) -> {
-            if (w <= 0) return new Vector3f(s, h, w);
-            float cote = s > 0 ? 1 : -1, pied = s > 0 ? avant : arriere, a = Math.min(1, w / (loin * 0.3F)) * 1.25F;
-            return new Vector3f(pied + (s - pied) * Mth.cos(a) + cote * w * Mth.sin(a), h, w * Mth.cos(a) - cote * (s - pied) * Mth.sin(a));
+            // Le ventre, lui, ne bouge pas.
+            float ventre = loin * 0.35F;
+            if (w <= ventre) return new Vector3f(s, h, w);
+            w -= ventre;
+            float cote = s > 0 ? 1 : -1, pied = s > 0 ? avant : arriere, a = Math.min(1, w / (loin * 0.25F)) * 1.25F;
+            return new Vector3f(pied + (s - pied) * Mth.cos(a) + cote * w * Mth.sin(a), h, ventre + w * Mth.cos(a) - cote * (s - pied) * Mth.sin(a));
         };
         float haut = Float.MAX_VALUE;
         List<Vector3f> points = new ArrayList<>();
@@ -306,8 +358,9 @@ public final class PortageClient {
         if (mieux != null && mieux.distance(epaule) > 0.25F && mieux.y > 0.1F) charge.mains[c] = mieux;
     }
 
-    /** Les faces recoupées en petits carreaux, pour bien suivre les épaules ; seulement ce que {@code garde} accepte. */
-    private static Souple plie(CarcasseClient.Morceau m, Garde garde, Forme forme, Forme poids) {
+    /** Les faces recoupées en petits carreaux, pour bien suivre les épaules ; seulement ce que {@code garde} accepte, et si {@code devant}
+     *  ce que l'œil du porteur voit du dehors. */
+    private static Souple plie(CarcasseClient.Morceau m, Garde garde, Forme forme, Forme poids, boolean devant) {
         float[] f = m.f();
         List<float[]> out = new ArrayList<>();
         List<int[]> teintes = new ArrayList<>();
@@ -323,17 +376,18 @@ public final class PortageClient {
                 pl[i][j] = forme.place(v[0], v[1], v[2]);
                 mous[i][j] = poids.place(v[0], v[1], v[2]);
             }
-            // De quel côté regarde la face.
-            Vector3f o = new Vector3f(f[q + 8] - f[q], f[q + 9] - f[q + 1], f[q + 10] - f[q + 2]).cross(f[q + 24] - f[q], f[q + 25] - f[q + 1], f[q + 26] - f[q + 2]);
-            float dehors = o.dot(f[q + 3], f[q + 4], f[q + 5]) < 0 ? -1 : 1;
             for (int i = 0; i < a; i++) for (int j = 0; j < b; j++) {
                 float[] v0 = g[i][j], v1 = g[i + 1][j + 1];
                 if (!garde.garde((v0[0] + v1[0]) / 2, (v0[1] + v1[1]) / 2, (v0[2] + v1[2]) / 2)) continue;
                 Vector3f[] c = {pl[i][j], pl[i + 1][j], pl[i + 1][j + 1], pl[i][j + 1]};
                 float[][] v = {g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]};
-                Vector3f n = new Vector3f(c[2]).sub(c[0]).cross(new Vector3f(c[3]).sub(c[1])).mul(dehors);
+                Vector3f n = new Vector3f(c[2]).sub(c[0]).cross(new Vector3f(c[3]).sub(c[1]));
                 if (n.lengthSquared() < 1.0E-12F) n.set(0, -1, 0);
                 n.normalize();
+                // Vers le dehors du corps, même une fois plié.
+                Vector3f ici = forme.place(v0[0], v0[1], v0[2]);
+                if (forme.place(v0[0] + v0[3] * 0.01F, v0[1] + v0[4] * 0.01F, v0[2] + v0[5] * 0.01F).sub(ici).dot(n) < 0) n.negate();
+                if (devant && n.dot(ici) > 0) continue;
                 Vector3f[] w = {mous[i][j], mous[i + 1][j], mous[i + 1][j + 1], mous[i][j + 1]};
                 float[] r = new float[32], p = new float[12];
                 int[] t = new int[12];
@@ -556,18 +610,26 @@ public final class PortageClient {
         float pas = Mth.lerp(partiel, p.walkDistO, p.walkDist), balance = Mth.sin(pas * Mth.PI) * Mth.lerp(partiel, p.oBob, p.bob);
         Charge charge = CHARGES.get(p.getId());
         List<Souple> forme = forme(charge, p);
-        Vector3f main = charge.pendu ? new Vector3f(0.4F, -0.04F, -0.95F) : new Vector3f(0.25F, -0.33F, -0.66F);
-        main.y -= Mth.lerp(partiel, charge.mouAvant[0], charge.mou[0]) * 0.08F;
+        Vector3f main = new Vector3f(charge.pendu ? MAIN_PENDU : MAIN);
+        float saute = Mth.lerp(partiel, charge.mouAvant[0], charge.mou[0]) * 0.08F + Math.abs(balance) * 0.1F;
+        // Les bras suivent presque le regard : en baissant les yeux, on voit un peu mieux ce qu'on porte.
+        Matrix4f vue = new Matrix4f().rotateY((180 - p.getViewYRot(partiel)) * Mth.DEG_TO_RAD).rotateX(-p.getViewXRot(partiel) * 0.8F * Mth.DEG_TO_RAD);
         if (forme != null) {
             ps.pushPose();
-            ps.mulPose(new Matrix4f().rotateY((180 - p.getViewYRot(partiel)) * Mth.DEG_TO_RAD));
-            ps.translate(main.x * (charge.pendu ? 1 : 0) + balance * 0.1F, main.y - Math.abs(balance) * 0.1F, main.z);
-            if (charge.pendu) ps.mulPose(com.mojang.math.Axis.ZP.rotation(balance * 1.5F));
+            ps.mulPose(vue);
+            ps.translate(balance * 0.1F, -saute, 0);
+            if (charge.pendu) {
+                // Ses pattes sortent du bas du poing.
+                ps.translate(main.x + 0.07F, main.y - 0.03F, main.z + 0.02F);
+                ps.mulPose(com.mojang.math.Axis.ZP.rotation(balance * 1.5F));
+                ps.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-35));
+                ps.scale(charge.taille, charge.taille, charge.taille);
+            }
             ps.scale(-ECHELLE, -ECHELLE, ECHELLE);
             dessine(ps, buffers, charge, charge.bouts, partiel, 0, lum);
             ps.popPose();
         }
-        DepeceurClient.brasLeves(ps, buffers, p, balance, main, charge.pendu, lum);
+        DepeceurClient.brasLeves(ps, buffers, p, vue, main.add(0, -saute, 0), balance * 0.1F, charge.pendu, lum);
         buffers.endBatch();
     }
 
