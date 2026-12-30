@@ -78,7 +78,7 @@ public final class Digicodes {
 
     /** Bloc de contenu "porte" : une vraie porte de Minecraft, de deux blocs de haut. */
     static DeferredBlock<PorteBlindee> porte(String id, JsonObject json) {
-        DeferredBlock<PorteBlindee> block = PandoraMC.BLOCKS.register(id, () -> new PorteBlindee(json.get("hardness").getAsFloat()));
+        DeferredBlock<PorteBlindee> block = PandoraMC.BLOCKS.register(id, () -> new PorteBlindee(json.get("hardness").getAsFloat(), !json.has("interieur")));
         PORTES.add(block);
         return block;
     }
@@ -208,9 +208,18 @@ public final class Digicodes {
         dire(player, "Clic droit sur la porte pour choisir son code.");
     }
 
-    /** Clic sur la porte blindée : le digicode dehors, le volant dedans (il ouvre sans code). */
+    /** Toutes les portes à code, pour leur dessin. */
+    public static List<String> portes() {
+        return PORTES.stream().map(p -> p.getId().getPath()).toList();
+    }
+
+    /** Clic sur la porte blindée : le digicode dehors ; dedans elle s'ouvre sans code, sauf une cellule. */
     static void clicPorte(ServerPlayer player, ServerLevel level, PorteBlindeeEntity be, boolean dedans) {
         if (dedans && be.etat() != DigicodeBlock.OUVERT) {
+            if (!((PorteBlindee) be.getBlockState().getBlock()).ouvreDedans) {
+                dire(player, "Verrouillée : le digicode est de l'autre côté.");
+                return;
+            }
             level.playSound(null, be.getBlockPos(), SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.7F, 0.6F);
             ouvrir(player, level, be);
         } else clic(player, level, be);

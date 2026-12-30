@@ -1207,6 +1207,10 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.digicode == true) block.digicode = true
         // Porte blindée de deux blocs, ouverte par un digicode. <id>.bbmodel = charnière à gauche, <id>_droite.bbmodel = à droite.
         if (data.porte == true) block.porte = true
+        if (data.interieur != null) {
+            if (data.porte != true || data.interieur != 'ferme') errors << "content/blocks/${id}.json : \"interieur\" vaut \"ferme\", avec \"porte\": true.".toString()
+            else block.interieur = 'ferme'
+        }
         // Cadre photo : accroché au mur ou debout sur un bloc ; photo, cadre et taille tirés au hasard à la pose.
         if (data.cadre == true) block.cadre = true
         // Drapeau de faction : sur un mât ou contre un mur, au blason de la faction de celui qui le pose.

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
 import fr.pandoramc.PandoraMC;
+import fr.pandoramc.content.Digicodes;
 import fr.pandoramc.content.PorteBlindeeEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -18,6 +19,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -27,9 +29,8 @@ import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.ModelEvent;
 
-/** Le battant de la porte blindée, qui pivote autour de ses paumelles. */
+/** Le battant des portes à code (porte blindée, laboratoire, cellule...), qui pivote autour de ses paumelles. */
 public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEntity> {
-    private static final ModelResourceLocation GAUCHE = modele("porte_blindee"), DROITE = modele("porte_blindee_droite");
     private static final Direction[] FACES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
     /** Axe : au milieu de l'épaisseur (3 pixels), pour tomber juste sur la forme d'une porte ouverte de Minecraft. */
     private static final float AXE = 1.5F / 16;
@@ -47,8 +48,10 @@ public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEnt
     }
 
     public static void registerModels(ModelEvent.RegisterAdditional event) {
-        event.register(GAUCHE);
-        event.register(DROITE);
+        for (String id : Digicodes.portes()) {
+            event.register(modele(id));
+            event.register(modele(id + "_droite"));
+        }
     }
 
     @Override
@@ -57,7 +60,7 @@ public class PorteBlindeeRenderer implements BlockEntityRenderer<PorteBlindeeEnt
         Level level = be.getLevel();
         if (level == null) return;
         boolean gauche = state.getValue(DoorBlock.HINGE) == DoorHingeSide.LEFT;
-        BakedModel model = Minecraft.getInstance().getModelManager().getModel(gauche ? GAUCHE : DROITE);
+        BakedModel model = Minecraft.getInstance().getModelManager().getModel(modele(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath() + (gauche ? "" : "_droite")));
         // Le modèle est fait pour FACING = nord (dehors au sud).
         float tour = -90F * ((state.getValue(DoorBlock.FACING).get2DDataValue() + 2) % 4), angle = 90F * be.ouverture(partialTick) * (gauche ? 1 : -1);
         pose.pushPose();

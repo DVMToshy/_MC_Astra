@@ -27,8 +27,12 @@ import org.jetbrains.annotations.Nullable;
 
 /** Porte blindée (champ "porte") : digicode intégré dehors, volant dedans ({@link Digicodes}). Le bloc du bas dessine le battant qui pivote. */
 public class PorteBlindee extends DoorBlock implements EntityBlock {
-    public PorteBlindee(float durete) {
+    /** Dedans, un clic l'ouvre sans code ; faux pour une cellule ("interieur": "ferme"). */
+    final boolean ouvreDedans;
+
+    public PorteBlindee(float durete, boolean ouvreDedans) {
         super(BlockSetType.IRON, BlockBehaviour.Properties.of().strength(durete, 1200F).sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
+        this.ouvreDedans = ouvreDedans;
     }
 
     @Override
