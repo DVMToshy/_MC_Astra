@@ -218,6 +218,49 @@ public final class Recipes {
             starter("melange_du_randonneur", 2, "planche", 0, "base", "commune", new Ing("noisettes", 2), new Ing("raisin", 1), new Ing("barre_chocolatee", 1)),
             starter("peches_aux_noisettes", 2, "planche", 0, "base", "commune", new Ing("boite_de_peches", 1), new Ing("noisettes", 1), new Ing("miel", 1)));
 
+    /** Plats de la ferme, desserts, boissons chaudes, séchés et plats de fête ; ajoutés une seule fois aux mondes déjà commencés. */
+    private static final List<Recipe> FERME = List.of(
+            starter("navarin_de_mouton", 4, "marmite", 50, "base", "commune", new Ing("minecraft:mutton", 1), new Ing("carotte", 1), new Ing("petits_pois", 1), new Ing("pomme_de_terre", 1)),
+            starter("curry_de_mouton", 4, "marmite", 45, "page", "commune", new Ing("minecraft:mutton", 1), new Ing("pot_d_epices", 1), new Ing("lait", 1), new Ing("oignon", 1)),
+            starter("poule_au_pot", 4, "marmite", 50, "base", "commune", new Ing("poulet_cru", 1), new Ing("carotte", 2), new Ing("pomme_de_terre", 1), new Ing("oignon", 1)),
+            starter("boeuf_aux_raisins", 4, "marmite", 60, "page", "commune", new Ing("boeuf_cru", 2), new Ing("raisin", 1), new Ing("carotte", 1), new Ing("champignon", 1)),
+            starter("soupe_a_l_oignon", 3, "marmite", 40, "base", "commune", new Ing("oignon", 3), new Ing("pain", 1), new Ing("fromage", 1)),
+            starter("pot_au_feu", 4, "marmite", 55, "base", "commune", new Ing("boeuf_cru", 1), new Ing("os", 1), new Ing("carotte", 1), new Ing("pomme_de_terre", 1)),
+            starter("petit_sale_aux_lentilles", 4, "marmite", 50, "base", "commune", new Ing("cotelette_de_porc_crue", 1), new Ing("lentilles", 2), new Ing("carotte", 1)),
+            starter("blanquette_de_dinde", 4, "marmite", 50, "page", "commune", new Ing("dinde_crue", 1), new Ing("lait", 1), new Ing("champignon", 1), new Ing("carotte", 1)),
+            starter("cerf_du_reveillon", 4, "marmite", 60, "page", "rare", new Ing("viande_de_cerf", 1), new Ing("morille", 1), new Ing("mures", 1), new Ing("noisettes", 1)),
+            starter("tisane_d_ortie", 3, "marmite", 20, "base", "commune", new Ing("feuille_d_ortie", 2), new Ing("miel", 1)),
+            starter("tisane_de_coquelicot", 3, "marmite", 20, "base", "commune", new Ing("petale_de_coquelicot", 3), new Ing("miel", 1)),
+            starter("cafe_de_glands", 3, "marmite", 25, "base", "commune", new Ing("glands", 2), new Ing("sucre", 1)),
+            starter("chocolat_chaud", 3, "marmite", 20, "base", "commune", new Ing("lait", 1), new Ing("barre_chocolatee", 1), new Ing("sucre", 1)),
+            starter("raisin_chaud_aux_epices", 3, "marmite", 25, "page", "peu", new Ing("raisin", 2), new Ing("orange", 1), new Ing("pot_d_epices", 1)),
+            starter("riz_au_lait", 4, "marmite", 35, "base", "commune", new Ing("lait", 2), new Ing("paquet_de_riz", 1), new Ing("sucre", 1)),
+            starter("confiture_de_fraises", 4, "marmite", 40, "base", "commune", new Ing("fraise", 3), new Ing("sucre", 2)),
+            starter("pain_de_campement", 2, "poele", 30, "base", "commune", new Ing("farine", 2), new Ing("sel", 1)),
+            starter("escalope_de_dinde_panee", 1, "poele", 30, "base", "commune", new Ing("dinde_crue", 1), new Ing("oeuf", 1), new Ing("pain", 1)),
+            starter("mouton_aux_haricots_verts", 1, "poele", 30, "base", "commune", new Ing("minecraft:mutton", 1), new Ing("haricot_vert", 2), new Ing("beurre", 1)),
+            starter("poulet_miel_citron", 1, "poele", 30, "base", "commune", new Ing("poulet_cru", 1), new Ing("citron", 1), new Ing("miel", 1)),
+            starter("boeuf_aux_oignons", 1, "poele", 30, "base", "commune", new Ing("boeuf_cru", 1), new Ing("oignon", 2), new Ing("beurre", 1)),
+            starter("porc_aux_pommes", 1, "poele", 30, "page", "commune", new Ing("cotelette_de_porc_crue", 1), new Ing("pomme", 2), new Ing("beurre", 1)),
+            starter("tarte_tatin", 2, "poele", 35, "page", "peu", new Ing("pomme", 2), new Ing("sucre", 1), new Ing("farine", 1)),
+            starter("clafoutis_aux_mures", 2, "poele", 35, "base", "commune", new Ing("mures", 1), new Ing("oeuf", 1), new Ing("lait", 1), new Ing("farine", 1)),
+            starter("bananes_flambees", 1, "poele", 20, "page", "peu", new Ing("banane", 2), new Ing("sucre", 1), new Ing("bourbon", 1)),
+            starter("gateau_au_chocolat", 3, "poele", 40, "page", "peu", new Ing("barre_chocolatee", 2), new Ing("oeuf", 1), new Ing("farine", 1)),
+            starter("cookies_aux_noisettes", 3, "poele", 25, "base", "commune", new Ing("farine", 1), new Ing("beurre", 1), new Ing("sucre", 1), new Ing("noisettes", 1)),
+            starter("dinde_farcie_crue", 1, "planche", 0, "page", "rare", new Ing("dinde_crue", 1), new Ing("pain", 1), new Ing("noisettes", 1), new Ing("ail_des_ours", 1)),
+            starter("gigot_de_mouton_cru", 1, "planche", 0, "page", "peu", new Ing("minecraft:mutton", 2), new Ing("ail_des_ours", 1), new Ing("sel", 1)),
+            starter("viande_sechee_crue", 2, "planche", 0, "base", "commune", new Ing("boeuf_cru", 1), new Ing("sel", 2), new Ing("pot_d_epices", 1)),
+            starter("poisson_fume_cru", 1, "planche", 0, "base", "commune", new Ing("minecraft:salmon", 1), new Ing("sel", 1), new Ing("petite_branche", 1)),
+            starter("travers_de_porc_au_miel_crus", 1, "planche", 0, "base", "commune", new Ing("cotelette_de_porc_crue", 2), new Ing("miel", 1)),
+            starter("champignons_seches_crus", 1, "planche", 0, "base", "commune", new Ing("cepe_frais", 2), new Ing("morille", 1), new Ing("petite_branche", 1)),
+            starter("saucisson_sec", 2, "planche", 0, "page", "commune", new Ing("viande_de_sanglier_cuite", 1), new Ing("graisse_animale", 1), new Ing("sel", 1)),
+            starter("fruits_seches", 2, "planche", 0, "base", "commune", new Ing("pomme", 1), new Ing("banane", 1), new Ing("raisin", 1)),
+            starter("salade_de_fruits", 2, "planche", 0, "base", "commune", new Ing("pomme", 1), new Ing("banane", 1), new Ing("fraise", 1), new Ing("orange", 1)),
+            starter("barres_de_cereales", 2, "planche", 0, "base", "commune", new Ing("ble", 1), new Ing("miel", 1), new Ing("noisettes", 1), new Ing("raisin", 1)),
+            starter("sandwich_a_la_dinde", 1, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("dinde_cuite", 1), new Ing("laitue", 1), new Ing("tomate", 1)),
+            starter("plateau_du_fermier", 2, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("fromage", 1), new Ing("jambon", 1), new Ing("raisin", 1)),
+            starter("buche_de_fete", 3, "planche", 0, "page", "rare", new Ing("biscuits", 1), new Ing("barre_chocolatee", 1), new Ing("lait_concentre", 1), new Ing("sucre", 1)));
+
     private static Recipe starter(String dish, int count, String method, int seconds, String learn, String rarity, Ing... ings) {
         List<Ing> list = new ArrayList<>();
         for (Ing i : ings) list.add(new Ing(i.item().contains(":") ? i.item() : PandoraMC.MODID + ":" + i.item(), i.count()));
@@ -368,7 +411,7 @@ public final class Recipes {
         JsonObject o = new JsonObject();
         o.add("raretes", rar);
         o.add("recettes", list);
-        o.addProperty("v", 3);
+        o.addProperty("v", 4);
         return o.toString();
     }
 
@@ -376,6 +419,7 @@ public final class Recipes {
         if (json == null || json.isBlank()) {
             List<Recipe> all = new ArrayList<>(STARTERS);
             all.addAll(SURVIE);
+            all.addAll(FERME);
             return new State(DEFAULT_RARITIES, List.copyOf(all));
         }
         try {
@@ -410,6 +454,7 @@ public final class Recipes {
             }
             if (!o.has("v")) addStarters(STARTERS, out, rarityIds);
             if (!o.has("v") || o.get("v").getAsInt() < 3) addStarters(SURVIE, out, rarityIds);
+            if (!o.has("v") || o.get("v").getAsInt() < 4) addStarters(FERME, out, rarityIds);
             return new State(List.copyOf(rarities), List.copyOf(out));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : recettes illisibles", e);

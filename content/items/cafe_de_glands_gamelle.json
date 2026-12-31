@@ -1,0 +1,21 @@
+{
+  "name": "Café de glands (gamelle)",
+  "description": "Ce n'est pas du café, mais ça réveille.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.2,
+    "drink": true,
+    "thirst": 5,
+    "effects": [
+      {
+        "effect": "minecraft:speed",
+        "level": 1,
+        "duration": 60,
+        "chance": 100
+      }
+    ]
+  }
+}
