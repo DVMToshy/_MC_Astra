@@ -133,7 +133,7 @@ public final class DepecageClient {
         game = new Game(open.entity(), open.cuts(), open.hunting() != 0, open.faits(), peau, peau && PeauClient.versGauche(open.entity(), gauche));
         game.misses = Math.clamp(open.rates(), 0, game.maxMisses - 1);
         DepeceurClient.commence(open.entity());
-        hud();
+        mc.gui.setOverlayMessage(Component.empty(), false);
     }
 
     private static void send(Game g, int what) {
@@ -154,7 +154,6 @@ public final class DepecageClient {
         g.endAt = Util.getMillis();
         DepeceurClient.finit();
         send(g, ok ? Corps.OK : Corps.FAIL);
-        hud();
     }
 
     private static void cut(Game g) {
@@ -183,7 +182,6 @@ public final class DepecageClient {
             play(SoundEvents.SLIME_SQUISH_SMALL, 0.7F);
             if (g.misses >= g.maxMisses) end(g, false);
         }
-        hud();
     }
 
     /** Tant qu'on maintient le clic, la peau se décolle. */
@@ -202,7 +200,6 @@ public final class DepecageClient {
         play(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.8F);
         raconte(g);
         if (g.done >= g.cuts) end(g, true);
-        hud();
     }
 
     private static void raconte(Game g) {
@@ -211,23 +208,6 @@ public final class DepecageClient {
 
     private static void play(SoundEvent sound, float pitch) {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch));
-    }
-
-    /** Coupes, ratés et temps restant, dans la barre d'action. */
-    private static void hud() {
-        Game g = game;
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (g == null || player == null) return;
-        String text;
-        if (g.result == 1) text = "Dépecé !";
-        else if (g.result == 0) text = "Corps abîmé";
-        else {
-            StringBuilder dots = new StringBuilder();
-            for (int i = 0; i < g.maxMisses; i++) dots.append(i < g.misses ? "●" : "○");
-            long left = Math.max(0, (LIMIT_MS - (Util.getMillis() - g.startAt) + 999) / 1000);
-            text = "Coupes " + g.done + "/" + g.cuts + "   Ratés " + dots + "   " + left + " s   ·   " + (g.tire ? "maintiens le clic : tire la peau" : "clic gauche dans le vert");
-        }
-        player.displayClientMessage(Component.literal(text).withColor(g.result == 0 ? 0xF0A0A4 : g.result == 1 ? 0x9FE3BF : 0xEDEDED), true);
     }
 
     private static boolean holdsKnife(LocalPlayer p) {
@@ -260,7 +240,6 @@ public final class DepecageClient {
         }
         if (Corps.ecart(player, body) > Corps.PORTEE + Corps.DEPASSE + Corps.MARGE || !holdsKnife(player) || g.bouge >= 5) {
             send(g, Corps.ABANDON);
-            player.displayClientMessage(Component.literal("Dépeçage abandonné"), true);
             DepeceurClient.finit();
             game = null;
             return;
@@ -276,7 +255,6 @@ public final class DepecageClient {
             if (player.tickCount % 2 == 0) raconte(g);
             if (player.tickCount % 8 == 0) play(SoundEvents.HONEY_BLOCK_SLIDE, 0.8F);
         }
-        if (player.tickCount % 4 == 0) hud();
     }
 
     /** Il recule s'il est trop près du corps, et tourne son regard vers {@code cible}. */
