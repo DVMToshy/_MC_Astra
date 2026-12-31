@@ -38,6 +38,7 @@ public abstract class ItemInHandLayerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getMainHandItem()Lnet/minecraft/world/item/ItemStack;"))
     private ItemStack pandoramc$geste(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity) {
         return PortClient.mainOccupee(entity) || fr.pandoramc.armes.Arc.deuxMains(entity)
-                || fr.pandoramc.armes.Arbalete.deuxMains(entity) ? ItemStack.EMPTY : stack;
+                || fr.pandoramc.armes.Arbalete.deuxMains(entity)
+                || fr.pandoramc.armes.client.JavelotRendu.tient(entity) ? ItemStack.EMPTY : stack;
     }
 }

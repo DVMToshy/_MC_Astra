@@ -172,6 +172,8 @@ public class PandoraMC {
         fr.pandoramc.armes.Arc.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Arc.class);
         fr.pandoramc.armes.Arbalete.register(modEventBus);
+        fr.pandoramc.armes.Javelot.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Javelot.class);
         // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.
         fr.pandoramc.labo.Labo.register(modEventBus);
         // Livres tutoriels (guide_<nom>).

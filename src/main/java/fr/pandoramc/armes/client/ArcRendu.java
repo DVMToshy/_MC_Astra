@@ -391,7 +391,7 @@ public final class ArcRendu {
     // ---------------------------------------------------------------- vue des autres
 
     /** Du coude au milieu de la main fermée sur la poignée ou sur la corde, en pixels. */
-    private static final float AVANT_BRAS = 5.3F;
+    static final float AVANT_BRAS = 5.3F;
 
     private static Quaternionf rotation(ModelPart p) {
         return new Quaternionf().rotationZYX(p.zRot, p.yRot, p.xRot);

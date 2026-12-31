@@ -405,8 +405,9 @@ public final class ContentItems {
                 Tier tier = tier(t);
                 // Le joueur fait 1 dégât à mains nues et attaque 4 fois par seconde :
                 // on retire ces valeurs de base pour que l'item affiche exactement ce qui a été choisi.
-                return new SwordItem(tier, props.attributes(SwordItem.createAttributes(tier,
-                        Math.round(t.get("damage").getAsFloat()) - 1, t.get("attackSpeed").getAsFloat() - 4f)));
+                var attributs = SwordItem.createAttributes(tier, Math.round(t.get("damage").getAsFloat()) - 1, t.get("attackSpeed").getAsFloat() - 4f);
+                if (id.equals(fr.pandoramc.armes.Javelot.ID)) return new fr.pandoramc.armes.JavelotItem(tier, props, attributs);
+                return new SwordItem(tier, props.attributes(attributs));
             }
             case "pickaxe":
             case "axe":

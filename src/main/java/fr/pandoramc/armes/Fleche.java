@@ -123,7 +123,7 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
     public void tick() {
         if (dansUnCorps()) {
             Entity c = corps();
-            if (!level().isClientSide && (c == null || !c.isAlive() || c.isRemoved() || c instanceof Player p && Coma.actif(p) || ++plantee > (c instanceof Player ? 600 : 6000))) {
+            if (!level().isClientSide && (c == null || !c.isAlive() || c.isRemoved() || c instanceof Player p && Coma.actif(p) || ++plantee > (type() == Type.JAVELOT ? Javelot.v("corps") * 20 : c instanceof Player ? 600 : 6000))) {
                 retomber(new Vec3(random.triangle(0, 0.06), 0.05, random.triangle(0, 0.06)));
             } else if (c != null) {
                 baseTick();
@@ -202,11 +202,15 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
             playSound(SoundEvents.ARROW_HIT, 0.6F, 1.3F);
             return;
         }
-        playSound(Arc.SON_IMPACT.get(), 0.8F, 0.95F + random.nextFloat() * 0.1F);
+        playSound(Arc.SON_IMPACT.get(), 0.8F, (type() == Type.JAVELOT ? 0.7F : 0.95F) + random.nextFloat() * 0.1F);
+        if (type() == Type.JAVELOT && !user(1)) {
+            briser((ServerLevel) level());
+            return;
+        }
         if (tireur instanceof ServerPlayer p && e instanceof Player && e != tireur) p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.ARROW_HIT_PLAYER, 0));
         if (e instanceof LivingEntity l && type().lames) Arc.saigner(l);
         // Les lames traversent le petit gibier.
-        if (type().lames && e.getBbWidth() < 0.75F && e.getBbHeight() < 1.1F && v.length() > 2) {
+        if (type() == Type.CHASSE && e.getBbWidth() < 0.75F && e.getBbHeight() < 1.1F && v.length() > 2) {
             traverses.add(e.getId());
             setDeltaMovement(v.scale(0.45));
             return;
@@ -232,11 +236,27 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
         SoundType s = level.getBlockState(hit.getBlockPos()).getSoundType(level, hit.getBlockPos(), this);
         boolean dur = s == SoundType.STONE || s == SoundType.METAL || s == SoundType.DEEPSLATE || s == SoundType.NETHER_BRICKS || s == SoundType.ANVIL
                 || s == SoundType.NETHERITE_BLOCK || s == SoundType.COPPER || s == SoundType.GLASS || s == SoundType.BASALT || s == SoundType.DEEPSLATE_BRICKS;
-        double chance = Arc.v("casse") / 100.0 * (type() == Type.ARTISANALE ? 1.8 : 1) * (dur ? 1 : 0.12) * Math.min(1, vitesse / 3);
+        if (type() == Type.JAVELOT) {   // il ne casse pas d'un coup, il s'use
+            level.playSound(null, getX(), getY(), getZ(), dur ? SoundEvents.TRIDENT_HIT_GROUND : SoundEvents.TRIDENT_HIT, getSoundSource(), 0.7F, 0.85F);
+            if (user(dur ? Javelot.v("usure") : 1)) return;
+        }
+        double chance = type() == Type.JAVELOT ? 1 : Arc.v("casse") / 100.0 * (type() == Type.ARTISANALE ? 1.8 : 1) * (dur ? 1 : 0.12) * Math.min(1, vitesse / 3);
         if (random.nextDouble() >= chance) return;
+        briser(level);
+    }
+
+    private void briser(ServerLevel level) {
         level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, getPickupItemStackOrigin()), getX(), getY(), getZ(), 8, 0.05, 0.05, 0.05, 0.08);
         level.playSound(null, getX(), getY(), getZ(), SoundEvents.SHIELD_BREAK, getSoundSource(), 0.5F, 1.7F);
         discard();
+    }
+
+    /** Use le javelot lancé ; faux s'il casse. */
+    private boolean user(int de) {
+        ItemStack s = getPickupItemStackOrigin();
+        if (pickup == Pickup.CREATIVE_ONLY || !s.isDamageableItem()) return true;
+        s.setDamageValue(s.getDamageValue() + de);
+        return s.getDamageValue() < s.getMaxDamage();
     }
 
     @Override
@@ -246,7 +266,7 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
 
     @Override
     protected void tickDespawn() {
-        if (++posee > Arc.v("reste") * 1200) discard();
+        if (++posee > (type() == Type.JAVELOT ? Javelot.v("reste") : Arc.v("reste")) * 1200) discard();
     }
 
     /** Plantée dans quelqu'un de vivant, on ne la reprend pas en le frôlant. */
