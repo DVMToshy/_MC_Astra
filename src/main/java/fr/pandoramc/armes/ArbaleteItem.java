@@ -25,11 +25,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** L'arbalète : maintenir le clic droit arme, pose un carreau puis vise ; le clic gauche tire. */
 public final class ArbaleteItem extends Item {
-    /** Tirs avant que la corde casse. */
-    private static final int CORDE = 300;
+    public final Arbalete.Sorte sorte;
 
-    public ArbaleteItem(Properties props) {
-        super(props.durability(CORDE));
+    public ArbaleteItem(Properties props, Arbalete.Sorte sorte) {
+        super(props.durability(sorte.tirs));
+        this.sorte = sorte;
     }
 
     private static ItemStack carreau(Player player) {
@@ -67,7 +67,7 @@ public final class ArbaleteItem extends Item {
         Etat etat = Arbalete.etat(arme);
         int t = e.getTicksUsingItem() - etat.depuis();
         if (etat.phase() == Arbalete.DETENDUE) {
-            int duree = Arbalete.v("armer");
+            int duree = sorte.v("armer");
             if (t == duree / 4) ArcItem.son(e, Arbalete.SON_ARMER.get(), 0.7F, Math.clamp(37F / duree, 0.6F, 1.6F));
             if (t < duree) return;
             ArcItem.son(e, Arbalete.SON_NOIX.get(), 0.8F, 1);
@@ -79,7 +79,7 @@ public final class ArbaleteItem extends Item {
                 player.displayClientMessage(Component.literal("Arbalète armée, mais tu n’as pas de carreau."), true);
                 return;
             }
-            if (t < Arbalete.v("charger")) return;
+            if (t < sorte.v("charger")) return;
             if (!player.hasInfiniteMaterials()) c.shrink(1);
             ArcItem.son(e, Arc.SON_ENCOCHE.get(), 0.6F, 0.85F);
             arme.set(Arbalete.ETAT.get(), new Etat(Arbalete.CHARGEE, e.getTicksUsingItem()));
@@ -99,19 +99,20 @@ public final class ArbaleteItem extends Item {
         if (etat.phase() == Arbalete.ARMEE) {
             // Sans carreau, toute l'énergie reste dans l'arbalète.
             ArcItem.son(player, Arc.SON_VIDE.get(), 1, 0.85F);
-            ArcItem.user(player, arme, Arbalete.v("vide"));
+            ArcItem.user(player, arme, Arbalete.Sorte.de(arme).v("vide"));
             return;
         }
+        Arbalete.Sorte sorte = Arbalete.Sorte.de(arme);
         ServerLevel level = (ServerLevel) player.level();
         Fleche f = new Fleche(level, player, new ItemStack(Type.CARREAU.item()), Type.CARREAU);
-        double ecart = (vise ? 0.0005 : 0.03 * Arbalete.v("hanche") / 100) + Math.min(0.02, player.getKnownMovement().horizontalDistance() * 0.05);
+        double ecart = (vise ? 0.0005 : 0.03 * sorte.v("hanche") / 100) + Math.min(0.02, player.getKnownMovement().horizontalDistance() * 0.05);
         // Le carreau touche là où on regarde à 20 m : l'arme pointe un peu plus haut que le regard.
-        float haut = (float) Math.toDegrees(Arc.chute(Arc.Genre.POULIES, Type.CARREAU, Arc.POINTS[0]));
+        float haut = (float) Math.toDegrees(Arc.chute(sorte.genre, Type.CARREAU, Arc.POINTS[0]));
         Vec3 dir = Vec3.directionFromRotation(player.getXRot() - haut, player.getYRot()).add(level.random.triangle(0, ecart), level.random.triangle(0, ecart), level.random.triangle(0, ecart)).normalize();
-        f.lancer(dir.scale(Arc.vitesse(Arc.Genre.POULIES, Type.CARREAU, 1)));
+        f.lancer(dir.scale(Arc.vitesse(sorte.genre, Type.CARREAU, 1)));
         f.pickup = player.hasInfiniteMaterials() ? AbstractArrow.Pickup.CREATIVE_ONLY : AbstractArrow.Pickup.ALLOWED;
         level.addFreshEntity(f);
-        ArcItem.son(player, Arbalete.SON_TIR.get(), 1, 0.96F + level.random.nextFloat() * 0.08F);
+        ArcItem.son(player, Arbalete.SON_TIR.get(), 1, (sorte == Arbalete.Sorte.FERRAILLE ? 0.8F : 0.96F) + level.random.nextFloat() * 0.08F);
         ArcItem.user(player, arme, 1);
         player.awardStat(Stats.ITEM_USED.get(arme.getItem()));
     }
