@@ -64,6 +64,12 @@ public abstract class CameraMixin {
             setRotation(v.yaw(), v.pitch());
             return;
         }
+        fr.pandoramc.casino.client.CasinoVue.Camera k = fr.pandoramc.casino.client.CasinoVue.camera(position, yRot, xRot);
+        if (k != null) {
+            setPosition(k.oeil());
+            setRotation(k.yaw(), k.pitch());
+            return;
+        }
         PlateauVue.Camera p = PlateauVue.camera(position, yRot, xRot);
         if (p == null) return;
         setPosition(p.oeil());

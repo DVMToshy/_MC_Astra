@@ -196,6 +196,8 @@ public class PandoraMC {
         fr.pandoramc.ambiance.Ambiance.BLOCK_ENTITIES.register(modEventBus);
         // Jeux de plateau à deux : échecs et dames.
         fr.pandoramc.plateau.Plateaux.register(modEventBus);
+        // Tables de casino : jetons, clé, roulette, blackjack, poker…
+        fr.pandoramc.casino.Casino.register(modEventBus);
         fr.pandoramc.cadre.Cadres.register(modEventBus);
         // Drapeaux de faction : blason fait sur le PC administration.
         fr.pandoramc.blason.Drapeaux.register(modEventBus);

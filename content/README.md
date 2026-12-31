@@ -89,6 +89,7 @@ Un bloc = `mon_bloc.json` + `mon_bloc.bbmodel` (modèle Blockbench). Il se pose 
 | `cadre_vide` | Avec `cadre` : le style du cadre (`recup`, `metal`...) = cadre vide, sans tirage. On y met une photo prise avec l'appareil instantané (`polaroid`) ; vide, clic droit change sa forme et accroupi sa taille. |
 | `catalogue` | `true` : catalogue de troc (articles présentés par un joueur, lus par tous une fois posé) |
 | `plateau` | Jeu à deux joueurs : `echecs` ou `dames`. Le modèle n'est que le plateau (cases de 1 à 15 px, dessus à 1 px) ; les pièces sont dessinées par le jeu. `mon_bloc_objet.bbmodel` = l'item avec ses pièces |
+| `casino` | Table de casino : `roulette`, `blackjack`, `poker`, `baccarat`, `craps` ou `grande_roue`. Cases, places et caméra viennent de `src/main/resources/fr/pandoramc/casino/<jeu>.json` ; cartes, jetons, bille et roue sont dessinés par le jeu |
 | `catalogue_immobilier` | `true` : catalogue immobilier (biens et photos réglés par les agents et dans F6 › Systèmes › Immobilier) |
 | `ouvert` | Bloc qui s'ouvre (coffre-fort…) : l'identifiant de sa version ouverte, ex. `"coffre_fort_ouvert"` |
 | `composants` | Machine à composants : `{ "arret": id, "marche": id }` = les deux blocs (à l'arrêt, en marche) qui se remplacent |

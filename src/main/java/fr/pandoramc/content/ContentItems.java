@@ -140,6 +140,7 @@ public final class ContentItems {
             if (json.has("affiches") && json.get("affiches").getAsBoolean()) fr.pandoramc.tableau.Tableaux.add(block);
             if (json.has("comptes") && json.get("comptes").getAsBoolean()) fr.pandoramc.comptes.Ledgers.add(block);
             if (json.has("plateau")) fr.pandoramc.plateau.Plateaux.add(block);
+            if (json.has("casino")) fr.pandoramc.casino.Casino.add(block);
             if (json.has("cadre")) fr.pandoramc.cadre.Cadres.add(block);
             if (json.has("drapeau")) fr.pandoramc.blason.Drapeaux.add(block);
             if (json.has("amenager")) fr.pandoramc.tente.Tentes.add(block);
@@ -285,6 +286,7 @@ public final class ContentItems {
             return new fr.pandoramc.comptes.LedgerBlock(props, box, flames, steam);
         }
         if (json.has("plateau")) return new fr.pandoramc.plateau.PlateauBlock(props, box, fr.pandoramc.plateau.Regles.Jeu.de(json.get("plateau").getAsString()));
+        if (json.has("casino")) return new fr.pandoramc.casino.CasinoBlock(props, box, fr.pandoramc.casino.Jeu.de(json.get("casino").getAsString()));
         if (json.has("catalogue") && json.get("catalogue").getAsBoolean()) return new fr.pandoramc.catalogue.CatalogueBlock(props, box);
         if (json.has("amenager")) return fr.pandoramc.tente.TenteBlock.fromJson(props, box, json.getAsJsonArray("amenager"));
         if (json.has("catalogue_immobilier") && json.get("catalogue_immobilier").getAsBoolean()) return new fr.pandoramc.immobilier.ImmobilierBlock(props, box);
