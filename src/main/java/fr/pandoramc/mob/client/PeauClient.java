@@ -941,6 +941,9 @@ public final class PeauClient {
             }
             chutes(ps, buffers, m, o, now, lum);
             int parties = m.parties();
+            float x = m.limite(m.tranches), y0 = m.limite(m.tranches + 1);
+            m.reste.tient0 = parties > m.tranches ? Math.min(x, y0) : Float.NaN;
+            m.reste.tient1 = parties > m.tranches ? Math.max(x, y0) : Float.NaN;
             if (parties > 0 && m.parts > 0) CarcasseClient.dessine(ps, buffers, corps, m.reste, m.tronc, m.limite(0), m.limite(parties), parties, o, lum);
             if (parties > m.tranches) {
                 // La tranche en cours tient encore par le bas : son haut s'écarte.

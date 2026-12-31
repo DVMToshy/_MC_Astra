@@ -52,6 +52,9 @@ public final class CarcasseClient {
         private int pour = 0;
         private float chute = 0;
         private boolean sans0, sans1;
+        /** La tranche en cours, encore en place : ses côtes sont dans la viande. NaN s'il n'y en a pas. */
+        float tient0 = Float.NaN, tient1 = Float.NaN;
+        private float tientPour = Float.NaN;
     }
 
     private CarcasseClient() {}
@@ -71,8 +74,9 @@ public final class CarcasseClient {
 
     private static void prepare(LivingEntity corps, Reste r, PeauClient.Tronc t, float depart, float limite, int tranches) {
         if (r.entier == null) r.entier = releve(corps, r.numeros);
-        if (r.pour == tranches) return;
+        if (r.pour == tranches && Float.compare(r.tientPour, r.tient0) == 0) return;
         r.pour = tranches;
+        r.tientPour = r.tient0;
         r.chute = 0;
         coupe(r, t, Math.min(depart, limite), Math.max(depart, limite));
     }
@@ -218,7 +222,7 @@ public final class CarcasseClient {
         if (r.chute == chute) return;
         r.chute = chute;
         Trace os = new Trace();
-        squelette(os, t, Math.min(a, b), Math.max(a, b), chute, !r.sans0, !r.sans1);
+        squelette(os, t, Math.min(a, b), Math.max(a, b), chute, !r.sans0, !r.sans1, Float.NaN, Float.NaN);
         r.os = os.fini();
     }
 
@@ -332,7 +336,7 @@ public final class CarcasseClient {
         Trace viande = new Trace(), os = new Trace();
         if (!sans0) tranche(viande, t, a, 1);
         if (!sans1) tranche(viande, t, b, -1);
-        squelette(os, t, a, b, 0, true, true);
+        squelette(os, t, a, b, 0, true, true, r.tient0, r.tient1);
         r.tranche = viande.fini();
         r.os = os.fini();
     }
@@ -421,7 +425,7 @@ public final class CarcasseClient {
     }
 
     /** L'échine entre les deux bouts, et les côtes qui descendent jusqu'au sol. */
-    private static void squelette(Trace out, PeauClient.Tronc t, float a, float b, float chute, boolean tient0, boolean tient1) {
+    private static void squelette(Trace out, PeauClient.Tronc t, float a, float b, float chute, boolean tient0, boolean tient1, float dans0, float dans1) {
         float vm = milieu(t), h = t.haut(), large = (t.v1() - t.v0()) / 2 * (0.72F + 0.2F * chute), os = Math.max(0.012F, h * 0.045F);
         // Elle reste accrochée à la tête ou à la croupe si elles sont encore là.
         int bouts = chute > 0 ? 8 : 1;
@@ -438,7 +442,7 @@ public final class CarcasseClient {
             // Une vertèbre, avec son épine.
             out.barre(t.place(u, y - os * 1.5F, vm), t.place(u, y + os * 2.8F, vm), os * 0.75F);
             float f = (u - t.u0()) / (t.u1() - t.u0());
-            if (f < 0.3F) continue;
+            if (f < 0.3F || u > dans0 && u < dans1) continue;
             for (int s = -1; s <= 1; s += 2) {
                 Vector3f p = t.place(u, y, vm);
                 for (int i = 1; i <= 4; i++) {
