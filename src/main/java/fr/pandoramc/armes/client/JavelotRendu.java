@@ -11,6 +11,7 @@ import org.joml.Vector3f;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import fr.pandoramc.armes.Arc;
+import fr.pandoramc.armes.Fleche;
 import fr.pandoramc.armes.Javelot;
 import fr.pandoramc.articulation.client.Genou;
 import fr.pandoramc.coma.client.ComaClient;
@@ -26,6 +27,7 @@ import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -33,6 +35,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
@@ -51,12 +57,21 @@ public final class JavelotRendu {
     private static final float ECH3 = 0.72F, ECH1 = 0.72F, PRISE = 1, POINTE = 24;
     /** Durée du bras qui part après le lancer, en ticks. */
     private static final float SUITE = 11;
+    /** Seconde main : sa distance à la première sur la hampe, au repos et quand la pointe part (la hampe glisse dedans), en unités du modèle. */
+    private static final float ECART = 9, GLISSE = 5;
+    /** Durée du geste pour arracher un javelot planté, en ticks. */
+    private static final float ARRACHE = 14;
+    /** Tick où le javelot passe dans la main ; le serveur l'enlève de la cible au même moment. */
+    private static final int EMPOIGNE = Javelot.TIRER - 1;
 
     private static final class Vue {
         /** Bras levé et élan : avant et maintenant. */
         float leve, leveO, e, eO;
         /** Tick du dernier lancer, et de la prise en main. */
-        int lance = -1000, pris;
+        int lance = -1000, pris, arrache = -1000;
+        /** Le javelot planté qu'il arrache. */
+        @Nullable Javelot.Reprise plante;
+        @Nullable Quaternionf q;
         boolean tenu, frappe, talon;
         @Nullable Matrix4f place;
     }
@@ -65,6 +80,8 @@ public final class JavelotRendu {
     /** On a baissé le bras au clic gauche : il faut relâcher les boutons avant de recommencer. */
     private static boolean bloque;
     private static @Nullable ItemStack modele;
+    /** Le javelot planté que je regarde, à portée de main. */
+    private static @Nullable Fleche visee;
 
     private JavelotRendu() {}
 
@@ -74,7 +91,16 @@ public final class JavelotRendu {
             if (mc.level == null || !(mc.level.getEntity(id) instanceof Player p)) return;
             Vue v = VUES.computeIfAbsent(p, k -> new Vue());
             v.lance = p.tickCount;
-            v.pris = p.tickCount + 9;   // en créatif, un autre arrive dans la main
+            v.pris = p.tickCount + 9;
+        };
+        Javelot.repris = r -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null || !(mc.level.getEntity(r.joueur()) instanceof Player p)) return;
+            Vue v = VUES.computeIfAbsent(p, k -> new Vue());
+            v.plante = r;
+            v.arrache = p.tickCount;
+            v.lance = -1000;
+            if (p.getMainHandItem().isEmpty()) v.pris = p.tickCount + EMPOIGNE;
         };
         NeoForge.EVENT_BUS.register(JavelotRendu.class);
     }
@@ -82,6 +108,17 @@ public final class JavelotRendu {
     /** Ce joueur a un javelot en main, dessiné par {@link Couche}. */
     public static boolean tient(LivingEntity e) {
         return e instanceof Player && Javelot.est(e.getMainHandItem()) && SearchAnim.get(e.getId()) == null;
+    }
+
+    /** À deux mains, sauf si l'autre main tient quelque chose. */
+    private static boolean deux(LivingEntity e) {
+        return tient(e) && e.getOffhandItem().isEmpty();
+    }
+
+    /** Depuis combien de ticks il arrache un javelot, ou 1000. */
+    private static float arrache(Player p, @Nullable Vue v, float part) {
+        float t = v == null || v.plante == null ? 1000 : p.tickCount + part - v.arrache;
+        return t < 0 || t >= ARRACHE ? 1000 : t;
     }
 
     private static float doux(float t) {
@@ -95,12 +132,12 @@ public final class JavelotRendu {
         for (AbstractClientPlayer p : mc.level.players()) {
             boolean tenu = Javelot.est(p.getMainHandItem());
             Vue v = VUES.get(p);
-            if (!tenu && (v == null || p.tickCount - v.lance > SUITE)) {
+            if (!tenu && (v == null || p.tickCount - v.lance > SUITE && p.tickCount - v.arrache > ARRACHE)) {
                 VUES.remove(p);
                 continue;
             }
             if (v == null) VUES.put(p, v = new Vue());
-            if (tenu && !v.tenu && p.tickCount - v.lance > SUITE) v.pris = p.tickCount;
+            if (tenu && !v.tenu && p.tickCount - v.lance > SUITE && p.tickCount - v.arrache > ARRACHE) v.pris = p.tickCount;
             v.tenu = tenu;
             boolean arme = Javelot.utilise(p);
             v.leveO = v.leve;
@@ -113,12 +150,43 @@ public final class JavelotRendu {
         }
         LocalPlayer p = mc.player;
         if (p == null) return;
+        viser(mc, p);
         if (bloque && !mc.options.keyAttack.isDown() && !mc.options.keyUse.isDown()) bloque = false;
         if (Javelot.utilise(p) && mc.options.keyAttack.isDown() && mc.screen == null) {
             PacketDistributor.sendToServer(new Javelot.Baisser());
             p.stopUsingItem();
             bloque = true;
         }
+    }
+
+    private static void viser(Minecraft mc, LocalPlayer p) {
+        Fleche avant = visee;
+        visee = null;
+        double min = 0.3;
+        if (mc.screen == null && p.isAlive()) for (Fleche f : mc.level.getEntitiesOfClass(Fleche.class, p.getBoundingBox().inflate(6), f -> Javelot.peutReprendre(p, f))) {
+            Vec3 q = Javelot.vise(p, f, 1, min);
+            if (q == null) continue;
+            Vec3 oeil = p.getEyePosition(), r = p.getViewVector(1);
+            // Pas à travers un mur.
+            if (mc.level.clip(new ClipContext(oeil, q.subtract(q.subtract(oeil).normalize().scale(0.1)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS) continue;
+            min = q.subtract(oeil).cross(r).length();
+            visee = f;
+        }
+        if (visee != null) mc.gui.setOverlayMessage(Component.literal("Clic droit : reprendre le javelot"), false);
+        else if (avant != null) mc.gui.setOverlayMessage(Component.empty(), false);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onReprendre(InputEvent.InteractionKeyMappingTriggered event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (!event.isUseItem() || p == null || visee == null || !Javelot.peutReprendre(p, visee)) return;
+        event.setCanceled(true);
+        event.setSwingHand(false);
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        PacketDistributor.sendToServer(new Javelot.Reprendre(visee.getId()));
+        bloque = true;   // le même clic ne doit pas armer le bras ensuite
+        visee = null;
+        Minecraft.getInstance().gui.setOverlayMessage(Component.empty(), false);
     }
 
     @SubscribeEvent
@@ -157,10 +225,14 @@ public final class JavelotRendu {
         pose.popPose();
     }
 
+    private static ItemStack modele() {
+        if (modele == null) modele = new ItemStack(Arc.Type.JAVELOT.item());
+        return modele;
+    }
+
     /** Lancé : dans le repère de {@link FlecheRendu}, qui avance vers +x, la pointe en 0. */
     static void vole(boolean corps, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (modele == null) modele = new ItemStack(Arc.Type.JAVELOT.item());
-        dessiner(modele, new Matrix4f().rotateZ(-Mth.HALF_PI).scale(1.24F).translate(0, corps ? 6 - POINTE : 4 - POINTE, 0).scale(16), pose, buffers, light);
+        dessiner(modele(), new Matrix4f().rotateZ(-Mth.HALF_PI).scale(1.24F).translate(0, corps ? 6 - POINTE : 4 - POINTE, 0).scale(16), pose, buffers, light);
     }
 
     // ---------------------------------------------------------------- les gestes
@@ -187,7 +259,8 @@ public final class JavelotRendu {
         Vue v = VUES.get(p);
         float part = ArcRendu.partiel(), depuis = v == null ? 1000 : p.tickCount + part - v.lance;
         boolean suite = depuis >= 0 && depuis < SUITE;
-        if (v == null || !tient(e) && !suite) return;
+        float tire = arrache(p, v, part);
+        if (v == null || !tient(e) && !suite && tire > ARRACHE) return;
         boolean droitier = e.getMainArm() == HumanoidArm.RIGHT;
         float s = droitier ? 1 : -1, paume = slim(e) ? 0.5F : 1;
         ModelPart main = droitier ? model.rightArm : model.leftArm, autre = droitier ? model.leftArm : model.rightArm;
@@ -212,10 +285,20 @@ public final class JavelotRendu {
             Genou.coude(main, 0.45F);
         }
 
+        boolean deux = deux(e);
         Quaternionf tete = new Quaternionf().rotationZYX(0, model.head.yRot, model.head.xRot);
         Vector3f devant = tete.transform(new Vector3f(0, 0, -1)), cote = tete.transform(new Vector3f(-s, 0, 0));
-        float haut = model.head.y, epaule = main.y, tour = 0, w = 0, wAutre = 0;
+        float haut = model.head.y, epaule = main.y, tour = 0, w = 0, wAutre = 0, ecart = ECART;
         Vector3f cible = new Vector3f(), coude = new Vector3f(-s, 1, 1), cibleAutre = new Vector3f(), dir = new Vector3f(devant);
+        Vector3f garde = new Vector3f(-5.5F * s, epaule + 8, -2.5F), dirGarde = new Vector3f(0.36F * s, -0.3F, -1).normalize();
+        /** Part de la seconde main sur la hampe. */
+        float serre = 0;
+        if (deux) {   // en garde : la main forte sur le cuir, l'autre plus loin sur la hampe
+            w = wAutre = serre = 1;
+            tour = 32;
+            cible.set(garde);
+            dir.set(dirGarde);
+        }
         float k = doux(Mth.lerp(part, v.leveO, v.leve)), elan = doux(Mth.lerp(part, v.eO, v.e));
         if (suite) {
             // Le bras fouette vers l'avant, puis redescend devant le corps.
@@ -229,13 +312,23 @@ public final class JavelotRendu {
             w = wAutre = k;
             tour = 40 + 22 * elan;
             cible = arme(devant, cote, haut, elan);
-            coude.set(cote).mul(1).add(0, 0.5F, 0.8F);
+            if (deux) {
+                w = wAutre = 1;
+                serre = 1 - doux(k * 2);
+                tour = Mth.lerp(k, 32, tour);
+                cible = new Vector3f(garde).lerp(cible, k);
+            }
+            // Le coude sort sur le côté, plus bas que la main.
+            coude.lerp(new Vector3f(cote).add(0, 0.7F, 0.5F), k);
             // L'autre bras montre la cible.
             cibleAutre = new Vector3f(devant).mul(8).add(3 * s, epaule - 1, 0);
-            dir.add(0, -0.08F, 0);
+            Vector3f vol = new Vector3f(devant).add(0, -0.1F, 0);
+            dir = deux ? new Vector3f(dirGarde).lerp(vol, k) : vol;
         } else if (coup > 0) {
-            w = Math.min(1, coup * 8) * (1 - doux((coup - 0.78F) / 0.22F));
+            float reste = Math.min(1, coup * 8) * (1 - doux((coup - 0.78F) / 0.22F));
+            w = deux ? 1 : reste;
             if (v.talon) {
+                serre *= 1 - doux(retourne(coup) * 4);
                 float r = retourne(coup), angle = 150 * r * DEG;
                 tour = 25 - 45 * r;
                 cible.set(-6 * s, epaule + 7, -3).lerp(new Vector3f(-6.5F * s, epaule + 3, -7.5F), r);
@@ -243,12 +336,43 @@ public final class JavelotRendu {
                 dir.set(-0.35F * s * r, -Mth.sin(angle), -Mth.cos(angle));
             } else {
                 float q = pique(coup), av = Math.max(0, q), ar = Math.max(0, -q);
+                if (deux) {
+                    // Les deux mains poussent dans l'axe du regard ; la hampe glisse dans la main de devant.
+                    ecart = Mth.lerp(av, ECART, GLISSE);
+                    tour = 32 + 14 * ar - 34 * av;
+                    cible.set(garde).lerp(new Vector3f(-6 * s, epaule + 6.5F, 3), ar).lerp(new Vector3f(devant).mul(7).add(-2.5F * s, epaule + 3, 0), av);
+                    dir.set(dirGarde).lerp(new Vector3f(devant).add(0.12F * s, 0, 0), Math.max(ar, av));
+                    coude.set(-s, 0.8F, 1);
+                } else {
                 tour = 10 + 28 * ar - 45 * av;
                 cible.set(-6 * s, epaule + 6, -2).lerp(new Vector3f(-6.5F * s, epaule + 4, 4), ar).lerp(new Vector3f(devant).mul(9.5F).add(-2 * s, epaule + 1, 0), av);
+                }
             }
-            wAutre = w * 0.6F;
+            wAutre = deux ? 1 : w * 0.6F;
             cibleAutre.set(6 * s, epaule + 7, 2);
         }
+        Quaternionf tenue = vers(dir, new Vector3f(-1, 0, 0));
+        if (tire < ARRACHE && v.plante != null) {
+            // Le bras se tend vers la hampe plantée, l'empoigne et la ramène.
+            float a = doux(tire / EMPOIGNE), b = 1 - doux((tire - EMPOIGNE - 1) / (ARRACHE - EMPOIGNE - 1)), t = tire < EMPOIGNE ? a : b;
+            float corps = Mth.rotLerp(part, p.yBodyRotO, p.yBodyRot) * DEG;
+            Vec3 d = new Vec3(v.plante.lieu()).subtract(p.getPosition(part));
+            Vector3f la = repere(d.x, d.y - 1.5, d.z, corps).mul(16 / 0.9375F), ep = new Vector3f(-4 * s, epaule, -3);
+            Vector3f bras = new Vector3f(la).sub(ep);
+            if (bras.length() > 9.5F) bras.normalize(9.5F);
+            Vector3f axe = repere(v.plante.axe().x, v.plante.axe().y, v.plante.axe().z, corps);
+            if (w == 0) {
+                w = t;
+                cible = bras.add(ep);
+                tour = -25;
+            } else {
+                cible = new Vector3f(cible).lerp(bras.add(ep), t);
+                tour = Mth.lerp(t, tour, -25);
+            }
+            if (tire >= EMPOIGNE) tenue.slerp(vers(axe, new Vector3f(-1, 0, 0)), t);
+            serre *= 1 - doux(t * 3);
+        }
+        if (serre > 0) cibleAutre.lerp(new Vector3f(0, ecart * ECH3, 0).rotate(tenue).add(cible), serre);
         if (w > 0) {
             float angle = tour * DEG, cos = Mth.cos(angle) * 5, sin = Mth.sin(angle) * 5;
             model.body.yRot = Mth.lerp(w, model.body.yRot, s * angle);
@@ -263,12 +387,18 @@ public final class JavelotRendu {
                 arriere.yRot = Mth.lerp(q, arriere.yRot, s * 0.5F);
             }
         }
-        v.place = place(main, s, paume, w > 0 ? porte.slerp(vers(dir, new Vector3f(-1, 0, 0)), w) : porte);
+        v.place = place(main, s, paume, v.q = w > 0 ? porte.slerp(tenue, w) : porte);
+    }
+
+    /** Un vecteur du monde dans le repère du modèle d'un joueur tourné de {@code corps}. */
+    private static Vector3f repere(double x, double y, double z, float corps) {
+        float sin = Mth.sin(corps), cos = Mth.cos(corps);
+        return new Vector3f((float) (x * cos + z * sin), (float) -y, (float) (x * sin - z * cos));
     }
 
     /** La main du bras armé : à côté puis derrière la tête. */
     private static Vector3f arme(Vector3f devant, Vector3f cote, float haut, float elan) {
-        return new Vector3f(cote).mul(7).add(new Vector3f(devant).mul(1.5F - 7.5F * elan)).add(0, haut - 4.5F, 0);
+        return new Vector3f(cote).mul(7.5F).add(new Vector3f(devant).mul(1 - 7.5F * elan)).add(0, haut - 7, 0);
     }
 
     /** Porté : la pointe devant, un peu relevée. */
@@ -288,7 +418,7 @@ public final class JavelotRendu {
     static Matrix4f enMain(Player p, PlayerModel<?> model) {
         boolean droitier = p.getMainArm() == HumanoidArm.RIGHT;
         float s = droitier ? 1 : -1;
-        return place(droitier ? model.rightArm : model.leftArm, s, slim(p) ? 0.5F : 1, porte(s));
+        return place(droitier ? model.rightArm : model.leftArm, s, slim(p) ? 0.5F : 1, VUES.get(p) != null && VUES.get(p).q != null ? VUES.get(p).q : porte(s));
     }
 
     public static final class Couche extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
@@ -300,8 +430,10 @@ public final class JavelotRendu {
         public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer p, float limbSwing, float limbSwingAmount,
                            float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
             Vue v = VUES.get(p);
-            if (v == null || v.place == null || !tient(p) || p.tickCount < v.pris || PortClient.mainOccupee(p) || ComaClient.couche(p) || p.isInvisible()) return;
-            dessiner(p.getMainHandItem(), v.place, pose, buffers, light);
+            // Arraché, il est déjà dans la main avant que le serveur l'y mette.
+            boolean arrache = v != null && arrache(p, v, partialTick) < ARRACHE && p.getMainHandItem().isEmpty();
+            if (v == null || v.place == null || !tient(p) && !arrache || p.tickCount < v.pris || PortClient.mainOccupee(p) || ComaClient.couche(p) || p.isInvisible()) return;
+            dessiner(arrache ? modele() : p.getMainHandItem(), v.place, pose, buffers, light);
         }
     }
 
@@ -330,6 +462,12 @@ public final class JavelotRendu {
         Vue v = VUES.get(p);
         float part = event.getPartialTick(), depuis = v == null ? 1000 : p.tickCount + part - v.lance;
         boolean suite = depuis >= 0 && depuis < SUITE;
+        float tire = arrache(p, v, part);
+        if (tire < ARRACHE && v.plante != null && (p.getMainHandItem().isEmpty() || tire >= EMPOIGNE && Javelot.est(p.getMainHandItem()))) {
+            event.setCanceled(true);
+            if (!p.isInvisible()) arracher(event, p, v.plante, tire);
+            return;
+        }
         if (!Javelot.est(stack) && !(suite && (stack.isEmpty() || p.getMainHandItem().isEmpty()))) return;
         event.setCanceled(true);
         if (p.isInvisible()) return;
@@ -344,21 +482,30 @@ public final class JavelotRendu {
         }
         boolean enMain = Javelot.est(p.getMainHandItem());
         float equip = !enMain || v == null ? event.getEquipProgress() : 1 - doux((p.tickCount + part - v.pris) / 6);
-        Tenue t = Tenue.de(s, 0.52F, -0.52F, -0.92F, -0.16F, 0.16F, -1);
+        Tenue t = repos(s);
+        // Où va la seconde main quand elle ne tient pas la hampe, et la part où elle la tient.
+        boolean deux = deux(p);
+        float serre = 1, ecart = ECART;
+        Vector3f libre = new Vector3f(-0.5F * s, -0.75F, -0.75F);
         if (enMain && v != null) {
             float coup = event.getSwingProgress(), k = doux(Mth.lerp(part, v.leveO, v.leve)), elan = doux(Mth.lerp(part, v.eO, v.e));
             if (k > 0) {
-                Tenue arme = Tenue.de(s, 0.62F, -0.06F, -0.80F, -0.16F, 0.02F, -1).vers(Tenue.de(s, 0.60F, 0.05F, -0.54F, -0.16F, -0.01F, -1), elan);
+                Tenue arme = Tenue.de(s, 0.66F, 0.12F, -0.66F, -0.26F, -0.05F, -1).vers(Tenue.de(s, 0.68F, 0.2F, -0.42F, -0.26F, -0.08F, -1), elan);
                 t = t.vers(arme, k);
-                epaule.lerp(new Vector3f(1.05F * s, -0.75F, -0.05F), k);
+                epaule.lerp(new Vector3f(1.15F * s, -0.9F, 0.1F), k);
+                // L'autre bras se tend vers la cible.
+                serre = 1 - doux(k * 2);
+                libre.set(-0.42F * s, -0.42F, -1.05F);
             } else if (coup > 0 && v.talon) {
                 float r = retourne(coup), angle = 150 * DEG;
+                serre = 1 - doux(r * 4);
                 // Par le haut : la pointe passe au-dessus, le talon arrive devant.
                 t = t.vers(Tenue.de(s, 0.4F, -0.4F, -0.95F, -0.05F, 1, -0.2F), doux(r * 2)).vers(
                         Tenue.de(s, 0.22F, -0.28F, -1.15F, 0.1F, Mth.sin(angle), -Mth.cos(angle)), doux(r * 2 - 1));
             } else if (coup > 0) {
                 float q = pique(coup);
-                t = t.vers(q < 0 ? Tenue.de(s, 0.54F, -0.44F, -0.66F, -0.14F, 0.1F, -1) : Tenue.de(s, 0.26F, -0.26F, -1.4F, -0.1F, 0.11F, -1), Math.abs(q));
+                t = t.vers(q < 0 ? Tenue.de(s, 0.54F, -0.48F, -0.62F, -0.18F, 0.14F, -1) : Tenue.de(s, 0.30F, -0.34F, -1.2F, -0.13F, 0.13F, -1), Math.abs(q));
+                ecart = Mth.lerp(Math.max(0, q), ECART, GLISSE);
             }
         }
         Matrix4f m = oriente(t.main, t.q, ECH1), geste;
@@ -367,5 +514,33 @@ public final class JavelotRendu {
         else geste = new Matrix4f().translation(0, -0.8F * equip, 0);
         dessiner(stack, new Matrix4f(geste).mul(m), event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         DeuxMainsClient.bras(event, p, droitier, geste.transformPosition(new Vector3f(t.main).add(0.01F * s, -0.04F, 0)), epaule.add(0, -0.8F * equip, 0));
+        if (!deux) return;
+        Vector3f autre = libre.lerp(new Vector3f(0, ecart * ECH1 * PX, 0).rotate(t.q).add(t.main), serre);
+        DeuxMainsClient.bras(event, p, !droitier, geste.transformPosition(autre), new Vector3f(-0.7F * s, -1.2F - 0.8F * equip, -0.45F));
+    }
+
+    private static Tenue repos(float s) {
+        return Tenue.de(s, 0.54F, -0.52F, -0.80F, -0.42F, 0.3F, -1);
+    }
+
+    /** Le bras se tend vers la hampe plantée, puis ramène le javelot en garde. */
+    private static void arracher(RenderHandEvent event, LocalPlayer p, Javelot.Reprise r, float tire) {
+        float part = event.getPartialTick();
+        boolean droitier = p.getMainArm() == HumanoidArm.RIGHT;
+        float s = droitier ? 1 : -1;
+        Quaternionf vue = new Quaternionf().rotationYXZ(Mth.PI - p.getViewYRot(part) * DEG, -p.getViewXRot(part) * DEG, 0).conjugate();
+        Vector3f la = new Vec3(r.lieu()).subtract(p.getEyePosition(part)).toVector3f().rotate(vue), axe = new Vector3f(r.axe()).rotate(vue);
+        if (la.length() > 1.3F) la.normalize(1.3F);
+        la.z = Math.min(la.z, -0.7F);
+        Vector3f epaule = new Vector3f(0.8F * s, -1.55F, -0.4F);
+        if (tire < EMPOIGNE) {
+            DeuxMainsClient.bras(event, p, droitier, new Vector3f(0.55F * s, -1, -0.7F).lerp(la, doux(tire / EMPOIGNE)), epaule);
+            return;
+        }
+        float b = doux((tire - EMPOIGNE - 1) / (ARRACHE - EMPOIGNE - 1));
+        Tenue t = new Tenue(la, vers(axe, new Vector3f(1, 0, 0))).vers(repos(s), b);
+        dessiner(p.getMainHandItem().isEmpty() ? modele() : p.getMainHandItem(), oriente(t.main, t.q, ECH1), event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
+        DeuxMainsClient.bras(event, p, droitier, new Vector3f(t.main).add(0.01F * s, -0.04F, 0), epaule);
+        if (p.getOffhandItem().isEmpty()) DeuxMainsClient.bras(event, p, !droitier, new Vector3f(-0.5F * s, -1.1F, -0.75F).lerp(new Vector3f(0, ECART * ECH1 * PX, 0).rotate(t.q).add(t.main), b), new Vector3f(-0.7F * s, -1.2F, -0.45F));
     }
 }

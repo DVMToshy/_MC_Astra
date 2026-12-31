@@ -53,6 +53,9 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
     /** Elle ne vole plus vers une cible : elle retombe. */
     private boolean tombe;
     private int plantee, posee;
+    /** Quelqu'un tire sur ce javelot : il l'a en main dans ce nombre de ticks. */
+    private int reprise;
+    private @Nullable Player repreneur;
     private final Set<Integer> traverses = new HashSet<>();
 
     public Fleche(EntityType<? extends Fleche> type, Level level) {
@@ -95,6 +98,34 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
         return inGround;
     }
 
+    /** La direction de la pointe. */
+    public Vec3 axe() {
+        float y = getYRot() * Mth.DEG_TO_RAD, x = getXRot() * Mth.DEG_TO_RAD;
+        return new Vec3(Mth.sin(y) * Mth.cos(x), Mth.sin(x), Mth.cos(y) * Mth.cos(x));
+    }
+
+    /** Un javelot planté, que personne n'est en train de reprendre. */
+    public boolean aReprendre() {
+        return type() == Type.JAVELOT && (inGround || dansUnCorps()) && reprise == 0 && !isRemoved();
+    }
+
+    /** Ce joueur tire dessus : son bras se tend d'abord. */
+    void reprendre(Player p) {
+        repreneur = p;
+        reprise = Javelot.TIRER;
+    }
+
+    private void arracher() {
+        Player p = repreneur;
+        repreneur = null;
+        if (p == null || p.isRemoved() || !p.isAlive() || p.isSpectator()) return;
+        ItemStack s = getPickupItemStackOrigin().copy();
+        level().playSound(null, getX(), getY(), getZ(), dansUnCorps() ? Arc.SON_IMPACT.get() : SoundEvents.TRIDENT_HIT_GROUND, getSoundSource(), 0.5F, 1.4F);
+        discard();
+        if (p.getMainHandItem().isEmpty()) p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, s);
+        else if (!p.getInventory().add(s)) p.drop(s, false);
+    }
+
     private static float cap(Entity e, float partiel) {
         return e instanceof LivingEntity l ? Mth.rotLerp(partiel, l.yBodyRotO, l.yBodyRot) : e.getViewYRot(partiel);
     }
@@ -121,6 +152,10 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
 
     @Override
     public void tick() {
+        if (reprise > 0 && --reprise == 0) {
+            arracher();
+            if (isRemoved()) return;
+        }
         if (dansUnCorps()) {
             Entity c = corps();
             if (!level().isClientSide && (c == null || !c.isAlive() || c.isRemoved() || c instanceof Player p && Coma.actif(p) || ++plantee > (type() == Type.JAVELOT ? Javelot.v("corps") * 20 : c instanceof Player ? 600 : 6000))) {
@@ -272,7 +307,7 @@ public final class Fleche extends AbstractArrow implements IEntityWithComplexSpa
     /** Plantée dans quelqu'un de vivant, on ne la reprend pas en le frôlant. */
     @Override
     public void playerTouch(Player player) {
-        if (!dansUnCorps()) super.playerTouch(player);
+        if (!dansUnCorps() && reprise == 0) super.playerTouch(player);
     }
 
     @Override
