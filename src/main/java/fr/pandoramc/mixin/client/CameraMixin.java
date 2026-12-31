@@ -53,6 +53,11 @@ public abstract class CameraMixin {
             setPosition(depece);
             return;
         }
+        Vec3 cueille = fr.pandoramc.flore.client.CueilleurClient.oeil(entity, detached, position, partial);
+        if (cueille != null) {
+            setPosition(cueille);
+            return;
+        }
         Vec3 porte = fr.pandoramc.mob.client.PortageClient.oeil(entity, detached, position, partial);
         if (porte != null) {
             setPosition(porte);

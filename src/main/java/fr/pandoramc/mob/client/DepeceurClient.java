@@ -640,7 +640,7 @@ public final class DepeceurClient {
         return repere(p, partiel).invert().transformPosition(new Vector3f(point).add(d.toVector3f()));
     }
 
-    static Matrix4f repere(Player p, float partiel) {
+    public static Matrix4f repere(Player p, float partiel) {
         return new Matrix4f().rotateY((180 - Mth.rotLerp(partiel, p.yBodyRotO, p.yBodyRot)) * Mth.DEG_TO_RAD).mul(MODELE);
     }
 
@@ -983,6 +983,11 @@ public final class DepeceurClient {
         // Seul, le bras vient du côté : ce qui pend de sa main ne le touche pas.
         bras(ps, buffers, p, rendu, vue, droite, gauche == null ? new Vector3f(1.2F, -0.5F, -0.45F) : new Vector3f(0.5F, -0.8F, 0), 1, lum);
         if (gauche != null) bras(ps, buffers, p, rendu, vue, gauche, new Vector3f(-0.5F, -0.8F, 0), -1, lum);
+    }
+
+    /** Un bras qui va de {@code epaule} jusqu'à {@code main} (dans le repère de la vue) ; {@code cote} : 1 à droite, -1 à gauche. */
+    public static void bras(PoseStack ps, MultiBufferSource buffers, LocalPlayer p, Matrix4f vue, Vector3f main, Vector3f epaule, float cote, int lum) {
+        bras(ps, buffers, p, (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p), vue, main, epaule, cote, lum);
     }
 
     /** Un bras, de l'épaule sous l'écran au coude, puis à la main. */

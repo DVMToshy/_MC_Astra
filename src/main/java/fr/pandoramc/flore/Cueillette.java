@@ -1,5 +1,6 @@
 package fr.pandoramc.flore;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -50,12 +52,16 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * Réussi, la plante sort de terre et va dans l'inventaire ; tige cassée, elle est perdue ; abandon, elle reste en place.
  * Les racines restent dans le sol et la plante repousse (voir {@link Repousse}). Réglages : {@link FloreReglages}.
  * Avec un couteau de cueillette en main, on coupe au lieu de tirer : des lignes à suivre sur la tige, comme au dépeçage.
- * Une seule personne à la fois par plante. Les joueurs proches voient la plante bouger et les bras tirer.
+ * Une seule personne à la fois par plante. Les joueurs proches voient le geste et la plante qui plie. Rien n'est écrit pendant le mini-jeu : la couleur guide.
  */
 public final class Cueillette {
     /** Résultats envoyés par le client, et étapes montrées aux joueurs proches. */
-    public static final int FAIL = 0, OK = 1, ABANDON = 2, TIRE = 3;
-    private static final double REACH = 8;
+    public static final int FAIL = 0, OK = 1, ABANDON = 2, TIRE = 3, RATE = 4;
+    private static final double REACH = 6;
+    /** Il s'est approché de la plante avant de la cueillir : de plus loin, ce n'est pas possible. */
+    private static final double PRES = 4;
+    /** Le temps de se relever, avant de regarder ce qu'il a cueilli. */
+    private static final int RELEVE = 21;
     /** Temps minimum d'une coupe au couteau : plus vite, ce n'est pas un joueur. */
     private static final int COUPE_TICKS = 4;
     public static final ResourceLocation COUTEAU = ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "couteau_de_cueillette");
@@ -182,9 +188,27 @@ public final class Cueillette {
         replant(level, pos);
     }
 
+    /** Il regardera ce qu'il a cueilli une fois relevé. */
+    private record Regard(UUID player, int tick, ItemStack stack) {}
+
+    private static final List<Regard> REGARDS = new ArrayList<>();
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (REGARDS.isEmpty()) return;
+        REGARDS.removeIf(r -> {
+            if (event.getServer().getTickCount() < r.tick()) return false;
+            ServerPlayer p = event.getServer().getPlayerList().getPlayer(r.player());
+            // Déjà sur une autre plante : ses mains sont prises.
+            if (p != null && LOCKS.values().stream().noneMatch(l -> l.player().equals(r.player()))) LootNetwork.anim(p, SearchAnim.INSPECT, r.stack());
+            return true;
+        });
+    }
+
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         LOCKS.clear();
+        REGARDS.clear();
     }
 
     private static void show(ServerPlayer player, BlockPos pos, int etape, float progres, float tension) {
@@ -200,8 +224,8 @@ public final class Cueillette {
             if (l == null || !l.player().equals(player.getUUID())) return;
             float progres = p.progres() >= 0 && p.progres() <= 1 ? p.progres() : 0;
             float tension = p.tension() >= 0 && p.tension() <= 1 ? p.tension() : 0;
-            if (p.etape() == TIRE) {
-                PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), p.pos(), TIRE, progres, tension));
+            if (p.etape() == TIRE || p.etape() == RATE) {
+                PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), p.pos(), p.etape(), progres, tension));
                 return;
             }
             LOCKS.remove(key);
@@ -209,6 +233,7 @@ public final class Cueillette {
             boolean there = state.getBlock() instanceof FloreBlock && state.getValue(FloreBlock.CUEILLIE);
             // Trop loin, trop rapide pour être vrai, ou bloc protégé : la plante reste en place.
             if (!there || p.etape() == ABANDON || !valid(level, p.pos(), l)
+                    || p.etape() == OK && player.distanceToSqr(Vec3.atCenterOf(p.pos())) > PRES * PRES
                     || p.etape() == OK && level.getGameTime() - l.since() < l.ticks() * 3L / 4
                     || NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, p.pos(), state, player)).isCanceled()) {
                 show(player, p.pos(), ABANDON, 0, 0);
@@ -234,7 +259,6 @@ public final class Cueillette {
         if (!ok) {
             level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state));
             level.playSound(null, pos, SoundEvents.BAMBOO_BREAK, SoundSource.PLAYERS, 0.9F, 0.7F);
-            player.displayClientMessage(Component.literal(roots ? "La tige a cassé. La plante va repousser." : "La tige a cassé : la plante est perdue.").withColor(0xF0A0A4), true);
             return;
         }
         List<ItemStack> butin = FloreButin.roll(state, s.butin(), player.getRandom());
@@ -250,16 +274,12 @@ public final class Cueillette {
         level.playSound(null, pos, SoundEvents.CROP_BREAK, SoundSource.PLAYERS, 1F, 0.8F);
         if (hand != null) level.playSound(null, pos, SoundEvents.GROWING_PLANT_CROP, SoundSource.PLAYERS, 1F, 1F);
         else level.playSound(null, pos, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.PLAYERS, 0.8F, 0.9F);
-        if (butin.isEmpty()) {
-            player.displayClientMessage(Component.literal("Rien à récupérer sur cette plante."), true);
-            return;
-        }
-        player.displayClientMessage(Component.literal("Cueilli : " + FloreButin.noms(butin)).withColor(0x9FE3BF), true);
+        if (butin.isEmpty()) return;
         ItemStack shown = butin.getFirst().copyWithCount(1);
         for (ItemStack stack : butin) {
             if (!player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false);
         }
-        LootNetwork.anim(player, SearchAnim.INSPECT, shown);
+        REGARDS.add(new Regard(player.getUUID(), level.getServer().getTickCount() + RELEVE, shown));
     }
 
     /** Cassée à la main : écrasée, rien à ramasser. */
@@ -292,7 +312,7 @@ public final class Cueillette {
         }
     }
 
-    /** Client → serveur : avancée du mini-jeu ({@link #TIRE}) ou sa fin. */
+    /** Client → serveur : avancée du mini-jeu ({@link #TIRE}, {@link #RATE}) ou sa fin. Au couteau, {@code tension} est la place de la lame sur la ligne. */
     public record Effort(BlockPos pos, int etape, float progres, float tension) implements CustomPacketPayload {
         public static final Type<Effort> TYPE = id("cueillette_effort");
         public static final StreamCodec<ByteBuf, Effort> STREAM_CODEC = StreamCodec.composite(
