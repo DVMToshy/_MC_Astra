@@ -287,7 +287,39 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
 
     private static final RandomSource MODEL_RANDOM = RandomSource.create();
 
+    /** Le modèle de cet aliment fait pour la grille du grill (content/cuisson/<item>_grill), ou null. */
+    static String grillModel(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        String name = switch (id) {
+            case "boeuf_cru" -> "beef";
+            case "cotelette_de_porc_crue" -> "porkchop";
+            case "poulet_cru" -> "chicken";
+            default -> id;
+        } + "_grill";
+        return MODELS.contains(name) ? name : null;
+    }
+
+    /** Le modèle cuit qui va avec ce modèle cru (pour une cuisson ratée : le même, noirci). */
+    static String grillCooked(String raw) {
+        if (raw == null) return null;
+        String id = raw.substring(0, raw.length() - "_grill".length());
+        for (String cooked : new String[] {"cooked_" + id, id + "_cuite", id + "_grillee", "baked_" + id, "dried_" + id,
+                id.replace("_crue", "_cuite"), id.replace("_cru", "_cuit")}) {
+            if (!cooked.equals(id) && MODELS.contains(cooked + "_grill")) return cooked + "_grill";
+        }
+        return raw;
+    }
+
+    static boolean has(String name) {
+        return MODELS.contains(name);
+    }
+
     private static void drawModel(Level level, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float bright) {
+        drawModel(level, name, quarter, pose, buffers, light, overlay, bright, bright, bright);
+    }
+
+    static void drawModel(Level level, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float r, float g, float b) {
         BakedModel model = Minecraft.getInstance().getModelManager()
                 .getModel(ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "cuisson/" + name)));
         VertexConsumer consumer = buffers.getBuffer(RenderType.cutout());
@@ -298,8 +330,8 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             for (BakedQuad quad : model.getQuads(null, side, random)) {
                 Direction world = quad.getDirection();
                 if (world.getAxis().isHorizontal()) for (int i = 0; i < quarter; i++) world = world.getClockWise();
-                float shade = level.getShade(world, quad.isShade()) * bright;
-                consumer.putBulkData(last, quad, shade, shade, shade, 1f, light, overlay);
+                float shade = level.getShade(world, quad.isShade());
+                consumer.putBulkData(last, quad, shade * r, shade * g, shade * b, 1f, light, overlay);
             }
         }
     }
