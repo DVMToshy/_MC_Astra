@@ -138,6 +138,8 @@ abstract class GenerateContentTask extends DefaultTask {
                 if (model == null || item == null) return
                 writeTextures(model, out, modId, 'item', id)
                 Map itemModel = model.model("${modId}:item/${id}", null) as Map
+                // translucide : verre à travers lequel on voit (sinon chaque pixel est plein ou vide).
+                if ((data as Map).translucide == true) itemModel.render_type = 'minecraft:translucent'
                 // motifs : un modèle de plus par motif, <id>_<motif>.bbmodel (pastilles pressées, choisi par la propriété « motif »).
                 List motifs = (data as Map).motifs instanceof List ? (data as Map).motifs as List : []
                 motifs.eachWithIndex { motif, int i ->
