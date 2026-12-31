@@ -197,7 +197,7 @@ public final class Corps {
     }
 
     public static final String DESOSSER = PandoraMC.MODID + ":couteau_a_desosser", SCIE = PandoraMC.MODID + ":scie_de_boucher";
-    /** Les outils de la découpe : la hache va vite mais éclate l'os, le couteau à désosser coupe net la viande, la scie coupe net l'os. */
+    /** Les outils de la découpe : la hache va vite mais éclate l'os, le couteau à désosser coupe net et contourne l'os, la scie coupe net l'os. */
     public static final int A_LA_HACHE = 0, AU_COUTEAU = 1, A_LA_SCIE = 2;
 
     /** Quel outil de découpe c'est ({@link #A_LA_HACHE}…), ou -1. */
@@ -438,7 +438,7 @@ public final class Corps {
 
     /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va ; TIRE : la peau vient (part enlevée, sens, coupes faites).
      * À la hache : LEVE (où elle va frapper, puis sa direction et sa hauteur), FRAPPE (idem, elle tombe ; puis de combien elle est à côté, la profondeur de l'entaille après, et ce qu'elle touche : {@link #VIANDE}…).
-     * Au couteau à désosser et à la scie : SCIE_VA (comme FRAPPE, avec où en est le va-et-vient à la place de la hauteur). */
+     * Au couteau à désosser et à la scie : SCIE_VA (comme FRAPPE, avec où en est la lame à la place de la hauteur). */
     public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5, LEVE = 6, FRAPPE = 7, SCIE_VA = 8;
     /** Ce que touche la hache : la viande au bon endroit, à côté du trait, l'os qui casse, l'os qui résiste. */
     public static final int VIANDE = 0, A_COTE = 1, OS = 2, RESISTE = 3;
@@ -498,7 +498,7 @@ public final class Corps {
                 if (Math.round(g.points().get(8)) == A_COTE) d.putFloat(GACHE, d.getFloat(GACHE) + Qualite.ERREUR);
                 float avant = d.getFloat(ENTAILLE);
                 boolean os = g.points().get(8) > 1.5F && avant > 0.28F && avant < 0.62F;
-                float apres = os && outil == AU_COUTEAU ? avant : Math.clamp(g.points().get(7), avant, Math.min(1F, avant + 0.12F));
+                float apres = Math.clamp(g.points().get(7), avant, Math.min(1F, avant + 0.12F));
                 d.putFloat(ENTAILLE, apres);
                 if (outil == A_LA_SCIE && !os) d.putFloat(GACHE, d.getFloat(GACHE) + (apres - avant) * Qualite.SCIE_VIANDE);
                 if (player.tickCount % 8 < 2) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), os ? SoundEvents.GRINDSTONE_USE : SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, os ? 0.25F : 0.6F, os ? 1.5F : 0.8F);

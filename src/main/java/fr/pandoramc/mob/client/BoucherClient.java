@@ -33,8 +33,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * La découpe d'une carcasse à la hache de boucher, à genoux devant elle : on maintient le clic, le bras lève la hache, qui se balance
  * au-dessus du trait ; on relâche quand elle est haute et juste au-dessus, et elle tombe. Il faut plusieurs coups par tranche : la viande
  * s'ouvre, l'os casse, puis la tranche se détache. Trois coups à côté et sa viande est gâchée.
- * Au couteau à désosser et à la scie, on maintient le clic et on fait aller et venir la lame avec la souris, en restant sur le trait.
- * Le couteau coupe net la viande mais s'arrête à l'os, la scie passe l'os sans l'éclater. On peut changer d'outil en route.
+ * Au couteau à désosser, on suit la ligne avec la souris en tirant la lame vers soi : elle fait le tour de l'os, lentement mais sans rien abîmer.
+ * À la scie, on fait de longs va-et-vient réguliers : elle passe l'os sans l'éclater. On peut changer d'outil en route.
  * On peut s'arrêter en marchant, et reprendre plus tard : les tranches enlevées et l'entaille commencée restent.
  */
 public final class BoucherClient {
@@ -44,11 +44,11 @@ public final class BoucherClient {
     private static final float MONTE_MS = 750, FATIGUE_MS = 2600;
     private static final float JUSTE = 0.32F, HAUTE = 0.85F, REPOS = 0.3F;
     private static final int RATES = 3;
-    /** Un va ou un vient, en pixels de souris, et de combien un côté la dévie. */
-    private static final float COURSE = 170, DEVIE = 260;
-    /** Ce que la lame avance dans la viande et dans l'os, par demi-course : au couteau, à la scie. */
-    private static final float COUTEAU_VIANDE = 0.045F, SCIE_VIANDE = 0.032F, SCIE_OS = 0.026F;
-    /** Le bord de l'os : le couteau s'y arrête. */
+    /** Un va ou un vient de la scie, en pixels de souris. */
+    private static final float COURSE = 170;
+    /** Ce que la lame avance dans la viande et dans l'os, par demi-course de la scie. */
+    private static final float SCIE_VIANDE = 0.032F, SCIE_OS = 0.026F;
+    /** Le bord de l'os : le couteau en fait le tour. */
     private static final float BORD_OS = 0.302F;
 
     private static final class Jeu {
@@ -64,8 +64,13 @@ public final class BoucherClient {
         String dit = "";
         /** Au couteau ou à la scie : la lame est dans la viande, où en est son va-et-vient, et de combien elle s'écarte du trait. */
         boolean scie = false, bloque = false;
-        float va = 0, profondeur = 0, versDroite = 1, devie = 0, chemin = 0, derive = 0;
-        int outil = 0, sensVa = 0;
+        float va = 0, profondeur = 0, versDroite = 1, devie = 0;
+        /** Au couteau : la profondeur au début de la passe. À la scie : le rythme, de 0 à 1, et le trait en cours. */
+        float base = 0, allure = 0, rythme = 0, extreme = 0, debutVa = 0;
+        int passes = 0, vite = 0;
+        long debutA = 0;
+        String avis = "";
+        int outil = 0;
         double sourisX = Double.NaN, sourisY;
         long vaA = 0;
         /** Le dernier coup porté : quand, et où la lame est plantée. Et ce que regarde le boucher, sans à-coups. */
@@ -238,10 +243,11 @@ public final class BoucherClient {
         if (jeu != null && jeu.scie) event.setMouseSensitivity(-1 / 3.0);
     }
 
-    /** Le couteau à désosser ou la scie va et vient : d'avant en arrière elle coupe, de côté elle s'écarte du trait. */
-    private static void vaEtVient(Jeu j, Minecraft mc, boolean appuie, long now) {
+    /** Le couteau à désosser et la scie : la lame est dans la viande tant que le clic est maintenu. */
+    private static void lameFine(Jeu j, Minecraft mc, boolean appuie, long now, float[][] chemin) {
         double x = mc.mouseHandler.xpos(), y = mc.mouseHandler.ypos();
-        float dx = Double.isNaN(j.sourisX) ? 0 : (float) (x - j.sourisX), dy = Double.isNaN(j.sourisX) ? 0 : (float) (j.sourisY - y), dt = Math.min(100, now - j.vaA);
+        float dx = Double.isNaN(j.sourisX) ? 0 : (float) (x - j.sourisX), dy = Double.isNaN(j.sourisX) ? 0 : (float) (y - j.sourisY), dt = Math.min(100, now - j.vaA);
+        boolean couteau = j.outil == Corps.AU_COUTEAU;
         j.sourisX = x;
         j.sourisY = y;
         j.vaA = now;
@@ -249,55 +255,127 @@ public final class BoucherClient {
         boolean avant = j.scie;
         j.scie = appuie && !j.bloque && j.finA < 0 && now >= j.repos;
         if (!j.scie) {
-            j.va += (0 - j.va) * Math.min(1, dt / 150);
-            j.devie = 0;
+            j.va = couteau ? 0 : j.va * (1 - Math.min(1, dt / 150));
+            j.devie = j.rythme = 0;
+            j.avis = "";
             return;
         }
         if (!avant) {
-            j.derive = j.hasard.nextBoolean() ? 1 : -1;
-            j.profondeur = PeauClient.entaille(j.corps);
+            j.profondeur = j.base = PeauClient.entaille(j.corps);
             j.quoi = j.os() ? Corps.OS : Corps.VIANDE;
             j.dit = "";
+            j.va = couteau ? 0 : j.va;
+            j.extreme = j.debutVa = j.va;
+            j.debutA = now;
+            j.vite = 0;
             return;
         }
-        // Pas plus vite qu'un vrai bras.
-        float max = dt * 0.011F, va = Math.clamp(j.va + Math.clamp(dy / COURSE, -max, max), -1, 1), fait = Math.abs(va - j.va);
-        int sens = va > j.va ? 1 : va < j.va ? -1 : 0;
-        j.va = va;
-        // La lame tire d'un côté, puis de l'autre ; plus on va vite, plus elle s'écarte.
-        j.chemin += fait;
-        if (j.hasard.nextFloat() < fait * 0.12F) j.derive = -j.derive;
-        j.devie += j.derive * fait * 0.13F * (0.6F + 0.4F * Math.abs((float) Math.sin(j.chemin * 0.7F))) + dx / DEVIE * j.versDroite;
-        boolean os = j.os();
-        float p = PeauClient.entaille(j.corps);
-        if (fait > 0) j.coupA = now;
+        if (dx != 0 || dy != 0) j.coupA = now;
+        if (couteau) suit(j, mc, dx, dy, dt, chemin);
+        else scie(j, dy, dt, now);
+        if (j.profondeur >= 0.97F) j.profondeur = 1;
+    }
+
+    /** Une erreur : la lame entaille la viande à côté, et il faut relâcher le clic. */
+    private static void rate(Jeu j, String dit, float ecart) {
+        j.rates++;
+        j.dit = dit;
+        j.toucheA = Util.getMillis();
+        j.scie = false;
+        j.bloque = true;
+        DepeceurClient.glisse(ecart * PeauClient.jeu(j.corps));
+        son(SoundEvents.SLIME_BLOCK_HIT, 0.7F, 1);
+    }
+
+    /** Le couteau à désosser : on suit la ligne en tirant la lame vers soi, sans la quitter ; chaque passe va plus profond, et fait le tour de l'os. */
+    private static void suit(Jeu j, Minecraft mc, float dx, float dy, float dt, float[][] chemin) {
+        // La direction de la ligne à l'écran, là où en est la lame.
+        float tx = 0, ty = 1, longueur = 60;
+        float[] a = null, b = null, debut = null, fin = null;
+        int ici = Math.round(j.va * (chemin.length - 1));
+        for (int i = 0; i < chemin.length; i++) if (chemin[i] != null) {
+            if (debut == null) debut = chemin[i];
+            fin = chemin[i];
+            if (i <= ici - 1 || a == null) a = chemin[i];
+            if (i >= ici + 2 && b == null) b = chemin[i];
+        }
+        if (b == null) b = fin;
+        if (debut != null && fin != debut) longueur = Math.max(40, (float) Math.hypot(fin[0] - debut[0], fin[1] - debut[1]));
+        if (a != null && b != a) {
+            float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (l > 1) {
+                tx = (b[0] - a[0]) / l;
+                ty = (b[1] - a[1]) / l;
+            }
+        }
+        float echelle = (float) mc.getWindow().getGuiScale(), gx = dx / echelle, gy = dy / echelle, le = gx * tx + gy * ty, travers = gx * ty - gy * tx;
+        j.allure += (Math.max(0, le) / longueur / Math.max(1, dt) * 1000 - j.allure) * (1 - (float) Math.exp(-dt / 130));
+        // En remontant la main pour la passe suivante, on ne coupe pas.
+        if (le <= 0) return;
+        float pas = Math.min(le / longueur, Math.max(dt, 40) / 420F), trop = j.allure;
+        boolean os = j.base >= BORD_OS - 0.001F && j.base < 0.6F && PeauClient.gros(j.corps);
+        j.devie += travers * (ty >= 0 ? 1 : -1) * j.versDroite / (os ? 15 : 20);
+        // La viande tire un peu la lame de côté.
+        j.devie += pas * 0.5F * (float) Math.sin(j.va * 5 + j.passes * 2.3F);
+        // Trop vite, la lame saute.
+        if (trop > 2.6F) j.devie += (j.hasard.nextFloat() - 0.4F) * Math.signum(j.devie == 0 ? 1 : j.devie) * pas * 3;
+        j.avis = trop > 2.6F ? "plus doucement" : "";
+        float avant = j.va;
+        j.va = Math.min(1, j.va + pas);
         if (Math.abs(j.devie) > 1) {
-            j.rates++;
-            j.dit = "La lame a glissé hors du trait.";
-            j.toucheA = now;
-            j.scie = false;
-            j.bloque = true;
-            DepeceurClient.glisse(Math.signum(j.devie) * PeauClient.jeu(j.corps));
-            son(SoundEvents.SLIME_BLOCK_HIT, 0.7F, 1);
+            rate(j, "La lame a quitté la ligne.", Math.signum(j.devie));
+            j.va = 0;
             return;
         }
-        boolean couteau = j.outil == Corps.AU_COUTEAU, gros = PeauClient.gros(j.corps);
-        if (couteau && gros && p >= BORD_OS - 0.001F && p < 0.6F) os = true;
-        else p += fait * (couteau ? COUTEAU_VIANDE : os ? SCIE_OS : SCIE_VIANDE) * (gros ? 1 : 1.3F);
-        if (couteau && gros && PeauClient.entaille(j.corps) < BORD_OS) p = Math.min(p, BORD_OS);
+        boolean gros = PeauClient.gros(j.corps);
+        float borne = !gros ? 1 : j.base < BORD_OS - 0.001F ? BORD_OS : os ? 0.601F : 1, passe = gros ? os || j.base < BORD_OS ? 0.152F : 0.2F : 0.334F;
         j.quoi = os ? Corps.OS : Corps.VIANDE;
-        j.profondeur = p >= 0.97F ? 1 : p;
-        if (sens != 0 && sens != j.sensVa) {
-            j.sensVa = sens;
-            son(os ? couteau ? SoundEvents.BONE_BLOCK_HIT : SoundEvents.UI_STONECUTTER_TAKE_RESULT : couteau ? SoundEvents.SLIME_SQUISH_SMALL : SoundEvents.SLIME_BLOCK_HIT, os ? 1.1F : 0.8F, 0.5F);
-            DepeceurClient.sciure(os);
+        j.profondeur = Math.max(j.profondeur, Math.min(borne, j.base + passe * j.va));
+        if ((int) (avant * 5) != (int) (j.va * 5)) DepeceurClient.sciure(false);
+        if (avant < 0.05F && j.va >= 0.05F) son(SoundEvents.SHEEP_SHEAR, 0.7F, 0.45F);
+        if (j.va >= 0.98F) {
+            // Fin de la passe : la suivante repart d'en haut.
+            j.base = j.profondeur;
+            j.va = j.devie = 0;
+            j.passes++;
+            son(SoundEvents.SLIME_SQUISH_SMALL, 0.8F, 0.6F);
         }
+    }
+
+    /** La scie : de longs va-et-vient réguliers. Trop vite, elle se coince ; et il faut l'amorcer doucement, sinon elle saute. */
+    private static void scie(Jeu j, float dy, float dt, long now) {
+        // Pas plus vite qu'un vrai bras.
+        float max = dt * 0.011F, va = Math.clamp(j.va - Math.clamp(dy / COURSE, -max, max), -1, 1), fait = Math.abs(va - j.va), p = PeauClient.entaille(j.corps);
+        j.va = va;
+        boolean os = j.os(), amorce = p < 0.05F;
+        // Le bout d'un trait : la lame repart dans l'autre sens.
+        if ((j.extreme - j.debutVa) * (va - j.extreme) >= 0) j.extreme = va;
+        else if (Math.abs(va - j.extreme) > 0.1F) {
+            float course = Math.abs(j.extreme - j.debutVa) / 2;
+            long duree = now - j.debutA;
+            boolean vite = duree < (amorce ? 380 : 240) && course > 0.2F, bon = !vite && course >= 0.6F && duree < 1200;
+            j.rythme = Math.clamp(j.rythme + (bon ? 0.3F : -0.3F), 0, 1);
+            j.avis = vite ? "moins vite" : course < 0.6F ? "de plus longs traits" : bon ? "bon rythme" : "plus régulier";
+            j.vite = vite ? j.vite + 1 : 0;
+            j.debutVa = j.extreme;
+            j.extreme = va;
+            j.debutA = now;
+            son(os ? SoundEvents.UI_STONECUTTER_TAKE_RESULT : SoundEvents.SLIME_BLOCK_HIT, os ? 1.1F : 0.8F, 0.5F);
+            DepeceurClient.sciure(os);
+            if (j.vite >= (amorce ? 2 : 3)) {
+                rate(j, amorce ? "La scie a sauté : commence doucement." : "La lame s'est coincée : scie moins vite.", j.hasard.nextBoolean() ? 1 : -1);
+                return;
+            }
+        }
+        j.quoi = os ? Corps.OS : Corps.VIANDE;
+        j.profondeur = Math.max(j.profondeur, p + fait * (os ? SCIE_OS : SCIE_VIANDE) * (PeauClient.gros(j.corps) ? 1 : 1.3F) * (0.45F + 0.85F * j.rythme));
     }
 
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
         Jeu j = jeu;
+        float[][] chemin = trait;
         trait = lame = new float[0][];
         if (j == null) return;
         Minecraft mc = Minecraft.getInstance();
@@ -318,7 +396,7 @@ public final class BoucherClient {
         if (lameFine) {
             Vector3f l = PeauClient.enLong(j.corps), g = event.getCamera().getLeftVector();
             j.versDroite = l.dot(g) > 0 ? -1 : 1;
-            vaEtVient(j, mc, appuie, now);
+            lameFine(j, mc, appuie, now, chemin);
         } else if (j.lacheA >= 0) {
             if (now - j.lacheA >= TOMBE_MS) {
                 j.lacheA = -1;
@@ -347,10 +425,24 @@ public final class BoucherClient {
         Vector3f prise = !j.scie && j.leveA < 0 && j.lacheA < 0 ? PeauClient.aRamasser(j.corps) : null;
         // Après le coup, la lame reste un instant plantée au fond de l'entaille.
         if (j.lacheA >= 0) j.plante = new Vector3f(h.point()).sub(0, j.quoi == Corps.RESISTE ? 0.03F : 0.08F, 0);
+        List<Vector3f> passe = null, faite = null;
         if (lameFine) {
             // Elle descend avec l'entaille, mais on la voit toujours.
             Vector3f lieu = new Vector3f(h.point());
-            if (j.scie) lieu.y -= Math.min(j.outil == Corps.A_LA_SCIE ? 0.15F : 0.06F, j.profondeur * lieu.y);
+            if (j.outil == Corps.A_LA_SCIE) {
+                if (j.scie) lieu.y -= Math.min(0.15F, j.profondeur * lieu.y);
+            } else {
+                // Autour de l'os, une passe de chaque côté.
+                boolean os = j.os() || j.scie && j.quoi == Corps.OS;
+                float detour = os ? (j.passes % 2 == 0 ? 1.3F : -1.3F) * PeauClient.jeu(j.corps) : 0;
+                passe = PeauClient.passe(j.corps, vers, 0, detour);
+                faite = PeauClient.passe(j.corps, vers, e * PeauClient.jeu(j.corps), detour);
+                if (faite.isEmpty()) return;
+                float ou = j.va * (faite.size() - 1);
+                int i = Math.min(faite.size() - 1, (int) ou);
+                lieu = new Vector3f(faite.get(i)).lerp(faite.get(Math.min(i + 1, faite.size() - 1)), ou - i);
+                faite = faite.subList(0, i + 1);
+            }
             DepeceurClient.viseLame(lieu, t.dir(), j.va, j.scie ? new Vector3f(e * PeauClient.jeu(j.corps), j.profondeur, j.quoi) : null, prise != null ? prise : t.appui());
             if (j.scie && j.profondeur >= 0.99F) {
                 DepeceurClient.scie();
@@ -367,9 +459,9 @@ public final class BoucherClient {
         if (j.finA >= 0) return;
         Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
         Vector3f o = corps.getPosition(event.getPartialTick().getGameTimeDeltaPartialTick(false)).subtract(event.getCamera().getPosition()).toVector3f();
-        trait = ecran(mc, m, o, t.ligne());
-        lame = j.scie || j.leveA >= 0 && leve > 0.25F ? ecran(mc, m, o, h.ligne()) : new float[0][];
-        juste = lameFine ? Math.abs(e) <= 0.5F : Math.abs(e) <= JUSTE && leve >= HAUTE;
+        trait = ecran(mc, m, o, passe != null ? passe : t.ligne());
+        lame = j.scie || j.leveA >= 0 && leve > 0.25F ? ecran(mc, m, o, faite != null ? faite : h.ligne()) : new float[0][];
+        juste = j.outil == Corps.A_LA_SCIE ? j.rythme >= 0.55F : lameFine ? Math.abs(e) <= 0.55F : Math.abs(e) <= JUSTE && leve >= HAUTE;
     }
 
     /** Une ligne du corps, sur l'écran. */
@@ -405,8 +497,11 @@ public final class BoucherClient {
     }
 
     private static String conseil(Jeu j) {
-        float p = PeauClient.entaille(j.corps);
-        if (j.outil == Corps.AU_COUTEAU && PeauClient.gros(j.corps) && p >= BORD_OS - 0.001F && p < 0.6F) return "l'os : prends la scie ou la hache";
-        return !j.scie ? "maintiens le clic et fais aller et venir la souris" : Math.abs(j.devie) > 0.5F ? "reviens sur le trait" : j.os() ? "scie l'os, en restant sur le trait" : "d'avant en arrière, en restant sur le trait";
+        if (j.outil == Corps.AU_COUTEAU) {
+            if (!j.scie) return j.os() ? "maintiens le clic et contourne l'os" : "maintiens le clic et suis la ligne vers toi";
+            return !j.avis.isEmpty() ? j.avis : Math.abs(j.devie) > 0.55F ? "reviens sur la ligne" : j.quoi == Corps.OS ? "contourne l'os" : "suis la ligne vers toi, puis remonte";
+        }
+        if (!j.scie) return "maintiens le clic et scie d'avant en arrière";
+        return PeauClient.entaille(j.corps) < 0.05F && !j.avis.equals("moins vite") ? "commence doucement" : j.avis.isEmpty() ? "de longs traits réguliers" : j.avis;
     }
 }
