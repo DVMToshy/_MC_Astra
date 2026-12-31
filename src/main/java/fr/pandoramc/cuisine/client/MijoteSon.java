@@ -13,14 +13,14 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
-/** Le mijotage d'une marmite : en boucle tant que ça cuit, plus doux une fois cuit, puis s'éteint en fondu. */
+/** La cuisson d'une marmite ou d'une poêle : en boucle tant que ça cuit, plus doux une fois cuit, puis s'éteint en fondu. */
 public class MijoteSon extends AbstractTickableSoundInstance {
     private static final Map<BlockPos, MijoteSon> EN_COURS = new HashMap<>();
     private static final double PORTEE = 16;
     private final PotBlockEntity pot;
 
     private MijoteSon(PotBlockEntity pot, double x, double y, double z) {
-        super(Sons.mijote(pot.dish()), SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
+        super(Sons.mijote(pot.dish(), pot.spec() == null || pot.spec().liquid()), SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
         this.pot = pot;
         this.x = x;
         this.y = y;
@@ -31,7 +31,7 @@ public class MijoteSon extends AbstractTickableSoundInstance {
         pitch = 0.95f + random.nextFloat() * 0.1f;
     }
 
-    /** Appelé à chaque tick par une marmite qui cuit : lance le son s'il ne tourne pas déjà. */
+    /** Appelé à chaque tick par une marmite ou une poêle qui cuit : lance le son s'il ne tourne pas déjà. */
     public static void suivre(PotBlockEntity pot, double x, double y, double z) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.distanceToSqr(x, y, z) > PORTEE * PORTEE) return;
@@ -43,9 +43,9 @@ public class MijoteSon extends AbstractTickableSoundInstance {
         mc.getSoundManager().play(s);
     }
 
-    /** Petite bulle qui éclate, de la couleur de la sauce. */
+    /** Petite bulle de la couleur de la sauce, ou goutte de gras doré dans la poêle. */
     public static DustParticleOptions bulle(PotBlockEntity pot) {
-        return new DustParticleOptions(Vec3.fromRGB24(PotRenderer.sauce(pot.dish())).toVector3f(), 0.45f);
+        return new DustParticleOptions(Vec3.fromRGB24(pot.spec() != null && !pot.spec().liquid() ? 0xF3D27A : PotRenderer.sauce(pot.dish())).toVector3f(), 0.45f);
     }
 
     @Override
