@@ -420,6 +420,22 @@ public final class PeauClient {
         return new Trait(haut, t.place(0, 0, ici ? 1 : -1), ligne, appui);
     }
 
+    /** Le chemin du couteau à désosser : du dessus du corps jusqu'en bas, du côté du joueur ; {@code detour} : de combien il contourne l'os. */
+    static List<Vector3f> passe(int corps, Vector3f vers, float decale, float detour) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null || m.parts <= 0) return List.of();
+        Tronc t = m.tronc;
+        float marge = (t.u1 - t.u0) * 0.02F, u = m.limite(Math.min(m.tranches + 1, m.parts)) + decale;
+        boolean ici = t.v(vers.x, vers.z) < (t.v0 + t.v1) / 2;
+        List<Vector3f> l = new ArrayList<>();
+        for (int i = 0; i <= 20; i++) {
+            float tour = 0.56F - 0.44F * i / 20;
+            Vector3f p = t.peau(Mth.clamp(u + detour * Mth.sin(i / 20F * Mth.PI), t.u0 + marge, t.u1 - marge), ici ? tour : 1 - tour, 0.012F);
+            if (p != null) l.add(p);
+        }
+        return l;
+    }
+
     static List<Vector3f> ligne(int corps) {
         Trait t = trait(corps, new Vector3f(), 1, 0);
         return t == null ? List.of() : t.ligne();
