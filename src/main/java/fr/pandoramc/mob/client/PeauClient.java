@@ -64,6 +64,8 @@ public final class PeauClient {
         final CarcasseClient.Reste reste = new CarcasseClient.Reste();
         float[] sang = new float[0];
         @Nullable float[][] profil;
+        /** Jusqu'où vont ses deux flancs, sans les pattes. */
+        float @Nullable [] flancs;
         /** De 0 à 1, sans à-coups : on tire. Et de quel côté du corps (-1 ou 1). */
         float tire = 0;
         int cote = 0;
@@ -139,6 +141,12 @@ public final class PeauClient {
         private Vector3f vers(float tour) {
             float a = Mth.PI * tour;
             return place(0, Mth.sin(a) * haut, -Mth.cos(a) * (v1 - v0) / 2 * 1.2F).normalize();
+        }
+
+        /** La part de cette direction qui va sur le côté. */
+        float travers(float tour) {
+            Vector3f d = vers(tour);
+            return Math.abs(v(d.x, d.z));
         }
 
         /** Du milieu du corps à sa peau ; -1 si rien. */
@@ -606,7 +614,7 @@ public final class PeauClient {
             float[] col = new float[COUPES];
             int n = 0;
             for (int i = 0; i < COUPES; i++) {
-                brut[i][j] = t.loin(Mth.lerp(i / (COUPES - 1F), t.u0 + 0.01F, t.u1 - 0.01F), tour(j));
+                brut[i][j] = loin(m, Mth.lerp(i / (COUPES - 1F), t.u0 + 0.01F, t.u1 - 0.01F), tour(j));
                 if (brut[i][j] > 0) col[n++] = brut[i][j];
             }
             Arrays.sort(col, 0, n);
@@ -627,6 +635,28 @@ public final class PeauClient {
             p = q;
         }
         return m.profil = p;
+    }
+
+    /** La peau du tronc à cet endroit, sans suivre les pattes couchées à côté de lui ; -1 si rien. */
+    private static float loin(Mort m, float u, float tour) {
+        Tronc t = m.tronc;
+        if (m.flancs == null) {
+            // Une patte n'est large que par endroits : le flanc, lui, est là presque partout.
+            m.flancs = new float[2];
+            for (int c = 0; c < 2; c++) {
+                float a = c == 0 ? 0.04F : 0.96F;
+                float[] col = new float[COUPES];
+                int n = 0;
+                for (int i = 0; i < COUPES; i++) {
+                    float l = t.loin(Mth.lerp(i / (COUPES - 1F), t.u0 + 0.01F, t.u1 - 0.01F), a);
+                    if (l > 0) col[n++] = l * t.travers(a);
+                }
+                Arrays.sort(col, 0, n);
+                m.flancs[c] = n == 0 ? (t.v1 - t.v0) / 2 : col[n * 2 / 5] * 1.2F;
+            }
+        }
+        float l = t.loin(u, tour), large = m.flancs[tour < 0.5F ? 0 : 1], travers = t.travers(tour);
+        return travers * l > large ? large / travers : l;
     }
 
     private static float tour(float j) {
@@ -693,7 +723,7 @@ public final class PeauClient {
         float loin = Mth.lerp(i - i0, Mth.lerp(j - j0, p[i0][j0], p[i0][j0 + 1]), Mth.lerp(j - j0, p[i0 + 1][j0], p[i0 + 1][j0 + 1]));
         if (s < 0.14F) {
             // Elle part du corps lui-même, sinon on verrait du poil entre la chair et elle.
-            float vrai = t.loin(m.bord(), tour);
+            float vrai = loin(m, m.bord(), tour);
             if (vrai > 0) return t.a(u, tour, Mth.lerp(s / 0.14F, Math.min(vrai, loin) + 0.016F, loin + dehors));
         }
         return t.a(u, tour, loin + dehors);
