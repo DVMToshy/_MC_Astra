@@ -40,7 +40,9 @@ public final class PeauClient {
     private static final RenderType CHAIR = rendu("chair"), DESSOUS = rendu("dessous"), SANG = rendu("sang");
     /** Texture répétée tous les tant de blocs. */
     private static final float MOTIF = 1.4F;
-    private static final int TOUR = 17, FIN = 33, LONG = 8, COUPES = 40, POILS = 32;
+    private static final int TOUR = 21, FIN = 41, LONG = 8, COUPES = 40, POILS = 32;
+    /** Le tour du corps que couvre la peau décollée : elle descend jusqu'en bas des deux flancs. */
+    private static final float BAS = -0.12F, ENTIER = 1.24F;
     /** Un carré de sang au sol, en blocs. */
     private static final float GOUTTE = 1 / 16F;
 
@@ -628,7 +630,7 @@ public final class PeauClient {
     }
 
     private static float tour(float j) {
-        return 0.06F + 0.88F * j / (TOUR - 1F);
+        return BAS + ENTIER * j / (TOUR - 1F);
     }
 
     /** La longueur de peau qui pend au bord. */
@@ -644,11 +646,13 @@ public final class PeauClient {
 
     /**
      * La peau décollée, repliée de l'autre côté du bord : {@code s} de 0 (au bord) à 1 (sa fin). Quand on tire, elle se tend vers la
-     * main comme un drap pris par un coin : le reste ne se soulève qu'un peu, et l'autre côté du corps ne bouge pas.
+     * main comme un drap pris par un coin : au-dessus tout droit, et sur les deux flancs elle se décolle, s'allonge et remonte vers la main.
      */
     private static Vector3f rabat(Mort m, float s, float tour, @Nullable Vector3f main) {
         Vector3f p = pose(m, s, tour);
+        if (m.tension() < 0.01F) return p;
         float ecart = (tour - prise(m)) / 0.17F, k = m.tension() * (float) Math.exp(-ecart * ecart);
+        p = flanc(m, s, tour, p);
         if (k < 0.01F) return p;
         Tronc t = m.tronc;
         // De son propre bord, tout droit vers la main, un peu resserrée.
@@ -663,6 +667,18 @@ public final class PeauClient {
         return p.lerp(tendue, k);
     }
 
+    /** La peau d'un flanc pendant qu'on tire : elle reste tenue à son bord, s'étire en remontant le long du corps, et fait des plis vers la main. */
+    private static Vector3f flanc(Mort m, float s, float tour, Vector3f couchee) {
+        float loin = Math.abs(tour - prise(m)), k = m.tension() * (1 - 0.35F * Mth.clamp((loin - 0.2F) / 0.4F, 0, 1)), l = pan(m);
+        // Elle glisse autour du corps sans jamais le traverser.
+        float vers = Mth.lerp(0.42F * k * s * Math.min(1, loin / 0.15F), tour, prise(m)), plis = Mth.sin(tour * 46) * 0.014F;
+        Vector3f p = pose(m, s * (1 + 0.55F * k), vers);
+        // Juste sous la main, elle reste contre le corps : elle ne passe pas à travers le bras.
+        p.add(m.tronc.vers(vers).mul((l * 0.5F * s + plis * Math.min(1, s * 3)) * k * Mth.clamp((loin - 0.08F) / 0.3F, 0, 1)));
+        p.y = Math.max(p.y, 0.015F);
+        return s <= 0 ? couchee : p;
+    }
+
     /** La peau décollée quand personne ne tire : couchée sur le corps. */
     private static Vector3f pose(Mort m, float s, float tour) {
         Tronc t = m.tronc;
@@ -672,7 +688,7 @@ public final class PeauClient {
         float ourlet = Math.min(0.05F, grand * 0.3F);
         float dehors = 0.018F + 0.02F * t.haut + ourlet * Mth.sin(Math.min(1, s * 3) * Mth.HALF_PI) * (1 - 0.6F * s);
         float[][] p = profil(m);
-        float i = Mth.clamp((u - t.u0) / (t.u1 - t.u0), 0, 1) * (COUPES - 1.001F), j = Mth.clamp((tour - 0.06F) / 0.88F, 0, 1) * (TOUR - 1.001F);
+        float i = Mth.clamp((u - t.u0) / (t.u1 - t.u0), 0, 1) * (COUPES - 1.001F), j = Mth.clamp((tour - BAS) / ENTIER, 0, 1) * (TOUR - 1.001F);
         int i0 = (int) i, j0 = (int) j;
         float loin = Mth.lerp(i - i0, Mth.lerp(j - j0, p[i0][j0], p[i0][j0 + 1]), Mth.lerp(j - j0, p[i0 + 1][j0], p[i0 + 1][j0 + 1]));
         if (s < 0.14F) {
