@@ -238,8 +238,9 @@ public final class JavelotRendu {
             if (v.talon) {
                 float r = retourne(coup), angle = 150 * r * DEG;
                 tour = 25 - 45 * r;
-                cible.set(-6 * s, epaule + 7, -3).lerp(new Vector3f(-2.5F * s, epaule + 2.5F, -8), r);
-                dir.set(0, -Mth.sin(angle), -Mth.cos(angle));
+                cible.set(-6 * s, epaule + 7, -3).lerp(new Vector3f(-6.5F * s, epaule + 3, -7.5F), r);
+                // La pointe passe à côté de la tête.
+                dir.set(-0.35F * s * r, -Mth.sin(angle), -Mth.cos(angle));
             } else {
                 float q = pique(coup), av = Math.max(0, q), ar = Math.max(0, -q);
                 tour = 10 + 28 * ar - 45 * av;
