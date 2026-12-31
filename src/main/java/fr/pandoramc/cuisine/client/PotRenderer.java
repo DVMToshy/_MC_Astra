@@ -46,7 +46,7 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
     private static final Set<String> MODELS = new HashSet<>();
     /** Repères des modèles de cuisson : centre x, z, niveau du contenu, fond, rayon intérieur (en pixels). */
     private static final float[] MARMITE = {7.67f, 7.5f, 5.6f, 0.2f, 4.2f};
-    private static final float[] POELE = {4.97f, 7.5f, 1.0f, 0.2f, 4.2f};
+    private static final float[] POELE = {4.97f, 7.5f, 1.0f, 1.0f, 4.2f};   // posé sur l'huile, le fond visible
     /** Modèle « marmite » servi dans une poêle : seule la couche du dessus (y 4,2 à 5) est posée au fond de la poêle. */
     private static final float[] MARMITE_EN_POELE = {7.67f, 7.5f, 5.0f, 4.2f, 4.2f};
 
@@ -61,10 +61,18 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
 
     /** Second modèle d'un plat : ses morceaux, posés sur la sauce, qui tournent quand on touille. */
     private static final String TOP = "_dessus";
+    /** Poêle : les morceaux sont en trois groupes, qui arrivent puis sautent chacun à leur tour. */
+    private static final String[] GROUPS = {TOP, "_saut1", "_saut2"};
     private static final double TOP_DISTANCE = 32;
 
     private static boolean hasTop(String model) {
         return MODELS.contains(model + TOP);
+    }
+
+    /** Ce plat a un modèle en morceaux fait pour la poêle. */
+    static boolean hasPanTop(ItemStack dish) {
+        String name = modelFor(dish, false);
+        return name != null && name.endsWith("_poele") && hasTop(name);
     }
 
     /** Ce plat a des morceaux en 3D qui peuvent tourner dans la marmite. */
@@ -195,7 +203,18 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
                 drawModel(pot.getLevel(), modelName, quarter, pose, buffers, light, overlay, 1f - dark);
                 // Les morceaux tournent doucement pendant la cuisson. De très loin on ne les voit pas : on ne les dessine pas.
                 var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-                if (hasTop(modelName) && pot.getBlockPos().distToCenterSqr(eye) < TOP_DISTANCE * TOP_DISTANCE) {
+                boolean near = pot.getBlockPos().distToCenterSqr(eye) < TOP_DISTANCE * TOP_DISTANCE;
+                if (near && modelName.endsWith("_poele")) {
+                    // Dans la poêle, les morceaux dorent et gonflent un groupe après l'autre, ceux du dessous d'abord.
+                    for (int k = 0; k < GROUPS.length; k++) {
+                        float grow = Math.min(1f, (level - (2 - k) * 0.15f) / 0.7f);
+                        if (grow <= 0f || !MODELS.contains(modelName + GROUPS[k])) continue;
+                        pose.pushPose();
+                        place(pose, ref, ref[0], ref[1], ref[3], 1f, Math.max(0.2f, grow) / level);
+                        drawModel(pot.getLevel(), modelName + GROUPS[k], quarter, pose, buffers, light, overlay, 1f - dark);
+                        pose.popPose();
+                    }
+                } else if (near && hasTop(modelName)) {
                     turn(pose, ref, pot.progress(partialTick) * 90f);
                     drawModel(pot.getLevel(), modelName + TOP, quarter, pose, buffers, light, overlay, 1f - dark);
                 }
@@ -238,6 +257,25 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         pose.popPose();
     }
 
+    /** Le plat dans une poêle seule (vue du mini-jeu) : jump va de 1 à 0, les groupes de morceaux sautent
+     * l'un après l'autre. Celui du dessus part le premier, monte le plus haut et retombe le dernier : rien ne se traverse. */
+    static void drawPanDish(Level level, ItemStack dish, float jump, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        String name = modelFor(dish, false);
+        if (name == null || level == null) return;
+        drawModel(level, name, 0, pose, buffers, light, overlay, 1f);
+        float p = 1f - Math.max(0f, jump);
+        for (int k = 0; k < GROUPS.length; k++) {
+            if (!MODELS.contains(name + GROUPS[k])) continue;
+            float q = Math.clamp((p - k * 0.12f) / (1f - k * 0.24f), 0f, 1f);
+            pose.pushPose();
+            pose.translate(POELE[0] / 16f, POELE[2] / 16f + (float) Math.sin(q * Math.PI) * (3.6f - k * 0.7f) / 16f, POELE[1] / 16f);
+            pose.mulPose(Axis.ZP.rotationDegrees((float) Math.sin(q * Math.PI * 2) * 9f));
+            pose.translate(-POELE[0] / 16f, -POELE[2] / 16f, -POELE[1] / 16f);
+            drawModel(level, name + GROUPS[k], 0, pose, buffers, light, overlay, 1f);
+            pose.popPose();
+        }
+    }
+
     /** Hauteur (en blocs) du dessus du plat dans une marmite (ou poêle) seule, rempli à level (0 à 1). */
     public static float dishTop(ItemStack dish, boolean liquid, float fill) {
         float[] box = liquid ? MARMITE : POELE;
@@ -249,7 +287,39 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
 
     private static final RandomSource MODEL_RANDOM = RandomSource.create();
 
+    /** Le modèle de cet aliment fait pour la grille du grill (content/cuisson/<item>_grill), ou null. */
+    static String grillModel(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        String name = switch (id) {
+            case "boeuf_cru" -> "beef";
+            case "cotelette_de_porc_crue" -> "porkchop";
+            case "poulet_cru" -> "chicken";
+            default -> id;
+        } + "_grill";
+        return MODELS.contains(name) ? name : null;
+    }
+
+    /** Le modèle cuit qui va avec ce modèle cru (pour une cuisson ratée : le même, noirci). */
+    static String grillCooked(String raw) {
+        if (raw == null) return null;
+        String id = raw.substring(0, raw.length() - "_grill".length());
+        for (String cooked : new String[] {"cooked_" + id, id + "_cuite", id + "_grillee", "baked_" + id, "dried_" + id,
+                id.replace("_crue", "_cuite"), id.replace("_cru", "_cuit")}) {
+            if (!cooked.equals(id) && MODELS.contains(cooked + "_grill")) return cooked + "_grill";
+        }
+        return raw;
+    }
+
+    static boolean has(String name) {
+        return MODELS.contains(name);
+    }
+
     private static void drawModel(Level level, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float bright) {
+        drawModel(level, name, quarter, pose, buffers, light, overlay, bright, bright, bright);
+    }
+
+    static void drawModel(Level level, String name, int quarter, PoseStack pose, MultiBufferSource buffers, int light, int overlay, float r, float g, float b) {
         BakedModel model = Minecraft.getInstance().getModelManager()
                 .getModel(ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "cuisson/" + name)));
         VertexConsumer consumer = buffers.getBuffer(RenderType.cutout());
@@ -260,8 +330,8 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             for (BakedQuad quad : model.getQuads(null, side, random)) {
                 Direction world = quad.getDirection();
                 if (world.getAxis().isHorizontal()) for (int i = 0; i < quarter; i++) world = world.getClockWise();
-                float shade = level.getShade(world, quad.isShade()) * bright;
-                consumer.putBulkData(last, quad, shade, shade, shade, 1f, light, overlay);
+                float shade = level.getShade(world, quad.isShade());
+                consumer.putBulkData(last, quad, shade * r, shade * g, shade * b, 1f, light, overlay);
             }
         }
     }

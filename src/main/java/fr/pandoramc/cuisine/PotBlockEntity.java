@@ -412,7 +412,7 @@ public class PotBlockEntity extends BlockEntity {
         if (!pot.done() && pot.qte == 0 && pot.qteAt >= 0 && pot.progress >= pot.qteAt) {
             pot.qte = 1;
             pot.qteTimer = fr.pandoramc.food.FoodSettings.get().qteTuning().startSec() * 20;
-            if (bs != null && bs.liquid()) level.playSound(null, pos, Sons.ATTACHE.get(), SoundSource.BLOCKS, 0.9F, 1.0F);
+            if (bs != null && !bs.board()) level.playSound(null, pos, Sons.ATTACHE.get(), SoundSource.BLOCKS, 0.9F, 1.0F);
             else level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.6F, 1.4F);
             pot.warn(level);
             pot.changed();
@@ -474,7 +474,7 @@ public class PotBlockEntity extends BlockEntity {
         float[] c = PotBlockEntity.worldCentre(state, spec);
         double x = pos.getX() + c[0], y = pos.getY() + spec.height() / 16.0 + 0.05, z = pos.getZ() + c[1];
         double r = spec.radius() / 16.0;
-        if (spec.liquid() && !pot.burnt) fr.pandoramc.cuisine.client.MijoteSon.suivre(pot, x, y, z);
+        if (!pot.burnt) fr.pandoramc.cuisine.client.MijoteSon.suivre(pot, x, y, z);
         if (pot.done()) {
             if (pot.burnt) {
                 // Cramé : fumée noire.
@@ -487,11 +487,7 @@ public class PotBlockEntity extends BlockEntity {
                 // Ça commence à attacher : fumée grise de plus en plus forte, petit grésillement.
                 if (random.nextFloat() < (sc - 0.4f) * 0.8f) level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * r, y + 0.05,
                         z + (random.nextDouble() - 0.5) * r, 0, 0.03, 0);
-                if (spec.liquid()) {
-                    if (random.nextInt(35) == 0) level.playLocalSound(x, y, z, Sons.ATTACHE.get(), SoundSource.BLOCKS, 0.3F + sc * 0.5F, 0.95F + random.nextFloat() * 0.1F, false);
-                } else if (random.nextInt(25) == 0) {
-                    level.playLocalSound(x, y, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.15F + sc * 0.2F, 1.6F, false);
-                }
+                if (random.nextInt(35) == 0) level.playLocalSound(x, y, z, Sons.ATTACHE.get(), SoundSource.BLOCKS, 0.3F + sc * 0.5F, 0.95F + random.nextFloat() * 0.1F, false);
             }
             if (random.nextInt(20) == 0) level.addParticle(ParticleTypes.WHITE_SMOKE, x, y + 0.05, z, 0, 0.015, 0);
             return;
@@ -502,16 +498,17 @@ public class PotBlockEntity extends BlockEntity {
                     z + (random.nextDouble() - 0.5) * r, 0, 0.04, 0);
             if (random.nextInt(8) == 0) level.addParticle(ParticleTypes.CRIT, x, y + 0.3, z, 0, 0.1, 0);
         }
-        // Ça mijote : bulles et vapeur dans la marmite, grésillement et fumée dans la poêle.
+        // Ça mijote : bulles et vapeur dans la marmite, gouttes de gras et vapeur dans la poêle.
         if (spec.liquid()) {
             if (random.nextInt(3) == 0) level.addParticle(fr.pandoramc.cuisine.client.MijoteSon.bulle(pot), x + (random.nextDouble() - 0.5) * r * 1.4, y,
                     z + (random.nextDouble() - 0.5) * r * 1.4, 0, 0.02, 0);
             if (random.nextInt(5) == 0) level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * r, y + 0.05,
                     z + (random.nextDouble() - 0.5) * r, 0, 0.03, 0);
         } else {
-            if (random.nextInt(4) == 0) level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * r * 1.4, y,
+            if (random.nextInt(3) == 0) level.addParticle(fr.pandoramc.cuisine.client.MijoteSon.bulle(pot), x + (random.nextDouble() - 0.5) * r * 1.5, y,
+                    z + (random.nextDouble() - 0.5) * r * 1.5, 0, 0.02, 0);
+            if (random.nextInt(9) == 0) level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * r * 1.4, y + 0.05,
                     z + (random.nextDouble() - 0.5) * r * 1.4, 0, 0.02, 0);
-            if (random.nextInt(30) == 0) level.playLocalSound(x, y, z, SoundEvents.SMOKER_SMOKE, SoundSource.BLOCKS, 0.8F, 1.0F + random.nextFloat() * 0.2F, false);
         }
     }
 
