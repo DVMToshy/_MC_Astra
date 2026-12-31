@@ -265,34 +265,40 @@ public final class ArcRendu {
         }
     }
 
-    /** Demi-hauteur de l'arc en bois, corde au repos, et nombre de morceaux d'une branche (longs de 2). */
-    private static final float BOUT = 22;
+    /** Demi-hauteur des arcs en bois, corde au repos, et nombre de morceaux d'une branche (longs de 2). */
+    private static final float BOUT = 22, BOUT_BRUT = 20;
     private static final int MORCEAUX = 10;
 
-    /** Les deux branches en bois : une seule courbe chacune, et une corde qui garde sa longueur. */
-    private static void branches(String style, boolean corde, Vector3f n, float d, float epais, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    /** Les deux branches en bois : une seule courbe chacune, et une corde qui garde sa longueur. Celles de l'arc rudimentaire sont tordues. */
+    private static void branches(boolean brut, String style, boolean corde, Vector3f n, float d, float epais, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         for (int s = 1; s >= -1; s -= 2) {
-            float l = BOUT - s * YA, z = Mth.lerp(d, Z0, Z0 + 3.9F), recul = Z0 + course * d - z;
+            float l = (brut ? BOUT_BRUT : BOUT) - s * YA, z = Mth.lerp(d, Z0, Z0 + 3.9F), recul = Z0 + course * d - z;
             Vector3f p0 = new Vector3f(0, s * 4.6F, -0.7F), p3 = new Vector3f(0, YA + s * Mth.sqrt(Math.max(1, l * l - recul * recul)), z);
             Vector3f p1 = new Vector3f(p0).add(0, s * 6, -0.6F), p2 = new Vector3f(p3).sub(0, s * Mth.lerp(d, 5.8F, 5.4F), Mth.lerp(d, -1.5F, 2.6F));
+            if (brut) {   // un simple arrondi, sans bouts recourbés
+                p1.z = p0.z + Mth.lerp(d, 0.2F, 0.6F);
+                p2 = new Vector3f(p3).sub(0, s * Mth.lerp(d, 5.5F, 4.6F), Mth.lerp(d, 3.2F, 5.4F));
+            }
             Vector3f avant = p0;
             for (int i = 0; i < MORCEAUX; i++) {
                 float t = (i + 1F) / MORCEAUX, u = 1 - t;
                 Vector3f apres = new Vector3f(p0).mul(u * u * u).add(new Vector3f(p1).mul(3 * u * u * t)).add(new Vector3f(p2).mul(3 * u * t * t)).add(new Vector3f(p3).mul(t * t * t));
+                if (brut) apres.add(s > 0 ? 0.75F * Mth.sin(Mth.PI * t) : -0.5F * Mth.sin(2 * Mth.PI * t), 0, 0.3F * Mth.sin((s > 0 ? 3 : 2) * Mth.PI * t));
                 Vector3f dir = new Vector3f(apres).sub(avant), q = new Vector3f(apres).add(avant).mul(0.5F);
                 float longueur = dir.length();
                 dir.div(longueur);
                 Vector3f haut = new Vector3f(0, s * dir.z, -s * dir.y), droite = new Vector3f(haut).cross(dir);
                 piece(style + "branche_" + i, new Matrix4f(droite.x, droite.y, droite.z, 0, haut.x, haut.y, haut.z, 0, dir.x, dir.y, dir.z, 0, q.x, q.y, q.z, 1)
                         .scale(1, 1, longueur / 2), pose, buffers, light, overlay);
+                if (brut && s > 0 && i == 6) piece(style + "rameau", new Matrix4f().translation(q), pose, buffers, light, overlay);
                 avant = apres;
             }
             if (!corde) continue;
-            fil(style + "corde", n, p3, 0.22F * epais, pose, buffers, light, overlay);
+            fil(style + "corde", n, p3, (brut ? 0.3F * epais : 0.22F) * epais, pose, buffers, light, overlay);
             // La corde est entourée de fil à l'encoche, et porte un bout de laine qui étouffe le bruit.
             Vector3f sens = new Vector3f(p3).sub(n).normalize(), laine = new Vector3f(n).lerp(p3, 0.62F);
-            fil(style + "laine", n, new Vector3f(n).add(new Vector3f(sens).mul(1.2F)), 0.3F * epais, pose, buffers, light, overlay);
-            fil(style + "laine", laine, new Vector3f(laine).add(sens.mul(1.1F)), 0.75F, pose, buffers, light, overlay);
+            fil(style + "laine", n, new Vector3f(n).add(new Vector3f(sens).mul(1.2F)), (brut ? 0.4F : 0.3F) * epais, pose, buffers, light, overlay);
+            if (!brut) fil(style + "laine", laine, new Vector3f(laine).add(sens.mul(1.1F)), 0.75F, pose, buffers, light, overlay);
         }
     }
 
@@ -308,12 +314,12 @@ public final class ArcRendu {
     private static void dessiner(ItemStack arc, float d, float cote, @Nullable String fleche, float arrivee, float vibre, Vector3f @Nullable [] points,
                                  PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         String style = arc.getItem() instanceof ArcItem a ? a.pieces : "arc_";
-        boolean bois = Arc.Genre.de(arc) == Arc.Genre.BOIS;
+        boolean bois = Arc.Genre.de(arc).simple();
         piece(style + "poignee", new Matrix4f(), pose, buffers, light, overlay);
         boolean corde = !Arc.cordeCassee(arc);
         Vector3f n = encoche(d, cote);
         n.x += vibre;
-        if (bois) branches(style, corde, n, d, cote == 0 ? 1 : 1 - 0.45F * Math.max(0, d), pose, buffers, light, overlay);
+        if (bois) branches(Arc.Genre.de(arc) == Arc.Genre.BRUT, style, corde, n, d, cote == 0 ? 1 : 1 - 0.45F * Math.max(0, d), pose, buffers, light, overlay);
         else mecanisme(style, corde, n, 9.6F, -1.6F, new Vector3f[] {axe(1, d), axe(-1, d)}, new float[] {14.8F - YA, 14.8F + YA}, new Vector3f(0.9F, 3.8F, 5.2F),
                 cote == 0 ? 0.2F : 0.2F - 0.09F * Math.max(0, d), cote == 0, pose, buffers, light, overlay);
         for (int i = 0; i < 3 && !bois; i++) {
@@ -585,7 +591,7 @@ public final class ArcRendu {
         Arc.Type type = corde == null ? null : Arc.Type.par(corde.fleche());
         if (type == null) type = Arc.Type.CARBONE;
         Arc.Genre genre = Arc.Genre.de(arc);
-        boolean bois = genre == Arc.Genre.BOIS;
+        boolean bois = genre.simple();
 
         // À pleine allonge, l'anneau du viseur entoure le point du milieu : on vise à travers.
         float zg = -0.92F, plan = zg + ZV * ECH1, milieu = ramener(Arc.chute(genre, type, Arc.POINTS[1]));
@@ -686,7 +692,7 @@ public final class ArcRendu {
         if (Arc.utilise(p)) {
             Arc.Genre genre = Arc.Genre.de(p.getUseItem());
             float part = partiel(), t = p.tickCount + part, tenu = Arc.tire(p) + part - genre.v("armer");
-            float d = Arc.allonge(genre, Arc.tire(p) + part), repos = genre == Arc.Genre.BOIS ? 0.2F : 1 - Arc.v("relache") / 100F;
+            float d = Arc.allonge(genre, Arc.tire(p) + part), repos = genre.simple() ? 0.2F : 1 - Arc.v("relache") / 100F;
             float fatigue = Mth.clamp((tenu / 20 - genre.v("tenue")) / (genre.v("tenue") * 1.5F), 0, 1);
             float ampleur = d * (0.10F + 0.25F * (Arc.force(genre, d) - repos) + 1.3F * fatigue * fatigue
                     + (float) Math.min(0.6, p.getDeltaMovement().horizontalDistance() * 6)) * (p.isCrouching() ? 0.5F : 1) * genre.v("tremble") / 100F;
