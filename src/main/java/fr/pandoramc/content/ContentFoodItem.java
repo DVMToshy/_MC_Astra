@@ -18,6 +18,14 @@ public class ContentFoodItem extends Item {
         this.drink = drink;
     }
 
+    /** Une belle viande nourrit mieux qu'une viande abîmée. */
+    @Override
+    public FoodProperties getFoodProperties(ItemStack stack, @org.jetbrains.annotations.Nullable net.minecraft.world.entity.LivingEntity entity) {
+        FoodProperties food = super.getFoodProperties(stack, entity);
+        Integer q = fr.pandoramc.mob.Qualite.de(stack);
+        return food == null || q == null ? food : fr.pandoramc.mob.Qualite.nourrit(food, q);
+    }
+
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
         // Le type peut changer en jeu (Systèmes › Items) : Eau se boit, Nourriture se mange.

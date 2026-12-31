@@ -525,11 +525,14 @@ public final class PortClient {
             float t = g == null ? 0 : temps(player, g);
             float pas = Mth.sin(limbSwing * 0.6662F * 2) * Math.min(1, limbSwingAmount);
             boolean feuEnMain = ArmesPortees.estFeu(player.getMainHandItem());
+            boolean depece = fr.pandoramc.mob.client.DepeceurClient.active(player);
             for (Rangee r : etat.armes) {
+                // À genoux devant un corps, l'outil est déjà dans sa main.
+                if (depece && r.arme.place() == etat.main) continue;
                 float main = 0;   // 1 = dans la main, 0 = à sa place
                 if (g != null && r.arme.place() == etat.main && g.sort != null) {
                     main = t < g.prise() ? 0 : doux((t - g.prise()) / 3.5F);
-                } else if (g != null && g.range != null && r.arme.place() == g.range.arme.place()) {
+                } else if (g != null && g.range != null && !depece && r.arme.place() == g.range.arme.place()) {
                     main = t < g.lache() ? 1 - doux((t - g.lache() + 3) / 3) : 0;
                 } else if (r.arme.place() == etat.main) {
                     continue;

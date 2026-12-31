@@ -56,7 +56,7 @@ public final class Butin {
     /** Ce qu'on enlève au couteau ; le reste (viande, os, tendons…) se découpe à la hache. */
     private static final String[] PEAUX = {"peau", "cuir", "leather", "laine", "wool", "feather", "plume", "poils"};
 
-    private static boolean peau(String item) {
+    static boolean peau(String item) {
         for (String p : PEAUX) if (item.contains(p)) return true;
         return false;
     }
