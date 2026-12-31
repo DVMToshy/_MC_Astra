@@ -186,6 +186,7 @@ public class PandoraMC {
         // Cuisine interactive : aliments posés sur un grill qui cuisent sous nos yeux.
         fr.pandoramc.cuisine.Cuisine.BLOCK_ENTITIES.register(modEventBus);
         fr.pandoramc.cuisine.Cuisine.ATTACHMENTS.register(modEventBus);
+        fr.pandoramc.cuisine.Sons.SONS.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.cuisine.Cuisine.class);
         // Écrire / dessiner sur les feuilles avec un crayon ou un stylo.
         fr.pandoramc.ecriture.Ecriture.register(modEventBus);
