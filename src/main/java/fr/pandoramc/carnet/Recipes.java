@@ -261,6 +261,19 @@ public final class Recipes {
             starter("plateau_du_fermier", 2, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("fromage", 1), new Ing("jambon", 1), new Ing("raisin", 1)),
             starter("buche_de_fete", 3, "planche", 0, "page", "rare", new Ing("biscuits", 1), new Ing("barre_chocolatee", 1), new Ing("lait_concentre", 1), new Ing("sucre", 1)));
 
+    /** Boissons fraîches préparées sur la planche ; ajoutées une seule fois aux mondes déjà commencés. */
+    private static final List<Recipe> BOISSONS = List.of(
+            starter("citronnade", 2, "planche", 0, "base", "commune", new Ing("bouteille_eau", 1), new Ing("citron", 2), new Ing("sucre", 1)),
+            starter("jus_d_orange", 2, "planche", 0, "base", "commune", new Ing("bouteille_vide", 1), new Ing("orange", 3)),
+            starter("jus_de_pomme", 2, "planche", 0, "base", "commune", new Ing("bouteille_vide", 1), new Ing("pomme", 3)),
+            starter("jus_de_carotte", 2, "planche", 0, "page", "commune", new Ing("bouteille_vide", 1), new Ing("carotte", 3)),
+            starter("smoothie_fraise_banane", 2, "planche", 0, "base", "commune", new Ing("fraise", 2), new Ing("banane", 1), new Ing("lait", 1)),
+            starter("milkshake_au_chocolat", 2, "planche", 0, "page", "commune", new Ing("lait", 1), new Ing("glace", 1), new Ing("barre_chocolatee", 1)),
+            starter("eau_au_concombre", 2, "planche", 0, "base", "commune", new Ing("bouteille_eau", 1), new Ing("concombre", 1), new Ing("trefle", 1)),
+            starter("sirop_de_mures", 2, "planche", 0, "base", "commune", new Ing("bouteille_eau", 1), new Ing("mures", 2), new Ing("sucre", 1)),
+            starter("lait_de_noisettes", 2, "planche", 0, "base", "commune", new Ing("bouteille_eau", 1), new Ing("noisettes", 3)),
+            starter("boisson_du_coureur", 2, "planche", 0, "page", "commune", new Ing("bouteille_eau", 1), new Ing("miel", 1), new Ing("sel", 1), new Ing("citron", 1)));
+
     private static Recipe starter(String dish, int count, String method, int seconds, String learn, String rarity, Ing... ings) {
         List<Ing> list = new ArrayList<>();
         for (Ing i : ings) list.add(new Ing(i.item().contains(":") ? i.item() : PandoraMC.MODID + ":" + i.item(), i.count()));
@@ -411,7 +424,7 @@ public final class Recipes {
         JsonObject o = new JsonObject();
         o.add("raretes", rar);
         o.add("recettes", list);
-        o.addProperty("v", 4);
+        o.addProperty("v", 5);
         return o.toString();
     }
 
@@ -420,6 +433,7 @@ public final class Recipes {
             List<Recipe> all = new ArrayList<>(STARTERS);
             all.addAll(SURVIE);
             all.addAll(FERME);
+            all.addAll(BOISSONS);
             return new State(DEFAULT_RARITIES, List.copyOf(all));
         }
         try {
@@ -455,6 +469,7 @@ public final class Recipes {
             if (!o.has("v")) addStarters(STARTERS, out, rarityIds);
             if (!o.has("v") || o.get("v").getAsInt() < 3) addStarters(SURVIE, out, rarityIds);
             if (!o.has("v") || o.get("v").getAsInt() < 4) addStarters(FERME, out, rarityIds);
+            if (!o.has("v") || o.get("v").getAsInt() < 5) addStarters(BOISSONS, out, rarityIds);
             return new State(List.copyOf(rarities), List.copyOf(out));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : recettes illisibles", e);
