@@ -381,7 +381,9 @@ public final class ContentItems {
         if (id.startsWith(fr.pandoramc.armes.Arc.ID)) return new fr.pandoramc.armes.ArcItem(props, id.substring(fr.pandoramc.armes.Arc.ID.length()));
         if (id.equals(fr.pandoramc.armes.Arc.ID_BOIS)) return new fr.pandoramc.armes.ArcItem(props, fr.pandoramc.armes.Arc.Genre.BOIS);
         if (id.equals(fr.pandoramc.armes.Arc.ID_BRUT)) return new fr.pandoramc.armes.ArcItem(props, fr.pandoramc.armes.Arc.Genre.BRUT);
-        if (id.equals(fr.pandoramc.armes.Arbalete.ID)) return new fr.pandoramc.armes.ArbaleteItem(props);
+        if (id.equals(fr.pandoramc.armes.Arc.ID_FERRAILLE)) return new fr.pandoramc.armes.ArcItem(props, fr.pandoramc.armes.Arc.Genre.FERRAILLE);
+        if (id.equals(fr.pandoramc.armes.Arbalete.ID)) return new fr.pandoramc.armes.ArbaleteItem(props, fr.pandoramc.armes.Arbalete.Sorte.POULIES);
+        if (id.equals(fr.pandoramc.armes.Arbalete.ID_FERRAILLE)) return new fr.pandoramc.armes.ArbaleteItem(props, fr.pandoramc.armes.Arbalete.Sorte.FERRAILLE);
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         if (id.equals(fr.pandoramc.agriculture.Lance.ID)) return new fr.pandoramc.agriculture.Lance(props.stacksTo(1));
         if (fr.pandoramc.carburant.JerricanItem.POSES.containsKey(id)) return new fr.pandoramc.carburant.JerricanItem(props.stacksTo(json.get("stack").getAsInt()));
