@@ -143,6 +143,7 @@ public class PandoraMCClient {
         // Dépeçage d'un cadavre au couteau de cuisine : mini-jeu joué sur le corps, sans écran.
         fr.pandoramc.flore.client.CueilletteClient.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.flore.client.CueilletteClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.flore.client.CueilleurClient.class);
         fr.pandoramc.mob.Corps.opener = fr.pandoramc.mob.client.DepecageClient::open;
         fr.pandoramc.mob.Corps.peau = fr.pandoramc.mob.client.PeauClient::recevoir;
         fr.pandoramc.mob.Corps.spectateur = fr.pandoramc.mob.client.DepeceurClient::recevoir;
@@ -231,6 +232,7 @@ public class PandoraMCClient {
                     player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));
                     player.addLayer(new fr.pandoramc.mob.client.DepeceurClient.CouteauLayer(player));
+                    player.addLayer(new fr.pandoramc.flore.client.CueilleurClient.CouteauLayer(player));
                     player.addLayer(new fr.pandoramc.mob.client.PortageClient.CorpsLayer(player));
                     player.addLayer(new fr.pandoramc.polaroid.client.PolaroidRendu.VisageLayer(player));
                 }
