@@ -69,7 +69,7 @@ public final class Corps {
     /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
     private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini",
             TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose",
-            PRIS = "pandoramc_pris";
+            PRIS = "pandoramc_pris", ENTAILLE = "pandoramc_entaille";
     /** Une carcasse vide reste encore une minute ; tant qu'il y a de la viande dessus, dix. */
     private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20;
     /** Le temps minimum d'une tranche. */
@@ -302,6 +302,9 @@ public final class Corps {
             int parts = d.getInt(PARTS), k = t.numero();
             if (k >= parts || now - l.since() < MIN_TICKS_PAR_TRANCHE || ecart(player, body) > PORTEE + DEPASSE + 2 * MARGE) return;
             if (!isCleaver(player.getMainHandItem()) && !isCleaver(player.getOffhandItem())) return;
+            // La hache doit avoir traversé.
+            if (d.getFloat(ENTAILLE) < 0.9F) return;
+            d.remove(ENTAILLE);
             LOCKS.put(body.getUUID(), new Lock(l.player(), now, 1F, k + 1));
             d.putInt(TRANCHES, k + 1);
             d.putLong(FINI, now);
@@ -351,7 +354,7 @@ public final class Corps {
 
     public static Etat etat(LivingEntity body) {
         CompoundTag d = body.getPersistentData();
-        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN), d.getInt(TRANCHES), d.getInt(PARTS), body.deathTime);
+        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN), d.getInt(TRANCHES), d.getInt(PARTS), body.deathTime, Math.round(d.getFloat(ENTAILLE) * 1000));
     }
 
     /** Celui qui arrive après voit le corps comme les autres. */
@@ -389,16 +392,16 @@ public final class Corps {
         }
     }
 
-    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé), puis les tranches de viande enlevées, sur combien, et depuis combien de ticks il est mort. */
-    public record Etat(int entity, float peau, int sens, int bilan, int tranches, int parts, int mort) implements CustomPacketPayload {
+    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé), puis les tranches de viande enlevées, sur combien, depuis combien de ticks il est mort, et la profondeur de l'entaille de la tranche en cours (sur 1000). */
+    public record Etat(int entity, float peau, int sens, int bilan, int tranches, int parts, int mort, int entaille) implements CustomPacketPayload {
         public static final Type<Etat> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage_etat"));
         public static final StreamCodec<ByteBuf, Etat> STREAM_CODEC = StreamCodec.of((b, e) -> {
-            for (int n : new int[]{e.entity, e.sens, e.bilan, e.tranches, e.parts, e.mort}) ByteBufCodecs.VAR_INT.encode(b, n);
+            for (int n : new int[]{e.entity, e.sens, e.bilan, e.tranches, e.parts, e.mort, e.entaille}) ByteBufCodecs.VAR_INT.encode(b, n);
             b.writeFloat(e.peau);
         }, b -> {
-            int[] n = new int[6];
-            for (int i = 0; i < 6; i++) n[i] = ByteBufCodecs.VAR_INT.decode(b);
-            return new Etat(n[0], b.readFloat(), n[1], n[2], n[3], n[4], n[5]);
+            int[] n = new int[7];
+            for (int i = 0; i < 7; i++) n[i] = ByteBufCodecs.VAR_INT.decode(b);
+            return new Etat(n[0], b.readFloat(), n[1], n[2], n[3], n[4], n[5], n[6]);
         });
 
         @Override
@@ -408,8 +411,10 @@ public final class Corps {
     }
 
     /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va ; TIRE : la peau vient (part enlevée, sens, coupes faites).
-     * À la hache : LEVE (où elle va frapper, puis sa direction et sa hauteur), FRAPPE (idem, elle tombe). */
+     * À la hache : LEVE (où elle va frapper, puis sa direction et sa hauteur), FRAPPE (idem, elle tombe ; puis de combien elle est à côté, la profondeur de l'entaille après, et ce qu'elle touche : {@link #VIANDE}…). */
     public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5, LEVE = 6, FRAPPE = 7;
+    /** Ce que touche la hache : la viande au bon endroit, à côté du trait, l'os qui casse, l'os qui résiste. */
+    public static final int VIANDE = 0, A_COTE = 1, OS = 2, RESISTE = 3;
     private static final StreamCodec<ByteBuf, List<Float>> POINTS = ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(18));
 
     /** Client → serveur : où est la pointe du couteau, par rapport au corps ; puis, pour une coupe, les points de l'entaille. */
@@ -449,7 +454,12 @@ public final class Corps {
                 return;
             }
             if (g.etat() == FRAPPE) {
-                player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.AXE_STRIP, SoundSource.PLAYERS, 0.9F, 0.7F);
+                CompoundTag d = body.getPersistentData();
+                if (g.points().size() < 9 || !d.contains(PARTS) || d.getInt(TRANCHES) >= d.getInt(PARTS)) return;
+                float avant = d.getFloat(ENTAILLE);
+                d.putFloat(ENTAILLE, Math.clamp(g.points().get(7), avant, Math.min(1F, avant + 0.55F)));
+                boolean os = g.points().get(8) > 1.5F;
+                player.level().playSound(player, body.getX(), body.getY(), body.getZ(), os ? SoundEvents.BONE_BLOCK_BREAK : SoundEvents.AXE_STRIP, SoundSource.PLAYERS, 0.9F, 0.7F);
                 player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 0.6F, 0.8F);
             }
             if (g.etat() == COUPE) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.8F, 1.1F);

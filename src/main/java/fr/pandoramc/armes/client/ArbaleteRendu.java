@@ -44,6 +44,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
@@ -69,8 +70,8 @@ public final class ArbaleteRendu {
 
     /** Ce qu'on voit d'un joueur, suivi à chaque tick. Les valeurs avec un O sont celles du tick d'avant. */
     private static final class Vue {
-        /** Corde tirée ; penché pour armer ; carreau en route ; main occupée par le carreau ; en joue ; arme bien en main. */
-        float d, dO, pied, piedO, q, qO, main, mainO, vise, viseO, prise = 1, priseO = 1;
+        /** Corde tirée ; penché pour armer ; carreau en route ; main occupée par le carreau ; en joue ; arme en travers pour courir ; arme bien en main. */
+        float d, dO, pied, piedO, q, qO, main, mainO, vise, viseO, court, courtO, prise = 1, priseO = 1;
         int phase, lache = -1000;
         @Nullable Matrix4f place;
     }
@@ -147,15 +148,18 @@ public final class ArbaleteRendu {
      * @param q carreau : 0 aucun, 1 posé
      */
     private static void dessiner(ItemStack arme, float d, float q, float vibre, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        ArcRendu.piece("arbalete_corps", new Matrix4f(), pose, buffers, light, overlay);
+        boolean ferraille = Arbalete.Sorte.de(arme) == Arbalete.Sorte.FERRAILLE;
+        ArcRendu.piece(ferraille ? "arbalete_ferraille_corps" : "arbalete_corps", new Matrix4f(), pose, buffers, light, overlay);
         // Le mécanisme de l'arc, couché : son haut va vers la droite.
         pose.pushPose();
-        pose.translate(0, YB, 0);
+        float yb = ferraille ? 1.25F : YB;   // les lames sont larges : plus bas, elles ne cachent pas la pointe du carreau
+        pose.translate(0, yb, 0);
         pose.mulPose(new Quaternionf().rotationZ(-Mth.HALF_PI));
-        Vector3f n = new Vector3f(YB - YR + vibre * 0.4F, 0, corde(d).z + vibre);
+        Vector3f n = new Vector3f(yb - YR + vibre * 0.4F, 0, corde(d).z + vibre);
+        if (ferraille) ArcRendu.lames(!Arc.cordeCassee(arme), n, d, pose, buffers, light, overlay);
         Vector3f[] axes = {new Vector3f(0, Mth.lerp(d, 9.9F, 7.7F), Mth.lerp(d, -10.8F, -8.3F)), null};
         axes[1] = new Vector3f(axes[0]).mul(1, -1, 1);
-        ArcRendu.mecanisme("arc_", !Arc.cordeCassee(arme), n, 4.2F, -14.8F, axes, new float[] {9.9F, 9.9F}, new Vector3f(0.9F, 0, -6), 0.24F, false,
+        if (!ferraille) ArcRendu.mecanisme("arc_", !Arc.cordeCassee(arme), n, 4.2F, -14.8F, axes, new float[] {9.9F, 9.9F}, new Vector3f(0.9F, 0, -6), 0.24F, false,
                 pose, buffers, light, overlay);
         pose.popPose();
         int reste = arme.getOrDefault(Arc.CARQUOIS.get(), 0) - (q > 0 && q < 1 ? 1 : 0);
@@ -189,13 +193,16 @@ public final class ArbaleteRendu {
             v.mainO = v.main;
             v.viseO = v.vise;
             v.priseO = v.prise;
+            v.courtO = v.court;
+            v.court = Mth.clamp(v.court + (p.isSprinting() && !sert ? 0.14F : -0.18F), 0, 1);
             v.phase = etat.phase();
             float t = sert ? Math.max(0, p.getTicksUsingItem() - etat.depuis()) : 0;
             boolean arme = sert && v.phase == Arbalete.DETENDUE, charge = sert && v.phase == Arbalete.ARMEE;
-            float a = t / Arbalete.v("armer");
+            Arbalete.Sorte sorte = Arbalete.Sorte.de(p.getMainHandItem());
+            float a = t / sorte.v("armer");
             v.d = v.phase > 0 ? 1 : arme ? ArcRendu.doux((a - 0.3F) / 0.65F) : Math.max(0, v.d - 0.2F);
             v.pied = Mth.clamp(v.pied + (arme ? 0.11F : -0.11F), 0, 1);
-            v.q = v.phase == Arbalete.CHARGEE ? 1 : charge ? Math.min(0.99F, t / Arbalete.v("charger")) : 0;
+            v.q = v.phase == Arbalete.CHARGEE ? 1 : charge ? Math.min(0.99F, t / sorte.v("charger")) : 0;
             v.main = Mth.clamp(v.main + (charge ? 0.2F : -0.2F), 0, 1);
             v.vise = Mth.clamp(v.vise + (Arbalete.vise(p) && v.pied == 0 ? 0.13F : -0.16F), 0, 1);
             v.prise = PortClient.mainOccupee(p) ? 0 : Math.min(1, v.prise + 0.2F);
@@ -250,28 +257,47 @@ public final class ArbaleteRendu {
                 occupe = ArcRendu.doux(Mth.lerp(part, v.mainO, v.main)), d = Mth.lerp(part, v.dO, v.d), q = Mth.lerp(part, v.qO, v.q), c = claque(p, v);
 
         // Le corps : l'épaule gauche en avant pour viser, penché sur l'arme pour l'armer.
-        float penche = pied * Mth.lerp(d, 0.8F, 0.3F), tour = s * Mth.lerp(vise, 20, 40) * DEG * (1 - pied);
-        float assis = model.riding ? 0 : 1;
+        float penche = pied * Mth.lerp(d, 0.95F, 0.3F), tour = s * Mth.lerp(vise, 20, 40) * DEG * (1 - pied);
+        float assis = model.riding ? 0 : 1, arrete = model.riding || model.crouching ? 0 : 1 - ArcRendu.doux(e.walkAnimation.speed(part) * 2.5F);
         penche *= assis;
-        float accroupi = pied * assis * Mth.lerp(d, 3.4F, 0.6F), bas = accroupi + 12 - 12 * Mth.cos(penche), avant = -12 * Mth.sin(penche);
-        Vector3f cou = new Vector3f(0, model.body.y + bas, model.body.z + avant - 1.2F * vise);
-        Quaternionf buste = new Quaternionf().rotationX(model.body.xRot + penche).rotateY(tour);
+        // En marchant, le buste et l'arme suivent les pas ; en courant, l'arme passe en travers du torse.
+        float allure = Math.min(1, e.walkAnimation.speed(part)) * (model.riding ? 0 : 1) * (1 - pied), pas = e.walkAnimation.position(part) * 0.6662F;
+        float court = ArcRendu.doux(Mth.lerp(part, v.courtO, v.court)) * (1 - pied) * (1 - vise) * (1 - occupe);
+        tour += Mth.cos(pas) * allure * (1 - 0.8F * vise) * 0.12F;
+        // Accroupi, on se redresse le temps d'armer (le jeu dessine alors le corps deux pixels plus bas).
+        float leve = model.crouching ? pied : 0;
+        // Les hanches descendent un peu, et reculent quand on se penche.
+        float flechi = Mth.lerp(pied, (0.1F + 0.25F * vise) * arrete, assis * Mth.lerp(d, 1.6F, 0.8F)), recule = pied * assis * Mth.lerp(d, 1.6F, 0.3F);
+        float bas = flechi + 12 - 12 * Mth.cos(penche), avant = recule - 12 * Mth.sin(penche);
+        Vector3f cou = new Vector3f(0, Mth.lerp(leve, model.body.y, -2) + bas, model.body.z + avant - 1.2F * vise);
+        Quaternionf buste = new Quaternionf().rotationX(model.body.xRot * (1 - leve) + penche).rotateY(tour);
         ArcRendu.tourner(model.body, buste, k);
         model.body.y = Mth.lerp(k, model.body.y, cou.y);
         model.body.z = Mth.lerp(k, model.body.z, cou.z);
-        model.head.y += k * bas;
+        model.head.y = Mth.lerp(k * leve, model.head.y, -2) + k * bas;
         model.head.z += k * (avant - 1.2F * vise);
         model.head.xRot = Mth.lerp(k * pied, model.head.xRot, 0.75F + 0.3F * (1 - d));
         model.head.yRot *= 1 - k * pied;
         model.head.zRot += s * 0.16F * vise * k;
         model.hat.copyFrom(model.head);
-        ModelPart jambe = droitier ? model.rightLeg : model.leftLeg, appui = droitier ? model.leftLeg : model.rightLeg;
-        plier(jambe, -5.5F, accroupi, pied * assis * k);
-        plier(appui, 3, accroupi, pied * assis * k);
+        // Les jambes : un pied devant l'autre pour viser ; pour armer, celui de l'étrier devant et l'autre en appui derrière.
+        for (int i = 0; i < 2; i++) {
+            boolean etrier = i == 0;
+            float cote = etrier ? -s : s;
+            Vector3f hanche = new Quaternionf().rotationY(tour * 0.85F).transform(new Vector3f(cote * 1.9F, 0, 0)).add(0, 0, recule - 1.2F * vise);
+            float debout = etrier ? Mth.lerp(vise, 1.4F, 3.4F) : -Mth.lerp(vise, 1.2F, 2.8F), arme = (etrier ? PIED : Mth.lerp(d, 6, 3.4F)) - recule;
+            appui(etrier == droitier ? model.rightLeg : model.leftLeg, hanche, tour * (etrier ? 0.9F : 0.3F) - cote * 0.12F * pied * i,
+                    Mth.lerp(pied, debout, arme), flechi, 12 - 2 * leve, k * Math.max(arrete, pied * assis));
+        }
 
         // L'arme : trois tenues, mélangées.
         Quaternionf ou = vers(new Vector3f(0.8F * s, 0.42F, -0.5F), new Vector3f(0, -1, -0.25F));
         Vector3f pos = new Vector3f(-2.8F * s, 6.8F, -4.8F).add(0, cou.y - bas, 0);
+        ou.slerp(vers(new Vector3f(0.78F * s, -0.36F, -0.5F), new Vector3f(0.2F * s, -0.3F, -1)), court);
+        pos.lerp(new Vector3f(-2.6F * s, 8.2F + cou.y - bas, -4.8F), court);
+        // Deux petits rebonds par foulée, et un balancement d'un côté à l'autre.
+        pos.add(0.5F * allure * (1 - vise) * Mth.cos(pas), (0.35F + 0.5F * court) * allure * (1 - 0.6F * vise) * Mth.cos(2 * pas), 0);
+        ou.rotateZ(0.06F * (1 + court) * allure * (1 - vise) * Mth.cos(pas));
         Quaternionf charge = vers(new Vector3f(0.45F * s, 0.1F, -0.9F), new Vector3f(0, -1, 0));
         ou.slerp(charge, occupe);
         pos.lerp(new Vector3f(-2.6F * s, 6 + cou.y - bas, -4.2F), occupe);
@@ -279,9 +305,11 @@ public final class ArbaleteRendu {
         Vector3f oeil = tete.transform(new Vector3f(-2.3F * s, -3.7F, -4.7F + 1.2F * c)).add(0, model.head.y, model.head.z);
         ou.slerp(epaule, vise);
         pos.lerp(oeil.sub(epaule.transform(new Vector3f(0, 4.5F, 6.5F)).mul(ECH3)), vise);
-        Quaternionf debout = vers(new Vector3f(0, 1, 0), new Vector3f(0, -0.12F, -1));
-        ou.slerp(debout, pied);
-        pos.lerp(new Vector3f(-1.9F * s, 24 - 20.6F * ECH3, -7.6F), pied);
+        // Debout sur son étrier, la crosse vers l'avant pour laisser la place au buste penché.
+        float incline = Mth.lerp(d, 25, 10) * DEG;
+        Vector3f canon = new Vector3f(0, Mth.cos(incline), Mth.sin(incline));
+        ou.slerp(vers(canon, new Vector3f(0, 0, -1)), pied);
+        pos.lerp(new Vector3f(-1.9F * s, 24 - 2 * leve, PIED).sub(canon.mul(20.6F * ECH3)), pied);
         Matrix4f arme = new Matrix4f().translation(pos).rotate(ou).scale(ECH3);
 
         for (int i = 0; i < 2; i++) {
@@ -297,12 +325,19 @@ public final class ArbaleteRendu {
                 .rotate(simple.getUnnormalizedRotation(new Quaternionf()).slerp(ou, k)).scale(ECH3 * PX);
     }
 
-    /** Jambe pliée au genou : le pied reste au sol, avancé de {@code -z} pixels, quand les hanches descendent. */
-    private static void plier(ModelPart jambe, float z, float bas, float k) {
+    /** Où se pose le pied de l'étrier, devant les hanches, en pixels. */
+    private static final float PIED = -4.6F;
+
+    /** Jambe pliée au genou, le pied au sol à {@code z} pixels derrière sa hanche, quand les hanches sont descendues de {@code bas}. */
+    private static void appui(ModelPart jambe, Vector3f hanche, float tour, float z, float bas, float haut, float k) {
         if (k <= 0) return;
         float y = 12 - bas, genou = 2 * (float) Math.acos(Math.min(1, Mth.sqrt(y * y + z * z) / 12));
         jambe.xRot = Mth.lerp(k, jambe.xRot, (float) Mth.atan2(z, y) - genou / 2);
-        jambe.y += bas * k;
+        jambe.yRot = Mth.lerp(k, jambe.yRot, tour);
+        jambe.zRot = Mth.lerp(k, jambe.zRot, 0);
+        jambe.x = Mth.lerp(k, jambe.x, hanche.x);
+        jambe.y = Mth.lerp(k, jambe.y, haut + bas);
+        jambe.z = Mth.lerp(k, jambe.z, hanche.z);
         Genou.plier(jambe, genou * k);
     }
 
@@ -388,6 +423,14 @@ public final class ArbaleteRendu {
         }
     }
 
+    /** Un pied dans l'étrier, on ne marche pas. */
+    @SubscribeEvent
+    public static void onMarche(MovementInputUpdateEvent event) {
+        if (!(event.getEntity() instanceof LocalPlayer p) || !Arbalete.utilise(p) || Arbalete.etat(p.getUseItem()).phase() != Arbalete.DETENDUE || p.isPassenger()) return;
+        event.getInput().forwardImpulse = event.getInput().leftImpulse = 0;
+        event.getInput().jumping = false;
+    }
+
     /** On se concentre sur la cible : léger rapprochement. */
     @SubscribeEvent
     public static void onZoom(ComputeFovModifierEvent event) {
@@ -441,7 +484,7 @@ public final class ArbaleteRendu {
         boolean vise = Arbalete.vise(p);
         if (vise) {
             float t = p.tickCount + ArcRendu.partiel(), ampleur = (0.10F + (float) Math.min(0.5, p.getDeltaMovement().horizontalDistance() * 5))
-                    * (p.isCrouching() ? 0.4F : 1) * Arbalete.v("tremble") / 100F;
+                    * (p.isCrouching() ? 0.4F : 1) * Arbalete.Sorte.de(p.getUseItem()).v("tremble") / 100F;
             x = ampleur * (Mth.sin(t * 0.071F) + 0.5F * Mth.sin(t * 0.19F + 1));
             y = ampleur * (Mth.sin(t * 0.059F + 2) + 0.4F * Mth.sin(t * 0.17F));
         }

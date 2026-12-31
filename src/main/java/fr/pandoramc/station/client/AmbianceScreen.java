@@ -8,8 +8,10 @@ import java.util.function.IntConsumer;
 import fr.pandoramc.rendu.RenduReglages;
 import fr.pandoramc.rendu.RenduReglages.Page;
 import fr.pandoramc.rendu.RenduReglages.Param;
+import fr.pandoramc.rendu.VueLointaine;
 import fr.pandoramc.rendu.client.RenduClient;
 import fr.pandoramc.rendu.client.RenduPack;
+import fr.pandoramc.rendu.client.VueClient;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -159,13 +161,14 @@ public class AmbianceScreen extends Screen {
 
     /** Réglages de ce seul joueur : le rendu réaliste demande une bonne carte graphique. */
     private int monEcran(GuiGraphics g, int x, int y, int w) {
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Seulement pour toi, pas pour le serveur.", w)), x, y, DOUX, false);
+        y += 14;
+        if (VueLointaine.disponible()) y = choix(g, "Vue au loin", VueClient.CHOIX, x, y, w, VueClient.choix(), VueClient::choix);
         if (!RenduPack.disponible()) {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Rendu réaliste pas encore installé :", w)), x, y, GRIS, false);
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, "relance le jeu pour l'avoir.", w)), x, y + 11, GRIS, false);
             return y + 24;
         }
-        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Seulement pour toi, pas pour le serveur.", w)), x, y, DOUX, false);
-        y += 14;
         boolean actif = RenduPack.actif();
         interrupteur(g, "Rendu réaliste", x, y, w, actif, () -> RenduPack.activer(!actif));
         y += 22;

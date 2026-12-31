@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -112,7 +113,7 @@ public final class RenduClient {
             float somme = 0;
             // L'eau compte comme le sol. Pas encore chargé, ou vide : la hauteur du joueur. (Ne pas prendre getSeaLevel : 63 même en monde plat.)
             for (int k = 0; k < 4; k++) {
-                int y = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0 + x * PAS + (k & 1) * 4 - 2, z0 + z * PAS + (k >> 1) * 4 - 2);
+                int y = hauteurSol(mc.level, x0 + x * PAS + (k & 1) * 4 - 2, z0 + z * PAS + (k >> 1) * 4 - 2);
                 somme += y > mc.level.getMinBuildHeight() ? y : p.getY() - 2;
             }
             h[x * POINTS + z] = somme / 4;
@@ -120,6 +121,17 @@ public final class RenduClient {
         solX = x0;
         solZ = z0;
         sol = h;
+    }
+
+    /** Dessus du sol, sans les arbres. (La carte MOTION_BLOCKING_NO_LEAVES n'est jamais envoyée au joueur : elle est vide ici.) */
+    private static int hauteurSol(ClientLevel level, int x, int z) {
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), bas = Math.max(level.getMinBuildHeight(), y - 40);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, y - 1, z);
+        for (; pos.getY() > bas; pos.move(0, -1, 0)) {
+            var bloc = level.getBlockState(pos);
+            if (!bloc.getFluidState().isEmpty() || bloc.blocksMotion() && !bloc.is(BlockTags.LEAVES) && !bloc.is(BlockTags.LOGS)) return pos.getY() + 1;
+        }
+        return y;
     }
 
     /** Blocs qui éclairent autour du joueur ; ceux qui se touchent comptent pour un seul. */
