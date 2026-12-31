@@ -1,0 +1,23 @@
+{
+  "name": "Boisson énergisante",
+  "description": "Goût chimique, effet immédiat.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.1,
+    "drink": true,
+    "thirst": 3,
+    "expiryDays": 0,
+    "effects": [
+      {
+        "effect": "minecraft:speed",
+        "level": 2,
+        "duration": 45,
+        "chance": 100
+      }
+    ]
+  },
+  "keepDisplay": true
+}

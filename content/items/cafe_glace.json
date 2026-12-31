@@ -1,0 +1,23 @@
+{
+  "name": "Café glacé",
+  "description": "Pour tenir le tour de garde.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 1,
+    "saturation": 0.1,
+    "drink": true,
+    "thirst": 4,
+    "expiryDays": 0,
+    "effects": [
+      {
+        "effect": "minecraft:speed",
+        "level": 1,
+        "duration": 60,
+        "chance": 100
+      }
+    ]
+  },
+  "keepDisplay": true
+}
