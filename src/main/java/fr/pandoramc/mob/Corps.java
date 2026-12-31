@@ -69,7 +69,7 @@ public final class Corps {
     /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
     private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini",
             TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose",
-            PRIS = "pandoramc_pris", ENTAILLE = "pandoramc_entaille";
+            PRIS = "pandoramc_pris", ENTAILLE = "pandoramc_entaille", GACHE = "pandoramc_gache", NOTE = "pandoramc_note", NOTES = "pandoramc_notes";
     /** Une carcasse vide reste encore une minute ; tant qu'il y a de la viande dessus, dix. */
     private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20;
     /** Le temps minimum d'une tranche. */
@@ -196,6 +196,23 @@ public final class Corps {
         return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(HACHE);
     }
 
+    public static final String DESOSSER = PandoraMC.MODID + ":couteau_a_desosser", SCIE = PandoraMC.MODID + ":scie_de_boucher";
+    /** Les outils de la découpe : la hache va vite mais éclate l'os, le couteau à désosser coupe net la viande, la scie coupe net l'os. */
+    public static final int A_LA_HACHE = 0, AU_COUTEAU = 1, A_LA_SCIE = 2;
+
+    /** Quel outil de découpe c'est ({@link #A_LA_HACHE}…), ou -1. */
+    public static int boucherie(ItemStack stack) {
+        if (stack.isEmpty()) return -1;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        return id.equals(HACHE) ? A_LA_HACHE : id.equals(DESOSSER) ? AU_COUTEAU : id.equals(SCIE) ? A_LA_SCIE : -1;
+    }
+
+    /** Celui qu'il tient, dans une main ou dans l'autre. */
+    public static int boucherie(Player p) {
+        int n = boucherie(p.getMainHandItem());
+        return n >= 0 ? n : boucherie(p.getOffhandItem());
+    }
+
     public static boolean isHuntingKnife(ItemStack stack) {
         return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(HUNTING_KNIFE);
     }
@@ -219,13 +236,13 @@ public final class Corps {
         if (id == null) return;
         Butin.Entry entry = Butin.of(body, id);
         ItemStack held = event.getItemStack();
-        if (isCleaver(held)) {
+        if (boucherie(held) >= 0) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.SUCCESS);
             if (event.getEntity() instanceof ServerPlayer player) decoupe(player, body, entry);
             return;
         }
-        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && held.isEmpty() && !isKnife(event.getEntity().getOffhandItem()) && !isCleaver(event.getEntity().getOffhandItem())) {
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && held.isEmpty() && !isKnife(event.getEntity().getOffhandItem()) && boucherie(event.getEntity().getOffhandItem()) < 0) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.SUCCESS);
             if (!(event.getEntity() instanceof ServerPlayer player) || body.deathTime < 20) return;
@@ -234,7 +251,7 @@ public final class Corps {
             else Portage.prendre(player, body);
             return;
         }
-        if (isCleaver(event.getEntity().getMainHandItem()) || isCleaver(event.getEntity().getOffhandItem())) return;
+        if (boucherie(event.getEntity()) >= 0) return;
         if (!isKnife(held)) {
             // Autre chose en main : un petit rappel, une seule fois (main principale).
             if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && entry.hasSkin()
@@ -269,12 +286,12 @@ public final class Corps {
         PacketDistributor.sendToPlayer(player, new Open(body.getId(), entry.coupes(), isHuntingKnife(held) ? 1 : 0, faits(body, entry), body.getPersistentData().getInt(RATES)));
     }
 
-    private static final String HACHE_DIT = "Sa viande se découpe avec une hache de boucher.";
+    private static final String HACHE_DIT = "Sa viande se découpe avec une hache de boucher, un couteau à désosser ou une scie de boucher.";
 
     /** Clic droit à la hache de boucher : la découpe de la carcasse, tranche par tranche. */
     private static void decoupe(ServerPlayer player, LivingEntity body, Butin.Entry entry) {
         CompoundTag d = body.getPersistentData();
-        String non = !decoupable(body) ? "La hache ne sert à rien ici : prends un couteau."
+        String non = !decoupable(body) ? "Cet outil ne sert à rien ici : prends un couteau."
                 : !d.contains(BILAN) ? "Il faut d'abord dépecer ce corps avec un couteau."
                 : !aViande(body, entry) ? "Il ne reste rien à prendre sur cette carcasse."
                 : ecart(player, body) > PORTEE + DEPASSE ? TROP_LOIN : null;
@@ -301,10 +318,12 @@ public final class Corps {
             if (l == null || id == null || !l.player().equals(player.getUUID()) || body.isRemoved() || !d.contains(PARTS) || t.numero() != d.getInt(TRANCHES)) return;
             int parts = d.getInt(PARTS), k = t.numero();
             if (k >= parts || now - l.since() < MIN_TICKS_PAR_TRANCHE || ecart(player, body) > PORTEE + DEPASSE + 2 * MARGE) return;
-            if (!isCleaver(player.getMainHandItem()) && !isCleaver(player.getOffhandItem())) return;
-            // La hache doit avoir traversé.
+            if (boucherie(player) < 0) return;
+            // La lame doit avoir traversé.
             if (d.getFloat(ENTAILLE) < 0.9F) return;
             d.remove(ENTAILLE);
+            int qualite = Qualite.niveau(Qualite.viande(body) - d.getFloat(GACHE));
+            d.remove(GACHE);
             LOCKS.put(body.getUUID(), new Lock(l.player(), now, 1F, k + 1));
             d.putInt(TRANCHES, k + 1);
             d.putLong(FINI, now);
@@ -318,8 +337,12 @@ public final class Corps {
             List<String> got = new ArrayList<>();
             CompoundTag sac = d.getCompound(PRIS);
             for (ItemStack brut : pris) {
-                ItemStack s = fr.pandoramc.food.Expiry.neuf(brut, d.getLong(JOUR));
-                got.add(s.getCount() + " × " + s.getHoverName().getString());
+                ItemStack s = fr.pandoramc.food.Expiry.neuf(Qualite.pose(brut, qualite), d.getLong(JOUR));
+                got.add(Qualite.dit(s));
+                if (t.bien() && Qualite.de(s) != null) {
+                    d.putInt(NOTE, d.getInt(NOTE) + qualite * s.getCount());
+                    d.putInt(NOTES, d.getInt(NOTES) + s.getCount());
+                }
                 String nom = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
                 if (t.bien()) sac.putInt(nom, sac.getInt(nom) + s.getCount());
                 if (t.bien() && !player.getInventory().add(s)) player.drop(s, false);
@@ -329,7 +352,10 @@ public final class Corps {
                 // C'était la dernière : le compte de tout ce que cette carcasse a donné.
                 List<String> bilan = new ArrayList<>();
                 for (String nom : sac.getAllKeys()) bilan.add(sac.getInt(nom) + " × " + new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(nom))).getHoverName().getString());
-                player.displayClientMessage(Component.literal("Découpe terminée : " + (bilan.isEmpty() ? "rien de bon à garder." : String.join(", ", bilan) + ".")), true);
+                String note = d.getInt(NOTES) == 0 ? "" : ", viande " + Qualite.nom(Math.round(d.getInt(NOTE) / (float) d.getInt(NOTES)));
+                player.displayClientMessage(Component.literal("Découpe terminée" + note + "."), true);
+                // La liste est longue : dans le tchat, elle n'est jamais coupée.
+                player.sendSystemMessage(Component.literal(bilan.isEmpty() ? "Rien de bon à garder sur cette carcasse." : "La carcasse a donné : " + String.join(", ", bilan) + "."));
             } else player.displayClientMessage(Component.literal(!t.bien() ? "Tranche gâchée." : got.isEmpty() ? "Rien de bon dans cette tranche." : "Découpé : " + String.join(", ", got)), true);
             PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
         });
@@ -411,8 +437,9 @@ public final class Corps {
     }
 
     /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va ; TIRE : la peau vient (part enlevée, sens, coupes faites).
-     * À la hache : LEVE (où elle va frapper, puis sa direction et sa hauteur), FRAPPE (idem, elle tombe ; puis de combien elle est à côté, la profondeur de l'entaille après, et ce qu'elle touche : {@link #VIANDE}…). */
-    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5, LEVE = 6, FRAPPE = 7;
+     * À la hache : LEVE (où elle va frapper, puis sa direction et sa hauteur), FRAPPE (idem, elle tombe ; puis de combien elle est à côté, la profondeur de l'entaille après, et ce qu'elle touche : {@link #VIANDE}…).
+     * Au couteau à désosser et à la scie : SCIE_VA (comme FRAPPE, avec où en est le va-et-vient à la place de la hauteur). */
+    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5, LEVE = 6, FRAPPE = 7, SCIE_VA = 8;
     /** Ce que touche la hache : la viande au bon endroit, à côté du trait, l'os qui casse, l'os qui résiste. */
     public static final int VIANDE = 0, A_COTE = 1, OS = 2, RESISTE = 3;
     private static final StreamCodec<ByteBuf, List<Float>> POINTS = ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(18));
@@ -443,7 +470,7 @@ public final class Corps {
 
     private static void handleGeste(Geste g, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player) || g.etat() < BOUGE || g.etat() > FRAPPE || g.etat() == FIN) return;
+            if (!(context.player() instanceof ServerPlayer player) || g.etat() < BOUGE || g.etat() > SCIE_VA || g.etat() == FIN) return;
             if (g.points().isEmpty() || g.points().size() % 3 != 0) return;
             for (float f : g.points()) if (!(Math.abs(f) <= 6)) return;
             if (!(player.serverLevel().getEntity(g.entity()) instanceof LivingEntity body)) return;
@@ -458,9 +485,23 @@ public final class Corps {
                 if (g.points().size() < 9 || !d.contains(PARTS) || d.getInt(TRANCHES) >= d.getInt(PARTS)) return;
                 float avant = d.getFloat(ENTAILLE);
                 d.putFloat(ENTAILLE, Math.clamp(g.points().get(7), avant, Math.min(1F, avant + 0.55F)));
+                int quoi = Math.round(g.points().get(8));
+                d.putFloat(GACHE, d.getFloat(GACHE) + (quoi == A_COTE ? Qualite.ERREUR : quoi == OS ? Qualite.HACHE_OS : quoi == VIANDE ? Qualite.HACHE_VIANDE : 1));
                 boolean os = g.points().get(8) > 1.5F;
                 player.level().playSound(player, body.getX(), body.getY(), body.getZ(), os ? SoundEvents.BONE_BLOCK_BREAK : SoundEvents.AXE_STRIP, SoundSource.PLAYERS, 0.9F, 0.7F);
                 player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 0.6F, 0.8F);
+            }
+            if (g.etat() == SCIE_VA) {
+                CompoundTag d = body.getPersistentData();
+                int outil = boucherie(player);
+                if (g.points().size() < 9 || !d.contains(PARTS) || d.getInt(TRANCHES) >= d.getInt(PARTS) || outil <= A_LA_HACHE) return;
+                if (Math.round(g.points().get(8)) == A_COTE) d.putFloat(GACHE, d.getFloat(GACHE) + Qualite.ERREUR);
+                float avant = d.getFloat(ENTAILLE);
+                boolean os = g.points().get(8) > 1.5F && avant > 0.28F && avant < 0.62F;
+                float apres = os && outil == AU_COUTEAU ? avant : Math.clamp(g.points().get(7), avant, Math.min(1F, avant + 0.12F));
+                d.putFloat(ENTAILLE, apres);
+                if (outil == A_LA_SCIE && !os) d.putFloat(GACHE, d.getFloat(GACHE) + (apres - avant) * Qualite.SCIE_VIANDE);
+                if (player.tickCount % 8 < 2) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), os ? SoundEvents.GRINDSTONE_USE : SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, os ? 0.25F : 0.6F, os ? 1.5F : 0.8F);
             }
             if (g.etat() == COUPE) player.level().playSound(player, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.8F, 1.1F);
             // S'arrêter puis reprendre n'efface pas les ratés.
@@ -524,11 +565,17 @@ public final class Corps {
                 return;
             }
             List<String> got = new ArrayList<>();
+            float moins = Qualite.ERREUR * body.getPersistentData().getInt(RATES) + (isHuntingKnife(player.getMainHandItem()) || isHuntingKnife(player.getOffhandItem()) ? 0 : Qualite.CUISINE);
             for (Butin.Drop d : entry.drops()) {
                 if (!d.skin() || d.quand() == Butin.DECOUPE && decoupable(body) || !Butin.fits(body, d)) continue;
                 ItemStack stack = d.roll(body.getRandom());
                 if (stack.isEmpty()) continue;
-                got.add(stack.getCount() + " × " + stack.getHoverName().getString());
+                boolean peau = Butin.peau(d.item());
+                int qualite = Qualite.niveau((peau ? Qualite.peau(body) : Qualite.viande(body)) - moins);
+                Qualite.pose(stack, qualite);
+                // Une peau sans défaut donne un morceau de plus, une peau abîmée la moitié.
+                if (peau) stack.setCount(qualite == Qualite.PARFAITE ? stack.getCount() + 1 : qualite == Qualite.ABIMEE ? (stack.getCount() + 1) / 2 : stack.getCount());
+                got.add(Qualite.dit(stack));
                 if (!player.getInventory().add(stack)) player.drop(stack, false);
             }
             level.playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 1F, 0.8F);

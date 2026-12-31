@@ -16,6 +16,9 @@ public final class ExpiryTooltip {
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
         ItemStack stack = event.getItemStack();
+        Integer qualite = fr.pandoramc.mob.Qualite.de(stack);
+        if (qualite != null) event.getToolTip().add(Component.literal("Qualité : " + fr.pandoramc.mob.Qualite.nom(qualite) + " " + fr.pandoramc.mob.Qualite.etoiles(qualite))
+                .withStyle(fr.pandoramc.mob.Qualite.couleur(qualite)));
         float frozen = Frozen.amount(stack, Minecraft.getInstance().level);
         FridgeMenu inBox = coldMenu(stack);
         if (frozen > 0F && inBox != null && inBox.size <= Fridges.FREEZER_SIZE && inBox.powered()) {
