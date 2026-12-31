@@ -61,6 +61,10 @@ public final class PeauClient {
         int sangPour = -1, chairTranches = 0;
         /** Tranches de viande enlevées, sur combien. */
         int tranches = 0, parts = 0;
+        /** La tranche en cours : jusqu'où la hache est entrée (0 à 1), de combien le haut s'écarte, et ses faces, coupées à cette profondeur. */
+        float entaille = 0, ecarte = 0, plieA = -1;
+        int plie = -1;
+        List<CarcasseClient.Morceau> bout = List.of(), boutPlie = List.of();
         final CarcasseClient.Reste reste = new CarcasseClient.Reste();
         float[] sang = new float[0];
         @Nullable float[][] profil;
@@ -96,6 +100,11 @@ public final class PeauClient {
             return sens > 0 ? Mth.lerp(f, tronc.u0, tronc.u1) : Mth.lerp(f, tronc.u1, tronc.u0);
         }
 
+        /** Les tranches qui ne tiennent plus au corps, avec celle qu'on est en train de couper. */
+        int parties() {
+            return tranches + (entaille > 0 && tranches < parts ? 1 : 0);
+        }
+
         float tension() {
             return tire;
         }
@@ -108,6 +117,8 @@ public final class PeauClient {
             if (but - peau < 5.0E-4F) peau = but;
             tire += ((now - tireA < 350 ? 1 : 0) - tire) * (1 - (float) Math.exp(-dt / 130F));
             if (tire < 0.004F) tire = 0;
+            float loin = tronc == null || entaille <= 0 ? 0 : Math.min(0.24F, tronc.haut * entaille * (0.14F + 0.26F * entaille));
+            ecarte = loin == 0 ? 0 : ecarte + (loin - ecarte) * (1 - (float) Math.exp(-dt / 70F));
         }
     }
 
@@ -205,6 +216,8 @@ public final class PeauClient {
         if (nouveau) m.peau = m.but;
         m.bilan = e.bilan();
         m.parts = e.parts();
+        if (e.tranches() > m.tranches) m.entaille = e.entaille() / 1000F;
+        else if (e.tranches() == m.tranches) m.entaille = Math.max(m.entaille, e.entaille() / 1000F);
         m.tranches = Math.max(m.tranches, e.tranches());
     }
 
@@ -213,12 +226,78 @@ public final class PeauClient {
     /** Il manque déjà un morceau à ce corps. */
     static boolean entame(int corps) {
         Mort m = MORTS.get(corps);
-        return m != null && m.tranches > 0 && m.parts > 0 && m.tronc != null;
+        return m != null && m.parties() > 0 && m.parts > 0 && m.tronc != null;
     }
 
     static void tranche(int corps, int faites) {
         Mort m = MORTS.get(corps);
-        if (m != null) m.tranches = Math.max(m.tranches, faites);
+        if (m == null || faites <= m.tranches) return;
+        m.tranches = faites;
+        m.entaille = 0;
+    }
+
+    /** Jusqu'où la hache est entrée dans la tranche en cours, de 0 à 1. */
+    static float entaille(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null ? 0 : m.entaille;
+    }
+
+    static void entaille(int corps, float profondeur) {
+        Mort m = MORTS.get(corps);
+        if (m != null) m.entaille = Math.max(m.entaille, profondeur);
+    }
+
+    /** Un gros corps a un os à casser dans chaque tranche. */
+    static boolean gros(int corps) {
+        Mort m = MORTS.get(corps);
+        return m != null && m.tronc != null && m.tronc.haut > 0.42F;
+    }
+
+    /** De combien la hache peut être à côté du trait, en blocs. */
+    static float jeu(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null || m.tronc == null ? 0.1F : Mth.clamp((m.tronc.u1 - m.tronc.u0) * 0.1F, 0.045F, 0.15F);
+    }
+
+    /** Ce point du corps a bougé avec la tranche qui s'ouvre ; null s'il est parti avec elle. */
+    static @Nullable Vector3f suit(int corps, Vector3f p) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null || m.parts <= 0) return p;
+        float sens = m.sens > 0 ? 1 : -1, u = m.tronc.u(p.x, p.z);
+        if ((u - m.limite(m.tranches)) * sens < 0) return null;
+        if (m.entaille <= 0 || (u - m.limite(m.tranches + 1)) * sens > 0) return p;
+        float y = charniere(m);
+        return m.tronc.place(-sens * m.ecarte * Math.max(0, p.y - y) / Math.max(0.02F, m.tronc.haut - y), 0, 0).add(p);
+    }
+
+    /** La direction de la longueur du corps. */
+    static Vector3f enLong(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null || m.tronc == null ? new Vector3f(1, 0, 0) : m.tronc.place(1, 0, 0);
+    }
+
+    /** Où s'arrête le tranchant : au fond de l'entaille. */
+    static float fond(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null || m.tronc == null ? 0 : m.tronc.haut * Math.min(0.9F, m.entaille);
+    }
+
+    /** La hauteur du fond de l'entaille. */
+    private static float charniere(Mort m) {
+        return m.tronc.haut * (1 - Math.min(0.97F, m.entaille));
+    }
+
+    /** Une tranche avec ses deux faces de viande ; un bout de croupe trop court vient avec. */
+    private static List<CarcasseClient.Morceau> bout(Mort m, LivingEntity corps, int k) {
+        if (m.plie == k) return m.bout;
+        Tronc t = m.tronc;
+        float x = m.limite(k), y = m.limite(k + 1);
+        float[] l = CarcasseClient.avecBouts(t, Math.min(x, y), Math.max(x, y));
+        List<CarcasseClient.Morceau> faces = CarcasseClient.morceau(corps, m.reste, t, l[0], l[1]);
+        if (m.peau > 0) faces.add(chair(t, m.modele, l[0], l[1]).m());
+        m.plie = k;
+        m.plieA = -1;
+        return m.bout = faces;
     }
 
     /** Un corps debout, basculé sur le flanc, et la partie qu'on dépèce (null s'il n'a pas quatre pattes) ; {@code v} : voir {@link PortageClient#debout}. */
@@ -306,13 +385,13 @@ public final class PeauClient {
     /** La prochaine coupe : où la hache touche, vers où pointe sa lame, la ligne sur la viande, et où l'autre main s'appuie. */
     record Trait(Vector3f point, Vector3f dir, List<Vector3f> ligne, @Nullable Vector3f appui) {}
 
-    /** {@code vers} : le joueur, par rapport au corps ; {@code cote} : 1 si son autre main est la gauche, -1 si c'est la droite. */
-    static @Nullable Trait trait(int corps, Vector3f vers, float cote) {
+    /** {@code decale} : de combien on est à côté du trait, le long du corps ; {@code vers} : le joueur, par rapport au corps ; {@code cote} : 1 si son autre main est la gauche, -1 si c'est la droite. */
+    static @Nullable Trait trait(int corps, Vector3f vers, float cote, float decale) {
         Mort m = MORTS.get(corps);
         if (m == null || m.tronc == null || m.parts <= 0) return null;
         Tronc t = m.tronc;
         float sens = m.sens > 0 ? 1 : -1, marge = (t.u1 - t.u0) * 0.02F;
-        float u = Mth.clamp(m.limite(Math.min(m.tranches + 1, m.parts)), t.u0 + marge, t.u1 - marge);
+        float u = Mth.clamp(m.limite(Math.min(m.tranches + 1, m.parts)) + decale, t.u0 + marge, t.u1 - marge);
         List<Vector3f> ligne = new ArrayList<>();
         Vector3f haut = null;
         for (int i = 0; i <= 20; i++) {
@@ -331,7 +410,7 @@ public final class PeauClient {
     }
 
     static List<Vector3f> ligne(int corps) {
-        Trait t = trait(corps, new Vector3f(), 1);
+        Trait t = trait(corps, new Vector3f(), 1, 0);
         return t == null ? List.of() : t.ligne();
     }
 
@@ -515,13 +594,13 @@ public final class PeauClient {
 
     /** Les faces du corps, coupées au bord et un peu gonflées. */
     private static CarcasseClient.@Nullable Double chair(Mort m) {
-        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F && m.chairTranches == m.tranches) return null;
+        if (Math.abs(m.chairPour - m.peau) < 1.0E-4F && m.chairTranches == m.parties()) return null;
         m.chairPour = m.peau;
-        m.chairTranches = m.tranches;
-        float debut = m.limite(m.tranches), bord = m.bord();
+        m.chairTranches = m.parties();
+        float debut = m.limite(m.parties()), bord = m.bord();
         // Un corps mal tombé n'est pas bien droit : au départ et à la fin, on prend tout ce qui reste de son tronc.
         if (m.modele != null && m.modele.region != null) {
-            if (m.tranches <= 0) debut = -99 * m.sens;
+            if (m.parties() <= 0) debut = -99 * m.sens;
             if (m.peau >= 1) bord = 99 * m.sens;
         }
         CarcasseClient.Double d = chair(m.tronc, m.modele, m.sens > 0 ? debut : bord, m.sens > 0 ? bord : debut);
@@ -776,10 +855,15 @@ public final class PeauClient {
         }
         while (m.vues < m.tranches && m.parts > 0) {
             Tronc t = m.tronc;
-            float x = m.limite(m.vues), y = m.limite(++m.vues), a = Math.min(x, y), b = Math.max(x, y), vm = (t.v0 + t.v1) / 2;
+            List<CarcasseClient.Morceau> faces = bout(m, corps, m.vues++);
+            float a = Float.MAX_VALUE, b = -a, vm = (t.v0 + t.v1) / 2;
+            for (CarcasseClient.Morceau f : faces) for (int i = 0; i < f.f().length; i += 8) {
+                a = Math.min(a, t.u(f.f()[i], f.f()[i + 2]));
+                b = Math.max(b, t.u(f.f()[i], f.f()[i + 2]));
+            }
             Vector3f c = t.place((a + b) / 2, t.haut / 2, vm);
-            List<CarcasseClient.Morceau> faces = CarcasseClient.morceau(corps, m.reste, t, a, b);
-            if (m.peau > 0) faces.add(chair(t, m.modele, a, b).m());
+            m.bout = m.boutPlie = List.of();
+            m.plie = -1;
             for (CarcasseClient.Morceau f : faces) for (int i = 0; i < f.f().length; i += 8) {
                 f.f()[i] -= c.x;
                 f.f()[i + 1] -= c.y;
@@ -856,13 +940,24 @@ public final class PeauClient {
                 }
             }
             chutes(ps, buffers, m, o, now, lum);
-            if (m.tranches > 0 && m.parts > 0) CarcasseClient.dessine(ps, buffers, corps, m.reste, m.tronc, m.limite(0), m.limite(m.tranches), m.tranches, o, lum);
+            int parties = m.parties();
+            if (parties > 0 && m.parts > 0) CarcasseClient.dessine(ps, buffers, corps, m.reste, m.tronc, m.limite(0), m.limite(parties), parties, o, lum);
+            if (parties > m.tranches) {
+                // La tranche en cours tient encore par le bas : son haut s'écarte.
+                float y = charniere(m);
+                bout(m, corps, m.tranches);
+                if (m.plieA != y) {
+                    m.boutPlie = CarcasseClient.plie(m.bout, y);
+                    m.plieA = y;
+                }
+                CarcasseClient.ecarte(ps, buffers, m.boutPlie, o, m.tronc, y, (m.sens > 0 ? -1 : 1) * m.ecarte / Math.max(0.02F, m.tronc.haut - y), lum);
+            }
             if (m.peau <= 0) continue;
             chair(m);
             VertexConsumer vc = buffers.getBuffer(CHAIR);
             float[] c = m.chair;
             for (int i = 0; i + 8 <= c.length; i += 8) point(ps, vc, o.x + c[i], o.y + c[i + 1], o.z + c[i + 2], c[i + 6], c[i + 7], c[i + 3], c[i + 4], c[i + 5], lum, 0xFFFFFFFF);
-            if (m.peau < 1 && (m.bord() - m.limite(m.tranches)) * (m.sens > 0 ? 1 : -1) > 0) {
+            if (m.peau < 1 && (m.bord() - m.limite(parties)) * (m.sens > 0 ? 1 : -1) > 0) {
                 poils(m, corps);
                 rabat(ps, buffers, m, o, lum);
             }

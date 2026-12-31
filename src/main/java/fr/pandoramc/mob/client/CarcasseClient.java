@@ -136,10 +136,81 @@ public final class CarcasseClient {
             out.add(new Morceau(m.type, p.fini(), i));
         }
         Trace viande = new Trace();
-        tranche(viande, t, a, -1);
-        tranche(viande, t, b, 1);
+        if (a > t.u0() - 1) tranche(viande, t, a, -1);
+        if (b < t.u1() + 1) tranche(viande, t, b, 1);
         out.add(simple(TRANCHE, viande.fini()));
         return out;
+    }
+
+    /** Les deux bouts du corps, avec la croupe et la tête. */
+    static float[] bouts(PeauClient.Tronc t) {
+        float bout0 = Float.MAX_VALUE, bout1 = -Float.MAX_VALUE;
+        for (int i = 0; i < t.n(); i += 3) {
+            float u = t.u(t.faces()[i], t.faces()[i + 2]);
+            bout0 = Math.min(bout0, u);
+            bout1 = Math.max(bout1, u);
+        }
+        return new float[]{bout0, bout1};
+    }
+
+    /** Un bout trop court part avec la tranche d'à côté : ses limites, un peu plus loin que tout. */
+    static float[] avecBouts(PeauClient.Tronc t, float a, float b) {
+        float[] bout = bouts(t);
+        float court = (t.u1() - t.u0()) * 0.25F;
+        return new float[]{a <= t.u0() + 1.0E-3F && a - bout[0] < court ? t.u0() - 10 : a, b >= t.u1() - 1.0E-3F && bout[1] - b < court ? t.u1() + 10 : b};
+    }
+
+    /** Les mêmes faces, coupées à la hauteur {@code y} : on peut écarter le haut sans bouger le bas. */
+    static List<Morceau> plie(List<Morceau> morceaux, float y) {
+        List<Morceau> out = new ArrayList<>();
+        for (Morceau m : morceaux) {
+            float[] f = new float[m.f.length * 2 + 64];
+            int[] e = new int[f.length / 8 * 3];
+            int n = 0;
+            for (int q = 0; q + 4 <= m.f.length / 8; q += 4) {
+                List<float[]> poly = new ArrayList<>();
+                for (int k = q; k < q + 4; k++) poly.add(Arrays.copyOfRange(m.f, k * 8, k * 8 + 8));
+                for (int signe = -1; signe <= 1; signe += 2) {
+                    List<float[]> part = new ArrayList<>();
+                    for (int i = 0; i < 4; i++) {
+                        float[] p = poly.get(i), r = poly.get((i + 1) % 4);
+                        float a = (p[1] - y) * signe, b = (r[1] - y) * signe;
+                        if (a >= 0) part.add(p);
+                        if (a >= 0 != b >= 0) {
+                            float[] v = new float[8];
+                            for (int k = 0; k < 8; k++) v[k] = Mth.lerp(a / (a - b), p[k], r[k]);
+                            part.add(v);
+                        }
+                    }
+                    for (int k = 1; k + 1 < part.size(); k += 2) for (int c = 0; c < 4; c++) {
+                        if (n * 8 + 8 > f.length) {
+                            f = Arrays.copyOf(f, f.length * 2);
+                            e = Arrays.copyOf(e, f.length / 8 * 3);
+                        }
+                        System.arraycopy(part.get(c == 0 ? 0 : Math.min(k + c - 1, part.size() - 1)), 0, f, n * 8, 8);
+                        System.arraycopy(m.i, q * 3, e, n * 3, 3);
+                        n++;
+                    }
+                }
+            }
+            if (n > 0) out.add(new Morceau(m.type, Arrays.copyOf(f, n * 8), Arrays.copyOf(e, n * 3)));
+        }
+        return out;
+    }
+
+    /** Dessine ces faces, le haut (au-dessus de {@code y}) écarté le long du corps de {@code pente} par bloc de hauteur. */
+    static void ecarte(PoseStack ps, MultiBufferSource buffers, List<Morceau> morceaux, Vector3f o, PeauClient.Tronc t, float y, float pente, int lum) {
+        List<Morceau> out = new ArrayList<>();
+        for (Morceau m : morceaux) {
+            float[] f = m.f.clone();
+            for (int i = 0; i < f.length; i += 8) {
+                float d = Math.max(0, f[i + 1] - y) * pente;
+                f[i] += t.ax() * d;
+                f[i + 2] += t.az() * d;
+            }
+            out.add(new Morceau(m.type, f, m.i));
+        }
+        dessine(ps, buffers, out, o, lum);
     }
 
     /** Il ne reste plus de viande : l'échine s'affaisse et les côtes s'étalent au sol ; {@code chute} de 0 à 1. */
@@ -207,12 +278,8 @@ public final class CarcasseClient {
         r.gardeDebout.clear();
         r.numerosGarde.clear();
         // Un bout de croupe trop court part avec la première tranche ; la tête, elle, reste.
-        float bout0 = Float.MAX_VALUE, bout1 = -Float.MAX_VALUE, court = (t.u1() - t.u0()) * 0.25F;
-        for (int i = 0; i < t.n(); i += 3) {
-            float u = t.u(t.faces()[i], t.faces()[i + 2]);
-            bout0 = Math.min(bout0, u);
-            bout1 = Math.max(bout1, u);
-        }
+        float[] bout = bouts(t);
+        float bout0 = bout[0], bout1 = bout[1], court = (t.u1() - t.u0()) * 0.25F;
         boolean sans0 = r.sans0 = a <= t.u0() + 1.0E-3F && a - bout0 < court, sans1 = r.sans1 = b >= t.u1() - 1.0E-3F && bout1 - b < court;
         float va = sans0 ? bout0 - 1 : a, vb = sans1 ? bout1 + 1 : b;
         for (int im = 0; im < r.entier.size(); im++) {
@@ -301,6 +368,7 @@ public final class CarcasseClient {
         float dedans = u - sens * 0.012F;
         Vector3f o = t.place(dedans, y0, vm), n = t.place(sens, 0, 0);
         Vector3f[] bord = new Vector3f[RAYONS];
+        float[] rayon = new float[RAYONS];
         for (int k = 0; k < RAYONS; k++) {
             float a = Mth.TWO_PI * k / RAYONS;
             Vector3f d = t.place(0, Mth.sin(a), Mth.cos(a));
@@ -314,17 +382,42 @@ public final class CarcasseClient {
             float large = (t.v1() - t.v0()) / 2, cos = Math.abs(Mth.cos(a));
             if (cos * loin > large) loin = large / cos;
             if (d.y < 0 && -d.y * loin > y0) loin = y0 / -d.y;
-            bord[k] = d.mul(loin).add(o).add(n.x * 0.012F, 0, n.z * 0.012F);
+            rayon[k] = loin;
+            bord[k] = d;
+        }
+        // Le contour, sans les pointes d'une oreille ou d'une patte ; puis la même image à plat, et une bande de gras tout autour.
+        float gauche = 0.01F, droite = 0.01F, haut = 0.01F, bas = 0.01F;
+        for (int k = 0; k < RAYONS; k++) {
+            float x = rayon[(k + RAYONS - 1) % RAYONS], y = rayon[k], z = rayon[(k + 1) % RAYONS], a = Mth.TWO_PI * k / RAYONS;
+            float r = Math.max(Math.min(x, y), Math.min(Math.max(x, y), z));
+            bord[k].mul(r);
+            droite = Math.max(droite, r * Mth.cos(a));
+            gauche = Math.max(gauche, -r * Mth.cos(a));
+            haut = Math.max(haut, r * Mth.sin(a));
+            bas = Math.max(bas, -r * Mth.sin(a));
         }
         Vector3f c = t.place(u, y0, vm);
+        float gras = Math.clamp(0.035F / Math.max(0.05F, haut), 0.05F, 0.14F);
         for (int k = 0; k < RAYONS; k++) {
             int l = (k + 1) % RAYONS;
-            float a = Mth.TWO_PI * k / RAYONS, b = Mth.TWO_PI * (k + 1) / RAYONS;
+            Vector3f p = bord[k], q = bord[l], pi = new Vector3f(p).mul(1 - gras).add(c), qi = new Vector3f(q).mul(1 - gras).add(c);
+            float[] a = image(t, p, 1 - gras, gauche, droite, haut, bas), b = image(t, q, 1 - gras, gauche, droite, haut, bas);
             out.point(c, n, 0.5F, 0.5F);
-            out.point(bord[k], n, 0.5F + 0.49F * Mth.cos(a), 0.5F - 0.49F * Mth.sin(a));
-            out.point(bord[l], n, 0.5F + 0.49F * Mth.cos(b), 0.5F - 0.49F * Mth.sin(b));
+            out.point(pi, n, a[0], a[1]);
+            out.point(qi, n, b[0], b[1]);
             out.point(c, n, 0.5F, 0.5F);
+            float g0 = k % 2 == 0 ? 0.005F : 0.1F, g1 = 0.105F - g0;
+            out.point(pi, n, g0, 0.05F);
+            out.point(new Vector3f(p).add(c), n, g0, 0.005F);
+            out.point(new Vector3f(q).add(c), n, g1, 0.005F);
+            out.point(qi, n, g1, 0.05F);
         }
+    }
+
+    /** Où tombe ce point du contour dans l'image de la viande en coupe. */
+    private static float[] image(PeauClient.Tronc t, Vector3f p, float k, float gauche, float droite, float haut, float bas) {
+        float v = t.v(p.x, p.z) * k, y = p.y * k;
+        return new float[]{0.5F + 0.47F * v / (v > 0 ? droite : gauche), 0.5F - 0.47F * y / (y > 0 ? haut : bas)};
     }
 
     /** L'échine entre les deux bouts, et les côtes qui descendent jusqu'au sol. */

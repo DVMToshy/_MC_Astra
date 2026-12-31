@@ -79,6 +79,9 @@ public final class DepeceurClient {
     private static final net.minecraft.core.particles.ParticleOptions BOUTS = new net.minecraft.core.particles.ItemParticleOption(
             net.minecraft.core.particles.ParticleTypes.ITEM, new ItemStack(net.minecraft.world.item.Items.BEEF));
 
+    private static final net.minecraft.core.particles.ParticleOptions MORCEAU_OS = new net.minecraft.core.particles.ItemParticleOption(
+            net.minecraft.core.particles.ParticleTypes.ITEM, new ItemStack(net.minecraft.world.item.Items.BONE_MEAL)), ECLATS_OS = new DustParticleOptions(new Vector3f(0.9F, 0.85F, 0.72F), 0.5F);
+
     private static final RenderType TACHES = PeauClient.rendu("taches");
 
     private static final class Geste {
@@ -95,6 +98,8 @@ public final class DepeceurClient {
         @Nullable Vector3f dir;
         float leve = 0.3F, leveBut = 0.3F, leveDe;
         long frappeA = -10_000;
+        /** Ce que va faire le coup qui tombe : son écart, la profondeur après, et ce qu'il touche. */
+        @Nullable Vector3f coup;
         /** De 0 à 1 : il tire sur la peau. */
         float effort = 0;
 
@@ -151,6 +156,12 @@ public final class DepeceurClient {
             return new Vector3f[]{main, new Vector3f(y).mul(taille).add(main), fil};
         }
 
+        /** Le coup résonne jusque dans la tête : les yeux descendent un instant. */
+        double choc() {
+            float d = (Util.getMillis() - frappeA - TOMBE_MS) / 160F;
+            return dir == null || d <= 0 || d >= 1 ? 0 : 0.035 * Mth.sin(d * Mth.PI) * (1 - d);
+        }
+
         /** Le couteau a dérapé : il tremble un instant. */
         float secousse() {
             float d = (Util.getMillis() - derapeA) / DERAPE_MS;
@@ -159,7 +170,7 @@ public final class DepeceurClient {
     }
 
     /** Une entaille : ses points, par rapport au corps, et la direction de sa largeur. */
-    private record Entaille(List<Vector3f> points, Vector3f large) {}
+    private record Entaille(List<Vector3f> points, Vector3f large, boolean hache) {}
 
     /** Par joueur. */
     private static final Map<Integer, Geste> GESTES = new HashMap<>();
@@ -222,11 +233,45 @@ public final class DepeceurClient {
         if (appui != null) g.appui = appui;
     }
 
-    static void frappe() {
+    /** La hache tombe : à {@code ecart} blocs du trait, l'entaille ira jusqu'à {@code profondeur}, et elle touche {@code quoi} ({@link Corps#VIANDE}…). */
+    static void frappe(float ecart, float profondeur, int quoi) {
         Geste g = mien();
         if (g == null || g.but == null || g.dir == null) return;
         g.frappe();
-        envoie(g.corps, Corps.FRAPPE, List.of(g.but, new Vector3f(g.dir.x, g.leveBut, g.dir.z)));
+        g.coup = new Vector3f(ecart, profondeur, quoi);
+        envoie(g.corps, Corps.FRAPPE, List.of(g.but, new Vector3f(g.dir.x, g.leveBut, g.dir.z), g.coup));
+    }
+
+    /** La hache qui tombait touche le corps. */
+    static void touche() {
+        Geste g = mien();
+        if (g != null) touche(g);
+    }
+
+    private static void touche(Geste g) {
+        Vector3f c = g.coup;
+        g.coup = null;
+        Entity corps = g.level.getEntity(g.corps);
+        if (c == null || corps == null) return;
+        int quoi = Math.round(c.z);
+        PeauClient.Trait t = PeauClient.trait(g.corps, new Vector3f(), 1, c.x);
+        List<Vector3f> ligne = t == null ? List.of() : t.ligne();
+        PeauClient.entaille(g.corps, c.y);
+        eclats(g, ligne, quoi == Corps.VIANDE ? 14 : 7);
+        if (quoi >= Corps.OS && !ligne.isEmpty()) {
+            // Des éclats d'os sautent du fond de l'entaille.
+            var r = g.level.random;
+            Vector3f p = t.point();
+            for (int i = 0; i < (quoi == Corps.OS ? 12 : 4); i++) g.level.addParticle(i % 3 == 0 ? MORCEAU_OS : ECLATS_OS, corps.getX() + p.x, corps.getY() + p.y, corps.getZ() + p.z,
+                    (r.nextFloat() - 0.5) * 0.2, 0.1 + r.nextFloat() * 0.12, (r.nextFloat() - 0.5) * 0.2);
+        }
+        if (quoi == Corps.VIANDE || quoi == Corps.OS) return;
+        g.derapeA = Util.getMillis();
+        if (quoi != Corps.A_COTE || ligne.size() < 6) return;
+        // Un coup à côté laisse sa marque dans la viande.
+        List<Vector3f> marque = new ArrayList<>();
+        for (Vector3f p : ligne.subList(ligne.size() / 4, ligne.size() * 3 / 4 + 1)) marque.add(new Vector3f(p).add(0, 0.006F, 0));
+        ENTAILLES.computeIfAbsent(g.corps, k -> new ArrayList<>()).add(new Entaille(marque, PeauClient.enLong(g.corps), true));
     }
 
     static void tremble() {
@@ -316,7 +361,7 @@ public final class DepeceurClient {
             g.leveBut = Mth.clamp(d.y, 0, 1);
             if (v.etat() == Corps.FRAPPE) {
                 g.frappe();
-                eclats(g, PeauClient.ligne(g.corps), 10);
+                g.coup = points.size() > 2 ? points.get(2) : null;
             }
         }
         if (v.etat() == Corps.DERAPE) g.derapeA = Util.getMillis();
@@ -341,7 +386,7 @@ public final class DepeceurClient {
         // Juste au-dessus de la peau, pour qu'on la voie.
         List<Vector3f> t = new ArrayList<>();
         for (Vector3f p : points) t.add(new Vector3f(vers).mul(0.012F).add(p));
-        ENTAILLES.computeIfAbsent(g.corps, c -> new ArrayList<>()).add(new Entaille(t, large.normalize()));
+        ENTAILLES.computeIfAbsent(g.corps, c -> new ArrayList<>()).add(new Entaille(t, large.normalize(), false));
         for (int i = 0; i < 7; i++) {
             Vector3f p = t.get(g.level.random.nextInt(t.size()));
             g.level.addParticle(SANG, corps.getX() + p.x + vers.x * 0.04, corps.getY() + p.y, corps.getZ() + p.z + vers.z * 0.04, 0, 0, 0);
@@ -371,6 +416,7 @@ public final class DepeceurClient {
         for (var e : GESTES.entrySet()) {
             Geste g = e.getValue();
             if (g.fin != Long.MAX_VALUE || !(mc.level.getEntity(e.getKey()) instanceof Player p) || !(mc.level.getEntity(g.corps) instanceof LivingEntity c)) continue;
+            if (!g.moi && g.coup != null && now - g.frappeA >= TOMBE_MS) touche(g);
             // Le corps du joueur reste tourné vers ce qu'il coupe.
             double dx = c.getX() + (g.but == null ? 0 : g.but.x) - p.getX(), dz = c.getZ() + (g.but == null ? 0 : g.but.z) - p.getZ();
             if (dx * dx + dz * dz > 0.01) p.yBodyRot = Mth.approachDegrees(p.yBodyRot, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F, 12F);
@@ -574,7 +620,7 @@ public final class DepeceurClient {
         if (g == null || entity != Minecraft.getInstance().player || entity.isPassenger()) return null;
         // Il se penche sur le corps, et part un peu en arrière quand il tire la peau.
         Vec3 devant = Vec3.directionFromRotation(0, entity.getViewYRot(partiel)).scale(0.2 - 0.1 * g.effort);
-        return position.lerp(entity.getPosition(partiel).add(devant).add(0, OEIL, 0), g.force());
+        return position.lerp(entity.getPosition(partiel).add(devant).add(0, OEIL - g.choc(), 0), g.force());
     }
 
     @SubscribeEvent
@@ -606,11 +652,18 @@ public final class DepeceurClient {
             for (Geste g : GESTES.values()) if (g.corps == e.getKey()) fait = g;
             List<Entaille> liste = e.getValue();
             for (int i = 0; i < liste.size(); i++) {
-                if (PeauClient.partie(e.getKey(), liste.get(i).points().get(liste.get(i).points().size() / 2))) continue;
+                Entaille t = liste.get(i);
+                if (t.hache()) {
+                    // Elle bouge avec la tranche, et part avec elle.
+                    List<Vector3f> points = new ArrayList<>();
+                    for (Vector3f p : t.points()) if ((p = PeauClient.suit(e.getKey(), p)) != null) points.add(p);
+                    if (points.size() < 2) continue;
+                    t = new Entaille(points, t.large(), true);
+                } else if (PeauClient.partie(e.getKey(), t.points().get(t.points().size() / 2))) continue;
                 // La dernière s'ouvre derrière la lame.
-                float ouvert = fait != null && i == liste.size() - 1 ? Mth.clamp((Util.getMillis() - fait.coupeA) / COUPE_MS, 0, 1) : 1;
-                ruban(ps, vc, s, o, liste.get(i), 0.03F, 0, 0xFF4A0A0C, lum, ouvert);
-                ruban(ps, vc, s, o, liste.get(i), 0.014F, 0.004F, 0xFFA3201F, lum, ouvert);
+                float ouvert = fait != null && !t.hache() && i == liste.size() - 1 ? Mth.clamp((Util.getMillis() - fait.coupeA) / COUPE_MS, 0, 1) : 1;
+                ruban(ps, vc, s, o, t, 0.03F, 0, 0xFF4A0A0C, lum, ouvert);
+                ruban(ps, vc, s, o, t, 0.014F, 0.004F, 0xFFA3201F, lum, ouvert);
             }
         }
         buffers.endBatch(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
@@ -659,7 +712,7 @@ public final class DepeceurClient {
         Vector3f fil = vue.transformDirection(new Vector3f(0, -1, 0));
         if (g.dir != null && g.but != null && o != null) {
             // De biais, pour voir la lame derrière la main.
-            Vector3f[] h = g.hache(HACHE, g.leve, 0.75F * cote);
+            Vector3f[] h = g.hache(HACHE, g.leve * 0.8F, 0.75F * cote);
             fil = h[2];
             prise = retour.transformPosition(h[0].add(o));
             prise.x += g.secousse() * 0.03F;

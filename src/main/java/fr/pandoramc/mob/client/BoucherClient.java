@@ -29,47 +29,64 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * La découpe d'une carcasse à la hache de boucher, à genoux devant elle : on maintient le clic, la hache se lève et la jauge monte
- * et descend ; on relâche dans le vert et elle tombe. Un bon coup détache une tranche ; deux mauvais et la tranche est gâchée.
- * On peut s'arrêter en marchant, et reprendre plus tard : les tranches enlevées le restent.
+ * La découpe d'une carcasse à la hache de boucher, à genoux devant elle : on maintient le clic, le bras lève la hache, qui se balance
+ * au-dessus du trait ; on relâche quand elle est haute et juste au-dessus, et elle tombe. Il faut plusieurs coups par tranche : la viande
+ * s'ouvre, l'os casse, puis la tranche se détache. Trois coups à côté et sa viande est gâchée.
+ * On peut s'arrêter en marchant, et reprendre plus tard : les tranches enlevées et l'entaille commencée restent.
  */
 public final class BoucherClient {
-    private static final long LIMITE_MS = 60_000, TOMBE_MS = 110, PAUSE_MS = 520;
-    private static final float DEMI = 0.11F, REPOS = 0.3F;
+    /** Sans un seul coup pendant ce temps, il se relève. */
+    private static final long LIMITE_MS = 60_000, TOMBE_MS = 110, PAUSE_MS = 480;
+    /** Le temps de lever la hache tout en haut, et quand le bras fatigue. */
+    private static final float MONTE_MS = 750, FATIGUE_MS = 2600;
+    private static final float JUSTE = 0.32F, HAUTE = 0.85F, REPOS = 0.3F;
+    private static final int RATES = 3;
 
     private static final class Jeu {
         final int corps, parts;
         final long debut = Util.getMillis();
         final Random hasard = new Random();
-        int faites, rates = 0, bouge = 0;
+        int faites, rates = 0, bouge = 0, quoi = 0;
         boolean relache = false;
-        /** Quand le clic a été pressé, et quand la hache est lâchée ; -1 sinon. */
-        long leveA = -1, lacheA = -1, repos = debut + 500, finA = -1;
-        float force, zone;
+        /** Quand le clic a été pressé, quand la hache est lâchée, et le dernier coup ; -1 sinon. */
+        long leveA = -1, lacheA = -1, repos = debut + 500, finA = -1, coupA = debut;
+        /** Le coup lâché : son écart. Et d'où part le balancement. */
+        float ecart, phase;
+        String dit = "";
 
         Jeu(int corps, int parts, int faites) {
             this.corps = corps;
             this.parts = parts;
             this.faites = faites;
-            zone();
         }
 
-        void zone() {
-            zone = 0.56F + hasard.nextFloat() * 0.3F;
-        }
-
-        /** La jauge monte puis descend, un peu plus vite à chaque tranche. */
-        float jauge(long now) {
+        /** De combien la hache est levée, de 0 à 1. */
+        float force(long now) {
             if (leveA < 0) return 0;
-            float t = (now - leveA) / (1500F * (float) Math.pow(0.93, faites));
-            t -= (float) Math.floor(t);
-            return 1 - Math.abs(2 * t - 1);
+            float t = Math.min(1, (now - leveA) / MONTE_MS);
+            return t * t * (3 - 2 * t);
+        }
+
+        /** De combien elle est à côté du trait, de -1 à 1 : le bras se balance, un peu plus vite à chaque tranche, et de plus en plus s'il attend. */
+        float ecart(long now) {
+            if (leveA < 0) return 0;
+            float t = now - leveA, fatigue = Math.max(0, t - FATIGUE_MS) / 1000F;
+            float e = (float) Math.sin(phase + t / (2200F * (float) Math.pow(0.94, faites)) * Math.PI * 2) * Math.min(1, t / 300F);
+            return Math.clamp(e + Math.min(0.35F, fatigue * 0.12F) * (float) Math.sin(t / 47F), -1, 1);
+        }
+
+        /** Il reste un os à casser, là où en est l'entaille. */
+        boolean os() {
+            float p = PeauClient.entaille(corps);
+            return PeauClient.gros(corps) && p > 0.3F && p < 0.6F;
         }
     }
 
     private static @Nullable Jeu jeu = null;
     /** Le trait de coupe à l'écran. */
-    private static float[][] trait = new float[0][];
+    private static float[][] trait = new float[0][], lame = new float[0][];
+    /** La hache est haute, et au-dessus du trait. */
+    private static boolean juste = false;
 
     private BoucherClient() {}
 
@@ -110,11 +127,11 @@ public final class BoucherClient {
         long now = Util.getMillis();
         if (!(mc.level.getEntity(j.corps) instanceof LivingEntity corps) || !p.isAlive()
                 || Corps.ecart(p, corps) > Corps.PORTEE + Corps.DEPASSE + Corps.MARGE || !Corps.isCleaver(p.getMainHandItem()) && !Corps.isCleaver(p.getOffhandItem())
-                || j.bouge >= 5 || now - j.debut > LIMITE_MS || j.finA >= 0 && now - j.finA > 1700) {
+                || j.bouge >= 5 || now - j.coupA > LIMITE_MS || j.finA >= 0 && now - j.finA > 1700) {
             quitte(j);
             return;
         }
-        PeauClient.Trait t = PeauClient.trait(j.corps, p.position().subtract(corps.position()).toVector3f(), 1);
+        PeauClient.Trait t = PeauClient.trait(j.corps, p.position().subtract(corps.position()).toVector3f(), 1, 0);
         Vec3 cible = t == null ? null : corps.position().add(t.point().x, t.point().y * 0.8, t.point().z);
         DepecageClient.approche(p, now - j.debut < 700 ? Silhouette.place(corps, p) : null, cible, now - j.debut < 700 ? 0.3F : 0.12F);
     }
@@ -138,31 +155,57 @@ public final class BoucherClient {
         event.setSwingHand(false);
     }
 
-    /** La hache touche la viande. */
+    /** La hache est lâchée : ce qu'elle va faire. */
+    private static void lache(Jeu j, long now) {
+        float force = j.force(now), p = PeauClient.entaille(j.corps), jeu = PeauClient.jeu(j.corps);
+        j.ecart = j.ecart(now);
+        boolean os = j.os(), gros = PeauClient.gros(j.corps), haute = force >= HAUTE;
+        if (Math.abs(j.ecart) > JUSTE) {
+            j.quoi = Corps.A_COTE;
+            j.dit = "À côté du trait.";
+            p += 0.05F;
+        } else if (os && !haute) {
+            j.quoi = Corps.RESISTE;
+            j.dit = "L'os résiste : lève la hache plus haut.";
+            p += 0.06F;
+        } else {
+            j.quoi = os ? Corps.OS : Corps.VIANDE;
+            j.dit = os ? "L'os a cédé." : haute ? "" : "Pas assez fort : lève-la plus haut.";
+            float apres = p + (gros ? 0.335F : 0.5F) * (haute ? 1 : 0.6F);
+            // La viande s'arrête à l'os.
+            p = gros && p <= 0.3F ? Math.min(apres, 0.34F) : apres;
+        }
+        // Un coup à côté n'achève jamais une tranche.
+        p = p >= 0.94F ? j.quoi == Corps.A_COTE ? 0.93F : 1 : p;
+        j.leveA = -1;
+        j.lacheA = j.coupA = now;
+        DepeceurClient.frappe(j.ecart * jeu, p, j.quoi);
+    }
+
+    /** Elle touche. */
     private static void frappe(Jeu j) {
-        boolean bien = Math.abs(j.force - j.zone) <= DEMI;
-        if (!bien) j.rates++;
-        son(bien ? SoundEvents.AXE_STRIP : SoundEvents.BONE_BLOCK_HIT, bien ? 0.7F : 0.6F, 0.9F);
+        boolean os = j.quoi >= Corps.OS;
+        if (j.quoi == Corps.A_COTE) j.rates++;
+        son(j.quoi == Corps.VIANDE ? SoundEvents.AXE_STRIP : os ? j.quoi == Corps.OS ? SoundEvents.BONE_BLOCK_BREAK : SoundEvents.BONE_BLOCK_HIT : SoundEvents.SLIME_BLOCK_HIT, 0.7F, 1);
         son(SoundEvents.SLIME_SQUISH, 0.8F, 0.6F);
-        DepeceurClient.eclats(PeauClient.ligne(j.corps), bien ? 14 : 4);
-        if (bien || j.rates >= 2) {
-            PacketDistributor.sendToServer(new Corps.Tranche(j.corps, j.faites, bien));
+        DepeceurClient.touche();
+        if (PeauClient.entaille(j.corps) >= 0.99F) {
+            son(SoundEvents.SLIME_BLOCK_BREAK, 0.6F, 0.9F);
+            PacketDistributor.sendToServer(new Corps.Tranche(j.corps, j.faites, j.rates < RATES));
             j.faites++;
             j.rates = 0;
+            j.dit = "";
+            j.repos += 350;
             PeauClient.tranche(j.corps, j.faites);
             if (j.faites >= j.parts) j.finA = Util.getMillis();
-        } else {
-            DepeceurClient.tremble();
-            Minecraft.getInstance().player.displayClientMessage(Component.literal(j.force < j.zone ? "Pas assez fort." : "Trop fort : la lame a dévié."), true);
         }
-        j.zone();
     }
 
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
         Jeu j = jeu;
-        trait = new float[0][];
+        trait = lame = new float[0][];
         if (j == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || !(mc.level.getEntity(j.corps) instanceof LivingEntity corps)) return;
@@ -175,32 +218,43 @@ public final class BoucherClient {
                 frappe(j);
             }
         } else if (j.leveA < 0) {
-            if (appuie && j.finA < 0 && now >= j.repos) j.leveA = now;
-        } else if (!appuie) {
-            j.force = j.jauge(now);
-            // Un clic trop court ne compte pas : il faut lever la hache.
-            boolean leve = now - j.leveA > 180;
-            j.leveA = -1;
-            if (leve) {
-                j.lacheA = now;
-                DepeceurClient.frappe();
+            if (appuie && j.finA < 0 && now >= j.repos) {
+                j.leveA = now;
+                j.phase = (float) (j.hasard.nextFloat() * Math.PI * 2);
             }
+        } else if (!appuie) {
+            // Un clic trop court ne compte pas : il faut lever la hache.
+            if (now - j.leveA > 200) lache(j, now);
+            else j.leveA = -1;
         }
-        PeauClient.Trait t = PeauClient.trait(j.corps, mc.player.position().subtract(corps.position()).toVector3f(), DepeceurClient.droitier(mc.player) ? 1 : -1);
-        if (t == null) return;
+        // Pendant qu'elle tombe, elle garde son écart ; au repos, elle est sur le trait.
+        float e = j.lacheA >= 0 || now < j.repos - PAUSE_MS + 220 ? j.ecart : j.ecart(now), leve = j.force(now);
+        Vector3f vers = mc.player.position().subtract(corps.position()).toVector3f();
+        float cote = DepeceurClient.droitier(mc.player) ? 1 : -1;
+        PeauClient.Trait t = PeauClient.trait(j.corps, vers, cote, 0), h = PeauClient.trait(j.corps, vers, cote, e * PeauClient.jeu(j.corps));
+        if (t == null || h == null) return;
         // L'autre main ramasse la tranche qui vient de tomber.
         Vector3f prise = j.leveA < 0 && j.lacheA < 0 ? PeauClient.aRamasser(j.corps) : null;
-        DepeceurClient.viseHache(t.point(), t.dir(), j.leveA < 0 ? REPOS : REPOS + (1 - REPOS) * j.jauge(now), prise != null ? prise : t.appui());
+        // Après le coup, la lame reste un instant plantée au fond de l'entaille.
+        boolean plantee = j.lacheA < 0 && now < j.repos - PAUSE_MS + 200;
+        Vector3f point = new Vector3f(h.point()).sub(0, plantee ? PeauClient.fond(j.corps) : 0, 0);
+        DepeceurClient.viseHache(point, t.dir(), REPOS + (1 - REPOS) * leve, prise != null ? prise : t.appui());
         if (j.finA >= 0) return;
         Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
         Vector3f o = corps.getPosition(event.getPartialTick().getGameTimeDeltaPartialTick(false)).subtract(event.getCamera().getPosition()).toVector3f();
-        List<Vector3f> l = t.ligne();
+        trait = ecran(mc, m, o, t.ligne());
+        lame = j.leveA >= 0 && leve > 0.25F ? ecran(mc, m, o, h.ligne()) : new float[0][];
+        juste = Math.abs(e) <= JUSTE && leve >= HAUTE;
+    }
+
+    /** Une ligne du corps, sur l'écran. */
+    private static float[][] ecran(Minecraft mc, Matrix4f m, Vector3f o, List<Vector3f> l) {
         float[][] pts = new float[l.size()][];
         for (int i = 0; i < pts.length; i++) {
             Vector4f v = m.transform(new Vector4f(new Vector3f(l.get(i)).add(o), 1));
             if (v.w > 0.05F) pts[i] = new float[]{(v.x / v.w + 1) / 2 * mc.getWindow().getGuiScaledWidth(), (1 - v.y / v.w) / 2 * mc.getWindow().getGuiScaledHeight()};
         }
-        trait = pts;
+        return pts;
     }
 
     @SubscribeEvent
@@ -209,19 +263,14 @@ public final class BoucherClient {
         Minecraft mc = Minecraft.getInstance();
         if (j == null || j.finA >= 0) return;
         GuiGraphics g = event.getGuiGraphics();
-        long now = Util.getMillis();
-        // Le trait de coupe, en pointillés sur la viande.
-        for (float[] p : trait) if (p != null) g.fill(Math.round(p[0]) - 1, Math.round(p[1]) - 1, Math.round(p[0]) + 1, Math.round(p[1]) + 1, 0xE0FFFFFF);
-        int h = 90, x = g.guiWidth() / 2 + 112, y = (g.guiHeight() - h) / 2 - 6;
-        g.fill(x - 1, y - 1, x + 9, y + h + 1, 0xA0101114);
-        g.fill(x, y, x + 8, y + h, 0x60FFFFFF);
-        int z0 = y + Math.round((1 - j.zone - DEMI) * h), z1 = y + Math.round((1 - j.zone + DEMI) * h);
-        g.fill(x, z0, x + 8, z1, 0xFF3DBA6F);
-        float f = j.lacheA >= 0 || now < j.repos && j.repos - now > PAUSE_MS - 300 ? j.force : j.jauge(now);
-        int k = y + Math.round((1 - f) * h);
-        g.fill(x - 4, k - 1, x + 12, k + 1, 0xFFFFFFFF);
-        String texte = "Tranche " + (j.faites + 1) + "/" + j.parts + "  Ratés " + "●".repeat(j.rates) + "○".repeat(2 - j.rates) + "  ·  "
-                + (j.leveA < 0 ? "maintiens le clic : lève la hache" : "relâche dans le vert");
+        // Le trait de coupe, en pointillés sur la viande, et l'endroit où la hache va tomber.
+        for (float[] p : trait) if (p != null) g.fill(Math.round(p[0]) - 1, Math.round(p[1]) - 1, Math.round(p[0]) + 1, Math.round(p[1]) + 1, 0xB0FFFFFF);
+        for (int i = 0; i + 1 < lame.length; i++) if (lame[i] != null && lame[i + 1] != null) for (int k = 0; k < 4; k++) {
+            int x = Math.round(lame[i][0] + (lame[i + 1][0] - lame[i][0]) * k / 4), y = Math.round(lame[i][1] + (lame[i + 1][1] - lame[i][1]) * k / 4);
+            g.fill(x - 1, y - 1, x + 1, y + 1, juste ? 0xE03DDA6F : 0xD0FFC861);
+        }
+        String texte = "Tranche " + (j.faites + 1) + "/" + j.parts + (j.rates > 0 ? "  ·  Abîmée " + "●".repeat(Math.min(RATES, j.rates)) + "○".repeat(Math.max(0, RATES - j.rates)) : "") + "  ·  "
+                + (j.leveA >= 0 ? "relâche au-dessus du trait" : !j.dit.isEmpty() ? j.dit : j.os() ? "l'os : lève la hache bien haut" : "maintiens le clic : lève la hache");
         g.drawCenteredString(mc.font, texte, g.guiWidth() / 2, g.guiHeight() - 84, 0xFFEDEDED);
     }
 }
