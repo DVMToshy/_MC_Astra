@@ -59,6 +59,46 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         return liquid ? MARMITE : MARMITE_EN_POELE;
     }
 
+    /** Second modèle d'un plat : ses morceaux, posés sur la sauce, qui tournent quand on touille. */
+    private static final String TOP = "_dessus";
+    private static final double TOP_DISTANCE = 32;
+
+    private static boolean hasTop(String model) {
+        return MODELS.contains(model + TOP);
+    }
+
+    /** Ce plat a des morceaux en 3D qui peuvent tourner dans la marmite. */
+    static boolean hasTop(ItemStack dish, boolean liquid) {
+        String name = modelFor(dish, liquid);
+        return name != null && hasTop(name);
+    }
+
+    private static void turn(PoseStack pose, float[] ref, float degrees) {
+        pose.translate(ref[0] / 16f, 0, ref[1] / 16f);
+        pose.mulPose(Axis.YP.rotationDegrees(degrees));
+        pose.translate(-ref[0] / 16f, 0, -ref[1] / 16f);
+    }
+
+    /** Couleur de la sauce, pour les bulles et les gouttes du mini-jeu. */
+    static int sauce(ItemStack dish) {
+        return switch (BuiltInRegistries.ITEM.getKey(dish.getItem()).getPath()) {
+            case "chili_con_carne" -> 0x8E3A1C;
+            case "ragout_de_viande" -> 0x8A5228;
+            case "bol_de_ragout" -> 0x9A6430;
+            case "civet_de_mulot" -> 0x6A2A34;
+            case "ragout_du_boucher" -> 0x96402A;
+            case "soupe_de_legumes" -> 0xE8A048;
+            case "ramen" -> 0xD8A24A;
+            case "mac_and_cheese", "tartiflette" -> 0xF4B434;
+            case "puree_maison" -> 0xF2E2B4;
+            case "hachis_parmentier" -> 0xDCA850;
+            case "compote_de_pommes" -> 0xE0AC54;
+            case "bol_de_riz" -> 0xF2EEE2;
+            case "bol_de_pate" -> 0xE6C064;
+            default -> 0xD65428;
+        };
+    }
+
     /** Pose le modèle : centré en (x, z), son fond au fond de l'ustensile, son dessus au niveau surface (pixels) quand level = 1. */
     private static void place(PoseStack pose, float[] ref, float x, float z, float surface, float s, float level) {
         pose.translate(x / 16f, (surface - (ref[2] - ref[3]) * s) / 16f, z / 16f);
@@ -151,7 +191,15 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             place(pose, ref, spec.x(), spec.z(), spec.height(), s, level);
             // Il crame : le plat noircit petit à petit, puis devient tout noir.
             float dark = pot.burnt() ? 0.8f : pot.scorching() * 0.45f;
-            if (pot.getLevel() != null) drawModel(pot.getLevel(), modelName, quarter, pose, buffers, light, overlay, 1f - dark);
+            if (pot.getLevel() != null) {
+                drawModel(pot.getLevel(), modelName, quarter, pose, buffers, light, overlay, 1f - dark);
+                // Les morceaux tournent doucement pendant la cuisson. De très loin on ne les voit pas : on ne les dessine pas.
+                var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+                if (hasTop(modelName) && pot.getBlockPos().distToCenterSqr(eye) < TOP_DISTANCE * TOP_DISTANCE) {
+                    turn(pose, ref, pot.progress(partialTick) * 90f);
+                    drawModel(pot.getLevel(), modelName + TOP, quarter, pose, buffers, light, overlay, 1f - dark);
+                }
+            }
             pose.popPose();
         } else if (smooth > 0.01f) {
             // Pas de modèle de cuisson pour ce plat : l'objet du plat apparaît au milieu.
@@ -172,16 +220,21 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
 
     /**
      * Le plat dans une marmite seule (modèle « marmite », vue du mini-jeu) : posé au fond, monté jusqu'à level (0 à 1).
-     * La pose est celle du bloc (0 à 1).
+     * swirl : de combien de degrés la cuillère a fait tourner les morceaux. La pose est celle du bloc (0 à 1).
      */
-    public static void drawDish(Level level, ItemStack dish, boolean liquid, float fill, PoseStack pose, MultiBufferSource buffers,
+    public static void drawDish(Level level, ItemStack dish, boolean liquid, float fill, float swirl, PoseStack pose, MultiBufferSource buffers,
                                 int light, int overlay) {
         String name = modelFor(dish, liquid);
         if (name == null || level == null) return;
         float[] box = liquid ? MARMITE : POELE;
         pose.pushPose();
-        place(pose, refFor(name, liquid), box[0], box[1], box[2], 1f, Math.max(0.03f, fill));
+        float[] ref = refFor(name, liquid);
+        place(pose, ref, box[0], box[1], box[2], 1f, Math.max(0.03f, fill));
         drawModel(level, name, 0, pose, buffers, light, overlay, 1f);
+        if (hasTop(name)) {
+            turn(pose, ref, -swirl);
+            drawModel(level, name + TOP, 0, pose, buffers, light, overlay, 1f);
+        }
         pose.popPose();
     }
 

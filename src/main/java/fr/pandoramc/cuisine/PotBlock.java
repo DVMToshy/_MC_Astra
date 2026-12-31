@@ -122,7 +122,7 @@ public class PotBlock extends ContentBlock implements EntityBlock {
                     boolean gamelle = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().equals("gamelle_militaire");
                     if (!player.getAbilities().instabuild) stack.shrink(1);
                     give(player, pot.serve(gamelle));
-                    level.playSound(null, pos, SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.5F, 0.8F);
+                    level.playSound(null, pos, Sons.SERVIR.get(), SoundSource.PLAYERS, 0.8F, 0.95F + level.random.nextFloat() * 0.1F);
                 }
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
             }
@@ -162,7 +162,7 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             if (spec.board()) {
                 level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.4F, 1.4F);
             } else if (spec.liquid()) {
-                level.playSound(null, pos, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.25F, 1.4F + level.random.nextFloat() * 0.3F);
+                level.playSound(null, pos, Sons.PLOUF.get(), SoundSource.BLOCKS, 0.7F, 0.9F + level.random.nextFloat() * 0.25F);
             } else {
                 level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.3F, 1.7F + level.random.nextFloat() * 0.2F);
             }
