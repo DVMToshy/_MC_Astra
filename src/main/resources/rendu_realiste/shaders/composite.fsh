@@ -58,6 +58,11 @@ void main() {
     if (z < 0.56) { c = vec4(0.0, 0.0, 0.0, 1.0); return; }
     vec3 p = versJoueur(versVue(uv, z)), d = normalize(p);
     float dist = z >= 1.0 ? far * 1.1 : length(p);
+#ifdef DISTANT_HORIZONS
+    // brume calculee pres du joueur seulement ; le voile du lointain est dans composite1
+    float zl = texture(dhDepthTex0, uv).r;
+    if (z >= 1.0 && zl < 1.0) dist = min(dist, length(versVueLoin(uv, zl)));
+#endif
     float dehors = smoothstep(0.0, 0.7, float(eyeBrightnessSmooth.y) / 240.0);
     float aube = smoothstep(0.42, 0.0, abs(S.y - 0.02)), nuit = smoothstep(0.02, -0.2, S.y), jour = smoothstep(0.1, 0.45, S.y);
     float force = 0.0022 * jour * pBrumeHeures.y + 0.0130 * aube * (1.0 - 0.6 * nuit) * pBrumeHeures.x + 0.0300 * nuit * pBrumeHeures.z;
@@ -72,7 +77,8 @@ void main() {
         float f = (float(i) + 1.0) / float(N), a = dist * f * f, dt = a - av;
         vec3 q = d * (av + dt * j); av = a;
         vec3 w = q + cameraPosition;
-        float den = densite(q, force) + voile;
+        // La brume reste autour du joueur : au loin elle s'allege, surtout en plein jour, sinon on ne voit rien apres 100 blocs.
+        float den = densite(q, force) * (1.0 - mix(0.65, 0.92, jour) * smoothstep(mix(32.0, 16.0, jour), mix(120.0, 64.0, jour), length(q))) + voile;
         float o = length(q) < shadowDistance ? ombreSimple(q) : dehors;
         vec3 l = cS * ombreNuages(w, D) * o * ph * 1.8 * pLumiere.x + lA;
         float fx = faisceau(q, pFaisceau0, pVers0) + faisceau(q, pFaisceau1, pVers1) + faisceau(q, pFaisceau2, pVers2);

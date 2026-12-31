@@ -19,7 +19,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 
 /**
- * Mods installés à côté de PandoraMC : les armes (TaCZ, Timeless and Classics Zero, et ses addons) et le rendu réaliste (Sodium et Iris).
+ * Mods installés à côté de PandoraMC : les armes (TaCZ, Timeless and Classics Zero, et ses addons) le rendu réaliste (Sodium et Iris) et la vue au loin (Distant Horizons).
  *
  * L'installeur les copie déjà. Pour les joueurs installés avant, PandoraMC les télécharge
  * lui-même dans le dossier mods s'ils manquent : ils seront actifs au prochain lancement du jeu.
@@ -46,6 +46,10 @@ public final class Tacz {
             new Extra("iris", "iris-neoforge-1.8.14-beta.1+mc1.21.1.jar",
                     "https://cdn.modrinth.com/data/YL57xq9U/versions/KduFYu4t/iris-neoforge-1.8.14-beta.1%2Bmc1.21.1.jar",
                     "1bd129cf7bce65d6b1c0543045f0620c98a0f885"),
+            // Distant Horizons : le paysage au loin, dessiné en simplifié (voir rendu/VueLointaine). Aussi sur le serveur, qui l'envoie aux joueurs.
+            new Extra("distanthorizons", "DistantHorizons-3.5.0-1.21.1-fabric-neoforge.jar",
+                    "https://cdn.modrinth.com/data/uCdwusMi/versions/tEprc6zx/DistantHorizons-3.5.0-1.21.1-fabric-neoforge.jar",
+                    "796018fcae060183766e11ae803f8064c722b9e3"),
     };
 
     /** true une fois un mod téléchargé pendant cette partie : il faut relancer le jeu. */

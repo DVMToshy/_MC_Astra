@@ -9,6 +9,9 @@ void main() {
 #ifdef NUAGES
     vec3 d = dirMonde(versVue(uv, 1.0));
     if (d.y < 0.015 || cameraPosition.y > N_BAS || texture(depthtex0, uv).r < 1.0 && textureOffset(depthtex0, uv, ivec2(2)).r < 1.0 && textureOffset(depthtex0, uv, ivec2(-2)).r < 1.0) return;
+#ifdef DISTANT_HORIZONS
+    if (texture(dhDepthTex0, uv).r < 1.0 && textureOffset(dhDepthTex0, uv, ivec2(2)).r < 1.0 && textureOffset(dhDepthTex0, uv, ivec2(-2)).r < 1.0) return;
+#endif
     float a = (N_BAS - cameraPosition.y) / d.y, b = (N_HAUT - cameraPosition.y) / d.y;
     float loin = smoothstep(4200.0, 1200.0, a);
     if (loin <= 0.0) return;
