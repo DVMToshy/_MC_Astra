@@ -127,7 +127,7 @@ public final class Blackjack extends Partie {
                         : Etape.point("Donne une carte à " + sieges[i].nom, lieu(i, "cartes"));
             }
             case ASSURANCE:
-                for (Siege s : sieges) if (s.assurance < 0) return Etape.bouton("Tu as un as : assurance ?", "Continuer");
+                for (Siege s : sieges) if (s.assurance < 0) return Etape.attente("Tu as un as : ils choisissent l'assurance");
                 return Etape.bouton("Tout le monde a répondu", "Continuer");
             case JOUEURS: {
                 if (enCours() == null) return null;
