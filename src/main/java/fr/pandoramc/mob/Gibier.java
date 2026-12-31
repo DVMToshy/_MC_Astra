@@ -237,6 +237,7 @@ public class Gibier extends Rat {
             drops.add(Butin.skin("peau_de_" + nom, 1, petit ? 1 : 2, mutant ? 60 : 100));
             drops.add(Butin.skin("os", 1, petit ? 1 : 3, petit ? 40 : 80));
             if (!petit) drops.add(Butin.skin("tendons", 1, 2, 50));
+            if (!mutant && (e.origine() == Espece.SANGLIER || e.origine() == Espece.CASTOR)) drops.add(Butin.GRAISSE);
             switch (e.origine()) {
                 case CERF -> drops.add(Butin.skin("bois_de_cerf", 1, mutant ? 1 : 2, 100));
                 case SANGLIER -> drops.add(Butin.skin("defense_de_sanglier", 1, mutant ? 4 : 2, 80));

@@ -1,0 +1,23 @@
+{
+  "name": "Brochettes crues de sanglier",
+  "description": "Prêtes à passer sur le grill.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 3,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 30
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "brochettes_de_sanglier",
+    "duree": 30
+  }
+}
