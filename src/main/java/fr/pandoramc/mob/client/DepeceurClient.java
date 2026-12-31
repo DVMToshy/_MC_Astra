@@ -115,6 +115,10 @@ public final class DepeceurClient {
         @Nullable Vector3f scie;
         /** Ce que va faire le coup qui tombe : son écart, la profondeur après, et ce qu'il touche. */
         @Nullable Vector3f coup;
+        /** À main nue, il ramasse les os : quand il a pris le dernier (0 : pas encore), et lequel il vise. */
+        boolean ramasse = false;
+        long prisA = 0;
+        int pris = 0;
         /** De 0 à 1 : il tire sur la peau. */
         float effort = 0;
 
@@ -461,6 +465,22 @@ public final class DepeceurClient {
         if (g.but != null) envoie(g.corps, Corps.DERAPE, List.of(g.but));
     }
 
+    /** Sa main va à l'os, puis le ramène contre lui. */
+    private static void vaOs(Geste g, Player p, Entity corps) {
+        Vector3f os = PeauClient.prochainOs(g.corps, g.pris % 2 == 0);
+        boolean ramene = ramene(g);
+        if (ramene) {
+            Vec3 moi = p.position().add(Vec3.directionFromRotation(0, p.yBodyRot).scale(0.45)).subtract(corps.position());
+            os = new Vector3f((float) moi.x, (float) moi.y + 0.55F, (float) moi.z);
+        }
+        g.but = os;
+    }
+
+    /** Il vient d'en prendre un, il l'a encore dans la main. */
+    private static boolean ramene(Geste g) {
+        return g.prisA > 0 && Util.getMillis() - g.prisA < 230;
+    }
+
     static void finit() {
         Geste g = mien();
         if (g != null) g.fin = Util.getMillis();
@@ -480,10 +500,26 @@ public final class DepeceurClient {
 
     public static void recevoir(Corps.Vue v) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null || v.joueur() == mc.player.getId()) return;
+        if (mc.level == null || mc.player == null || v.joueur() == mc.player.getId() && v.etat() != Corps.RAMASSE && v.etat() != Corps.FIN) return;
         Geste g = GESTES.get(v.joueur());
+        // Le serveur ne nous parle de nous que pour les os.
+        if (v.joueur() == mc.player.getId() && v.etat() == Corps.FIN && g != null && !g.ramasse) return;
         if (v.etat() == Corps.FIN) {
             if (g != null) g.fin = Math.min(g.fin, Util.getMillis());
+            return;
+        }
+        if (v.etat() == Corps.RAMASSE) {
+            boolean moi = v.joueur() == mc.player.getId();
+            if (g == null || g.corps != v.entity() || g.fin != Long.MAX_VALUE) GESTES.put(v.joueur(), g = new Geste(mc.level, v.entity(), moi));
+            g.ramasse = true;
+            g.nouvelles = Util.getMillis();
+            if (v.points().getFirst() > 0.5F) {
+                g.prisA = Util.getMillis();
+                g.pris++;
+                Entity corps = mc.level.getEntity(g.corps);
+                if (corps != null && g.pointe != null) for (int i = 0; i < 3; i++)
+                    eclat(MORCEAU_OS, 0.5F, corps.getX() + g.pointe.x, corps.getY() + g.pointe.y, corps.getZ() + g.pointe.z, 0, 0.05, 0);
+            }
             return;
         }
         List<Vector3f> points = new ArrayList<>();
@@ -569,6 +605,13 @@ public final class DepeceurClient {
         for (var e : GESTES.entrySet()) {
             Geste g = e.getValue();
             if (g.fin != Long.MAX_VALUE || !(mc.level.getEntity(e.getKey()) instanceof Player p) || !(mc.level.getEntity(g.corps) instanceof LivingEntity c)) continue;
+            if (g.ramasse) {
+                vaOs(g, p, c);
+                if (g.moi) DepecageClient.approche(mc.player, null, c.position().add(new Vec3(PeauClient.prochainOs(g.corps, true).add(PeauClient.prochainOs(g.corps, false)).mul(0.5F))), 0.2F);
+                double ox = c.getX() - p.getX(), oz = c.getZ() - p.getZ();
+                if (ox * ox + oz * oz > 0.01) p.yBodyRot = Mth.approachDegrees(p.yBodyRot, (float) (Mth.atan2(oz, ox) * Mth.RAD_TO_DEG) - 90F, 12F);
+                continue;
+            }
             // Le corps du joueur reste tourné vers ce qu'il coupe.
             double dx = c.getX() + (g.but == null ? 0 : g.but.x) - p.getX(), dz = c.getZ() + (g.but == null ? 0 : g.but.z) - p.getZ();
             if (dx * dx + dz * dz > 0.01) p.yBodyRot = Mth.approachDegrees(p.yBodyRot, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F, 12F);
@@ -635,9 +678,14 @@ public final class DepeceurClient {
         float cote = droitier ? -1 : 1;
         Vector3f pointe = g.pointe != null && corps != null ? modele(player, corps, g.pointe, partiel) : new Vector3f(2 * cote, 19, -12);
         pointe.x += g.secousse() * 1.6F;
-        // À la hache, c'est le manche qu'il va chercher.
+        // À la hache, c'est le manche qu'il va chercher ; à main nue, sa main va droit à l'os.
         Vector3f manche = null, posee = null;
         float penche = REPOS;
+        if (g.ramasse && corps != null) {
+            manche = new Vector3f(pointe);
+            posee = modele(player, corps, PeauClient.prochainOs(g.corps, true).add(PeauClient.prochainOs(g.corps, false)).mul(0.5F), partiel);
+            while (penche < 1.15F && DefibrillateurClient.epaule(tient, penche, 0).distance(posee) > BRAS + 0.5F) penche += 0.03F;
+        }
         if (g.dir != null && g.but != null && corps != null) {
             manche = modele(player, corps, g.hache(g.leve, 0)[0], partiel);
             manche.x += g.secousse() * 1.2F;
@@ -663,7 +711,7 @@ public final class DepeceurClient {
         g.penche = penche = g.penche < 0 ? penche : Mth.lerp(1 - (float) Math.exp(-g.dt / 110), g.penche, penche);
         if (posee != null) {
             // Trop loin de la viande : il s'avance sur les genoux, et la hache tombe bien sur le trait.
-            float reste = Mth.clamp(DefibrillateurClient.epaule(tient, penche, 0).distance(posee) - BRAS + POING, 0, g.outil == Corps.AU_COUTEAU ? 13 : 9);
+            float reste = Mth.clamp(DefibrillateurClient.epaule(tient, penche, 0).distance(posee) - BRAS + POING, 0, g.ramasse || g.outil == Corps.AU_COUTEAU ? 13 : 9);
             g.avance = avance = Mth.lerp(1 - (float) Math.exp(-g.dt / 110), g.avance, reste);
             manche.z += avance;
             pointe.z += avance;
@@ -717,6 +765,7 @@ public final class DepeceurClient {
 
     /** Vrai si le couteau est dans sa main droite. */
     static boolean droitier(Player p) {
+        if (couteau(p).isEmpty()) return p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
         return outil(p.getMainHandItem()) == (p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
     }
 
@@ -725,7 +774,7 @@ public final class DepeceurClient {
     }
 
     private static ItemStack couteau(Player p) {
-        return outil(p.getMainHandItem()) ? p.getMainHandItem() : p.getOffhandItem();
+        return outil(p.getMainHandItem()) ? p.getMainHandItem() : outil(p.getOffhandItem()) ? p.getOffhandItem() : ItemStack.EMPTY;
     }
 
     /** Le couteau, de la main à la pointe ; {@code taille} : ce que vaut un bloc du modèle de l'objet. */
@@ -821,6 +870,11 @@ public final class DepeceurClient {
         for (Geste g : GESTES.values()) if (!g.moi && g.coup != null && g.level == mc.level && Util.getMillis() - g.frappeA >= TOMBE_MS) touche(g);
         PeauClient.dessine(event.getPoseStack(), mc.renderBuffers().bufferSource(), event.getCamera().getPosition(), event.getPartialTick().getGameTimeDeltaPartialTick(true));
         mc.renderBuffers().bufferSource().endBatch();
+        for (Geste g : GESTES.values()) if (g.ramasse && ramene(g) && g.pointe != null && g.level == mc.level && mc.level.getEntity(g.corps) instanceof LivingEntity c) {
+            Vector3f la = c.getPosition(event.getPartialTick().getGameTimeDeltaPartialTick(true)).subtract(event.getCamera().getPosition()).toVector3f().add(g.pointe);
+            CarcasseClient.baton(event.getPoseStack(), mc.renderBuffers().bufferSource(), la, new Vector3f(g.pris % 2 == 0 ? 0.6F : -0.5F, 0.35F, 0.6F).normalize(), Mth.clamp(c.getBbWidth() * 0.4F, 0.14F, 0.42F),
+                    LevelRenderer.getLightColor(mc.level, BlockPos.containing(c.getX(), c.getY() + 0.5, c.getZ())));
+        }
         if (GESTES.isEmpty() && ENTAILLES.isEmpty()) return;
         float partiel = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         Vec3 camera = event.getCamera().getPosition();
@@ -905,6 +959,10 @@ public final class DepeceurClient {
             prise.y -= bas;
             pointe = retour.transformPosition(h[1].add(o));
             pointe.y -= bas;
+        }
+        if (g.ramasse) {
+            prise = new Vector3f(pointe);
+            prise.y -= bas;
         }
         PlayerRenderer rendu = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
         // Le poing se referme autour du manche : le bras va un peu plus loin que lui.

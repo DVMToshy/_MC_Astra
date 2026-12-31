@@ -61,6 +61,8 @@ public final class PeauClient {
         int sangPour = -1, chairTranches = 0;
         /** Tranches de viande enlevées, sur combien. */
         int tranches = 0, parts = 0;
+        /** La part des os déjà ramassés. */
+        float os = 0;
         /** La tranche en cours : jusqu'où la hache est entrée (0 à 1), de combien le haut s'écarte, et ses faces, coupées à cette profondeur. */
         float entaille = 0, ecarte = 0, plieA = -1;
         /** De combien elle était ouverte, et jusqu'où, juste avant de se détacher : elle tombe à partir de là. */
@@ -225,6 +227,7 @@ public final class PeauClient {
         if (e.tranches() > m.tranches) m.entaille = e.entaille() / 1000F;
         else if (e.tranches() == m.tranches) m.entaille = Math.max(m.entaille, e.entaille() / 1000F);
         m.tranches = Math.max(m.tranches, e.tranches());
+        m.os = e.os() / 1000F;
     }
 
     // ---- pour la découpe à la hache ----
@@ -941,6 +944,20 @@ public final class PeauClient {
         }
     }
 
+    /** Il ne reste que les os de ce corps. */
+    static boolean vide(int corps) {
+        Mort m = MORTS.get(corps);
+        return m != null && m.parts > 0 && m.tranches >= m.parts;
+    }
+
+    /** Le prochain os à ramasser ; un peu d'un côté, puis de l'autre. */
+    static Vector3f prochainOs(int corps, boolean cote) {
+        Mort m = MORTS.get(corps);
+        if (m == null || m.tronc == null) return new Vector3f(0, 0.1F, 0);
+        float a = Math.min(m.limite(0), m.limite(m.parts)), b = Math.max(m.limite(0), m.limite(m.parts)), large = (m.tronc.v1 - m.tronc.v0) / 2;
+        return m.tronc.place(Mth.lerp(Math.min(0.97F, m.os + 0.07F), a, b), 0.06F, (m.tronc.v0 + m.tronc.v1) / 2 + (cote ? 0.45F : -0.45F) * large);
+    }
+
     /** La tranche à ramasser, pour l'autre main du boucher ; null s'il n'y en a pas au sol. */
     static @Nullable Vector3f aRamasser(int corps) {
         Mort m = MORTS.get(corps);
@@ -975,7 +992,7 @@ public final class PeauClient {
             detache(m, corps, now);
             if (m.vide >= 0) {
                 float chute = affaisse(m, now);
-                CarcasseClient.affaisse(m.reste, m.tronc, m.limite(0), m.limite(m.tranches), chute);
+                CarcasseClient.affaisse(m.reste, m.tronc, m.limite(0), m.limite(m.tranches), chute, m.os);
                 if (chute >= 0.95F && !m.craque) {
                     m.craque = true;
                     m.level.playLocalSound(corps.getX(), corps.getY(), corps.getZ(), net.minecraft.sounds.SoundEvents.SKELETON_HURT, net.minecraft.sounds.SoundSource.PLAYERS, 0.6F, 0.6F, false);

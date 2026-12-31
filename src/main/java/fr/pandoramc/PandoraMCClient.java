@@ -39,6 +39,7 @@ public class PandoraMCClient {
         modEventBus.addListener(PandoraMCClient::registerRenderers);
         // Spores, pollen, braises... des champignons et plantes.
         modEventBus.addListener(fr.pandoramc.flore.client.FloreParticle::register);
+        modEventBus.addListener(fr.pandoramc.mob.client.Mouche::register);
         modEventBus.addListener(fr.pandoramc.blessures.client.Goutte::register);
         // Touche F6 : menu admin (créateur de personnage).
         modEventBus.addListener(AdminKeys::register);
@@ -148,6 +149,7 @@ public class PandoraMCClient {
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepeceurClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.DepecageClient.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.BoucherClient.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.Mouche.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.CarcasseClient.class);
         fr.pandoramc.mob.Portage.vue = fr.pandoramc.mob.client.PortageClient::recevoir;
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.client.PortageClient.class);
