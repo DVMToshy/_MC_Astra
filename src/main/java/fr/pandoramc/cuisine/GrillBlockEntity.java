@@ -116,7 +116,7 @@ public class GrillBlockEntity extends BlockEntity {
 
     void put(int i, ItemStack input, Cuisine.Recipe recipe) {
         raw[i] = input;
-        cooked[i] = recipe.result().copy();
+        cooked[i] = fr.pandoramc.mob.Qualite.suit(input, recipe.result().copy());
         progress[i] = 0;
         total[i] = recipe.ticks();
         changed();

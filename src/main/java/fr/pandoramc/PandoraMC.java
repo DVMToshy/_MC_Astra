@@ -242,6 +242,7 @@ public class PandoraMC {
         modEventBus.addListener(fr.pandoramc.mob.Butin::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Butin.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Corps.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Qualite.class);
         fr.pandoramc.mob.Portage.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Portage.class);
         // Adoption : apprivoiser, élever et faire se reproduire les animaux du mod.

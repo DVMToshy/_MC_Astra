@@ -53,6 +53,7 @@ public final class Expiry {
 
     public static void register(IEventBus modEventBus) {
         Frozen.init();
+        fr.pandoramc.mob.Qualite.init();
         COMPONENTS.register(modEventBus);
     }
 
@@ -83,11 +84,11 @@ public final class Expiry {
     /** Même item et mêmes données, sans tenir compte de la date de péremption. */
     public static boolean sameIgnoringExpiry(ItemStack a, ItemStack b) {
         if (!ItemStack.isSameItem(a, b)) return false;
-        if (!a.has(EXPIRES_AT.get()) && !b.has(EXPIRES_AT.get())) return ItemStack.isSameItemSameComponents(a, b);
         ItemStack x = a.copyWithCount(1);
         ItemStack y = b.copyWithCount(1);
         x.remove(EXPIRES_AT.get());
         y.remove(EXPIRES_AT.get());
+        fr.pandoramc.mob.Qualite.ignore(x, y);
         return ItemStack.isSameItemSameComponents(x, y);
     }
 
