@@ -30,10 +30,36 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 /**
  * Arbalète à poulies : longue à armer (un pied dans l'étrier, les deux mains sur la corde), puis elle reste armée sans effort.
  * On pose un carreau, on vise avec sa pointe et on tire au clic gauche. Le carreau vole comme les flèches de l'arc ({@link Fleche}).
- * Réglages : F6 › Systèmes › Armes › Arbalète.
+ * Celle de ferraille a deux lames de ressort à la place des poulies : plus lente à armer, moins rapide, mais son câble dure.
+ * Réglages : F6 › Systèmes › Armes, une fiche par arbalète.
  */
 public final class Arbalete {
-    public static final String ID = "arbalete", FICHE = "arbalete";
+    public static final String ID = "arbalete", ID_FERRAILLE = "arbalete_de_ferraille", FICHE = "arbalete";
+    /** Les deux arbalètes. */
+    public enum Sorte {
+        POULIES(FICHE, 300, Arc.Genre.POULIES), FERRAILLE("arbalete_ferraille", 600, Arc.Genre.FERRAILLE);
+
+        final String fiche;
+        /** Tirs avant que la corde casse. */
+        final int tirs;
+        final Arc.Genre genre;
+
+        Sorte(String fiche, int tirs, Arc.Genre genre) {
+            this.fiche = fiche;
+            this.tirs = tirs;
+            this.genre = genre;
+        }
+
+        /** Réglage propre à cette arbalète. */
+        public int v(String param) {
+            return AgriReglages.v(Impacts.PAGE, fiche, param);
+        }
+
+        public static Sorte de(ItemStack stack) {
+            return stack.getItem() instanceof ArbaleteItem a ? a.sorte : POULIES;
+        }
+    }
+
     /** Corde au repos, corde retenue par la noix, carreau posé. */
     public static final int DETENDUE = 0, ARMEE = 1, CHARGEE = 2;
 
@@ -79,8 +105,19 @@ public final class Arbalete {
                 new Param("vide", "Usure d’un tir à vide", 50, 0, 400, 10, " tirs")));
     }
 
+    static Fiche ficheFerraille() {
+        return new Fiche(Sorte.FERRAILLE.fiche, "Arbalète de ferraille", ID_FERRAILLE, List.of(
+                new Param("vitesse", "Vitesse du carreau", 85, 40, 160, 5, " m/s"),
+                new Param("armer", "Temps pour armer", 70, 10, 160, 5, " ticks"),
+                new Param("charger", "Temps pour poser un carreau", 24, 6, 80, 2, " ticks"),
+                new Param("hanche", "Imprécision sans viser", 130, 0, 300, 10, " %"),
+                new Param("tremble", "Tremblement en visant", 130, 0, 300, 10, " %"),
+                new Param("vide", "Usure d’un tir à vide", 30, 0, 400, 10, " tirs")));
+    }
+
+    /** Réglage de l'arbalète à poulies ; les dégâts valent pour les deux, à la vitesse du carreau près. */
     public static int v(String param) {
-        return AgriReglages.v(Impacts.PAGE, FICHE, param);
+        return Sorte.POULIES.v(param);
     }
 
     public static boolean est(ItemStack stack) {

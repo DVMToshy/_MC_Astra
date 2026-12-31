@@ -180,7 +180,7 @@ public final class ArcItem extends Item {
             fleche.shrink(1);
         }
         level.addFreshEntity(f);
-        son(e, Arc.SON_TIR.get(), genre.simple() ? 0.55F : 0.9F, (genre.simple() ? 0.8F : 0.96F) + level.random.nextFloat() * 0.08F);
+        son(e, Arc.SON_TIR.get(), genre == Genre.FERRAILLE ? 1.2F : genre.simple() ? 0.55F : 0.9F, (genre == Genre.FERRAILLE ? 1.15F : genre.simple() ? 0.8F : 0.96F) + level.random.nextFloat() * 0.08F);
         user(player, arc, 1);
         player.awardStat(Stats.ITEM_USED.get(this));
     }
