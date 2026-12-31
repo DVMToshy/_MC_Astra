@@ -489,8 +489,8 @@ public class QteScreen extends Screen {
         // Un saut, puis un petit temps posés dans la poêle avant le suivant
         jump = Math.max(-0.3f, jump - dt * 2.2f);
         if (push > 0.5f && jump <= -0.3f) {
-            jump = 0.6f + push * 0.4f;
-            sound(SoundEvents.FIRE_EXTINGUISH, 1.8f, 0.25f);
+            jump = 1f;
+            sound(fr.pandoramc.cuisine.Sons.SAUT.get(), 0.92f + random.nextFloat() * 0.16f, 0.6f);
             // Gouttes d'huile qui grésillent
             for (int i = 0; i < 5; i++) {
                 float a = random.nextFloat() * Mth.TWO_PI, r = random.nextFloat() * radius;
@@ -522,7 +522,9 @@ public class QteScreen extends Screen {
         PotBlockEntity pot = pot();
         float t = pot == null ? 0f : pot.progress(0f);
         float[] tint = {1f - 0.3f * t, 1f - 0.42f * t, 1f - 0.5f * t};
-        int n = shown.size();
+        boolean pieces = PotRenderer.hasPanTop(dish);
+        if (pieces) PotRenderer.drawPanDish(mc.level, dish, jump, ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        int n = pieces ? 0 : shown.size();   // plat sans morceaux en 3D : on montre les ingrédients
         float size = n == 1 ? radius * 1.2f : n <= 3 ? radius * 0.9f : radius * 0.75f;
         float ring = n == 1 ? 0f : radius * 0.5f;
         for (int i = 0; i < n; i++) {

@@ -129,8 +129,8 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             if (pot.done() && (!spec.liquid() || pot.burnt())) {
                 // Poêle : on récupère le plat, servi dans une assiette.
                 if (!level.isClientSide) {
+                    level.playSound(null, pos, spec.liquid() || pot.burnt() ? SoundEvents.ITEM_PICKUP : Sons.SERVIR_POELE.get(), SoundSource.PLAYERS, spec.liquid() || pot.burnt() ? 0.3F : 0.8F, 1.1F);
                     give(player, pot.takeResult());
-                    level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
                 }
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
             }
@@ -164,7 +164,7 @@ public class PotBlock extends ContentBlock implements EntityBlock {
             } else if (spec.liquid()) {
                 level.playSound(null, pos, Sons.PLOUF.get(), SoundSource.BLOCKS, 0.7F, 0.9F + level.random.nextFloat() * 0.25F);
             } else {
-                level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.3F, 1.7F + level.random.nextFloat() * 0.2F);
+                level.playSound(null, pos, Sons.DEPOSE.get(), SoundSource.BLOCKS, 0.7F, 0.9F + level.random.nextFloat() * 0.2F);
             }
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -188,8 +188,9 @@ public class PotBlock extends ContentBlock implements EntityBlock {
                     player.displayClientMessage(Component.literal("Il te faut un bol pour te servir."), true);
                 } else if (pot.done()) {
                     if (pot.burnt()) player.displayClientMessage(Component.literal("Trop tard… le plat a cramé.").withStyle(net.minecraft.ChatFormatting.DARK_GRAY), true);
+                    boolean poele = !spec.liquid() && !spec.board() && !pot.burnt();
+                    level.playSound(null, pos, poele ? Sons.SERVIR_POELE.get() : SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, poele ? 0.8F : 0.3F, 1.1F);
                     give(player, pot.takeResult());
-                    level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.3F, 1.2F);
                 }
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
