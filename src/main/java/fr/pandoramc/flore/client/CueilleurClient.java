@@ -360,34 +360,11 @@ public final class CueilleurClient {
         float partiel = mc.getTimer().getGameTimeDeltaPartialTick(true), k = v.force();
         Vector3f[] mains = {modele(player, v, v.main(1), partiel), modele(player, v, v.main(-1), partiel)};
         Vector3f regard = modele(player, v, v.tige.tenue(0, 0), partiel);
-        ModelPart[] bras = {model.rightArm, model.leftArm}, jambes = {model.rightLeg, model.leftLeg};
+        ModelPart[] bras = {model.rightArm, model.leftArm};
         if (v.genoux) {
-            // Il se penche juste assez pour que ses deux mains arrivent, puis s'avance sur les genoux.
-            float veut = 0.3F;
-            while (veut < 0.8F && loin(mains, veut) > 0) veut += 0.03F;
-            float suit = v.penche < 0 ? 1 : 0.18F;
-            v.penche = v.penche < 0 ? veut : Mth.lerp(suit, v.penche, veut);
-            v.avance = Mth.lerp(suit, v.avance, Mth.clamp(loin(mains, v.penche), 0, 8));
-            float penche = v.penche, avance = v.avance, cuisse = -DefibrillateurClient.cuisse(penche);
-            for (Vector3f m : mains) m.z += avance;
-            Vector3f bassin = DefibrillateurClient.bassin(penche);
-            float haut = bassin.y - DefibrillateurClient.DOS * Mth.cos(penche), avant = bassin.z - DefibrillateurClient.DOS * Mth.sin(penche);
-            model.body.setRotation(Mth.lerp(k, model.body.xRot, penche), model.body.yRot * (1 - k), 0);
-            model.body.y = Mth.lerp(k, model.body.y, haut);
-            model.body.z = Mth.lerp(k, model.body.z, avant);
-            model.head.y = Mth.lerp(k, model.head.y, haut);
-            model.head.z = Mth.lerp(k, model.head.z, avant);
-            float baisse = (float) Mth.atan2(regard.y - haut + 4, Math.max(2, avant - regard.z - avance));
-            model.head.setRotation(Mth.lerp(k, model.head.xRot, Mth.clamp(baisse, 0, 1.1F)), model.head.yRot * (1 - k), 0);
-            for (int i = 0; i < 2; i++) {
-                ModelPart jambe = jambes[i];
-                jambe.y = Mth.lerp(k, jambe.y, bassin.y);
-                jambe.z = Mth.lerp(k, jambe.z, bassin.z);
-                jambe.setRotation(Mth.lerp(k, jambe.xRot, cuisse), Mth.lerp(k, jambe.yRot, i == 0 ? 0.12F : -0.12F), Mth.lerp(k, jambe.zRot, i == 0 ? 0.04F : -0.04F));
-                Genou.plier(jambe, k * (Mth.HALF_PI - cuisse));
-                tend(bras[i], DefibrillateurClient.epaule(i, penche, 0), mains[i], k);
-            }
-            for (ModelPart m : List.of(model.body, model.head, model.rightArm, model.leftArm, model.rightLeg, model.leftLeg)) m.z -= avance * k;
+            float[] a = agenouille(model, mains, regard, v.penche, v.avance, k);
+            v.penche = a[0];
+            v.avance = a[1];
         } else {
             for (int i = 0; i < 2; i++) tend(bras[i], new Vector3f(bras[i].x, bras[i].y, bras[i].z), mains[i], k);
         }
@@ -401,12 +378,48 @@ public final class CueilleurClient {
         }
     }
 
+    /**
+     * À genoux, les deux mains sur ces points (dans le modèle du joueur, en pixels). {@code penche} (-1 la première fois) et
+     * {@code avance} sont ceux de l'image d'avant ; rend les nouveaux.
+     */
+    public static float[] agenouille(HumanoidModel<?> model, Vector3f[] mains, Vector3f regard, float penche, float avance, float k) {
+        ModelPart[] bras = {model.rightArm, model.leftArm}, jambes = {model.rightLeg, model.leftLeg};
+        // Il se penche juste assez pour que ses deux mains arrivent, puis s'avance sur les genoux.
+        float veut = 0.3F;
+        while (veut < 0.8F && loin(mains, veut) > 0) veut += 0.03F;
+        float suit = penche < 0 ? 1 : 0.18F;
+        penche = penche < 0 ? veut : Mth.lerp(suit, penche, veut);
+        avance = Mth.lerp(suit, avance, Mth.clamp(loin(mains, penche), 0, 8));
+        float cuisse = -DefibrillateurClient.cuisse(penche);
+        for (Vector3f m : mains) m.z += avance;
+        Vector3f bassin = DefibrillateurClient.bassin(penche);
+        float haut = bassin.y - DefibrillateurClient.DOS * Mth.cos(penche), avant = bassin.z - DefibrillateurClient.DOS * Mth.sin(penche);
+        model.body.setRotation(Mth.lerp(k, model.body.xRot, penche), model.body.yRot * (1 - k), 0);
+        model.body.y = Mth.lerp(k, model.body.y, haut);
+        model.body.z = Mth.lerp(k, model.body.z, avant);
+        model.head.y = Mth.lerp(k, model.head.y, haut);
+        model.head.z = Mth.lerp(k, model.head.z, avant);
+        float baisse = (float) Mth.atan2(regard.y - haut + 4, Math.max(2, avant - regard.z - avance));
+        model.head.setRotation(Mth.lerp(k, model.head.xRot, Mth.clamp(baisse, 0, 1.1F)), model.head.yRot * (1 - k), 0);
+        for (int i = 0; i < 2; i++) {
+            ModelPart jambe = jambes[i];
+            jambe.y = Mth.lerp(k, jambe.y, bassin.y);
+            jambe.z = Mth.lerp(k, jambe.z, bassin.z);
+            jambe.setRotation(Mth.lerp(k, jambe.xRot, cuisse), Mth.lerp(k, jambe.yRot, i == 0 ? 0.12F : -0.12F), Mth.lerp(k, jambe.zRot, i == 0 ? 0.04F : -0.04F));
+            Genou.plier(jambe, k * (Mth.HALF_PI - cuisse));
+            tend(bras[i], DefibrillateurClient.epaule(i, penche, 0), mains[i], k);
+        }
+        for (ModelPart m : List.of(model.body, model.head, model.rightArm, model.leftArm, model.rightLeg, model.leftLeg)) m.z -= avance * k;
+        return new float[] {penche, avance};
+    }
+
     /** Ce qui manque au bras le plus court pour arriver, quand il est penché de cet angle. */
     private static float loin(Vector3f[] mains, float penche) {
         return Math.max(DefibrillateurClient.epaule(0, penche, 0).distance(mains[0]), DefibrillateurClient.epaule(1, penche, 0).distance(mains[1])) - BRAS;
     }
 
-    private static void tend(ModelPart bras, Vector3f epaule, Vector3f main, float k) {
+    /** Le bras se tend de l'épaule vers la main. */
+    public static void tend(ModelPart bras, Vector3f epaule, Vector3f main, float k) {
         float[] a = DefibrillateurClient.angles(new Vector3f(main).sub(epaule).normalize());
         bras.x = Mth.lerp(k, bras.x, epaule.x);
         bras.y = Mth.lerp(k, bras.y, epaule.y);

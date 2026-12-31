@@ -360,6 +360,7 @@ abstract class GenerateContentTask extends DefaultTask {
             if (block.drapeau) variants = drapeauVariants(bbmodel, out, modId, id)
             if (block.digicode) variants = digicodeVariants(bbmodel, out, modId, id)
             if (block.porte) variants = porteVariants(model, bbmodel, out, modId, id)
+            if (block.trappe) variants = trappeVariants(model, out, modId, id)
             write(new File(out, "assets/${modId}/blockstates/${id}.json"), [variants: variants])
             write(new File(out, "data/${modId}/loot_table/blocks/${id}.json"), [
                     type  : 'minecraft:block',
@@ -880,6 +881,26 @@ abstract class GenerateContentTask extends DefaultTask {
         return variants
     }
 
+    /** Trappe encastrée : le bloc n'affiche rien (seulement ses particules), le jeu dessine le cadre et ses pièces mobiles (TrappeRenderer). */
+    protected Map trappeVariants(BbModel model, File out, String modId, String id) {
+        String textures = "${modId}:block/${id}"
+        write(new File(out, "assets/${modId}/models/block/mobile/${id}_cadre.json"), model.modelWithoutMobiles(model.mobiles.keySet(), textures, null))
+        model.mobiles.keySet().each { String nom ->
+            write(new File(out, "assets/${modId}/models/block/mobile/${id}_${nom}.json"), model.mobileModel(nom, textures))
+        }
+        write(new File(out, "assets/${modId}/models/block/${id}.json"), [textures: [particle: "${textures}_0".toString()]])
+        // Dans l'inventaire et en main : fermée, sans ses vérins, réduite pour tenir dans une case.
+        Map item = model.modelWithoutMobiles(model.mobiles.keySet().findAll { it.startsWith('verin') }, textures, 'minecraft:block/block')
+        item.display = [gui                  : [rotation: [42, 215, 0], translation: [-0.5, 2, 0], scale: [0.36, 0.36, 0.36]],
+                        ground               : [rotation: [0, 0, 0], translation: [0, 2, 0], scale: [0.2, 0.2, 0.2]],
+                        fixed                : [rotation: [90, 0, 0], translation: [-4, -4, -2], scale: [0.45, 0.45, 0.45]],
+                        thirdperson_righthand: [rotation: [75, 45, 0], translation: [0, 1, 0], scale: [0.2, 0.2, 0.2]],
+                        firstperson_righthand: [rotation: [20, 30, 0], translation: [0, 0, -3], scale: [0.2, 0.2, 0.2]],
+                        firstperson_lefthand : [rotation: [20, -30, 0], translation: [0, 0, -3], scale: [0.2, 0.2, 0.2]]]
+        write(new File(out, "assets/${modId}/models/item/${id}.json"), item)
+        return ['': [model: "${modId}:block/${id}".toString()]]
+    }
+
     /** Porte blindée : le bloc n'affiche rien (seulement ses particules), le jeu dessine le battant qui pivote (PorteBlindeeRenderer). */
     protected Map porteVariants(BbModel gauche, File bbmodel, File out, String modId, String id) {
         BbModel droite = voisin(bbmodel, out, modId, id, 'droite')
@@ -1238,6 +1259,8 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.digicode == true) block.digicode = true
         // Porte blindée de deux blocs, ouverte par un digicode. <id>.bbmodel = charnière à gauche, <id>_droite.bbmodel = à droite.
         if (data.porte == true) block.porte = true
+        // Trappe de 2 x 2 blocs encastrée dans le sol (modèle de 0 à 32 px, y = 16 au ras du sol), ouverte par son volant.
+        if (data.trappe == true) block.trappe = true
         if (data.interieur != null) {
             if (data.porte != true || data.interieur != 'ferme') errors << "content/blocks/${id}.json : \"interieur\" vaut \"ferme\", avec \"porte\": true.".toString()
             else block.interieur = 'ferme'

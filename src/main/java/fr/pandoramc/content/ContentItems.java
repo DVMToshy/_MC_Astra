@@ -112,6 +112,15 @@ public final class ContentItems {
                 blocks++;
                 continue;
             }
+            if (json.has("trappe")) {
+                // Trappe de bunker : encastrée dans le sol, sur 2 x 2 blocs.
+                var trappe = fr.pandoramc.trappe.Trappes.bloc(id, json.get("hardness").getAsFloat());
+                ItemEdits.remember(json, "block");
+                ITEMS_BY_TAB.computeIfAbsent(json.get("tab").getAsString(), k -> new ArrayList<>())
+                        .add(PandoraMC.ITEMS.register(id, () -> new fr.pandoramc.trappe.TrappeItem(trappe.get(), itemProperties(json))));
+                blocks++;
+                continue;
+            }
             DeferredBlock<ContentBlock> block = PandoraMC.BLOCKS.register(id, () -> {
                 ContentBlock b = createBlock(json);
                 b.setSwaps(swap(json, "poser"), swap(json, "retirer"));
