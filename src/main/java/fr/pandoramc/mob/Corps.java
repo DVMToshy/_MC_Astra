@@ -69,9 +69,11 @@ public final class Corps {
     /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
     private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini",
             TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose",
-            ENTAILLE = "pandoramc_entaille", GACHE = "pandoramc_gache";
-    /** Une carcasse vide reste encore une minute ; tant qu'il y a de la viande dessus, dix. */
-    private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20;
+            ENTAILLE = "pandoramc_entaille", GACHE = "pandoramc_gache", RAMASSES = "pandoramc_ramasses", MANGE = "pandoramc_mange";
+    /** Un corps vidé au couteau reste encore une minute ; tant qu'il y a de la viande dessus, dix ; un squelette, vingt. */
+    private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20, SQUELETTE_TICKS = 20 * 60 * 20;
+    /** Le temps de ramasser un morceau du squelette. */
+    private static final int OS_TICKS = 10;
     /** Le temps minimum d'une tranche. */
     private static final int MIN_TICKS_PAR_TRANCHE = 6;
 
@@ -137,8 +139,10 @@ public final class Corps {
         if (e.level().isClientSide() || e.isRemoved()) return;
         CompoundTag d = e.getPersistentData();
         if (d.contains(BILAN)) {
+            boolean viande = aViande(e, Butin.of(e, id(e)));
+            if (viande || squelette(e)) Charogne.signale(e);
             // Une carcasse ne part pas en fumée.
-            if (Math.abs(e.level().getGameTime() - d.getLong(FINI)) > (aViande(e, Butin.of(e, id(e))) ? VIANDE_TICKS : CARCASSE_TICKS) && !locked(e)) e.remove(Entity.RemovalReason.KILLED);
+            if (Math.abs(e.level().getGameTime() - d.getLong(FINI)) > (viande ? VIANDE_TICKS : squelette(e) ? SQUELETTE_TICKS : CARCASSE_TICKS) && !locked(e)) e.remove(Entity.RemovalReason.KILLED);
             return;
         }
         // Quelqu'un l'a porté jusqu'ici : il reste aussi longtemps qu'une carcasse.
@@ -179,6 +183,8 @@ public final class Corps {
 
     static void clear() {
         LOCKS.clear();
+        RAMASSEURS.clear();
+        Charogne.clear();
     }
 
     /** Couteau de chasse : le dépeçage est plus facile (zone verte plus grande, lame plus lente, un raté de plus). */
@@ -248,6 +254,8 @@ public final class Corps {
             if (!(event.getEntity() instanceof ServerPlayer player) || body.deathTime < 20) return;
             String non = ecart(player, body) > PORTEE + DEPASSE ? TROP_LOIN : locked(body) ? "Quelqu'un s'occupe déjà de ce corps." : null;
             if (non != null) player.displayClientMessage(Component.literal(non), true);
+            // D'un squelette, on ramasse les os ; accroupi, on le porte comme un autre corps.
+            else if (squelette(body) && !player.isShiftKeyDown()) ramasse(player, body);
             else Portage.prendre(player, body);
             return;
         }
@@ -308,6 +316,134 @@ public final class Corps {
         PacketDistributor.sendToPlayer(player, new Open(body.getId(), d.getInt(PARTS), 2, d.getInt(TRANCHES), 0));
     }
 
+    // ---- le squelette ----
+
+    /** Toute la viande est partie : il ne reste que les os. */
+    public static boolean squelette(LivingEntity body) {
+        CompoundTag d = body.getPersistentData();
+        return d.getInt(BILAN) == OK + 1 && d.getInt(PARTS) > 0 && d.getInt(TRANCHES) >= d.getInt(PARTS);
+    }
+
+    /** Celui qui ramasse les os : de quel corps, et depuis où (s'il s'en va, il arrête). */
+    private record Ramasseur(int corps, net.minecraft.world.phys.Vec3 lieu, long debut) {}
+
+    private static final Map<UUID, Ramasseur> RAMASSEURS = new java.util.HashMap<>();
+
+    /** Combien d'os donne ce squelette, d'un pour un lièvre à six pour un ours. */
+    private static int os(LivingEntity body) {
+        return Math.clamp(Math.round(1 + 2F * body.getBbWidth() * body.getBbWidth() * body.getBbHeight()), 1, 6);
+    }
+
+    /** En combien de gestes on le ramasse : un os tous les deux gestes. */
+    private static int gestes(LivingEntity body) {
+        return 2 * os(body) + 1;
+    }
+
+    private static void ramasse(ServerPlayer player, LivingEntity body) {
+        if (RAMASSEURS.containsKey(player.getUUID()) || Portage.porte(player) || fr.pandoramc.coma.Coma.actif(player) || player.isPassenger() || player.isSpectator()) return;
+        long now = player.level().getGameTime();
+        LOCKS.put(body.getUUID(), new Lock(player.getUUID(), now, 1F, 0));
+        RAMASSEURS.put(player.getUUID(), new Ramasseur(body.getId(), player.position(), now));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), body.getId(), RAMASSE, List.of(0F, 0F, 0F)));
+    }
+
+    /** À genoux, il prend les os un par un ; le squelette disparaît avec le dernier. */
+    @SubscribeEvent
+    public static void onRamasse(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
+        if (RAMASSEURS.isEmpty() || !(event.getEntity() instanceof ServerPlayer player)) return;
+        Ramasseur r = RAMASSEURS.get(player.getUUID());
+        if (r == null) return;
+        LivingEntity body = player.serverLevel().getEntity(r.corps) instanceof LivingEntity e && !e.isRemoved() && squelette(e) ? e : null;
+        if (body == null || !player.isAlive() || fr.pandoramc.coma.Coma.actif(player) || player.isPassenger() || !player.getMainHandItem().isEmpty()
+                || player.hurtTime > 0 || player.position().distanceToSqr(r.lieu) > 0.3 * 0.3) {
+            arrete(player, r, body);
+            return;
+        }
+        long age = player.level().getGameTime() - r.debut;
+        // Le premier geste laisse le temps de s'agenouiller.
+        if (age < OS_TICKS + 6 || (age - 6) % OS_TICKS != 0) return;
+        CompoundTag d = body.getPersistentData();
+        int k = d.getInt(RAMASSES) + 1, n = gestes(body);
+        d.putInt(RAMASSES, k);
+        if (k % 2 == 0) {
+            ItemStack os = new ItemStack(BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "os")).orElse(net.minecraft.world.item.Items.BONE));
+            // Jamais dans la main : elle doit rester libre.
+            if (!range(player, os)) player.drop(os, false);
+        }
+        player.level().playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.BONE_BLOCK_HIT, SoundSource.PLAYERS, 0.7F, 0.9F + 0.3F * player.getRandom().nextFloat());
+        PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
+        if (k < n) {
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), body.getId(), RAMASSE, List.of(1F, 0F, 0F)));
+            return;
+        }
+        player.level().playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.BONE_BLOCK_BREAK, SoundSource.PLAYERS, 0.8F, 0.9F);
+        arrete(player, r, body);
+        body.remove(Entity.RemovalReason.KILLED);
+    }
+
+    private static boolean range(ServerPlayer player, ItemStack os) {
+        var sac = player.getInventory();
+        for (int i = 0; i < sac.items.size(); i++) {
+            ItemStack la = sac.items.get(i);
+            if (i == sac.selected || !(la.isEmpty() || ItemStack.isSameItemSameComponents(la, os) && la.getCount() < la.getMaxStackSize())) continue;
+            if (sac.add(i, os)) return true;
+        }
+        return false;
+    }
+
+    private static void arrete(ServerPlayer player, Ramasseur r, @Nullable LivingEntity body) {
+        RAMASSEURS.remove(player.getUUID());
+        if (body != null) LOCKS.remove(body.getUUID());
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Vue(player.getId(), r.corps, FIN, List.of()));
+    }
+
+    @SubscribeEvent
+    public static void onPart(PlayerEvent.PlayerLoggedOutEvent event) {
+        Ramasseur r = RAMASSEURS.remove(event.getEntity().getUUID());
+        if (r != null && event.getEntity().level().getEntity(r.corps) instanceof LivingEntity body) LOCKS.remove(body.getUUID());
+    }
+
+    // ---- les animaux qui la mangent ----
+
+    /** Quelqu'un s'en occupe : les animaux restent à l'écart. */
+    static boolean occupe(LivingEntity body) {
+        return locked(body);
+    }
+
+    /** Depuis combien de ticks elle est là, telle qu'elle est. */
+    static long depuis(LivingEntity body) {
+        return Math.abs(body.level().getGameTime() - body.getPersistentData().getLong(FINI));
+    }
+
+    /** Un animal en mange : la viande part tranche par tranche ; un squelette rongé disparaît plus vite. */
+    static void mange(LivingEntity body, int bouchee) {
+        CompoundTag d = body.getPersistentData();
+        String id = id(body);
+        if (id == null) return;
+        Butin.Entry entry = Butin.of(body, id);
+        if (!aViande(body, entry)) {
+            d.putLong(FINI, d.getLong(FINI) - bouchee * 5L);
+            return;
+        }
+        int m = d.getInt(MANGE) + bouchee;
+        if (m >= TRANCHE_MANGEE) {
+            m = 0;
+            if (!d.contains(PARTS)) {
+                d.putLong(JOUR, body.level().getGameTime());
+                d.putInt(PARTS, Math.clamp(morceaux(body, entry).size(), 1, entry.coupes()));
+            }
+            d.remove(ENTAILLE);
+            d.remove(GACHE);
+            d.putInt(TRANCHES, d.getInt(TRANCHES) + 1);
+            d.putLong(FINI, body.level().getGameTime());
+            PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
+        }
+        d.putInt(MANGE, m);
+    }
+
+    /** Ce qu'il faut de bouchées pour une tranche : 30 secondes pour un loup. */
+    private static final int TRANCHE_MANGEE = 2400;
+
     private static void handleTranche(Tranche t, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || !(player.serverLevel().getEntity(t.entity()) instanceof LivingEntity body)) return;
@@ -361,7 +497,7 @@ public final class Corps {
 
     public static Etat etat(LivingEntity body) {
         CompoundTag d = body.getPersistentData();
-        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN), d.getInt(TRANCHES), d.getInt(PARTS), body.deathTime, Math.round(d.getFloat(ENTAILLE) * 1000));
+        return new Etat(body.getId(), d.getFloat(PEAU), d.getInt(SENS), d.getInt(BILAN), d.getInt(TRANCHES), d.getInt(PARTS), body.deathTime, Math.round(d.getFloat(ENTAILLE) * 1000), d.getInt(RAMASSES) * 1000 / gestes(body));
     }
 
     /** Celui qui arrive après voit le corps comme les autres. */
@@ -399,16 +535,16 @@ public final class Corps {
         }
     }
 
-    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé), puis les tranches de viande enlevées, sur combien, depuis combien de ticks il est mort, et la profondeur de l'entaille de la tranche en cours (sur 1000). */
-    public record Etat(int entity, float peau, int sens, int bilan, int tranches, int parts, int mort, int entaille) implements CustomPacketPayload {
+    /** Serveur → joueurs autour : la part de peau enlevée (0 à 1), de quel côté on a commencé (1 ou -1), et le bilan (0 en cours, 1 abîmé, 2 dépecé), puis les tranches de viande enlevées, sur combien, depuis combien de ticks il est mort, la profondeur de l'entaille de la tranche en cours (sur 1000), et la part des os déjà ramassés (sur 1000). */
+    public record Etat(int entity, float peau, int sens, int bilan, int tranches, int parts, int mort, int entaille, int os) implements CustomPacketPayload {
         public static final Type<Etat> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "depecage_etat"));
         public static final StreamCodec<ByteBuf, Etat> STREAM_CODEC = StreamCodec.of((b, e) -> {
-            for (int n : new int[]{e.entity, e.sens, e.bilan, e.tranches, e.parts, e.mort, e.entaille}) ByteBufCodecs.VAR_INT.encode(b, n);
+            for (int n : new int[]{e.entity, e.sens, e.bilan, e.tranches, e.parts, e.mort, e.entaille, e.os}) ByteBufCodecs.VAR_INT.encode(b, n);
             b.writeFloat(e.peau);
         }, b -> {
-            int[] n = new int[7];
-            for (int i = 0; i < 7; i++) n[i] = ByteBufCodecs.VAR_INT.decode(b);
-            return new Etat(n[0], b.readFloat(), n[1], n[2], n[3], n[4], n[5], n[6]);
+            int[] n = new int[8];
+            for (int i = 0; i < 8; i++) n[i] = ByteBufCodecs.VAR_INT.decode(b);
+            return new Etat(n[0], b.readFloat(), n[1], n[2], n[3], n[4], n[5], n[6], n[7]);
         });
 
         @Override
@@ -419,8 +555,9 @@ public final class Corps {
 
     /** Ce que fait le couteau : il suit la ligne, coupe, dérape, commence ou s'en va ; TIRE : la peau vient (part enlevée, sens, coupes faites).
      * À la hache : LEVE (où elle va frapper, puis sa direction et sa hauteur), FRAPPE (idem, elle tombe ; puis de combien elle est à côté, la profondeur de l'entaille après, et ce qu'elle touche : {@link #VIANDE}…).
+     * À main nue : RAMASSE, il prend les os du squelette (1 : il vient d'en prendre un).
      * Au couteau à désosser et à la scie : SCIE_VA (comme FRAPPE, avec où en est la lame à la place de la hauteur). */
-    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5, LEVE = 6, FRAPPE = 7, SCIE_VA = 8;
+    public static final int BOUGE = 0, COUPE = 1, DERAPE = 2, DEBUT = 3, FIN = 4, TIRE = 5, LEVE = 6, FRAPPE = 7, SCIE_VA = 8, RAMASSE = 9;
     /** Ce que touche la hache : la viande au bon endroit, à côté du trait, l'os qui casse, l'os qui résiste. */
     public static final int VIANDE = 0, A_COTE = 1, OS = 2, RESISTE = 3;
     private static final StreamCodec<ByteBuf, List<Float>> POINTS = ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(18));
@@ -534,7 +671,7 @@ public final class Corps {
             LOCKS.remove(body.getUUID());
             PacketDistributor.sendToPlayersTrackingEntity(player, new Vue(player.getId(), payload.entity(), FIN, List.of()));
             String id = id(body);
-            if (id == null || !body.isDeadOrDying() || body.isRemoved() || payload.result() == ABANDON) return;
+            if (id == null || !body.isDeadOrDying() || body.isRemoved() || payload.result() == ABANDON || body.getPersistentData().contains(BILAN)) return;
             if (ecart(player, body) > PORTEE + DEPASSE + 2 * MARGE) return;
             Butin.Entry entry = Butin.of(body, id);
             boolean ok = payload.result() == OK

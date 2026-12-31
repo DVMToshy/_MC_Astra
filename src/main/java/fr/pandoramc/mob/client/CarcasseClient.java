@@ -50,7 +50,7 @@ public final class CarcasseClient {
         private final List<Morceau> garde = new ArrayList<>();
         private float[] tranche = new float[0], os = new float[0];
         private int pour = 0;
-        private float chute = 0;
+        private float chute = 0, pris = 0;
         private boolean sans0, sans1;
         /** La tranche en cours, encore en place : ses côtes sont dans la viande. NaN s'il n'y en a pas. */
         float tient0 = Float.NaN, tient1 = Float.NaN;
@@ -217,12 +217,13 @@ public final class CarcasseClient {
         dessine(ps, buffers, out, o, lum);
     }
 
-    /** Il ne reste plus de viande : l'échine s'affaisse et les côtes s'étalent au sol ; {@code chute} de 0 à 1. */
-    static void affaisse(Reste r, PeauClient.Tronc t, float a, float b, float chute) {
-        if (r.chute == chute) return;
+    /** Il ne reste plus de viande : l'échine s'affaisse et les côtes s'étalent au sol ; {@code chute} de 0 à 1, {@code pris} : la part des os déjà ramassés. */
+    static void affaisse(Reste r, PeauClient.Tronc t, float a, float b, float chute, float pris) {
+        if (r.chute == chute && r.pris == pris) return;
         r.chute = chute;
+        r.pris = pris;
         Trace os = new Trace();
-        squelette(os, t, Math.min(a, b), Math.max(a, b), chute, !r.sans0, !r.sans1, Float.NaN, Float.NaN);
+        squelette(os, t, Math.min(a, b), Math.max(a, b), chute, !r.sans0, !r.sans1, Float.NaN, Float.NaN, pris);
         r.os = os.fini();
     }
 
@@ -336,7 +337,7 @@ public final class CarcasseClient {
         Trace viande = new Trace(), os = new Trace();
         if (!sans0) tranche(viande, t, a, 1);
         if (!sans1) tranche(viande, t, b, -1);
-        squelette(os, t, a, b, 0, true, true, r.tient0, r.tient1);
+        squelette(os, t, a, b, 0, true, true, r.tient0, r.tient1, 0);
         r.tranche = viande.fini();
         r.os = os.fini();
     }
@@ -425,12 +426,23 @@ public final class CarcasseClient {
         return new float[]{0.5F + 0.47F * v / (v > 0 ? droite : gauche), 0.5F - 0.47F * y / (y > 0 ? haut : bas)};
     }
 
+    /** Un os dans la main, à cette place par rapport à la caméra. */
+    static void baton(PoseStack ps, MultiBufferSource buffers, Vector3f o, Vector3f dir, float taille, int lum) {
+        Trace os = new Trace();
+        Vector3f d = new Vector3f(dir).mul(taille / 2), a = new Vector3f(d).negate();
+        os.barre(a, d, taille * 0.07F);
+        for (Vector3f bout : List.of(a, d)) os.barre(new Vector3f(bout).mul(0.86F), new Vector3f(bout).mul(1.08F), taille * 0.12F);
+        points(ps, buffers.getBuffer(OS), os.fini(), o, lum);
+    }
+
     /** L'échine entre les deux bouts, et les côtes qui descendent jusqu'au sol. */
-    private static void squelette(Trace out, PeauClient.Tronc t, float a, float b, float chute, boolean tient0, boolean tient1, float dans0, float dans1) {
+    private static void squelette(Trace out, PeauClient.Tronc t, float a, float b, float chute, boolean tient0, boolean tient1, float dans0, float dans1, float pris) {
         float vm = milieu(t), h = t.haut(), large = (t.v1() - t.v0()) / 2 * (0.72F + 0.2F * chute), os = Math.max(0.012F, h * 0.045F);
         // Elle reste accrochée à la tête ou à la croupe si elles sont encore là.
         int bouts = chute > 0 ? 8 : 1;
+        float des = pris <= 0 ? -Float.MAX_VALUE : Mth.lerp(pris, a, b);
         for (int k = 0; k < bouts; k++) {
+            if (Mth.lerp((k + 0.5F) / bouts, a, b) < des) continue;
             float u0 = Mth.lerp(k / (float) bouts, a - 0.02F, b + 0.02F), u1 = Mth.lerp((k + 1F) / bouts, a - 0.02F, b + 0.02F);
             out.barre(t.place(u0, hauteur(t, u0, a, b, chute, tient0, tient1, os), vm), t.place(u1, hauteur(t, u1, a, b, chute, tient0, tient1, os), vm), os);
         }
@@ -438,7 +450,7 @@ public final class CarcasseClient {
         // Posées à des places fixes : elles apparaissent une par une, sans bouger.
         for (int k = 0; t.u0() + (k + 0.5F) * pas < t.u1(); k++) {
             float u = t.u0() + (k + 0.5F) * pas;
-            if (u < a + os || u > b - os) continue;
+            if (u < a + os || u > b - os || u < des) continue;
             float y = hauteur(t, u, a, b, chute, tient0, tient1, os);
             // Une vertèbre, avec son épine.
             out.barre(t.place(u, y - os * 1.5F, vm), t.place(u, y + os * 2.8F, vm), os * 0.75F);

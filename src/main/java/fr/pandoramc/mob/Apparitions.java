@@ -178,7 +178,7 @@ public final class Apparitions {
     }
 
     /** Le dessus du sol à cet endroit, si c'est de l'herbe ou de la terre (jamais un toit, une route ou l'eau). */
-    private static @Nullable BlockPos sol(ServerLevel level, int x, int z) {
+    static @Nullable BlockPos sol(ServerLevel level, int x, int z) {
         BlockPos colonne = new BlockPos(x, 0, z);
         if (!level.isPositionEntityTicking(colonne)) return null;
         BlockPos pos = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, colonne);
@@ -212,8 +212,12 @@ public final class Apparitions {
         return false;
     }
 
-    /** Fait apparaître le groupe autour de ce point ; renvoie combien sont venus. */
     private static int groupe(ServerLevel level, EntityType<? extends LivingEntity> type, BlockPos centre, int nombre, RandomSource random) {
+        return groupe(level, type, centre, nombre, random, m -> {});
+    }
+
+    /** Fait apparaître le groupe autour de ce point ; renvoie combien sont venus. {@code marque} : ce qu'on note sur chacun. */
+    static int groupe(ServerLevel level, EntityType<? extends LivingEntity> type, BlockPos centre, int nombre, RandomSource random, java.util.function.Consumer<Mob> marque) {
         SpawnGroupData data = null;
         int venus = 0;
         for (int i = 0; i < nombre * 4 && venus < nombre; i++) {
@@ -227,6 +231,7 @@ public final class Apparitions {
                 mob.discard();
                 continue;
             }
+            marque.accept(mob);
             if (level.addFreshEntity(mob)) venus++;
         }
         return venus;

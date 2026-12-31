@@ -156,6 +156,19 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     protected void registerGoals() {
         brain().install(goalSelector, targetSelector, hunt());
         goalSelector.addGoal(5, new GesteGoal());
+        Goal charogne = Charogne.goal(this);
+        // Un grand prédateur y va avant de suivre sa meute.
+        if (charogne != null) goalSelector.addGoal(this instanceof Fauve ? 2 : 3, charogne);
+    }
+
+    /** Il baisse la tête et mange : le geste le plus proche qu'il connaît. Renvoie sa durée. */
+    int gesteManger() {
+        for (String nom : new String[]{"mange", "cherche", "renifle"})
+            for (int i = 0; i < gestes().length; i++) if (gestes()[i].anim().equals(nom)) {
+                showGeste(i);
+                return gestes()[i].ticks();
+            }
+        return 40;
     }
 
     /** Sa façon de poursuivre et d'attaquer. */
