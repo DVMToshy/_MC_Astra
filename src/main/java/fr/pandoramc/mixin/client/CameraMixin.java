@@ -58,6 +58,11 @@ public abstract class CameraMixin {
             setPosition(cueille);
             return;
         }
+        Vec3 trappe = fr.pandoramc.trappe.client.TrappeGeste.oeil(entity, detached, position, partial);
+        if (trappe != null) {
+            setPosition(trappe);
+            return;
+        }
         Vec3 porte = fr.pandoramc.mob.client.PortageClient.oeil(entity, detached, position, partial);
         if (porte != null) {
             setPosition(porte);

@@ -56,6 +56,7 @@ public abstract class HumanoidModelMixin {
         fr.pandoramc.plateau.client.PlateauVue.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.casino.client.CasinoVue.pose((HumanoidModel<?>) (Object) this, entity);
         CueilleurClient.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.trappe.client.TrappeGeste.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.defibrillateur.client.DefibrillateurClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.mob.client.PortageClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.mob.client.DepeceurClient.pose((HumanoidModel<?>) (Object) this, entity);

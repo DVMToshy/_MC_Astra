@@ -71,6 +71,9 @@ public final class Mobs {
     /** Bon et mauvais code tapés sur un digicode. */
     public static final DeferredHolder<SoundEvent, SoundEvent> DIGICODE_REUSSITE = sound("digicode.reussite");
     public static final DeferredHolder<SoundEvent, SoundEvent> DIGICODE_ECHEC = sound("digicode.echec");
+    /** Trappe de bunker : le volant grince, les verrous rentrent, le couvercle se lève, il retombe. */
+    public static final DeferredHolder<SoundEvent, SoundEvent> TRAPPE_VOLANT = sound("trappe.volant"), TRAPPE_VERROU = sound("trappe.verrou"),
+            TRAPPE_LEVE = sound("trappe.leve"), TRAPPE_CLAQUE = sound("trappe.claque");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(

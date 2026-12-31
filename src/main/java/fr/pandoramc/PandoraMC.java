@@ -161,6 +161,9 @@ public class PandoraMC {
         // Digicodes et porte blindée.
         fr.pandoramc.content.Digicodes.BLOCK_ENTITIES.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.content.Digicodes.class);
+        // Trappe de bunker cachée dans le sol.
+        fr.pandoramc.trappe.Trappes.BLOCK_ENTITIES.register(modEventBus);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.trappe.Trappes.class);
         // Agriculture : bacs, semences, arrosage (F6 › Systèmes › Agriculture).
         fr.pandoramc.agriculture.Agriculture.register(modEventBus);
         // Eau : récupérateurs, traitements, bouteilles (F6 › Systèmes › Eau).

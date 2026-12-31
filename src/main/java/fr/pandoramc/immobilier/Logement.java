@@ -169,7 +169,7 @@ public final class Logement {
     private static int besoin(Level level, BlockPos pos, BlockState state) {
         Block b = state.getBlock();
         if (b instanceof fr.pandoramc.content.DigicodeBlock || b instanceof fr.pandoramc.content.PorteBlindee) return 0;   // connaître le code suffit
-        if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock || b instanceof ButtonBlock || b instanceof LeverBlock) return PORTES;
+        if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof fr.pandoramc.trappe.TrappeBlock || b instanceof FenceGateBlock || b instanceof ButtonBlock || b instanceof LeverBlock) return PORTES;
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof Container || be instanceof DoorBlockEntity || Fridges.estFroid(level, pos) || fr.pandoramc.loot.Loot.forBlock(b) != null
                 || level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null) != null) return COFFRES;
