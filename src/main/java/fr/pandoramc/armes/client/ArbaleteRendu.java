@@ -254,10 +254,12 @@ public final class ArbaleteRendu {
                 occupe = ArcRendu.doux(Mth.lerp(part, v.mainO, v.main)), d = Mth.lerp(part, v.dO, v.d), q = Mth.lerp(part, v.qO, v.q), c = claque(p, v);
 
         // Le corps : l'épaule gauche en avant pour viser, penché sur l'arme pour l'armer.
-        float penche = pied * Mth.lerp(d, 0.8F, 0.3F), tour = s * Mth.lerp(vise, 20, 40) * DEG * (1 - pied);
-        float assis = model.riding ? 0 : 1;
+        float penche = pied * Mth.lerp(d, 0.95F, 0.3F), tour = s * Mth.lerp(vise, 20, 40) * DEG * (1 - pied);
+        float assis = model.riding ? 0 : 1, arrete = model.riding || model.crouching ? 0 : 1 - ArcRendu.doux(e.walkAnimation.speed(part) * 2.5F);
         penche *= assis;
-        float accroupi = pied * assis * Mth.lerp(d, 3.4F, 0.6F), bas = accroupi + 12 - 12 * Mth.cos(penche), avant = -12 * Mth.sin(penche);
+        // Les hanches descendent un peu, et reculent quand on se penche.
+        float flechi = Mth.lerp(pied, (0.1F + 0.25F * vise) * arrete, assis * Mth.lerp(d, 1.6F, 0.8F)), recule = pied * assis * Mth.lerp(d, 1.6F, 0.3F);
+        float bas = flechi + 12 - 12 * Mth.cos(penche), avant = recule - 12 * Mth.sin(penche);
         Vector3f cou = new Vector3f(0, model.body.y + bas, model.body.z + avant - 1.2F * vise);
         Quaternionf buste = new Quaternionf().rotationX(model.body.xRot + penche).rotateY(tour);
         ArcRendu.tourner(model.body, buste, k);
@@ -269,9 +271,15 @@ public final class ArbaleteRendu {
         model.head.yRot *= 1 - k * pied;
         model.head.zRot += s * 0.16F * vise * k;
         model.hat.copyFrom(model.head);
-        ModelPart jambe = droitier ? model.rightLeg : model.leftLeg, appui = droitier ? model.leftLeg : model.rightLeg;
-        plier(jambe, -5.5F, accroupi, pied * assis * k);
-        plier(appui, 3, accroupi, pied * assis * k);
+        // Les jambes : un pied devant l'autre pour viser ; pour armer, celui de l'étrier devant et l'autre en appui derrière.
+        for (int i = 0; i < 2; i++) {
+            boolean etrier = i == 0;
+            float cote = etrier ? -s : s;
+            Vector3f hanche = new Quaternionf().rotationY(tour * 0.85F).transform(new Vector3f(cote * 1.9F, 0, 0)).add(0, 0, recule - 1.2F * vise);
+            float debout = etrier ? Mth.lerp(vise, 1.4F, 3.4F) : -Mth.lerp(vise, 1.2F, 2.8F), arme = (etrier ? PIED : Mth.lerp(d, 6, 3.4F)) - recule;
+            appui(etrier == droitier ? model.rightLeg : model.leftLeg, hanche, tour * (etrier ? 0.9F : 0.3F) - cote * 0.12F * pied * i,
+                    Mth.lerp(pied, debout, arme), flechi, k * Math.max(arrete, pied * assis));
+        }
 
         // L'arme : trois tenues, mélangées.
         Quaternionf ou = vers(new Vector3f(0.8F * s, 0.42F, -0.5F), new Vector3f(0, -1, -0.25F));
@@ -283,9 +291,11 @@ public final class ArbaleteRendu {
         Vector3f oeil = tete.transform(new Vector3f(-2.3F * s, -3.7F, -4.7F + 1.2F * c)).add(0, model.head.y, model.head.z);
         ou.slerp(epaule, vise);
         pos.lerp(oeil.sub(epaule.transform(new Vector3f(0, 4.5F, 6.5F)).mul(ECH3)), vise);
-        Quaternionf debout = vers(new Vector3f(0, 1, 0), new Vector3f(0, -0.12F, -1));
-        ou.slerp(debout, pied);
-        pos.lerp(new Vector3f(-1.9F * s, 24 - 20.6F * ECH3, -7.6F), pied);
+        // Debout sur son étrier, la crosse vers l'avant pour laisser la place au buste penché.
+        float incline = Mth.lerp(d, 25, 10) * DEG;
+        Vector3f canon = new Vector3f(0, Mth.cos(incline), Mth.sin(incline));
+        ou.slerp(vers(canon, new Vector3f(0, 0, -1)), pied);
+        pos.lerp(new Vector3f(-1.9F * s, 24, PIED).sub(canon.mul(20.6F * ECH3)), pied);
         Matrix4f arme = new Matrix4f().translation(pos).rotate(ou).scale(ECH3);
 
         for (int i = 0; i < 2; i++) {
@@ -301,12 +311,19 @@ public final class ArbaleteRendu {
                 .rotate(simple.getUnnormalizedRotation(new Quaternionf()).slerp(ou, k)).scale(ECH3 * PX);
     }
 
-    /** Jambe pliée au genou : le pied reste au sol, avancé de {@code -z} pixels, quand les hanches descendent. */
-    private static void plier(ModelPart jambe, float z, float bas, float k) {
+    /** Où se pose le pied de l'étrier, devant les hanches, en pixels. */
+    private static final float PIED = -4.6F;
+
+    /** Jambe pliée au genou, le pied au sol à {@code z} pixels derrière sa hanche, quand les hanches sont descendues de {@code bas}. */
+    private static void appui(ModelPart jambe, Vector3f hanche, float tour, float z, float bas, float k) {
         if (k <= 0) return;
         float y = 12 - bas, genou = 2 * (float) Math.acos(Math.min(1, Mth.sqrt(y * y + z * z) / 12));
         jambe.xRot = Mth.lerp(k, jambe.xRot, (float) Mth.atan2(z, y) - genou / 2);
+        jambe.yRot = Mth.lerp(k, jambe.yRot, tour);
+        jambe.zRot = Mth.lerp(k, jambe.zRot, 0);
+        jambe.x = Mth.lerp(k, jambe.x, hanche.x);
         jambe.y += bas * k;
+        jambe.z = Mth.lerp(k, jambe.z, hanche.z);
         Genou.plier(jambe, genou * k);
     }
 
