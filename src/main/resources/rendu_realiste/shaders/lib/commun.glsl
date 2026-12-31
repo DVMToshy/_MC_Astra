@@ -36,6 +36,20 @@ vec3 versVue(vec2 uv, float z) {
     vec4 p = gbufferProjectionInverse * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
 }
+#ifdef DISTANT_HORIZONS
+// Le paysage lointain (Distant Horizons) a sa propre profondeur.
+uniform sampler2D dhDepthTex0, dhDepthTex1;
+uniform mat4 dhProjectionInverse;
+uniform int dhRenderDistance;
+vec3 versVueLoin(vec2 uv, float z) {
+    vec4 p = dhProjectionInverse * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+}
+/** Le paysage lointain s'efface la ou les vrais blocs sont charges. */
+bool cachePres(vec3 joueur, float grain) {
+    return length(joueur.xz) < far - 40.0 + 16.0 * grain;
+}
+#endif
 /** Repere du monde, centre sur le joueur. */
 vec3 versJoueur(vec3 vue) { return (gbufferModelViewInverse * vec4(vue, 1.0)).xyz; }
 vec3 dirMonde(vec3 vue) { return normalize(mat3(gbufferModelViewInverse) * vue); }
