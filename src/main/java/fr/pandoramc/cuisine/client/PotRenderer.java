@@ -257,7 +257,8 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         pose.popPose();
     }
 
-    /** Le plat dans une poêle seule (vue du mini-jeu) : jump va de 1 à 0, les groupes de morceaux sautent l'un après l'autre. */
+    /** Le plat dans une poêle seule (vue du mini-jeu) : jump va de 1 à 0, les groupes de morceaux sautent
+     * l'un après l'autre. Celui du dessus part le premier, monte le plus haut et retombe le dernier : rien ne se traverse. */
     static void drawPanDish(Level level, ItemStack dish, float jump, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         String name = modelFor(dish, false);
         if (name == null || level == null) return;
@@ -265,10 +266,10 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
         float p = 1f - Math.max(0f, jump);
         for (int k = 0; k < GROUPS.length; k++) {
             if (!MODELS.contains(name + GROUPS[k])) continue;
-            float q = Math.clamp((p - k * 0.12f) / 0.76f, 0f, 1f);
+            float q = Math.clamp((p - k * 0.12f) / (1f - k * 0.24f), 0f, 1f);
             pose.pushPose();
-            pose.translate(POELE[0] / 16f, POELE[2] / 16f + (float) Math.sin(q * Math.PI) * (2.2f + k * 0.7f) / 16f, POELE[1] / 16f);
-            pose.mulPose(Axis.ZP.rotationDegrees((float) Math.sin(q * Math.PI * 2) * (k == 1 ? -14f : 14f)));
+            pose.translate(POELE[0] / 16f, POELE[2] / 16f + (float) Math.sin(q * Math.PI) * (3.6f - k * 0.7f) / 16f, POELE[1] / 16f);
+            pose.mulPose(Axis.ZP.rotationDegrees((float) Math.sin(q * Math.PI * 2) * 9f));
             pose.translate(-POELE[0] / 16f, -POELE[2] / 16f, -POELE[1] / 16f);
             drawModel(level, name + GROUPS[k], 0, pose, buffers, light, overlay, 1f);
             pose.popPose();
