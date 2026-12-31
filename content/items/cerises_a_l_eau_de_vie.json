@@ -1,0 +1,23 @@
+{
+  "name": "Cerises à l'eau-de-vie",
+  "description": "On boit le jus, puis on mange les cerises.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.3,
+    "drink": true,
+    "thirst": 2,
+    "expiryDays": 0,
+    "effects": [
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 15,
+        "chance": 40
+      }
+    ]
+  },
+  "keepDisplay": true
+}

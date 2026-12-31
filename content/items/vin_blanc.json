@@ -1,0 +1,23 @@
+{
+  "name": "Vin blanc",
+  "description": "Il attendait une occasion.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.2,
+    "drink": true,
+    "thirst": 3,
+    "expiryDays": 0,
+    "effects": [
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 20,
+        "chance": 50
+      }
+    ]
+  },
+  "keepDisplay": true
+}
