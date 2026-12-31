@@ -1,0 +1,21 @@
+{
+  "name": "Jus de carotte",
+  "description": "On dit que ça aide à voir la nuit.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.5,
+    "drink": true,
+    "thirst": 5,
+    "effects": [
+      {
+        "effect": "minecraft:night_vision",
+        "level": 1,
+        "duration": 60,
+        "chance": 100
+      }
+    ]
+  }
+}
