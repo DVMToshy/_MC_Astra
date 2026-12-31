@@ -63,6 +63,8 @@ public final class PeauClient {
         int tranches = 0, parts = 0;
         /** La tranche en cours : jusqu'où la hache est entrée (0 à 1), de combien le haut s'écarte, et ses faces, coupées à cette profondeur. */
         float entaille = 0, ecarte = 0, plieA = -1;
+        /** De combien elle était ouverte, et jusqu'où, juste avant de se détacher : elle tombe à partir de là. */
+        float ouverte = 0, ouverteY = 0;
         int plie = -1;
         List<CarcasseClient.Morceau> bout = List.of(), boutPlie = List.of();
         final CarcasseClient.Reste reste = new CarcasseClient.Reste();
@@ -112,6 +114,10 @@ public final class PeauClient {
         /** Les autres joueurs n'ont de nouvelles que toutes les 2 ou 3 images du serveur : la peau ne doit pas trembler entre deux. */
         void avance(long now) {
             float dt = now - image;
+            if (entaille > 0 && tronc != null) {
+                ouverte = ecarte;
+                ouverteY = charniere(this);
+            }
             image = now;
             peau += (but - peau) * (1 - (float) Math.exp(-dt / 130F));
             if (but - peau < 5.0E-4F) peau = but;
@@ -236,6 +242,12 @@ public final class PeauClient {
         m.entaille = 0;
     }
 
+    /** Combien de tranches sont déjà parties. */
+    static int tranches(int corps) {
+        Mort m = MORTS.get(corps);
+        return m == null ? 0 : m.tranches;
+    }
+
     /** Jusqu'où la hache est entrée dans la tranche en cours, de 0 à 1. */
     static float entaille(int corps) {
         Mort m = MORTS.get(corps);
@@ -274,12 +286,6 @@ public final class PeauClient {
     static Vector3f enLong(int corps) {
         Mort m = MORTS.get(corps);
         return m == null || m.tronc == null ? new Vector3f(1, 0, 0) : m.tronc.place(1, 0, 0);
-    }
-
-    /** Où s'arrête le tranchant : au fond de l'entaille. */
-    static float fond(int corps) {
-        Mort m = MORTS.get(corps);
-        return m == null || m.tronc == null ? 0 : m.tronc.haut * Math.min(0.9F, m.entaille);
     }
 
     /** La hauteur du fond de l'entaille. */
@@ -387,11 +393,16 @@ public final class PeauClient {
 
     /** {@code decale} : de combien on est à côté du trait, le long du corps ; {@code vers} : le joueur, par rapport au corps ; {@code cote} : 1 si son autre main est la gauche, -1 si c'est la droite. */
     static @Nullable Trait trait(int corps, Vector3f vers, float cote, float decale) {
+        return trait(corps, vers, cote, decale, tranches(corps));
+    }
+
+    /** Le même, pour la tranche numéro {@code tranche}. */
+    static @Nullable Trait trait(int corps, Vector3f vers, float cote, float decale, int tranche) {
         Mort m = MORTS.get(corps);
         if (m == null || m.tronc == null || m.parts <= 0) return null;
         Tronc t = m.tronc;
         float sens = m.sens > 0 ? 1 : -1, marge = (t.u1 - t.u0) * 0.02F;
-        float u = Mth.clamp(m.limite(Math.min(m.tranches + 1, m.parts)) + decale, t.u0 + marge, t.u1 - marge);
+        float u = Mth.clamp(m.limite(Math.min(tranche + 1, m.parts)) + decale, t.u0 + marge, t.u1 - marge);
         List<Vector3f> ligne = new ArrayList<>();
         Vector3f haut = null;
         for (int i = 0; i <= 20; i++) {
@@ -841,10 +852,15 @@ public final class PeauClient {
 
     // ---- la tranche qui tombe ----
 
-    /** Une tranche détachée : ses faces autour de son milieu, son épaisseur, et de quel côté du corps elle tombe. */
-    private record Chute(List<CarcasseClient.Morceau> faces, Vector3f milieu, float epais, float cote, long debut) {}
+    /** Une tranche détachée : ses faces autour de son milieu, son épaisseur, de quel côté du corps elle tombe, et de combien elle était déjà ouverte au-dessus de {@code y}. */
+    private record Chute(List<CarcasseClient.Morceau> faces, Vector3f milieu, float epais, float cote, long debut, float y, float pente) {}
 
-    private static final long TOMBE = 420, RAMASSE = 1000, PARTIE = 1300, AFFAISSE = 600;
+    private static final long TOMBE = 560, RAMASSE = 950, PARTIE = 1450, AFFAISSE = 600;
+
+    private static float doux(float k) {
+        k = Mth.clamp(k, 0, 1);
+        return k * k * (3 - 2 * k);
+    }
 
     /** Les nouvelles tranches coupées se détachent, du côté du joueur le plus proche. */
     private static void detache(Mort m, LivingEntity corps, long now) {
@@ -871,7 +887,9 @@ public final class PeauClient {
             }
             var p = m.level.getNearestPlayer(corps, 8);
             float cote = p == null || t.v((float) (p.getX() - corps.getX()), (float) (p.getZ() - corps.getZ())) >= vm ? 1 : -1;
-            m.chutes.add(new Chute(faces, c, b - a, cote, now));
+            float y = m.ouverteY, pente = (m.sens > 0 ? -1 : 1) * m.ouverte / Math.max(0.02F, t.haut - y);
+            m.chutes.add(new Chute(m.ouverte > 0 ? CarcasseClient.plie(faces, y - c.y) : faces, c, b - a, cote, now, y - c.y, pente));
+            m.ouverte = 0;
             if (m.vues >= m.parts) m.vide = now;
         }
         m.chutes.removeIf(c -> now - c.debut > PARTIE);
@@ -879,21 +897,30 @@ public final class PeauClient {
 
     /** Où est le milieu d'une tranche qui tombe : elle bascule à plat, à côté du corps. */
     private static Vector3f chute(Mort m, Chute c, long now) {
-        float k = Mth.clamp((now - c.debut) / (float) TOMBE, 0, 1);
+        float age = now - c.debut, k = Mth.clamp(age / TOMBE, 0, 1), s = emporte(c, now), saut = (age - TOMBE) / 140F;
         float loin = (m.tronc.v1 - m.tronc.v0) / 2 + 0.16F, bas = c.epais / 2 + 0.02F;
-        return new Vector3f(c.milieu).add(m.tronc.place(0, 0, c.cote * loin * k)).setComponent(1, Mth.lerp(k * k, c.milieu.y, bas) + 0.12F * Mth.sin(k * Mth.PI));
+        // Elle se décolle, bascule, tombe de plus en plus vite et rebondit à peine ; puis il la ramène contre lui.
+        float y = Mth.lerp(k * k * k, c.milieu.y, bas) + 0.1F * Mth.sin(doux(k) * Mth.PI) + (saut > 0 && saut < 1 ? 0.018F * Mth.sin(saut * Mth.PI) : 0) + 0.22F * s;
+        return new Vector3f(c.milieu).add(m.tronc.place(0, 0, c.cote * (loin * doux(k) + 0.5F * s))).setComponent(1, y);
+    }
+
+    /** De 0 à 1 : l'autre main l'a prise et l'emporte. */
+    private static float emporte(Chute c, long now) {
+        float k = Mth.clamp((now - c.debut - RAMASSE) / (float) (PARTIE - RAMASSE), 0, 1);
+        return k * k * (2 - k);
     }
 
     private static void chutes(PoseStack ps, MultiBufferSource buffers, Mort m, Vector3f o, long now, int lum) {
         for (Chute c : m.chutes) {
             long age = now - c.debut;
-            float k = Mth.clamp(age / (float) TOMBE, 0, 1), reste = 1 - Mth.clamp((age - RAMASSE) / (float) (PARTIE - RAMASSE), 0, 1);
+            float k = Mth.clamp(age / (float) TOMBE, 0, 1), s = emporte(c, now), reste = 1 - 0.7F * s * s, ferme = 1 - doux(k * 1.4F);
             Vector3f p = chute(m, c, now), axe = m.tronc.place(0, 0, 1);
             ps.pushPose();
-            ps.translate(o.x + p.x, o.y + p.y + (1 - reste) * 0.35F, o.z + p.z);
-            ps.mulPose(new org.joml.Quaternionf().rotateAxis(k * Mth.HALF_PI * (m.sens > 0 ? 1 : -1), axe.x, axe.y, axe.z));
+            ps.translate(o.x + p.x, o.y + p.y, o.z + p.z);
+            ps.mulPose(new org.joml.Quaternionf().rotateAxis(doux(k * k * 0.4F + k * 0.6F) * Mth.HALF_PI * (m.sens > 0 ? 1 : -1), axe.x, axe.y, axe.z));
             ps.scale(reste, reste, reste);
-            CarcasseClient.dessine(ps, buffers, c.faces, new Vector3f(), lum);
+            if (ferme > 0 && c.pente != 0) CarcasseClient.ecarte(ps, buffers, c.faces, new Vector3f(), m.tronc, c.y, c.pente * ferme, lum);
+            else CarcasseClient.dessine(ps, buffers, c.faces, new Vector3f(), lum);
             ps.popPose();
         }
     }
@@ -903,7 +930,7 @@ public final class PeauClient {
         Mort m = MORTS.get(corps);
         long now = Util.getMillis();
         if (m == null || m.tronc == null) return null;
-        for (Chute c : m.chutes) if (now - c.debut > TOMBE * 0.7F) return chute(m, c, now).add(0, c.epais / 2 + Math.max(0, now - c.debut - RAMASSE) * 0.001F, 0);
+        for (Chute c : m.chutes) if (now - c.debut > TOMBE * 0.7F) return chute(m, c, now).add(0, c.epais / 2 * (1 - emporte(c, now)), 0);
         return null;
     }
 

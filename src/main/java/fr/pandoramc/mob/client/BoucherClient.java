@@ -36,7 +36,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class BoucherClient {
     /** Sans un seul coup pendant ce temps, il se relève. */
-    private static final long LIMITE_MS = 60_000, TOMBE_MS = 110, PAUSE_MS = 480;
+    private static final long LIMITE_MS = 60_000, TOMBE_MS = 130, PAUSE_MS = 400, PLANTEE_MS = 220;
     /** Le temps de lever la hache tout en haut, et quand le bras fatigue. */
     private static final float MONTE_MS = 750, FATIGUE_MS = 2600;
     private static final float JUSTE = 0.32F, HAUTE = 0.85F, REPOS = 0.3F;
@@ -53,6 +53,14 @@ public final class BoucherClient {
         /** Le coup lâché : son écart. Et d'où part le balancement. */
         float ecart, phase;
         String dit = "";
+        /** Le dernier coup porté : quand, et où la lame est plantée. Et ce que regarde le boucher, sans à-coups. */
+        long toucheA = -10_000;
+        @Nullable Vector3f plante;
+        @Nullable Vec3 regard;
+
+        boolean plantee(long now) {
+            return plante != null && now - toucheA < PLANTEE_MS;
+        }
 
         Jeu(int corps, int parts, int faites) {
             this.corps = corps;
@@ -133,7 +141,9 @@ public final class BoucherClient {
         }
         PeauClient.Trait t = PeauClient.trait(j.corps, p.position().subtract(corps.position()).toVector3f(), 1, 0);
         Vec3 cible = t == null ? null : corps.position().add(t.point().x, t.point().y * 0.8, t.point().z);
-        DepecageClient.approche(p, now - j.debut < 700 ? Silhouette.place(corps, p) : null, cible, now - j.debut < 700 ? 0.3F : 0.12F);
+        // Le regard glisse vers la coupe suivante, une fois la hache ressortie.
+        if (cible != null && !j.plantee(now)) j.regard = j.regard == null ? cible : j.regard.lerp(cible, 0.16);
+        DepecageClient.approche(p, now - j.debut < 700 ? Silhouette.place(corps, p) : null, j.regard, now - j.debut < 700 ? 0.3F : 0.2F);
     }
 
     @SubscribeEvent
@@ -214,6 +224,7 @@ public final class BoucherClient {
         if (j.lacheA >= 0) {
             if (now - j.lacheA >= TOMBE_MS) {
                 j.lacheA = -1;
+                j.toucheA = now;
                 j.repos = now + PAUSE_MS;
                 frappe(j);
             }
@@ -228,7 +239,7 @@ public final class BoucherClient {
             else j.leveA = -1;
         }
         // Pendant qu'elle tombe, elle garde son écart ; au repos, elle est sur le trait.
-        float e = j.lacheA >= 0 || now < j.repos - PAUSE_MS + 220 ? j.ecart : j.ecart(now), leve = j.force(now);
+        float e = j.lacheA >= 0 ? j.ecart : j.ecart(now), leve = j.force(now);
         Vector3f vers = mc.player.position().subtract(corps.position()).toVector3f();
         float cote = DepeceurClient.droitier(mc.player) ? 1 : -1;
         PeauClient.Trait t = PeauClient.trait(j.corps, vers, cote, 0), h = PeauClient.trait(j.corps, vers, cote, e * PeauClient.jeu(j.corps));
@@ -236,8 +247,8 @@ public final class BoucherClient {
         // L'autre main ramasse la tranche qui vient de tomber.
         Vector3f prise = j.leveA < 0 && j.lacheA < 0 ? PeauClient.aRamasser(j.corps) : null;
         // Après le coup, la lame reste un instant plantée au fond de l'entaille.
-        boolean plantee = j.lacheA < 0 && now < j.repos - PAUSE_MS + 200;
-        Vector3f point = new Vector3f(h.point()).sub(0, plantee ? PeauClient.fond(j.corps) : 0, 0);
+        if (j.lacheA >= 0) j.plante = new Vector3f(h.point()).sub(0, j.quoi == Corps.RESISTE ? 0.03F : 0.08F, 0);
+        Vector3f point = j.lacheA >= 0 ? h.point() : j.plantee(now) ? j.plante : h.point();
         DepeceurClient.viseHache(point, t.dir(), REPOS + (1 - REPOS) * leve, prise != null ? prise : t.appui());
         if (j.finA >= 0) return;
         Matrix4f m = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
@@ -250,7 +261,11 @@ public final class BoucherClient {
     /** Une ligne du corps, sur l'écran. */
     private static float[][] ecran(Minecraft mc, Matrix4f m, Vector3f o, List<Vector3f> l) {
         float[][] pts = new float[l.size()][];
+        if (pts.length == 0) return pts;
+        // Seulement le côté du corps qu'on voit.
+        Vector3f milieu = new Vector3f(l.getFirst()).add(l.getLast()).mul(0.5F), oeil = new Vector3f(o).negate();
         for (int i = 0; i < pts.length; i++) {
+            if (new Vector3f(l.get(i)).sub(milieu).normalize().dot(new Vector3f(oeil).sub(l.get(i)).normalize()) < 0) continue;
             Vector4f v = m.transform(new Vector4f(new Vector3f(l.get(i)).add(o), 1));
             if (v.w > 0.05F) pts[i] = new float[]{(v.x / v.w + 1) / 2 * mc.getWindow().getGuiScaledWidth(), (1 - v.y / v.w) / 2 * mc.getWindow().getGuiScaledHeight()};
         }
@@ -263,6 +278,7 @@ public final class BoucherClient {
         Minecraft mc = Minecraft.getInstance();
         if (j == null || j.finA >= 0) return;
         GuiGraphics g = event.getGuiGraphics();
+        long now = Util.getMillis();
         // Le trait de coupe, en pointillés sur la viande, et l'endroit où la hache va tomber.
         for (float[] p : trait) if (p != null) g.fill(Math.round(p[0]) - 1, Math.round(p[1]) - 1, Math.round(p[0]) + 1, Math.round(p[1]) + 1, 0xB0FFFFFF);
         for (int i = 0; i + 1 < lame.length; i++) if (lame[i] != null && lame[i + 1] != null) for (int k = 0; k < 4; k++) {
@@ -270,7 +286,7 @@ public final class BoucherClient {
             g.fill(x - 1, y - 1, x + 1, y + 1, juste ? 0xE03DDA6F : 0xD0FFC861);
         }
         String texte = "Tranche " + (j.faites + 1) + "/" + j.parts + (j.rates > 0 ? "  ·  Abîmée " + "●".repeat(Math.min(RATES, j.rates)) + "○".repeat(Math.max(0, RATES - j.rates)) : "") + "  ·  "
-                + (j.leveA >= 0 ? "relâche au-dessus du trait" : !j.dit.isEmpty() ? j.dit : j.os() ? "l'os : lève la hache bien haut" : "maintiens le clic : lève la hache");
+                + (!j.dit.isEmpty() && (j.lacheA < 0 || j.quoi == Corps.VIANDE) && now - j.toucheA < 1300 ? j.dit : j.os() ? "l'os : lève la hache bien haut" : "maintiens le clic, relâche au-dessus du trait");
         g.drawCenteredString(mc.font, texte, g.guiWidth() / 2, g.guiHeight() - 84, 0xFFEDEDED);
     }
 }

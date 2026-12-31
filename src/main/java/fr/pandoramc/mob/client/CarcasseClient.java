@@ -31,7 +31,7 @@ import net.neoforged.neoforge.client.event.RenderLivingEvent;
  */
 public final class CarcasseClient {
     private static final RenderType TRANCHE = PeauClient.rendu("tranche"), OS = PeauClient.rendu("os");
-    private static final int RAYONS = 28;
+    private static final int RAYONS = 96;
 
     /** Des faces d'un même rendu : 8 nombres par point (place, normale, texture), et 3 entiers (couleur, voile, lumière). */
     record Morceau(RenderType type, float[] f, int[] i) {}
@@ -400,7 +400,8 @@ public final class CarcasseClient {
             haut = Math.max(haut, r * Mth.sin(a));
             bas = Math.max(bas, -r * Mth.sin(a));
         }
-        Vector3f c = t.place(u, y0, vm);
+        // Un peu devant le bout des faces du dedans : leurs bords ne dépassent pas de la viande.
+        Vector3f c = t.place(u + sens * 0.005F, y0, vm);
         float gras = Math.clamp(0.035F / Math.max(0.05F, haut), 0.05F, 0.14F);
         for (int k = 0; k < RAYONS; k++) {
             int l = (k + 1) % RAYONS;
@@ -410,7 +411,7 @@ public final class CarcasseClient {
             out.point(pi, n, a[0], a[1]);
             out.point(qi, n, b[0], b[1]);
             out.point(c, n, 0.5F, 0.5F);
-            float g0 = k % 2 == 0 ? 0.005F : 0.1F, g1 = 0.105F - g0;
+            float g0 = 0.005F + 0.095F * Math.abs(k % 12 - 6) / 6F, g1 = 0.005F + 0.095F * Math.abs((k + 1) % 12 - 6) / 6F;
             out.point(pi, n, g0, 0.05F);
             out.point(new Vector3f(p).add(c), n, g0, 0.005F);
             out.point(new Vector3f(q).add(c), n, g1, 0.005F);
