@@ -31,7 +31,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** L'arc à poulies et l'arc de survivant : maintenir le clic droit encoche puis tend, relâcher tire, le clic gauche détend sans tirer. */
+/** Les arcs : maintenir le clic droit encoche puis tend, relâcher tire, le clic gauche détend sans tirer. */
 public final class ArcItem extends Item {
     /** Début du nom des pièces peintes dans le style de cet arc : « arc_ », « arc_foret_ »… */
     public final String pieces;
@@ -39,15 +39,15 @@ public final class ArcItem extends Item {
 
     /** @param style « _foret », « _neige »…, ou vide pour l'arc d'origine */
     public ArcItem(Properties props, String style) {
-        super(props.durability(400));
+        super(props.durability(Genre.POULIES.tirs));
         pieces = "arc" + style + "_";
         genre = Genre.POULIES;
     }
 
     /** Un arc d'une autre sorte, avec ses propres pièces. */
     public ArcItem(Properties props, Genre genre) {
-        super(props.durability(200));
-        pieces = "arc_survivant_";
+        super(props.durability(genre.tirs));
+        pieces = genre.pieces;
         this.genre = genre;
     }
 
@@ -87,7 +87,7 @@ public final class ArcItem extends Item {
             arc.set(Arc.CORDE.get(), new Corde(encochee.id, 0));
         } else {
             Type t = Type.de(premiere(player, null));
-            if (t == null && player.hasInfiniteMaterials()) t = genre == Genre.BOIS ? Type.ARTISANALE : Type.CARBONE;
+            if (t == null && player.hasInfiniteMaterials()) t = genre.simple() ? Type.ARTISANALE : Type.CARBONE;
             if (t == null) dire(player, "Pas de flèche : tirer à vide abîme l’arc. Clic gauche pour détendre.");
             arc.set(Arc.CORDE.get(), new Corde(t == null ? "" : t.id, t == null ? 0 : genre.encocher));
         }
@@ -118,7 +118,7 @@ public final class ArcItem extends Item {
         Corde c = arc.get(Arc.CORDE.get());
         int t = Arc.tire(e);
         if (c != null && c.attente() > 0 && t == -4) son(e, Arc.SON_ENCOCHE.get(), 0.5F, 0.95F + level.random.nextFloat() * 0.1F);
-        if (t == 1) son(e, Arc.SON_TENSION.get(), 0.6F, (genre == Genre.BOIS ? 14F : 22F) / Math.max(8, genre.v("armer")));
+        if (t == 1) son(e, Arc.SON_TENSION.get(), 0.6F, (genre.simple() ? 14F : 22F) / Math.max(8, genre.v("armer")));
         // Même avec les poulies, on ne tient pas indéfiniment : les bras lâchent, la corde revient doucement.
         if (t > genre.v("armer") + genre.v("tenue") * 20 * 2.5F && e instanceof Player p) {
             detendre(p);
@@ -171,7 +171,7 @@ public final class ArcItem extends Item {
         Fleche f = new Fleche((ServerLevel) level, player, partie, type);
         double vitesse = Arc.vitesse(genre, type, allonge);
         // Corde lâchée trop tôt ou en marchant : la flèche part un peu de travers.
-        double ecart = 0.0006 + (1 - allonge) * 0.03 + Math.min(0.02, player.getKnownMovement().horizontalDistance() * 0.05);
+        double ecart = 0.0006 + (1 - allonge) * 0.03 + Math.min(0.02, player.getKnownMovement().horizontalDistance() * 0.05) + (genre == Genre.BRUT ? genre.v("ecart") / 2000.0 : 0);
         Vec3 dir = player.getLookAngle().add(level.random.triangle(0, ecart), level.random.triangle(0, ecart), level.random.triangle(0, ecart)).normalize();
         f.lancer(dir.scale(vitesse));
         if (player.hasInfiniteMaterials()) f.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
@@ -180,7 +180,7 @@ public final class ArcItem extends Item {
             fleche.shrink(1);
         }
         level.addFreshEntity(f);
-        son(e, Arc.SON_TIR.get(), genre == Genre.BOIS ? 0.55F : 0.9F, (genre == Genre.BOIS ? 0.8F : 0.96F) + level.random.nextFloat() * 0.08F);
+        son(e, Arc.SON_TIR.get(), genre == Genre.FERRAILLE ? 1.2F : genre.simple() ? 0.55F : 0.9F, (genre == Genre.FERRAILLE ? 1.15F : genre.simple() ? 0.8F : 0.96F) + level.random.nextFloat() * 0.08F);
         user(player, arc, 1);
         player.awardStat(Stats.ITEM_USED.get(this));
     }
@@ -238,7 +238,7 @@ public final class ArcItem extends Item {
     @Override
     public void appendHoverText(ItemStack arc, TooltipContext ctx, List<Component> lignes, TooltipFlag flag) {
         for (String s : new String[]{"Clic droit maintenu : encocher puis tendre", "Relâcher : tirer", "Clic gauche : détendre sans tirer",
-                genre == Genre.BOIS ? "Pas de viseur : la pointe de la flèche touche à 20 m" : "Viseur : vert 20 m, jaune 40 m, rouge 60 m"}) lignes.add(Component.literal(s).withStyle(ChatFormatting.GRAY));
+                genre.simple() ? "Pas de viseur : la pointe de la flèche touche à 20 m" : "Viseur : vert 20 m, jaune 40 m, rouge 60 m"}) lignes.add(Component.literal(s).withStyle(ChatFormatting.GRAY));
         lignes.add(Component.literal("Part en premier : la première flèche de l’inventaire").withStyle(ChatFormatting.DARK_GRAY));
         if (Arc.cordeCassee(arc)) lignes.add(Component.literal("Corde cassée : clic droit avec une corde sur toi").withStyle(ChatFormatting.RED));
     }

@@ -32,7 +32,12 @@ float recoins(vec3 v, vec3 n, float g) {
 }
 void main() {
     float z = texture(depthtex0, uv).r;
-    if (z >= 1.0) {
+    bool loin = false;
+#ifdef DISTANT_HORIZONS
+    float zl = texture(dhDepthTex0, uv).r;
+    loin = z >= 1.0 && zl < 1.0;
+#endif
+    if (z >= 1.0 && !loin) {
         vec3 d = dirMonde(versVue(uv, 1.0));
         vec3 col = ciel(d, S, L);
         vec4 n = vec4(0.0); vec2 px = 2.0 / vec2(viewWidth, viewHeight);
@@ -45,8 +50,21 @@ void main() {
     bool main_ = z < 0.56;
     if (main_) z = ((z * 2.0 - 1.0) / MC_HAND_DEPTH) * 0.5 + 0.5;
     vec4 g1 = texture(colortex1, uv), g2 = texture(colortex2, uv);
-    vec3 alb = texture(colortex0, uv).rgb, n = deocta(g1.xy), v = versVue(uv, z), p = versJoueur(v);
+    vec3 alb = texture(colortex0, uv).rgb, n = deocta(g1.xy), v = versVue(uv, z);
+#ifdef DISTANT_HORIZONS
+    if (loin) v = versVueLoin(uv, zl);
+#endif
+    vec3 p = versJoueur(v);
     int mat = int(g1.z * 255.0 + 0.5);
+#ifdef DISTANT_HORIZONS
+    if (mat == 4) {   // eau lointaine opaque : la meme couleur que dh_water, sans le fond
+        vec3 vers = normalize(p), r = reflect(vers, n); r.y = abs(r.y);
+        float f = 0.02 + 0.98 * pow(1.0 - max(dot(-vers, n), 0.0), 5.0), jour = g2.y * g2.y;
+        vec3 fond = vec3(0.012, 0.050, 0.052) * (cS * max(D.y, 0.0) * 0.5 + cA * jour) * 1.5;
+        c = vec4(mix(fond, ciel(r, S, L) * jour, f), 1.0);
+        return;
+    }
+#endif
     // 1 = feuilles, 2 = herbe et fleurs, 3 = autres blocs, 0 = joueurs, creatures, objets
     bool dur = mat == 0 || mat == 3;
     float neige = 0.0;
@@ -77,7 +95,7 @@ void main() {
     // feuilles et herbes laissent passer le soleil quand on regarde vers lui
     float passe = !dur ? (1.0 - neige) * pow(max(dot(normalize(p), D), 0.0), 5.0) * 1.3 : 0.0;
     float ao = g2.z * g2.z;
-    if (!main_) ao *= mix(1.0, recoins(v, normalize(mat3(gbufferModelView) * n), grain), dur ? 1.0 : 0.35);
+    if (!main_ && !loin) ao *= mix(1.0, recoins(v, normalize(mat3(gbufferModelView) * n), grain), dur ? 1.0 : 0.35);
     vec3 lum = cS * o * (face + passe) + (lumiereCiel(g2.y, n, cA, cSol) + vec3(0.0011, 0.0013, 0.0018) * (1.0 + 90.0 * nightVision)) * ao;
     lum += lumiereBloc(g2.x) * mix(ao, 1.0, g2.x * 0.5);
     c = vec4(alb * lum + alb * vec3(1.0, 0.72, 0.42) * g1.w * 3.4, 1.0);

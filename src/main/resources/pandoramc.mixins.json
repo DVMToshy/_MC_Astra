@@ -2,11 +2,13 @@
   "required": true,
   "minVersion": "0.8",
   "package": "fr.pandoramc.mixin",
+  "plugin": "fr.pandoramc.rendu.VueLointaine",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ChestMenuMixin",
     "ContainerMenuMixin",
     "CoupLentMixin",
+    "DhFileMixin",
     "FireBlockMixin",
     "FlowingFluidMixin",
     "InventoryMenuMixin",

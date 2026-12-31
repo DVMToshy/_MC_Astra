@@ -147,15 +147,18 @@ public final class ArbaleteRendu {
      * @param q carreau : 0 aucun, 1 posé
      */
     private static void dessiner(ItemStack arme, float d, float q, float vibre, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        ArcRendu.piece("arbalete_corps", new Matrix4f(), pose, buffers, light, overlay);
+        boolean ferraille = Arbalete.Sorte.de(arme) == Arbalete.Sorte.FERRAILLE;
+        ArcRendu.piece(ferraille ? "arbalete_ferraille_corps" : "arbalete_corps", new Matrix4f(), pose, buffers, light, overlay);
         // Le mécanisme de l'arc, couché : son haut va vers la droite.
         pose.pushPose();
-        pose.translate(0, YB, 0);
+        float yb = ferraille ? 1.25F : YB;   // les lames sont larges : plus bas, elles ne cachent pas la pointe du carreau
+        pose.translate(0, yb, 0);
         pose.mulPose(new Quaternionf().rotationZ(-Mth.HALF_PI));
-        Vector3f n = new Vector3f(YB - YR + vibre * 0.4F, 0, corde(d).z + vibre);
+        Vector3f n = new Vector3f(yb - YR + vibre * 0.4F, 0, corde(d).z + vibre);
+        if (ferraille) ArcRendu.lames(!Arc.cordeCassee(arme), n, d, pose, buffers, light, overlay);
         Vector3f[] axes = {new Vector3f(0, Mth.lerp(d, 9.9F, 7.7F), Mth.lerp(d, -10.8F, -8.3F)), null};
         axes[1] = new Vector3f(axes[0]).mul(1, -1, 1);
-        ArcRendu.mecanisme("arc_", !Arc.cordeCassee(arme), n, 4.2F, -14.8F, axes, new float[] {9.9F, 9.9F}, new Vector3f(0.9F, 0, -6), 0.24F, false,
+        if (!ferraille) ArcRendu.mecanisme("arc_", !Arc.cordeCassee(arme), n, 4.2F, -14.8F, axes, new float[] {9.9F, 9.9F}, new Vector3f(0.9F, 0, -6), 0.24F, false,
                 pose, buffers, light, overlay);
         pose.popPose();
         int reste = arme.getOrDefault(Arc.CARQUOIS.get(), 0) - (q > 0 && q < 1 ? 1 : 0);
@@ -192,10 +195,11 @@ public final class ArbaleteRendu {
             v.phase = etat.phase();
             float t = sert ? Math.max(0, p.getTicksUsingItem() - etat.depuis()) : 0;
             boolean arme = sert && v.phase == Arbalete.DETENDUE, charge = sert && v.phase == Arbalete.ARMEE;
-            float a = t / Arbalete.v("armer");
+            Arbalete.Sorte sorte = Arbalete.Sorte.de(p.getMainHandItem());
+            float a = t / sorte.v("armer");
             v.d = v.phase > 0 ? 1 : arme ? ArcRendu.doux((a - 0.3F) / 0.65F) : Math.max(0, v.d - 0.2F);
             v.pied = Mth.clamp(v.pied + (arme ? 0.11F : -0.11F), 0, 1);
-            v.q = v.phase == Arbalete.CHARGEE ? 1 : charge ? Math.min(0.99F, t / Arbalete.v("charger")) : 0;
+            v.q = v.phase == Arbalete.CHARGEE ? 1 : charge ? Math.min(0.99F, t / sorte.v("charger")) : 0;
             v.main = Mth.clamp(v.main + (charge ? 0.2F : -0.2F), 0, 1);
             v.vise = Mth.clamp(v.vise + (Arbalete.vise(p) && v.pied == 0 ? 0.13F : -0.16F), 0, 1);
             v.prise = PortClient.mainOccupee(p) ? 0 : Math.min(1, v.prise + 0.2F);
@@ -441,7 +445,7 @@ public final class ArbaleteRendu {
         boolean vise = Arbalete.vise(p);
         if (vise) {
             float t = p.tickCount + ArcRendu.partiel(), ampleur = (0.10F + (float) Math.min(0.5, p.getDeltaMovement().horizontalDistance() * 5))
-                    * (p.isCrouching() ? 0.4F : 1) * Arbalete.v("tremble") / 100F;
+                    * (p.isCrouching() ? 0.4F : 1) * Arbalete.Sorte.de(p.getUseItem()).v("tremble") / 100F;
             x = ampleur * (Mth.sin(t * 0.071F) + 0.5F * Mth.sin(t * 0.19F + 1));
             y = ampleur * (Mth.sin(t * 0.059F + 2) + 0.4F * Mth.sin(t * 0.17F));
         }

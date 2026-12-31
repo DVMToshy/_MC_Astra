@@ -46,10 +46,12 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * partie du poids : on peut viser longtemps. L'énergie emmagasinée est la surface sous cette courbe, la vitesse de la flèche en
  * découle (masse, frottement de l'air, chute), et les points du viseur sont calculés avec le même vol.
  * L'arc de survivant, en bois, n'a rien de tout cela : la force monte jusqu'à la joue, il tire moins fort et les bras fatiguent vite.
- * Réglages : F6 › Systèmes › Armes › Arc à poulies et Arc de survivant.
+ * L'arc rudimentaire est une branche et une ficelle : encore moins fort, moins précis, et sa ficelle s'use vite.
+ * L'arc de ferraille, en lames de ressort, tire plus fort que ces deux-là, mais il est lent et dur à tenir.
+ * Réglages : F6 › Systèmes › Armes, une fiche par arc.
  */
 public final class Arc {
-    public static final String ID = "arc_a_poulies", ID_BOIS = "arc_de_survivant", FICHE = "arc";
+    public static final String ID = "arc_a_poulies", ID_BOIS = "arc_de_survivant", ID_BRUT = "arc_rudimentaire", ID_FERRAILLE = "arc_de_ferraille", FICHE = "arc";
     /** Pesanteur, en blocs par tick². */
     public static final double PESANTEUR = 9.81 / 400;
     /** En dessous de cette allonge, relâcher ne tire pas : on détend. */
@@ -57,20 +59,32 @@ public final class Arc {
     /** Distances des trois points du viseur, en blocs. */
     public static final int[] POINTS = {20, 40, 60};
 
-    /** Les deux sortes d'arc. */
+    /** Les sortes d'arc. */
     public enum Genre {
-        POULIES(FICHE, 0.51, 0.8, 14), BOIS("arc_bois", 0.48, 0.68, 10);
+        POULIES(FICHE, 0.51, 0.8, 14, 400, "arc_"), BOIS("arc_bois", 0.48, 0.68, 10, 200, "arc_survivant_"),
+        BRUT("arc_brut", 0.44, 0.6, 12, 80, "arc_brut_"),
+        FERRAILLE("arc_ferraille", 0.46, 0.58, 12, 350, "arc_ferraille_");
 
         final String fiche;
         final double course, rendement;
         /** Ticks pour sortir une flèche et l'encocher. */
         public final int encocher;
+        /** Tirs avant que la corde casse, et début du nom des pièces. */
+        final int tirs;
+        final String pieces;
 
-        Genre(String fiche, double course, double rendement, int encocher) {
+        Genre(String fiche, double course, double rendement, int encocher, int tirs, String pieces) {
             this.fiche = fiche;
             this.course = course;
             this.rendement = rendement;
             this.encocher = encocher;
+            this.tirs = tirs;
+            this.pieces = pieces;
+        }
+
+        /** Ni poulies, ni viseur, ni carquois. */
+        public boolean simple() {
+            return this != POULIES;
         }
 
         /** Réglage propre à cet arc. */
@@ -183,6 +197,25 @@ public final class Arc {
                 new Param("vide", "Usure d’un tir à vide", 60, 0, 400, 10, " tirs")));
     }
 
+    static Fiche ficheFerraille() {
+        return new Fiche(Genre.FERRAILLE.fiche, "Arc de ferraille", ID_FERRAILLE, java.util.List.of(
+                new Param("puissance", "Puissance", 70, 20, 100, 5, " livres"),
+                new Param("armer", "Temps pour tendre", 26, 6, 60, 2, " ticks"),
+                new Param("tenue", "Bras stables pendant", 1, 1, 30, 1, " s"),
+                new Param("tremble", "Tremblement", 110, 0, 300, 10, " %"),
+                new Param("vide", "Usure d’un tir à vide", 20, 0, 400, 10, " tirs")));
+    }
+
+    static Fiche ficheBrut() {
+        return new Fiche(Genre.BRUT.fiche, "Arc rudimentaire", ID_BRUT, java.util.List.of(
+                new Param("puissance", "Puissance", 30, 10, 80, 5, " livres"),
+                new Param("armer", "Temps pour tendre", 14, 6, 60, 2, " ticks"),
+                new Param("ecart", "Écart des flèches à 20 m", 25, 0, 200, 5, " cm"),
+                new Param("tenue", "Bras stables pendant", 3, 1, 30, 1, " s"),
+                new Param("tremble", "Tremblement", 100, 0, 300, 10, " %"),
+                new Param("vide", "Usure d’un tir à vide", 40, 0, 400, 10, " tirs")));
+    }
+
     public static int v(String param) {
         return AgriReglages.v(Impacts.PAGE, FICHE, param);
     }
@@ -196,7 +229,7 @@ public final class Arc {
 
     /** Force à fournir à cette allonge (0 : corde au repos, 1 : à la joue), 1 = le plus dur. */
     public static float force(Genre g, float d) {
-        if (g == Genre.BOIS) return (float) Math.pow(Mth.clamp(d, 0, 1), 0.85);
+        if (g.simple()) return (float) Math.pow(Mth.clamp(d, 0, 1), 0.85);
         float tenu = 1 - v("relache") / 100F;
         if (d < 0.22F) return doux(d / 0.22F);
         return d < 0.7F ? 1 : Mth.lerp(doux((d - 0.7F) / 0.3F), 1, tenu);
@@ -204,7 +237,7 @@ public final class Arc {
 
     /** Vitesse au départ, en blocs par tick. */
     public static double vitesse(Genre g, Type type, float allonge) {
-        if (type == Type.CARREAU) return Arbalete.v("vitesse") / 20.0;
+        if (type == Type.CARREAU) return (g == Genre.FERRAILLE ? Arbalete.Sorte.FERRAILLE : Arbalete.Sorte.POULIES).v("vitesse") / 20.0;
         if (type == Type.JAVELOT) return Javelot.v("vitesse") / 20.0 * (0.35 + 0.65 * allonge);
         double surface = 0;
         for (int i = 0; i < 64; i++) surface += force(g, (i + 0.5F) / 64 * allonge) * allonge / 64;
