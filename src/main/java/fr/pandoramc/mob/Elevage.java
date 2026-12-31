@@ -86,7 +86,7 @@ public enum Elevage {
                     new Accouplement(Espece.aliments("racines"), Espece.PRES_DE_L_EAU, "Il lui faut de l'eau tout près pour se vautrer.",
                             false, 3, "Près de l'eau, donne un légume au verrat et à la truie.")),
             new Mutant("cochon_mutant", "Cochon mutant", "Bossu, défenses énormes", new Stats(36, 9, 48, 7), 1.2F),
-            List.of(drop("pandoramc:cotelette_de_porc_crue", 2, 5, 100), drop("minecraft:leather", 1, 1, 60), drop("pandoramc:os", 1, 2, 60))),
+            List.of(drop("pandoramc:cotelette_de_porc_crue", 2, 5, 100), drop("pandoramc:graisse_animale", 1, 3, 80), drop("minecraft:leather", 1, 1, 60), drop("pandoramc:os", 1, 2, 60))),
 
     POULE("poule", "Poule", "Volaille, pond des œufs", 0xA55C33, 0xC2352E, new Forme(0.4F, 0.45F, 0.36F, 0.189F, 0.476F),
             List.of(new Mobs.Variant("Rousse", 0xA55C33), new Mobs.Variant("Blanche", 0xE9E3D6), new Mobs.Variant("Noire", 0x2B292E),

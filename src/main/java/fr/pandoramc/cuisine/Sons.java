@@ -21,7 +21,8 @@ public final class Sons {
             GRILL_PRET = son("grill.pret"), GRILL_PREND = son("grill.prend");
 
     /** Plats bien liquides : petites bulles rapides. Les autres sont épais : grosses bulles lentes. */
-    private static final Set<String> LIQUIDES = Set.of("soupe_de_legumes", "soupe_de_tomate", "ramen", "civet_de_mulot", "bol_de_pate", "bol_de_riz");
+    private static final Set<String> LIQUIDES = Set.of("soupe_de_legumes", "soupe_de_tomate", "ramen", "civet_de_mulot", "bol_de_pate", "bol_de_riz",
+            "soupe_d_orties", "soupe_de_champignons_des_bois", "bouillon_d_os", "veloute_de_mais", "soupe_du_pecheur", "riz_aux_pois_chiches");
 
     private Sons() {}
 

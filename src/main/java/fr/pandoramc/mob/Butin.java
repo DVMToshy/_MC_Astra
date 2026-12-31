@@ -130,6 +130,9 @@ public final class Butin {
         return new Drop(PandoraMC.MODID + ":" + item, min, max, chance, true);
     }
 
+    /** Graisse des animaux bien gras (sanglier, castor, ours, porc) : on la découpe avec la viande et elle sert à cuisiner. */
+    static final Drop GRAISSE = skin("graisse_animale", 1, 3, 80);
+
     /** Dépeçage d'un humain (bandits). */
     private static final List<Drop> HUMAN = List.of(skin("viande_humaine", 1, 3, 100), skin("os", 1, 2, 60));
 
@@ -181,7 +184,7 @@ public final class Butin {
             Map.entry(Chenille.ID, new Entry(CORPS_DEF, 2, withParts(Chenille.ID, List.of(skin("chair_de_chenille", 1, 2, 100), skin("soie_de_chenille", 1, 2, 60))))),
             Map.entry(Loup.ID, new Entry(CORPS_DEF, 3, withParts(Loup.ID, List.of(skin("viande_de_loup", 1, 3, 100), skin("os", 1, 2, 60), skin("tendons", 1, 1, 40))))),
             Map.entry(Loup.MUTANT, new Entry(CORPS_DEF, 4, withParts(Loup.MUTANT, List.of(skin("viande_mutante", 1, 3, 100), skin("os", 1, 2, 60), skin("oeil", 1, 2, 40), skin("tendons", 1, 2, 40))))),
-            Map.entry(Ours.ID, new Entry(CORPS_DEF, 5, withParts(Ours.ID, List.of(skin("viande_d_ours", 3, 5, 100), skin("os", 2, 3, 80), skin("tendons", 1, 3, 60))))),
+            Map.entry(Ours.ID, new Entry(CORPS_DEF, 5, withParts(Ours.ID, List.of(skin("viande_d_ours", 3, 5, 100), GRAISSE, skin("os", 2, 3, 80), skin("tendons", 1, 3, 60))))),
             Map.entry(Ours.MUTANT, new Entry(CORPS_DEF, 6, withParts(Ours.MUTANT, List.of(skin("viande_mutante", 3, 6, 100), skin("os", 2, 4, 80), skin("oeil", 1, 2, 50), skin("tendons", 1, 3, 60))))),
             Map.entry(RatMutant.ID, new Entry(CORPS_DEF, 3, withParts(RatMutant.ID, List.of(skin("viande_mutante", 1, 2, 100), skin("os", 1, 1, 50), skin("oeil", 1, 1, 30))))),
             Map.entry(Bandit.ID, new Entry(CORPS_DEF, COUPES_DEF, HUMAN)),
@@ -228,6 +231,15 @@ public final class Butin {
                 Entry chenille = all.get(Chenille.ID);
                 if (!root.has("chenille") && chenille != null && chenille.drops().isEmpty())
                     all.put(Chenille.ID, new Entry(chenille.corps(), base(Chenille.ID).coupes(), base(Chenille.ID).drops()));
+                // Réglages enregistrés avant la graisse animale : les animaux gras la reçoivent une fois.
+                if (!root.has("graisse"))
+                    for (Map.Entry<String, Entry> e : all.entrySet()) {
+                        Entry x = e.getValue();
+                        if (x.drops().isEmpty() || x.drops().size() >= MAX_DROPS || !base(e.getKey()).drops().contains(GRAISSE)) continue;
+                        List<Drop> drops = new ArrayList<>(x.drops());
+                        drops.add(GRAISSE);
+                        e.setValue(new Entry(x.corps(), x.coupes(), drops));
+                    }
             } catch (Exception ignored) {
                 // JSON abîmé : réglages de base plutôt que de planter.
             }
@@ -303,6 +315,7 @@ public final class Butin {
         root.addProperty("humain", true);
         root.addProperty("parties", true);
         root.addProperty("chenille", true);
+        root.addProperty("graisse", true);
         root.add("mobs", mobs);
         return root.toString();
     }

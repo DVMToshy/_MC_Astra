@@ -48,7 +48,7 @@ public final class Recipes {
     public static final String KNIFE = "pandoramc:couteau_de_cuisine";
     public static final List<String> LEARNS = List.of("base", "page", "cache");
     public static final List<String> BONUSES = List.of("nut2", "nut4", "jours2", "vit30", "regen10", "force30");
-    public static final int MAX_RECIPES = 100, MAX_INGREDIENTS = 6, MAX_TIPS = 3, MAX_RARITIES = 8;
+    public static final int MAX_RECIPES = 250, MAX_INGREDIENTS = 6, MAX_TIPS = 3, MAX_RARITIES = 8;
 
     /** Une rareté des pages : nom et taux (1 à 100) ; les taux sont comparés entre eux au tirage. */
     public record Rarity(String id, String name, int rate) {}
@@ -175,15 +175,59 @@ public final class Recipes {
             starter("ragout_du_boucher", 3, "marmite", 45, "cache", "rare", new Ing("viande_humaine", 2), new Ing("pomme_de_terre", 1), new Ing("tomate", 1)),
             starter("roti_du_boucher", 1, "poele", 40, "cache", "rare", new Ing("viande_humaine", 2), new Ing("beurre", 1), new Ing("champignon", 1)));
 
+    /** Plats de survie (cueillette, chasse, conserves) ; ajoutés une seule fois aux mondes déjà commencés. */
+    private static final List<Recipe> SURVIE = List.of(
+            starter("soupe_d_orties", 3, "marmite", 35, "base", "commune", new Ing("feuille_d_ortie", 3), new Ing("pomme_de_terre", 1), new Ing("sel", 1)),
+            starter("soupe_de_champignons_des_bois", 3, "marmite", 40, "base", "commune", new Ing("cepe_frais", 2), new Ing("girolle", 2), new Ing("ail_des_ours", 1)),
+            starter("bouillon_d_os", 3, "marmite", 45, "base", "commune", new Ing("os", 2), new Ing("sel", 1), new Ing("ail_des_ours", 1)),
+            starter("potee_de_sanglier", 4, "marmite", 50, "base", "commune", new Ing("viande_de_sanglier", 1), new Ing("pomme_de_terre", 2), new Ing("carotte", 1)),
+            starter("civet_de_lievre", 3, "marmite", 50, "page", "commune", new Ing("viande_de_lievre", 1), new Ing("champignon", 1), new Ing("oignon", 1), new Ing("mures", 1)),
+            starter("daube_de_cerf", 4, "marmite", 60, "page", "commune", new Ing("viande_de_cerf", 1), new Ing("carotte", 2), new Ing("cepe_frais", 1)),
+            starter("ragout_de_castor", 4, "marmite", 50, "page", "commune", new Ing("viande_de_castor", 1), new Ing("boite_de_haricots", 1), new Ing("oignon", 1)),
+            starter("cassoulet_de_fortune", 4, "marmite", 45, "base", "commune", new Ing("boite_de_haricots", 2), new Ing("bacon", 1), new Ing("boite_de_tomates", 1)),
+            starter("chili_du_bunker", 4, "marmite", 40, "base", "commune", new Ing("boite_de_haricots", 1), new Ing("boite_de_mais", 1), new Ing("boite_de_corned_beef", 1)),
+            starter("soupe_de_lentilles", 3, "marmite", 40, "base", "commune", new Ing("lentilles", 2), new Ing("carotte", 1), new Ing("cube_de_bouillon", 1)),
+            starter("veloute_de_mais", 3, "marmite", 35, "base", "commune", new Ing("boite_de_mais", 1), new Ing("pomme_de_terre", 1), new Ing("lait_concentre", 1)),
+            starter("riz_aux_pois_chiches", 4, "marmite", 35, "base", "commune", new Ing("paquet_de_riz", 1), new Ing("boite_de_pois_chiches", 1), new Ing("cube_de_bouillon", 1)),
+            starter("bouillie_de_glands", 2, "marmite", 40, "base", "commune", new Ing("glands", 3), new Ing("miel", 1)),
+            starter("compote_de_mures", 3, "marmite", 25, "base", "commune", new Ing("mures", 3), new Ing("sucre", 1)),
+            starter("pates_au_thon", 4, "marmite", 35, "base", "commune", new Ing("paquet_de_pates", 1), new Ing("boite_de_thon", 1), new Ing("boite_de_tomates", 1)),
+            starter("soupe_du_pecheur", 3, "marmite", 40, "base", "commune", new Ing("minecraft:cod", 1), new Ing("minecraft:kelp", 1), new Ing("pomme_de_terre", 1)),
+            starter("poelee_de_cepes", 1, "poele", 25, "base", "commune", new Ing("cepe_frais", 2), new Ing("ail_des_ours", 1), new Ing("graisse_animale", 1)),
+            starter("omelette_aux_orties", 1, "poele", 20, "base", "commune", new Ing("oeuf", 2), new Ing("feuille_d_ortie", 1), new Ing("sel", 1)),
+            starter("galettes_de_glands", 1, "poele", 25, "base", "commune", new Ing("glands", 2), new Ing("sel", 1), new Ing("graisse_animale", 1)),
+            starter("rosti_du_campeur", 1, "poele", 30, "base", "commune", new Ing("pomme_de_terre", 2), new Ing("oignon", 1), new Ing("graisse_animale", 1)),
+            starter("hachis_de_corned_beef", 1, "poele", 25, "base", "commune", new Ing("boite_de_corned_beef", 1), new Ing("pomme_de_terre", 1), new Ing("oignon", 1)),
+            starter("raviolis_dores", 1, "poele", 20, "base", "commune", new Ing("boite_de_raviolis", 1), new Ing("ail_des_ours", 1)),
+            starter("steak_d_ours_aux_mures", 1, "poele", 35, "page", "commune", new Ing("viande_d_ours", 1), new Ing("mures", 2)),
+            starter("lievre_aux_girolles", 1, "poele", 30, "page", "commune", new Ing("viande_de_lievre", 1), new Ing("girolle", 2), new Ing("graisse_animale", 1)),
+            starter("haricots_au_lard", 1, "poele", 20, "base", "commune", new Ing("boite_de_haricots", 1), new Ing("bacon", 2)),
+            starter("galettes_de_thon", 1, "poele", 25, "base", "commune", new Ing("boite_de_thon", 1), new Ing("oeuf", 1), new Ing("farine", 1)),
+            starter("beignets_de_pissenlit", 1, "poele", 20, "page", "commune", new Ing("fleur_de_pissenlit", 2), new Ing("farine", 1), new Ing("huile", 1)),
+            starter("chenille_sautee_aux_epices", 1, "poele", 25, "page", "commune", new Ing("chair_de_chenille", 2), new Ing("pot_d_epices", 1), new Ing("huile", 1)),
+            starter("brochettes_de_sanglier_crues", 1, "planche", 0, "base", "commune", new Ing("viande_de_sanglier", 1), new Ing("petite_branche", 1), new Ing("oignon", 1), new Ing("champignon", 1)),
+            starter("brochettes_de_champignons_crues", 1, "planche", 0, "base", "commune", new Ing("petite_branche", 1), new Ing("cepe_frais", 1), new Ing("girolle", 1), new Ing("pleurote", 1)),
+            starter("poisson_a_l_ail_des_ours_cru", 1, "planche", 0, "base", "commune", new Ing("minecraft:cod", 1), new Ing("ail_des_ours", 1), new Ing("sel", 1)),
+            starter("saucisses_de_gibier_crues", 1, "planche", 0, "page", "commune", new Ing("viande_de_cerf", 1), new Ing("graisse_animale", 1), new Ing("sel", 1)),
+            starter("pommes_de_terre_farcies_crues", 1, "planche", 0, "base", "commune", new Ing("pomme_de_terre", 2), new Ing("boite_de_thon", 1), new Ing("fromage", 1)),
+            starter("lievre_a_la_moutarde_cru", 1, "planche", 0, "page", "commune", new Ing("viande_de_lievre", 1), new Ing("moutarde", 1)),
+            starter("salade_de_pissenlit", 1, "planche", 0, "base", "commune", new Ing("fleur_de_pissenlit", 2), new Ing("trefle", 1), new Ing("noisettes", 1)),
+            starter("salade_du_placard", 2, "planche", 0, "base", "commune", new Ing("boite_de_haricots", 1), new Ing("boite_de_mais", 1), new Ing("boite_de_pois_chiches", 1)),
+            starter("tartine_de_sardines", 1, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("boite_de_sardines", 1)),
+            starter("pemmican", 2, "planche", 0, "page", "commune", new Ing("viande_de_cerf_cuite", 1), new Ing("graisse_animale", 1), new Ing("mures", 2)),
+            starter("melange_du_randonneur", 2, "planche", 0, "base", "commune", new Ing("noisettes", 2), new Ing("raisin", 1), new Ing("barre_chocolatee", 1)),
+            starter("peches_aux_noisettes", 2, "planche", 0, "base", "commune", new Ing("boite_de_peches", 1), new Ing("noisettes", 1), new Ing("miel", 1)));
+
     private static Recipe starter(String dish, int count, String method, int seconds, String learn, String rarity, Ing... ings) {
         List<Ing> list = new ArrayList<>();
-        for (Ing i : ings) list.add(new Ing(PandoraMC.MODID + ":" + i.item(), i.count()));
-        return new Recipe("base_" + dish, "", PandoraMC.MODID + ":" + dish, count, method, seconds, "", List.copyOf(list), learn, rarity, List.of());
+        for (Ing i : ings) list.add(new Ing(i.item().contains(":") ? i.item() : PandoraMC.MODID + ":" + i.item(), i.count()));
+        String id = "base_" + dish;
+        return new Recipe(id.length() > 32 ? id.substring(0, 32) : id, "", PandoraMC.MODID + ":" + dish, count, method, seconds, "", List.copyOf(list), learn, rarity, List.of());
     }
 
     /** Ajoute les recettes de départ qui manquent (rareté remplacée par la première si elle n'existe plus). */
-    private static void addStarters(List<Recipe> recipes, List<String> rarityIds) {
-        for (Recipe r : STARTERS) {
+    private static void addStarters(List<Recipe> starters, List<Recipe> recipes, List<String> rarityIds) {
+        for (Recipe r : starters) {
             if (recipes.size() >= MAX_RECIPES || recipes.stream().anyMatch(x -> x.id().equals(r.id()) || x.result().equals(r.result()))) continue;
             recipes.add(new Recipe(r.id(), r.name(), r.result(), r.count(), r.method(), r.seconds(), r.tool(), r.ingredients(),
                     r.learn(), oneOf(r.rarity(), rarityIds), r.tips()));
@@ -324,12 +368,16 @@ public final class Recipes {
         JsonObject o = new JsonObject();
         o.add("raretes", rar);
         o.add("recettes", list);
-        o.addProperty("v", 2);
+        o.addProperty("v", 3);
         return o.toString();
     }
 
     public static State fromJson(String json) {
-        if (json == null || json.isBlank()) return new State(DEFAULT_RARITIES, STARTERS);
+        if (json == null || json.isBlank()) {
+            List<Recipe> all = new ArrayList<>(STARTERS);
+            all.addAll(SURVIE);
+            return new State(DEFAULT_RARITIES, List.copyOf(all));
+        }
         try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
             List<Rarity> rarities = new ArrayList<>();
@@ -360,7 +408,8 @@ public final class Recipes {
                     out.add(r);
                 }
             }
-            if (!o.has("v")) addStarters(out, rarityIds);
+            if (!o.has("v")) addStarters(STARTERS, out, rarityIds);
+            if (!o.has("v") || o.get("v").getAsInt() < 3) addStarters(SURVIE, out, rarityIds);
             return new State(List.copyOf(rarities), List.copyOf(out));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : recettes illisibles", e);

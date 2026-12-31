@@ -103,6 +103,22 @@ public class PotRenderer implements BlockEntityRenderer<PotBlockEntity> {
             case "compote_de_pommes" -> 0xE0AC54;
             case "bol_de_riz" -> 0xF2EEE2;
             case "bol_de_pate" -> 0xE6C064;
+            case "soupe_d_orties" -> 0x5C9A34;
+            case "soupe_de_champignons_des_bois" -> 0xC8A878;
+            case "bouillon_d_os" -> 0xDDB858;
+            case "potee_de_sanglier" -> 0x8A5228;
+            case "civet_de_lievre" -> 0x6A2A34;
+            case "daube_de_cerf" -> 0x5A3018;
+            case "ragout_de_castor" -> 0x9A5A24;
+            case "cassoulet_de_fortune" -> 0xC46A30;
+            case "chili_du_bunker" -> 0x8E3A1C;
+            case "soupe_de_lentilles" -> 0x8C5C1E;
+            case "veloute_de_mais" -> 0xF0C040;
+            case "riz_aux_pois_chiches" -> 0xF0E0B4;
+            case "bouillie_de_glands" -> 0x9A6838;
+            case "compote_de_mures" -> 0x6A2468;
+            case "pates_au_thon" -> 0xD65428;
+            case "soupe_du_pecheur" -> 0xA4B084;
             default -> 0xD65428;
         };
     }

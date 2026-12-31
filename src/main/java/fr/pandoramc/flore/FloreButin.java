@@ -36,7 +36,7 @@ public final class FloreButin {
             Map.entry("pleurotes", List.of(drop("pleurote", 2, 4, 100))),
             Map.entry("shiitakes", List.of(drop("shiitake", 2, 4, 100))),
             Map.entry("coulemelle", List.of(drop("coulemelle_fraiche", 1, 2, 100), drop("pied_de_champignon", 1, 2, 70))),
-            Map.entry("fougere", List.of(drop("feuille_de_fougere", 2, 4, 100), drop("crosse_de_fougere", 1, 2, 50))),
+            Map.entry("fougere", List.of(drop("feuille_de_fougere", 2, 4, 100), drop("crosse_de_fougere", 1, 2, 50), drop("ail_des_ours", 1, 2, 50))),
             Map.entry("fleur_de_braise", List.of(drop("petale_de_braise", 1, 3, 100), drop("tige_calcinee", 1, 2, 70))),
             Map.entry("lianes_lumineuses", List.of(drop("tige_de_liane", 1, 3, 100), drop("bulbe_lumineux", 2, 4, 80))),
             Map.entry("ronces", List.of(drop("mures", 2, 5, 100), drop("tige_de_ronce", 1, 2, 60))),
@@ -49,10 +49,10 @@ public final class FloreButin {
             Map.entry("pissenlits", List.of(drop("fleur_de_pissenlit", 1, 3, 100))),
             Map.entry("coquelicots", List.of(drop("petale_de_coquelicot", 1, 3, 100))),
             Map.entry("marguerites", List.of(drop("marguerite", 2, 4, 100))),
-            Map.entry("trefles", List.of(drop("trefle", 2, 5, 100))),
+            Map.entry("trefles", List.of(drop("trefle", 2, 5, 100), drop("ail_des_ours", 1, 2, 40))),
             Map.entry("tapis_de_mousse", List.of(drop("touffe_de_mousse", 1, 2, 100))),
             Map.entry("lierre", List.of(drop("feuille_de_lierre", 2, 4, 100), drop("tige_de_liane", 1, 1, 40))),
-            Map.entry("buisson", List.of(drop("petite_branche", 1, 3, 100))),
+            Map.entry("buisson", List.of(drop("petite_branche", 1, 3, 100), drop("noisettes", 1, 3, 60))),
             Map.entry("buisson_sec", List.of(drop("petite_branche", 2, 4, 100))),
             Map.entry("jeune_bouleau", List.of(drop("petite_branche", 2, 4, 100), drop("ecorce_de_bouleau", 1, 2, 80))));
 
