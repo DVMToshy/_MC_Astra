@@ -39,7 +39,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class BoucherClient {
     /** Sans un seul coup pendant ce temps, il se relève. */
-    private static final long LIMITE_MS = 60_000, TOMBE_MS = 130, PAUSE_MS = 400, PLANTEE_MS = 220;
+    private static final long LIMITE_MS = 60_000, TOMBE_MS = 130, PAUSE_MS = 400, PLANTEE_MS = 220, ROUGE_MS = 700;
     /** Le temps de lever la hache tout en haut, et quand le bras fatigue. */
     private static final float MONTE_MS = 750, FATIGUE_MS = 2600;
     private static final float JUSTE = 0.32F, HAUTE = 0.85F, REPOS = 0.3F;
@@ -61,7 +61,6 @@ public final class BoucherClient {
         long leveA = -1, lacheA = -1, repos = debut + 500, finA = -1, coupA = debut;
         /** Le coup lâché : son écart. Et d'où part le balancement. */
         float ecart, phase;
-        String dit = "";
         /** Au couteau ou à la scie : la lame est dans la viande, où en est son va-et-vient, et de combien elle s'écarte du trait. */
         boolean scie = false, bloque = false;
         float va = 0, profondeur = 0, versDroite = 1, devie = 0;
@@ -69,12 +68,12 @@ public final class BoucherClient {
         float base = 0, allure = 0, rythme = 0, extreme = 0, debutVa = 0;
         int passes = 0, vite = 0;
         long debutA = 0;
-        String avis = "";
+        boolean tropVite = false;
         int outil = 0;
         double sourisX = Double.NaN, sourisY;
         long vaA = 0;
         /** Le dernier coup porté : quand, et où la lame est plantée. Et ce que regarde le boucher, sans à-coups. */
-        long toucheA = -10_000;
+        long toucheA = -10_000, rateA = -10_000;
         @Nullable Vector3f plante;
         @Nullable Vec3 regard;
 
@@ -130,6 +129,7 @@ public final class BoucherClient {
         }
         jeu = new Jeu(open.entity(), Math.max(1, open.cuts()), open.faits());
         DepeceurClient.commence(open.entity());
+        mc.gui.setOverlayMessage(Component.empty(), false);
     }
 
     private static void quitte(Jeu j) {
@@ -195,15 +195,12 @@ public final class BoucherClient {
         boolean os = j.os(), gros = PeauClient.gros(j.corps), haute = force >= HAUTE;
         if (Math.abs(j.ecart) > JUSTE) {
             j.quoi = Corps.A_COTE;
-            j.dit = "À côté du trait.";
             p += 0.05F;
         } else if (os && !haute) {
             j.quoi = Corps.RESISTE;
-            j.dit = "L'os résiste : lève la hache plus haut.";
             p += 0.06F;
         } else {
             j.quoi = os ? Corps.OS : Corps.VIANDE;
-            j.dit = os ? "L'os a cédé." : haute ? "" : "Pas assez fort : lève-la plus haut.";
             float apres = p + (gros ? 0.335F : 0.5F) * (haute ? 1 : 0.6F);
             // La viande s'arrête à l'os.
             p = gros && p <= 0.3F ? Math.min(apres, 0.34F) : apres;
@@ -219,6 +216,7 @@ public final class BoucherClient {
     private static void frappe(Jeu j) {
         boolean os = j.quoi >= Corps.OS;
         if (j.quoi == Corps.A_COTE) j.rates++;
+        if (j.quoi == Corps.A_COTE || j.quoi == Corps.RESISTE) j.rateA = Util.getMillis();
         son(j.quoi == Corps.VIANDE ? SoundEvents.AXE_STRIP : os ? j.quoi == Corps.OS ? SoundEvents.BONE_BLOCK_BREAK : SoundEvents.BONE_BLOCK_HIT : SoundEvents.SLIME_BLOCK_HIT, 0.7F, 1);
         son(SoundEvents.SLIME_SQUISH, 0.8F, 0.6F);
         DepeceurClient.touche();
@@ -231,7 +229,6 @@ public final class BoucherClient {
         PacketDistributor.sendToServer(new Corps.Tranche(j.corps, j.faites, j.rates < RATES));
         j.faites++;
         j.rates = 0;
-        j.dit = "";
         j.repos += 350;
         PeauClient.tranche(j.corps, j.faites);
         if (j.faites >= j.parts) j.finA = Util.getMillis();
@@ -257,13 +254,12 @@ public final class BoucherClient {
         if (!j.scie) {
             j.va = couteau ? 0 : j.va * (1 - Math.min(1, dt / 150));
             j.devie = j.rythme = 0;
-            j.avis = "";
+            j.tropVite = false;
             return;
         }
         if (!avant) {
             j.profondeur = j.base = PeauClient.entaille(j.corps);
             j.quoi = j.os() ? Corps.OS : Corps.VIANDE;
-            j.dit = "";
             j.va = couteau ? 0 : j.va;
             j.extreme = j.debutVa = j.va;
             j.debutA = now;
@@ -277,10 +273,9 @@ public final class BoucherClient {
     }
 
     /** Une erreur : la lame entaille la viande à côté, et il faut relâcher le clic. */
-    private static void rate(Jeu j, String dit, float ecart) {
+    private static void rate(Jeu j, float ecart) {
         j.rates++;
-        j.dit = dit;
-        j.toucheA = Util.getMillis();
+        j.toucheA = j.rateA = Util.getMillis();
         j.scie = false;
         j.bloque = true;
         DepeceurClient.glisse(ecart * PeauClient.jeu(j.corps));
@@ -319,11 +314,11 @@ public final class BoucherClient {
         j.devie += pas * 0.5F * (float) Math.sin(j.va * 5 + j.passes * 2.3F);
         // Trop vite, la lame saute.
         if (trop > 2.6F) j.devie += (j.hasard.nextFloat() - 0.4F) * Math.signum(j.devie == 0 ? 1 : j.devie) * pas * 3;
-        j.avis = trop > 2.6F ? "plus doucement" : "";
+        j.tropVite = trop > 2.6F;
         float avant = j.va;
         j.va = Math.min(1, j.va + pas);
         if (Math.abs(j.devie) > 1) {
-            rate(j, "La lame a quitté la ligne.", Math.signum(j.devie));
+            rate(j, Math.signum(j.devie));
             j.va = 0;
             return;
         }
@@ -355,7 +350,7 @@ public final class BoucherClient {
             long duree = now - j.debutA;
             boolean vite = duree < (amorce ? 380 : 240) && course > 0.2F, bon = !vite && course >= 0.6F && duree < 1200;
             j.rythme = Math.clamp(j.rythme + (bon ? 0.3F : -0.3F), 0, 1);
-            j.avis = vite ? "moins vite" : course < 0.6F ? "de plus longs traits" : bon ? "bon rythme" : "plus régulier";
+            j.tropVite = vite;
             j.vite = vite ? j.vite + 1 : 0;
             j.debutVa = j.extreme;
             j.extreme = va;
@@ -363,7 +358,7 @@ public final class BoucherClient {
             son(os ? SoundEvents.UI_STONECUTTER_TAKE_RESULT : SoundEvents.SLIME_BLOCK_HIT, os ? 1.1F : 0.8F, 0.5F);
             DepeceurClient.sciure(os);
             if (j.vite >= (amorce ? 2 : 3)) {
-                rate(j, amorce ? "La scie a sauté : commence doucement." : "La lame s'est coincée : scie moins vite.", j.hasard.nextBoolean() ? 1 : -1);
+                rate(j, j.hasard.nextBoolean() ? 1 : -1);
                 return;
             }
         }
@@ -390,7 +385,6 @@ public final class BoucherClient {
             j.leveA = -1;
             j.scie = false;
             j.bloque = true;
-            j.dit = "";
         }
         boolean lameFine = j.outil > Corps.A_LA_HACHE;
         if (lameFine) {
@@ -485,23 +479,14 @@ public final class BoucherClient {
         if (j == null || j.finA >= 0) return;
         GuiGraphics g = event.getGuiGraphics();
         long now = Util.getMillis();
+        // Rien n'est écrit : c'est la couleur qui parle. Vert, c'est bien ; rouge, une erreur ou une lame trop rapide.
+        boolean erreur = now - j.rateA < ROUGE_MS;
+        int blanc = erreur ? 0xE0E5484D : 0xB0FFFFFF, couleur = j.tropVite ? 0xE0E5484D : juste ? 0xE03DDA6F : 0xD0FFC861;
         // Le trait de coupe, en pointillés sur la viande, et l'endroit où la hache va tomber.
-        for (float[] p : trait) if (p != null) g.fill(Math.round(p[0]) - 1, Math.round(p[1]) - 1, Math.round(p[0]) + 1, Math.round(p[1]) + 1, 0xB0FFFFFF);
+        for (float[] p : trait) if (p != null) g.fill(Math.round(p[0]) - 1, Math.round(p[1]) - 1, Math.round(p[0]) + 1, Math.round(p[1]) + 1, blanc);
         for (int i = 0; i + 1 < lame.length; i++) if (lame[i] != null && lame[i + 1] != null) for (int k = 0; k < 4; k++) {
             int x = Math.round(lame[i][0] + (lame[i + 1][0] - lame[i][0]) * k / 4), y = Math.round(lame[i][1] + (lame[i + 1][1] - lame[i][1]) * k / 4);
-            g.fill(x - 1, y - 1, x + 1, y + 1, juste ? 0xE03DDA6F : 0xD0FFC861);
+            g.fill(x - 1, y - 1, x + 1, y + 1, couleur);
         }
-        String texte = "Tranche " + (j.faites + 1) + "/" + j.parts + (j.rates > 0 ? "  ·  Erreurs " + "●".repeat(Math.min(RATES, j.rates)) + "○".repeat(Math.max(0, RATES - j.rates)) : "") + "  ·  "
-                + (!j.dit.isEmpty() && (j.lacheA < 0 || j.quoi == Corps.VIANDE) && now - j.toucheA < 1300 ? j.dit : j.outil > Corps.A_LA_HACHE ? conseil(j) : j.os() ? "l'os : lève la hache bien haut" : "maintiens le clic, relâche au-dessus du trait");
-        g.drawCenteredString(mc.font, texte, g.guiWidth() / 2, g.guiHeight() - 84, 0xFFEDEDED);
-    }
-
-    private static String conseil(Jeu j) {
-        if (j.outil == Corps.AU_COUTEAU) {
-            if (!j.scie) return j.os() ? "maintiens le clic et contourne l'os" : "maintiens le clic et suis la ligne vers toi";
-            return !j.avis.isEmpty() ? j.avis : Math.abs(j.devie) > 0.55F ? "reviens sur la ligne" : j.quoi == Corps.OS ? "contourne l'os" : "suis la ligne vers toi, puis remonte";
-        }
-        if (!j.scie) return "maintiens le clic et scie d'avant en arrière";
-        return PeauClient.entaille(j.corps) < 0.05F && !j.avis.equals("moins vite") ? "commence doucement" : j.avis.isEmpty() ? "de longs traits réguliers" : j.avis;
     }
 }
