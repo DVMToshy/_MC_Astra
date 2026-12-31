@@ -64,11 +64,12 @@ public final class JavelotItem extends SwordItem {
         Vec3 dir = Vec3.directionFromRotation(player.getXRot() - haut, player.getYRot())
                 .add(level.random.triangle(0, ecart), level.random.triangle(0, ecart), level.random.triangle(0, ecart)).normalize();
         f.lancer(dir.scale(Arc.vitesse(Arc.Genre.POULIES, Type.JAVELOT, elan)));
-        f.pickup = player.hasInfiniteMaterials() ? AbstractArrow.Pickup.CREATIVE_ONLY : AbstractArrow.Pickup.ALLOWED;
+        // En créatif aussi il quitte la main : on va le rechercher.
+        f.pickup = AbstractArrow.Pickup.ALLOWED;
         level.addFreshEntity(f);
         ArcItem.son(player, SoundEvents.TRIDENT_THROW.value(), 0.8F, 0.85F + level.random.nextFloat() * 0.1F);
         player.awardStat(Stats.ITEM_USED.get(this));
-        if (!player.hasInfiniteMaterials()) stack.shrink(1);
+        stack.shrink(1);
     }
 
     /** Un coup de pointe ne balaie pas les voisins. */
@@ -90,7 +91,8 @@ public final class JavelotItem extends SwordItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lignes, TooltipFlag flag) {
         for (String s : new String[]{"Clic gauche : piquer", "Accroupi + clic gauche : frapper avec le talon, repousse",
-                "Clic droit maintenu puis relâché : lancer", "Clic gauche en armant : baisser le bras"})
+                "Clic droit maintenu puis relâché : lancer", "Clic gauche en armant : baisser le bras",
+                "Planté : marche dessus, ou regarde-le et clic droit"})
             lignes.add(Component.literal(s).withStyle(ChatFormatting.GRAY));
         lignes.add(Component.literal("Touche où tu regardes à " + Javelot.PORTEE + " m, vise plus haut au-delà").withStyle(ChatFormatting.DARK_GRAY));
     }
