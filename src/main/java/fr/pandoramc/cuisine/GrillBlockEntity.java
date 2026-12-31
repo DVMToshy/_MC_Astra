@@ -12,7 +12,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
@@ -153,7 +152,7 @@ public class GrillBlockEntity extends BlockEntity {
             grill.progress[i]++;
             if (grill.done(i)) {
                 // Cuit : petit « pschh » et tout le monde voit l'aliment fini.
-                level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.25F, 1.9F);
+                level.playSound(null, pos, Sons.GRILL_PRET.get(), SoundSource.BLOCKS, 0.7F, 1.0F);
                 grill.changed();
             } else if (grill.progress[i] % 100 == 0) {
                 grill.setChanged();
@@ -180,33 +179,57 @@ public class GrillBlockEntity extends BlockEntity {
             }
             cooking = true;
             grill.progress[i] = Math.min(grill.progress[i] + 1, grill.total[i] - 1);
-            // Fumée de cuisson qui monte, plus forte au milieu de la cuisson.
-            if (random.nextInt(4) == 0) {
-                level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - 0.5) * 0.25, y,
-                        z + (random.nextDouble() - 0.5) * 0.25, 0, 0.02 + random.nextDouble() * 0.02, 0);
+            // À mi-cuisson, l'aliment se retourne tout seul : le côté grillé passe au-dessus.
+            if (grill.progress[i] == grill.total[i] / 2) {
+                level.playLocalSound(x, y, z, Sons.GRILL_RETOURNE.get(), SoundSource.BLOCKS, 0.7F, 0.92F + random.nextFloat() * 0.16F, false);
             }
-            if (random.nextInt(6) == 0) {
-                level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.2, y,
-                        z + (random.nextDouble() - 0.5) * 0.2, 0, 0.03, 0);
+            if (grill.progress[i] == grill.total[i] / 2 + FLIP) {
+                for (int k = 0; k < 3; k++) {
+                    level.addParticle(ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.35, y - 0.04,
+                            z + (random.nextDouble() - 0.5) * 0.45, (random.nextDouble() - 0.5) * 0.02, 0.02, (random.nextDouble() - 0.5) * 0.02);
+                }
             }
-            // Gras qui grésille : petites flammes sous la grille et étincelles.
-            if (random.nextInt(18) == 0) {
-                level.addParticle(ParticleTypes.SMALL_FLAME, x + (random.nextDouble() - 0.5) * 0.25, y - 0.12,
-                        z + (random.nextDouble() - 0.5) * 0.2, 0, 0.01, 0);
+            boolean rate = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(grill.cooked[i].getItem()).equals(Cuisine.BURNT);
+            boolean brule = rate && grill.progress[i] > grill.total[i] * 0.6f;
+            // Vapeur claire qui monte des bords, fumée noire seulement si ça brûle.
+            if (random.nextInt(brule ? 4 : 16) == 0) {
+                level.addParticle(brule ? ParticleTypes.SMOKE : ParticleTypes.WHITE_SMOKE, x + (random.nextDouble() - 0.5) * 0.35, y,
+                        z + (random.nextDouble() - 0.5) * 0.45, 0, 0.02 + random.nextDouble() * 0.015, 0);
             }
-            if (random.nextInt(30) == 0) {
-                level.addParticle(ParticleTypes.LAVA, x, y - 0.05, z, 0, 0, 0);
+            // Une goutte de gras tombe sur les braises : petites flammes.
+            if (random.nextInt(70) == 0) {
+                double fx = x + (random.nextDouble() - 0.5) * 0.4, fz = z + (random.nextDouble() - 0.5) * 0.5;
+                for (int k = 0; k < 3; k++) {
+                    level.addParticle(ParticleTypes.SMALL_FLAME, fx + (random.nextDouble() - 0.5) * 0.08, y - 0.14, fz + (random.nextDouble() - 0.5) * 0.08, 0, 0.012 + 0.008 * k, 0);
+                }
+                level.playLocalSound(fx, y, fz, Sons.GRILL_FLAMBE.get(), SoundSource.BLOCKS, 0.35F, 0.9F + random.nextFloat() * 0.3F, false);
             }
         }
+        grill.heatOld = grill.heat;
+        grill.heat = cooking ? Math.min(1f, grill.heat + 0.04f) : Math.max(0f, grill.heat - 0.008f);
         if (cooking) {
-            double x = pos.getX() + 0.5, y = pos.getY() + spec.height() / 16.0, z = pos.getZ() + 0.5;
-            if (random.nextInt(30) == 0) {
-                level.playLocalSound(x, y, z, SoundEvents.SMOKER_SMOKE, SoundSource.BLOCKS, 0.9F, 0.9F + random.nextFloat() * 0.3F, false);
-            }
-            if (random.nextInt(45) == 0) {
-                level.playLocalSound(x, y, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.06F, 1.8F + random.nextFloat() * 0.4F, false);
-            }
+            fr.pandoramc.cuisine.client.MijoteSon.suivre(grill, pos.getX() + 0.5, pos.getY() + spec.height() / 16.0, pos.getZ() + 0.5);
         }
+    }
+
+    /** Durée du retournement, en ticks. */
+    public static final int FLIP = 12;
+    /** Côté client : chaleur des braises (0 éteint, 1 rouge vif), qui monte vite et retombe doucement. */
+    private float heat, heatOld;
+
+    public float heat(float partialTick) {
+        return heatOld + (heat - heatOld) * partialTick;
+    }
+
+    /** Où en est le retournement de mi-cuisson : 0 pas commencé, 1 fini. */
+    public float flip(int i, float partialTick) {
+        if (done(i)) return 1f;
+        return Math.clamp((progress[i] + partialTick - total[i] / 2) / FLIP, 0f, 1f);
+    }
+
+    public boolean cooking() {
+        for (int i = 0; i < places(); i++) if (used(i) && !done(i)) return true;
+        return false;
     }
 
     /** Centre d'une place dans le bloc (0 à 1), tourné comme le bloc. */

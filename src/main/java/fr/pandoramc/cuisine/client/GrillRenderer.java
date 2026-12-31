@@ -7,8 +7,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
+import fr.pandoramc.cuisine.Cuisine;
 import fr.pandoramc.cuisine.GrillBlock;
 import fr.pandoramc.cuisine.GrillBlockEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -17,6 +20,7 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -51,6 +55,19 @@ public class GrillRenderer implements BlockEntityRenderer<GrillBlockEntity> {
             default -> 0f;
         };
         long time = grill.getLevel().getGameTime();
+        int quarter = Math.round(yRot / 90f);
+        // Les braises rougeoient sous la grille pendant la cuisson, puis refroidissent doucement.
+        float heat = grill.heat(partialTick);
+        if (heat > 0.01f && PotRenderer.has("grill_braises") && near(grill)) {
+            float beat = time + partialTick + grill.getBlockPos().hashCode() % 97;
+            float glow = heat * (0.86f + 0.09f * Mth.sin(beat * 0.11f) + 0.05f * Mth.sin(beat * 0.37f));
+            pose.pushPose();
+            pose.translate(0.5, 0, 0.5);
+            pose.mulPose(Axis.YP.rotationDegrees(-yRot));
+            pose.translate(-0.5, 0, -0.5);
+            PotRenderer.drawModel(grill.getLevel(), "grill_braises", quarter, pose, buffers, LightTexture.FULL_BRIGHT, overlay, glow, glow * (0.6f + 0.4f * heat), glow);
+            pose.popPose();
+        }
         for (int i = 0; i < grill.places(); i++) {
             if (!grill.used(i)) continue;
             float[] place = spec.place(i);
@@ -62,6 +79,11 @@ public class GrillRenderer implements BlockEntityRenderer<GrillBlockEntity> {
             pose.mulPose(Axis.YP.rotationDegrees(-yRot));
             pose.translate(-0.5, 0, -0.5);
             pose.translate(place[0] / 16f, spec.height() / 16f + 0.002f, place[1] / 16f);
+            if (drawFood(grill, i, partialTick, quarter, time, pose, buffers, light, overlay)) {
+                pose.popPose();
+                continue;
+            }
+            // Pas de modèle fait pour la grille : on montre l'objet lui-même.
             // Pendant la cuisson, l'aliment frémit un peu sur la grille.
             if (!done) pose.translate(0, Math.max(0, Mth.sin((time + partialTick + i * 7) * 0.9f)) * 0.004f, 0);
             float width = place[2] / 16f * 0.9f, depth = place[3] / 16f * 0.9f;
@@ -76,6 +98,52 @@ public class GrillRenderer implements BlockEntityRenderer<GrillBlockEntity> {
             }
             pose.popPose();
         }
+    }
+
+    private static boolean near(GrillBlockEntity grill) {
+        return grill.getBlockPos().distToCenterSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) < 32 * 32;
+    }
+
+    /**
+     * L'aliment dessiné pour la grille : cru, il brunit ; à mi-cuisson il saute et se retourne sur son côté grillé.
+     * Une cuisson ratée noircit peu à peu. Renvoie false s'il n'y a pas de modèle pour cet aliment.
+     */
+    private static boolean drawFood(GrillBlockEntity grill, int i, float partialTick, int quarter, long time, PoseStack pose,
+                                    MultiBufferSource buffers, int light, int overlay) {
+        String raw = PotRenderer.grillModel(grill.raw(i)), cooked = PotRenderer.grillModel(grill.cooked(i));
+        boolean burnt = BuiltInRegistries.ITEM.getKey(grill.cooked(i).getItem()).equals(Cuisine.BURNT);
+        if (burnt) cooked = PotRenderer.grillCooked(raw);
+        if (raw == null || cooked == null) return false;
+        float t = grill.progress(i, partialTick), flip = grill.flip(i, partialTick);
+        boolean done = grill.done(i), top = flip < 0.5f;
+        float r = 1f, g = 1f, b = 1f;
+        if (top) {
+            float k = Math.min(1f, t * 2f);
+            r = Mth.lerp(k, 1f, 0.74f);
+            g = Mth.lerp(k, 1f, 0.56f);
+            b = Mth.lerp(k, 1f, 0.42f);
+        }
+        if (burnt && !top) {
+            float k = Mth.clamp((t - 0.5f) * 2f, 0f, 1f);
+            r = Mth.lerp(k, 1f, 0.2f);
+            g = Mth.lerp(k, 1f, 0.2f);
+            b = Mth.lerp(k, 1f, 0.24f);
+        }
+        float hop = Mth.sin(flip * Mth.PI) * 0.3f;
+        // Le gras frémit : l'aliment tremble à peine sur les barreaux.
+        if (!done) hop += Math.max(0, Mth.sin((time + partialTick + i * 7) * 0.9f)) * 0.003f;
+        float size = 1f - 0.06f * t;
+        pose.pushPose();
+        pose.translate(0, hop, 0);
+        pose.mulPose(Axis.YP.rotationDegrees(i % 2 == 0 ? 7f : -9f));
+        pose.translate(0, 0.05f, 0);
+        pose.mulPose(Axis.ZP.rotationDegrees(top ? flip * 180f : flip * 180f - 180f));
+        pose.translate(0, -0.05f, 0);
+        pose.scale(size, size, size);
+        pose.translate(-0.5f, 0, -0.5f);
+        PotRenderer.drawModel(grill.getLevel(), top ? raw : cooked, quarter, pose, buffers, light, overlay, r, g, b);
+        pose.popPose();
+        return true;
     }
 
     /** Dessine un item couché sur la grille, centré, à la taille de la place. */

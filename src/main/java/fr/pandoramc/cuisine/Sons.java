@@ -11,12 +11,14 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/** Sons de la marmite et de la poêle (fabriqués pour le mod) : cuisson, cuillère, saut, ingrédient posé, plat qui attache, service. */
+/** Sons de la marmite, de la poêle et du grill (fabriqués pour le mod) : cuisson, cuillère, saut, ingrédient posé, plat qui attache, service. */
 public final class Sons {
     public static final DeferredRegister<SoundEvent> SONS = DeferredRegister.create(Registries.SOUND_EVENT, PandoraMC.MODID);
     public static final Supplier<SoundEvent> MIJOTE = son("marmite.mijote"), MIJOTE_EPAIS = son("marmite.mijote_epais"), TOUILLE = son("marmite.touille"),
             TOC = son("marmite.toc"), SERVIR = son("marmite.servir"), PLOUF = son("marmite.plouf"), ATTACHE = son("marmite.attache"),
-            FRIT = son("poele.frit"), SAUT = son("poele.saut"), DEPOSE = son("poele.depose"), SERVIR_POELE = son("poele.servir");
+            FRIT = son("poele.frit"), SAUT = son("poele.saut"), DEPOSE = son("poele.depose"), SERVIR_POELE = son("poele.servir"),
+            BRAISES = son("grill.braises"), GRILL_POSE = son("grill.pose"), GRILL_RETOURNE = son("grill.retourne"), GRILL_FLAMBE = son("grill.flambe"),
+            GRILL_PRET = son("grill.pret"), GRILL_PREND = son("grill.prend");
 
     /** Plats bien liquides : petites bulles rapides. Les autres sont épais : grosses bulles lentes. */
     private static final Set<String> LIQUIDES = Set.of("soupe_de_legumes", "soupe_de_tomate", "ramen", "civet_de_mulot", "bol_de_pate", "bol_de_riz");
