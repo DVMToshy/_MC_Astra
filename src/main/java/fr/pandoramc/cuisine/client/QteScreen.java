@@ -66,6 +66,8 @@ public class QteScreen extends Screen {
     private float elapsed, progress, speed, swirl, jump, splash, shake;
     /** Vitesse affichée sur la jauge de droite (suit la vraie vitesse en douceur). */
     private float gauge;
+    /** Chemin fait par la cuillère depuis le dernier bruit (en radians). */
+    private float stirred;
     private boolean holding, sent;
     private double lastAngle = Double.NaN, lastX = Double.NaN;
     private String hint = "";
@@ -305,10 +307,10 @@ public class QteScreen extends Screen {
         beginView(g, 0f);
         PoseStack ps = g.pose();
         renderBlock(g, mc);
-        PotRenderer.drawDish(mc.level, dish, true, fill, ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        PotRenderer.drawDish(mc.level, dish, true, fill, swirl, ps, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         g.flush();
-        // Seuls les morceaux du dessus tournent avec la cuillère
-        int n = shown.size();
+        // Seuls les morceaux du dessus tournent avec la cuillère (plat sans morceaux en 3D : on montre les ingrédients)
+        int n = PotRenderer.hasTop(dish, true) ? 0 : shown.size();
         for (int i = 0; i < n; i++) {
             float a = swirl * Mth.DEG_TO_RAD + i * Mth.TWO_PI / n;
             float ring = n == 1 ? radius * 0.25f : radius * (0.42f + 0.08f * (i % 2));
@@ -385,6 +387,13 @@ public class QteScreen extends Screen {
                 swirl += (float) Math.toDegrees(d) * 0.7f;
             }
             lastAngle = a;
+            // La cuillère : un frottement à chaque demi-tour, et parfois un petit coup contre la paroi
+            stirred += inst * dt;
+            if (stirred > Math.PI) {
+                stirred = 0f;
+                sound(fr.pandoramc.cuisine.Sons.TOUILLE.get(), 0.9f + random.nextFloat() * 0.2f, 0.55f);
+                if (dist > radius * 0.7f && random.nextInt(3) == 0) sound(fr.pandoramc.cuisine.Sons.TOC.get(), 0.9f + random.nextFloat() * 0.2f, 0.25f);
+            }
         } else {
             lastAngle = Double.NaN;
         }
@@ -411,7 +420,7 @@ public class QteScreen extends Screen {
                 for (int i = 0; i < 8; i++) {
                     float a = random.nextFloat() * Mth.TWO_PI;
                     float[] s = toScreen(px + Mth.cos(a) * radius, py, pz + Mth.sin(a) * radius);
-                    bits.add(new float[] {s[0], s[1], Mth.cos(a) * 60f, -60f - random.nextFloat() * 60f, 0f, 0.6f, 3f, 0xFFD06A3A});
+                    bits.add(new float[] {s[0], s[1], Mth.cos(a) * 60f, -60f - random.nextFloat() * 60f, 0f, 0.6f, 3f, 0xFF000000 | PotRenderer.sauce(dish)});
                 }
             }
             splash = 0.4f;
@@ -675,6 +684,10 @@ public class QteScreen extends Screen {
             float life = b[4] / b[5];
             int col = (int) b[7], type = col >>> 24;
             if (type == 0x00) {
+                if (kind == Qte.MARMITE) {
+                    bubble(g, b, life);
+                    continue;
+                }
                 // Bulle : grossit puis éclate
                 int s = Math.max(1, (int) (b[6] * (0.5f + life)));
                 int a = (int) (200 * (1f - life * life));
@@ -691,6 +704,26 @@ public class QteScreen extends Screen {
             }
         }
         g.pose().popPose();
+    }
+
+    /** Bulle en gros pixels, de la couleur de la sauce : elle gonfle, brille en haut à gauche, puis éclate en miettes. */
+    private void bubble(GuiGraphics g, float[] b, float life) {
+        int sauce = PotRenderer.sauce(dish);
+        float px1 = scale / 128f;                       // un pixel de la texture du plat
+        float r = 1f + b[6] * 0.55f * Math.min(1f, life / 0.7f);
+        boolean pop = life > 0.75f;
+        int n = (int) r + 1;
+        for (int i = -n; i <= n; i++) {
+            for (int j = -n; j <= n; j++) {
+                float d = Mth.sqrt(i * i + j * j);
+                boolean rim = d > r - 0.7f;
+                if (d > r + 0.3f || pop && (!rim || (i + j & 1) != 0)) continue;
+                float t = !pop && r > 1.8f && i == -1 && j == -1 ? 2.2f : rim ? (i + j < 0 ? 1.35f : 0.62f) : 1.05f;
+                int c = 0xFF000000 | Math.min(255, (int) ((sauce >> 16 & 255) * t)) << 16
+                        | Math.min(255, (int) ((sauce >> 8 & 255) * t)) << 8 | Math.min(255, (int) ((sauce & 255) * t));
+                fillF(g, b[0] + i * px1, b[1] + j * px1 * sinT(), px1, px1 * sinT(), c);
+            }
+        }
     }
 
     // ---- commun ----
