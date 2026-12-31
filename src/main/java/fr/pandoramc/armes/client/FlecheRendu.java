@@ -32,6 +32,9 @@ public final class FlecheRendu extends EntityRenderer<Fleche> {
         Minecraft mc = Minecraft.getInstance();
         if (f.tickCount < 1 && !f.auSol() && corps == null) return;   // encore dans la tête du tireur
         if (corps != null && corps == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson()) return;
+        // Un javelot est long : juste après le lancer, il boucherait la vue du lanceur.
+        if (f.type() == Arc.Type.JAVELOT && f.tickCount < 6 && f.getOwner() == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson()
+                && f.distanceToSqr(mc.getCameraEntity().getEyePosition(partiel)) < 9) return;
         float y = Mth.rotLerp(partiel, f.yRotO, f.getYRot()), x = Mth.lerp(partiel, f.xRotO, f.getXRot()), enfonce = 3;
         pose.pushPose();
         if (corps != null) {   // collée au corps à cette image précise, sans le retard d'un tick
@@ -47,6 +50,12 @@ public final class FlecheRendu extends EntityRenderer<Fleche> {
         float vibre = f.shakeTime - partiel;
         if (vibre > 0) pose.mulPose(Axis.ZP.rotationDegrees(-Mth.sin(vibre * 4.5F) * vibre * 0.7F));
         pose.scale(ECHELLE, ECHELLE, ECHELLE);
+        if (f.type() == Arc.Type.JAVELOT) {
+            JavelotRendu.vole(corps != null, pose, buffers, light);
+            pose.popPose();
+            super.render(f, lacet, partiel, pose, buffers, light);
+            return;
+        }
         // Le modèle pointe vers le haut, son milieu au centre : la pointe vient en (0, 0, 0), un peu enfoncée.
         boolean carreau = f.type() == Arc.Type.CARREAU;
         ArcRendu.piece(carreau ? "arbalete_carreau" : "arc_" + f.type().id, new Matrix4f().rotateZ(-Mth.HALF_PI).translate(0, -(carreau ? ArbaleteRendu.CARREAU : ArcRendu.FLECHE) / 2 + enfonce, 0), pose, buffers, light, OverlayTexture.NO_OVERLAY);

@@ -589,6 +589,7 @@ public final class PortClient {
         private static Matrix4f enMain(Player player, PlayerModel<?> model, ItemStack stack) {
             if (fr.pandoramc.armes.Arc.est(stack) && player.getOffhandItem().isEmpty()) return ArcRendu.enMain(player, model);
             if (fr.pandoramc.armes.Arbalete.est(stack) && player.getOffhandItem().isEmpty()) return ArbaleteRendu.enMain(player, model);
+            if (fr.pandoramc.armes.Javelot.est(stack)) return JavelotRendu.enMain(player, model);
             boolean gauche = player.getMainArm() == HumanoidArm.LEFT;
             PoseStack p = new PoseStack();
             model.translateToHand(player.getMainArm(), p);

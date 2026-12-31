@@ -109,7 +109,7 @@ public final class Impacts {
                 new Param("actif", "Les impacts restent", 1, 0, 1, 1, ""),
                 new Param("duree", "Un impact reste", 7, 0, DUREES.length - 1, 1, "", DUREES),
                 new Param("max", "Impacts par zone de 16 blocs", 300, 50, 1000, 50, ""),
-                new Param("distance", "Visibles jusqu’à", 64, 16, 128, 8, " blocs"))), Arc.fiche(), Arc.ficheBois(), Arbalete.fiche()));
+                new Param("distance", "Visibles jusqu’à", 64, 16, 128, 8, " blocs"))), Arc.fiche(), Arc.ficheBois(), Arbalete.fiche(), Javelot.fiche()));
     }
 
     private static int v(String param) {

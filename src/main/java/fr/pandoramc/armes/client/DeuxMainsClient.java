@@ -83,7 +83,7 @@ public final class DeuxMainsClient {
         }, item)));
         // Les autres armes blanches gardent la tenue habituelle, sauf le temps de les sortir ou de les ranger.
         Item[] autres = BuiltInRegistries.ITEM.stream().filter(i -> (i instanceof SwordItem || i instanceof AxeItem)
-                && !ARMES.containsKey(BuiltInRegistries.ITEM.getKey(i))).toArray(Item[]::new);
+                && !ARMES.containsKey(BuiltInRegistries.ITEM.getKey(i)) && !(i instanceof fr.pandoramc.armes.JavelotItem)).toArray(Item[]::new);
         event.registerItem(new IClientItemExtensions() {
             @Override
             public boolean applyForgeHandTransform(PoseStack pose, LocalPlayer player, HumanoidArm arm, ItemStack stack,

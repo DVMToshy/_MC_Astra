@@ -91,6 +91,7 @@ public enum Degat {
         if (source.is(DamageTypeTags.IS_PROJECTILE)) return source.getDirectEntity() instanceof AbstractArrow ? TRANCHANT : CONTONDANT;
         if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH) || source.is(DamageTypes.THORNS)) return GRIFFURE;
         if (source.is(DamageTypes.FLY_INTO_WALL) || source.is(DamageTypeTags.DAMAGES_HELMET)) return CONTONDANT;
+        if (fr.pandoramc.armes.Javelot.talon(source)) return CONTONDANT;
         if (coup(source)) return de((LivingEntity) source.getDirectEntity());
         return null;
     }

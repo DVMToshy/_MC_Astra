@@ -44,6 +44,7 @@ public abstract class HumanoidModelMixin {
         DeuxMainsClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.armes.client.ArcRendu.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.armes.client.ArbaleteRendu.pose((HumanoidModel<?>) (Object) this, entity);
+        fr.pandoramc.armes.client.JavelotRendu.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.armes.client.PortClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.lumiere.client.LumiereClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.polaroid.client.PolaroidRendu.pose((HumanoidModel<?>) (Object) this, entity);
