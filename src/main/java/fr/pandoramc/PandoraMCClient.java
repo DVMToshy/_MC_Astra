@@ -95,6 +95,10 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.plateau.client.PlateauRenderer::registerModels);
         fr.pandoramc.plateau.client.PlateauVue.init();
         NeoForge.EVENT_BUS.register(fr.pandoramc.plateau.client.PlateauVue.class);
+        // Casino : roues, cartes et jetons, caméra penchée sur la table, bras de ceux qui jouent.
+        modEventBus.addListener(fr.pandoramc.casino.client.CasinoRenderer::registerModels);
+        fr.pandoramc.casino.client.CasinoVue.init();
+        NeoForge.EVENT_BUS.register(fr.pandoramc.casino.client.CasinoVue.class);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::filtres);
         modEventBus.addListener(fr.pandoramc.atelier.client.AtelierClient::recharger);
         modEventBus.addListener(fr.pandoramc.ambiance.client.AmbianceRenderer::registerModels);
@@ -310,6 +314,7 @@ public class PandoraMCClient {
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.GRILL.get(), fr.pandoramc.cuisine.client.GrillRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.cuisine.Cuisine.POT.get(), fr.pandoramc.cuisine.client.PotRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.plateau.Plateaux.TYPE.get(), fr.pandoramc.plateau.client.PlateauRenderer::new);
+        event.registerBlockEntityRenderer(fr.pandoramc.casino.Casino.TYPE.get(), fr.pandoramc.casino.client.CasinoRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.blason.Drapeaux.TYPE.get(), fr.pandoramc.blason.client.DrapeauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.tableau.Tableaux.TABLEAU.get(), fr.pandoramc.tableau.client.TableauRenderer::new);
         event.registerBlockEntityRenderer(fr.pandoramc.immobilier.SonnetteBlockEntity.TYPE.get(), fr.pandoramc.immobilier.client.SonnetteRenderer::new);

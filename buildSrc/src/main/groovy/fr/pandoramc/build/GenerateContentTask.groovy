@@ -300,6 +300,15 @@ abstract class GenerateContentTask extends DefaultTask {
                     if (pieces[nom]) (pieces[nom] as Map).pivot = model.mobiles[nom].pivot
                 }
                 write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
+            } else if (block.casino) {
+                // Table de casino : la roue ou le rotor (groupe « mobile_... ») tourne, dessiné par CasinoRenderer. L'item garde tout.
+                if (!block.echelle) errors << "content/blocks/${id}.json : \"casino\" demande aussi \"echelle\"."
+                Set<String> groupes = model.mobiles.keySet()
+                write(new File(out, "assets/${modId}/models/block/${id}.json"), model.modelWithoutMobiles(groupes, "${modId}:block/${id}", 'minecraft:block/block'))
+                groupes.each { String nom ->
+                    write(new File(out, "assets/${modId}/models/block/mobile/${id}_${nom}.json"), model.mobileModel(nom, "${modId}:block/${id}"))
+                }
+                write(new File(out, "assets/${modId}/models/item/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
             } else if (model.tall) {
                 // Le bloc du haut dessine tout le modèle ; le bloc du bas n'affiche rien. L'item garde le modèle recentré.
                 write(new File(out, "assets/${modId}/models/block/${id}.json"), model.model("${modId}:block/${id}", 'minecraft:block/block'))
@@ -1213,6 +1222,11 @@ abstract class GenerateContentTask extends DefaultTask {
         if (data.plateau != null) {
             if (data.plateau in ['echecs', 'dames']) block.plateau = data.plateau
             else errors << "${where} : \"plateau\" doit être \"echecs\" ou \"dames\".".toString()
+        }
+        // Table de casino : la fiche du tapis est dans src/main/resources/fr/pandoramc/casino.
+        if (data.casino != null) {
+            if (data.casino in ['roulette', 'blackjack', 'poker', 'baccarat', 'craps', 'grande_roue']) block.casino = data.casino
+            else errors << "${where} : \"casino\" : jeu inconnu (roulette, blackjack, poker, baccarat, craps, grande_roue).".toString()
         }
         // Catalogue de troc : un joueur y présente ses articles, tout le monde le parcourt une fois posé.
         if (data.catalogue == true) block.catalogue = true
