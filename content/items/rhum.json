@@ -1,0 +1,23 @@
+{
+  "name": "Rhum",
+  "description": "Il sent la canne à sucre et l'ennui des marins.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 1,
+    "saturation": 0.1,
+    "drink": true,
+    "thirst": 1,
+    "expiryDays": 0,
+    "effects": [
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 25,
+        "chance": 70
+      }
+    ]
+  },
+  "keepDisplay": true
+}

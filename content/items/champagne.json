@@ -1,0 +1,23 @@
+{
+  "name": "Champagne",
+  "description": "Pour fêter le fait d'être encore là.",
+  "tab": "nourriture",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.2,
+    "drink": true,
+    "thirst": 3,
+    "expiryDays": 0,
+    "effects": [
+      {
+        "effect": "minecraft:nausea",
+        "level": 1,
+        "duration": 15,
+        "chance": 35
+      }
+    ]
+  },
+  "keepDisplay": true
+}
