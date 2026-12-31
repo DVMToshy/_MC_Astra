@@ -1,0 +1,21 @@
+{
+  "name": "Raisin chaud aux épices (gamelle)",
+  "description": "Du jus de raisin, de l'orange et des épices.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 4,
+    "saturation": 0.4,
+    "drink": true,
+    "thirst": 6,
+    "effects": [
+      {
+        "effect": "minecraft:resistance",
+        "level": 1,
+        "duration": 30,
+        "chance": 100
+      }
+    ]
+  }
+}

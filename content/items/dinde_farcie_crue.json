@@ -1,0 +1,23 @@
+{
+  "name": "Dinde farcie crue",
+  "description": "À passer sur le grill.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 3,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 30
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "dinde_farcie",
+    "duree": 60
+  }
+}

@@ -22,7 +22,8 @@ public final class Sons {
 
     /** Plats bien liquides : petites bulles rapides. Les autres sont épais : grosses bulles lentes. */
     private static final Set<String> LIQUIDES = Set.of("soupe_de_legumes", "soupe_de_tomate", "ramen", "civet_de_mulot", "bol_de_pate", "bol_de_riz",
-            "soupe_d_orties", "soupe_de_champignons_des_bois", "bouillon_d_os", "veloute_de_mais", "soupe_du_pecheur", "riz_aux_pois_chiches");
+            "soupe_d_orties", "soupe_de_champignons_des_bois", "bouillon_d_os", "veloute_de_mais", "soupe_du_pecheur", "riz_aux_pois_chiches",
+            "poule_au_pot", "soupe_a_l_oignon", "pot_au_feu", "tisane_d_ortie", "tisane_de_coquelicot", "cafe_de_glands", "chocolat_chaud", "raisin_chaud_aux_epices");
 
     private Sons() {}
 

@@ -1,0 +1,21 @@
+{
+  "name": "Chocolat chaud (gamelle)",
+  "description": "Le luxe des soirs d'hiver.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 5,
+    "saturation": 0.6,
+    "drink": true,
+    "thirst": 5,
+    "effects": [
+      {
+        "effect": "minecraft:absorption",
+        "level": 1,
+        "duration": 60,
+        "chance": 100
+      }
+    ]
+  }
+}
