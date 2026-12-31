@@ -53,7 +53,8 @@ public final class FoodSettings {
     private static final List<String> NEW_MEATS_NEXT = List.of("viande_mutante",
             "viande_de_cerf", "viande_de_sanglier", "viande_de_castor", "viande_de_lievre",
             "viande_de_loup", "viande_d_ours",
-            "brochettes_de_sanglier_crues", "brochettes_de_champignons_crues", "poisson_a_l_ail_des_ours_cru", "saucisses_de_gibier_crues", "pommes_de_terre_farcies_crues", "lievre_a_la_moutarde_cru");
+            "brochettes_de_sanglier_crues", "brochettes_de_champignons_crues", "poisson_a_l_ail_des_ours_cru", "saucisses_de_gibier_crues", "pommes_de_terre_farcies_crues", "lievre_a_la_moutarde_cru",
+            "dinde_farcie_crue", "gigot_de_mouton_cru", "viande_sechee_crue", "poisson_fume_cru", "travers_de_porc_au_miel_crus", "champignons_seches_crus");
 
     /** Les réglages : -1 jour = celui de la config. */
     public record Settings(double days, boolean tooltip, boolean fridge, int fridgePct, List<String> fridges,
