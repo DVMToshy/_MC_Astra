@@ -136,12 +136,6 @@ public final class Qualite {
         return "★".repeat(niveau) + "☆".repeat(PARFAITE - niveau);
     }
 
-    /** « 2 × Viande de sanglier (belle) ». */
-    static String dit(ItemStack s) {
-        Integer q = de(s);
-        return s.getCount() + " × " + s.getHoverName().getString() + (q == null ? "" : " (" + nom(q) + ")");
-    }
-
     /** Deux items à comparer pour un échange : si l'un des deux n'a pas de qualité, elle ne compte pas. */
     public static void ignore(ItemStack a, ItemStack b) {
         if (a.has(COMPONENT.get()) == b.has(COMPONENT.get())) return;

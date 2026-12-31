@@ -69,7 +69,7 @@ public final class Corps {
     /** Ce que le corps garde de son dépeçage, même après un redémarrage. */
     private static final String PEAU = "pandoramc_peau", SENS = "pandoramc_sens", COUPES = "pandoramc_coupes", RATES = "pandoramc_rates", BILAN = "pandoramc_bilan", FINI = "pandoramc_fini",
             TRANCHES = "pandoramc_tranches", PARTS = "pandoramc_parts", LOT = "pandoramc_lot", JOUR = "pandoramc_jour", POSE = "pandoramc_pose",
-            PRIS = "pandoramc_pris", ENTAILLE = "pandoramc_entaille", GACHE = "pandoramc_gache", NOTE = "pandoramc_note", NOTES = "pandoramc_notes";
+            ENTAILLE = "pandoramc_entaille", GACHE = "pandoramc_gache";
     /** Une carcasse vide reste encore une minute ; tant qu'il y a de la viande dessus, dix. */
     private static final long CARCASSE_TICKS = 60 * 20, VIANDE_TICKS = 10 * 60 * 20;
     /** Le temps minimum d'une tranche. */
@@ -334,29 +334,10 @@ public final class Corps {
                 if (deja == null) pris.add(m);
                 else deja.grow(1);
             }
-            List<String> got = new ArrayList<>();
-            CompoundTag sac = d.getCompound(PRIS);
             for (ItemStack brut : pris) {
                 ItemStack s = fr.pandoramc.food.Expiry.neuf(Qualite.pose(brut, qualite), d.getLong(JOUR));
-                got.add(Qualite.dit(s));
-                if (t.bien() && Qualite.de(s) != null) {
-                    d.putInt(NOTE, d.getInt(NOTE) + qualite * s.getCount());
-                    d.putInt(NOTES, d.getInt(NOTES) + s.getCount());
-                }
-                String nom = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
-                if (t.bien()) sac.putInt(nom, sac.getInt(nom) + s.getCount());
                 if (t.bien() && !player.getInventory().add(s)) player.drop(s, false);
             }
-            d.put(PRIS, sac);
-            if (k + 1 >= parts) {
-                // C'était la dernière : le compte de tout ce que cette carcasse a donné.
-                List<String> bilan = new ArrayList<>();
-                for (String nom : sac.getAllKeys()) bilan.add(sac.getInt(nom) + " × " + new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(nom))).getHoverName().getString());
-                String note = d.getInt(NOTES) == 0 ? "" : ", viande " + Qualite.nom(Math.round(d.getInt(NOTE) / (float) d.getInt(NOTES)));
-                player.displayClientMessage(Component.literal("Découpe terminée" + note + "."), true);
-                // La liste est longue : dans le tchat, elle n'est jamais coupée.
-                player.sendSystemMessage(Component.literal(bilan.isEmpty() ? "Rien de bon à garder sur cette carcasse." : "La carcasse a donné : " + String.join(", ", bilan) + "."));
-            } else player.displayClientMessage(Component.literal(!t.bien() ? "Tranche gâchée." : got.isEmpty() ? "Rien de bon dans cette tranche." : "Découpé : " + String.join(", ", got)), true);
             PacketDistributor.sendToPlayersTrackingEntity(body, etat(body));
         });
     }
@@ -559,12 +540,10 @@ public final class Corps {
             boolean ok = payload.result() == OK
                     && level.getGameTime() - l.since() >= (long) (entry.coupes() - l.faits()) * MIN_TICKS_PER_CUT;
             if (!ok) {
-                player.displayClientMessage(Component.literal(aViande(body, entry) ? "Raté : la peau est perdue. " + HACHE_DIT : "Raté : le corps est abîmé, rien à récupérer."), true);
                 level.playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 0.8F, 0.7F);
                 bilan(body, FAIL);
                 return;
             }
-            List<String> got = new ArrayList<>();
             float moins = Qualite.ERREUR * body.getPersistentData().getInt(RATES) + (isHuntingKnife(player.getMainHandItem()) || isHuntingKnife(player.getOffhandItem()) ? 0 : Qualite.CUISINE);
             for (Butin.Drop d : entry.drops()) {
                 if (!d.skin() || d.quand() == Butin.DECOUPE && decoupable(body) || !Butin.fits(body, d)) continue;
@@ -575,12 +554,9 @@ public final class Corps {
                 Qualite.pose(stack, qualite);
                 // Une peau sans défaut donne un morceau de plus, une peau abîmée la moitié.
                 if (peau) stack.setCount(qualite == Qualite.PARFAITE ? stack.getCount() + 1 : qualite == Qualite.ABIMEE ? (stack.getCount() + 1) / 2 : stack.getCount());
-                got.add(Qualite.dit(stack));
                 if (!player.getInventory().add(stack)) player.drop(stack, false);
             }
             level.playSound(null, body.getX(), body.getY(), body.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 1F, 0.8F);
-            player.displayClientMessage(Component.literal((got.isEmpty() ? aViande(body, entry) ? "Dépecé." : "Dépecé, mais rien de bon à garder."
-                    : "Dépecé : " + String.join(", ", got) + (aViande(body, entry) ? "." : "")) + (aViande(body, entry) ? " " + HACHE_DIT : "")), true);
             bilan(body, OK);
         });
     }
