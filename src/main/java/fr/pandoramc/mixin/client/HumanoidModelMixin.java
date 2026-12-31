@@ -10,7 +10,7 @@ import fr.pandoramc.armes.client.MontageClient;
 import fr.pandoramc.armes.client.UsinageClient;
 import fr.pandoramc.articulation.client.Genou;
 import fr.pandoramc.blessures.client.SoinsAnimations;
-import fr.pandoramc.flore.client.CueilletteClient;
+import fr.pandoramc.flore.client.CueilleurClient;
 import fr.pandoramc.loot.client.SearchAnimations;
 import fr.pandoramc.mob.client.MortsClient;
 import net.minecraft.client.model.HumanoidModel;
@@ -55,7 +55,7 @@ public abstract class HumanoidModelMixin {
         fr.pandoramc.agriculture.client.GestesAnimations.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.plateau.client.PlateauVue.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.casino.client.CasinoVue.pose((HumanoidModel<?>) (Object) this, entity);
-        CueilletteClient.pose((HumanoidModel<?>) (Object) this, entity);
+        CueilleurClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.defibrillateur.client.DefibrillateurClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.mob.client.PortageClient.pose((HumanoidModel<?>) (Object) this, entity);
         fr.pandoramc.mob.client.DepeceurClient.pose((HumanoidModel<?>) (Object) this, entity);

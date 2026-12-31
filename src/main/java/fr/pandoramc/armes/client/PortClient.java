@@ -525,9 +525,9 @@ public final class PortClient {
             float t = g == null ? 0 : temps(player, g);
             float pas = Mth.sin(limbSwing * 0.6662F * 2) * Math.min(1, limbSwingAmount);
             boolean feuEnMain = ArmesPortees.estFeu(player.getMainHandItem());
-            boolean depece = fr.pandoramc.mob.client.DepeceurClient.active(player);
+            boolean depece = fr.pandoramc.mob.client.DepeceurClient.active(player) || fr.pandoramc.flore.client.CueilleurClient.active(player);
             for (Rangee r : etat.armes) {
-                // À genoux devant un corps, l'outil est déjà dans sa main.
+                // À genoux devant un corps ou une plante, l'outil est déjà dans sa main.
                 if (depece && r.arme.place() == etat.main) continue;
                 float main = 0;   // 1 = dans la main, 0 = à sa place
                 if (g != null && r.arme.place() == etat.main && g.sort != null) {
