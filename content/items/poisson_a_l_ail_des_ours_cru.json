@@ -1,0 +1,23 @@
+{
+  "name": "Poisson cru à l'ail des ours",
+  "description": "Prêt à passer sur le grill.",
+  "tab": "plats",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 3,
+    "saturation": 0.3,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "level": 1,
+        "duration": 20,
+        "chance": 30
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "poisson_a_l_ail_des_ours",
+    "duree": 25
+  }
+}
