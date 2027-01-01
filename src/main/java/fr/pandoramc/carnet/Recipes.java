@@ -281,6 +281,57 @@ public final class Recipes {
         return new Recipe(id.length() > 32 ? id.substring(0, 32) : id, "", PandoraMC.MODID + ":" + dish, count, method, seconds, "", List.copyOf(list), learn, rarity, List.of());
     }
 
+    /** Les plats qui n'avaient pas encore de recette. */
+    private static final List<Recipe> AUTRES = List.of(
+            starter("chili_con_carne", 4, "marmite", 45, "page", "commune", new Ing("boeuf_cru", 1), new Ing("haricot_vert", 2), new Ing("tomate", 2)),
+            starter("compote_de_pommes", 3, "marmite", 25, "base", "commune", new Ing("pomme", 3), new Ing("sucre", 1)),
+            starter("hachis_parmentier", 4, "marmite", 45, "page", "commune", new Ing("boeuf_cru", 1), new Ing("pomme_de_terre", 2), new Ing("fromage", 1)),
+            starter("mac_and_cheese", 3, "marmite", 30, "base", "commune", new Ing("pates", 2), new Ing("fromage", 1), new Ing("lait", 1)),
+            starter("puree_maison", 3, "marmite", 30, "base", "commune", new Ing("pomme_de_terre", 3), new Ing("beurre", 1), new Ing("lait", 1)),
+            starter("ragout_de_viande", 4, "marmite", 50, "base", "commune", new Ing("boeuf_cru", 2), new Ing("carotte", 1), new Ing("pomme_de_terre", 1), new Ing("oignon", 1)),
+            starter("ramen", 3, "marmite", 35, "page", "peu", new Ing("nouilles", 2), new Ing("oeuf", 1), new Ing("cotelette_de_porc_crue", 1), new Ing("cube_de_bouillon", 1)),
+            starter("ratatouille", 3, "marmite", 40, "page", "commune", new Ing("tomate", 2), new Ing("courgette", 2), new Ing("oignon", 1), new Ing("huile", 1)),
+            starter("soupe_de_legumes", 3, "marmite", 35, "base", "commune", new Ing("carotte", 2), new Ing("pomme_de_terre", 1), new Ing("oignon", 1), new Ing("petits_pois", 1)),
+            starter("soupe_de_tomate", 3, "marmite", 30, "base", "commune", new Ing("tomate", 3), new Ing("sel", 1)),
+            starter("spaghetti_boulettes", 3, "marmite", 40, "page", "commune", new Ing("pates", 2), new Ing("tomate", 2), new Ing("boeuf_cru", 1)),
+            starter("tartiflette", 4, "marmite", 45, "page", "peu", new Ing("pomme_de_terre", 2), new Ing("bacon", 1), new Ing("oignon", 1), new Ing("fromage", 1)),
+            starter("bol_de_pate", 2, "marmite", 25, "base", "commune", new Ing("pates", 2), new Ing("sel", 1)),
+            starter("bol_de_ragout", 3, "marmite", 45, "base", "commune", new Ing("cotelette_de_porc_crue", 1), new Ing("champignon", 2), new Ing("pomme_de_terre", 1)),
+            starter("bol_de_riz", 2, "marmite", 25, "base", "commune", new Ing("paquet_de_riz", 1), new Ing("sel", 1)),
+            starter("burrito", 1, "poele", 25, "page", "commune", new Ing("boeuf_cru", 1), new Ing("haricot_vert", 1), new Ing("tomate", 1), new Ing("farine", 1)),
+            starter("crepes_au_miel", 2, "poele", 20, "base", "commune", new Ing("farine", 1), new Ing("oeuf", 1), new Ing("lait", 1), new Ing("miel", 1)),
+            starter("pancakes", 2, "poele", 20, "base", "commune", new Ing("farine", 1), new Ing("oeuf", 2), new Ing("sucre", 1)),
+            starter("croque_monsieur", 1, "poele", 20, "base", "commune", new Ing("pain", 1), new Ing("jambon", 1), new Ing("fromage", 1)),
+            starter("fish_and_chips", 1, "poele", 30, "page", "commune", new Ing("filet_de_poisson", 1), new Ing("pomme_de_terre", 2), new Ing("huile", 1)),
+            starter("lasagnes", 2, "poele", 40, "page", "peu", new Ing("pates", 1), new Ing("boeuf_cru", 1), new Ing("tomate", 1), new Ing("fromage", 1)),
+            starter("oeufs_au_bacon", 1, "poele", 15, "base", "commune", new Ing("oeuf", 2), new Ing("bacon", 1)),
+            starter("omelette_aux_champignons", 1, "poele", 20, "base", "commune", new Ing("oeuf", 2), new Ing("champignon", 1)),
+            starter("pad_thai", 1, "poele", 25, "page", "peu", new Ing("nouilles", 1), new Ing("oeuf", 1), new Ing("filet_de_poisson", 1), new Ing("citron", 1)),
+            starter("paella", 3, "poele", 40, "page", "peu", new Ing("paquet_de_riz", 1), new Ing("filet_de_poisson", 1), new Ing("tomate", 1), new Ing("petits_pois", 1)),
+            starter("pain_perdu", 1, "poele", 20, "base", "commune", new Ing("pain", 1), new Ing("oeuf", 1), new Ing("lait", 1), new Ing("sucre", 1)),
+            starter("pizza_margherita", 2, "poele", 35, "page", "peu", new Ing("farine", 1), new Ing("tomate", 1), new Ing("fromage", 1), new Ing("olives", 1)),
+            starter("riz_cantonais", 2, "poele", 25, "page", "commune", new Ing("paquet_de_riz", 1), new Ing("oeuf", 1), new Ing("petits_pois", 1), new Ing("jambon", 1)),
+            starter("taco_au_boeuf", 1, "poele", 20, "page", "commune", new Ing("boeuf_cru", 1), new Ing("epi_de_mais", 1), new Ing("laitue", 1)),
+            starter("brochettes_de_boeuf", 1, "planche", 0, "base", "commune", new Ing("minecraft:cooked_beef", 1), new Ing("tomate", 1), new Ing("oignon", 1), new Ing("petite_branche", 1)),
+            starter("burger", 1, "planche", 0, "page", "commune", new Ing("pain", 1), new Ing("minecraft:cooked_beef", 1), new Ing("laitue", 1), new Ing("fromage", 1)),
+            starter("hot_dog", 1, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("saucisses_de_gibier", 1), new Ing("moutarde", 1)),
+            starter("salade_de_poulet", 1, "planche", 0, "base", "commune", new Ing("laitue", 1), new Ing("minecraft:cooked_chicken", 1), new Ing("tomate", 1)),
+            starter("sandwich_au_jambon", 1, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("jambon", 1), new Ing("laitue", 1), new Ing("beurre", 1)),
+            starter("steak_pommes_de_terre", 1, "planche", 0, "base", "commune", new Ing("minecraft:cooked_beef", 1), new Ing("minecraft:baked_potato", 2)),
+            starter("poisson_grille_au_citron", 1, "planche", 0, "base", "commune", new Ing("minecraft:cooked_cod", 1), new Ing("citron", 1)),
+            starter("epi_de_mais_grille", 1, "planche", 0, "base", "commune", new Ing("epi_de_mais", 1), new Ing("beurre", 1)),
+            starter("tarte_aux_myrtilles", 2, "planche", 0, "page", "commune", new Ing("farine", 1), new Ing("mures", 2), new Ing("beurre", 1)),
+            starter("donut_rose", 2, "planche", 0, "page", "commune", new Ing("pain", 1), new Ing("sucre", 1), new Ing("huile", 1), new Ing("fraise", 1)),
+            starter("donut_chocolat", 2, "planche", 0, "page", "commune", new Ing("pain", 1), new Ing("sucre", 1), new Ing("huile", 1), new Ing("barre_chocolatee", 1)),
+            starter("donut_blanc_noir", 2, "planche", 0, "page", "commune", new Ing("pain", 1), new Ing("sucre", 1), new Ing("huile", 1), new Ing("lait", 1)),
+            starter("bacon", 2, "planche", 0, "base", "commune", new Ing("porc_cru", 1), new Ing("sel", 1)),
+            starter("jambon", 2, "planche", 0, "base", "commune", new Ing("cotelette_de_porc_crue", 1), new Ing("sel", 1)),
+            starter("pain", 2, "planche", 0, "base", "commune", new Ing("farine", 3), new Ing("bouteille_eau", 1)),
+            starter("pates", 3, "planche", 0, "base", "commune", new Ing("farine", 2), new Ing("oeuf", 1)),
+            starter("nouilles", 3, "planche", 0, "base", "commune", new Ing("farine", 2), new Ing("huile", 1), new Ing("bouteille_eau", 1)),
+            starter("biscuits", 3, "planche", 0, "base", "commune", new Ing("farine", 1), new Ing("beurre", 1), new Ing("sucre", 1)),
+            starter("ration_militaire", 1, "planche", 0, "page", "peu", new Ing("biscuits", 1), new Ing("boite_de_corned_beef", 1), new Ing("barre_chocolatee", 1), new Ing("bouteille_eau", 1)));
+
     /** Ajoute les recettes de départ qui manquent (rareté remplacée par la première si elle n'existe plus). */
     private static void addStarters(List<Recipe> starters, List<Recipe> recipes, List<String> rarityIds) {
         for (Recipe r : starters) {
@@ -424,7 +475,7 @@ public final class Recipes {
         JsonObject o = new JsonObject();
         o.add("raretes", rar);
         o.add("recettes", list);
-        o.addProperty("v", 5);
+        o.addProperty("v", 6);
         return o.toString();
     }
 
@@ -434,6 +485,7 @@ public final class Recipes {
             all.addAll(SURVIE);
             all.addAll(FERME);
             all.addAll(BOISSONS);
+            all.addAll(AUTRES);
             return new State(DEFAULT_RARITIES, List.copyOf(all));
         }
         try {
@@ -470,6 +522,7 @@ public final class Recipes {
             if (!o.has("v") || o.get("v").getAsInt() < 3) addStarters(SURVIE, out, rarityIds);
             if (!o.has("v") || o.get("v").getAsInt() < 4) addStarters(FERME, out, rarityIds);
             if (!o.has("v") || o.get("v").getAsInt() < 5) addStarters(BOISSONS, out, rarityIds);
+            if (!o.has("v") || o.get("v").getAsInt() < 6) addStarters(AUTRES, out, rarityIds);
             return new State(List.copyOf(rarities), List.copyOf(out));
         } catch (Exception e) {
             PandoraMC.LOGGER.warn("PandoraMC : recettes illisibles", e);
