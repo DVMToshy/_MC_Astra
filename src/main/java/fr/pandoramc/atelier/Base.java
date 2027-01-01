@@ -21,7 +21,7 @@ import fr.pandoramc.atelier.Atelier.Dossier;
  */
 final class Base {
     /** Dans l'ordre des listes : les matériaux d'abord, les tenues à la fin. */
-    private static final List<String> FICHIERS = List.of("recettes_des_materiaux", "recettes_de_base");
+    private static final List<String> FICHIERS = List.of("recettes_des_materiaux", "recettes_des_objets", "recettes_de_base");
     private static final Map<Dossier, List<Recette>> RECETTES = charger();
 
     private Base() {
