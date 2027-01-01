@@ -1,6 +1,5 @@
 package fr.pandoramc.station.client;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -35,7 +34,6 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     private static boolean parObjet;
     private static final Set<Dossier> PLIES = EnumSet.noneOf(Dossier.class);
 
-    private final ModernField recherche = new ModernField(32, "Rechercher un objet", c -> true);
     /** Fenêtre « sur quelle table ? » : ce qu'on fait de la table choisie (null = fermée) et celles qui ont déjà l'objet. */
     private Consumer<Dossier> choixTable;
     private Set<Dossier> dejaTables = Set.of();
@@ -45,7 +43,6 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     TablesAdminScreen(Screen parent) {
         super(parent, "Tables de craft");
-        recherche.onChange = v -> listeScroll = 0;
     }
 
     // ---- recettes ----
@@ -115,17 +112,6 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
         return ItemPicker.stack("pandoramc:" + d.bloc);
     }
 
-    /** Sans majuscules ni accents, pour la recherche et l'ordre alphabétique. */
-    private static String simple(String t) {
-        return SIMPLES.computeIfAbsent(t, TablesAdminScreen::simplifier);
-    }
-
-    private static final Map<String, String> SIMPLES = new HashMap<>();
-
-    private static String simplifier(String t) {
-        return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace("œ", "oe").replace("Œ", "oe").toLowerCase(Locale.ROOT).strip();
-    }
-
     /** Trouvé par le nom de l'objet ou celui de sa table. */
     private boolean trouve(Fiche q) {
         if (recherche.value().isBlank()) return true;
@@ -183,18 +169,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
     @Override
     void renderListe(GuiGraphics g, int mx, int my) {
         int x = x0() + 6, w = liste() - 12, y = top() + 3;
-        // recherche
-        Ui.smoothRound(g, x, y, w, 16, 5, recherche.focused ? 0x30FFFFFF : 0x1AFFFFFF);
-        boolean vide = recherche.value().isEmpty();
-        recherche.render(g, font, x + 7, ty(y, 16) + 1, w - 26, Ui.TEXT, false);
-        vis(x, y, w, 16, () -> recherche.focused = true);
-        if (!vide) {
-            g.drawString(font, Ui.modern("×"), x + w - 12, ty(y, 16), SystemsScreen.in(mx, my, x + w - 17, y, 17, 16) ? Ui.TEXT : 0xFF8E9298, false);
-            vis(x + w - 17, y, 17, 16, () -> {
-                recherche.setValue("");
-                listeScroll = 0;
-            });
-        }
+        champ(g, x, y, w, mx, my);
         // rangement
         y += 19;
         int half = w / 2;
@@ -435,10 +410,7 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (choixTable == null || button != 0) {
-            recherche.focused = false;
-            return super.mouseClicked(mx, my, button);
-        }
+        if (choixTable == null || button != 0) return super.mouseClicked(mx, my, button);
         Hit h = choix.stream().filter(c -> SystemsScreen.in(mx, my, c.x(), c.y(), c.w(), c.h())).findFirst().orElse(null);
         if (h == null) choixTable = null;
         else h.action().run();
@@ -457,11 +429,11 @@ final class TablesAdminScreen extends ComposantsAdminScreen {
             if (key == 256) choixTable = null;
             return true;
         }
-        return !picker.open() && recherche.keyPressed(key) || super.keyPressed(key, scan, modifiers);
+        return super.keyPressed(key, scan, modifiers);
     }
 
     @Override
     public boolean charTyped(char c, int modifiers) {
-        return !couvert() && recherche.charTyped(c) || super.charTyped(c, modifiers);
+        return choixTable == null && super.charTyped(c, modifiers);
     }
 }

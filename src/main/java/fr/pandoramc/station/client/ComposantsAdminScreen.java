@@ -1,8 +1,10 @@
 package fr.pandoramc.station.client;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -93,6 +95,8 @@ public class ComposantsAdminScreen extends Screen {
     final List<Hit> hits = new ArrayList<>();
     final List<Fiche> fiches = new ArrayList<>();
     final ItemPicker picker = new ItemPicker();
+    /** Pour les menus qui ont beaucoup d'objets ({@link #champ}). */
+    final ModernField recherche = new ModernField(32, "Rechercher un objet", c -> true);
     String pickerTitre = "";
     Fiche f;
     boolean dirty;
@@ -112,6 +116,7 @@ public class ComposantsAdminScreen extends Screen {
     ComposantsAdminScreen(Screen parent, String titre) {
         super(Component.literal(titre));
         this.parent = parent;
+        recherche.onChange = v -> listeScroll = 0;
     }
 
     static String nom(ItemStack icone, String item) {
@@ -289,6 +294,30 @@ public class ComposantsAdminScreen extends Screen {
         hits.add(new Hit(bx, by, bw, 16, this::actualiser));
     }
 
+    /** Le champ de recherche, avec sa croix pour l'effacer. */
+    void champ(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        Ui.smoothRound(g, x, y, w, 16, 5, recherche.focused ? 0x30FFFFFF : 0x1AFFFFFF);
+        recherche.render(g, font, x + 7, ty(y, 16) + 1, w - 26, Ui.TEXT, false);
+        vis(x, y, w, 16, () -> recherche.focused = true);
+        if (recherche.value().isEmpty()) return;
+        g.drawString(font, Ui.modern("×"), x + w - 12, ty(y, 16), SystemsScreen.in(mx, my, x + w - 17, y, 17, 16) ? Ui.TEXT : 0xFF8E9298, false);
+        vis(x + w - 17, y, 17, 16, () -> {
+            recherche.setValue("");
+            listeScroll = 0;
+        });
+    }
+
+    private static final Map<String, String> SIMPLES = new HashMap<>();
+
+    /** Sans majuscules ni accents, pour la recherche et l'ordre alphabétique. */
+    static String simple(String t) {
+        return SIMPLES.computeIfAbsent(t, ComposantsAdminScreen::simplifier);
+    }
+
+    static String simplifier(String t) {
+        return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace("œ", "oe").replace("Œ", "oe").toLowerCase(Locale.ROOT).strip();
+    }
+
     void renderListe(GuiGraphics g, int mx, int my) {
         int x = x0() + 6, w = liste() - 12, h = bottom() - top();
         listeScroll = Math.clamp(listeScroll, 0, Math.max(0, fiches.size() * LIGNE + 30 - h));
@@ -315,7 +344,7 @@ public class ComposantsAdminScreen extends Screen {
         g.disableScissor();
     }
 
-    private void ajouter() {
+    void ajouter() {
         pickerTitre = ajout()[1];
         picker.show(id -> {
             Fiche deja = fiches.stream().filter(q -> q.item.equals(id)).findFirst().orElse(null);
@@ -461,6 +490,7 @@ public class ComposantsAdminScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        recherche.focused = false;
         if (button != 0) return super.mouseClicked(mx, my, button);
         if (picker.open()) {
             if (picker.click(mx, my)) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -486,11 +516,11 @@ public class ComposantsAdminScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        return picker.open() ? picker.key(key) : super.keyPressed(key, scan, modifiers);
+        return picker.open() ? picker.key(key) : recherche.keyPressed(key) || super.keyPressed(key, scan, modifiers);
     }
 
     @Override
     public boolean charTyped(char c, int modifiers) {
-        return picker.open() ? picker.type(c) : super.charTyped(c, modifiers);
+        return picker.open() ? picker.type(c) : recherche.charTyped(c) || super.charTyped(c, modifiers);
     }
 }
