@@ -251,7 +251,7 @@ public final class Atelier {
 
     /** Les recettes des forges et, dans « Forges », celles qui sont réservées à certaines. */
     public static CompoundTag writeForge(List<Recette> l, Map<String, Set<String>> reserves) {
-        CompoundTag tag = Composants.write(l);
+        CompoundTag tag = ecrire(Dossier.FORGE, l);
         ListTag out = new ListTag();
         for (Recette r : l) {
             Set<String> blocs = reserves.getOrDefault(r.item(), Set.of());

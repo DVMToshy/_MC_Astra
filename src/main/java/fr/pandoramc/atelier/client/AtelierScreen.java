@@ -22,6 +22,8 @@ import fr.pandoramc.armes.Composants.Recette;
 import fr.pandoramc.atelier.Atelier;
 import fr.pandoramc.atelier.Atelier.Dossier;
 import fr.pandoramc.atelier.Demontage;
+import fr.pandoramc.atelier.Etapes;
+import fr.pandoramc.content.ItemEdits;
 import fr.pandoramc.outfit.OutfitPieceItem;
 import fr.pandoramc.station.client.Ui;
 import net.minecraft.Util;
@@ -84,7 +86,9 @@ public class AtelierScreen extends Screen {
 
     /** Les rayons d'une table qui sait faire beaucoup de choses ; TOUT et PRET ne sont pas des sortes d'objets. */
     private enum Rayon {
-        TOUT("Tout"), PRET("Faisable"), HAUTS("Hauts"), BAS("Bas"), CHAUSSURES("Chaussures"), TETES("Têtes"), VISAGES("Visages"), COU("Cou"), GILETS("Gilets"), SACS("Sacs"), MAINS("Mains"), MATERIEL("Matériel");
+        TOUT("Tout"), PRET("Faisable"), HAUTS("Hauts"), BAS("Bas"), CHAUSSURES("Chaussures"), TETES("Têtes"), VISAGES("Visages"), COU("Cou"), GILETS("Gilets"), SACS("Sacs"), MAINS("Mains"),
+        MATERIAUX("Matériaux"), ARMES("Armes et outils"), SOINS("Soins"), LUMIERES("Lumières"), MANGER("À manger, à boire"), CUISINE("Cuisine"), MEUBLES("Meubles"), CAMP("Camp"), CULTURE("Culture et eau"),
+        BLOCS("Coffres et portes"), MACHINES("Tables et machines"), CASSE("À démonter"), MATERIEL("Autres");
 
         final String nom;
 
@@ -93,7 +97,21 @@ public class AtelierScreen extends Screen {
         }
 
         static Rayon de(Recette r) {
-            if (!(icone(r.item()).getItem() instanceof OutfitPieceItem p)) return MATERIEL;
+            if (!(icone(r.item()).getItem() instanceof OutfitPieceItem p)) return switch (ItemEdits.baseTab(r.item().substring(r.item().indexOf(':') + 1))) {
+                case "materiel", "depecage" -> Etapes.coupe(r.item()) ? ARMES : MATERIAUX;
+                case "armes" -> ARMES;
+                case "medical" -> SOINS;
+                case "lumieres" -> LUMIERES;
+                case "nourriture", "ingredients", "plats" -> MANGER;
+                case "cuisine", "cuisine_meubles" -> CUISINE;
+                case "maison", "casino", "enigmes" -> MEUBLES;
+                case "camp" -> CAMP;
+                case "culture", "eau", "flore" -> CULTURE;
+                case "blocs" -> BLOCS;
+                case "tables", "labo" -> MACHINES;
+                case "recuperation" -> CASSE;
+                default -> MATERIEL;
+            };
             String e = p.piece().equipement();
             if (e != null) return switch (e) {
                 case "cagoule" -> VISAGES;
