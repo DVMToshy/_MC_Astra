@@ -1,79 +1,111 @@
 {
-  "name": "Table de désassemblage",
+  "name": "Table de désassemblage niveau 2",
   "tab": "tables",
   "sound": "metal",
   "hardness": 1.5,
-  "light": 5,
+  "light": 7,
   "morceaux": true,
   "atelier": "demontage",
+  "niveau": 2,
   "ambiance": {
     "devant": [0, 0, -10],
     "mobiles": {
-      "scie": {
-        "mouvement": "balance",
-        "axe": "z",
-        "amplitude": 1.4,
-        "periode": 3.4
+      "meule": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 0.5,
+        "proche": true
       },
-      "masse": {
-        "mouvement": "balance",
-        "axe": "z",
-        "amplitude": 1.6,
-        "periode": 3.9
+      "broyeur0": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 2.2,
+        "proche": true
       },
-      "tenaille": {
-        "mouvement": "balance",
-        "axe": "z",
-        "amplitude": 2.6,
-        "periode": 2.7
+      "broyeur1": {
+        "mouvement": "tourne",
+        "axe": "x",
+        "periode": 2.2,
+        "proche": true,
+        "inverse": true
       },
-      "baladeuse": {
+      "poulie": {
+        "mouvement": "tourne",
+        "axe": "z",
+        "periode": 0.6,
+        "proche": true
+      },
+      "visseuse": {
         "mouvement": "balance",
         "axe": "z",
-        "amplitude": 4,
+        "amplitude": 2.5,
         "periode": 3.1
+      },
+      "carcasse": {
+        "mouvement": "glisse",
+        "axe": "y",
+        "amplitude": 0.35,
+        "periode": 0.5,
+        "proche": true
       }
     },
     "particules": [
       {
         "type": "minecraft:electric_spark",
-        "point": [11, 18.5, 5],
+        "point": [11.6, 20, 7],
         "etendue": [4, 3],
         "montee": 0.02,
-        "delai": 60
+        "delai": 90
       },
       {
         "type": "minecraft:electric_spark",
-        "point": [11, 18.5, 5],
+        "point": [11.6, 20, 7],
         "etendue": [4, 3],
+        "montee": 0.04,
+        "delai": 10,
+        "proche": true
+      },
+      {
+        "type": "minecraft:electric_spark",
+        "point": [-10.2, 20, 4.4],
+        "etendue": [0.6, 0.6],
         "montee": 0.03,
         "delai": 14,
         "proche": true
       },
       {
         "type": "minecraft:smoke",
-        "point": [11, 23.4, 8],
-        "etendue": [3, 1],
+        "point": [11.6, 20.4, 7],
+        "etendue": [4, 3],
         "montee": 0.02,
-        "delai": 22,
+        "delai": 14,
         "proche": true
       }
     ],
     "sons": [
       {
-        "son": "minecraft:block.chain.step",
-        "volume": 0.1,
-        "ton": 1.4,
-        "delai": 170,
-        "point": [5, 26, 13]
+        "son": "minecraft:block.grindstone.use",
+        "volume": 0.07,
+        "ton": 0.6,
+        "delai": 46,
+        "point": [11.6, 17, 7],
+        "proche": true
       },
       {
-        "son": "minecraft:block.redstone_torch.burnout",
+        "son": "minecraft:block.note_block.basedrum",
         "volume": 0.06,
-        "ton": 2,
-        "delai": 90,
-        "point": [11, 18, 6],
+        "ton": 0.6,
+        "delai": 5,
+        "point": [0, 6, 7],
+        "rythme": true,
         "proche": true
+      },
+      {
+        "son": "minecraft:block.chain.step",
+        "volume": 0.07,
+        "ton": 1.4,
+        "delai": 200,
+        "point": [2.6, 27, 9]
       }
     ]
   }

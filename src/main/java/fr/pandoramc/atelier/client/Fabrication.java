@@ -28,6 +28,8 @@ final class Fabrication {
 
     final float cx, cy;
     private final Dossier dossier;
+    /** Le niveau de la table. */
+    final int niveau;
     private final Recette recette;
     private final List<float[]> places = new ArrayList<>();
     private final boolean[] posees;
@@ -40,8 +42,9 @@ final class Fabrication {
     private String erreur = "";
     private boolean bas;
 
-    Fabrication(Dossier dossier, Recette recette, float cx, float cy) {
+    Fabrication(Dossier dossier, int niveau, Recette recette, float cx, float cy) {
         this.dossier = dossier;
+        this.niveau = niveau;
         this.recette = recette;
         this.cx = cx;
         this.cy = cy;

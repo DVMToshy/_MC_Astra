@@ -1,0 +1,69 @@
+{
+  "name": "Table de désassemblage niveau 1",
+  "tab": "tables",
+  "sound": "wood",
+  "hardness": 1.5,
+  "light": 5,
+  "morceaux": true,
+  "atelier": "demontage",
+  "niveau": 1,
+  "ambiance": {
+    "devant": [0, 0, -10],
+    "mobiles": {
+      "lampe": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 4,
+        "periode": 3.3
+      },
+      "bache": {
+        "mouvement": "balance",
+        "axe": "z",
+        "amplitude": 2.5,
+        "periode": 3.9
+      }
+    },
+    "particules": [
+      {
+        "type": "minecraft:electric_spark",
+        "point": [-12.6, 20.6, 12.4],
+        "etendue": [2.4, 1],
+        "montee": 0.02,
+        "delai": 80
+      },
+      {
+        "type": "minecraft:electric_spark",
+        "point": [10.6, 16.4, 5.6],
+        "etendue": [2.5, 1],
+        "montee": 0.03,
+        "delai": 16,
+        "proche": true
+      },
+      {
+        "type": "minecraft:smoke",
+        "point": [10.4, 16.6, 6],
+        "etendue": [2, 1],
+        "montee": 0.02,
+        "delai": 26,
+        "proche": true
+      }
+    ],
+    "sons": [
+      {
+        "son": "minecraft:block.chain.step",
+        "volume": 0.08,
+        "ton": 1.5,
+        "delai": 190,
+        "point": [-8, 27, 6]
+      },
+      {
+        "son": "minecraft:block.redstone_torch.burnout",
+        "volume": 0.05,
+        "ton": 2,
+        "delai": 110,
+        "point": [10, 17, 6],
+        "proche": true
+      }
+    ]
+  }
+}

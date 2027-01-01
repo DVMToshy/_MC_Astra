@@ -16,6 +16,7 @@ abstract class Tache {
 
     /** Le lieu où se fait cette étape : le nom de son décor. */
     String decor() {
+        if (e.dossier == fr.pandoramc.atelier.Atelier.Dossier.DEMONTAGE) return e.dossier.id() + "_" + e.niveau;
         return e.dossier == fr.pandoramc.atelier.Atelier.Dossier.FORGE ? "mecanicien" : e.dossier.id();
     }
 
