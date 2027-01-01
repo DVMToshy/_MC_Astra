@@ -158,7 +158,9 @@ public final class MeleeRendu {
         int coup, pris, dernier = -1000, avant;
         boolean frappe, siffle;
         @Nullable Matrix4f place;
-        final Chaine loin = new Chaine(), pres = new Chaine();
+        /** Ce qui tourne sur l'arme : angle et élan, en radians et radians par tick. */
+        float tour, tourAvant, elan;
+        @Nullable Chaine loin, pres;
     }
 
     private static final Map<LivingEntity, Vue> VUES = new WeakHashMap<>();
@@ -193,7 +195,14 @@ public final class MeleeRendu {
                 v.arme = m;
                 v.pris = p.tickCount;
                 v.dernier = -1000;
+                v.tour = v.tourAvant = v.elan = 0;
+                Pend pend = PENDS.get(m);
+                v.loin = pend == null ? null : new Chaine(pend);
+                v.pres = pend == null ? null : new Chaine(pend);
             }
+            v.tourAvant = v.tour;
+            v.tour += v.elan;
+            v.elan = v.elan < 0.02F ? 0 : v.elan * 0.94F;
             boolean frappe = p.swinging && p.swingingArm == InteractionHand.MAIN_HAND;
             if (frappe && (!v.frappe || p.swingTime < v.avant)) {
                 v.coup = p.tickCount - v.dernier > SUITE + m.duree ? 0 : (v.coup + 1) % TENUES.get(m).coups.length;
@@ -204,6 +213,10 @@ public final class MeleeRendu {
             // L'air déchiré, juste avant que l'arme arrive.
             if (v.siffle && p.tickCount - v.dernier >= m.duree * 0.24F) {
                 v.siffle = false;
+                if (ROUES.containsKey(m)) {   // l'élan du coup lance les roues, qui ralentissent ensuite toutes seules
+                    v.elan = Math.min(1.3F, v.elan + 0.85F);
+                    bruit(p, m == Melee.HACHE ? SoundEvents.GRINDSTONE_USE : SoundEvents.CHAIN_PLACE, 0.18F, 1.6F);
+                }
                 bruit(p, SoundEvents.PLAYER_ATTACK_SWEEP, 0.3F, 1.5F - m.duree * 0.04F);
             }
             v.frappe = frappe;
@@ -373,8 +386,8 @@ public final class MeleeRendu {
                 boolean slim = slim(p), droitier = p.getMainArm() == HumanoidArm.RIGHT;
                 if (droitier || deux(p, m)) dessiner(stack, poing(getParentModel().rightArm, true, slim), pose, buffers, light);
                 if (!droitier || deux(p, m)) dessiner(stack, poing(getParentModel().leftArm, false, slim), pose, buffers, light);
-            } else if (m == Melee.FLEAU) {
-                manche(v.place, pose, buffers, light);
+            } else if (corps(m, v, v.place, partialTick, pose, buffers, light)) {
+                if (v.loin == null) return;
                 // Du repère du modèle à celui du monde, et retour.
                 float corps = Mth.rotLerp(partialTick, p.yBodyRotO, p.yBodyRot) * DEG, sin = Mth.sin(corps), cos = Mth.cos(corps);
                 Vec3 ici = p.getPosition(partialTick);
@@ -387,28 +400,69 @@ public final class MeleeRendu {
         }
     }
 
-    // ---------------------------------------------------------------- le fléau
+    // ---------------------------------------------------------------- les pièces qui bougent
 
-    /** Unités du modèle : anneau du manche, maillons, et du dernier maillon au milieu du cadenas. */
-    private static final float ANNEAU = 6.3F, MAILLON = 1.6F, CADENAS = 3.6F;
+    /** Une roue de l'arme : sa pièce, le milieu de son axe (unités du modèle, depuis l'axe du manche), sa vitesse. Elle tourne autour de y, ou de x. */
+    private record Roue(String piece, boolean surX, float y, float z, float vitesse) {}
 
-    private static void manche(Matrix4f m, PoseStack pose, MultiBufferSource buffers, int light) {
-        ArcRendu.piece("fleau_manche", new Matrix4f(m).scale(PX), pose, buffers, light, OverlayTexture.NO_OVERLAY);
+    /**
+     * Ce qui pend à l'arme (voir PEND dans armes.py) : point d'attache, nombre de morceaux, longueur d'un morceau, du dernier au milieu du bout.
+     * @param croise un morceau sur deux tourné d'un quart de tour, comme une chaîne ; @param lourd part du bout dans les mouvements ; @param frein ce qui reste de l'élan par tick
+     */
+    private record Pend(String fil, String bout, float y, float z, int n, float maille, float fin, boolean croise, float lourd, float poids, float frein) {}
+
+    /** La partie fixe des armes dessinées en plusieurs pièces. */
+    private static final Map<Melee, String> CORPS = Map.of(Melee.FLEAU, "fleau_manche", Melee.ENGRENAGE, "melee_engrenage_corps", Melee.HACHE, "melee_hache_corps",
+            Melee.BATTE, "melee_batte_corps", Melee.MACHETTE, "melee_machette_corps", Melee.FAUCILLE, "melee_faucille_corps");
+    private static final Map<Melee, Roue[]> ROUES = Map.of(
+            Melee.ENGRENAGE, new Roue[]{new Roue("melee_engrenage_roue1", false, 0, 0, 1), new Roue("melee_engrenage_roue2", false, 0, 0, -1.45F)},
+            Melee.HACHE, new Roue[]{new Roue("melee_hache_scie", true, 12.2F, -4.1F, 1.2F)});
+    private static final Map<Melee, Pend> PENDS = Map.of(
+            Melee.FLEAU, new Pend("fleau_maillon", "fleau_cadenas", 6.3F, 0, 5, 1.6F, 3.6F, true, 0.85F, 0.035F, 0.93F),
+            Melee.BATTE, new Pend("melee_batte_fil", "melee_batte_bout", 7, -1.5F, 3, 1.15F, 1.3F, true, 0.7F, 0.035F, 0.88F),
+            Melee.MACHETTE, new Pend("melee_machette_fil", "melee_machette_bout", -9.1F, 0, 4, 1.25F, 0.8F, false, 0.5F, 0.022F, 0.78F),
+            Melee.FAUCILLE, new Pend("melee_faucille_fil", "melee_faucille_bout", -8.4F, 0, 3, 1.2F, 1.3F, false, 0.7F, 0.035F, 0.9F));
+
+    /** Dessine le corps de l'arme et ses roues ; faux si l'arme est d'un seul bloc. */
+    private static boolean corps(Melee m, Vue v, Matrix4f place, float part, PoseStack pose, MultiBufferSource buffers, int light) {
+        String corps = CORPS.get(m);
+        if (corps == null) return false;
+        Matrix4f unite = new Matrix4f(place).scale(PX);
+        ArcRendu.piece(corps, unite, pose, buffers, light, OverlayTexture.NO_OVERLAY);
+        for (Roue r : ROUES.getOrDefault(m, new Roue[0])) {
+            float a = Mth.lerp(part, v.tourAvant, v.tour) * r.vitesse;
+            Matrix4f q = new Matrix4f(unite).translate(0, r.y - 8, r.z);
+            if (r.surX) q.rotateX(a);
+            else q.rotateY(a);
+            ArcRendu.piece(r.piece, q.translate(0, 8 - r.y, -r.z), pose, buffers, light, OverlayTexture.NO_OVERLAY);
+        }
+        return true;
     }
 
-    /** La chaîne et son cadenas : de vrais poids qui pendent, tirés par le manche. Les points sont dans le monde. */
+    /** Ce qui pend : de vrais poids, tirés par l'arme. Les points sont dans le monde. */
     private static final class Chaine {
-        static final int N = 6;
-        final Vec3[] p = new Vec3[N + 1], o = new Vec3[N + 1];
+        final Pend c;
+        final int N;
+        final Vec3[] p, o;
+        private final Vector3f[] l;
+
+        Chaine(Pend c) {
+            this.c = c;
+            N = c.n + 1;
+            p = new Vec3[N + 1];
+            o = new Vec3[N + 1];
+            l = new Vector3f[N + 1];
+        }
+
         float temps = -1000;
 
         void avance(Matrix4f monde, Matrix4f arme, float t, Vec3 ici, double sol, float rayon, float oeil) {
             float ech = monde.getScale(new Vector3f()).y * ECH * PX;
-            Vector3f a = monde.transformPosition(arme.transformPosition(new Vector3f(0, (ANNEAU - 8) * PX, 0)));
+            Vector3f a = monde.transformPosition(arme.transformPosition(new Vector3f(0, (c.y - 8) * PX, c.z * PX)));
             Vec3 tete = ici.add(a.x, a.y, a.z);
             float dt = t - temps;
             if (p[0] == null || dt > 20 || dt < -1 || p[0].distanceToSqr(tete) > 9) {
-                for (int i = 0; i <= N; i++) p[i] = o[i] = tete.add(0, -(i < N ? i * MAILLON : (N - 1) * MAILLON + CADENAS) * ech, 0);
+                for (int i = 0; i <= N; i++) p[i] = o[i] = tete.add(0, -(i < N ? i * c.maille : (N - 1) * c.maille + c.fin) * ech, 0);
                 temps = t;
                 return;
             }
@@ -422,7 +476,7 @@ public final class MeleeRendu {
             }
             temps = t;
             int pas = Math.max(1, Mth.ceil(dt / 0.1F));
-            double h = dt / pas, g = 0.035 * h * h, frein = Math.pow(0.93, h);
+            double h = dt / pas, g = c.poids * h * h, frein = Math.pow(c.frein, h);
             Vec3 depart = p[0];
             for (int n = 1; n <= pas; n++) {
                 p[0] = depart.lerp(tete, n / (double) pas);
@@ -432,14 +486,14 @@ public final class MeleeRendu {
                     o[i] = q;
                 }
                 for (int k = 0; k < 14; k++) for (int i = 0; i < N; i++) {
-                    double l = (i < N - 1 ? MAILLON : CADENAS) * ech;
+                    double l = (i < N - 1 ? c.maille : c.fin) * ech;
                     Vec3 d = p[i + 1].subtract(p[i]);
-                    double f = (d.length() - l) / Math.max(1e-6, d.length()), b = i == 0 ? 1 : i == N - 1 ? 0.15 : 0.5;   // le cadenas est lourd
+                    double f = (d.length() - l) / Math.max(1e-6, d.length()), b = i == 0 ? 1 : i == N - 1 ? 1 - c.lourd : 0.5;   // le bout est lourd
                     p[i + 1] = p[i + 1].subtract(d.scale(f * b));
                     if (i > 0) p[i] = p[i].add(d.scale(f * (1 - b)));
                 }
                 for (int i = 1; i <= N; i++) {
-                    double marge = i == N ? 0.1 : 0.03;
+                    double marge = i == N && c.lourd > 0.8F ? 0.1 : 0.03;
                     if (p[i].y < sol + marge) p[i] = new Vec3(p[i].x, sol + marge, p[i].z);
                     if (rayon > 0 && p[i].y < ici.y + 1.85) {   // autour du corps
                         double x = p[i].x - ici.x, z = p[i].z - ici.z, r = Math.sqrt(x * x + z * z), min = rayon + marge;
@@ -453,8 +507,6 @@ public final class MeleeRendu {
             }
             for (int i = 0; i <= N; i++) local(i, ici);
         }
-
-        private final Vector3f[] l = new Vector3f[N + 1];
 
         private void local(int i, Vec3 ici) {
             l[i] = p[i].subtract(ici).toVector3f();
@@ -470,8 +522,8 @@ public final class MeleeRendu {
                 Vector3f d = new Vector3f(q[i + 1]).sub(q[i]).normalize();
                 if (!d.isFinite()) return;
                 Matrix4f m = new Matrix4f().translation(i < N - 1 ? new Vector3f(q[i]).add(q[i + 1]).mul(0.5F) : q[N]).rotate(new Quaternionf().rotationTo(new Vector3f(0, -1, 0), d));
-                if (i % 2 == 1 || i == N - 1) m.rotateY(Mth.HALF_PI);
-                ArcRendu.piece(i < N - 1 ? "fleau_maillon" : "fleau_cadenas", m.scale(ech), pose, buffers, light, OverlayTexture.NO_OVERLAY);
+                if (c.croise && (i % 2 == 1 || i == N - 1)) m.rotateY(Mth.HALF_PI);
+                ArcRendu.piece(i < N - 1 ? c.fil : c.bout, m.scale(ech), pose, buffers, light, OverlayTexture.NO_OVERLAY);
             }
         }
     }
@@ -525,12 +577,13 @@ public final class MeleeRendu {
         Vector3f main = vue(c, s);
         Quaternionf q = vers(axe(c, 4, s), axe(c, 7, s));
         Matrix4f arme = new Matrix4f(geste).mul(oriente(main, q, tenue.prise));
-        if (m == Melee.FLEAU && enMain) {
-            manche(arme, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
-            Matrix4f monde = new Matrix4f().rotation(new Quaternionf().rotationYXZ(Mth.PI - p.getViewYRot(part) * DEG, -p.getViewXRot(part) * DEG, 0));
-            Vec3 oeil = p.getEyePosition(part);
-            v.pres.avance(monde, arme, p.tickCount + part, oeil, oeil.y - 1.6, 0, 0.4F);
-            v.pres.dessiner(monde, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
+        if (enMain && corps(m, v, arme, part, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight())) {
+            if (v.pres != null) {
+                Matrix4f monde = new Matrix4f().rotation(new Quaternionf().rotationYXZ(Mth.PI - p.getViewYRot(part) * DEG, -p.getViewXRot(part) * DEG, 0));
+                Vec3 oeil = p.getEyePosition(part);
+                v.pres.avance(monde, arme, p.tickCount + part, oeil, oeil.y - 1.6, 0, 0.4F);
+                v.pres.dessiner(monde, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
+            }
         } else {
             dessiner(stack, arme, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         }
