@@ -47,6 +47,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * Écran d'une table de craft : le plateau de la table vu du dessus. À gauche, sur un support propre au métier, les recettes du
@@ -568,7 +569,9 @@ public class AtelierScreen extends Screen {
         float cx = OBJET[0] + OBJET[2] / 2F, cy = OBJET[1] + OBJET[3] / 2F;
         RenderSystem.enableBlend();
         if (jeu == null || jeu.travail()) g.blit(texture("ombre"), Math.round(cx - 46), Math.round(cy - 22), 100, 76, 0, 0, 64, 64, 64, 64);
-        piece3d(g, icone(recette.item()), cx, cy, (jeu == null ? 104 : 78) * taille(recette.item()), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
+        float taille = taille(recette.item());
+        Vector4f gros = GROS.get(recette.item());
+        piece3d(g, icone(recette.item()), gros, cx, cy, (jeu == null ? 104 : 78) * (gros == null ? taille : gros.w), jeu != null ? jeu.solidite() : pret ? 1 : 0.5F);
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
         if (jeu != null) jeu.dessiner(g, (float) mx, (float) my);
@@ -634,6 +637,9 @@ public class AtelierScreen extends Screen {
 
     private static final Map<String, Float> TAILLES = new HashMap<>();
 
+    /** Les objets trop gros pour la table : leur milieu (x, y, z) et l'agrandissement qui les fait tenir (w). */
+    private static final Map<String, Vector4f> GROS = new HashMap<>();
+
     /** Agrandit les petits modèles et réduit les grands : tous les objets ont à peu près la même taille sur la table. */
     private float taille(String id) {
         return TAILLES.computeIfAbsent(id, i -> {
@@ -651,17 +657,25 @@ public class AtelierScreen extends Screen {
             if (b[0] < a[0]) return 1F;
             Vector3f e = m.getTransforms().getTransform(ItemDisplayContext.FIXED).scale;
             float x = (b[0] - a[0]) * e.x(), y = (b[1] - a[1]) * e.y(), z = (b[2] - a[2]) * e.z();
-            return Math.clamp(1 / Math.max(0.05F, Mth.sqrt(x * x + y * y + z * z)), 0.5F, 3);
+            float k = 1 / Math.max(0.05F, Mth.sqrt(x * x + y * y + z * z));
+            if (k < 0.5F) {
+                // un gros meuble : réduit pour de bon, et tourné autour de son milieu
+                PoseStack ps = new PoseStack();
+                m.getTransforms().getTransform(ItemDisplayContext.FIXED).apply(false, ps);
+                GROS.put(i, new Vector4f(ps.last().pose().transformPosition(new Vector3f((a[0] + b[0] - 1) / 2, (a[1] + b[1] - 1) / 2, (a[2] + b[2] - 1) / 2)), k));
+            }
+            return Math.clamp(k, 0.5F, 3);
         });
     }
 
-    private void piece3d(GuiGraphics g, ItemStack stack, float cx, float cy, float size, float alpha) {
+    private void piece3d(GuiGraphics g, ItemStack stack, Vector4f gros, float cx, float cy, float size, float alpha) {
         PoseStack ps = g.pose();
         ps.pushPose();
         ps.translate(cx, cy, 150);
         ps.scale(size, -size, size);
         ps.mulPose(Axis.XP.rotationDegrees(pitch));
         ps.mulPose(Axis.YP.rotationDegrees(yaw));
+        if (gros != null) ps.translate(-gros.x, -gros.y, -gros.z);
         g.flush();
         Lighting.setupFor3DItems();
         RenderSystem.enableDepthTest();
