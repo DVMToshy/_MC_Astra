@@ -16,6 +16,8 @@ public final class CoupLent {
 
     /** Durée du coup en ticks avec l'objet de la main principale, ou 0 pour garder celle de Minecraft. */
     public static int duree(LivingEntity entity) {
+        Melee melee = Melee.de(entity.getMainHandItem());
+        if (melee != null) return melee.duree;
         if (Javelot.est(entity.getMainHandItem())) return DUREE_JAVELOT;
         return BuiltInRegistries.ITEM.getKey(entity.getMainHandItem().getItem()).equals(HACHE) ? DUREE_HACHE : 0;
     }

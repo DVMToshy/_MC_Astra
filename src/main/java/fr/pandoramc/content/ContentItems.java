@@ -421,6 +421,8 @@ public final class ContentItems {
                 // on retire ces valeurs de base pour que l'item affiche exactement ce qui a été choisi.
                 var attributs = SwordItem.createAttributes(tier, Math.round(t.get("damage").getAsFloat()) - 1, t.get("attackSpeed").getAsFloat() - 4f);
                 if (id.equals(fr.pandoramc.armes.Javelot.ID)) return new fr.pandoramc.armes.JavelotItem(tier, props, attributs);
+                fr.pandoramc.armes.Melee melee = fr.pandoramc.armes.Melee.par(id);
+                if (melee != null) return new fr.pandoramc.armes.MeleeItem(melee, tier, props, attributs);
                 return new SwordItem(tier, props.attributes(attributs));
             }
             case "pickaxe":
