@@ -114,6 +114,9 @@ public class AtelierScreen extends Screen {
     private final BlockPos pos;
     private final Dossier dossier;
     private final Style style;
+    /** Le niveau de la table, et son nom. */
+    private final int niveau;
+    private final String nom;
     private final ResourceLocation fond;
     private final Runnable listener = this::recharger;
     /** Toutes celles de la table, puis celles du rayon et de la recherche. */
@@ -141,7 +144,10 @@ public class AtelierScreen extends Screen {
         this.pos = pos;
         this.dossier = dossier;
         this.style = STYLES.get(dossier);
-        this.fond = texture(dossier.id());
+        var bloc = Minecraft.getInstance().level.getBlockState(pos).getBlock();
+        this.niveau = Atelier.niveau(bloc);
+        this.nom = demontage() ? new ItemStack(bloc).getHoverName().getString() : dossier.nom;
+        this.fond = texture(demontage() ? dossier.id() + "_" + niveau : dossier.id());
         recharger();
         Atelier.LISTENERS.add(listener);
     }
@@ -161,9 +167,10 @@ public class AtelierScreen extends Screen {
     private void recharger() {
         Recette avant = recette;
         toutes = Atelier.recettes(dossier).stream().filter(r -> !Composants.stack(r.item(), 1).isEmpty())
-                .filter(r -> Atelier.permis(dossier, r.item(), Minecraft.getInstance().level.getBlockState(pos).getBlock())).toList();
+                // au démontage, ce qui demande une meilleure table reste montré
+                .filter(r -> demontage() || Atelier.permis(dossier, r.item(), Minecraft.getInstance().level.getBlockState(pos).getBlock())).toList();
         // d'abord ce que le joueur a sur lui
-        if (demontage()) toutes = toutes.stream().sorted(java.util.Comparator.comparingInt(r -> Composants.manque(Minecraft.getInstance().player, r))).toList();
+        if (demontage()) toutes = toutes.stream().sorted(java.util.Comparator.comparing((Recette r) -> !Demontage.permis(r.item(), niveau)).thenComparingInt(r -> Composants.manque(Minecraft.getInstance().player, r))).toList();
         Set<Rayon> la = EnumSet.noneOf(Rayon.class);
         toutes.forEach(r -> la.add(Rayon.de(r)));
         // un seul rayon : pas de choix à faire
@@ -187,7 +194,7 @@ public class AtelierScreen extends Screen {
     private void filtrer() {
         Rayon r = rayon();
         String[] mots = simple(cherche).split(" +");
-        recettes = !beaucoup() ? toutes : toutes.stream().filter(q -> r == Rayon.TOUT || (r == Rayon.PRET ? Composants.manque(Minecraft.getInstance().player, q) == 0 : Rayon.de(q) == r))
+        recettes = !beaucoup() ? toutes : toutes.stream().filter(q -> r == Rayon.TOUT || (r == Rayon.PRET ? faisable(q) : Rayon.de(q) == r))
                 .filter(q -> cherche.isBlank() || Arrays.stream(mots).allMatch(simple(icone(q.item()).getHoverName().getString())::contains)).toList();
         page = 0;
         for (int i = 0; i < recettes.size(); i++) if (recettes.get(i).item().equals(DERNIERE.get(dossier))) page = i;
@@ -266,7 +273,17 @@ public class AtelierScreen extends Screen {
     }
 
     private boolean pret() {
-        return recette != null && Composants.manque(minecraft.player, recette) == 0;
+        return recette != null && faisable(recette);
+    }
+
+    /** Le joueur a ce qu'il faut, et la table sait le faire. */
+    private boolean faisable(Recette r) {
+        return Composants.manque(Minecraft.getInstance().player, r) == 0 && !tropPetite(r);
+    }
+
+    /** Il faut une table de désassemblage de niveau supérieur. */
+    private boolean tropPetite(Recette r) {
+        return demontage() && !Demontage.permis(r.item(), niveau);
     }
 
     // ---- écriture ----
@@ -350,7 +367,7 @@ public class AtelierScreen extends Screen {
             return;
         }
         g.blit(fond, 0, 0, W, H, 0, 0, W, H, W, H);
-        g.drawString(font, Ui.modernTitle(dossier.nom), 14, 239, 0xFFE2D8BE, true);
+        g.drawString(font, Ui.modernTitle(nom), 14, 239, 0xFFE2D8BE, true);
         boolean pochoir = style.pochoir() != null;
         if (beaucoup()) filtres(g, mx, my);
         if (pochoir && beaucoup()) pochoir(g, style.pochoir()[1], XM + 5, style.peinture());
@@ -447,7 +464,7 @@ public class AtelierScreen extends Screen {
             else if (dessus && !sel) g.fill(X0 + 6, Math.round(y - 10), XM - 4, Math.round(y + 10), style.encre() & 0xFFFFFF | 0x18000000);
             item(g, icone(q.item()), X0 + 8, y, 14);
             // en vert : ce qu'on peut fabriquer tout de suite
-            int couleur = sel ? style.ecran() ? 0xFF082214 : style.encre() : Composants.manque(minecraft.player, q) == 0 ? style.ok() : style.pale();
+            int couleur = sel ? style.ecran() ? 0xFF082214 : style.encre() : faisable(q) ? style.ok() : style.pale();
             float w = nom(g, t, X0 + 26, y, max, couleur, false);
             if (sel && !style.ecran()) {
                 int by = Math.round(y + (lignes(t, max).size() == 1 ? 7 : 11));
@@ -478,12 +495,14 @@ public class AtelierScreen extends Screen {
     private void fiche(GuiGraphics g, Demontage.Fiche f) {
         float x = XM + 9, droite = X1 - 10, y = Y0 + 32;
         ecrire(g, icone(f.item()).getHoverName().getString(), true, x, Y0 + 12, droite - x, 1, style.encre());
-        String c = f.reussite() + " %";
+        boolean trop = tropPetite(recette);
+        int p = f.chances(trop ? f.niveau() : niveau, 0);
+        String c = p + " %";
         float cw = font.width(texte(c, true));
         ecrire(g, "Réussite", false, x, y, droite - x - cw - 4, 1, style.pale());
-        ecrire(g, c, true, droite - cw, y, cw, 1, f.reussite() >= 75 ? style.ok() : f.reussite() >= 50 ? style.trait() : style.manque());
+        ecrire(g, c, true, droite - cw, y, cw, 1, p >= 75 ? style.ok() : p >= 50 ? style.trait() : style.manque());
         int n = f.butins().size();
-        ecrire(g, n == 0 ? "Rien à récupérer." : "Tu peux récupérer :", false, x, y + 16, droite - x, 1, style.pale());
+        ecrire(g, trop ? "Table de niveau 2 requise" : n == 0 ? "Rien à récupérer." : "Tu peux récupérer :", false, x, y + 16, droite - x, 1, trop ? style.manque() : style.pale());
         y += 34;
         float pas = n < 2 ? 21 : Math.min(21, (Y1 - 18 - y) / (n - 1));
         for (Demontage.Butin b : f.butins()) {
@@ -537,8 +556,8 @@ public class AtelierScreen extends Screen {
         if (jeu != null) jeu.dessiner(g, (float) mx, (float) my);
         boolean travail = jeu != null, frais = !msg.isEmpty() && Util.getMillis() - msgAt < 3500;
         int manque = Composants.manque(minecraft.player, recette);
-        String t = travail ? jeu.consigne() : frais ? msg : demontage() ? manque == 0 ? "Prêt à démonter" : "Tu n'as pas cet objet sur toi" : manque == 0 ? "Tu as tout ce qu'il faut" : manque == 1 ? "Il manque 1 ingrédient" : "Il manque " + manque + " ingrédients";
-        int couleur = travail ? jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8 : (frais ? msgOk : manque == 0) ? 0xFFB0E28C : 0xFFFF9678;
+        String t = travail ? jeu.consigne() : frais ? msg : tropPetite(recette) ? "Il faut la table de niveau 2" : demontage() ? manque == 0 ? "Prêt à démonter" : "Tu n'as pas cet objet sur toi" : manque == 0 ? "Tu as tout ce qu'il faut" : manque == 1 ? "Il manque 1 ingrédient" : "Il manque " + manque + " ingrédients";
+        int couleur = travail ? jeu.erreurRecente() ? 0xFFFF9678 : 0xFFFFE0A8 : (frais ? msgOk : pret) ? 0xFFB0E28C : 0xFFFF9678;
         Component c = Ui.modernBold(t);
         // la liste de ce qu'on a récupéré peut être longue
         if (font.width(c) > W - X1 - 30) c = Ui.modernBold(font.plainSubstrByWidth(t, W - X1 - 46) + "…");
@@ -568,7 +587,7 @@ public class AtelierScreen extends Screen {
         Demontage.Fiche f = demontage() ? Demontage.fiche(recette.item()) : null;
         if (f != null && annonce == null) {
             // chaque erreur fait baisser les chances : on le voit tout de suite
-            int p = f.chances(jeu.erreurs());
+            int p = f.chances(niveau, jeu.erreurs());
             Component r = Ui.modernBold("Réussite " + p + " %");
             g.fill(150 - font.width(r) - 12, 227, 150, 243, 0xA00C0A09);
             g.drawString(font, r, 150 - font.width(r) - 6, 231, p >= 75 ? 0xFFB0E28C : p >= 50 ? 0xFFFFC454 : 0xFFFF9678, true);
@@ -686,7 +705,7 @@ public class AtelierScreen extends Screen {
         msg = "";
         if (jeu != null) arreter();
         else {
-            jeu = new Fabrication(dossier, recette, OBJET[0] + OBJET[2] / 2F, OBJET[1] + OBJET[3] / 2F - 6);
+            jeu = new Fabrication(dossier, niveau, recette, OBJET[0] + OBJET[2] / 2F, OBJET[1] + OBJET[3] / 2F - 6);
             touched = false;
             pitch = 18;
             PacketDistributor.sendToServer(new Atelier.ActionPayload(pos, recette.item()));

@@ -9,6 +9,7 @@ import java.util.TreeSet;
 import java.util.function.IntConsumer;
 
 import fr.pandoramc.armes.Composants;
+import fr.pandoramc.atelier.Demontage;
 import fr.pandoramc.atelier.Atelier;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -53,6 +54,8 @@ public class ComposantsAdminScreen extends Screen {
         int nombre, temps;
         /** Au désassemblage : les chances de réussite, en %. */
         int reussite = 80;
+        /** Au désassemblage : la plus petite table qui le démonte. */
+        int niveau = Demontage.NIVEAU_MAX;
         /** Au désassemblage : les gestes du mini-jeu et leur nombre ; vide = automatique. */
         final Map<String, Integer> gestes = new HashMap<>();
         final List<Ing> ingredients = new ArrayList<>();

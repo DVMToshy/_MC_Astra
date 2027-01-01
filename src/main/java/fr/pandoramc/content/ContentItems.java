@@ -274,7 +274,7 @@ public final class ContentItems {
         if (json.has("greffe")) return new fr.pandoramc.agriculture.GreffeBlock(props, box);
         if (json.has("labo")) return fr.pandoramc.labo.LaboBlock.fromJson(props, box, json);
         if (json.has("ambiance")) return fr.pandoramc.ambiance.AmbianceBlock.fromJson(props, box, json.getAsJsonObject("ambiance"),
-                json.has("atelier") ? fr.pandoramc.atelier.Atelier.Dossier.de(json.get("atelier").getAsString()) : null);
+                json.has("atelier") ? fr.pandoramc.atelier.Atelier.Dossier.de(json.get("atelier").getAsString()) : null, json.has("niveau") ? json.get("niveau").getAsInt() : 1);
         if (json.has("imprimante")) {
             return fr.pandoramc.imprimante.PrinterBlock.fromJson(props, box, json.get("id").getAsString(), json.getAsJsonObject("imprimante"));
         }

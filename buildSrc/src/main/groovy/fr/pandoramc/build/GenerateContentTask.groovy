@@ -1034,7 +1034,7 @@ abstract class GenerateContentTask extends DefaultTask {
             if (!(m.mouvement in ['balance', 'tourne', 'levier', 'glisse'])) errors << "${ou}.mouvement\" doit être balance, tourne, levier ou glisse.".toString()
             if (!(m.axe in ['x', 'y', 'z'])) errors << "${ou}.axe\" doit être x, y ou z.".toString()
             mobiles[nom] = [mouvement: m.mouvement, axe: m.axe, amplitude: number(m.amplitude, 0, -180, 180, false, "${ou}.amplitude\""),
-                            periode  : number(m.periode, 3, 0.05, 60, false, "${ou}.periode\" (secondes)"), proche: m.proche == true]
+                            periode  : number(m.periode, 3, 0.05, 60, false, "${ou}.periode\" (secondes)") * (m.inverse == true ? -1 : 1), proche: m.proche == true]
         }
         return [devant    : liste(data.devant, 3, [8, 0, -10], 'devant'),
                 mobiles   : mobiles,
@@ -1079,6 +1079,11 @@ abstract class GenerateContentTask extends DefaultTask {
             if (!(data.atelier in ATELIERS)) errors << "${where} : \"atelier\" doit être ${ATELIERS.join(', ')}.".toString()
             if (data.ambiance == null) errors << "${where} : \"atelier\" demande aussi \"ambiance\".".toString()
             block.atelier = data.atelier
+            // Niveau de la table, pour celles qui en ont plusieurs (désassemblage) ; 1 par défaut.
+            if (data.niveau != null) {
+                if (!(data.niveau in [1, 2])) errors << "${where} : \"niveau\" doit être 1 ou 2.".toString()
+                block.niveau = data.niveau
+            }
         }
         // Champignons, plantes : se posent au sol, au mur et au plafond. "sol" = le modèle pousse depuis le bas, "plafond" = il pend du haut.
         if (data.surfaces != null) {

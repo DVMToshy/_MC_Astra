@@ -31,6 +31,7 @@ final class Chantier extends Metier {
     private static Chantier dernier;
 
     final Dossier dossier;
+    final int niveau;
     final Recette recette;
     private final List<Etape> etapes;
     private final String[] icones;
@@ -81,6 +82,7 @@ final class Chantier extends Metier {
     Chantier(Fabrication f, Dossier dossier, Recette recette) {
         super(f, 224, 126);
         this.dossier = dossier;
+        niveau = f.niveau;
         this.recette = recette;
         etapes = Etapes.pour(dossier, recette);
         icones = etapes.stream().map(e -> "metiers/icone_" + e.icone()).toArray(String[]::new);

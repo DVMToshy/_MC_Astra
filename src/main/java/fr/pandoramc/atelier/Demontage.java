@@ -23,17 +23,26 @@ public final class Demontage {
     public static final int MAX_FICHES = 256, MAX_BUTINS = 9;
     /** Les erreurs ne font pas descendre les chances de réussite plus bas (en %). */
     private static final int CHANCE_MIN = 5;
-    public static final int MAX_PAR_ERREUR = 50, MAX_ERREURS = 6;
+    public static final int MAX_PAR_ERREUR = 50, MAX_ERREURS = 6, MAX_ECART = 50;
+    /** Le niveau de la meilleure table : elle démonte tout. */
+    public static final int NIVEAU_MAX = 2;
 
-    /** Pour tous les objets : ce que chaque erreur retire de chances (en %), et le nombre d'erreurs qui casse l'objet. */
-    public record Regles(int parErreur, int erreurs) {
+    /**
+     * Pour tous les objets : ce que chaque erreur retire de chances (en %), et le nombre d'erreurs qui casse l'objet ; {@code malus} et
+     * {@code bonus} : chances perdues à la table de niveau 1 et gagnées à celle de niveau 2 ; {@code enPlus} : au niveau 2, la chance (en %)
+     * de récupérer un exemplaire de plus de chaque pièce obtenue.
+     */
+    public record Regles(int parErreur, int erreurs, int malus, int bonus, int enPlus) {
         public Regles {
+            malus = Math.clamp(malus, 0, MAX_ECART);
+            bonus = Math.clamp(bonus, 0, MAX_ECART);
+            enPlus = Math.clamp(enPlus, 0, 100);
             parErreur = Math.clamp(parErreur, 0, MAX_PAR_ERREUR);
             erreurs = Math.clamp(erreurs, 1, MAX_ERREURS);
         }
     }
 
-    public static final Regles REGLES_DE_BASE = new Regles(10, 4);
+    public static final Regles REGLES_DE_BASE = new Regles(10, 4, 15, 10, 30);
 
     /** Début du message quand l'objet cède : le client le montre en morceaux. */
     public static final String CASSE = "Cassé ! ";
@@ -50,8 +59,8 @@ public final class Demontage {
     public static final List<String> GESTES = List.of("devisser", "decoudre", "casser", "forcer");
     public static final int MAX_FOIS = 4;
 
-    /** {@code gestes} : le mini-jeu choisi par un admin ; vide = d'après les pièces. {@code reussite} : chances en % d'ouvrir l'objet sans le casser ; {@code temps} : secondes de travail au moins. */
-    public record Fiche(String item, int reussite, int temps, List<Butin> butins, List<Geste> gestes) {
+    /** {@code niveau} : la plus petite table qui le démonte. {@code gestes} : le mini-jeu choisi par un admin ; vide = d'après les pièces. {@code reussite} : chances en % d'ouvrir l'objet sans le casser ; {@code temps} : secondes de travail au moins. */
+    public record Fiche(String item, int reussite, int temps, List<Butin> butins, List<Geste> gestes, int niveau) {
         /** Les gestes à jouer, choisis ou déduits des pièces. */
         List<Geste> aJouer() {
             return gestes.isEmpty() ? Etapes.gestes(butins) : gestes;
@@ -61,9 +70,10 @@ public final class Demontage {
             return new Recette(item, 1, temps, List.of(new Ingredient(item, 1)));
         }
 
-        /** Les chances après ces erreurs. */
-        public int chances(int erreurs) {
-            return erreurs == 0 ? reussite : Math.max(Math.min(CHANCE_MIN, reussite), reussite - erreurs * regles.parErreur());
+        /** Les chances à une table de ce niveau, après ces erreurs. */
+        public int chances(int table, int erreurs) {
+            int r = Math.clamp(table < NIVEAU_MAX ? reussite - regles.malus() : reussite + regles.bonus(), Math.min(CHANCE_MIN, reussite), 100);
+            return erreurs == 0 ? r : Math.max(Math.min(CHANCE_MIN, r), r - erreurs * regles.parErreur());
         }
 
         /** Ce qu'on sort de l'objet pendant le travail : trois sortes de pièces au plus, les plus sûres d'abord. */
@@ -72,6 +82,11 @@ public final class Demontage {
         }
     }
 
+    /** Trop compliqués ou trop solides pour la table de fortune du niveau 1 : électronique, protections, armes. */
+    private static final Set<String> APPAREILS = Set.of("telephone_casse", "manette_cassee", "baladeur_cassette", "seche_cheveux", "disque_dur", "carte_mere", "radio", "camera", "ventilateur",
+            "masque_perce", "bouclier_brise", "gilet_crible", "pistolet_detruit", "mitraillette_detruite", "fusil_detruit", "arme_lourde_detruite");
+
+    private static final List<Fiche> DEFAUTS = defauts();
     private static volatile Regles regles = REGLES_DE_BASE;
     private static volatile List<Fiche> fiches = defauts();
     private static volatile List<Recette> recettes = fiches.stream().map(Fiche::recette).toList();
@@ -96,13 +111,25 @@ public final class Demontage {
         return null;
     }
 
+    /** Cet objet se démonte-t-il à une table de ce niveau ? */
+    public static boolean permis(String item, int table) {
+        Fiche f = fiche(item);
+        return f == null || f.niveau() <= table;
+    }
+
     /** Les fiches et les règles livrées avec le mod. */
     static void defaut() {
         remplacer(defauts(), REGLES_DE_BASE);
     }
 
     static void remplacer(CompoundTag tag) {
-        remplacer(read(tag), tag.contains("Erreurs") ? new Regles(tag.getInt("ParErreur"), tag.getInt("Erreurs")) : REGLES_DE_BASE);
+        remplacer(read(tag), tag.contains("Erreurs") ? new Regles(tag.getInt("ParErreur"), tag.getInt("Erreurs"), entier(tag, "Malus", REGLES_DE_BASE.malus()),
+                entier(tag, "Bonus", REGLES_DE_BASE.bonus()), entier(tag, "EnPlus", REGLES_DE_BASE.enPlus())) : REGLES_DE_BASE);
+    }
+
+    /** Une valeur ajoutée après coup : absente des anciennes sauvegardes. */
+    private static int entier(CompoundTag tag, String nom, int sinon) {
+        return tag.contains(nom) ? tag.getInt(nom) : sinon;
     }
 
     private static void remplacer(List<Fiche> l, Regles r) {
@@ -111,12 +138,13 @@ public final class Demontage {
         recettes = l.stream().map(Fiche::recette).toList();
     }
 
-    /** Les objets récupérés cette fois. */
-    static List<Ingredient> tirer(Fiche f, RandomSource hasard) {
+    /** Les objets récupérés cette fois, à une table de ce niveau. */
+    static List<Ingredient> tirer(Fiche f, int table, RandomSource hasard) {
         List<Ingredient> out = new ArrayList<>();
         for (Butin b : f.butins()) {
             int n = 0;
             for (int i = 0; i < b.nombre(); i++) if (hasard.nextInt(100) < b.chance()) n++;
+            if (n > 0 && table >= NIVEAU_MAX && hasard.nextInt(100) < regles.enPlus()) n++;
             if (n > 0) out.add(new Ingredient(b.item(), n));
         }
         return out;
@@ -131,7 +159,7 @@ public final class Demontage {
             String[] n = String.valueOf(butins[i + 1]).split("/");
             l.add(new Butin("pandoramc:" + butins[i], Integer.parseInt(n[0]), n.length > 1 ? Integer.parseInt(n[1]) : 100));
         }
-        return new Fiche("pandoramc:" + item, reussite, temps, List.copyOf(l), List.of());
+        return new Fiche("pandoramc:" + item, reussite, temps, List.copyOf(l), List.of(), APPAREILS.contains(item) ? NIVEAU_MAX : 1);
     }
 
     /** Les objets « à démonter » du mod, et ce qui traîne de cassé ou d'usé. */
@@ -197,12 +225,16 @@ public final class Demontage {
         CompoundTag tag = new CompoundTag();
         tag.putInt("ParErreur", regles.parErreur());
         tag.putInt("Erreurs", regles.erreurs());
+        tag.putInt("Malus", regles.malus());
+        tag.putInt("Bonus", regles.bonus());
+        tag.putInt("EnPlus", regles.enPlus());
         ListTag out = new ListTag();
         for (Fiche f : list) {
             CompoundTag t = new CompoundTag();
             t.putString("Item", f.item());
             t.putInt("Reussite", f.reussite());
             t.putInt("Temps", f.temps());
+            t.putInt("Niveau", f.niveau());
             ListTag l = new ListTag();
             for (Butin b : f.butins()) {
                 CompoundTag bt = new CompoundTag();
@@ -225,6 +257,13 @@ public final class Demontage {
         return !id.isEmpty() && id.length() <= 120 && ResourceLocation.tryParse(id) != null;
     }
 
+    /** Les fiches d'avant les niveaux : celui livré avec le mod, sinon la grande table. */
+    private static int niveau(CompoundTag t, String item) {
+        if (t.contains("Niveau")) return Math.clamp(t.getInt("Niveau"), 1, NIVEAU_MAX);
+        for (Fiche f : DEFAUTS) if (f.item().equals(item)) return f.niveau();
+        return NIVEAU_MAX;
+    }
+
     /** Lit et nettoie : valeurs bornées, un objet et un butin une seule fois. */
     private static List<Fiche> read(CompoundTag tag) {
         List<Fiche> out = new ArrayList<>();
@@ -243,7 +282,7 @@ public final class Demontage {
             }
             CompoundTag g = t.getCompound("Gestes");
             List<Geste> gestes = GESTES.stream().filter(n -> g.getInt(n) > 0).map(n -> new Geste(n, Math.min(g.getInt(n), MAX_FOIS))).toList();
-            out.add(new Fiche(item, Math.clamp(t.getInt("Reussite"), 1, 100), Math.clamp(t.getInt("Temps"), Composants.MIN_TEMPS, Composants.MAX_TEMPS), List.copyOf(l), gestes));
+            out.add(new Fiche(item, Math.clamp(t.getInt("Reussite"), 1, 100), Math.clamp(t.getInt("Temps"), Composants.MIN_TEMPS, Composants.MAX_TEMPS), List.copyOf(l), gestes, niveau(t, item)));
         }
         return List.copyOf(out);
     }

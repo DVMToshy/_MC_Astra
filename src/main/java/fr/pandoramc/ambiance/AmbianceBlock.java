@@ -55,15 +55,18 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
 
     /** Dossier de crafts ouvert au clic droit (champ "atelier"), ou null. */
     private final Atelier.Dossier atelier;
+    /** Niveau de la table (champ "niveau"), pour celles qui en ont plusieurs. */
+    private final int niveau;
 
-    public AmbianceBlock(Properties properties, double[][] boxes, Reglages reglages, @Nullable Atelier.Dossier atelier) {
+    public AmbianceBlock(Properties properties, double[][] boxes, Reglages reglages, @Nullable Atelier.Dossier atelier, int niveau) {
         super(properties, boxes);
         this.reglages = reglages;
         this.atelier = atelier;
-        this.codec = simpleCodec(p -> new AmbianceBlock(p, boxes, reglages, atelier));
+        this.niveau = niveau;
+        this.codec = simpleCodec(p -> new AmbianceBlock(p, boxes, reglages, atelier, niveau));
     }
 
-    public static AmbianceBlock fromJson(Properties properties, double[][] boxes, JsonObject json, @Nullable Atelier.Dossier atelier) {
+    public static AmbianceBlock fromJson(Properties properties, double[][] boxes, JsonObject json, @Nullable Atelier.Dossier atelier, int niveau) {
         Map<String, Piece> pieces = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("mobiles").entrySet()) {
             JsonObject o = e.getValue().getAsJsonObject();
@@ -84,7 +87,7 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
             sons.add(new Son(ResourceLocation.parse(o.get("son").getAsString()), nombres(o, "point"), o.get("volume").getAsFloat(), o.get("ton").getAsFloat(),
                     o.get("delai").getAsInt(), o.get("rythme").getAsBoolean(), o.get("proche").getAsBoolean()));
         }
-        return new AmbianceBlock(properties, boxes, new Reglages(nombres(json, "devant"), pieces, particules, sons), atelier);
+        return new AmbianceBlock(properties, boxes, new Reglages(nombres(json, "devant"), pieces, particules, sons), atelier, niveau);
     }
 
     private static double[] nombres(JsonObject json, String champ) {
@@ -101,6 +104,10 @@ public class AmbianceBlock extends ContentBlock implements EntityBlock {
     @Nullable
     public Atelier.Dossier atelier() {
         return atelier;
+    }
+
+    public int niveau() {
+        return niveau;
     }
 
     @Override

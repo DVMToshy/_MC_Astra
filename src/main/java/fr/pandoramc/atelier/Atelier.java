@@ -114,6 +114,10 @@ public final class Atelier {
             return new Travail(level, pos, dossier, item, etapes, total, nombre, debut, duree, posees, coups, erreurs);
         }
 
+        int niveau() {
+            return Atelier.niveau(level.getBlockState(pos).getBlock());
+        }
+
         /** Le nom de l'étape en cours, pour ceux qui regardent. */
         String etape() {
             return etapes.get(Etapes.rang(etapes, coups)).icone();
@@ -167,8 +171,14 @@ public final class Atelier {
         return reserves.getOrDefault(item, Set.of());
     }
 
+    /** Le niveau de cette table (1 pour celles qui n'en ont qu'un). */
+    public static int niveau(Block bloc) {
+        return bloc instanceof AmbianceBlock b ? b.niveau() : 1;
+    }
+
     /** Cet objet peut-il se fabriquer sur ce bloc (une table de ce dossier) ? */
     public static boolean permis(Dossier d, String item, Block bloc) {
+        if (d == Dossier.DEMONTAGE) return Demontage.permis(item, niveau(bloc));
         Set<String> l = reserve(item);
         return d != Dossier.FORGE || l.isEmpty() || l.contains(id(bloc));
     }
@@ -378,7 +388,7 @@ public final class Atelier {
         Recette r = d == null ? null : recette(d, item);
         if (d == null) refuse(player, "Rapproche-toi de la table.");
         else if (r == null || Composants.stack(r.item(), 1).isEmpty()) refuse(player, "Cette recette n'existe plus.");
-        else if (!permis(d, item, player.level().getBlockState(pos).getBlock())) refuse(player, "Cette forge ne permet pas ce craft.");
+        else if (!permis(d, item, player.level().getBlockState(pos).getBlock())) refuse(player, d == Dossier.DEMONTAGE ? "Il faut une table de désassemblage de niveau 2." : "Cette forge ne permet pas ce craft.");
         else if (TRAVAUX.values().stream().anyMatch(t -> t.level() == player.level() && t.pos().equals(pos))) refuse(player, "Quelqu'un travaille déjà ici.");
         else if (Composants.manque(player, r) > 0) refuse(player, "Il te manque des ingrédients.");
         else {
@@ -452,7 +462,7 @@ public final class Atelier {
     private static boolean casse(ServerPlayer player, Travail t) {
         if (t.dossier() != Dossier.DEMONTAGE) return false;
         Demontage.Fiche f = Demontage.fiche(t.item());
-        return f != null && t.coups() == Etapes.avantExtraire(t.etapes()) && player.getRandom().nextInt(100) >= f.chances(t.erreurs());
+        return f != null && t.coups() == Etapes.avantExtraire(t.etapes()) && player.getRandom().nextInt(100) >= f.chances(t.niveau(), t.erreurs());
     }
 
     /** Trop d'erreurs : un exemplaire d'un ingrédient au hasard est perdu, le reste est gardé. */
@@ -498,7 +508,7 @@ public final class Atelier {
         Composants.prendre(player, t.dossier() == Dossier.DEMONTAGE ? r : consomme(r));
         List<Composants.Ingredient> obtenus = List.of(new Composants.Ingredient(r.item(), r.nombre()));
         Demontage.Fiche f = t.dossier() == Dossier.DEMONTAGE ? Demontage.fiche(t.item()) : null;
-        if (f != null) obtenus = Demontage.tirer(f, player.getRandom());
+        if (f != null) obtenus = Demontage.tirer(f, t.niveau(), player.getRandom());
         List<String> noms = new ArrayList<>();
         for (Composants.Ingredient i : obtenus) {
             ItemStack s = Composants.stack(i.item(), i.nombre());

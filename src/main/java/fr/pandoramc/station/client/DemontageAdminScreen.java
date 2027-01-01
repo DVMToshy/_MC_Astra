@@ -27,6 +27,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
     private static Fiche fiche(Demontage.Fiche d) {
         Fiche q = new Fiche(new Composants.Recette(d.item(), 1, d.temps(), List.of()));
         q.reussite = d.reussite();
+        q.niveau = d.niveau();
         d.gestes().forEach(e -> q.gestes.put(e.etape(), e.fois()));
         for (Demontage.Butin b : d.butins()) {
             Ing i = new Ing(b.item(), b.nombre());
@@ -37,7 +38,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
     }
 
     private static Demontage.Fiche ecrire(Fiche q) {
-        return new Demontage.Fiche(q.item, q.reussite, q.temps, q.ingredients.stream().map(i -> new Demontage.Butin(i.item, i.nombre, i.chance)).toList(), gestes(q));
+        return new Demontage.Fiche(q.item, q.reussite, q.temps, q.ingredients.stream().map(i -> new Demontage.Butin(i.item, i.nombre, i.chance)).toList(), gestes(q), q.niveau);
     }
 
     /** Le mini-jeu choisi, dans l'ordre où il se joue ; vide = automatique. */
@@ -128,6 +129,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
         regle(g, "Chances de réussite", q.reussite + " %", x, y, half, mx, my, d -> q.reussite = pas(q.reussite, d));
         y = regle(g, "Temps de travail", q.temps < 60 ? q.temps + " s" : q.temps / 60 + " min " + q.temps % 60 + " s", x + half + 8, y, half, mx, my,
                 d -> q.temps = Math.clamp(q.temps + d, Composants.MIN_TEMPS, Composants.MAX_TEMPS));
+        y = regle(g, "Table", q.niveau == 1 ? "Niveaux 1 et 2" : "Niveau 2 seulement", x, y, half, mx, my, d -> q.niveau = Math.clamp(q.niveau + Integer.signum(d), 1, Demontage.NIVEAU_MAX));
         g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Raté : l'objet est perdu et rien n'est récupéré.", w)), x, y, 0xFF8A8E95, false);
         y += 15;
         g.drawString(font, Ui.modernBig("Pièces récupérées"), x, y, Ui.TEXT, false);
@@ -170,9 +172,17 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
         y += 26;
         g.drawString(font, Ui.modernBig("Pour tous les objets"), x, y, Ui.TEXT, false);
         y += 15;
-        regle(g, "Chances perdues par erreur", regles.parErreur() + " %", x, y, half, mx, my, d -> regles = new Demontage.Regles(regles.parErreur() + 5 * d, regles.erreurs()));
-        y = regle(g, "Erreurs qui cassent l'objet", String.valueOf(regles.erreurs()), x + half + 8, y, half, mx, my, d -> regles = new Demontage.Regles(regles.parErreur(), regles.erreurs() + d));
+        regle(g, "Chances perdues par erreur", regles.parErreur() + " %", x, y, half, mx, my, d -> regler(5 * d, 0, 0, 0, 0));
+        y = regle(g, "Erreurs qui cassent l'objet", String.valueOf(regles.erreurs()), x + half + 8, y, half, mx, my, d -> regler(0, d, 0, 0, 0));
+        regle(g, "Table niveau 1 : réussite", "− " + regles.malus() + " %", x, y, half, mx, my, d -> regler(0, 0, 5 * d, 0, 0));
+        y = regle(g, "Table niveau 2 : réussite", "+ " + regles.bonus() + " %", x + half + 8, y, half, mx, my, d -> regler(0, 0, 0, 5 * d, 0));
+        y = regle(g, "Niveau 2 : pièce en plus", regles.enPlus() + " %", x, y, half, mx, my, d -> regler(0, 0, 0, 0, 5 * d));
         return y;
+    }
+
+    /** Ajoute à chaque réglage commun ; les limites sont celles de {@link Demontage.Regles}. */
+    private void regler(int parErreur, int erreurs, int malus, int bonus, int enPlus) {
+        regles = new Demontage.Regles(regles.parErreur() + parErreur, regles.erreurs() + erreurs, regles.malus() + malus, regles.bonus() + bonus, regles.enPlus() + enPlus);
     }
 
     /** De 5 en 5 (25 avec Maj), entre 5 et 100 %. */
