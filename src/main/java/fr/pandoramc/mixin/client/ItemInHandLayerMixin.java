@@ -39,6 +39,6 @@ public abstract class ItemInHandLayerMixin {
     private ItemStack pandoramc$geste(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity) {
         return PortClient.mainOccupee(entity) || fr.pandoramc.armes.Arc.deuxMains(entity)
                 || fr.pandoramc.armes.Arbalete.deuxMains(entity)
-                || fr.pandoramc.armes.client.JavelotRendu.tient(entity) ? ItemStack.EMPTY : stack;
+                || fr.pandoramc.armes.client.JavelotRendu.tient(entity) || fr.pandoramc.armes.client.MeleeRendu.tient(entity) ? ItemStack.EMPTY : stack;
     }
 }

@@ -73,7 +73,7 @@ public final class PortClient {
     private static final float RANGER = 6, PRENDRE = 5, REVENIR = 7;
 
     /** Longueur voulue sur le corps, en pixels, des armes dont l'affichage en main est minuscule. */
-    private static final Map<ResourceLocation, Float> TAILLES = Map.of(id("marteau"), 9F, id("scie"), 11F, id("planche_cloutee"), 20F);
+    private static final Map<ResourceLocation, Float> TAILLES = Map.of(id("marteau"), 9F, id("scie"), 11F, id("planche_cloutee"), 20F, id("faucille"), 14.5F);
     /** Armes à retourner : le marteau pend la tête en haut, et la scie est modélisée le manche en haut. */
     private static final List<ResourceLocation> A_RETOURNER = List.of(id("marteau"), id("scie"));
 
@@ -593,6 +593,7 @@ public final class PortClient {
             if (fr.pandoramc.armes.Arc.est(stack) && player.getOffhandItem().isEmpty()) return ArcRendu.enMain(player, model);
             if (fr.pandoramc.armes.Arbalete.est(stack) && player.getOffhandItem().isEmpty()) return ArbaleteRendu.enMain(player, model);
             if (fr.pandoramc.armes.Javelot.est(stack)) return JavelotRendu.enMain(player, model);
+            if (fr.pandoramc.armes.Melee.de(stack) != null && player.getMainHandItem().getItem() == stack.getItem()) return MeleeRendu.enMain(player, model);
             boolean gauche = player.getMainArm() == HumanoidArm.LEFT;
             PoseStack p = new PoseStack();
             model.translateToHand(player.getMainArm(), p);
