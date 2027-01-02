@@ -97,6 +97,12 @@ public enum Espece {
         return i < 0 || i >= values().length ? null : values()[i];
     }
 
+    public static Espece de(net.minecraft.world.item.ItemStack s) {
+        net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem());
+        if (id.getNamespace().equals(fr.pandoramc.PandoraMC.MODID)) for (Espece e : values()) if (e.id().equals(id.getPath())) return e;
+        return null;
+    }
+
     public int gout(Appat a) {
         return gouts.getOrDefault(a, 0);
     }

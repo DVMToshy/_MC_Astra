@@ -85,7 +85,7 @@ public final class PecheRendu {
 
     /** Ce joueur a une canne en main, dessinée par {@link Couche}. */
     public static boolean tient(LivingEntity e) {
-        return e instanceof Player && Canne.de(e.getMainHandItem()) != null && SearchAnim.get(e.getId()) == null;
+        return e instanceof Player && Canne.de(e.getMainHandItem()) != null && SearchAnim.get(e.getId()) == null && !NasseRendu.hisse(e);
     }
 
     /** Les deux mains sont prises par la canne. */
