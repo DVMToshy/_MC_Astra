@@ -11,17 +11,20 @@ import org.joml.Matrix4f;
 import com.mojang.math.Transformation;
 
 import fr.pandoramc.content.GiantBlocks;
+import fr.pandoramc.generateur.client.GeneratorModel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.client.resources.model.SimpleBakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
+import net.neoforged.neoforge.client.model.CompositeModel;
 import net.neoforged.neoforge.client.model.IQuadTransformer;
 import net.neoforged.neoforge.client.model.QuadTransformers;
 import net.neoforged.neoforge.client.model.data.ModelData;
@@ -35,11 +38,16 @@ import net.neoforged.neoforge.common.util.TriState;
 public class GiantModel extends BakedModelWrapper<BakedModel> {
     protected static final Direction[] SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
     private final IQuadTransformer transformer;
-    private final Map<BlockState, List<BakedQuad>> cache = new ConcurrentHashMap<>();
+    private record Cle(BlockState state, @Nullable RenderType type) {}
+
+    private final Map<Cle, List<BakedQuad>> cache = new ConcurrentHashMap<>();
+    /** Le modèle ne dépend que de l'état du bloc : ses faces agrandies sont gardées, sinon chaque morceau de monde redessiné les recalcule. */
+    private final boolean fixe;
 
     public GiantModel(BakedModel original, float scale) {
         super(original);
         Matrix4f m = new Matrix4f().translate(0.5f, 0f, 0.5f).scale(scale).translate(-0.5f, 0f, -0.5f);
+        this.fixe = original.getClass() == SimpleBakedModel.class || original instanceof CompositeModel.Baked || original instanceof GeneratorModel;
         this.transformer = QuadTransformers.applying(new Transformation(m));
     }
 
@@ -74,8 +82,11 @@ public class GiantModel extends BakedModelWrapper<BakedModel> {
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource rand, ModelData data,
                                     @Nullable RenderType type) {
         if (side != null) return List.of();
-        if (state == null || type != null) return all(state, rand, data, type);
-        return cache.computeIfAbsent(state, s -> all(s, rand, data, null));
+        if (state == null || type != null && !fixe) return all(state, rand, data, type);
+        // Un modèle en plusieurs matières (vitre et métal) a ses faces à lui pour chaque matière.
+        Cle cle = new Cle(state, originalModel.getClass() == SimpleBakedModel.class ? null : type);
+        List<BakedQuad> faces = cache.get(cle);
+        return faces != null ? faces : cache.computeIfAbsent(cle, c -> all(c.state, rand, data, c.type));
     }
 
     /** L'ombrage des coins (occlusion ambiante) se calcule autour d'un seul bloc : faux sur un modèle géant. */
