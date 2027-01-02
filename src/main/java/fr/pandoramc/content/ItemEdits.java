@@ -54,6 +54,8 @@ public final class ItemEdits {
     /** Dossiers renommés ou créés en jeu : id → nom. */
     private static Map<String, String> folderNames = new HashMap<>();
 
+    /** Champs des hitbox dans les fiches des blocs : très gros, et inutiles une fois le bloc créé. */
+    static final java.util.Set<String> LOURDS = java.util.Set.of("boxes", "parties", "caisse", "ouvrants");
     /** Contenu de la plateforme : id → entrée de l'index (items et blocs, "kind" = item ou block). */
     private static final Map<String, JsonObject> BASE = new LinkedHashMap<>();
     /** Dossiers : id → nom, dans l'ordre de la plateforme. */
@@ -73,7 +75,11 @@ public final class ItemEdits {
 
     /** Appelé par ContentItems pendant l'enregistrement. */
     static void remember(JsonObject json, String kind) {
-        JsonObject copy = json.deepCopy();
+        JsonObject copy = new JsonObject();
+        // Les hitbox des gros blocs ne se modifient pas en jeu : les garder ici prendrait des dizaines de Mo.
+        json.asMap().forEach((k, v) -> {
+            if (!LOURDS.contains(k)) copy.add(k, v.deepCopy());
+        });
         copy.addProperty("kind", kind);
         BASE.put(json.get("id").getAsString(), copy);
     }
