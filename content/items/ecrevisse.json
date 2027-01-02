@@ -1,0 +1,24 @@
+{
+  "name": "Écrevisse",
+  "description": "Crue. Attention aux pinces.",
+  "tab": "peche",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 1,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "duration": 15,
+        "level": 1,
+        "chance": 35
+      }
+    ]
+  },
+  "cuisson": {
+    "resultat": "ecrevisse_cuite",
+    "duree": 15
+  },
+  "keepDisplay": true
+}

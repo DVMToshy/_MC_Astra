@@ -71,12 +71,17 @@ public final class Peche {
     public static final DeferredHolder<EntityType<?>, EntityType<Ligne>> LIGNE = ENTITES.register("ligne_de_peche", () -> EntityType.Builder.<Ligne>of(Ligne::new, MobCategory.MISC)
             .sized(0.2F, 0.2F).noSave().noSummon().clientTrackingRange(6).updateInterval(1).setShouldReceiveVelocityUpdates(false).build("ligne_de_peche"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<Nasse>> NASSE = ENTITES.register("nasse", () -> EntityType.Builder.<Nasse>of(Nasse::new, MobCategory.MISC)
+            .sized(0.7F, 0.5F).clientTrackingRange(5).updateInterval(20).setShouldReceiveVelocityUpdates(false).build("nasse"));
+
     private static final DeferredRegister<SoundEvent> SONS = DeferredRegister.create(Registries.SOUND_EVENT, PandoraMC.MODID);
     public static final Supplier<SoundEvent> SON_LANCER = son("lancer"), SON_PLOUF = son("plouf"), SON_CLIC = son("clic"), SON_TENSION = son("tension"), SON_CASSE = son("casse"),
             SON_TOUCHE = son("touche"), SON_MORD = son("mord"), SON_FERRER = son("ferrer"), SON_RECORD = son("record");
 
     /** Côté client : une prise vient d'être mise dans mon inventaire. */
     public static Consumer<Pris> pris = p -> {};
+    /** Côté client : ouvrir le carnet. */
+    public static Consumer<Pages> carnet = p -> {};
 
     private static final Set<UUID> ARMES_SERVEUR = ConcurrentHashMap.newKeySet(), ARMES_CLIENT = ConcurrentHashMap.newKeySet();
 
@@ -106,6 +111,8 @@ public final class Peche {
                 new Param("vider", "Un coin trop pêché se vide", 1, 0, 1, 1, ""),
                 new Param("repos", "Un poisson revient toutes les", 6, 1, 240, 1, " min"),
                 new Param("vers", "Un ver en creusant la terre", 10, 0, 100, 1, " %"))));
+        l.add(new Fiche("nasse", "Nasses et casiers", "nasse_en_osier", List.of(
+                new Param("minutes", "Une prise toutes les", 8, 1, 600, 1, " min"))));
         for (Canne c : Canne.values()) l.add(new Fiche(c.id, c.nom, c.id, List.of(
                 new Param("portee", "Portée du lancer", c.portee, 4, 48, 1, " blocs"),
                 new Param("kilos", "Poisson qu'elle tient", c.kilos, 1, 200, 1, " kg"),
@@ -231,7 +238,33 @@ public final class Peche {
         }
     }
 
+    /** Le carnet : pour chaque espèce, ce que j'ai pris et le record du serveur ({@code nombre} 0 : jamais pris). */
+    public record Pages(List<Registre.Note> moi, List<Registre.Note> tous) implements CustomPacketPayload {
+        public static final Type<Pages> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "peche_carnet"));
+        private static final StreamCodec<RegistryFriendlyByteBuf, Registre.Note> NOTE = StreamCodec.composite(ByteBufCodecs.VAR_INT, Registre.Note::grammes, ByteBufCodecs.VAR_INT, Registre.Note::mm,
+                ByteBufCodecs.VAR_INT, Registre.Note::nombre, ByteBufCodecs.STRING_UTF8, Registre.Note::nom, Registre.Note::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Pages> STREAM_CODEC = StreamCodec.composite(NOTE.apply(ByteBufCodecs.list(64)), Pages::moi, NOTE.apply(ByteBufCodecs.list(64)), Pages::tous, Pages::new);
+
+        static Pages de(net.minecraft.server.level.ServerPlayer p) {
+            var m = Registre.de(p);
+            var t = Registre.serveur(p.server);
+            Registre.Note rien = new Registre.Note(0, 0, 0, "");
+            List<Registre.Note> a = new ArrayList<>(), b = new ArrayList<>();
+            for (Espece e : Espece.values()) {
+                a.add(m.getOrDefault(e, rien));
+                b.add(t.getOrDefault(e, rien));
+            }
+            return new Pages(a, b);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     private static void reseau(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(Pris.TYPE, Pris.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> pris.accept(p)));
+        event.registrar("1").playToClient(Pris.TYPE, Pris.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> pris.accept(p)))
+                .playToClient(Pages.TYPE, Pages.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> carnet.accept(p)));
     }
 }

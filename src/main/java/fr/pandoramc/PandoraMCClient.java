@@ -57,9 +57,11 @@ public class PandoraMCClient {
         fr.pandoramc.armes.client.ArcRendu.register(modEventBus);
         fr.pandoramc.armes.client.ArbaleteRendu.register(modEventBus);
         fr.pandoramc.armes.client.JavelotRendu.register();
+        fr.pandoramc.peche.Peche.carnet = fr.pandoramc.peche.client.CarnetPecheScreen::ouvrir;
         fr.pandoramc.peche.Peche.pris = fr.pandoramc.peche.client.PecheHud::pris;
         NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.PecheRendu.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.PecheHud.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.NasseRendu.class);
         fr.pandoramc.armes.client.MeleeRendu.register();
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
@@ -276,6 +278,7 @@ public class PandoraMCClient {
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
+        event.registerEntityRenderer(fr.pandoramc.peche.Peche.NASSE.get(), fr.pandoramc.peche.client.NasseRendu::new);
         event.registerEntityRenderer(fr.pandoramc.peche.Peche.LIGNE.get(), fr.pandoramc.peche.client.LigneRendu::new);
         event.registerEntityRenderer(fr.pandoramc.armes.Arc.FLECHE.get(), fr.pandoramc.armes.client.FlecheRendu::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.FOSSOYEUR.get(), fr.pandoramc.mob.client.FossoyeurRenderer::new);
