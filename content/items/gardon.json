@@ -1,0 +1,20 @@
+{
+  "name": "Gardon",
+  "description": "Cru. À vider et à cuire. Bon appât vivant pour les carnassiers, en main gauche.",
+  "tab": "peche",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "duration": 15,
+        "level": 1,
+        "chance": 35
+      }
+    ]
+  },
+  "keepDisplay": true
+}

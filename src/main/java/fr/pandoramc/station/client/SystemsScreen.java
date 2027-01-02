@@ -63,6 +63,7 @@ public class SystemsScreen extends Screen {
             new Sys("Drogue", "Effets et machines", "labo", 0x8E6BFF, DrogueScreen::new),
             new Sys("Agriculture", "Bacs, plantes, arrosage", "agriculture", 0x7BD88F, AgricultureScreen::new),
             new Sys("Eau", "Récupérer, rendre potable", "eau", 0x5AC8FA, p -> new AgricultureScreen(p, "Eau", fr.pandoramc.eau.Machine.PAGE)),
+            new Sys("Pêche", "Poissons, cannes, records", "peche", 0x4FB3E8, p -> new AgricultureScreen(p, "Pêche", fr.pandoramc.peche.Peche.PAGE)),
             new Sys("Immobilier", "Biens, agents et photos", "immobilier", 0x8FB4E8, p -> new ImmobilierAdminScreen(p, true)),
             new Sys("Ambiance", "Météo, brume, neige, ciel", "ambiance", 0xC7B3FF, AmbianceScreen::new),
             new Sys("Spawn", "Lieux de départ", "spawn", 0x7BD88F, SpawnScreen::new));
