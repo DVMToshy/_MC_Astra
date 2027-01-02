@@ -25,7 +25,8 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
 import org.joml.Vector3f;
 
 /**
@@ -33,7 +34,7 @@ import org.joml.Vector3f;
  * Chaque face est rattachée à une partie du corps et exprimée par rapport à son pivot, en pixels :
  * il suffit de se placer sur la partie du corps du modèle (qui bouge avec le joueur) puis de dessiner.
  */
-public final class OutfitModels implements ResourceManagerReloadListener {
+public final class OutfitModels extends SimplePreparableReloadListener<Map<String, Map<String, OutfitModels.Mesh>>> {
     public static final OutfitModels INSTANCE = new OutfitModels();
 
     /** Pivots des parties du modèle de joueur au repos (pixels), pour dessiner une pièce seule (icône). */
@@ -56,7 +57,7 @@ public final class OutfitModels implements ResourceManagerReloadListener {
         }
     }
 
-    private final Map<String, Map<String, Mesh>> outfits = new HashMap<>();
+    private Map<String, Map<String, Mesh>> outfits = Map.of();
 
     private OutfitModels() {}
 
@@ -65,20 +66,27 @@ public final class OutfitModels implements ResourceManagerReloadListener {
         return pieces == null ? null : pieces.get(piece.key());
     }
 
+    /** Lues pendant que le reste se charge : près de mille fichiers, qui figeaient l'écran de chargement. */
     @Override
-    public void onResourceManagerReload(ResourceManager manager) {
-        outfits.clear();
-        Ajustement.vider();
+    protected Map<String, Map<String, Mesh>> prepare(ResourceManager manager, ProfilerFiller profiler) {
+        Map<String, Map<String, Mesh>> lues = new HashMap<>();
         Map<ResourceLocation, Resource> found = manager.listResources("outfits", rl -> rl.getPath().endsWith(".json"));
         found.forEach((location, resource) -> {
             if (!location.getNamespace().equals(PandoraMC.MODID)) return;
             String id = location.getPath().substring("outfits/".length(), location.getPath().length() - ".json".length());
             try (Reader reader = resource.openAsReader()) {
-                outfits.put(id, parse(JsonParser.parseReader(reader).getAsJsonObject()));
+                lues.put(id, parse(JsonParser.parseReader(reader).getAsJsonObject()));
             } catch (Exception e) {
                 PandoraMC.LOGGER.error("PandoraMC : tenue {} illisible", location, e);
             }
         });
+        return lues;
+    }
+
+    @Override
+    protected void apply(Map<String, Map<String, Mesh>> lues, ResourceManager manager, ProfilerFiller profiler) {
+        outfits = lues;
+        Ajustement.vider();
         PandoraMC.LOGGER.info("PandoraMC : {} tenue(s) chargée(s)", outfits.size());
     }
 
