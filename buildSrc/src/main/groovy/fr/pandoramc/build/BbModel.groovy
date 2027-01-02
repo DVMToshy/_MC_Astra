@@ -30,6 +30,8 @@ class BbModel {
     Map display
     /** « rotations_libres » dans le .bbmodel : les cubes tournent dans tous les sens (statues). Seulement pour un bloc agrandi. */
     boolean libre
+    /** Enlever les bords inutilisés des textures (non pour un modèle dont le jeu remplace une texture par une autre). */
+    boolean recadrer = true
     /** Remarques (cubes ignorés, rotations arrondies...) à afficher dans le build. */
     List<String> notes = []
     /**
@@ -173,8 +175,9 @@ class BbModel {
     static BbModel read(Map data, boolean block, boolean keepDisplay) { read(data, block, keepDisplay, false) }
 
     /** allowTall : un bloc de 32 à 48 px de haut devient un bloc haut (deux blocs), voir {@link #tall}. */
-    static BbModel read(Map data, boolean block, boolean keepDisplay, boolean allowTall) {
+    static BbModel read(Map data, boolean block, boolean keepDisplay, boolean allowTall, boolean recadrer = true) {
         BbModel m = new BbModel()
+        m.recadrer = recadrer
         m.tall = allowTall
         m.libre = data.rotations_libres == true
         m.convert(data, block, keepDisplay)
@@ -352,6 +355,7 @@ class BbModel {
         if (doorAngles) doorAngle = doorAngles.first()
         if (doorPivot != null && !doorIndices) doorPivot = null
         if (!elements) throw new IllegalArgumentException('aucun cube n\'a de face texturée.')
+        if (recadrer) Recadrage.appliquer(elements, textures, animations)
 
         double[] size = (0..2).collect { (hi[it] - lo[it]) * scale } as double[]
         display = buildDisplay(srcDisplay, scale, block, size)
