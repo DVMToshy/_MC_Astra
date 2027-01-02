@@ -15,6 +15,8 @@ import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.PathfinderMob;
@@ -73,6 +75,38 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
 
     /** Mouvement adouci, pour les modèles à peau souple (côté client). */
     public final Allure mouvement = new Allure();
+
+    /** La harde avec laquelle il migre ({@link Migration}), côté serveur ; null pour un animal qui vit sur place. */
+    @Nullable Migration.Harde harde;
+    /** Depuis combien de secondes il est loin derrière sa harde. */
+    int retard;
+    /** Secondes pendant lesquelles il se faufile : un grand animal passe entre les troncs et les branches basses. */
+    private int faufile;
+
+    void faufiler() {
+        boolean deja = faufile > 0;
+        faufile = 12;
+        if (!deja) refreshDimensions();
+    }
+
+    /** Appelé chaque seconde : il reprend sa largeur dès qu'il a la place. */
+    void largeur() {
+        if (faufile <= 0 || --faufile > 0) return;
+        if (level().noCollision(this, super.getDefaultDimensions(getPose()).scale(getScale()).makeBoundingBox(position()).deflate(1.0E-3))) refreshDimensions();
+        else faufile = 1;
+    }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        EntityDimensions d = super.getDefaultDimensions(pose);
+        return faufile <= 0 ? d : d.scale(Math.min(1, 0.95F / (d.width() * getScale())), Math.min(1, 1.9F / (d.height() * getScale())));
+    }
+
+    /** Une harde est gardée par {@link Migration}, qui refait venir ses animaux : les sauver aussi les doublerait. */
+    @Override
+    public boolean shouldBeSaved() {
+        return (harde == null || isDeadOrDying()) && super.shouldBeSaved();
+    }
 
     /** Nom du mob dans le système Mob (le mulot, bâti sur le rat, donne le sien). */
     public String id() {
@@ -156,6 +190,8 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
     protected void registerGoals() {
         brain().install(goalSelector, targetSelector, hunt());
         goalSelector.addGoal(5, new GesteGoal());
+        if (Migration.migrateur(id())) goalSelector.addGoal(4, new Migration.MarcheGoal(this));
+        if (Nourriture.herbivore(id())) goalSelector.addGoal(3, new Nourriture.RepasGoal(this));
         Goal charogne = Charogne.goal(this);
         // Un grand prédateur y va avant de suivre sa meute.
         if (charogne != null) goalSelector.addGoal(this instanceof Fauve ? 2 : 3, charogne);
@@ -169,6 +205,11 @@ public class Rat extends PathfinderMob implements Mobs.Custom {
                 return gestes()[i].ticks();
             }
         return 40;
+    }
+
+    /** Quelqu'un lui fait peur en ce moment : il ne pense pas à manger. */
+    boolean apeure() {
+        return brain().menace();
     }
 
     /** Sa façon de poursuivre et d'attaquer. */

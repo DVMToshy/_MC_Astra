@@ -140,6 +140,11 @@ public class FloreBlock extends ContentBlock {
         return plante;
     }
 
+    /** Empoisonne ceux qui s'approchent, d'après ses réglages. */
+    public static boolean empoisonnee(BlockState state) {
+        return poison(state);
+    }
+
     private static boolean poison(BlockState state) {
         return FloreReglages.get().plante(state).poison();
     }
