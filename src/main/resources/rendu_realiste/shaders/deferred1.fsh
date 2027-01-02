@@ -40,9 +40,12 @@ void main() {
     if (z >= 1.0 && !loin) {
         vec3 d = dirMonde(versVue(uv, 1.0));
         vec3 col = ciel(d, S, L);
-        vec4 n = vec4(0.0); vec2 px = 2.0 / vec2(viewWidth, viewHeight);
+        vec4 n = vec4(0.0, 0.0, 0.0, 1.0);
+#ifdef NUAGES
+        n = vec4(0.0); vec2 px = 2.0 / vec2(viewWidth, viewHeight);
         for (int x = -1; x <= 2; x++) for (int y = -1; y <= 2; y++) n += texture(colortex4, uv + (vec2(x, y) - 0.5) * px);
         n /= 16.0;
+#endif
         if (d.y > -0.02) col += (astres(d, S, L) + etoiles(d, S)) * n.a * n.a;
         c = vec4(col * n.a + n.rgb, 1.0);
         return;
@@ -90,7 +93,7 @@ void main() {
         // hors de portee des ombres, une grotte reste noire
         o *= mix(1.0, smoothstep(0.55, 0.95, g2.y), smoothstep(shadowDistance * 0.55, shadowDistance * 0.9, length(p)));
         o = mix(1.0, o, pCiel.w);
-        o *= smoothstep(0.0, 0.12, g2.y + 0.02) * ombreNuages(p + cameraPosition, D);
+        if (o > 0.0) o *= smoothstep(0.0, 0.12, g2.y + 0.02) * ombreNuages(p + cameraPosition, D);
     }
     // feuilles et herbes laissent passer le soleil quand on regarde vers lui
     float passe = !dur ? (1.0 - neige) * pow(max(dot(normalize(p), D), 0.0), 5.0) * 1.3 : 0.0;

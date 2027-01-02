@@ -70,7 +70,8 @@ void main() {
     float voile = rainStrength * mix(0.0045, mix(0.0065, 0.040, pNeige.w), pNeige.x);   // pluie et neige bouchent la vue
     float mu = dot(d, D), g = 0.56;
     float ph = 0.0796 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) + 0.035;
-    vec3 lA = mix(vec3(1.0), vec3(0.93, 0.98, 1.10), jour) * mix(cA * 0.20, ciel(normalize(vec3(d.x, 0.06, d.z)), S, L) * 0.75, 0.55) * dehors * (1.0 + 1.6 * nuit);
+    vec3 lA = vec3(0.0);
+    if (dehors > 0.0) lA = mix(vec3(1.0), vec3(0.93, 0.98, 1.10), jour) * mix(cA * 0.20, ciel(normalize(vec3(d.x, 0.06, d.z)), S, L) * 0.75, 0.55) * dehors * (1.0 + 1.6 * nuit);
     const int N = VOLUME_PAS;
     float T = 1.0, av = 0.0, j = ign(gl_FragCoord.xy), pres = 0.0; vec3 som = vec3(0.0);
     for (int i = 0; i < N; i++) {
@@ -80,7 +81,8 @@ void main() {
         // La brume reste autour du joueur : au loin elle s'allege, surtout en plein jour, sinon on ne voit rien apres 100 blocs.
         float den = densite(q, force) * (1.0 - mix(0.65, 0.92, jour) * smoothstep(mix(32.0, 16.0, jour), mix(120.0, 64.0, jour), length(q))) + voile;
         float o = length(q) < shadowDistance ? ombreSimple(q) : dehors;
-        vec3 l = cS * ombreNuages(w, D) * o * ph * 1.8 * pLumiere.x + lA;
+        vec3 l = lA;
+        if (o > 0.0) l += cS * ombreNuages(w, D) * o * ph * 1.8 * pLumiere.x;
         float fx = faisceau(q, pFaisceau0, pVers0) + faisceau(q, pFaisceau1, pVers1) + faisceau(q, pFaisceau2, pVers2);
         l += vec3(1.0, 0.84, 0.62) * fx * 0.30 * pBrumeHeures.w;
         float te = exp(-den * dt);
