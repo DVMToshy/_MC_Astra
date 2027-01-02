@@ -24,6 +24,7 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -68,7 +69,22 @@ final class Nourriture {
         return (id.equals("cerf") || id.equals("biche") ? HERBES : BAIES).contains(s.getBlock());
     }
 
+    /** Coup d'oeil rapide : y a-t-il ce bloc quelque part autour ? Évite de lire des milliers de blocs un par un pour rien. */
+    private static boolean possible(Rat mob, int rayon, java.util.function.Predicate<BlockState> bon) {
+        BlockPos c = mob.blockPosition();
+        for (int x = c.getX() - rayon >> 4; x <= c.getX() + rayon >> 4; x++) for (int z = c.getZ() - rayon >> 4; z <= c.getZ() + rayon >> 4; z++) {
+            LevelChunk chunk = mob.level().getChunkSource().getChunkNow(x, z);
+            if (chunk == null) continue;
+            for (int y = c.getY() - 4 >> 4; y <= c.getY() + 4 >> 4; y++) {
+                int i = chunk.getSectionIndexFromSectionY(y);
+                if (i >= 0 && i < chunk.getSectionsCount() && chunk.getSection(i).maybeHas(bon)) return true;
+            }
+        }
+        return false;
+    }
+
     private static @Nullable BlockPos chercher(Rat mob, int rayon, java.util.function.Predicate<BlockState> bon) {
+        if (!possible(mob, rayon, bon)) return null;
         long now = mob.level().getGameTime();
         Optional<BlockPos> p = BlockPos.findClosestMatch(mob.blockPosition(), rayon, 4, b -> mob.level().isLoaded(b) && bon.test(mob.level().getBlockState(b))
                 && PRISES.getOrDefault(b, 0L) < now && !Logement.protege(mob.level(), b));
