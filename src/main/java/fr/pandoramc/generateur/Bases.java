@@ -14,12 +14,14 @@ import fr.pandoramc.blason.Blason;
 import fr.pandoramc.blason.Drapeaux;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.SavedData;
 
 /**
@@ -212,18 +214,28 @@ public final class Bases {
         return best;
     }
 
-    /** Générateurs posés avant cette liste : on les cherche une fois autour du terminal. */
+    /**
+     * Générateurs posés avant cette liste, ou livrés avec la carte : on les cherche autour du terminal.
+     * C'est demandé chaque seconde par chaque appareil sans générateur : on n'ouvre que les sections de 16 blocs qui en contiennent un.
+     */
     private static BlockPos scan(ServerLevel level, BlockPos at) {
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        int r = 20;
-        for (BlockPos p : BlockPos.betweenClosed(at.offset(-r, -8, -r), at.offset(r, 8, r))) {
-            if (!level.isLoaded(p) || !(level.getBlockState(p).getBlock() instanceof GeneratorBlock)) continue;
-            placed(level, p.immutable());
-            double dist = p.distSqr(at);
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = p.immutable();
+        BlockPos min = at.offset(-20, -8, -20), max = at.offset(20, 8, 20);
+        for (SectionPos c : (Iterable<SectionPos>) SectionPos.betweenClosedStream(SectionPos.of(min).x(), SectionPos.of(min).y(), SectionPos.of(min).z(),
+                SectionPos.of(max).x(), SectionPos.of(max).y(), SectionPos.of(max).z())::iterator) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x(), c.z());
+            int i = level.getSectionIndexFromSectionY(c.y());
+            if (chunk == null || i < 0 || i >= chunk.getSectionsCount() || !chunk.getSection(i).maybeHas(s -> s.getBlock() instanceof GeneratorBlock)) continue;
+            for (BlockPos p : BlockPos.betweenClosed(Math.max(min.getX(), c.minBlockX()), Math.max(min.getY(), c.minBlockY()), Math.max(min.getZ(), c.minBlockZ()),
+                    Math.min(max.getX(), c.maxBlockX()), Math.min(max.getY(), c.maxBlockY()), Math.min(max.getZ(), c.maxBlockZ()))) {
+                if (!(chunk.getBlockState(p).getBlock() instanceof GeneratorBlock)) continue;
+                placed(level, p.immutable());
+                double dist = p.distSqr(at);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = p.immutable();
+                }
             }
         }
         return best;
