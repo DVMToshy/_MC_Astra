@@ -116,7 +116,7 @@ public final class Apparitions {
             String id = Corps.id(mob);
             Regle regle = id == null ? null : REGLES.get(id);
             if (regle == null) continue;
-            if (!regle.reste() && libre(mob) && level.getNearestPlayer(mob, OUBLI) == null) partis.add(mob);
+            if (!regle.reste() && libre(mob) && !Migration.membre(mob) && level.getNearestPlayer(mob, OUBLI) == null) partis.add(mob);
             else vivants.computeIfAbsent(id, k -> new java.util.ArrayList<>()).add(mob);
         }
         partis.forEach(Entity::discard);
@@ -168,7 +168,7 @@ public final class Apparitions {
     private static @Nullable BlockPos endroit(ServerLevel level, ServerPlayer player, Milieu milieu, RandomSource random) {
         double angle = random.nextDouble() * Math.PI * 2, dist = PRES + random.nextDouble() * (LOIN - PRES);
         BlockPos pos = sol(level, player.getBlockX() + (int) (Math.cos(angle) * dist), player.getBlockZ() + (int) (Math.sin(angle) * dist));
-        if (pos == null || vu(level, pos)) return null;
+        if (pos == null || vu(level, pos, LOIN + 30)) return null;
         return switch (milieu) {
             case PRE -> pos;
             case FORET -> level.getBiome(pos).is(BiomeTags.IS_FOREST) || level.getBiome(pos).is(BiomeTags.IS_TAIGA)
@@ -185,15 +185,15 @@ public final class Apparitions {
         return level.getBlockState(pos.below()).is(BlockTags.DIRT) && level.getFluidState(pos).isEmpty() ? pos : null;
     }
 
-    /** Assez loin de tous les joueurs, et caché de ceux qui pourraient le voir surgir. */
-    private static boolean vu(ServerLevel level, BlockPos pos) {
+    /** Trop près d'un joueur, ou à la vue de l'un d'eux à moins de {@code portee} blocs : on le verrait surgir. */
+    static boolean vu(ServerLevel level, BlockPos pos, double portee) {
         Vec3 corps = Vec3.atBottomCenterOf(pos).add(0, 1, 0);
         for (ServerPlayer p : level.players()) {
             if (p.isSpectator()) continue;
             Vec3 vers = corps.subtract(p.getEyePosition());
             double d = vers.length();
             if (d < PRES - 4) return true;
-            if (d > LOIN + 30 || p.getViewVector(1F).dot(vers.scale(1 / d)) < 0.4) continue;
+            if (d > portee || p.getViewVector(1F).dot(vers.scale(1 / d)) < 0.4) continue;
             if (level.clip(new ClipContext(p.getEyePosition(), corps, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, p))
                     .getType() == HitResult.Type.MISS) return true;
         }

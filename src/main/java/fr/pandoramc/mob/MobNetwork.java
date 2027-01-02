@@ -106,6 +106,56 @@ public final class MobNetwork {
         }
     }
 
+    /** Serveur → client : réglages de la migration et hardes en ce moment (pour le menu d'un administrateur). */
+    public record MigrationPayload(String reglages, String hardes) implements CustomPacketPayload {
+        public static final Type<MigrationPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "mob_migration"));
+        public static final StreamCodec<ByteBuf, MigrationPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(1 << 14), MigrationPayload::reglages, ByteBufCodecs.stringUtf8(1 << 16), MigrationPayload::hardes, MigrationPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Client → serveur : page Migration du menu Mob. {@code action} : « voir », « reglages » (arg = JSON),
+     * « partir » et « aller » (arg = numéro de la harde), « appeler » (arg = nom du groupe).
+     */
+    public record MigrationActionPayload(String action, String arg) implements CustomPacketPayload {
+        public static final Type<MigrationActionPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(PandoraMC.MODID, "mob_migration_action"));
+        public static final StreamCodec<ByteBuf, MigrationActionPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(32), MigrationActionPayload::action, ByteBufCodecs.stringUtf8(1 << 14), MigrationActionPayload::arg, MigrationActionPayload::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Côté client : la page Migration reçoit l'état des hardes (branché par le menu). */
+    public static java.util.function.Consumer<MigrationPayload> migration = p -> {};
+
+    private static void handleMigration(MigrationActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player) || !ItemEditsNetwork.canEdit(player)) return;
+            boolean fait = true;
+            try {
+                switch (payload.action()) {
+                    case "reglages" -> Migration.regler(player.server, payload.arg());
+                    case "partir" -> fait = Migration.partir(player, Integer.parseInt(payload.arg()));
+                    case "aller" -> fait = Migration.rejoindre(player, Integer.parseInt(payload.arg()));
+                    case "appeler" -> fait = Migration.appeler(player, payload.arg());
+                    default -> { }
+                }
+            } catch (NumberFormatException e) {
+                return;
+            }
+            if (!fait) player.displayClientMessage(Component.literal("Impossible ici : pas de forêt ou de passage assez près."), true);
+            PacketDistributor.sendToPlayer(player, new MigrationPayload(Migration.json(Migration.tout()), Migration.vues(player.server)));
+        });
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(AllPayload.TYPE, AllPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
@@ -118,6 +168,8 @@ public final class MobNetwork {
             Zones.load(p.json());
             Zones.listener.run();
         }));
+        registrar.playToClient(MigrationPayload.TYPE, MigrationPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> migration.accept(p)));
+        registrar.playToServer(MigrationActionPayload.TYPE, MigrationActionPayload.STREAM_CODEC, MobNetwork::handleMigration);
         registrar.playToServer(ZoneActionPayload.TYPE, ZoneActionPayload.STREAM_CODEC, MobNetwork::handleZoneAction);
     }
 

@@ -182,6 +182,12 @@ public final class Cerveau {
         return best;
     }
 
+    /** Fuyant ou curieux : un joueur est trop près, ou le regarde. */
+    boolean menace() {
+        if (type != Comportement.FUYANT && type != Comportement.CURIEUX) return false;
+        return nearest(p -> !calme.test(p) && (mob.distanceToSqr(p) <= peur * peur && perceives(p) || type == Comportement.FUYANT && watchedBy(p)), Math.max(vue, peur) + 1) != null;
+    }
+
     /** Un endroit à l'écart du joueur, si possible hors de sa vue. */
     private @Nullable Vec3 hideSpot(Player from, int dist, boolean mustHide) {
         Vec3 fallback = null;
