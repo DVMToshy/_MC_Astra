@@ -60,6 +60,8 @@ public final class LumiereClient {
     private static final KeyMapping FRONTALE = new KeyMapping("key.pandoramc.frontale", GLFW.GLFW_KEY_J, "key.categories.pandoramc");
     /** Au-delà, une lumière ne se voit pas assez pour la calculer. */
     private static final double VUE = 72;
+    /** Au-delà, la lampe d'un autre joueur est recalculée un tick sur trois : à cette distance, ça ne se voit pas. */
+    private static final double DETAIL = 24;
     private static final Halo[] AUCUN = {};
 
     /** Ce qu'éclaire un porteur, et d'où : recalculé seulement s'il a bougé. */
@@ -146,16 +148,17 @@ public final class LumiereClient {
             vus.add(e.getId());
             Porteur avant = PORTEURS.get(e.getId());
             Vec3 pos = e.position(), regard = e.getViewVector(1);
+            if (avant != null && e != mc.getCameraEntity() && (monde.getGameTime() + e.getId()) % 3 != 0
+                    && e.distanceToSqr(oeil) > DETAIL * DETAIL && memes(avant.objets, objets)) continue;
             boolean bouge = avant == null || !memes(avant.objets, objets) || avant.pos.distanceToSqr(pos) > 0.0025 || avant.regard.dot(regard) < 0.99995;
             if (!bouge && monde.getGameTime() % 10 != e.getId() % 10) continue;   // de temps en temps : une porte a pu s'ouvrir
             List<Halo> neufs = halos(e, objets);
-            if (avant != null && avant.halos.size() == neufs.size()) {
-                boolean pareil = true;
-                for (int i = 0; i < neufs.size() && pareil; i++) pareil = neufs.get(i).pareil(avant.halos.get(i));
-                if (pareil) continue;
-            }
-            if (avant != null) change.addAll(avant.halos);
-            change.addAll(neufs);
+            // Seules les boules qui ont changé font redessiner : tourner la tête ne touche pas à celle qui entoure le porteur.
+            List<Halo> anciens = avant == null ? List.of() : avant.halos;
+            int deja = change.size();
+            for (Halo h : anciens) if (neufs.stream().noneMatch(h::pareil)) change.add(h);
+            for (Halo h : neufs) if (anciens.stream().noneMatch(h::pareil)) change.add(h);
+            if (change.size() == deja) continue;
             PORTEURS.put(e.getId(), new Porteur(pos, regard, objets, neufs));
         }
         PORTEURS.entrySet().removeIf(p -> {
@@ -228,7 +231,7 @@ public final class LumiereClient {
             for (int x = SectionPos.blockToSectionCoord(h.ox - 1); x <= SectionPos.blockToSectionCoord(h.ox + h.cote); x++)
                 for (int y = SectionPos.blockToSectionCoord(h.oy - 1); y <= SectionPos.blockToSectionCoord(h.oy + h.cote); y++)
                     for (int z = SectionPos.blockToSectionCoord(h.oz - 1); z <= SectionPos.blockToSectionCoord(h.oz + h.cote); z++)
-                        sections.add(SectionPos.asLong(x, y, z));
+                        if (h.touche(x, y, z)) sections.add(SectionPos.asLong(x, y, z));
         }
         for (long s : sections) {
             int x = SectionPos.x(s), y = SectionPos.y(s), z = SectionPos.z(s);

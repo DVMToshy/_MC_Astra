@@ -87,6 +87,18 @@ final class Halo {
         return t >= 1 ? 0 : (float) (force * Math.min(1, 1.12 * (1 - t * (0.35 + 0.65 * t))));
     }
 
+    /** Éclaire-t-elle un bloc de ce morceau de monde (16×16×16), ou juste à côté ? Les coins de son cube n'en reçoivent rien. */
+    boolean touche(int sx, int sy, int sz) {
+        double dx = ecart(x, sx), dy = ecart(y, sy), dz = ecart(z, sz);
+        return dx * dx + dy * dy + dz * dz < rayon * rayon;
+    }
+
+    /** Distance jusqu'au milieu du bloc le plus proche du morceau, agrandi d'un bloc. */
+    private static double ecart(double v, int s) {
+        double bas = s * 16 - 0.5, haut = s * 16 + 16.5;
+        return v < bas ? bas - v : v > haut ? v - haut : 0;
+    }
+
     boolean pareil(Halo h) {
         return x == h.x && y == h.y && z == h.z && force == h.force && rayon == h.rayon && Arrays.equals(detour, h.detour);
     }
