@@ -167,7 +167,7 @@ public final class ArcRendu {
     // ---------------------------------------------------------------- pièces
 
     /** Une pièce de content/cultures ; {@code m} la place dans le repère de l'arc, en unités, son milieu en 0. */
-    static void piece(String nom, Matrix4f m, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    public static void piece(String nom, Matrix4f m, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         BakedModel modele = BacModel.modele(nom);
         if (modele == null) return;
         pose.pushPose();
@@ -199,7 +199,7 @@ public final class ArcRendu {
         }
     }
 
-    static float doux(float t) {
+    public static float doux(float t) {
         t = Mth.clamp(t, 0, 1);
         return t * t * (3 - 2 * t);
     }
@@ -370,7 +370,7 @@ public final class ArcRendu {
         return VUES.computeIfAbsent(e, k -> new Vue());
     }
 
-    static float partiel() {
+    public static float partiel() {
         return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
     }
 
@@ -419,7 +419,7 @@ public final class ArcRendu {
     // ---------------------------------------------------------------- vue des autres
 
     /** Du coude au milieu de la main fermée sur la poignée ou sur la corde, en pixels. */
-    static final float AVANT_BRAS = 5.3F;
+    public static final float AVANT_BRAS = 5.3F;
 
     private static Quaternionf rotation(ModelPart p) {
         return new Quaternionf().rotationZYX(p.zRot, p.yRot, p.xRot);
@@ -438,7 +438,7 @@ public final class ArcRendu {
      * @param epaule place de l'épaule ; elle ne bouge que si la main est hors de portée
      * @param coude  direction vers laquelle part le coude
      */
-    static void bras(ModelPart bras, boolean gauche, Vector3f epaule, Vector3f cible, Vector3f coude, float paume, float k) {
+    public static void bras(ModelPart bras, boolean gauche, Vector3f epaule, Vector3f cible, Vector3f coude, float paume, float k) {
         float c = gauche ? paume : -paume, haut = Genou.COUDE, bas = AVANT_BRAS;
         // Le bras ne se tend pas tout à fait, et ne se replie pas sur lui-même.
         float max = (haut + bas) * 0.99F, min = (float) Math.sqrt(haut * haut + bas * bas - 2 * haut * bas * Mth.cos(70 * DEG));

@@ -396,6 +396,7 @@ public final class ContentItems {
         if (id.equals(fr.pandoramc.armes.Arc.ID_FERRAILLE)) return new fr.pandoramc.armes.ArcItem(props, fr.pandoramc.armes.Arc.Genre.FERRAILLE);
         if (id.equals(fr.pandoramc.armes.Arbalete.ID)) return new fr.pandoramc.armes.ArbaleteItem(props, fr.pandoramc.armes.Arbalete.Sorte.POULIES);
         if (id.equals(fr.pandoramc.armes.Arbalete.ID_FERRAILLE)) return new fr.pandoramc.armes.ArbaleteItem(props, fr.pandoramc.armes.Arbalete.Sorte.FERRAILLE);
+        for (fr.pandoramc.peche.Canne c : fr.pandoramc.peche.Canne.values()) if (id.equals(c.id)) return new fr.pandoramc.peche.CanneItem(props, c);
         if (id.equals("metre_ruban")) return new fr.pandoramc.immobilier.MetreItem(props.stacksTo(1));
         if (id.equals(fr.pandoramc.agriculture.Lance.ID)) return new fr.pandoramc.agriculture.Lance(props.stacksTo(1));
         if (fr.pandoramc.carburant.JerricanItem.POSES.containsKey(id)) return new fr.pandoramc.carburant.JerricanItem(props.stacksTo(json.get("stack").getAsInt()));

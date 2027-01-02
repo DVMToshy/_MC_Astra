@@ -57,6 +57,9 @@ public class PandoraMCClient {
         fr.pandoramc.armes.client.ArcRendu.register(modEventBus);
         fr.pandoramc.armes.client.ArbaleteRendu.register(modEventBus);
         fr.pandoramc.armes.client.JavelotRendu.register();
+        fr.pandoramc.peche.Peche.pris = fr.pandoramc.peche.client.PecheHud::pris;
+        NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.PecheRendu.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.PecheHud.class);
         fr.pandoramc.armes.client.MeleeRendu.register();
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
@@ -234,6 +237,7 @@ public class PandoraMCClient {
                     player.addLayer(new fr.pandoramc.armes.client.ArcRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.ArbaleteRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.JavelotRendu.Couche(player));
+                    player.addLayer(new fr.pandoramc.peche.client.PecheRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.MeleeRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
@@ -272,6 +276,7 @@ public class PandoraMCClient {
     /** Apparence du PNJ marchand (modèle de joueur) et portes des blocs qui s'ouvrent. */
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(StationRegistry.MERCHANT.get(), MerchantRenderer::new);
+        event.registerEntityRenderer(fr.pandoramc.peche.Peche.LIGNE.get(), fr.pandoramc.peche.client.LigneRendu::new);
         event.registerEntityRenderer(fr.pandoramc.armes.Arc.FLECHE.get(), fr.pandoramc.armes.client.FlecheRendu::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.FOSSOYEUR.get(), fr.pandoramc.mob.client.FossoyeurRenderer::new);
         event.registerEntityRenderer(fr.pandoramc.mob.Mobs.VEILLEUR.get(), fr.pandoramc.mob.client.VeilleurRenderer::new);

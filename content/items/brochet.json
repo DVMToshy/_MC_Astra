@@ -1,0 +1,20 @@
+{
+  "name": "Brochet",
+  "description": "Cru. À vider et à cuire.",
+  "tab": "peche",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:hunger",
+        "duration": 15,
+        "level": 1,
+        "chance": 35
+      }
+    ]
+  },
+  "keepDisplay": true
+}

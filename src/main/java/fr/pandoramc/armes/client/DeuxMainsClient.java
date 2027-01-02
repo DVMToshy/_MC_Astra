@@ -272,12 +272,12 @@ public final class DeuxMainsClient {
     }
 
     /** Vrai pendant qu'on dessine nos bras de 1re personne. */
-    static boolean dessineBras() {
+    public static boolean dessineBras() {
         return drawingArms;
     }
 
     /** Un bras de 1re personne pour une autre arme (arc à poulies). */
-    static void bras(RenderHandEvent event, AbstractClientPlayer player, boolean droit, Vector3f main, Vector3f epaule) {
+    public static void bras(RenderHandEvent event, AbstractClientPlayer player, boolean droit, Vector3f main, Vector3f epaule) {
         drawingArms = true;
         try {
             arm(event, player, droit, main, epaule);

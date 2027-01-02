@@ -1,0 +1,26 @@
+{
+  "name": "Aveugle des cavernes",
+  "description": "Mutant. Sa chair crue est toxique.",
+  "tab": "peche",
+  "type": "food",
+  "stack": 16,
+  "food": {
+    "nutrition": 2,
+    "saturation": 0.1,
+    "effects": [
+      {
+        "effect": "minecraft:poison",
+        "duration": 12,
+        "level": 1,
+        "chance": 100
+      },
+      {
+        "effect": "minecraft:nausea",
+        "duration": 10,
+        "level": 1,
+        "chance": 60
+      }
+    ]
+  },
+  "keepDisplay": true
+}

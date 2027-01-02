@@ -200,6 +200,7 @@ public final class AgriReglages {
         l.add(Chenilles.page());
         l.add(fr.pandoramc.eau.Machine.page());
         l.add(fr.pandoramc.armes.Impacts.page());
+        l.add(fr.pandoramc.peche.Peche.page());
         return List.copyOf(l);
     }
 

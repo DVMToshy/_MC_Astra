@@ -192,7 +192,7 @@ public final class Recipes {
             starter("bouillie_de_glands", 2, "marmite", 40, "base", "commune", new Ing("glands", 3), new Ing("miel", 1)),
             starter("compote_de_mures", 3, "marmite", 25, "base", "commune", new Ing("mures", 3), new Ing("sucre", 1)),
             starter("pates_au_thon", 4, "marmite", 35, "base", "commune", new Ing("paquet_de_pates", 1), new Ing("boite_de_thon", 1), new Ing("boite_de_tomates", 1)),
-            starter("soupe_du_pecheur", 3, "marmite", 40, "base", "commune", new Ing("minecraft:cod", 1), new Ing("minecraft:kelp", 1), new Ing("pomme_de_terre", 1)),
+            starter("soupe_du_pecheur", 3, "marmite", 40, "base", "commune", new Ing("filet_de_poisson", 1), new Ing("minecraft:kelp", 1), new Ing("pomme_de_terre", 1)),
             starter("poelee_de_cepes", 1, "poele", 25, "base", "commune", new Ing("cepe_frais", 2), new Ing("ail_des_ours", 1), new Ing("graisse_animale", 1)),
             starter("omelette_aux_orties", 1, "poele", 20, "base", "commune", new Ing("oeuf", 2), new Ing("feuille_d_ortie", 1), new Ing("sel", 1)),
             starter("galettes_de_glands", 1, "poele", 25, "base", "commune", new Ing("glands", 2), new Ing("sel", 1), new Ing("graisse_animale", 1)),
@@ -207,7 +207,7 @@ public final class Recipes {
             starter("chenille_sautee_aux_epices", 1, "poele", 25, "page", "commune", new Ing("chair_de_chenille", 2), new Ing("pot_d_epices", 1), new Ing("huile", 1)),
             starter("brochettes_de_sanglier_crues", 1, "planche", 0, "base", "commune", new Ing("viande_de_sanglier", 1), new Ing("petite_branche", 1), new Ing("oignon", 1), new Ing("champignon", 1)),
             starter("brochettes_de_champignons_crues", 1, "planche", 0, "base", "commune", new Ing("petite_branche", 1), new Ing("cepe_frais", 1), new Ing("girolle", 1), new Ing("pleurote", 1)),
-            starter("poisson_a_l_ail_des_ours_cru", 1, "planche", 0, "base", "commune", new Ing("minecraft:cod", 1), new Ing("ail_des_ours", 1), new Ing("sel", 1)),
+            starter("poisson_a_l_ail_des_ours_cru", 1, "planche", 0, "base", "commune", new Ing("filet_de_poisson", 1), new Ing("ail_des_ours", 1), new Ing("sel", 1)),
             starter("saucisses_de_gibier_crues", 1, "planche", 0, "page", "commune", new Ing("viande_de_cerf", 1), new Ing("graisse_animale", 1), new Ing("sel", 1)),
             starter("pommes_de_terre_farcies_crues", 1, "planche", 0, "base", "commune", new Ing("pomme_de_terre", 2), new Ing("boite_de_thon", 1), new Ing("fromage", 1)),
             starter("lievre_a_la_moutarde_cru", 1, "planche", 0, "page", "commune", new Ing("viande_de_lievre", 1), new Ing("moutarde", 1)),
@@ -250,7 +250,7 @@ public final class Recipes {
             starter("dinde_farcie_crue", 1, "planche", 0, "page", "rare", new Ing("dinde_crue", 1), new Ing("pain", 1), new Ing("noisettes", 1), new Ing("ail_des_ours", 1)),
             starter("gigot_de_mouton_cru", 1, "planche", 0, "page", "peu", new Ing("minecraft:mutton", 2), new Ing("ail_des_ours", 1), new Ing("sel", 1)),
             starter("viande_sechee_crue", 2, "planche", 0, "base", "commune", new Ing("boeuf_cru", 1), new Ing("sel", 2), new Ing("pot_d_epices", 1)),
-            starter("poisson_fume_cru", 1, "planche", 0, "base", "commune", new Ing("minecraft:salmon", 1), new Ing("sel", 1), new Ing("petite_branche", 1)),
+            starter("poisson_fume_cru", 1, "planche", 0, "base", "commune", new Ing("filet_de_poisson", 1), new Ing("sel", 1), new Ing("petite_branche", 1)),
             starter("travers_de_porc_au_miel_crus", 1, "planche", 0, "base", "commune", new Ing("cotelette_de_porc_crue", 2), new Ing("miel", 1)),
             starter("champignons_seches_crus", 1, "planche", 0, "base", "commune", new Ing("cepe_frais", 2), new Ing("morille", 1), new Ing("petite_branche", 1)),
             starter("saucisson_sec", 2, "planche", 0, "page", "commune", new Ing("viande_de_sanglier_cuite", 1), new Ing("graisse_animale", 1), new Ing("sel", 1)),
@@ -318,7 +318,7 @@ public final class Recipes {
             starter("salade_de_poulet", 1, "planche", 0, "base", "commune", new Ing("laitue", 1), new Ing("minecraft:cooked_chicken", 1), new Ing("tomate", 1)),
             starter("sandwich_au_jambon", 1, "planche", 0, "base", "commune", new Ing("pain", 1), new Ing("jambon", 1), new Ing("laitue", 1), new Ing("beurre", 1)),
             starter("steak_pommes_de_terre", 1, "planche", 0, "base", "commune", new Ing("minecraft:cooked_beef", 1), new Ing("minecraft:baked_potato", 2)),
-            starter("poisson_grille_au_citron", 1, "planche", 0, "base", "commune", new Ing("minecraft:cooked_cod", 1), new Ing("citron", 1)),
+            starter("poisson_grille_au_citron", 1, "planche", 0, "base", "commune", new Ing("filet_de_poisson_cuit", 1), new Ing("citron", 1)),
             starter("epi_de_mais_grille", 1, "planche", 0, "base", "commune", new Ing("epi_de_mais", 1), new Ing("beurre", 1)),
             starter("tarte_aux_myrtilles", 2, "planche", 0, "page", "commune", new Ing("farine", 1), new Ing("mures", 2), new Ing("beurre", 1)),
             starter("donut_rose", 2, "planche", 0, "page", "commune", new Ing("pain", 1), new Ing("sucre", 1), new Ing("huile", 1), new Ing("fraise", 1)),
@@ -331,6 +331,16 @@ public final class Recipes {
             starter("nouilles", 3, "planche", 0, "base", "commune", new Ing("farine", 2), new Ing("huile", 1), new Ing("bouteille_eau", 1)),
             starter("biscuits", 3, "planche", 0, "base", "commune", new Ing("farine", 1), new Ing("beurre", 1), new Ing("sucre", 1)),
             starter("ration_militaire", 1, "planche", 0, "page", "peu", new Ing("biscuits", 1), new Ing("boite_de_corned_beef", 1), new Ing("barre_chocolatee", 1), new Ing("bouteille_eau", 1)));
+
+    /** Mondes d'avant la pêche : les recettes de départ au poisson prennent les filets du mod, plus la morue de Minecraft. */
+    private static Recipe pecheDuMod(Recipe r) {
+        if (!r.id().startsWith("base_") || r.ingredients().stream().noneMatch(i -> PECHE.containsKey(i.item()))) return r;
+        return new Recipe(r.id(), r.name(), r.result(), r.count(), r.method(), r.seconds(), r.tool(),
+                r.ingredients().stream().map(i -> new Ing(PECHE.getOrDefault(i.item(), i.item()), i.count())).toList(), r.learn(), r.rarity(), r.tips());
+    }
+
+    private static final java.util.Map<String, String> PECHE = java.util.Map.of("minecraft:cod", PandoraMC.MODID + ":filet_de_poisson",
+            "minecraft:salmon", PandoraMC.MODID + ":filet_de_poisson", "minecraft:cooked_cod", PandoraMC.MODID + ":filet_de_poisson_cuit");
 
     /** Ajoute les recettes de départ qui manquent (rareté remplacée par la première si elle n'existe plus). */
     private static void addStarters(List<Recipe> starters, List<Recipe> recipes, List<String> rarityIds) {
@@ -475,7 +485,7 @@ public final class Recipes {
         JsonObject o = new JsonObject();
         o.add("raretes", rar);
         o.add("recettes", list);
-        o.addProperty("v", 6);
+        o.addProperty("v", 7);
         return o.toString();
     }
 
@@ -513,6 +523,7 @@ public final class Recipes {
             if (o.has("recettes")) {
                 for (JsonElement e : o.getAsJsonArray("recettes")) {
                     Recipe r = Recipe.fromJson(e.getAsJsonObject(), rarityIds);
+                    if (r != null && (!o.has("v") || o.get("v").getAsInt() < 7)) r = pecheDuMod(r);
                     if (r == null || ids.contains(r.id()) || out.size() >= MAX_RECIPES) continue;
                     ids.add(r.id());
                     out.add(r);

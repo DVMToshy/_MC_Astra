@@ -45,7 +45,7 @@ public class AgricultureScreen extends Screen {
     /** L'agriculture, sans les pages de l'eau et des armes qui ont leur propre tuile. */
     public AgricultureScreen(Screen parent) {
         this(parent, "Agriculture", AgriReglages.PAGES.stream()
-                .filter(p -> !p.id().equals(fr.pandoramc.eau.Machine.PAGE) && !p.id().equals(fr.pandoramc.armes.Impacts.PAGE)).toList());
+                .filter(p -> !p.id().equals(fr.pandoramc.eau.Machine.PAGE) && !p.id().equals(fr.pandoramc.armes.Impacts.PAGE) && !p.id().equals(fr.pandoramc.peche.Peche.PAGE)).toList());
     }
 
     /** Une seule page, sous son propre titre. */

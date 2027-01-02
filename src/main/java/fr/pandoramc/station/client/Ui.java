@@ -123,7 +123,7 @@ public final class Ui {
     }
 
     /** Rectangle aux coins arrondis (rayon {@code r} en pixels). */
-    static void round(GuiGraphics g, int x, int y, int w, int h, int r, int color) {
+    public static void round(GuiGraphics g, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
         if (r <= 0) {
             g.fill(x, y, x + w, y + h, color);
