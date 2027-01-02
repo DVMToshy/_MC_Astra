@@ -1,5 +1,7 @@
 package fr.pandoramc.cadre;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -8,6 +10,7 @@ import com.mojang.serialization.MapCodec;
 import fr.pandoramc.cadre.Cadres.Boite;
 import fr.pandoramc.cadre.Cadres.Tirage;
 import fr.pandoramc.content.ContentBlock;
+import fr.pandoramc.content.Formes;
 import fr.pandoramc.polaroid.PhotoItem;
 import fr.pandoramc.polaroid.Polaroid;
 import net.minecraft.core.BlockPos;
@@ -96,7 +99,7 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
     private static VoxelShape forme(Forme f, boolean mur) {
         double[] o = centre(mur);
         double a = Math.toRadians(f.angle), cos = Math.cos(a), sin = Math.sin(a), marge = 0.5 / f.taille;
-        VoxelShape out = Shapes.empty();
+        List<double[]> out = new ArrayList<>();
         for (int y = 0; y < 16; y++) for (int z = -4; z < 20; z++) {
             int debut = Integer.MIN_VALUE;
             for (int x = -4; x <= 20; x++) {
@@ -112,12 +115,12 @@ public class CadreBlock extends ContentBlock implements EntityBlock {
                 }
                 if (plein && debut == Integer.MIN_VALUE) debut = x;
                 if (!plein && debut != Integer.MIN_VALUE) {
-                    out = Shapes.or(out, Block.box(debut, y, z, x, y + 1, z + 1));
+                    out.add(new double[] {debut / 16.0, y / 16.0, z / 16.0, x / 16.0, (y + 1) / 16.0, (z + 1) / 16.0});
                     debut = Integer.MIN_VALUE;
                 }
             }
         }
-        return out.isEmpty() ? Shapes.block() : out.optimize();
+        return out.isEmpty() ? Shapes.block() : Formes.union(out);
     }
 
     /** Ce que montre le cadre posé à cet endroit. */
