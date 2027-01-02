@@ -776,7 +776,8 @@ abstract class GenerateContentTask extends DefaultTask {
                 return
             }
             String style = nom.group(1), format = nom.group(2), pose = nom.group(3)
-            BbModel model = readModel(f, "content/cadres/${f.name}", true, true, false)
+            // Le jeu y met une autre photo : la texture garde sa taille.
+            BbModel model = readModel(f, "content/cadres/${f.name}", true, true, false, false)
             if (model == null) return
             if (model.textures.size() != 2) {
                 errors << "content/cadres/${f.name} : il faut 2 textures, le cadre puis la photo d'exemple.".toString()
@@ -1347,11 +1348,11 @@ abstract class GenerateContentTask extends DefaultTask {
         return errors.size() == before ? block : null
     }
 
-    protected BbModel readModel(File file, String where, boolean block, boolean keepDisplay = true, boolean allowTall = false) {
+    protected BbModel readModel(File file, String where, boolean block, boolean keepDisplay = true, boolean allowTall = false, boolean recadrer = true) {
         def data = parse(file, where)
         if (data == null) return null
         try {
-            BbModel model = BbModel.read(data as Map, block, keepDisplay, allowTall)
+            BbModel model = BbModel.read(data as Map, block, keepDisplay, allowTall, recadrer)
             model.notes.unique().each { logger.lifecycle("${where} : ${it}") }
             return model
         } catch (Exception e) {
