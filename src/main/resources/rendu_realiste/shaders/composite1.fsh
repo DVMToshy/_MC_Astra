@@ -27,12 +27,12 @@ void main() {
             float loin = max(length(q) - far * 0.5, 0.0);
             float voile = 0.00030 * pBrume.x + rainStrength * mix(0.0030, mix(0.0045, 0.040, pNeige.w), pNeige.x);
             float b = max(1.0 - exp(-loin * voile), smoothstep(float(dhRenderDistance) * 0.75, float(dhRenderDistance) * 0.98, length(q.xz)));
-            col = mix(col, ciel(vec3(d.x, max(d.y, 0.0), d.z), S, L) * dehors, b);
+            if (b > 0.0) col = mix(col, ciel(vec3(d.x, max(d.y, 0.0), d.z), S, L) * dehors, b);
         }
 #else
         if (z < 1.0) {   // le bout du monde charge se fond dans le ciel
             float b = smoothstep(far * 0.62, far * 0.98, length(p.xz));
-            col = mix(col, ciel(vec3(d.x, max(d.y, 0.0), d.z), S, L) * dehors, b);
+            if (b > 0.0) col = mix(col, ciel(vec3(d.x, max(d.y, 0.0), d.z), S, L) * dehors, b);
         }
 #endif
         if (isEyeInWater == 0) col = col * s.a + s.rgb;
