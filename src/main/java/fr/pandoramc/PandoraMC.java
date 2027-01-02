@@ -243,6 +243,7 @@ public class PandoraMC {
         fr.pandoramc.mob.Mobs.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.MobNetwork.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Apparitions.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Migration.class);
         // Butin des mobs (à la mort / au dépeçage) et cadavres qu'on dépèce au couteau.
         modEventBus.addListener(fr.pandoramc.mob.Butin::register);
         NeoForge.EVENT_BUS.register(fr.pandoramc.mob.Butin.class);

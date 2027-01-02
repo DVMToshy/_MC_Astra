@@ -24,6 +24,7 @@ import fr.pandoramc.mob.Contagion;
 import fr.pandoramc.mob.Famille;
 import fr.pandoramc.mob.Fossoyeur;
 import fr.pandoramc.mob.MobNetwork;
+import fr.pandoramc.mob.Migration;
 import fr.pandoramc.mob.Mobs;
 import fr.pandoramc.mob.Maree;
 import fr.pandoramc.mob.Traine;
@@ -330,6 +331,7 @@ public class MobScreen extends Screen {
         Mobs.listener = () -> {};
         Butin.listener = () -> {};
         Bandits.listener = () -> {};
+        MobNetwork.migration = p -> {};
         Bandit.previewWeapon = ItemStack.EMPTY;
         minecraft.setScreen(parent);
     }
@@ -451,12 +453,13 @@ public class MobScreen extends Screen {
     }
 
     private void renderList(GuiGraphics g, int mx, int my) {
-        boolean zones = cat != -1;
+        boolean zones = cat != -1, migration = cat == MIGRATION;
         int x = x0() + 6, w = LEFT - 12, y = bodyTop() + 6;
         int top = y + (zones ? 22 : 56), bottom = y0() + H() - 4, before = hits.size();
         boolean dedans = my >= top && my < bottom;
         g.enableScissor(x0(), top, x0() + LEFT - 1, bottom);
-        int fin = zones ? renderZones(g, dedans ? mx : -1, dedans ? my : -1, x, top + 2 - listScroll, w)
+        int fin = migration ? renderGroupes(g, dedans ? mx : -1, dedans ? my : -1, x, top + 2 - listScroll, w)
+                : zones ? renderZones(g, dedans ? mx : -1, dedans ? my : -1, x, top + 2 - listScroll, w)
                 : renderMobs(g, dedans ? mx : -1, dedans ? my : -1, x, top + 2 - listScroll, w);
         g.disableScissor();
         // Une ligne à moitié cachée ne se clique que sur sa partie visible.
@@ -474,19 +477,19 @@ public class MobScreen extends Screen {
             g.fill(x0() + LEFT - 3, by, x0() + LEFT - 1, by + bar, 0x40FFFFFF);
         }
 
-        // Onglets Mobs / Zones.
-        int half = (w - 2) / 2;
+        // Onglets Mobs / Zones / Migration.
         Ui.smoothRound(g, x, y, w, 16, 5, 0x14FFFFFF);
-        onglet(g, mx, my, "Mobs", x, y, half, !zones, () -> {
+        onglet(g, mx, my, "Mobs", x, y, 30, !zones, () -> {
             if (namePending) pushCats();
             nameField.focused = false;
             cat = -1;
             scroll = listScroll = 0;
         });
-        onglet(g, mx, my, "Zones", x + half + 2, y, half, zones, () -> {
+        onglet(g, mx, my, "Zones", x + 31, y, 30, zones && !migration, () -> {
             ouvrirPartout();
             listScroll = 0;
         });
+        onglet(g, mx, my, "Migration", x + 62, y, w - 62, migration, this::ouvrirMigration);
         if (zones) return;
 
         // Recherche.
@@ -639,6 +642,10 @@ public class MobScreen extends Screen {
         }
         if (cat == -2) {
             renderEverywhere(g, mx, my);
+            return;
+        }
+        if (cat == MIGRATION) {
+            renderMigration(g, mx, my);
             return;
         }
         Mobs.Def d = def();
@@ -1526,6 +1533,145 @@ public class MobScreen extends Screen {
             g.drawString(font, Ui.modern(SystemsScreen.fit(font, line, ew)), ex, y, 0xFF8A8E95, false);
             y += 11;
         }
+    }
+
+    // ---- migration ----
+
+    /** Valeur de {@link #cat} quand la page Migration est ouverte. */
+    private static final int MIGRATION = -3;
+    private final Map<String, Integer> migr = new LinkedHashMap<>();
+    private List<Migration.Vue> hardes = List.of();
+    private boolean migrRecue = false;
+    private long migrDemande = 0, migrEnvoi = 0;
+
+    private void ouvrirMigration() {
+        if (namePending) pushCats();
+        nameField.focused = false;
+        cat = MIGRATION;
+        scroll = listScroll = 0;
+        migrRecue = false;
+        MobNetwork.migration = p -> {
+            hardes = Migration.lireVues(p.hardes());
+            // Un réglage en train de changer n'est pas remplacé par l'ancien.
+            if (migrRecue && migrEnvoi != 0) return;
+            for (Map.Entry<String, com.google.gson.JsonElement> e : com.google.gson.JsonParser.parseString(p.reglages()).getAsJsonObject().entrySet())
+                migr.put(e.getKey(), e.getValue().getAsInt());
+            migrRecue = true;
+        };
+        migration("voir", "");
+    }
+
+    private void migration(String action, String arg) {
+        migrDemande = Util.getMillis();
+        PacketDistributor.sendToServer(new MobNetwork.MigrationActionPayload(action, arg));
+    }
+
+    private void regler(Mobs.Stat s, int delta) {
+        migr.merge(s.key(), 0, (a, b) -> Math.max(s.min(), Math.min(s.max(), a + delta)));
+        migrEnvoi = Util.getMillis() + 400;
+    }
+
+    /** Envoie les réglages changés, et redemande où en sont les hardes. */
+    @Override
+    public void tick() {
+        super.tick();
+        long now = Util.getMillis();
+        if (migrEnvoi != 0 && (now > migrEnvoi || cat != MIGRATION)) {
+            migrEnvoi = 0;
+            migration("reglages", Migration.json(migr));
+        } else if (cat == MIGRATION && now - migrDemande > 1000) migration("voir", "");
+    }
+
+    @Override
+    public void removed() {
+        if (migrEnvoi != 0) {
+            migrEnvoi = 0;
+            migration("reglages", Migration.json(migr));
+        }
+        super.removed();
+    }
+
+    /** À gauche : ce qui migre, à combien ils sont, et un clic pour en faire passer une harde devant soi. */
+    private int renderGroupes(GuiGraphics g, int mx, int my, int x, int y, int w) {
+        if (!migrRecue) return y;
+        label(g, "Faire passer une harde", x + 2, y + 2);
+        y += 14;
+        for (Migration.Groupe groupe : Migration.Groupe.values()) {
+            boolean actif = migr.getOrDefault(Migration.ACTIF, 0) != 0 && migr.getOrDefault(groupe.cle(), 0) > 0;
+            if (!actif) continue;
+            boolean hover = SystemsScreen.in(mx, my, x, y, w, 16);
+            Ui.smoothRound(g, x, y, w, 16, 5, hover ? 0x30FFFFFF : 0x18FFFFFF);
+            g.drawString(font, Ui.modern(SystemsScreen.fit(font, groupe.label, w - 10)), x + 6, ty(y, 16), Ui.TEXT, false);
+            hits.add(new Hit(x, y, w, 16, () -> {
+                migration("appeler", groupe.name());
+                toast(groupe.label + " : ils arrivent derrière toi");
+            }));
+            y += 18;
+        }
+        return y;
+    }
+
+    private void renderMigration(GuiGraphics g, int mx, int my) {
+        int ex = x0() + LEFT + 8, ew = W() - LEFT - 16, top = bodyTop() + 1, bottom = y0() + H() - 4;
+        boolean inView = my >= top && my < bottom;
+        int hx = inView ? mx : -1, hy = inView ? my : -1, avant = hits.size();
+        g.enableScissor(x0() + LEFT, top, x0() + W(), bottom);
+        int y = top + 6 - scroll;
+        g.drawString(font, Ui.modernBig("Migration"), ex, y, Ui.TEXT, false);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, "Les mobs de la forêt voyagent ensemble pour trouver à manger.", ew)), ex, y + 13, 0xFF9DA1A8, false);
+        y += 30;
+        if (migrRecue) {
+            boolean actif = migr.getOrDefault(Migration.ACTIF, 0) != 0;
+            Component etat = Ui.modernBold(actif ? "Activée" : "Arrêtée");
+            int bw = font.width(etat) + 20;
+            pill(g, etat, ex + ew - bw, y - 30, bw, 16, actif ? 0xFF30A55E : 0xFFD0464B, 0xFFFFFFFF);
+            hits.add(new Hit(ex + ew - bw, y - 30, bw, 16, () -> {
+                migr.put(Migration.ACTIF, actif ? 0 : 1);
+                migrEnvoi = Util.getMillis();
+            }));
+            y = reglagesMigration(g, Migration.GENERAUX, ex, y, ew, hx, hy);
+            g.drawString(font, Ui.modernBold("Animaux par harde (0 = ne migre pas)"), ex, y, Ui.TEXT, false);
+            y = reglagesMigration(g, Migration.EFFECTIFS, ex, y + 14, ew, hx, hy);
+            g.drawString(font, Ui.modernBold("Hardes en ce moment"), ex, y, Ui.TEXT, false);
+            y += 14;
+            if (hardes.isEmpty()) {
+                g.drawString(font, Ui.modern(actif ? "Aucune pour l'instant : il faut un joueur près d'une forêt." : "La migration est arrêtée."), ex, y, 0xFF8A8E95, false);
+                y += 14;
+            }
+            for (Migration.Vue h : hardes) y = ligneHarde(g, h, ex, y, ew, hx, hy);
+        }
+        g.disableScissor();
+        contentH = y + scroll - top;
+        // Un bouton à moitié caché ne se clique que sur sa partie visible.
+        List<Hit> boutons = new ArrayList<>(hits.subList(avant, hits.size()));
+        hits.subList(avant, hits.size()).clear();
+        for (Hit h : boutons) vis(top, bottom, h);
+    }
+
+    private int reglagesMigration(GuiGraphics g, List<Mobs.Stat> stats, int x, int y, int w, int hx, int hy) {
+        int q = (w - 8) / 3;
+        for (int i = 0; i < stats.size(); i++) {
+            Mobs.Stat s = stats.get(i);
+            stepper(g, s.label(), show(s, migr.getOrDefault(s.key(), s.def())), x + (i % 3) * (q + 4), y + (i / 3) * 32, q, hx, hy, delta -> regler(s, delta));
+        }
+        return y + (stats.size() + 2) / 3 * 32 + 4;
+    }
+
+    private int ligneHarde(GuiGraphics g, Migration.Vue h, int x, int y, int w, int hx, int hy) {
+        Ui.smoothRound(g, x, y, w, 28, 6, 0x14FFFFFF);
+        Ui.smoothRound(g, x + 7, y + 8, 4, 4, 2, h.presente() ? 0xFF30A55E : 0x60FFFFFF);
+        g.drawString(font, Ui.modernBold(SystemsScreen.fit(font, h.nom() + " (" + h.effectif() + ")", w - 110)), x + 16, y + 5, Ui.TEXT, false);
+        String ou = h.enRoute() ? "En route, encore " + h.reste() + " blocs" : h.reste() >= 60 ? "En halte, encore " + h.reste() / 60 + " min" : "Sur le départ";
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, ou + "  ·  " + h.x() + ", " + h.z(), w - 110)), x + 16, y + 16, 0xFF8A8E95, false);
+        int bx = x + w - 92;
+        if (!h.enRoute()) bouton(g, "Partir", bx, y + 7, hx, hy, () -> migration("partir", String.valueOf(h.numero())));
+        bouton(g, "Y aller", bx + 45, y + 7, hx, hy, () -> migration("aller", String.valueOf(h.numero())));
+        return y + 31;
+    }
+
+    private void bouton(GuiGraphics g, String texte, int x, int y, int hx, int hy, Runnable action) {
+        pill(g, Ui.modern(texte), x, y, 42, 14, SystemsScreen.in(hx, hy, x, y, 42, 14) ? 0x40FFFFFF : 0x22FFFFFF, Ui.TEXT);
+        hits.add(new Hit(x, y, 42, 14, action));
     }
 
     private int toggleRow(GuiGraphics g, int mx, int my, int x, int y, int w, String title, String sub, boolean blocked, Runnable flip) {

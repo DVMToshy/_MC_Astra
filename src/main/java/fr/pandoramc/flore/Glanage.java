@@ -22,6 +22,12 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
 public final class Glanage {
     private Glanage() {}
 
+    /** Un animal l'a mangée : elle repousse comme après une cueillette, selon les réglages de la plante. */
+    public static void broute(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, BlockState state) {
+        if (FloreReglages.get().plante(state).repousse()) Repousse.start(level, pos, state);
+        else level.removeBlock(pos, false);
+    }
+
     @SubscribeEvent
     public static void casse(BlockDropsEvent event) {
         if (!(event.getBreaker() instanceof Player player) || player.isCreative()) return;
