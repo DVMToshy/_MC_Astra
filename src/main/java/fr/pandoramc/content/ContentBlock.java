@@ -1,5 +1,7 @@
 package fr.pandoramc.content;
 
+import java.util.ArrayList;
+import java.util.List;
 import com.mojang.serialization.MapCodec;
 
 import net.minecraft.core.BlockPos;
@@ -170,17 +172,15 @@ public class ContentBlock extends HorizontalDirectionalBlock {
 
     /** Les boîtes (modèle tourné vers le nord) tournées pour chaque direction : nord, est, sud, ouest. */
     protected static VoxelShape[] rotatedShapes(double[][] boxes) {
-        VoxelShape[] shapes = new VoxelShape[4];
-        for (int i = 0; i < 4; i++) shapes[i] = Shapes.empty();
+        List<double[]> nord = new ArrayList<>(), est = new ArrayList<>(), sud = new ArrayList<>(), ouest = new ArrayList<>();
         for (double[] b : boxes) {
-            double x1 = b[0], y1 = b[1], z1 = b[2], x2 = b[3], y2 = b[4], z2 = b[5];
-            shapes[0] = Shapes.or(shapes[0], Block.box(x1, y1, z1, x2, y2, z2));
-            shapes[1] = Shapes.or(shapes[1], Block.box(16 - z2, y1, x1, 16 - z1, y2, x2));
-            shapes[2] = Shapes.or(shapes[2], Block.box(16 - x2, y1, 16 - z2, 16 - x1, y2, 16 - z1));
-            shapes[3] = Shapes.or(shapes[3], Block.box(z1, y1, 16 - x2, z2, y2, 16 - x1));
+            double x1 = b[0] / 16, y1 = b[1] / 16, z1 = b[2] / 16, x2 = b[3] / 16, y2 = b[4] / 16, z2 = b[5] / 16;
+            nord.add(new double[] {x1, y1, z1, x2, y2, z2});
+            est.add(new double[] {1 - z2, y1, x1, 1 - z1, y2, x2});
+            sud.add(new double[] {1 - x2, y1, 1 - z2, 1 - x1, y2, 1 - z1});
+            ouest.add(new double[] {z1, y1, 1 - x2, z2, y2, 1 - x1});
         }
-        for (int i = 0; i < 4; i++) shapes[i] = shapes[i].optimize();
-        return shapes;
+        return new VoxelShape[] {Formes.union(nord), Formes.union(est), Formes.union(sud), Formes.union(ouest)};
     }
 
     /** Index dans les tableaux de formes (nord, est, sud, ouest). */
