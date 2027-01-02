@@ -149,6 +149,11 @@ public class PotBlockEntity extends BlockEntity {
                     if (all) prefix = true;
                 }
             }
+            if (!unknown && !prefix && filets() != null) {
+                cut = FILETS;
+                changed();
+                return 3;
+            }
             changed();
             if (unknown) return 2;
             return prefix ? 0 : -1;
@@ -208,7 +213,14 @@ public class PotBlockEntity extends BlockEntity {
 
     /** Planche : la recette prête à découper, ou null. */
     public Recipes.Recipe cutRecipe() {
-        return cut.isEmpty() ? null : Recipes.get(cut);
+        return cut.isEmpty() ? null : cut.equals(FILETS) ? filets() : Recipes.get(cut);
+    }
+
+    private static final String FILETS = "filets";
+
+    /** Un poisson pêché, seul sur la planche, se lève en filets : plus il est lourd, plus il y en a. */
+    private Recipes.Recipe filets() {
+        return items.size() == 1 ? fr.pandoramc.peche.Peche.filets(items.get(0)) : null;
     }
 
     /** Il faut s'occuper de la cuisson (touiller / faire sauter) : elle est en pause. */

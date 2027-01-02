@@ -28,6 +28,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -97,8 +98,8 @@ public final class Peche {
     public static Page page() {
         List<Fiche> l = new ArrayList<>();
         l.add(new Fiche(GENERAL, "Général", "canne_a_moulinet", List.of(
-                new Param("attente", "Attente moyenne avant une touche", 18, 2, 300, 2, " s"),
-                new Param("ferrer", "Temps pour ferrer", 11, 4, 40, 1, " dixièmes"),
+                new Param("attente", "Attente moyenne avant une touche", 18, 2, 300, 2, fr.pandoramc.agriculture.AgriReglages.DUREE),
+                new Param("ferrer", "Temps pour ferrer", 11, 4, 40, 1, fr.pandoramc.agriculture.AgriReglages.SEC),
                 new Param("difficulte", "Force des poissons", 100, 20, 300, 10, " %"),
                 new Param("dechets", "Objets perdus au bout du fil", 7, 0, 100, 1, " %"),
                 new Param("fil", "Fil à remplacer quand il casse", 1, 0, 1, 1, ""),
@@ -163,6 +164,20 @@ public final class Peche {
         ItemStack s = new ItemStack(item(e.id()));
         s.set(PRISE.get(), new Prise(grammes, mm, p == null ? "" : p.getGameProfile().getName()));
         return s;
+    }
+
+    /** La découpe de ce poisson sur une planche ({@code null} si ce n'en est pas un). Les mutants ne donnent que de la viande mutante. */
+    public static fr.pandoramc.carnet.Recipes.Recipe filets(ItemStack s) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(s.getItem());
+        if (!id.getNamespace().equals(PandoraMC.MODID)) return null;
+        for (Espece e : Espece.values()) if (e != Espece.ECREVISSE && e.id().equals(id.getPath())) {
+            Prise p = s.get(PRISE.get());
+            int g = p == null ? e.min * 3 : p.grammes(), n = Mth.clamp(Math.round(Mth.sqrt(g / 250F)), 1, 16);
+            String r = PandoraMC.MODID + (e.mutant ? ":viande_mutante" : ":filet_de_poisson");
+            return new fr.pandoramc.carnet.Recipes.Recipe("filets", "Filets", r, n, "planche", 0, "", java.util.List.of(
+                    new fr.pandoramc.carnet.Recipes.Ing(id.toString(), 1)), "base", "commune", java.util.List.of());
+        }
+        return null;
     }
 
     private static final String[] DECHETS = {"bouteille_vide", "tissu_sale", "ferraille_rouillee", "pneu", "corde"};

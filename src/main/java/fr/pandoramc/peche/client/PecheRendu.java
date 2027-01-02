@@ -384,7 +384,7 @@ public final class PecheRendu {
             case COMBAT -> Mth.clamp(1 - l.tension() * 3, 0, 1);
             case SORT, RENTRE -> 0;
             case VOL -> 0.35F;
-            default -> v.tour != v.tourO ? 0.25F : 1;
+            default -> v.tour != v.tourO ? 0.15F : 0.5F;
         };
         return (float) longueur * 0.09F * t;
     }

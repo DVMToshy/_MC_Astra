@@ -562,8 +562,8 @@ public final class Ligne extends Entity {
         if (fuit && age % 4 == 0 && !saute) monde.sendParticles(ParticleTypes.FISHING, getX(), surface() + 0.02, getZ(), 2, 0.15, 0, 0.15, 0.02);
 
         // --- tension du fil
-        float but = mouline ? 0.3F + 0.85F * force : fuit ? 0.12F + 0.35F * force : e == null ? 0.1F : 0.03F;
-        if (fuit) but -= 0.2F * contre * (mouline ? 1 : 0.4F);
+        float but = mouline ? 0.35F + 1.15F * force : fuit ? 0.12F + 0.35F * force : e == null ? 0.1F : 0.03F;
+        if (fuit) but -= 0.15F * contre * (mouline ? 1 : 0.4F);
         if (saute) but += mouline ? 0.3F : 0;
         if (bout) but = Math.max(but, 0.75F + 0.5F * force);
         tension += (but - tension) * (but > tension ? 0.09F : 0.13F);
@@ -585,7 +585,7 @@ public final class Ligne extends Entity {
         }
 
         // --- au bord
-        if (l < 3 || bloque && l < 6 || coince > 40 && l < 14) {
+        if (l < 3 || bloque && l < 6 || coince > 40) {
             if (e == null || energie < 0.3F) {
                 depart = position();
                 entityData.set(FUITE, 0);
