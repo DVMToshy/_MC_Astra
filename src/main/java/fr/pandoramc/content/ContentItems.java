@@ -125,6 +125,7 @@ public final class ContentItems {
                 ContentBlock b = createBlock(json);
                 b.setSwaps(swap(json, "poser"), swap(json, "retirer"));
                 if (json.has("parties")) b.setParts(GiantBlocks.Parts.fromJson(json.getAsJsonArray("parties")));
+                ItemEdits.LOURDS.forEach(json::remove);   // le bloc est fait : cette fiche reste en mémoire pour l'item
                 return b;
             });
             ItemEdits.remember(json, "block");

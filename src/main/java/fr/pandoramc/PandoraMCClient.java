@@ -70,6 +70,9 @@ public class PandoraMCClient {
         modEventBus.addListener(fr.pandoramc.trappe.client.TrappeRenderer::registerModels);
         NeoForge.EVENT_BUS.register(fr.pandoramc.trappe.client.TrappeGeste.class);
         modEventBus.addListener(fr.pandoramc.epave.client.EpaveModel::registerModels);
+        // Mémoire : avant tous ceux qui habillent les modèles, puis une fois que tout est en place.
+        modEventBus.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, fr.pandoramc.content.client.ModelesLegers::alleger);
+        modEventBus.addListener(net.neoforged.bus.api.EventPriority.LOWEST, fr.pandoramc.content.client.ModelesLegers::oublier);
         // Générateurs : pièces montées ajoutées au modèle, avant l'agrandissement des plus gros.
         modEventBus.addListener(fr.pandoramc.generateur.client.GeneratorModel::wrap);
         // Blocs agrandis ("echelle") : leur modèle est agrandi après le chargement.
