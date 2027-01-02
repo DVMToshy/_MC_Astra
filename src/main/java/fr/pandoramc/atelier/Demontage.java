@@ -1,8 +1,12 @@
 package fr.pandoramc.atelier;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import fr.pandoramc.armes.Composants;
@@ -10,6 +14,7 @@ import fr.pandoramc.armes.Composants.Ingredient;
 import fr.pandoramc.armes.Composants.Recette;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -17,10 +22,11 @@ import net.minecraft.util.RandomSource;
 /**
  * Ce que l'on récupère en démontant un objet à la table de désassemblage, et ses chances de réussite : réglé dans F6 › Systèmes ›
  * Craft › Désassemblage. Le travail lui-même passe par {@link Atelier} (dossier DEMONTAGE) : une fiche s'y lit comme une recette dont
- * le seul ingrédient est l'objet démonté. Le tirage se fait une fois l'objet ouvert, avant de sortir les pièces.
+ * le seul ingrédient est l'objet démonté. Le tirage se fait une fois l'objet ouvert, avant de sortir les pièces. Une sauvegarde ne
+ * garde que ce qu'un admin a changé des fiches livrées avec le mod.
  */
 public final class Demontage {
-    public static final int MAX_FICHES = 256, MAX_BUTINS = 9;
+    public static final int MAX_FICHES = 2048, MAX_BUTINS = 9;
     /** Les erreurs ne font pas descendre les chances de réussite plus bas (en %). */
     private static final int CHANCE_MIN = 5;
     public static final int MAX_PAR_ERREUR = 50, MAX_ERREURS = 6, MAX_ECART = 50;
@@ -86,9 +92,23 @@ public final class Demontage {
     private static final Set<String> APPAREILS = Set.of("telephone_casse", "manette_cassee", "baladeur_cassette", "seche_cheveux", "disque_dur", "carte_mere", "radio", "camera", "ventilateur",
             "masque_perce", "bouclier_brise", "gilet_crible", "pistolet_detruit", "mitraillette_detruite", "fusil_detruit", "arme_lourde_detruite");
 
-    private static final List<Fiche> DEFAUTS = defauts();
+    /** Les fiches livrées avec le mod, par objet : celles écrites ici, puis celles de data/pandoramc/desassemblage_de_base.txt. */
+    private static final Map<String, Fiche> DEFAUTS = new LinkedHashMap<>();
+    /** Celles que connaissent les sauvegardes d'avant le fichier, qui gardaient la liste entière. */
+    private static final Set<String> ANCIENS;
+
+    static {
+        premieres().forEach(f -> DEFAUTS.put(f.item(), f));
+        ANCIENS = Set.copyOf(DEFAUTS.keySet());
+        for (String l : Base.lignes("desassemblage_de_base")) {
+            Fiche f = ligne(l.split(" "));
+            DEFAUTS.putIfAbsent(f.item(), f);
+        }
+    }
+
     private static volatile Regles regles = REGLES_DE_BASE;
-    private static volatile List<Fiche> fiches = defauts();
+    private static volatile Map<String, Fiche> parObjet = DEFAUTS;
+    private static volatile List<Fiche> fiches = List.copyOf(DEFAUTS.values());
     private static volatile List<Recette> recettes = fiches.stream().map(Fiche::recette).toList();
 
     private Demontage() {
@@ -107,8 +127,12 @@ public final class Demontage {
     }
 
     public static Fiche fiche(String item) {
-        for (Fiche f : fiches) if (f.item().equals(item)) return f;
-        return null;
+        return parObjet.get(item);
+    }
+
+    /** La fiche de cet objet livrée avec le mod, ou null. */
+    public static Fiche base(String item) {
+        return DEFAUTS.get(item);
     }
 
     /** Cet objet se démonte-t-il à une table de ce niveau ? */
@@ -119,7 +143,7 @@ public final class Demontage {
 
     /** Les fiches et les règles livrées avec le mod. */
     static void defaut() {
-        remplacer(defauts(), REGLES_DE_BASE);
+        remplacer(DEFAUTS.values(), REGLES_DE_BASE);
     }
 
     static void remplacer(CompoundTag tag) {
@@ -132,10 +156,13 @@ public final class Demontage {
         return tag.contains(nom) ? tag.getInt(nom) : sinon;
     }
 
-    private static void remplacer(List<Fiche> l, Regles r) {
+    private static void remplacer(Collection<Fiche> l, Regles r) {
+        Map<String, Fiche> m = new LinkedHashMap<>();
+        l.forEach(f -> m.put(f.item(), f));
         regles = r;
-        fiches = l;
-        recettes = l.stream().map(Fiche::recette).toList();
+        parObjet = m;
+        fiches = List.copyOf(l);
+        recettes = fiches.stream().map(Fiche::recette).toList();
     }
 
     /** Les objets récupérés cette fois, à une table de ce niveau. */
@@ -162,8 +189,17 @@ public final class Demontage {
         return new Fiche("pandoramc:" + item, reussite, temps, List.copyOf(l), List.of(), APPAREILS.contains(item) ? NIVEAU_MAX : 1);
     }
 
+    /** Une ligne du fichier : objet, niveau, réussite, temps, puis les pièces « item*nombre » ou « item*nombre/chance ». */
+    private static Fiche ligne(String[] m) {
+        List<Butin> l = Arrays.stream(m).skip(4).map(s -> {
+            String[] b = s.split("[*/]");
+            return new Butin(Base.id(b[0]), Integer.parseInt(b[1]), b.length > 2 ? Integer.parseInt(b[2]) : 100);
+        }).toList();
+        return new Fiche(Base.id(m[0]), Integer.parseInt(m[2]), Integer.parseInt(m[3]), l, List.of(), Integer.parseInt(m[1]));
+    }
+
     /** Les objets « à démonter » du mod, et ce qui traîne de cassé ou d'usé. */
-    public static List<Fiche> defauts() {
+    private static List<Fiche> premieres() {
         return List.of(
                 // tissus
                 f("ballot_de_vetements", 90, 8, "tissu_sale", 2, "toile_de_jean", 1, "boutons", 1, "bobine_de_fil", 1),
@@ -221,8 +257,15 @@ public final class Demontage {
 
     // ---- lecture / écriture (sauvegarde et réseau) ----
 
+    /** Seulement ce qui change des fiches livrées avec le mod, et celles qui sont retirées. */
     public static CompoundTag write(List<Fiche> list, Regles regles) {
         CompoundTag tag = new CompoundTag();
+        tag.putBoolean("Differences", true);
+        Set<String> gardes = new HashSet<>();
+        list.forEach(f -> gardes.add(f.item()));
+        ListTag retirees = new ListTag();
+        for (String s : DEFAUTS.keySet()) if (!gardes.contains(s)) retirees.add(StringTag.valueOf(s));
+        tag.put("Retirees", retirees);
         tag.putInt("ParErreur", regles.parErreur());
         tag.putInt("Erreurs", regles.erreurs());
         tag.putInt("Malus", regles.malus());
@@ -230,6 +273,7 @@ public final class Demontage {
         tag.putInt("EnPlus", regles.enPlus());
         ListTag out = new ListTag();
         for (Fiche f : list) {
+            if (f.equals(DEFAUTS.get(f.item()))) continue;
             CompoundTag t = new CompoundTag();
             t.putString("Item", f.item());
             t.putInt("Reussite", f.reussite());
@@ -260,18 +304,34 @@ public final class Demontage {
     /** Les fiches d'avant les niveaux : celui livré avec le mod, sinon la grande table. */
     private static int niveau(CompoundTag t, String item) {
         if (t.contains("Niveau")) return Math.clamp(t.getInt("Niveau"), 1, NIVEAU_MAX);
-        for (Fiche f : DEFAUTS) if (f.item().equals(item)) return f.niveau();
-        return NIVEAU_MAX;
+        Fiche f = DEFAUTS.get(item);
+        return f == null ? NIVEAU_MAX : f.niveau();
     }
 
-    /** Lit et nettoie : valeurs bornées, un objet et un butin une seule fois. */
+    /** Celles d'un admin d'abord, puis celles du mod, à leur place même si un admin les a changées. */
     private static List<Fiche> read(CompoundTag tag) {
-        List<Fiche> out = new ArrayList<>();
-        Set<String> vus = new HashSet<>();
+        Map<String, Fiche> changees = changees(tag);
+        Set<String> retirees = new HashSet<>();
+        if (tag.getBoolean("Differences")) tag.getList("Retirees", Tag.TAG_STRING).forEach(t -> retirees.add(t.getAsString()));
+        else retirees.addAll(ANCIENS);
+        List<Fiche> base = new ArrayList<>();
+        for (Fiche f : DEFAUTS.values()) {
+            Fiche c = changees.remove(f.item());
+            if (c != null) base.add(c);
+            else if (!retirees.contains(f.item())) base.add(f);
+        }
+        List<Fiche> out = new ArrayList<>(changees.values());
+        out.addAll(base);
+        return out;
+    }
+
+    /** Lit et nettoie les fiches écrites : valeurs bornées, un objet et un butin une seule fois. */
+    private static Map<String, Fiche> changees(CompoundTag tag) {
+        Map<String, Fiche> out = new LinkedHashMap<>();
         for (Tag e : tag.getList("Fiches", Tag.TAG_COMPOUND)) {
             CompoundTag t = (CompoundTag) e;
             String item = t.getString("Item");
-            if (out.size() >= MAX_FICHES || !valide(item) || !vus.add(item)) continue;
+            if (out.size() >= MAX_FICHES || !valide(item) || out.containsKey(item)) continue;
             List<Butin> l = new ArrayList<>();
             Set<String> dedans = new HashSet<>();
             for (Tag be : t.getList("Butins", Tag.TAG_COMPOUND)) {
@@ -282,8 +342,8 @@ public final class Demontage {
             }
             CompoundTag g = t.getCompound("Gestes");
             List<Geste> gestes = GESTES.stream().filter(n -> g.getInt(n) > 0).map(n -> new Geste(n, Math.min(g.getInt(n), MAX_FOIS))).toList();
-            out.add(new Fiche(item, Math.clamp(t.getInt("Reussite"), 1, 100), Math.clamp(t.getInt("Temps"), Composants.MIN_TEMPS, Composants.MAX_TEMPS), List.copyOf(l), gestes, niveau(t, item)));
+            out.put(item, new Fiche(item, Math.clamp(t.getInt("Reussite"), 1, 100), Math.clamp(t.getInt("Temps"), Composants.MIN_TEMPS, Composants.MAX_TEMPS), List.copyOf(l), gestes, niveau(t, item)));
         }
-        return List.copyOf(out);
+        return out;
     }
 }

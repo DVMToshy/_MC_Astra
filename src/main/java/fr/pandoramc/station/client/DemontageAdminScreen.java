@@ -106,12 +106,49 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
 
     @Override
     int liste() {
-        return 158;
+        return 168;
     }
 
+    /** Des centaines d'objets : une recherche au-dessus, et seules les lignes visibles sont dessinées. */
     @Override
-    int maximum() {
-        return Demontage.MAX_FICHES;
+    void renderListe(GuiGraphics g, int mx, int my) {
+        int x = x0() + 6, w = liste() - 12, y = top() + 3, debut = top() + 41, h = bottom() - debut;
+        champ(g, x, y, w, mx, my);
+        bouton(g, x, y + 19, w, mx, my);
+        String s = simplifier(recherche.value());
+        List<Fiche> l = s.isEmpty() ? fiches : fiches.stream().filter(q -> simple(q.nom()).contains(s)).toList();
+        int total = l.size() * LIGNE;
+        listeScroll = Math.clamp(listeScroll, 0, Math.max(0, total - h));
+        g.enableScissor(x0(), debut, x0() + liste(), bottom());
+        for (int i = listeScroll / LIGNE; i < l.size() && debut - listeScroll + i * LIGNE < bottom(); i++) ligne(g, l.get(i), x, debut - listeScroll + i * LIGNE, w, debut, mx, my);
+        if (l.isEmpty()) g.drawString(font, Ui.modern("Rien ne correspond"), x + 4, debut + 5, 0xFF8A8E95, false);
+        g.disableScissor();
+        if (total > h) {
+            int b = Math.max(12, h * h / total), by = debut + (h - b) * listeScroll / (total - h);
+            g.fill(x0() + liste() - 4, by, x0() + liste() - 2, by + b, 0x50FFFFFF);
+        }
+    }
+
+    private void bouton(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        pill(g, Ui.modernBold(ajout()[0]), x, y, w, 16, SystemsScreen.in(mx, my, x, y, w, 16) ? 0x30FFFFFF : 0x1CFFFFFF, 0xFF9FE3BF);
+        vis(x, y, w, 16, () -> {
+            recherche.setValue("");
+            ajouter();
+        });
+    }
+
+    private void ligne(GuiGraphics g, Fiche q, int x, int y, int w, int debut, int mx, int my) {
+        int haut = Math.max(y, debut), bas = Math.min(y + LIGNE - 1, bottom());
+        if (bas <= haut) return;
+        boolean on = f == q;
+        if (on || SystemsScreen.in(mx, my, x, haut, w, bas - haut)) Ui.smoothRound(g, x, y, w, LIGNE - 1, 5, on ? 0x34FFFFFF : 0x18FFFFFF);
+        g.renderItem(q.icone, x + 2, y + 1);
+        g.drawString(font, Ui.modern(SystemsScreen.fit(font, q.nom(), w - 24)), x + 21, ty(y, LIGNE - 1), on ? Ui.TEXT : 0xFFB4B8BE, false);
+        vis(x, haut, w, bas - haut, () -> {
+            f = q;
+            scroll = 0;
+            suppressionAt = -10000;
+        });
     }
 
     @Override
@@ -163,7 +200,7 @@ final class DemontageAdminScreen extends ComposantsAdminScreen {
         }
         y = miniJeu(g, q, x, y + 4, w, mx, my);
         int bx = x;
-        Demontage.Fiche base = Demontage.defauts().stream().filter(d -> d.item().equals(q.item)).findFirst().orElse(null);
+        Demontage.Fiche base = Demontage.base(q.item);
         if (base != null) bx += bouton(g, "Réglage de base", Ui.TEXT, bx, y, mx, my, () -> change(() -> {
             f = fiche(base);
             fiches.set(fiches.indexOf(q), f);

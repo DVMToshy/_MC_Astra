@@ -60,6 +60,7 @@ public class PandoraMCClient {
         fr.pandoramc.peche.Peche.pris = fr.pandoramc.peche.client.PecheHud::pris;
         NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.PecheRendu.class);
         NeoForge.EVENT_BUS.register(fr.pandoramc.peche.client.PecheHud.class);
+        fr.pandoramc.armes.client.MeleeRendu.register();
         // Chaises et lits : joueurs assis ou allongés.
         fr.pandoramc.assise.client.AssiseClient.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.tente.client.TenteClient.class);
@@ -234,6 +235,7 @@ public class PandoraMCClient {
                     player.addLayer(new fr.pandoramc.armes.client.ArbaleteRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.JavelotRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.peche.client.PecheRendu.Couche(player));
+                    player.addLayer(new fr.pandoramc.armes.client.MeleeRendu.Couche(player));
                     player.addLayer(new fr.pandoramc.armes.client.MontageClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.atelier.client.AtelierClient.OutilLayer(player));
                     player.addLayer(new fr.pandoramc.blessures.client.SoinsAnimations.AutreMainLayer(player));

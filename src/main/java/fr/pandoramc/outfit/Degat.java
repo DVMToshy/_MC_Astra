@@ -73,6 +73,8 @@ public enum Degat {
 
     @Nullable
     public static Degat deBase(ItemStack stack) {
+        fr.pandoramc.armes.Melee melee = fr.pandoramc.armes.Melee.de(stack);
+        if (melee != null) return melee.contondant ? CONTONDANT : TRANCHANT;
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
         if (id.equals("marteau") || id.equals("matraque") || stack.getItem() instanceof MaceItem) return CONTONDANT;
         if (stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem

@@ -180,6 +180,7 @@ public class PandoraMC {
         // Pêche : cannes, lignes, poissons, records (F6 › Systèmes › Pêche).
         fr.pandoramc.peche.Peche.register(modEventBus);
         NeoForge.EVENT_BUS.register(fr.pandoramc.peche.Peche.class);
+        NeoForge.EVENT_BUS.register(fr.pandoramc.armes.Melee.class);
         // Labo : machines, mini-jeux et hallucinations du parcours des champignons lumineux.
         fr.pandoramc.labo.Labo.register(modEventBus);
         // Livres tutoriels (guide_<nom>).

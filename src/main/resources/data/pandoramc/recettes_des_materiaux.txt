@@ -1,0 +1,180 @@
+# Recettes de base des tables : objet, nombre obtenu, secondes, ingrédients. Un admin les change dans F6.
+# Fichier généré depuis le dossier du projet « craft-par-defaut ».
+
+[forge]
+lingot_d_acier 4 24 ferraille*8 sac_de_charbon*1
+barre_d_acier 1 8 lingot_d_acier*1
+lame_brute 1 10 barre_d_acier*2
+lame_de_ressort 1 14 barre_d_acier*3 huile*1
+lingot_de_cuivre 1 18 fil_electrique*6
+tube_d_aluminium 1 12 chute_de_tole*3
+lingot_de_plomb 1 14 balle_usagee*4
+eclats_de_verre 2 14 minecraft:sand*4
+plaque_de_verre 1 12 eclats_de_verre*3
+tole_d_acier 1 8 lingot_d_acier*1
+plaque_de_fer 1 10 lingot_d_acier*2
+plaque_de_cuivre 1 8 lingot_de_cuivre*1
+tuyau_en_metal 1 8 lingot_d_acier*1
+clous 8 8 lingot_d_acier*1
+ecrous 4 8 lingot_d_acier*1
+boucle_metallique 3 8 lingot_d_acier*1
+chaine 1 8 lingot_d_acier*1
+charniere 2 12 lingot_d_acier*1 vis*2
+sac_de_charbon 1 20 buche*6 toile_epaisse*1
+plaque_balistique 1 16 plaque_de_fer*2 fibre_balistique*2 colle*1
+
+[mecanicien]
+ferraille 1 10 ferraille_rouillee*2
+chute_de_tole 2 8 tole_d_acier*1
+vis 8 8 barre_d_acier*1
+boite_de_clous 1 35 clous*16 chute_de_tole*1
+boite_de_vis 1 35 vis*16 chute_de_tole*1
+boite_d_ecrous 1 31 ecrous*12 chute_de_tole*1
+ressort 3 8 barre_d_acier*1
+engrenage 2 8 plaque_de_fer*1
+roulement_a_billes 1 10 barre_d_acier*1 graisse_animale*1
+poulie 1 10 tube_d_aluminium*1 roulement_a_billes*1
+courroie 1 10 caoutchouc*2
+joint_en_caoutchouc 4 8 caoutchouc*1
+bobine_de_fil_de_fer 1 8 barre_d_acier*1
+fil_electrique 4 10 lingot_de_cuivre*1 granules_de_plastique*1
+robinet 1 12 plaque_de_cuivre*1 joint_en_caoutchouc*1 ecrous*1
+mecanisme_de_montre 1 14 engrenage*2 ressort*1 vis*1
+petit_moteur_electrique 1 16 aimant*1 fil_electrique*3 roulement_a_billes*1
+alternateur 1 22 petit_moteur_electrique*1 aimant*2 fil_electrique*4 plaque_de_fer*1
+ventilateur 1 18 petit_moteur_electrique*1 chute_de_tole*3 vis*2
+burette 1 12 chute_de_tole*2 huile*1
+bouteille_de_gaz 1 16 tole_d_acier*3 robinet*1 joint_en_caoutchouc*1
+siphon_a_carburant 1 14 tuyau_en_caoutchouc*2 joint_en_caoutchouc*1 pompe_main*1
+pompe_main 1 18 tuyau_en_metal*2 joint_en_caoutchouc*1 ressort*1 vis*2
+jerrican_vide 1 14 tole_d_acier*2 joint_en_caoutchouc*1 teinture_rouge*1
+jerrican_olive_vide 1 14 tole_d_acier*2 joint_en_caoutchouc*1 teinture_verte*1
+seau_vide 1 10 tole_d_acier*1 bobine_de_fil_de_fer*1
+cadenas 1 14 lingot_d_acier*1 ressort*1 vis*2
+cle_ancienne 1 8 lingot_d_acier*1
+cle_cadenas 1 8 chute_de_tole*1
+cle_coffre 1 8 lingot_d_acier*1
+cle_losange 1 8 chute_de_tole*1
+cle_maison 1 8 chute_de_tole*1
+cle_porte_cle 1 10 chute_de_tole*1 chaine*1
+cle_prison 1 8 lingot_d_acier*1
+cle_securite 1 10 chute_de_tole*1 plastique_dur*1
+cle_trefle 1 8 chute_de_tole*1
+cle_voiture 1 12 chute_de_tole*1 plastique_dur*1 composants_electroniques*1
+tournevis 1 10 barre_d_acier*1 manche_en_bois*1
+ciseaux 1 10 lame_brute*1 vis*1
+lame_de_rasoir 2 8 chute_de_tole*1
+pince_a_epiler 1 8 chute_de_tole*1
+aiguille 4 8 chute_de_tole*1
+pointe_de_fleche 4 10 griffe_de_fossoyeur*2
+
+[menuisier]
+buche 2 8 minecraft:oak_log*1
+planche 2 8 buche*1
+manche_en_bois 2 8 planche*1
+panneau_de_bois 1 14 planche*3 colle*1
+boutons 6 8 bois_de_cerf*1
+pointe_de_fleche 3 8 defense_de_sanglier*1
+colle 2 16 patte_de_lievre*2 patte_de_raton_laveur*2 bouteille_eau*1
+fibres_vegetales 2 10 tige_de_ronce*2
+aiguille 3 10 croc_vegetal*2
+
+[fortune]
+resine 1 12 ecorce_de_bouleau*3
+fibres_vegetales 2 12 feuille_d_ortie*3
+corde 1 12 fibres_vegetales*3
+caoutchouc 3 8 pneu*1
+elastique 3 8 caoutchouc*1
+tuyau_en_caoutchouc 1 10 caoutchouc*2
+granules_de_plastique 3 8 bidon_de_javel*1
+plastique_dur 1 10 granules_de_plastique*2
+plexiglas 1 12 granules_de_plastique*3
+plaque_de_mousse 1 12 granules_de_plastique*2 colle*1
+ruban_adhesif 2 10 tissu*1 resine*1
+sac_de_ciment 1 24 minecraft:clay_ball*4 minecraft:gravel*4 toile_epaisse*1
+seau_de_platre 1 18 seau_vide*1 minecraft:clay_ball*4 bouteille_eau*1
+filtre_de_masque 1 12 charbon_actif*1 tissu*1 plastique_dur*1
+pneu 1 16 caoutchouc*4 bobine_de_fil_de_fer*1
+boutons 3 8 os*1
+fermeture_eclair 1 10 chute_de_tole*1 tissu*1
+bande_reflechissante 2 12 tissu*1 eclats_de_verre*1 teinture_jaune*1
+bande_agrippante 2 10 tissu*1 granules_de_plastique*1
+fibre_balistique 1 16 toile_epaisse*3 resine*2
+fourrure 4 10 peau_d_ours*1 tanin*1
+bache 1 12 peau_de_castor*2 graisse_animale*1
+sangle 3 10 peau_de_sanglier*1 tanin*1
+feutre 1 12 peau_de_lievre*2 poils_urticants*1
+lacets 2 12 peau_de_mulot*2 tanin*1
+bobine_de_fil 2 10 soie_de_chenille*2
+ouate 2 12 touffe_de_mousse*2 queue_de_raton_laveur*1
+aiguille 3 8 epines_de_chenille*1
+pointe_de_fleche 4 10 griffe_d_ours*2
+colle 2 10 queue_de_castor*1 bouteille_eau*1
+couteau_de_chasse 1 12 machoire_de_veilleur*1 manche_en_bois*1 lacets*1
+charbon_actif 2 14 polypore*3 sel*1
+extrait_de_plantes 1 14 fleur_de_chardon*2 goutte_de_parasol*1 bouteille_eau*1
+teinture_rouge 2 14 petale_de_braise*3 bouteille_eau*1
+teinture_bleue 2 12 clochette_fantome*2 bouteille_eau*1
+teinture_blanche 2 14 feuille_de_lys*3 bouteille_eau*1
+teinture_noire 2 12 tige_calcinee*2 bouteille_eau*1
+teinture_verte 2 14 crosse_de_fougere*3 bouteille_eau*1
+
+[couture]
+bobine_de_fil 2 12 fibres_vegetales*3
+tissu 1 10 bobine_de_fil*2
+toile_epaisse 1 12 tissu*2 bobine_de_fil*1
+toile_de_jean 1 12 tissu*2 teinture_bleue*1
+toile_camouflage 2 14 toile_epaisse*2 teinture_verte*1 teinture_noire*1
+bache 1 10 toile_epaisse*1 resine*1
+feutre 1 10 laine*2
+ouate 2 12 quenouille*3
+sangle 2 10 toile_epaisse*1 bobine_de_fil*1
+lacets 1 10 bobine_de_fil*2
+boutons 3 8 corne_de_chenille*1
+aiguille 2 10 incisives_de_rat*2
+fibre_balistique 1 12 cuir_veilleur*2 bobine_de_fil*1
+corde 1 16 queue_de_rat*2 queue_de_mulot*2 bobine_de_fil*1
+surv_collier_dents 1 14 croc_de_loup*3 lacets*1
+fibres_vegetales 3 10 tige_de_liane*2
+
+[pharmacie]
+tissu 1 12 tissu_sale*2 bouteille_eau*1
+colle 2 12 resine*2 bouteille_eau*1
+tanin 2 12 ecorce_de_bouleau*2 bouteille_eau*1
+cuir_tanne 3 10 peau_de_cerf*1 tanin*1
+fourrure 3 10 peau_de_loup*1 tanin*1
+charbon_actif 3 10 sac_de_charbon*1 sel*1
+alcool_pur 2 10 gnole*2
+extrait_de_plantes 1 16 fleur_de_pissenlit*2 feuille_d_ortie*2 bouteille_eau*1
+penicilline 1 14 pain*2 champignon*1 bouteille_eau*1
+poudre_a_canon 3 10 charbon_actif*1 fumier*1
+baton_vert 2 10 plastique_dur*1 glande_luisante*1
+baton_bleu 2 12 plastique_dur*1 bulbe_lumineux*2
+baton_orange 2 12 plastique_dur*1 fleur_de_braise*2
+dose_d_engrais_chimique 8 10 viande_mutante*1 doigt_de_veilleur*1
+filtre_de_masque 1 14 peau_de_vesse*2 charbon_actif*1 tissu*1
+plaque_de_mousse 1 14 tranche_de_parasol*2 pied_de_champignon*2
+
+[electronique]
+aimant 1 16 lingot_d_acier*1 fil_electrique*3 pile*1
+ampoule 2 14 eclats_de_verre*2 fil_electrique*1 chute_de_tole*1
+antenne 1 10 tube_d_aluminium*1 fil_electrique*1
+circuit_electrique 1 14 plastique_dur*1 composants_electroniques*2 fil_electrique*1
+circuit_imprime 1 20 plastique_dur*1 composants_electroniques*3 fil_electrique*2 etain_a_souder*1
+circuit_avance 1 22 circuit_imprime*1 composants_electroniques*4 condensateur*2 etain_a_souder*1
+etain_a_souder 2 10 chute_de_tole*1 lingot_de_plomb*1
+condensateur 1 12 chute_de_tole*1 fil_electrique*1 feuille*1
+led 2 10 composants_electroniques*1 plexiglas*1
+resistance_chauffante 1 10 bobine_de_fil_de_fer*1 fil_electrique*1
+clavier_a_touches 1 12 plastique_dur*1 circuit_electrique*1 caoutchouc*1
+ecran_lcd 1 14 plaque_de_verre*1 led*2 circuit_imprime*1
+fusible 2 10 eclats_de_verre*1 fil_electrique*1
+interrupteur 1 12 plastique_dur*1 chute_de_tole*1 fil_electrique*1
+haut_parleur 1 12 aimant*1 fil_electrique*1 feuille*1
+pile 2 12 chute_de_tole*1 charbon_actif*1 sel*1
+batterie_de_voiture 1 18 plastique_dur*2 lingot_de_plomb*3 glande_acide*1
+composants_electroniques 1 12 lingot_de_cuivre*1 plastique_dur*1 eclats_de_verre*1
+
+[munitions]
+douille_vide 4 8 plaque_de_cuivre*1
+amorce 4 10 chute_de_tole*1 poudre_a_canon*1

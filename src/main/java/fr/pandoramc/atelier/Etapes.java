@@ -192,10 +192,17 @@ public final class Etapes {
     private static Matiere principale(Dossier d, Recette r) {
         List<Matiere> l = r.ingredients().stream().map(i -> Matiere.de(i.item())).filter(Matiere::forme).toList();
         Matiere metier = defaut(d);
+        // au laboratoire on broie et on chauffe l'écorce ou la canette, on ne les scie pas
+        if (d == Dossier.PHARMACIE) l = l.stream().filter(m -> m != Matiere.BOIS && m != Matiere.BRANCHE && m != Matiere.TOLE).toList();
         if (l.contains(metier)) return metier;
         if (metier == Matiere.BOIS && l.contains(Matiere.BRANCHE)) return Matiere.BRANCHE;
         if (metier == Matiere.TISSU && l.contains(Matiere.CUIR)) return Matiere.CUIR;
         return l.isEmpty() ? null : l.get(0);
+    }
+
+    /** Un outil ou une arme qui coupe. */
+    public static boolean coupe(String item) {
+        return Matiere.lame(item);
     }
 
     /** Les ingrédients de cette matière, autant de fois qu'il en faut (trois au plus). */

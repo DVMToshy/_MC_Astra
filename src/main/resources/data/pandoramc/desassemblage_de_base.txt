@@ -1,0 +1,1444 @@
+# Ce que rend chaque objet à la table de désassemblage : objet, niveau, réussite en %, secondes, pièces. Un admin les change dans F6.
+boite_de_clous 1 95 4 clous*12 chute_de_tole*1/50
+boite_de_vis 1 95 4 vis*12 chute_de_tole*1/50
+boite_d_ecrous 1 95 4 ecrous*9 chute_de_tole*1/50
+circuit_electrique 2 75 6 composants_electroniques*1/80 etain_a_souder*1/25
+circuit_imprime 2 70 7 composants_electroniques*2/75 etain_a_souder*1/40
+circuit_avance 2 65 8 composants_electroniques*4/80 condensateur*1/75 etain_a_souder*1/60
+batterie_de_voiture 2 75 8 lingot_de_plomb*2/85 plastique_dur*1/60
+cm_toaster 1 80 6 resistance_chauffante*1/80 chute_de_tole*2/70 ressort*1/40
+jerrican_vide 1 90 5 tole_d_acier*1/80 joint_en_caoutchouc*1/40
+ferraille_rouillee 1 90 4 chute_de_tole*1/25
+pneu 1 90 6 caoutchouc*2/85
+bouteille_vide 1 95 3 eclats_de_verre*1/80
+peau_d_ours 1 80 9 fourrure*2/90 cuir_tanne*1/70
+peau_de_loup 1 80 7 fourrure*1/90 cuir_tanne*1/50
+peau_de_cerf 1 85 7 cuir_tanne*2/85
+peau_de_sanglier 1 80 7 cuir_tanne*2/75
+peau_de_castor 1 85 6 fourrure*1/80 cuir_tanne*1/50
+peau_de_lievre 1 85 5 fourrure*1/70
+peau_de_mulot 1 85 4 cuir_tanne*1/15
+cuir_veilleur 2 70 10 cuir_tanne*3/85
+bois_de_cerf 1 90 5 os*2/90
+coffre_fort_petit_delabre 1 70 9 plaque_de_fer*1/80 tole_d_acier*1/70 charniere*1/60
+coffre_fort_ancien_delabre 1 70 10 plaque_de_fer*2/80 tole_d_acier*1/70 engrenage*1/60
+coffre_fort_bureau_delabre 1 70 10 plaque_de_fer*2/80 tole_d_acier*1/70 charniere*1/60
+coffre_fort_armoire_delabre 1 70 12 plaque_de_fer*3/80 tole_d_acier*2/80 charniere*2/70
+coffre_fort_banque_delabre 1 65 14 plaque_de_fer*4/80 tole_d_acier*2/80 engrenage*2/70
+caisse_enregistreuse_cassee 1 75 8 tole_d_acier*1/80 ressort*1/70 clavier_a_touches*1/30
+draisine 1 60 18 tole_d_acier*3/80 ferraille*4/85 roulement_a_billes*2/70 tuyau_en_metal*1/70
+grand_verre_casse 1 95 3 eclats_de_verre*2/80
+verre_casse 1 95 3 eclats_de_verre*1/80
+carafe_casse 1 95 3 eclats_de_verre*3/80
+verre_a_milkshake_casse 1 95 3 eclats_de_verre*2/80
+flute_a_champagne_casse 1 95 3 eclats_de_verre*1/80
+verre_a_vin_casse 1 95 3 eclats_de_verre*1/80
+petit_verre_casse 1 95 3 eclats_de_verre*1/80
+chope_casse 1 95 3 eclats_de_verre*2/80
+lame_brute 1 80 5 barre_d_acier*1/90
+lame_de_ressort 1 80 6 barre_d_acier*2/75
+plaque_de_verre 1 80 6 eclats_de_verre*2/75
+plaque_balistique 2 70 6 plaque_de_fer*1/90 fibre_balistique*1/90
+roulement_a_billes 1 80 5 barre_d_acier*1/50
+poulie 1 80 6 tube_d_aluminium*1/50 roulement_a_billes*1/50
+courroie 1 80 5 caoutchouc*1/90
+robinet 1 80 7 plaque_de_cuivre*1/50 joint_en_caoutchouc*1/50 ecrous*1/50
+mecanisme_de_montre 1 80 7 engrenage*1/90 ressort*1/50 vis*1/50
+petit_moteur_electrique 1 80 8 fil_electrique*2/75 aimant*1/50 roulement_a_billes*1/50
+alternateur 2 70 9 fil_electrique*2/90 aimant*1/90 petit_moteur_electrique*1/50 plaque_de_fer*1/50
+burette 1 80 5 chute_de_tole*1/90
+bouteille_de_gaz 1 80 8 tole_d_acier*2/75 robinet*1/50 joint_en_caoutchouc*1/50
+siphon_a_carburant 1 80 7 tuyau_en_caoutchouc*1/90 joint_en_caoutchouc*1/50 pompe_main*1/50
+pompe_main 1 80 8 tuyau_en_metal*1/90 vis*1/90 joint_en_caoutchouc*1/50 ressort*1/50
+jerrican_olive_vide 1 80 6 tole_d_acier*1/90 joint_en_caoutchouc*1/50
+cadenas 1 80 7 vis*1/90 lingot_d_acier*1/50 ressort*1/50
+cle_voiture 2 70 7 chute_de_tole*1/50 plastique_dur*1/50 composants_electroniques*1/50
+tournevis 1 80 6 barre_d_acier*1/50 manche_en_bois*1/50
+ciseaux 1 80 6 lame_brute*1/50 vis*1/50
+panneau_de_bois 1 80 6 planche*2/75
+tuyau_en_caoutchouc 1 80 5 caoutchouc*1/90
+filtre_de_masque 1 80 6 tissu*1/50 plastique_dur*1/50
+aimant 1 80 8 fil_electrique*2/75 lingot_d_acier*1/50 pile*1/50
+antenne 1 80 6 tube_d_aluminium*1/50 fil_electrique*1/50
+condensateur 1 80 6 chute_de_tole*1/50 fil_electrique*1/50
+resistance_chauffante 1 80 6 bobine_de_fil_de_fer*1/50 fil_electrique*1/50
+clavier_a_touches 2 70 7 plastique_dur*1/50 circuit_electrique*1/50 caoutchouc*1/50
+ecran_lcd 2 70 7 led*1/90 plaque_de_verre*1/50 circuit_imprime*1/50
+interrupteur 1 80 7 plastique_dur*1/50 chute_de_tole*1/50 fil_electrique*1/50
+haut_parleur 1 80 6 aimant*1/50 fil_electrique*1/50
+arc_rudimentaire 1 80 5 corde_d_arc*1/50
+arc_de_survivant 1 80 7 planche*1/90 corde_d_arc*1/50 cuir_tanne*1/50
+arbalete 2 70 11 vis*2/90 planche*1/90 crosse_en_bois*1/50 lame_de_ressort*1/50 corde_d_arc*1/50 mecanisme_de_detente*1/50
+crosse_en_bois 1 80 7 planche*2/75 vis*1/90
+matraque 1 80 6 buche*1/50 cuir_tanne*1/50
+planche_cloutee 1 80 8 clous*3/90 planche*1/50
+corde_d_arc 1 80 6 tendons*1/90 bobine_de_fil*1/50
+lance_couteau 1 80 7 manche_en_bois*1/90 couteau_de_cuisine*1/50 corde*1/50
+lance_tournevis 1 80 7 manche_en_bois*1/90 tournevis*1/50 ruban_adhesif*1/50
+arc_a_poulies_bois 1 80 6 arc_a_poulies*1/50 toile_camouflage*1/50
+arc_a_poulies_desert 1 80 5 arc_a_poulies*1/50
+arc_a_poulies_foret 1 80 5 arc_a_poulies*1/50
+arc_a_poulies_neige 1 80 5 arc_a_poulies*1/50
+arc_a_poulies_nuit 1 80 5 arc_a_poulies*1/50
+arc_a_poulies_rouille 1 80 5 arc_a_poulies*1/50
+arc_a_poulies 1 80 11 vis*2/90 tube_d_aluminium*2/75 poulie*1/90 corde_d_arc*1/50 organes_de_visee*1/50
+arc_de_ferraille 1 80 8 lame_de_ressort*1/90 ferraille*1/90 corde_d_arc*1/50 ruban_adhesif*1/50
+arbalete_de_ferraille 2 70 9 ferraille*2/75 lame_de_ressort*1/90 corde_d_arc*1/50 mecanisme_de_detente*1/50
+javelot 1 80 6 barre_d_acier*1/90 lame_brute*1/50
+couteau_de_cuisine 1 80 6 lame_brute*1/50 manche_en_bois*1/50
+hache_d_incendie 1 80 7 lame_brute*2/75 manche_en_bois*1/90
+marteau 1 80 6 lingot_d_acier*1/90 manche_en_bois*1/50
+batte_barbelee 1 80 7 clous*3/90 buche*1/50 bobine_de_fil_de_fer*1/50
+masse_a_engrenage 1 80 7 engrenage*1/90 tuyau_en_metal*1/50 ecrous*1/90
+poings_cloutes 1 80 6 clous*2/90 cuir_tanne*1/90 plaque_de_fer*1/50
+fleau_a_cadenas 1 80 7 chaine*1/90 manche_en_bois*1/50 cadenas*1/50 clous*2/90
+hache_a_lame_de_scie 1 80 7 manche_en_bois*1/90 tole_d_acier*1/90 ecrous*1/90 bobine_de_fil_de_fer*1/50
+machette 1 80 7 lame_brute*1/90 vis*2/90 manche_en_bois*1/50
+faucille 1 80 6 lame_brute*1/50 manche_en_bois*1/50 corde*1/50
+pelle_affutee 1 80 6 tole_d_acier*1/90 manche_en_bois*1/90 vis*1/90
+masse_de_chantier 1 80 7 lingot_d_acier*2/90 manche_en_bois*1/90
+pied_de_biche 1 80 5 barre_d_acier*1/90
+scie 1 80 7 tole_d_acier*1/90 vis*1/90 manche_en_bois*1/50
+cle_a_molette 1 80 6 lingot_d_acier*1/90 vis*1/50
+metre_ruban 1 80 7 plastique_dur*1/50 chute_de_tole*1/50 ressort*1/50
+polaroid 2 70 9 plastique_dur*1/90 plaque_de_verre*1/50 ressort*1/50 circuit_electrique*1/50 pile*1/50
+livre_de_recettes 1 80 6 cuir_tanne*1/50 bobine_de_fil*1/50
+livre_comptes 1 80 6 cuir_tanne*1/50 bobine_de_fil*1/50
+bocal 1 80 6 plaque_de_verre*1/50 chute_de_tole*1/50
+ouvre_boite 1 80 6 chute_de_tole*1/90 vis*1/50
+cartouche_filtrante 1 80 6 tissu*1/50 plastique_dur*1/50
+arrosoir 1 80 6 tole_d_acier*1/90 tuyau_en_metal*1/50
+lance_d_arrosage 1 80 7 tuyau_en_caoutchouc*2/75 robinet*1/50
+verre 1 80 5 eclats_de_verre*1/90
+grand_verre 1 80 6 eclats_de_verre*2/75
+petit_verre 1 80 5 eclats_de_verre*1/50
+verre_a_milkshake 1 80 6 eclats_de_verre*2/75
+verre_a_vin 1 80 5 eclats_de_verre*1/90
+flute_a_champagne 1 80 5 eclats_de_verre*1/90
+chope 1 80 6 eclats_de_verre*2/90
+carafe 1 80 7 eclats_de_verre*3/75
+gamelle_militaire 1 80 5 tole_d_acier*1/50
+marmite 1 80 7 tole_d_acier*2/90 lingot_d_acier*1/50
+poele 1 80 6 tole_d_acier*1/90 manche_en_bois*1/50
+planche_a_decouper 1 80 5 planche*1/90
+planche_a_decouper_blanche 1 80 5 plastique_dur*1/90
+planche_a_decouper_noire 1 80 5 plastique_dur*1/90
+sacoche 1 80 8 toile_epaisse*1/90 sangle*1/50 boucle_metallique*1/50 bobine_de_fil*1/50
+petit_sac_a_dos 1 90 9 toile_epaisse*2/75 sangle*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+sac_a_dos 1 80 10 toile_epaisse*2/90 sangle*1/90 fermeture_eclair*1/90 boucle_metallique*1/50 bobine_de_fil*1/50
+grand_sac_de_randonnee 1 90 13 toile_epaisse*3/90 sangle*2/90 fermeture_eclair*1/90 boucle_metallique*1/90 bobine_de_fil*1/90 tube_d_aluminium*1/50
+tshirt_haven_haut 1 80 6 tissu*1/90 bobine_de_fil*1/50
+tshirt_vertigo_haut 1 80 6 tissu*1/90 bobine_de_fil*1/50
+tshirt_orbite_haut 1 80 6 tissu*1/90 bobine_de_fil*1/50
+tshirt_orbite_noir_haut 1 80 6 tissu*1/90 bobine_de_fil*1/50
+tshirt_orbite_blanc_haut 1 80 6 tissu*1/90 bobine_de_fil*1/50
+tshirt_solene_haut 1 80 6 tissu*1/90 bobine_de_fil*1/50
+jean_noir_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+jean_bleu_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+jean_orbite_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+baskets_blanches_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+baskets_rouges_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+pansement_compressif 1 80 7 tissu*1/50 elastique*1/50 bande_agrippante*1/50
+garrot 1 80 7 sangle*1/50 boucle_metallique*1/50 manche_en_bois*1/50
+attelle 1 80 6 bandage*1/90 planche*1/50
+kit_de_suture 1 80 7 aiguille*1/50 bobine_de_fil*1/50 pince_medicale*1/50
+trousse_de_soins 1 90 9 bandage*1/90 pansement*1/90 toile_epaisse*1/50 fermeture_eclair*1/50 compresses*1/50
+scalpel 1 80 6 lame_de_rasoir*1/50 chute_de_tole*1/50
+pince_medicale 1 80 6 chute_de_tole*1/90 vis*1/50
+ciseaux_medicaux 1 80 6 chute_de_tole*1/90 vis*1/50
+seringue 1 80 7 plastique_dur*1/50 aiguille*1/50 joint_en_caoutchouc*1/50
+lampe_torche 1 80 8 pile*1/90 plastique_dur*1/50 ampoule*1/50 interrupteur*1/50
+lampe_frontale 2 70 9 led*1/90 plastique_dur*1/50 pile*1/50 elastique*1/50 interrupteur*1/50
+lampe_dynamo 2 70 8 plastique_dur*1/50 ampoule*1/50 petit_moteur_electrique*1/50 engrenage*1/50
+torche_coudee 1 80 8 pile*1/90 plastique_dur*1/50 ampoule*1/50 interrupteur*1/50
+projecteur 2 70 9 ampoule*2/75 plastique_dur*1/90 batterie_de_voiture*1/50 interrupteur*1/50
+lanterne_camping 2 70 10 led*2/75 pile*1/90 plastique_dur*1/50 plexiglas*1/50 interrupteur*1/50
+lampe_fortune 1 80 7 ampoule*1/50 pile*1/50 fil_electrique*1/50
+bougie_conserve 1 80 5 bobine_de_fil*1/50
+briquet 1 80 6 chute_de_tole*1/90 bobine_de_fil*1/50
+lampe_carbure 1 80 7 plaque_de_cuivre*1/90 robinet*1/50 joint_en_caoutchouc*1/50
+bac_en_bois 1 80 8 planche*2/90 clous*2/90
+purin_de_fougere 1 80 7 planche*2/90 chute_de_tole*1/90
+sac_suspendu 1 80 6 corde*1/90 bache*1/50
+bidon_goutte_a_goutte 1 80 8 plastique_dur*2/75 tuyau_en_caoutchouc*1/90 joint_en_caoutchouc*1/50
+carre_potager 1 80 14 planche*6/90 clous*4/90
+grand_bac_en_bois 1 80 11 planche*4/90 clous*3/90
+composteur 1 80 11 planche*3/90 clous*3/90 charniere*1/50
+etagere 1 80 11 planche*3/90 clous*3/90 toile_epaisse*1/50
+grande_etagere 1 80 16 planche*6/90 clous*5/90 toile_epaisse*1/90
+table_de_semis 1 80 9 planche*2/90 vis*2/90 panneau_de_bois*1/90
+table_de_greffe 1 80 11 planche*2/90 vis*2/90 panneau_de_bois*1/90 scalpel*1/50 lampe*1/50
+demi_fut 1 80 6 tole_d_acier*2/75
+long_bac_en_tole 1 80 10 tole_d_acier*3/90 vis*3/90
+bac_hydroponique 1 80 10 plastique_dur*3/75 tuyau_en_caoutchouc*1/90 joint_en_caoutchouc*1/50 pompe_main*1/50
+grande_table_hydroponique 2 70 15 plastique_dur*5/75 tuyau_en_caoutchouc*2/90 tuyau_en_metal*2/90 joint_en_caoutchouc*1/90 petit_moteur_electrique*1/50
+asperseur 1 80 7 tuyau_en_metal*1/90 chute_de_tole*1/90 joint_en_caoutchouc*1/90
+brumisateur 2 70 8 plastique_dur*1/90 joint_en_caoutchouc*1/90 petit_moteur_electrique*1/50 tuyau_en_caoutchouc*1/50
+cuve_a_pompe 2 70 10 plastique_dur*3/90 joint_en_caoutchouc*1/90 petit_moteur_electrique*1/50 robinet*1/50
+rampe_goutteurs 1 80 8 joint_en_caoutchouc*2/90 tuyau_en_caoutchouc*2/75
+robinet_d_arrosage 1 80 7 robinet*1/50 tuyau_en_metal*1/50 ecrous*1/50
+reflecteur_solaire 1 80 9 chute_de_tole*2/90 vis*2/90 tuyau_en_metal*1/50
+ampoule_de_fortune 1 80 6 fil_electrique*1/90 ampoule*1/50
+lampe_au_sodium 2 70 11 ampoule*2/75 chute_de_tole*2/75 fil_electrique*2/75 condensateur*1/50
+panneau_led 2 70 11 led*4/90 tube_d_aluminium*1/90 fil_electrique*1/90 circuit_electrique*1/50
+tubes_neon 2 70 8 plaque_de_verre*1/90 chute_de_tole*1/90 fil_electrique*1/90 condensateur*1/50
+petite_cuve_de_pluie 1 80 10 tole_d_acier*3/90 joint_en_caoutchouc*1/90 charniere*1/90 robinet*1/50
+cuve_de_pluie 1 80 16 tole_d_acier*5/90 vis*3/90 joint_en_caoutchouc*2/75 charniere*1/90 robinet*1/50
+grande_cuve_de_pluie 1 80 20 tole_d_acier*8/90 vis*4/90 joint_en_caoutchouc*2/90 charniere*2/90 robinet*1/90
+recuperateur_de_riviere 1 80 12 planche*3/90 tole_d_acier*2/75 roulement_a_billes*1/90 engrenage*1/90 tuyau_en_metal*1/90
+station_de_traitement 2 70 14 tole_d_acier*4/90 tuyau_en_metal*2/90 petit_moteur_electrique*1/90 robinet*1/90 cartouche_filtrante*1/90 circuit_electrique*1/50
+condenseur_d_air 2 70 11 tole_d_acier*2/90 tuyau_en_metal*2/75 ventilateur*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+filtre_a_gravite 1 80 9 tole_d_acier*2/75 cartouche_filtrante*1/50 robinet*1/50 joint_en_caoutchouc*1/50
+filtre_a_eau 1 80 6 plastique_dur*1/90 tissu*1/50
+filet_a_brouillard 1 90 11 fibres_vegetales*4/90 tuyau_en_metal*1/90 corde*1/90 plastique_dur*1/50
+distillateur_solaire 1 80 10 plaque_de_verre*2/75 planche*2/75 bache*1/50 joint_en_caoutchouc*1/50
+recuperateur_eau 1 80 8 plastique_dur*2/75 bache*1/90 corde*1/90
+broyeur_a_manivelle 1 80 9 vis*2/90 tole_d_acier*1/90 engrenage*1/90 manche_en_bois*1/50
+presse_a_pastilles 1 80 10 vis*2/90 plaque_de_fer*2/75 ressort*1/90 barre_d_acier*1/50
+alambic_electrique 2 70 10 plaque_de_cuivre*2/75 resistance_chauffante*1/90 tuyau_en_metal*1/90 fil_electrique*1/90 interrupteur*1/50
+cuve_a_melange 2 70 9 tole_d_acier*2/75 fil_electrique*1/90 petit_moteur_electrique*1/50 interrupteur*1/50
+sechoir_a_claies 1 80 10 planche*3/75 clous*2/90 bobine_de_fil_de_fer*1/90
+defibrillateur_simple 2 70 10 fil_electrique*2/75 plastique_dur*1/90 condensateur*1/90 batterie_de_voiture*1/50 interrupteur*1/50
+defibrillateur_portable 2 70 13 pile*2/90 plastique_dur*2/75 condensateur*2/75 fil_electrique*1/90 circuit_imprime*1/50 ecran_lcd*1/50
+defibrillateur_hopital 2 70 13 condensateur*2/90 fil_electrique*2/90 tole_d_acier*2/75 circuit_avance*1/50 ecran_lcd*1/50 batterie_de_voiture*1/50
+table_de_fortune 1 80 10 clous*3/90 planche*2/90 corde*1/50
+table_de_desassemblage_1 1 80 12 clous*3/90 planche*3/75 chute_de_tole*1/90 marteau*1/50
+forge_fut 1 80 8 tole_d_acier*2/90 tuyau_en_metal*1/50 marteau*1/50
+etabli_d_armes_recup 1 80 12 clous*3/90 planche*2/90 ferraille*2/90 ruban_adhesif*1/50
+etabli_d_armes_caisses 1 80 12 clous*4/90 planche*3/90 tole_d_acier*1/50
+metier_a_tisser 1 80 10 planche*3/90 clous*2/90 corde*1/90
+etabli_menuisier 1 80 13 vis*3/90 planche*2/90 panneau_de_bois*2/75 scie*1/50 marteau*1/50
+table_de_couture 2 70 11 planche*2/90 panneau_de_bois*1/90 aiguille*1/90 engrenage*1/90 petit_moteur_electrique*1/50 ciseaux*1/50
+table_de_pharmacie 1 80 13 vis*3/90 planche*2/90 panneau_de_bois*2/75 plaque_de_verre*1/90 bocal*1/90
+table_a_munitions 1 80 12 vis*3/90 planche*2/75 panneau_de_bois*1/90 plaque_de_fer*1/90 ressort*1/50
+etabli_d_armes_bois 1 80 12 vis*3/90 planche*2/90 panneau_de_bois*2/75 plaque_de_fer*1/50
+etabli 1 80 10 vis*3/90 planche*2/90 panneau_de_bois*1/90
+etabli_mecanicien 1 80 14 vis*4/90 tole_d_acier*2/90 planche*2/75 cle_a_molette*1/50 tournevis*1/50
+etabli_electronique 2 70 13 vis*3/90 tole_d_acier*2/75 panneau_de_bois*1/90 lampe*1/50 resistance_chauffante*1/50 circuit_electrique*1/50
+table_de_desassemblage 1 80 15 vis*4/90 tole_d_acier*3/75 plaque_de_fer*1/90 tournevis*1/50 marteau*1/50 lampe*1/50
+forge_four 1 80 7 tole_d_acier*2/75 ventilateur*1/50
+forge_tuyau 1 80 9 tuyau_en_metal*2/90 tole_d_acier*2/90 ventilateur*1/50
+etabli_d_armes 1 80 12 vis*4/90 tole_d_acier*2/90 plaque_de_fer*1/90 lampe*1/50
+etabli_d_armes_acier 1 80 13 vis*4/90 tole_d_acier*3/90 plaque_de_fer*1/90 lampe*1/50
+etabli_d_armes_machine 2 70 15 vis*4/90 tole_d_acier*3/90 plaque_de_fer*2/75 engrenage*1/90 petit_moteur_electrique*1/50
+machine_a_composants 2 70 17 plaque_de_fer*4/90 tole_d_acier*3/90 engrenage*2/90 roulement_a_billes*2/75 petit_moteur_electrique*1/90 courroie*1/90
+station 2 70 13 vis*3/90 tole_d_acier*3/75 engrenage*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+generateur 2 70 13 tole_d_acier*4/90 tuyau_en_metal*1/90 alternateur*1/50 pieces_moteur_renforcees*1/50 batterie_de_voiture*1/50 circuit_electrique*1/50
+generateur_moyen 2 70 18 tole_d_acier*8/90 tuyau_en_metal*2/90 alternateur*1/90 pieces_moteur_renforcees*1/90 batterie_de_voiture*1/90 circuit_imprime*1/50
+generateur_gros 2 70 20 tole_d_acier*16/90 tuyau_en_metal*4/90 alternateur*2/90 pieces_moteur_renforcees*2/90 batterie_de_voiture*2/90 circuit_avance*1/90
+cuve_depot 1 80 20 tole_d_acier*7/90 vis*6/90 joint_en_caoutchouc*2/90 robinet*1/90
+baril 1 80 7 tole_d_acier*2/90 joint_en_caoutchouc*1/50
+baril_2 1 80 7 tole_d_acier*2/90 joint_en_caoutchouc*1/50
+boite_a_outils 1 80 6 tole_d_acier*1/90 charniere*1/50
+boite_a_outils_bleue 1 80 6 tole_d_acier*1/90 charniere*1/50
+boite_a_outils_jaune 1 80 6 tole_d_acier*1/90 charniere*1/50
+boite_a_outils_coffre 1 80 7 tole_d_acier*2/90 charniere*1/90
+casier 1 80 9 tole_d_acier*2/90 vis*2/90 charniere*1/90
+casier_double 1 80 13 tole_d_acier*4/90 vis*3/90 charniere*2/90
+casier_triple 1 80 17 tole_d_acier*6/90 vis*4/90 charniere*3/90
+trappe_bunker 1 80 13 plaque_de_fer*4/90 charniere*2/90 engrenage*1/90 barre_d_acier*1/90 roulement_a_billes*1/50
+caisse_de_munitions 1 80 6 tole_d_acier*1/90 charniere*1/50
+caisse_de_munitions_danger 1 80 6 tole_d_acier*1/90 charniere*1/50
+caisse_de_munitions_desert 1 80 6 tole_d_acier*1/90 charniere*1/50
+boite_militaire 1 80 7 tole_d_acier*2/75 charniere*1/90
+boite_militaire_desert 1 80 7 tole_d_acier*2/75 charniere*1/90
+boite_militaire_kaki 1 80 7 tole_d_acier*2/75 charniere*1/90
+boite_militaire_medicale 1 80 7 tole_d_acier*2/75 charniere*1/90
+coffre_fort 2 70 12 plaque_de_fer*3/90 tole_d_acier*2/90 charniere*1/90 engrenage*1/90 clavier_a_touches*1/50
+coffre_fort_petit 2 70 10 plaque_de_fer*2/90 tole_d_acier*1/90 charniere*1/90 engrenage*1/50 clavier_a_touches*1/50
+coffre_fort_armoire 2 70 17 plaque_de_fer*5/90 tole_d_acier*3/90 charniere*2/90 engrenage*2/75 clavier_a_touches*1/50
+coffre_fort_bureau 1 80 12 plaque_de_fer*3/75 tole_d_acier*2/75 charniere*1/90 engrenage*1/90 ressort*1/50
+coffre_fort_ancien 1 80 12 plaque_de_fer*3/90 tole_d_acier*2/90 engrenage*2/75 charniere*1/90
+coffre_fort_banque 1 80 19 plaque_de_fer*7/90 tole_d_acier*3/90 charniere*2/90 engrenage*2/90 roulement_a_billes*1/90
+digicode 2 70 8 clavier_a_touches*1/50 circuit_electrique*1/50 pile*1/50 plastique_dur*1/50
+sonnette 1 80 8 interrupteur*1/50 haut_parleur*1/50 pile*1/50 plastique_dur*1/50
+caisse_enregistreuse 2 70 9 tole_d_acier*1/90 clavier_a_touches*1/50 ecran_lcd*1/50 ressort*1/50 circuit_electrique*1/50
+vieille_imprimante 2 70 11 plastique_dur*2/90 engrenage*1/90 petit_moteur_electrique*1/50 circuit_imprime*1/50 ecran_lcd*1/50 cartouche_encre*1/50
+porte_blindee 1 80 13 plaque_de_fer*4/90 charniere*2/75 barre_d_acier*2/75 digicode*1/50
+porte_bunker 1 80 16 plaque_de_fer*6/90 charniere*2/90 barre_d_acier*2/90 engrenage*1/90 digicode*1/50
+porte_cellule 1 80 13 barre_d_acier*6/90 charniere*2/75 digicode*1/50
+porte_labo 1 80 11 tole_d_acier*3/90 charniere*2/75 plexiglas*1/90 digicode*1/50
+porte_rafistolee 1 80 11 tole_d_acier*2/90 ferraille*2/90 charniere*2/75 digicode*1/50
+caisse_de_nourriture 1 80 8 planche*2/90 clous*2/90
+caisse_de_nourriture_2 1 80 9 planche*2/90 clous*2/90 corde*1/50
+caisse_de_nourriture_carotte 1 80 5 caisse_de_nourriture*1/50
+caisse_de_nourriture_pain 1 80 5 caisse_de_nourriture*1/50
+caisse_de_nourriture_poisson 1 80 5 caisse_de_nourriture*1/50
+caisse_de_nourriture_viande 1 80 5 caisse_de_nourriture*1/50
+caisse_de_nourriture_2_carottes 1 80 5 caisse_de_nourriture_2*1/50
+caisse_de_nourriture_2_pain 1 80 5 caisse_de_nourriture_2*1/50
+caisse_de_nourriture_2_patates 1 80 5 caisse_de_nourriture_2*1/50
+caisse_de_nourriture_2_pommes 1 80 5 caisse_de_nourriture_2*1/50
+caisse_militaire 1 80 10 planche*3/75 clous*2/90 charniere*1/90
+caisse_militaire_bois 1 80 11 planche*3/75 clous*2/90 charniere*1/90 corde*1/50
+caisse_militaire_kaki 1 80 10 planche*3/75 clous*2/90 charniere*1/90
+tableau_quetes 1 80 10 planche*3/90 clous*3/90
+tableau_quetes_vierge 1 80 10 planche*3/90 clous*3/90
+drapeau_faction 1 80 8 tissu*2/75 bobine_de_fil*1/90 manche_en_bois*1/90
+feu_de_camp_simple 1 80 5 buche*1/90
+feu_de_camp_piquets 1 80 5 buche*1/90
+feu_de_camp_trepied 1 80 8 tuyau_en_metal*2/75 buche*1/90 chaine*1/50
+feu_de_camp 1 80 9 tuyau_en_metal*2/75 buche*1/90 chaine*1/50 marmite*1/50
+feu_de_camp_gamelle 1 80 6 buche*1/90 gamelle_militaire*1/50
+brasero_eteint 1 80 7 tole_d_acier*2/75 ferraille*1/90
+abri_bache 1 90 7 bache*2/75 corde*1/90
+abri_bache_kaki 1 90 7 bache*2/75 corde*1/90
+abri_toles 1 80 13 clous*4/90 tole_d_acier*3/90 planche*2/90
+barricade_palettes 1 80 11 clous*4/90 planche*3/90
+barricade_pieux 1 80 7 buche*2/90 corde*1/90
+sacs_de_sable_angle 1 80 5 sacs_de_sable*1/90
+sacs_de_sable_poste 1 80 6 sacs_de_sable*2/75
+corde_a_linge 1 80 6 corde*1/90 tissu_sale*1/90
+lanterne_eteinte 1 80 8 chute_de_tole*2/75 plaque_de_verre*1/50 bobine_de_fil*1/50
+lanterne_potence 1 80 7 buche*1/90 lanterne*1/50 corde*1/50
+sechoir_viande 1 80 5 corde*1/90
+siege_voiture 1 90 10 cuir_tanne*2/75 plaque_de_mousse*2/75 ressort*1/90 tole_d_acier*1/50
+tas_de_bois 1 80 8 buche*4/90
+billot_hache 1 80 6 buche*2/75
+table_touret 1 80 10 clous*3/90 planche*3/75
+table_touret_garnie 1 80 6 table_touret*1/50 bougie_conserve*1/50
+lit_palettes 1 80 13 planche*3/90 clous*3/90 ouate*2/75 tissu*1/90
+chaise_pliante_rouge 1 80 9 vis*2/90 tube_d_aluminium*2/75 toile_epaisse*1/90
+chaise_pliante_verte 1 80 9 vis*2/90 tube_d_aluminium*2/75 toile_epaisse*1/90
+lit_de_camp 1 80 10 tube_d_aluminium*2/90 vis*2/90 toile_epaisse*2/75
+sac_couchage_rouge 1 90 10 tissu*2/90 ouate*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50
+sac_couchage_vert 1 90 10 tissu*2/90 ouate*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50
+sac_couchage_roule 1 90 11 tissu*2/90 ouate*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 corde*1/50
+tente_bleue 1 80 12 bache*3/75 tube_d_aluminium*2/90 corde*2/75 fermeture_eclair*1/90
+tente_kaki 1 80 12 bache*3/75 tube_d_aluminium*2/90 corde*2/75 fermeture_eclair*1/90
+tente_dechiree 1 80 10 bache*2/75 tube_d_aluminium*2/75 corde*1/90 tissu_sale*1/90
+brasero 1 80 5 brasero_eteint*1/50
+lanterne 1 80 5 lanterne_eteinte*1/50
+armoire_blanche 1 80 12 planche*4/90 clous*3/90 charniere*1/90
+armoire_delabree 1 80 12 planche*4/90 clous*3/90 charniere*1/90
+autel 1 80 12 planche*4/90 clous*3/90 tissu*1/90
+bac_disques 1 80 8 planche*2/90 clous*2/90
+balancelle 1 80 11 planche*3/90 clous*3/90 chaine*1/90
+banc_eglise 1 80 10 planche*3/90 clous*3/90
+banc_public 1 80 10 planche*3/75 vis*2/90 barre_d_acier*1/90
+bibliotheque 1 80 11 planche*4/90 clous*3/90
+bibliotheque_blanche 1 80 11 planche*4/90 clous*3/90
+bureau_tiroirs 1 80 11 vis*3/90 panneau_de_bois*2/75 planche*2/75
+billard 1 80 13 vis*3/90 panneau_de_bois*2/90 planche*2/90 feutre*2/90
+billard_bleu 1 80 13 vis*3/90 panneau_de_bois*2/90 planche*2/90 feutre*2/90
+bout_de_rayon 1 80 10 vis*3/90 planche*2/75 tole_d_acier*1/90
+cadre_vide_dore 1 80 6 planche*1/50 plaque_de_verre*1/50
+cadre_vide_noir 1 80 6 planche*1/50 plaque_de_verre*1/50
+cadre_vide_recup 1 80 7 clous*1/90 planche*1/50 chute_de_tole*1/50
+canoe 1 80 11 planche*4/90 clous*3/90
+cercueil 1 80 13 planche*4/90 clous*4/90 tissu*1/90
+chaise_cassee 1 80 8 planche*2/75 clous*2/75
+chaise_cassee_rouge 1 80 8 planche*2/75 clous*2/75
+cheval_bascule 1 80 9 planche*3/75 vis*2/90
+cheval_manege 1 80 10 planche*3/90 vis*2/90 tuyau_en_metal*1/90
+coffre_jouets 1 80 11 planche*3/75 clous*2/90 charniere*1/90 peluche_abimee*1/50
+coiffeuse 1 80 10 vis*2/90 planche*2/75 panneau_de_bois*1/90 plaque_de_verre*1/90
+coiffeuse_bois 1 80 10 vis*2/90 planche*2/75 panneau_de_bois*1/90 plaque_de_verre*1/90
+commode_abimee 1 80 10 planche*3/90 clous*3/90
+commode_bleue 1 80 10 planche*3/90 clous*3/90
+comptoir_accueil 1 80 11 vis*3/90 panneau_de_bois*2/90 planche*2/90
+comptoir_caisse 1 80 12 vis*3/90 panneau_de_bois*2/75 planche*2/75 plaque_de_verre*1/50
+epouvantail 1 90 7 tissu_sale*2/75 corde*1/50
+etagere_archives 1 80 11 vis*3/90 tole_d_acier*2/75 planche*2/75
+etagere_bouteilles 1 80 10 planche*3/90 clous*3/90
+etal_boucher 1 80 11 planche*3/90 clous*3/90 chute_de_tole*1/90
+fauteuil_bascule 1 80 10 planche*3/90 vis*3/90
+globe 1 80 5 planche*1/50
+grande_table 1 80 11 vis*3/90 planche*2/90 panneau_de_bois*2/75
+horloge_pied 1 80 12 planche*3/90 vis*2/90 engrenage*1/90 mecanisme_de_montre*1/50 plaque_de_verre*1/50
+jeu_dames 1 80 5 planche*1/90
+jeu_echecs 1 80 6 planche*2/75
+lit_bebe 1 80 12 vis*3/90 planche*3/75 ouate*1/90 tissu*1/50
+lit_bebe_bois 1 80 12 vis*3/90 planche*3/75 ouate*1/90 tissu*1/50
+lit_double 1 80 17 planche*4/90 vis*4/90 ouate*3/75 tissu*2/90
+lit_double_blanc 1 80 17 planche*4/90 vis*4/90 ouate*3/75 tissu*2/90
+lit_double_clair 1 80 17 planche*4/90 vis*4/90 ouate*3/75 tissu*2/90
+lit_superpose_bois 1 80 18 planche*5/90 vis*4/90 ouate*3/75 tissu*2/90
+malle 1 80 10 planche*3/75 clous*2/90 charniere*1/90
+malle_rouge 1 80 10 planche*3/75 clous*2/90 charniere*1/90
+mangeoire 1 80 8 planche*2/90 clous*2/90
+meuble_chaussures 1 80 10 planche*3/75 clous*3/75
+meuble_tele 2 70 12 planche*3/75 clous*3/75 ecran_lcd*1/50 antenne*1/50
+meuble_tele_sombre 2 70 12 planche*3/75 clous*3/75 ecran_lcd*1/50 antenne*1/50
+niche_chien 1 80 10 planche*3/90 clous*3/90
+panneau_liege 1 80 7 clous*2/90 planche*1/90
+piano_bois 1 80 16 vis*4/90 bobine_de_fil_de_fer*3/90 panneau_de_bois*2/90 planche*2/90 plastique_dur*1/90
+piano_droit 1 80 16 vis*4/90 bobine_de_fil_de_fer*3/90 panneau_de_bois*2/90 planche*2/90 plastique_dur*1/90
+portemanteau 1 80 8 vis*2/90 planche*1/90 manche_en_bois*1/90
+psyche 1 80 10 planche*2/90 vis*2/90 plaque_de_verre*2/75
+pupitre_ecolier 1 80 9 vis*2/90 planche*2/75 tuyau_en_metal*1/90
+pupitre_orateur 1 80 8 vis*2/90 panneau_de_bois*1/90 planche*1/90
+ratelier_armes 1 80 11 planche*3/90 vis*3/90 cuir_tanne*1/50
+stand_tir 1 80 16 planche*5/90 clous*5/90 toile_epaisse*2/75
+table_bancale 1 80 8 planche*2/90 clous*2/90
+table_bancale_blanche 1 80 8 planche*2/90 clous*2/90
+table_basse 1 80 8 vis*2/90 planche*2/75
+table_basse_claire 1 80 8 vis*2/90 planche*2/75
+table_chevet 1 80 8 vis*2/90 planche*2/75
+table_chevet_blanche 1 80 8 vis*2/90 planche*2/75
+table_pique_nique 1 80 12 planche*4/90 vis*4/90
+table_ronde 1 80 9 vis*2/90 planche*2/75 manche_en_bois*1/50
+tableau_noir 1 80 8 planche*2/90 clous*2/90
+vaisselier 1 80 14 vis*3/90 planche*2/90 panneau_de_bois*2/75 assiette*2/75 charniere*1/90
+vaisselier_bois 1 80 14 vis*3/90 planche*2/90 panneau_de_bois*2/75 assiette*2/75 charniere*1/90
+ck_table_bar 1 80 11 vis*3/90 panneau_de_bois*2/75 planche*2/75
+cm_knife_storage 1 80 7 couteau_de_cuisine*2/75 planche*1/90
+table_baccarat 1 80 13 vis*3/90 panneau_de_bois*2/90 planche*2/90 feutre*2/90
+table_blackjack 1 80 13 vis*3/90 panneau_de_bois*2/75 planche*2/75 feutre*2/75
+table_craps 1 80 17 vis*4/90 panneau_de_bois*3/75 planche*3/75 feutre*3/75
+table_grande_roue 1 80 15 clous*6/90 panneau_de_bois*2/90 planche*2/90 roulement_a_billes*1/90
+table_poker 1 80 14 vis*3/90 panneau_de_bois*2/90 feutre*2/90 planche*2/75 cuir_tanne*1/90
+table_roulette 1 80 14 vis*3/90 panneau_de_bois*2/90 planche*2/90 feutre*2/75 roulement_a_billes*1/90
+canape_bleu 1 80 14 planche*2/90 toile_epaisse*2/90 plaque_de_mousse*2/90 clous*2/90 ressort*2/75
+canape_bordeaux 1 80 14 planche*2/90 toile_epaisse*2/90 plaque_de_mousse*2/90 clous*2/90 ressort*2/75
+canape_cuir 1 80 15 cuir_tanne*3/75 planche*2/90 plaque_de_mousse*2/90 clous*2/90 ressort*2/75
+canape_eventre 1 80 14 planche*2/90 toile_epaisse*2/90 plaque_de_mousse*2/90 clous*2/90 ressort*2/75
+banquette_diner 1 80 12 clous*2/90 planche*2/75 cuir_tanne*2/75 plaque_de_mousse*2/75
+banquette_diner_bleue 1 80 12 clous*2/90 planche*2/75 cuir_tanne*2/75 plaque_de_mousse*2/75
+fauteuil_bleu 1 80 12 clous*2/90 planche*2/75 toile_epaisse*2/75 plaque_de_mousse*1/90 ressort*1/90
+fauteuil_bordeaux 1 80 12 clous*2/90 planche*2/75 toile_epaisse*2/75 plaque_de_mousse*1/90 ressort*1/90
+fauteuil_cuir 1 80 12 clous*2/90 planche*2/75 cuir_tanne*2/75 plaque_de_mousse*1/90 ressort*1/90
+fauteuil_velours 1 80 12 clous*2/90 planche*2/75 tissu*2/75 plaque_de_mousse*1/90 ressort*1/90
+fauteuils_cinema 1 80 12 vis*3/90 tissu*2/90 plaque_de_mousse*2/90 tole_d_acier*1/90
+fauteuils_cinema_bleus 1 80 12 vis*3/90 tissu*2/90 plaque_de_mousse*2/90 tole_d_acier*1/90
+paravent 1 80 8 tissu*2/90 tuyau_en_metal*2/75
+pouf 1 90 9 cuir_tanne*2/75 ouate*2/75 bobine_de_fil*1/50
+sac_frappe 1 80 8 cuir_tanne*2/90 bobine_de_fil*1/90 chaine*1/50
+sac_frappe_noir 1 80 8 cuir_tanne*2/90 bobine_de_fil*1/90 chaine*1/50
+portant 1 80 8 tuyau_en_metal*2/75 tissu*2/75
+cadre_vide_branches 1 80 5 corde*1/50
+cadre_vide_scotch 1 80 5 ruban_adhesif*1/50
+cone_chantier 1 80 7 plastique_dur*2/75 bande_reflechissante*1/90
+pile_pneus 1 80 6 pneu*2/90
+puits 1 80 8 planche*2/75 corde*1/90 seau_vide*1/50
+cheminee 1 80 5 tuyau_en_metal*1/50
+barriere_police 1 80 7 tuyau_en_metal*2/75 tissu*1/50
+aquarium 1 80 6 plaque_de_verre*2/90
+fut_toxique 1 80 5 baril*1/50
+cm_glass_shelf 1 80 10 vis*2/90 plaque_de_verre*2/75 planche*2/75
+abribus 1 80 16 vis*4/90 tuyau_en_metal*3/90 plexiglas*3/90 tole_d_acier*2/75
+armoire_medicaments 1 80 10 tole_d_acier*2/90 vis*2/90 plaque_de_verre*1/90 charniere*1/90
+armoire_pharmacie 1 80 7 tole_d_acier*1/90 vis*1/90 charniere*1/50
+banc_musculation 1 80 13 vis*3/90 plaque_de_fer*2/90 tuyau_en_metal*2/75 cuir_tanne*1/90 plaque_de_mousse*1/90
+barbecue 1 80 10 vis*2/90 tole_d_acier*2/75 tuyau_en_metal*2/75
+benne_ordures 1 80 12 tole_d_acier*6/90 charniere*2/90
+boite_lettres 1 80 8 tole_d_acier*2/75 charniere*1/50 cadenas*1/50
+bouche_incendie 1 80 8 plaque_de_fer*2/75 robinet*1/90 joint_en_caoutchouc*1/90
+brancard 1 80 10 tube_d_aluminium*3/75 toile_epaisse*1/90 sangle*1/90 roulement_a_billes*1/90
+cadre_vide_metal 1 80 7 chute_de_tole*2/75 plaque_de_verre*1/50
+chaises_attente 1 80 11 vis*3/90 plastique_dur*2/90 tuyau_en_metal*2/75
+chaises_attente_vertes 1 80 11 vis*3/90 plastique_dur*2/90 tuyau_en_metal*2/75
+chariot_courses 1 80 9 bobine_de_fil_de_fer*3/90 tuyau_en_metal*1/90 roulement_a_billes*1/90
+classeur_beige 1 80 10 vis*3/90 tole_d_acier*3/75
+classeur_metal 1 80 10 vis*3/90 tole_d_acier*3/75
+etagere_entrepot 1 80 12 ecrous*3/90 tole_d_acier*3/75 tuyau_en_metal*2/90
+etagere_entrepot_verte 1 80 12 ecrous*3/90 tole_d_acier*3/75 tuyau_en_metal*2/90
+fauteuil_barbier 1 80 13 vis*3/90 tole_d_acier*2/75 cuir_tanne*2/75 plaque_de_mousse*1/90 roulement_a_billes*1/50
+fauteuil_barbier_noir 1 80 13 vis*3/90 tole_d_acier*2/75 cuir_tanne*2/75 plaque_de_mousse*1/90 roulement_a_billes*1/50
+fauteuil_bureau 1 80 12 vis*3/90 plastique_dur*2/75 tissu*1/90 plaque_de_mousse*1/90 roulement_a_billes*1/90
+fauteuil_roulant 1 80 13 vis*3/90 tube_d_aluminium*3/75 toile_epaisse*1/90 caoutchouc*1/90 roulement_a_billes*1/90
+lavabo 1 80 8 plaque_de_fer*2/75 robinet*1/50 joint_en_caoutchouc*1/50
+baignoire 1 80 9 plaque_de_fer*3/90 robinet*1/90 joint_en_caoutchouc*1/90
+douche 1 80 9 tuyau_en_metal*2/75 bache*1/90 chute_de_tole*1/90 robinet*1/50
+douche_decontamination 1 80 11 tuyau_en_metal*3/90 plexiglas*2/75 robinet*1/90 pompe_main*1/50
+toilettes 1 80 8 plaque_de_fer*2/75 joint_en_caoutchouc*1/90 tuyau_en_metal*1/50
+lit_cellule 1 80 9 vis*2/90 tole_d_acier*2/75 chaine*1/90
+lit_hopital 1 80 15 tuyau_en_metal*3/90 vis*3/90 ouate*2/75 tissu*2/75 roulement_a_billes*1/90
+lit_simple_blanc 1 80 13 vis*3/90 tuyau_en_metal*3/75 ouate*2/75 tissu*1/90
+lit_simple_fer 1 80 13 vis*3/90 tuyau_en_metal*3/75 ouate*2/75 tissu*1/90
+lit_superpose 1 80 17 tuyau_en_metal*4/90 vis*4/90 ouate*3/75 tissu*2/90
+machine_coudre 1 80 13 vis*2/90 plaque_de_fer*2/75 engrenage*2/75 planche*1/90 courroie*1/50 aiguille*1/50
+panneau_stop 1 80 7 tole_d_acier*1/90 tuyau_en_metal*1/90 ecrous*1/90
+pied_perfusion 1 80 7 tube_d_aluminium*1/90 roulement_a_billes*1/50 poche_de_sang*1/50
+poele_a_bois 1 80 10 plaque_de_fer*3/75 tuyau_en_metal*1/90 charniere*1/50 plaque_de_verre*1/50
+pont_elevateur 2 70 18 plaque_de_fer*5/90 ecrous*4/90 chaine*2/90 barre_d_acier*2/90 petit_moteur_electrique*1/90
+pont_elevateur_rouge 2 70 18 plaque_de_fer*5/90 ecrous*4/90 chaine*2/90 barre_d_acier*2/90 petit_moteur_electrique*1/90
+poubelle_rue 1 80 8 vis*2/90 tole_d_acier*2/75
+presentoir_bijoux 1 80 9 plaque_de_verre*2/75 tole_d_acier*1/90 tissu*1/50 cadenas*1/50
+rayon_magasin 1 80 11 vis*4/90 tole_d_acier*3/75
+rayon_renverse 1 80 9 tole_d_acier*2/90 vis*2/90 ferraille*1/90
+servante_outils 1 80 11 vis*3/90 tole_d_acier*2/90 roulement_a_billes*1/90 tournevis*1/50
+servante_outils_bleue 1 80 11 vis*3/90 tole_d_acier*2/90 roulement_a_billes*1/90 tournevis*1/50
+table_cantine 1 80 10 vis*3/90 tuyau_en_metal*2/90 panneau_de_bois*1/90
+table_cantine_rouge 1 80 10 vis*3/90 tuyau_en_metal*2/90 panneau_de_bois*1/90
+table_diner 1 80 9 vis*2/90 panneau_de_bois*1/90 tuyau_en_metal*1/90 chute_de_tole*1/90
+table_operation 1 80 15 vis*3/90 tole_d_acier*3/75 tuyau_en_metal*2/75 ampoule*2/75 fil_electrique*1/90
+tabouret_bar 1 80 9 vis*2/75 tuyau_en_metal*1/90 cuir_tanne*1/50 plaque_de_mousse*1/50
+tabouret_bar_bleu 1 80 9 vis*2/75 tuyau_en_metal*1/90 cuir_tanne*1/50 plaque_de_mousse*1/50
+transpalette 1 80 11 plaque_de_fer*2/90 tuyau_en_metal*2/75 roulement_a_billes*2/75 pompe_main*1/50
+vitrine 1 80 12 vis*3/90 plaque_de_verre*3/75 tole_d_acier*2/75
+chariot_popcorn 2 70 10 tole_d_acier*2/90 plaque_de_verre*2/90 roulement_a_billes*1/90 resistance_chauffante*1/50
+ck_table 1 80 9 vis*3/90 tole_d_acier*2/90
+ck_table_corner 1 80 10 vis*3/90 tole_d_acier*2/90 ecrous*1/90
+ck_table_long 1 80 12 vis*4/90 tole_d_acier*4/75
+ck_table_with_cupboard 1 80 11 tole_d_acier*3/90 vis*3/90 charniere*1/90
+ck_table_with_cupboard_2 1 80 12 vis*4/90 tole_d_acier*3/90 charniere*1/90
+ck_table_fireplace 1 80 12 vis*3/90 tole_d_acier*3/75 robinet*1/90 bouteille_de_gaz*1/50
+ck_hood 1 80 10 tole_d_acier*2/90 vis*2/90 ventilateur*1/50 ampoule*1/50
+cm_hood 1 80 10 vis*2/90 tole_d_acier*2/75 ventilateur*1/50 ampoule*1/50
+cm_gas_bottle 1 80 5 bouteille_de_gaz*1/50
+cm_sink 1 80 10 tole_d_acier*2/75 planche*2/75 robinet*1/50 joint_en_caoutchouc*1/50
+ck_grill 1 80 13 vis*3/90 tole_d_acier*2/90 barre_d_acier*2/90 bouteille_de_gaz*1/50 robinet*1/50
+armoire_electrique 1 80 14 fusible*3/90 fil_electrique*3/90 tole_d_acier*2/90 interrupteur*2/90
+automate_voyante 2 70 13 planche*3/75 plaque_de_verre*2/75 ampoule*1/90 tissu*1/90 circuit_electrique*1/50 haut_parleur*1/50
+baie_serveurs 2 70 18 fil_electrique*4/90 tole_d_acier*3/90 led*3/90 circuit_avance*2/75 ventilateur*2/75
+borne_arcade 2 70 11 planche*3/90 ecran_lcd*1/50 circuit_imprime*1/50 haut_parleur*1/50 manette_cassee*1/50
+borne_arcade_blanche 2 70 11 planche*3/90 ecran_lcd*1/50 circuit_imprime*1/50 haut_parleur*1/50 manette_cassee*1/50
+cabine_telephone 2 70 13 plaque_de_verre*3/90 tole_d_acier*3/75 clavier_a_touches*1/50 haut_parleur*1/50 circuit_electrique*1/50
+cuve_specimen 2 70 12 plaque_de_verre*3/90 tole_d_acier*2/90 led*2/90 petit_moteur_electrique*1/50
+distributeur_billets 2 70 11 tole_d_acier*3/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 petit_moteur_electrique*1/50
+distributeur_boissons 2 70 12 tole_d_acier*3/90 led*2/90 plexiglas*1/90 circuit_electrique*1/50 petit_moteur_electrique*1/50
+distributeur_boissons_bleu 2 70 12 tole_d_acier*3/90 led*2/90 plexiglas*1/90 circuit_electrique*1/50 petit_moteur_electrique*1/50
+feu_tricolore 2 70 11 led*3/90 tole_d_acier*2/75 tuyau_en_metal*1/90 circuit_electrique*1/50
+flipper 2 70 14 planche*3/90 ressort*2/90 ampoule*2/90 plaque_de_verre*1/90 circuit_imprime*1/50 roulement_a_billes*1/50
+jukebox 2 70 15 led*3/90 planche*3/75 haut_parleur*2/75 plexiglas*1/90 circuit_imprime*1/50 petit_moteur_electrique*1/50
+lampadaire_noir 1 80 9 tuyau_en_metal*1/90 fil_electrique*1/90 ampoule*1/50 tissu*1/50 interrupteur*1/50
+lampadaire_salon 1 80 9 tuyau_en_metal*1/90 fil_electrique*1/90 ampoule*1/50 tissu*1/50 interrupteur*1/50
+lampe_chevet 1 80 9 planche*1/50 ampoule*1/50 tissu*1/50 fil_electrique*1/50 interrupteur*1/50
+lampe_chevet_rouge 1 80 9 planche*1/50 ampoule*1/50 tissu*1/50 fil_electrique*1/50 interrupteur*1/50
+machine_a_laver 2 70 12 tole_d_acier*3/75 tuyau_en_caoutchouc*1/90 petit_moteur_electrique*1/50 courroie*1/50 circuit_electrique*1/50 plaque_de_verre*1/50
+seche_linge 2 70 12 tole_d_acier*3/75 resistance_chauffante*1/90 petit_moteur_electrique*1/50 courroie*1/50 circuit_electrique*1/50 plaque_de_verre*1/50
+parabole 1 80 11 tole_d_acier*2/90 vis*2/90 fil_electrique*2/75 antenne*1/90
+parcmetre 2 70 8 tole_d_acier*1/90 tuyau_en_metal*1/90 ecran_lcd*1/50 circuit_electrique*1/50
+pompe_essence 2 70 12 tole_d_acier*3/90 tuyau_en_caoutchouc*2/75 pompe_main*1/50 petit_moteur_electrique*1/50 ecran_lcd*1/50
+pompe_essence_verte 2 70 12 tole_d_acier*3/90 tuyau_en_caoutchouc*2/75 pompe_main*1/50 petit_moteur_electrique*1/50 ecran_lcd*1/50
+projecteur_chantier 1 80 11 vis*2/90 tuyau_en_metal*2/75 fil_electrique*2/75 projecteur*1/50
+pupitre_commande 2 70 15 interrupteur*3/90 tole_d_acier*3/75 led*2/90 clavier_a_touches*1/90 ecran_lcd*1/50 circuit_avance*1/50
+radio_militaire 2 70 11 tole_d_acier*2/75 interrupteur*2/75 antenne*1/90 radio*1/50 circuit_imprime*1/50
+reverbere 1 80 10 tuyau_en_metal*2/90 fil_electrique*2/90 ampoule*1/90 plaque_de_verre*1/50
+tapis_course 2 70 11 tole_d_acier*2/90 caoutchouc*2/75 courroie*1/90 petit_moteur_electrique*1/50 ecran_lcd*1/50
+ck_fridge 2 70 13 tole_d_acier*3/90 plaque_de_mousse*2/90 tuyau_en_metal*1/90 charniere*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+ck_fridge_white 2 70 13 tole_d_acier*3/90 plaque_de_mousse*2/90 tuyau_en_metal*1/90 charniere*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+ck_fridge_with_dish 2 70 13 tole_d_acier*3/75 plaque_de_mousse*2/90 plaque_de_verre*1/90 charniere*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+cm_fridge 2 70 13 tole_d_acier*3/75 plaque_de_mousse*2/75 tuyau_en_metal*1/90 charniere*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+ck_microwave 2 70 10 tole_d_acier*2/75 condensateur*1/90 clavier_a_touches*1/50 ventilateur*1/50 plaque_de_verre*1/50
+cm_microwave 2 70 9 tole_d_acier*1/90 condensateur*1/50 clavier_a_touches*1/50 ventilateur*1/50 plaque_de_verre*1/50
+ck_mixer 2 70 9 tole_d_acier*2/75 petit_moteur_electrique*1/90 engrenage*1/90 interrupteur*1/50
+cm_mixer 2 70 8 tole_d_acier*1/90 engrenage*1/90 petit_moteur_electrique*1/50 interrupteur*1/50
+cm_blender 2 70 9 plastique_dur*1/90 petit_moteur_electrique*1/50 plaque_de_verre*1/50 lame_de_rasoir*1/50 interrupteur*1/50
+ck_table_with_dishwasher 2 70 12 tole_d_acier*4/75 tuyau_en_caoutchouc*1/90 petit_moteur_electrique*1/50 pompe_main*1/50 circuit_electrique*1/50
+cm_air_fryer 2 70 9 plastique_dur*2/75 resistance_chauffante*1/50 ventilateur*1/50 circuit_electrique*1/50
+cm_electric_grill_pan 2 70 8 tole_d_acier*1/90 resistance_chauffante*1/90 interrupteur*1/50 plastique_dur*1/50
+cm_electric_pot 2 70 8 tole_d_acier*1/90 plastique_dur*1/90 resistance_chauffante*1/50 interrupteur*1/50
+cm_electric_stove 2 70 14 tole_d_acier*3/75 resistance_chauffante*2/90 interrupteur*2/90 fil_electrique*2/75 plaque_de_verre*1/50
+cm_oven 2 70 12 tole_d_acier*3/75 resistance_chauffante*2/75 interrupteur*1/90 fil_electrique*1/90 plaque_de_verre*1/50
+cm_ice_machine 2 70 10 tole_d_acier*2/90 tuyau_en_metal*1/90 plaque_de_mousse*1/90 petit_moteur_electrique*1/50 circuit_electrique*1/50
+cm_nescafe_coffee_machine 2 70 10 plastique_dur*2/75 resistance_chauffante*1/50 pompe_main*1/50 circuit_electrique*1/50 tuyau_en_caoutchouc*1/50
+cm_pancake_maker 2 70 7 tole_d_acier*1/90 resistance_chauffante*1/50 interrupteur*1/50
+cm_rice_pot 2 70 8 tole_d_acier*1/90 resistance_chauffante*1/50 interrupteur*1/50 plastique_dur*1/50
+cm_water_kettle_electric 2 70 8 plastique_dur*1/90 resistance_chauffante*1/50 interrupteur*1/50 joint_en_caoutchouc*1/50
+pc_portable 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_argent 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_minuit 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_lumiere_stellaire 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_air_bleu 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_air_rose 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_air_vert 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_air_orange 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_portable_air_jaune 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vekta_grand_graphite 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vekta_grand_blanc 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vekta_grand_vert_foret 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vekta_petit_graphite 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vekta_petit_blanc 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vekta_petit_vert_foret 2 70 11 pile*2/75 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vieux_pc_beige 2 70 10 tole_d_acier*1/90 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+vieux_pc_gris 2 70 10 tole_d_acier*1/90 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+pc_gamer_noir 2 70 12 led*2/90 circuit_avance*2/75 tole_d_acier*1/90 ecran_lcd*1/90 ventilateur*1/90 plexiglas*1/50
+pc_gamer_blanc 2 70 12 led*2/90 circuit_avance*2/75 tole_d_acier*1/90 ecran_lcd*1/90 ventilateur*1/90 plexiglas*1/50
+tout_en_un_bleu 2 70 10 plastique_dur*2/75 ecran_lcd*1/90 circuit_avance*1/90 clavier_a_touches*1/50 disque_dur*1/50
+tout_en_un_rose 2 70 10 plastique_dur*2/75 ecran_lcd*1/90 circuit_avance*1/90 clavier_a_touches*1/50 disque_dur*1/50
+tout_en_un_vert 2 70 10 plastique_dur*2/75 ecran_lcd*1/90 circuit_avance*1/90 clavier_a_touches*1/50 disque_dur*1/50
+tout_en_un_orange 2 70 10 plastique_dur*2/75 ecran_lcd*1/90 circuit_avance*1/90 clavier_a_touches*1/50 disque_dur*1/50
+tout_en_un_jaune 2 70 10 plastique_dur*2/75 ecran_lcd*1/90 circuit_avance*1/90 clavier_a_touches*1/50 disque_dur*1/50
+pc_2000 2 70 10 tole_d_acier*1/90 plastique_dur*1/90 ecran_lcd*1/50 clavier_a_touches*1/50 circuit_avance*1/50 disque_dur*1/50
+ordi_8bits_creme 2 70 9 plastique_dur*2/75 circuit_imprime*1/90 ecran_lcd*1/50 clavier_a_touches*1/50
+ordi_8bits_brun 2 70 9 plastique_dur*2/75 circuit_imprime*1/90 ecran_lcd*1/50 clavier_a_touches*1/50
+ecran_incurve 2 70 10 plastique_dur*2/75 ecran_lcd*1/90 circuit_avance*1/90 clavier_a_touches*1/50 disque_dur*1/50
+terminal_beige 2 70 9 plastique_dur*2/75 circuit_imprime*1/90 ecran_lcd*1/50 clavier_a_touches*1/50
+terminal_gris 2 70 9 plastique_dur*2/75 circuit_imprime*1/90 ecran_lcd*1/50 clavier_a_touches*1/50
+surv_basket_blanc 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basket_bleu 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basket_creme 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basket_jaune 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basket_kaki 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basket_noir 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basket_rouge 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_bermuda_beige 1 80 7 toile_epaisse*1/90 bobine_de_fil*1/50 boutons*1/50
+surv_bermuda_kaki 1 80 7 toile_epaisse*1/90 bobine_de_fil*1/50 boutons*1/50
+surv_bermuda_noir 1 80 7 toile_epaisse*1/90 bobine_de_fil*1/50 boutons*1/50
+surv_blousonj_brut 1 80 8 toile_de_jean*2/90 bobine_de_fil*1/50 boutons*1/50
+surv_blousonj_delave 1 80 8 toile_de_jean*2/90 bobine_de_fil*1/50 boutons*1/50
+surv_blousonj_noir 1 80 8 toile_de_jean*2/90 bobine_de_fil*1/50 boutons*1/50
+surv_bonnet_gris 1 80 6 laine*1/90 aiguille*1/50
+surv_bonnet_jaune 1 80 6 laine*1/90 aiguille*1/50
+surv_bonnet_kaki 1 80 6 laine*1/90 aiguille*1/50
+surv_bonnet_marine 1 80 6 laine*1/90 aiguille*1/50
+surv_bonnet_noir 1 80 6 laine*1/90 aiguille*1/50
+surv_bonnet_orange 1 80 6 laine*1/90 aiguille*1/50
+surv_bonnet_rouge 1 80 6 laine*1/90 aiguille*1/50
+surv_bottines_beige 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_bottines_marron 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_bottines_noir 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_cargo_beige 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_cargo_gris 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_cargo_kaki 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_cargo_marron 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_cargo_noir 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_casquette_beige 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_blanc 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_bleu 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_kaki 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_noir 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_rouge 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_chemise_beige 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chemise_blanc 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chemise_bleu 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chemise_kaki 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chemise_noir 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chemisec_bleu 1 80 8 tissu*2/75 bobine_de_fil*1/90 boutons*1/50
+surv_chemisec_jaune 1 80 8 tissu*2/75 bobine_de_fil*1/90 boutons*1/50
+surv_chemisec_rouge 1 80 8 tissu*2/75 bobine_de_fil*1/90 boutons*1/50
+surv_chemisec_vert 1 80 8 tissu*2/75 bobine_de_fil*1/90 boutons*1/50
+surv_chino_beige 1 80 9 tissu*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_chino_marine 1 80 9 tissu*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_chino_marron 1 80 9 tissu*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_chino_noir 1 80 9 tissu*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_colroule_creme 1 90 7 laine*2/75 aiguille*1/50
+surv_colroule_noir 1 90 7 laine*2/75 aiguille*1/50
+surv_colroule_rouge 1 90 7 laine*2/75 aiguille*1/50
+surv_colroule_vert 1 90 7 laine*2/75 aiguille*1/50
+surv_debardeur_blanc 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_debardeur_gris 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_debardeur_noir 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_debardeur_rouge 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_doudoune_bleu 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_doudoune_kaki 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_doudoune_noir 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_doudoune_orange 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_doudoune_rouge 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_jean_brut 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_jean_delave 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_jean_gris 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_jean_noir 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_jogging_beige 1 80 8 tissu*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_jogging_bordeaux 1 80 8 tissu*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_jogging_gris 1 80 8 tissu*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_jogging_kaki 1 80 8 tissu*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_jogging_marine 1 80 8 tissu*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_jogging_noir 1 80 8 tissu*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_montante_blanc 1 80 7 toile_epaisse*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_montante_marine 1 80 7 toile_epaisse*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_montante_noir 1 80 7 toile_epaisse*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_montante_rouge 1 80 7 toile_epaisse*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_pull_bordeaux 1 90 7 laine*2/75 aiguille*1/50
+surv_pull_creme 1 90 7 laine*2/75 aiguille*1/50
+surv_pull_gris 1 90 7 laine*2/75 aiguille*1/50
+surv_pull_marine 1 90 7 laine*2/75 aiguille*1/50
+surv_pull_marron 1 90 7 laine*2/75 aiguille*1/50
+surv_pull_vert 1 90 7 laine*2/75 aiguille*1/50
+surv_short_bleu 1 80 7 tissu*1/50 bobine_de_fil*1/50 elastique*1/50
+surv_short_gris 1 80 7 tissu*1/50 bobine_de_fil*1/50 elastique*1/50
+surv_short_jaune 1 80 7 tissu*1/50 bobine_de_fil*1/50 elastique*1/50
+surv_short_kaki 1 80 7 tissu*1/50 bobine_de_fil*1/50 elastique*1/50
+surv_short_noir 1 80 7 tissu*1/50 bobine_de_fil*1/50 elastique*1/50
+surv_short_rouge 1 80 7 tissu*1/50 bobine_de_fil*1/50 elastique*1/50
+surv_shortj_brut 1 80 8 toile_de_jean*1/90 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_shortj_delave 1 80 8 toile_de_jean*1/90 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_shortj_noir 1 80 8 toile_de_jean*1/90 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_sport_blanc 1 80 8 semelle_en_caoutchouc*1/90 tissu*1/50 plaque_de_mousse*1/50 lacets*1/50
+surv_sport_gris 1 80 8 semelle_en_caoutchouc*1/90 tissu*1/50 plaque_de_mousse*1/50 lacets*1/50
+surv_sport_noir 1 80 8 semelle_en_caoutchouc*1/90 tissu*1/50 plaque_de_mousse*1/50 lacets*1/50
+surv_sport_orange 1 80 8 semelle_en_caoutchouc*1/90 tissu*1/50 plaque_de_mousse*1/50 lacets*1/50
+surv_sport_rouge 1 80 8 semelle_en_caoutchouc*1/90 tissu*1/50 plaque_de_mousse*1/50 lacets*1/50
+surv_sport_turquoise 1 80 8 semelle_en_caoutchouc*1/90 tissu*1/50 plaque_de_mousse*1/50 lacets*1/50
+surv_sweat_creme 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_gris 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_jaune 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_kaki 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_marine 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_noir 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_orange 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweat_rouge 1 80 8 tissu*2/75 bobine_de_fil*1/50 lacets*1/50
+surv_sweatzip_beige 1 80 9 tissu*2/75 bobine_de_fil*1/50 lacets*1/50 fermeture_eclair*1/50
+surv_sweatzip_bleu 1 80 9 tissu*2/75 bobine_de_fil*1/50 lacets*1/50 fermeture_eclair*1/50
+surv_sweatzip_gris 1 80 9 tissu*2/75 bobine_de_fil*1/50 lacets*1/50 fermeture_eclair*1/50
+surv_sweatzip_noir 1 80 9 tissu*2/75 bobine_de_fil*1/50 lacets*1/50 fermeture_eclair*1/50
+surv_sweatzip_rouge 1 80 9 tissu*2/75 bobine_de_fil*1/50 lacets*1/50 fermeture_eclair*1/50
+surv_sweatzip_violet 1 80 9 tissu*2/75 bobine_de_fil*1/50 lacets*1/50 fermeture_eclair*1/50
+surv_tshirt_blanc 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_bordeaux 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_creme 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_gris 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_jaune 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_kaki 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_marine 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_noir 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_orange 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirt_rouge 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_tshirtl_blanc 1 90 7 tissu*2/75 bobine_de_fil*1/50
+surv_tshirtl_bleu 1 90 7 tissu*2/75 bobine_de_fil*1/50
+surv_tshirtl_bordeaux 1 90 7 tissu*2/75 bobine_de_fil*1/50
+surv_tshirtl_kaki 1 90 7 tissu*2/75 bobine_de_fil*1/50
+surv_tshirtl_marron 1 90 7 tissu*2/75 bobine_de_fil*1/50
+surv_tshirtl_noir 1 90 7 tissu*2/75 bobine_de_fil*1/50
+surv_veste_marine 1 80 9 tissu*2/75 bobine_de_fil*1/50 elastique*1/50 fermeture_eclair*1/50
+surv_veste_noir 1 80 9 tissu*2/75 bobine_de_fil*1/50 elastique*1/50 fermeture_eclair*1/50
+surv_veste_rouge 1 80 9 tissu*2/75 bobine_de_fil*1/50 elastique*1/50 fermeture_eclair*1/50
+surv_veste_vert 1 80 9 tissu*2/75 bobine_de_fil*1/50 elastique*1/50 fermeture_eclair*1/50
+surv_ville_marron 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_ville_noir 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_affut_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_affut_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_affut_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_affut_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_agent_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_agent_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_agent_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_agent_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_ambulancier_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ambulancier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_ambulancier_haut 1 80 9 tissu*2/75 bobine_de_fil*1/50 boutons*1/50 bande_reflechissante*1/50
+surv_aviateur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_aviateur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_aviateur_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_aviateur_tete 1 80 7 cuir_tanne*1/90 bobine_de_fil*1/50 boucle_metallique*1/50
+surv_bagarreur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_bagarreur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_bagarreur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_bagarreur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_baron_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_baron_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_baron_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_baron_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_basketteur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_basketteur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_basketteur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_basketteur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_battue_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_battue_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_battue_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_battue_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_boucher_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_boucher_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_boucher_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_boucher_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_boxeur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_boxeur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_boxeur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_boxeur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_bricole_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_bricole_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_bricole_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_bricole_tete 1 80 8 caoutchouc*1/90 plexiglas*1/50 filtre_de_masque*1/50 sangle*1/50
+surv_brute_bas 1 80 9 toile_epaisse*1/90 tole_d_acier*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_brute_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_brute_haut 1 80 10 tole_d_acier*2/75 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_caban_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_caban_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_caban_haut 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_caban_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_cadre_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_cadre_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_cadre_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_capote_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_capote_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_capote_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_caravanier_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_caravanier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_caravanier_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_caravanier_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_caserne_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_caserne_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_caserne_haut 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50 bande_reflechissante*1/50
+surv_caserne_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_chasseur_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chasseur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_chasseur_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chasseur_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_chaudronnier_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_chaudronnier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_chaudronnier_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_chaudronnier_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_chefgare_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chefgare_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_chefgare_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chefgare_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_chien_bas 1 80 9 toile_epaisse*1/90 tole_d_acier*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_chien_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_chien_haut 1 80 10 tole_d_acier*2/75 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_chien_tete 1 80 7 cuir_tanne*1/90 bobine_de_fil*1/50 boucle_metallique*1/50
+surv_chiffonnier_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chiffonnier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_chiffonnier_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_chiffonnier_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_chirurgien_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chirurgien_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_chirurgien_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chirurgien_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_colporteur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_colporteur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_colporteur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_colporteur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_comptable_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_comptable_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_comptable_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_conducteur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_conducteur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_conducteur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_conducteur_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_controleur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_controleur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_controleur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_controleur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_couches_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_couches_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_couches_haut 1 90 9 ouate*2/75 laine*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_couches_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_coureurbois_bas 1 80 10 cuir_tanne*2/75 fourrure*1/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_coureurbois_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_coureurbois_haut 1 80 10 cuir_tanne*2/90 fourrure*1/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_coureurbois_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_coursier_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_coursier_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_coursier_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_coursier_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_couvreur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_couvreur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_couvreur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_crame_bas 1 80 9 toile_epaisse*1/90 tole_d_acier*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_crame_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_crame_haut 1 80 10 tole_d_acier*2/75 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_crame_tete 1 80 7 cuir_tanne*1/90 bobine_de_fil*1/50 boucle_metallique*1/50
+surv_cuissardes_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_cuissardes_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_cuissardes_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_cuistot_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_cuistot_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_cuistot_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_cuistot_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_cycliste_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_cycliste_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_cycliste_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_deconta_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_deconta_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_deconta_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_deconta_tete 1 80 8 caoutchouc*1/90 plexiglas*1/50 filtre_de_masque*1/50 sangle*1/50
+surv_demonteur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_demonteur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_demonteur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_demonteur_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_deserteur_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_deserteur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_deserteur_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_detenu_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_detenu_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_detenu_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_docker_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_docker_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_docker_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_docker_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_ecorcheur_bas 1 80 9 toile_epaisse*1/90 tole_d_acier*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_ecorcheur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_ecorcheur_haut 1 80 10 tole_d_acier*2/75 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_egoutier_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_egoutier_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_egoutier_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_eleveur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_eleveur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_eleveur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_eleveur_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_emeute_bas 1 90 11 toile_epaisse*2/75 plastique_dur*2/75 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_emeute_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_emeute_haut 1 90 11 toile_epaisse*2/75 plastique_dur*2/75 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_employe_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_employe_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_employe_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_ermite_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ermite_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_ermite_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ermite_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_etanche_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_etanche_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_etanche_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_etanche_tete 1 80 6 bache*1/50 bobine_de_fil*1/50
+surv_etincelle_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_etincelle_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_etincelle_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_etudiant_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_etudiant_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_etudiant_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_evade_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_evade_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_evade_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_facteur_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_facteur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_facteur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_facteur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_fantassin_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fantassin_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_fantassin_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_fastfood_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fastfood_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_fastfood_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fastfood_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_fauxgarde_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fauxgarde_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_fauxgarde_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_fauxgarde_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_fermier_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fermier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_fermier_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ferrailleur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ferrailleur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_ferrailleur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_ferrailleur_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_foret_bas 1 80 10 toile_epaisse*2/75 ouate*1/90 bande_reflechissante*1/50 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_foret_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_foret_haut 1 80 10 toile_epaisse*2/75 ouate*1/90 bande_reflechissante*1/50 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_forgeron_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_forgeron_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_forgeron_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_forgeron_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_fouilleur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fouilleur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_fouilleur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_fouilleur_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_fourrures_bas 1 90 9 fourrure*1/90 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_fourrures_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_fourrures_haut 1 90 10 fourrure*2/75 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_fourrures_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_franctireur_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_franctireur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_franctireur_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_franctireur_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_fuyard_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_fuyard_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_fuyard_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_gang_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_gang_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_gang_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_gang_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_garagiste_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_garagiste_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_garagiste_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_garagiste_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_garde_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_garde_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_garde_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_garde_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_grimpeur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_grimpeur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_grimpeur_haut 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_grutier_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_grutier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_grutier_haut 1 80 9 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50 bande_reflechissante*1/50
+surv_hivernal_bas 1 90 9 fourrure*1/90 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_hivernal_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_hivernal_haut 1 90 10 fourrure*2/75 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_hivernal_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_hockeyeur_bas 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_hockeyeur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_hockeyeur_haut 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_infirmier_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_infirmier_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_infirmier_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_insomniaque_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_insomniaque_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_insomniaque_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_insomniaque_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_loup_bas 1 80 10 cuir_tanne*2/75 fourrure*1/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_loup_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_loup_haut 1 80 10 cuir_tanne*2/90 fourrure*1/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_loup_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_lutteur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_lutteur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_lutteur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_lutteur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_lycee_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_lycee_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_lycee_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_lyceen_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_lyceen_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_lyceen_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_lyceen_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_machiniste_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_machiniste_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_machiniste_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_machiniste_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_maraudeur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_maraudeur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_maraudeur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_maraudeur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_matelas_bas 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_matelas_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_matelas_haut 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_matelas_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_matelot_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_matelot_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_matelot_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_matelot_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_mecano_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_mecano_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_mecano_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_mecano_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_montagnard_bas 1 90 9 fourrure*1/90 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_montagnard_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_montagnard_haut 1 90 10 fourrure*2/75 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_montagnard_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_motard_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_motard_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_motard_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_mototaxi_bas 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_mototaxi_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_mototaxi_haut 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_mouches_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_mouches_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_mouches_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_mouches_tete 1 80 6 bache*1/50 bobine_de_fil*1/50
+surv_musicien_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_musicien_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_musicien_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_musicien_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_nbc_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_nbc_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_nbc_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_nbc_tete 1 80 8 caoutchouc*1/90 plexiglas*1/50 filtre_de_masque*1/50 sangle*1/50
+surv_nomade_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_nomade_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_nomade_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_nomade_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_ombre_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ombre_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_ombre_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_ombre_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_ourson_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_ourson_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_ourson_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ourson_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_ouvrier_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ouvrier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_ouvrier_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_patissier_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_patissier_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_patissier_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_patissier_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_pecheur_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_pecheur_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_pecheur_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_pecheur_tete 1 80 6 bache*1/50 bobine_de_fil*1/50
+surv_peignoir_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_peignoir_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_peignoir_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_peintre_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_peintre_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_peintre_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_peintre_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_pillard_bas 1 80 9 toile_epaisse*1/90 tole_d_acier*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_pillard_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_pillard_haut 1 80 10 tole_d_acier*2/75 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_pillard_tete 1 80 7 cuir_tanne*1/90 bobine_de_fil*1/50 boucle_metallique*1/50
+surv_pilote_bas 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_pilote_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_pilote_haut 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_pilotecuir_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_pilotecuir_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_pilotecuir_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_pilotecuir_tete 1 80 7 cuir_tanne*1/90 bobine_de_fil*1/50 boucle_metallique*1/50
+surv_polaire_bas 1 90 9 fourrure*1/90 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_polaire_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_polaire_haut 1 90 10 fourrure*2/75 cuir_tanne*1/50 ouate*1/50 bobine_de_fil*1/50 boutons*1/50
+surv_polaire_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_pompier_bas 1 80 10 toile_epaisse*2/75 ouate*1/90 bande_reflechissante*1/50 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_pompier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_pompier_haut 1 80 10 toile_epaisse*2/75 ouate*1/90 bande_reflechissante*1/50 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_poncho_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_poncho_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_poncho_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_poncho_tete 1 80 6 bache*1/50 bobine_de_fil*1/50
+surv_punk_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_punk_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_punk_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_punk_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_randonneur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_randonneur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_randonneur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_recuperateur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_recuperateur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_recuperateur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_recuperateur_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_rodeur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_rodeur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_rodeur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_rodeur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_sapeur_bas 1 80 10 toile_epaisse*2/75 ouate*1/90 bande_reflechissante*1/50 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_sapeur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_sapeur_haut 1 80 10 toile_epaisse*2/75 ouate*1/90 bande_reflechissante*1/50 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_scout_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_scout_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_scout_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_secretaire_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_secretaire_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_secretaire_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_semeuse_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_semeuse_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_semeuse_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_silencieux_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_silencieux_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_silencieux_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_silencieux_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_skieur_bas 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_skieur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_skieur_haut 1 90 9 ouate*2/75 tissu*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_skieur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_soignant_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_soignant_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_soignant_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_somnambule_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_somnambule_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_somnambule_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_somnambule_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_soudeur_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_soudeur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_soudeur_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_supporter_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_supporter_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_supporter_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_supporter_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_tatoue_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_tatoue_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_tatoue_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_tatoue_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_tireuse_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_tireuse_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_tireuse_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_tireuse_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_trappeur_bas 1 80 10 cuir_tanne*2/75 fourrure*1/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_trappeur_chaussures 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 fourrure*1/50 lacets*1/50
+surv_trappeur_haut 1 80 10 cuir_tanne*2/90 fourrure*1/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_trappeur_tete 1 90 7 fourrure*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_ultra_bas 1 80 8 laine*2/75 bobine_de_fil*1/50 elastique*1/50
+surv_ultra_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_ultra_haut 1 80 8 laine*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_ultra_tete 1 80 6 laine*1/50 bobine_de_fil*1/50
+surv_vacher_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_vacher_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_vacher_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_vacher_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_vagabond_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_vagabond_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_vagabond_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_vagabond_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_videur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_videur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_videur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_videur_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_vigile_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_vigile_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_vigile_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_vigile_tete 1 80 6 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_voyou_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_voyou_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_voyou_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_voyou_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+survivant_bottes 1 80 8 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 chute_de_tole*1/90 lacets*1/50
+survivant_pantalon 1 80 9 toile_epaisse*1/90 tole_d_acier*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+survivant_veste 1 80 10 tole_d_acier*2/75 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_baluchon 1 80 8 tissu_sale*2/75 corde*1/50 buche*1/50
+surv_bandage_bras 1 90 5 bandage*1/50
+surv_bandages_avant_bras 1 90 5 bandage*1/90
+surv_bandages_combat 1 80 6 bandage*1/90 ruban_adhesif*1/50
+surv_bandana_cou 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_bandana_crane 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_bandana_noir 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_bandouliere_bande 1 80 10 balle_usagee*4/90 sangle*1/90 bobine_de_fil_de_fer*1/50
+surv_bandouliere_chasse 1 80 9 balle_usagee*2/90 cuir_tanne*1/50 boucle_metallique*1/50 bobine_de_fil*1/50
+surv_bandouliere_fusil 1 80 9 balle_usagee*2/90 cuir_tanne*1/50 boucle_metallique*1/50 bobine_de_fil*1/50
+surv_bandouliere_poches 1 80 8 toile_epaisse*1/90 sangle*1/50 boutons*1/50 bobine_de_fil*1/50
+surv_beret 1 80 6 laine*1/90 aiguille*1/50
+surv_beret_bordeaux 1 80 6 laine*1/90 aiguille*1/50
+surv_beret_commando 1 80 6 laine*1/90 aiguille*1/50
+surv_besace_toile 1 80 8 toile_epaisse*1/90 sangle*1/50 boutons*1/50 bobine_de_fil*1/50
+surv_bob 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_bracelet_clous 1 80 8 clous*2/90 cuir_tanne*1/50 boucle_metallique*1/50
+surv_bracelet_hopital 1 80 5 plastique_dur*1/50
+surv_bracelets_perles 1 80 6 corde*1/50 boutons*1/50
+surv_brassard_medic 1 90 6 tissu*1/50 bandage*1/50
+surv_brassard_police 1 80 6 tissu*1/50 bande_agrippante*1/50
+surv_cabas_carreaux 1 80 7 bache*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_cache_bouche_noir 1 80 6 tissu*1/50 elastique*1/50
+surv_cache_nez_vert 1 80 6 laine*1/50 aiguille*1/50
+surv_cagoule_camo 1 80 6 toile_camouflage*1/90 bobine_de_fil*1/50
+surv_cagoule_clown 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_corbeau 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_crane 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_cuir 1 80 7 cuir_tanne*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_cagoule_dents 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_desert 1 80 6 toile_camouflage*1/90 bobine_de_fil*1/50
+surv_cagoule_filasse 1 80 7 corde*1/90 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_cagoule_fourrure 1 90 7 fourrure*1/50 laine*1/50 aiguille*1/50
+surv_cagoule_intervention 2 70 7 tissu*1/90 fibre_balistique*1/50 bobine_de_fil*1/50
+surv_cagoule_kaki 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_laine 1 80 6 laine*1/90 aiguille*1/50
+surv_cagoule_lapin 1 90 7 laine*1/90 ouate*1/50 aiguille*1/50
+surv_cagoule_motard 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_moutarde 1 90 7 laine*2/75 aiguille*1/50
+surv_cagoule_neige 1 80 6 toile_camouflage*1/90 bobine_de_fil*1/50
+surv_cagoule_neoprene 1 80 6 caoutchouc*1/90 bande_agrippante*1/50
+surv_cagoule_noire 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_nordique 1 80 6 laine*1/90 aiguille*1/50
+surv_cagoule_police 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cagoule_rapiecee 1 80 6 tissu_sale*1/90 bobine_de_fil*1/90
+surv_cagoule_rayee 1 80 6 laine*1/90 aiguille*1/50
+surv_cagoule_sac 1 80 6 toile_epaisse*1/50 corde*1/50
+surv_cagoule_torchon 1 80 6 tissu_sale*1/50 bobine_de_fil*1/50
+surv_cape_camouflage 1 80 6 toile_camouflage*1/90 corde*1/50
+surv_cartable 1 90 9 cuir_tanne*2/75 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_casquette_camo 1 80 7 toile_camouflage*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_corbeau 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_casquette_police 1 80 7 tissu*1/50 bobine_de_fil*1/50 plastique_dur*1/50
+surv_ceinture_chantier 1 80 8 cuir_tanne*1/90 boucle_metallique*1/50 bobine_de_fil*1/50 marteau*1/50
+surv_ceinture_gourde 1 80 6 cuir_tanne*1/50 boucle_metallique*1/50
+surv_ceinture_or 1 80 8 cuir_tanne*1/90 chute_d_or*1/90 pistolet_detruit*1/50 bobine_de_fil*1/50
+surv_ceinture_outils 1 80 8 cuir_tanne*1/90 boucle_metallique*1/50 bobine_de_fil*1/50 tournevis*1/50
+surv_ceinturon_cuir 1 80 7 cuir_tanne*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_ceinturon_militaire 1 80 8 sangle*1/90 toile_epaisse*1/50 boucle_metallique*1/50 boutons*1/50
+surv_ceinturon_police 1 80 8 sangle*1/90 toile_epaisse*1/50 boucle_metallique*1/50 boutons*1/50
+surv_chapeau_brousse 1 80 7 toile_epaisse*1/90 lacets*1/50 bobine_de_fil*1/50
+surv_chapeau_cowboy 1 80 6 cuir_tanne*1/90 bobine_de_fil*1/50
+surv_chapeau_paille 1 80 5 bobine_de_fil*1/50
+surv_cheche_cou 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_cheche_visage 1 80 7 tissu*1/90 plaque_de_verre*1/50 elastique*1/50
+surv_couverture_epaules 1 80 6 couverture_mitee*1/50 bobine_de_fil*1/50
+surv_cravate 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_echarpe_blanche 1 80 6 laine*1/90 aiguille*1/50
+surv_echarpe_rayee 1 80 6 laine*1/90 aiguille*1/50
+surv_echarpe_verte 1 80 6 laine*1/90 aiguille*1/50
+surv_etui_guitare 1 90 11 toile_epaisse*2/75 sangle*1/90 boucle_metallique*1/90 plaque_de_mousse*1/50 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_gants_blancs 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_gants_caoutchouc 1 80 5 caoutchouc*1/90
+surv_gants_coques 1 80 8 cuir_tanne*1/50 plastique_dur*1/50 bande_agrippante*1/50 bobine_de_fil*1/50
+surv_gants_cuir 1 80 6 cuir_tanne*1/90 bobine_de_fil*1/50
+surv_gants_latex 1 80 5 gants_medicaux*1/50
+surv_gants_renforces 1 90 7 cuir_tanne*1/90 plaque_de_mousse*1/50 bobine_de_fil*1/50
+surv_gants_soudeur 1 90 7 cuir_tanne*1/90 tissu*1/50 bobine_de_fil*1/50
+surv_gants_tactiques 1 80 8 cuir_tanne*1/50 plaque_de_mousse*1/50 bande_agrippante*1/50 bobine_de_fil*1/50
+surv_gants_travail 1 90 7 cuir_tanne*1/50 toile_epaisse*1/50 bobine_de_fil*1/50
+surv_gilet_ancien 2 70 10 fibre_balistique*2/75 toile_epaisse*1/90 ouate*1/50 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_gilet_cartel 2 70 9 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 plaque_balistique*1/50 bande_agrippante*1/50
+surv_gilet_cartouches 1 80 10 balle_usagee*4/90 cuir_tanne*1/90 boucle_metallique*1/90
+surv_gilet_discret 2 70 8 fibre_balistique*2/75 tissu*1/90 bande_agrippante*1/50
+surv_gilet_dresseur 1 80 9 toile_epaisse*2/75 boutons*1/50 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_gilet_fluo 1 80 7 bande_reflechissante*1/90 tissu*1/50 bande_agrippante*1/50
+surv_gilet_fluo_police 1 80 7 bande_reflechissante*1/90 tissu*1/50 bande_agrippante*1/50
+surv_gilet_foret 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 toile_camouflage*1/90 sangle*1/90 bande_agrippante*1/50
+surv_gilet_grenadier 2 70 10 plaque_balistique*1/90 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 bande_agrippante*1/50 boutons*1/50
+surv_gilet_intervention 2 70 12 fibre_balistique*2/90 plaque_balistique*2/75 toile_epaisse*2/75 sangle*1/90 bande_agrippante*1/90
+surv_gilet_lourd_sable 2 70 12 fibre_balistique*2/90 plaque_balistique*2/75 toile_epaisse*2/75 sangle*1/90 bande_agrippante*1/90
+surv_gilet_medecin 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_gilet_mouton 1 90 9 fourrure*2/75 cuir_tanne*1/50 boutons*1/50 bobine_de_fil*1/50
+surv_gilet_pillard 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 tissu_sale*1/90 sangle*1/90 bande_agrippante*1/50
+surv_gilet_plaques 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_gilet_police 2 70 9 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 plaque_balistique*1/50 bande_agrippante*1/50
+surv_gilet_presse 2 70 9 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 plaque_balistique*1/50 bande_agrippante*1/50
+surv_gilet_sauvetage 1 90 9 plaque_de_mousse*2/75 bache*1/90 sangle*1/90 boucle_metallique*1/50
+surv_gilet_securite 2 70 9 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 plaque_balistique*1/50 bande_agrippante*1/50
+surv_harnais_poitrine 1 80 8 toile_epaisse*1/90 sangle*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_holster_noir 1 90 7 sangle*1/90 toile_epaisse*1/50 boucle_metallique*1/50
+surv_holsters_epaule 1 80 7 cuir_tanne*1/90 boucle_metallique*1/90 bobine_de_fil*1/50
+surv_hotte_osier 1 80 5 corde*1/90
+surv_keffieh_sable 1 80 6 tissu*1/90 bobine_de_fil*1/50
+surv_kepi_police 1 80 8 tissu*1/90 bobine_de_fil*1/50 plastique_dur*1/50 chute_de_tole*1/50
+surv_manche_dressage 1 90 10 toile_epaisse*2/75 ouate*2/75 sangle*1/50 bobine_de_fil*1/50
+surv_masque_chirurgical 1 80 6 compresses*1/50 elastique*1/50
+surv_masque_gaz 1 80 8 caoutchouc*1/90 plexiglas*1/50 filtre_de_masque*1/50 sangle*1/50
+surv_masque_respiratoire 1 80 8 caoutchouc*1/90 plexiglas*1/90 filtre_de_masque*1/50 sangle*1/50
+surv_mitaines_laine 1 80 6 laine*1/50 aiguille*1/50
+surv_moufles 1 90 7 laine*1/50 ouate*1/50 aiguille*1/50
+surv_poncho 1 90 7 laine*2/75 aiguille*1/50
+surv_porte_plaques_kaki 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_porte_plaques_noir 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_porte_plaques_sable 2 70 9 plaque_balistique*1/90 fibre_balistique*1/90 toile_epaisse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_sac_assaut 1 80 10 toile_epaisse*2/75 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_banane 1 80 8 toile_epaisse*1/50 sangle*1/50 boucle_metallique*1/50 fermeture_eclair*1/50
+surv_sac_cartouches 1 80 10 toile_epaisse*2/75 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_ecole 1 80 9 toile_epaisse*1/90 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_facteur 1 80 8 cuir_tanne*1/90 sangle*1/50 boucle_metallique*1/50 bobine_de_fil*1/50
+surv_sac_livreur 1 80 10 bache*1/90 plaque_de_mousse*1/90 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_marin 1 80 8 toile_epaisse*2/75 corde*1/50 bobine_de_fil*1/50
+surv_sac_militaire 1 80 10 toile_epaisse*2/90 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_ourson 1 90 7 sangle*1/90 peluche_abimee*1/50 fermeture_eclair*1/50
+surv_sac_poubelle 1 80 6 bache*1/50 corde*1/50
+surv_sac_rando 1 80 10 toile_epaisse*2/90 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_secouriste 1 80 10 toile_epaisse*2/75 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_secours 1 80 9 toile_epaisse*1/90 sangle*1/90 boucle_metallique*1/90 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_sport 1 90 9 toile_epaisse*2/75 sangle*1/50 fermeture_eclair*1/50 bobine_de_fil*1/50
+surv_sac_trappeur 1 90 8 fourrure*1/90 cuir_tanne*1/90 sangle*1/90 boucle_metallique*1/50
+surv_tablier_cuir 1 80 8 cuir_tanne*2/75 lacets*1/50 bobine_de_fil*1/50
+surv_tablier_cuisine 1 80 7 tissu*1/90 lacets*1/50 bobine_de_fil*1/50
+survivant_gilet 2 70 10 plaque_balistique*1/90 fibre_balistique*1/90 cuir_tanne*1/90 sangle*1/90 bande_agrippante*1/50 tole_d_acier*1/50
+surv_alpin_bas 1 90 9 ouate*2/75 toile_camouflage*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_alpin_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_alpin_haut 1 90 9 ouate*2/75 toile_camouflage*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_antiemeute_bas 1 90 11 toile_epaisse*2/75 plastique_dur*2/75 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_antiemeute_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_antiemeute_haut 1 90 11 toile_epaisse*2/75 plastique_dur*2/75 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_assaut_bas 1 90 9 ouate*2/75 toile_camouflage*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_assaut_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_assaut_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_calavera_bas 1 80 9 cuir_tanne*2/75 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_calavera_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_calavera_haut 1 80 9 cuir_tanne*2/90 bobine_de_fil*1/90 fermeture_eclair*1/50 boucle_metallique*1/50
+surv_calavera_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_chimiste_bas 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chimiste_chaussures 1 80 6 caoutchouc*1/90 semelle_en_caoutchouc*1/90
+surv_chimiste_haut 1 80 8 bache*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_chimiste_tete 1 80 8 caoutchouc*1/90 plexiglas*1/50 filtre_de_masque*1/50 sangle*1/50
+surv_circule_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_circule_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_circule_haut 1 80 9 tissu*2/75 bobine_de_fil*1/50 boutons*1/50 bande_reflechissante*1/50
+surv_civil_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_civil_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_civil_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_civil_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_commando_bas 1 90 9 ouate*2/75 toile_camouflage*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_commando_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_commando_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_commando_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_cynophile_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_cynophile_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_cynophile_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_demineur_bas 2 70 11 fibre_balistique*2/75 toile_epaisse*1/90 plaque_de_mousse*1/90 sangle*1/90 plaque_balistique*1/50 bande_agrippante*1/50
+surv_demineur_chaussures 2 70 7 fibre_balistique*1/90 semelle_en_caoutchouc*1/90 sangle*1/50
+surv_demineur_haut 2 70 11 fibre_balistique*2/90 toile_epaisse*1/90 plaque_balistique*1/90 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_desert_bas 1 90 9 ouate*2/75 toile_camouflage*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_desert_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_desert_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_gardecorps_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_gardecorps_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_gardecorps_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_guetteur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_guetteur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 toile_epaisse*1/50 lacets*1/50
+surv_guetteur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_inspecteur_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_inspecteur_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_inspecteur_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_interven_bas 1 90 11 toile_epaisse*2/75 plastique_dur*2/75 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_interven_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_interven_haut 1 90 11 toile_epaisse*2/75 plastique_dur*2/75 plaque_de_mousse*1/90 sangle*1/90 bande_agrippante*1/50
+surv_lieutenant_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_lieutenant_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_lieutenant_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_motopolice_bas 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_motopolice_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_motopolice_haut 1 90 9 toile_epaisse*2/75 plaque_de_mousse*1/90 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_officier_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_officier_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_officier_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_officier_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_para_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_para_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_para_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_parrain_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_parrain_chaussures 1 80 7 semelle_en_caoutchouc*1/90 cuir_tanne*1/50 lacets*1/50
+surv_parrain_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_parrain_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_passeur_bas 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_passeur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_passeur_haut 1 80 8 toile_epaisse*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_patrouille_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_patrouille_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_patrouille_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_ranchero_bas 1 80 9 toile_de_jean*2/75 bobine_de_fil*1/50 boutons*1/50 fermeture_eclair*1/50
+surv_ranchero_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_ranchero_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_sherif_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_sherif_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_sherif_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_sicario_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_sicario_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_sicario_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_tireur_bas 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_tireur_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_tireur_haut 1 80 8 toile_camouflage*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_tireur_tete 1 80 6 toile_camouflage*1/50 bobine_de_fil*1/50
+surv_transmis_bas 1 80 8 tissu*2/75 bobine_de_fil*1/50 fermeture_eclair*1/50
+surv_transmis_chaussures 1 80 7 cuir_tanne*1/90 semelle_en_caoutchouc*1/90 lacets*1/50
+surv_transmis_haut 1 80 8 tissu*2/75 bobine_de_fil*1/50 boutons*1/50
+surv_transmis_tete 1 80 6 tissu*1/50 bobine_de_fil*1/50
+surv_ambulancier_tete 1 90 7 plastique_dur*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_brute_tete 1 80 8 tole_d_acier*1/90 vis*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_couvreur_tete 1 90 7 plastique_dur*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_ecorcheur_tete 1 80 8 tole_d_acier*1/90 vis*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_egoutier_tete 1 90 7 plastique_dur*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_emeute_tete 1 80 9 plastique_dur*2/75 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_etincelle_tete 1 80 9 tole_d_acier*1/90 vis*1/90 plaque_de_mousse*1/50 sangle*1/50 plaque_de_verre*1/50
+surv_foret_tete 1 90 7 plastique_dur*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_grutier_tete 1 90 7 plastique_dur*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_motard_tete 1 80 9 plastique_dur*2/75 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_mototaxi_tete 1 80 9 plastique_dur*2/75 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_ouvrier_tete 1 90 7 plastique_dur*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_pilote_tete 1 80 9 plastique_dur*2/75 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_pompier_tete 1 80 9 plastique_dur*2/75 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_sapeur_tete 1 80 8 tole_d_acier*1/90 vis*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_soudeur_tete 1 80 9 tole_d_acier*1/90 vis*1/90 plaque_de_mousse*1/50 sangle*1/50 plaque_de_verre*1/50
+survivant_casque 1 80 8 tole_d_acier*1/90 vis*1/90 plaque_de_mousse*1/50 sangle*1/50
+surv_bouclier_dos 1 80 10 vis*2/90 plexiglas*2/75 sangle*1/90 plastique_dur*1/50
+surv_boussole_poignet 1 80 8 cuir_tanne*1/50 aimant*1/50 plaque_de_verre*1/50 boucle_metallique*1/50
+surv_bouteille_air 1 80 8 sangle*1/90 boucle_metallique*1/90 bouteille_de_gaz*1/50 tuyau_en_caoutchouc*1/50
+surv_bracelet_chaine 1 80 6 chaine*1/50 cadenas*1/50
+surv_caisse_dos 1 80 9 planche*2/75 clous*1/90 sangle*1/90 boucle_metallique*1/50
+surv_casque_casserole 1 90 7 casserole_trouee*1/50 plaque_de_mousse*1/50 sangle*1/50
+surv_casque_emeute 1 80 9 plastique_dur*2/75 plexiglas*1/50 plaque_de_mousse*1/50 sangle*1/50
+surv_casque_intervention 2 70 9 fibre_balistique*2/90 plexiglas*1/50 plaque_de_mousse*1/50 sangle*1/50
+surv_casque_jvn 2 70 11 fibre_balistique*2/75 plastique_dur*1/50 plaque_de_mousse*1/50 sangle*1/50 camera*1/50 pile*1/50
+surv_casque_lourd 2 70 8 fibre_balistique*2/75 plaque_de_mousse*1/50 sangle*1/50
+surv_casque_neige 2 70 8 fibre_balistique*2/75 plaque_de_mousse*1/50 sangle*1/50
+surv_casque_sable 2 70 8 fibre_balistique*2/75 plaque_de_mousse*1/50 sangle*1/50
+surv_casque_velo 1 90 7 plaque_de_mousse*1/90 plastique_dur*1/50 sangle*1/50
+surv_chaines_or 1 80 7 chute_d_or*2/75 chaine*1/50
+surv_collier_balles 1 80 8 balle_usagee*3/75 lacets*1/50
+surv_collier_dents 1 80 7 croc_de_fossoyeur*2/75 lacets*1/50
+surv_demi_masque 1 80 7 filtre_de_masque*1/90 caoutchouc*1/50 elastique*1/50
+surv_gilet_panneaux 1 80 9 tole_d_acier*2/75 sangle*1/90 ecrous*1/90 plaque_de_mousse*1/50
+surv_gilet_pneu 1 80 7 pneu*1/90 sangle*1/90 boucle_metallique*1/90
+surv_gilet_tole 1 80 9 tole_d_acier*2/75 sangle*1/90 boucle_metallique*1/90 plaque_de_mousse*1/50
+surv_gourmette_bagues 1 80 6 chute_d_or*1/90 bijou_casse*1/50
+surv_insigne_cou 1 80 6 chute_de_tole*1/50 chaine*1/50
+surv_lunettes_aviateur 1 80 6 plaque_de_verre*1/50 bobine_de_fil_de_fer*1/50
+surv_lunettes_balistiques 1 80 7 plexiglas*1/50 elastique*1/50 plastique_dur*1/50
+surv_lunettes_sable 1 80 7 plexiglas*1/50 elastique*1/50 plaque_de_mousse*1/50
+surv_lunettes_soleil 1 80 6 plaque_de_verre*1/50 plastique_dur*1/50
+surv_lunettes_soleil_noires 1 80 6 plaque_de_verre*1/50 plastique_dur*1/50
+surv_lunettes_soudeur 1 80 7 plaque_de_verre*1/50 cuir_tanne*1/50 elastique*1/50
+surv_lunettes_vue 1 80 7 plaque_de_verre*1/50 bobine_de_fil_de_fer*1/50 ruban_adhesif*1/50
+surv_masque_calavera 1 80 6 plastique_dur*1/90 elastique*1/50
+surv_masque_filet 1 80 7 bobine_de_fil_de_fer*1/90 plaque_de_mousse*1/50 elastique*1/50
+surv_masque_hockey 1 80 7 plastique_dur*1/90 plaque_de_mousse*1/50 elastique*1/50
+surv_medaillon_corbeau 1 80 6 chute_d_or*1/90 chaine*1/50
+surv_menotte_brisee 1 80 6 chute_de_tole*1/90 chaine*1/50
+surv_montre_acier 1 80 7 mecanisme_de_montre*1/50 chute_de_tole*1/50 plaque_de_verre*1/50
+surv_montre_commando 1 80 7 mecanisme_de_montre*1/50 caoutchouc*1/50 plaque_de_verre*1/50
+surv_montre_cuir 1 80 7 mecanisme_de_montre*1/50 cuir_tanne*1/50 plaque_de_verre*1/50
+surv_montre_or 1 80 7 chute_d_or*1/90 mecanisme_de_montre*1/50 plaque_de_verre*1/50
+surv_montres_volees 1 80 8 mecanisme_de_montre*2/75 cuir_tanne*1/90 plaque_de_verre*1/50
+surv_plaques_militaires 1 80 6 chute_de_tole*1/50 chaine*1/50
+surv_sac_bidon 1 80 7 sangle*1/90 boucle_metallique*1/90 jerrican_vide*1/50
+surv_sac_jerrican 1 80 8 tuyau_en_metal*1/90 sangle*1/90 jerrican_olive_vide*1/50 boucle_metallique*1/50
+surv_sifflet 1 80 6 plastique_dur*1/50 lacets*1/50
+surv_stethoscope 1 80 6 tuyau_en_caoutchouc*1/50 chute_de_tole*1/50
+surv_trousseau_cles 1 80 7 cle_ancienne*1/50 cle_maison*1/50 bobine_de_fil_de_fer*1/50
+surv_demineur_tete 2 70 10 plastique_dur*2/75 fibre_balistique*1/90 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_motopolice_tete 1 80 9 plastique_dur*2/75 plaque_de_mousse*1/50 plexiglas*1/50 sangle*1/50
+surv_camera_pieton 2 70 8 camera*1/50 pile*1/50 circuit_electrique*1/50 plastique_dur*1/50
+surv_casque_audio 1 80 8 haut_parleur*1/90 fil_electrique*1/50 plastique_dur*1/50 plaque_de_mousse*1/50
+surv_casque_radio 2 70 9 haut_parleur*1/90 antenne*1/50 circuit_electrique*1/50 plastique_dur*1/50 plaque_de_mousse*1/50
+surv_compteur_geiger 2 70 8 circuit_electrique*1/50 ecran_lcd*1/50 pile*1/50 sangle*1/50
+surv_lampe_front 1 80 8 ampoule*1/50 pile*1/50 elastique*1/50 plastique_dur*1/50
+surv_montre_digitale 2 70 8 circuit_electrique*1/50 ecran_lcd*1/50 pile*1/50 plastique_dur*1/50
+surv_oreillette 2 70 7 haut_parleur*1/50 fil_electrique*1/50 circuit_electrique*1/50
+surv_sac_radio 2 70 9 radio*1/90 sangle*1/90 batterie_de_voiture*1/50 antenne*1/50 circuit_electrique*1/50
+surv_talkie_epaule 2 70 9 haut_parleur*1/50 antenne*1/50 circuit_electrique*1/50 pile*1/50 plastique_dur*1/50
+filtres_longue_duree 1 80 7 plaque_de_fer*1/90 plaque_de_mousse*1/90 ressort*1/50
+pieces_moteur_renforcees 1 80 7 engrenage*1/90 roulement_a_billes*1/90 courroie*1/50
+chassis_renforce 1 80 7 tole_d_acier*2/90 ecrous*1/90
